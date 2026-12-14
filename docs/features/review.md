@@ -56,8 +56,16 @@ reopened item whose photos changed since its analysis was applied is analyzed ag
 - **Whose it is.** A client's item says so under its title, as two bright tags in the client's
   color: "Client 1" and the item's code (`ReviewOwner`, `ReviewOwnerTags`), on the review, on each
   page of a batch's rapid review, and with the code on the saved screen. The seller's own item,
-  and one not sorted yet, show neither. Whose a new item is was said in Add Item
-  ([batch.md](batch.md#listing-for)).
+  and one not sorted yet, show neither in an account with no clients. Whose a new item is was
+  said in Add Item ([batch.md](batch.md#listing-for)).
+- **Moving it.** Under those tags, **Move to another client or My own** opens the sheet a
+  client's page opens on an item ([clients.md](clients.md)): the one place an item is moved and
+  its code changed, so the review has no mover of its own (`ReviewOwnerSection`; the app hands
+  the sheet over as `ReviewEnvironment.clientItemSheet`). A client's item always offers it. The
+  seller's own item, and one not sorted yet, say "My own" or "To sort" and offer it only in an
+  account that has clients (asked once per review, `listClients`). When the sheet closes the
+  review reads the item again, so it shows the new owner and code and its next save goes on top
+  of the move; what the seller has typed stays.
 - **Save** stores the price, the highest floor, and status `ready`, and shows the item's
   client code when it has one ([clients.md](clients.md#where-the-seller-sees-a-code)).
 - **Measurements.** Pit to pit, length, waist, inseam, and rise, only those that fit the item's

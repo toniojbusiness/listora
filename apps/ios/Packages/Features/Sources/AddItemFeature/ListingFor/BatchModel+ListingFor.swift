@@ -29,15 +29,16 @@ extension BatchModel {
     }
 }
 
-/// Whose a batch is, at the top of its screens, with Change while the bag's owner can still be
-/// said on this iPhone. Nothing for the seller's own bag in an account with no clients.
-struct BatchOwnerSection: View {
+/// Whose a batch is, pinned at the top of its screens the whole time the seller checks the bag,
+/// with Change while the bag's owner can still be said on this iPhone. Nothing for the seller's
+/// own bag in an account with no clients.
+struct BatchOwnerBar: View {
     let batch: Batch
     @Bindable var model: BatchModel
 
     var body: some View {
         if let owner = shownOwner {
-            OwnerCard(owner: owner, showsCode: false, onChange: change)
+            OwnerStrip(owner: owner, onChange: change)
                 .sheet(isPresented: $model.isChoosingOwner) {
                     if let listingFor = model.listingFor {
                         ListingForPicker(model: listingFor, current: owner) { model.setOwner($0) }

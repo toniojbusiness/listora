@@ -7,6 +7,9 @@ import SwiftUI
 /// starts the next item by hand. Every photo is saved on this iPhone as it is taken; Done groups
 /// them for the seller to check.
 struct BatchCaptureView: View {
+    /// Whose bag this is, shown the whole time the camera is open; nil where there are no clients
+    /// to tell it apart from.
+    let owner: ListingOwner?
     /// Called when the session ends; `kept` is false when the seller discarded every photo.
     let onFinish: @MainActor (_ kept: Bool) async -> Void
 
@@ -24,8 +27,10 @@ struct BatchCaptureView: View {
     init(
         camera: any CameraSource,
         model: BatchCaptureModel,
+        owner: ListingOwner? = nil,
         onFinish: @escaping @MainActor (_ kept: Bool) async -> Void,
     ) {
+        self.owner = owner
         self.onFinish = onFinish
         _camera = State(initialValue: camera)
         _model = State(initialValue: model)
@@ -140,6 +145,9 @@ struct BatchCaptureView: View {
                 }
                 .disabled(model.shots.isEmpty || isFinishing)
                 .accessibilityIdentifier("batchCamera.done")
+            }
+            if let owner {
+                OwnerCameraBanner(owner: owner)
             }
             BatchCapturePrompt(model: model, notice: notice)
         }

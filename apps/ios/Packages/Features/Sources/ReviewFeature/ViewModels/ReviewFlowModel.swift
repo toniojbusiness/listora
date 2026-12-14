@@ -108,6 +108,10 @@ final class ReviewFlowModel {
     var isAnsweringPrefill = false
     /// The pre-fill read that follows the seller's latest edit.
     var prefillRefresh: Task<Void, Never>?
+    /// Whether the account has clients, so the seller's own item can be moved to one; false until
+    /// ``hasAskedForClients`` (asked only where moving is offered, for an item not a client's).
+    var accountHasClients = false
+    var hasAskedForClients = false
     private var pipeline: Task<Void, Never>?
     private var hasAppeared = false
 

@@ -35,6 +35,8 @@ actor FakeReviewService: ReviewService {
     var replaceAnswers: [Result<Schemas.Item, APIFailure>]?
     var pricingAnswers: [Result<Schemas.PricingSuggestion, APIFailure>] = [.success(Fixtures.pricing())]
     var usageAnswers: [Result<Schemas.Usage, APIFailure>] = [.success(Fixtures.usage(premiumUsed: 2, limit: 10))]
+    var clientAnswers: [Result<Bool, APIFailure>] = [.success(false)]
+    var clientChecks = 0
     var voiceAnswers: [Result<Schemas.VoiceCorrection, APIFailure>] = [.success(.init(changes: []))]
     /// The pre-fill reads and answers, kept apart from `calls` so the flow's order stays readable.
     private(set) var prefillReads: [Schemas.PrefillDetails] = []
@@ -301,5 +303,22 @@ actor FakeReviewService: ReviewService {
 extension APIFailure {
     static func server(_ status: Int, _ code: String, _ message: String, retryable: Bool = false) -> APIFailure {
         APIFailure(statusCode: status, code: code, message: message, retryable: retryable)
+    }
+}
+
+/// Whether the account has clients, as each ask is answered; kept apart from `calls` so the
+/// flow's order stays readable.
+extension FakeReviewService {
+    func setHasClients(_ answers: [Result<Bool, APIFailure>]) {
+        clientAnswers = answers
+    }
+
+    func hasClients() async throws(APIFailure) -> Bool {
+        clientChecks += 1
+        guard let first = clientAnswers.first else { return false }
+        if clientAnswers.count > 1 {
+            clientAnswers.removeFirst()
+        }
+        return try first.get()
     }
 }

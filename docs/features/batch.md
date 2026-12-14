@@ -56,11 +56,26 @@ through a relaunch (`ListingForModel`, kept in the drafts database). Code: `AddI
   holds that client's later items back (`UploadPlanner.nextItemCreation`). A bag of three is
   `JR001`, `JR002`, `JR003` in haul order, also through a bad connection. An item that stopped
   for the seller (its Retry shows) holds nothing back.
+- **A new pickup, right where the bag is listed.** Under a chosen client the choice offers **New
+  pickup today**: it records the pickup for that client on today's date in the seller's own
+  calendar (`createClientPickup`, the call the client's page uses), which starts the bag's 90
+  days, and chooses it (`ListingForModel.startPickup`). It is not offered once the client's
+  newest pickup is today's, and asking again never makes a second one: a pickup the client has
+  today is answered instead, and a try that failed is sent again as the same request. Starting
+  one needs Listora; with no internet the choice says so, and the items can be listed without a
+  pickup and added to one later. Another day is set on the client's page ([pickups.md](pickups.md)).
+- **Whose bag it is shows the whole time.** The camera says who is being shot for, over the
+  viewfinder: "Client 1 · Jane Roe" on the client's color, or "My own" (`OwnerCameraBanner`; the
+  one-item camera for the choice, the batch camera for the bag's own owner, also after Keep
+  shooting). The batch's screen and its grouping check keep the same line pinned at the top,
+  with the pickup and a band in the client's color, however far the seller scrolls
+  (`OwnerStrip`). An account with no clients sees none of it.
 - **Changing whose it is.** The draft's screen and the batch's (and its grouping check) show
   whose it is, and **Change** while that can still be said on the device: nothing of the item is
   in Listora yet (`DraftRecord.canChangeOwner`). A bag changes as a whole
   (`DraftStore.setOwner(_:ofBatch:)`), never one item of it. Once an item is in Listora it is
-  moved on its client's page (`setItemsOwner`), not here.
+  moved from its review or on its client's page (`setItemsOwner`), through the clients' item
+  sheet ([review.md](review.md)), not here.
 - **A client or pickup that is gone.** Listora refuses to create an item for a client or a
   pickup the account no longer has (`422` on `owner.clientId` or `owner.pickupId`), and creates
   nothing. The draft stops with "This client is no longer in Listora. Choose who this item is
@@ -224,7 +239,10 @@ the analyses.
   and batches taking the choice), and `ListingForUploadTests` against the fake server (a
   client's item created as theirs with its code, a bag's consecutive codes, a code that waits for
   the connection and skips no number, a refused owner chosen again, a kept scan made the seller's
-  own, a deleted draft's replay). `ClientBagUITests`: the seller picks a client, shoots a bag of
+  own, a deleted draft's replay), and `ListingForPickupTests` (a new pickup on today's date kept
+  as the client's newest, none offered twice in a day, no internet and the retry that never makes
+  two, a client who is gone, the call against the fake server, and whose bag the camera names).
+  `ClientBagUITests`: the seller picks a client, shoots a bag of
   three with the fake camera, and the three items have the client's next codes on the batch, in
   the review, and on the server; then their own item with no code, and the choice kept after a
   relaunch.

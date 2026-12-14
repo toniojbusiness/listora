@@ -69,7 +69,6 @@ struct BatchView: View {
         let rows = model.rows
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.lg) {
-                BatchOwnerSection(batch: batch, model: model)
                 summary(rows)
                 if let problem = model.serverProblem {
                     Banner(problem, tone: .failed, action: .init("Try again") { Task { await model.refresh() } })
@@ -85,6 +84,7 @@ struct BatchView: View {
             .frame(maxWidth: Layout.readableWidth)
             .frame(maxWidth: .infinity)
         }
+        .safeAreaInset(edge: .top, spacing: 0) { BatchOwnerBar(batch: batch, model: model) }
         .bottomActionBar {
             if let request = model.reviewRequest {
                 Button {

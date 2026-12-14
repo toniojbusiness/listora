@@ -365,8 +365,11 @@ audit on the main screens as part of `make ios-test`.
   being added are: a client and the pickup their bag came in, or My own. The choice stays until
   the seller switches, every draft and batch keeps the one it was started under, and the queue
   sends it with the item's creation, where a client's item takes the client's next code; until
-  the server has answered, the draft says "Code on the way". How it works, with no internet too,
-  is in [docs/features/batch.md](../../docs/features/batch.md#listing-for).
+  the server has answered, the draft says "Code on the way". The choice also starts a client's
+  pickup on today's date, the camera and the batch's screens say whose bag it is the whole time,
+  and the review moves an item to another client or to My own through the clients' item sheet.
+  How it works, with no internet too, is in
+  [docs/features/batch.md](../../docs/features/batch.md#listing-for).
 
 - **Batch mode.** The One item / Batch switch above the actions shoots or imports a whole haul,
   splits it into items on the device, and makes each confirmed item a draft of its batch, which

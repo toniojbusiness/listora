@@ -20,6 +20,19 @@ extension AddItemModel {
         listingFor?.isShown == true
     }
 
+    /// Whose the items about to be shot are, for the camera to say the whole time it is open: a
+    /// bag's own owner (it keeps the one it was started under, whatever the choice is now), or the
+    /// choice for one new item. Nil where there are no clients to tell the seller's own apart from.
+    func shootingOwner(ofBatch batchID: String? = nil) -> ListingOwner? {
+        let owner = if let batchID {
+            (try? store.batch(id: batchID))?.record.owner
+        } else {
+            newItemOwner
+        }
+        guard let owner, OwnerTags.shows(owner, showsOwn: showsOwnTag) else { return nil }
+        return owner
+    }
+
     /// Says whose a draft is, while nothing of it is in Listora yet, or Listora refused it for
     /// its owner.
     func setOwner(_ owner: ListingOwner, ofDraft draftID: String) {

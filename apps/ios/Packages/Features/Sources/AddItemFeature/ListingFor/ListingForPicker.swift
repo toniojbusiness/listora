@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The "Listing for" choice: the seller's own, or a client and the pickup the bag came in. A
 /// client's newest pickup is chosen with them; the clients show from the last read at once and
-/// are read again while the sheet is open.
+/// are read again while the sheet is open. "New pickup today" starts the bag's 90 days right
+/// here, for a bag the seller has just brought home.
 struct ListingForPicker: View {
     let model: ListingForModel
     let onChosen: @MainActor (ListingOwner) -> Void
@@ -56,11 +57,15 @@ struct ListingForPicker: View {
                         }
                         dismiss()
                     }
-                    .disabled(selection == nil || loadingPickupsOf != nil)
+                    .disabled(selection == nil || loadingPickupsOf != nil || model.startingPickupOf != nil)
                     .accessibilityIdentifier("listingFor.done")
                 }
             }
-            .task { await reconcile() }
+            .interactiveDismissDisabled(model.startingPickupOf != nil)
+            .task {
+                model.dismissPickupProblem()
+                await reconcile()
+            }
         }
     }
 
@@ -152,6 +157,10 @@ struct ListingForPicker: View {
                 }
                 .padding(Spacing.sm)
             }
+            if model.offersNewPickup(for: client) {
+                newPickupRow(client)
+                Divider().overlay(Palette.separator.color)
+            }
             ForEach(Array(pickups.enumerated()), id: \.element.id) { index, pickup in
                 pickupRow(pickup.title(), isSelected: selection?.pickup?.id == pickup.id) {
                     choosePickup(pickup)
@@ -166,7 +175,7 @@ struct ListingForPicker: View {
             }
             .accessibilityIdentifier("listingFor.noPickup")
             if pickups.isEmpty, loadingPickupsOf != client.id {
-                Text("Add a pickup on the client's page to start their 90 days. These items can join it later.")
+                Text("A pickup starts the client's 90 days. Items listed without one can join it later.")
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -236,5 +245,73 @@ struct ListingForPicker: View {
     private func choosePickup(_ pickup: ListingPickup?) {
         pickedPickup = true
         selection?.pickup = pickup
+    }
+}
+
+/// "New pickup today" in the choice.
+extension ListingForPicker {
+    /// "New pickup today": the day the seller took this bag, recorded here so its 90 days start
+    /// and its items go in it. It needs Listora; without it the items can join a pickup later.
+    private func newPickupRow(_ client: ListingClient) -> some View {
+        let isStarting = model.startingPickupOf == client.id
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                startPickup(for: client)
+            } label: {
+                HStack(spacing: Spacing.sm) {
+                    if isStarting {
+                        BrandSpinner(color: Palette.brand)
+                    } else {
+                        Image(systemName: "plus.circle.fill")
+                            .foregroundStyle(Palette.brand)
+                            .accessibilityHidden(true)
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(isStarting ? "Starting the pickup..." : "New pickup today")
+                            .font(Typography.emphasis)
+                            .foregroundStyle(Palette.brand)
+                        Text("Starts \(client.label)'s 90 days for this bag")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, Spacing.sm)
+                .padding(.vertical, Spacing.xs)
+                .frame(minHeight: Layout.minimumTapTarget)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(model.startingPickupOf != nil || loadingPickupsOf == client.id)
+            .accessibilityIdentifier("listingFor.newPickup")
+            if let problem = model.pickupProblem {
+                Label(
+                    "\(problem) You can list these without a pickup and add them to one later.",
+                    systemImage: "exclamationmark.triangle.fill",
+                )
+                .font(Typography.footnote)
+                .foregroundStyle(Palette.danger)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding([.horizontal, .bottom], Spacing.sm)
+                .accessibilityIdentifier("listingFor.newPickup.problem")
+            }
+        }
+    }
+
+    /// Records a pickup of `client` today and chooses it. A client who is gone is no longer
+    /// offered, which reading the clients again shows.
+    private func startPickup(for client: ListingClient) {
+        Task {
+            guard let pickup = await model.startPickup(of: client) else {
+                if !model.clients.contains(where: { $0.id == client.id }), selection?.client?.id == client.id {
+                    selection = nil
+                }
+                return
+            }
+            guard selection?.client?.id == client.id else { return }
+            pickedPickup = true
+            selection?.pickup = pickup
+        }
     }
 }

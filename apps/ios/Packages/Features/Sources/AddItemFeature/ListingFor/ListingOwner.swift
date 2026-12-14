@@ -42,6 +42,13 @@ struct ListingPickup: Codable, Equatable, Hashable, Identifiable, Sendable {
         return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
     }
 
+    /// A day as the server keeps a pickup's: "2026-12-12", in this iPhone's calendar, which is the
+    /// seller's own.
+    static func dayString(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
     /// "Picked up Dec 12", with the year when it is not this one.
     func title(now: Date = Date()) -> String {
         guard let day else { return "Picked up \(pickedUpOn)" }

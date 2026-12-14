@@ -101,6 +101,15 @@ extension FakeListoraServer {
         case ("GET", 4) where parts[1] == "clients" && parts[3] == "pickups":
             guard let client = state.clients.first(where: { $0.id == parts[2] }) else { return notFound }
             return .json(200, ["data": client.pickups.map { pickupJSON($0, client: client, state: state) }])
+        case ("POST", 4) where parts[1] == "clients" && parts[3] == "pickups":
+            guard let index = state.clients.firstIndex(where: { $0.id == parts[2] }) else { return notFound }
+            guard let day = json(request.body)?["pickedUpOn"] as? String else {
+                return refusal(field: "pickedUpOn", message: "is required")
+            }
+            let pickup = Pickup(id: UUID().uuidString.lowercased(), pickedUpOn: day)
+            state.clients[index].pickups.append(pickup)
+            state.clients[index].pickups.sort { $0.pickedUpOn > $1.pickedUpOn }
+            return .json(201, pickupJSON(pickup, client: state.clients[index], state: state))
         case ("POST", 2) where parts[1] == "item-owners":
             return setOwners(request, in: &state)
         default:

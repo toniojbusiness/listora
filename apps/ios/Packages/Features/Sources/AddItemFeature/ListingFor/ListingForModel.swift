@@ -25,6 +25,13 @@ final class ListingForModel {
     private(set) var isLoading = false
     /// The last read of the clients failed: why. The clients read before still show.
     private(set) var problem: String?
+    /// The client whose new pickup is being recorded; nil while none is.
+    private(set) var startingPickupOf: String?
+    /// Why the last new pickup could not be started.
+    private(set) var pickupProblem: String?
+    /// The key of each pickup being started, by client and day, kept until it goes through: asking
+    /// again after a lost answer never makes a second pickup.
+    private var pickupKeys: [String: String] = [:]
 
     init(store: DraftStore, source: any ListingClientsSource) {
         self.store = store
@@ -118,12 +125,72 @@ final class ListingForModel {
         }
     }
 
+    // MARK: New pickup
+
+    /// Today, as the server keeps a pickup's day.
+    var today: String {
+        ListingPickup.dayString(store.now())
+    }
+
+    /// Whether "New pickup" is offered for `client`: not once their newest pickup is today's,
+    /// which is the bag being listed.
+    func offersNewPickup(for client: ListingClient) -> Bool {
+        pickups[client.id]?.first?.pickedUpOn != today
+    }
+
+    /// Stops saying why the last new pickup could not be started: the choice was opened again.
+    func dismissPickupProblem() {
+        pickupProblem = nil
+    }
+
+    /// "New pickup" where the bag is being listed (docs/features/batch.md): records a pickup of
+    /// `client` today, which starts the bag's 90 days, and keeps it as the client's newest. A
+    /// pickup the client already has today is answered instead of a second one. Nil when it could
+    /// not be started, which ``pickupProblem`` says: starting one needs Listora.
+    func startPickup(of client: ListingClient) async -> ListingPickup? {
+        guard startingPickupOf == nil else { return nil }
+        let day = today
+        if let existing = pickups[client.id]?.first(where: { $0.pickedUpOn == day }) {
+            return existing
+        }
+        startingPickupOf = client.id
+        pickupProblem = nil
+        defer { startingPickupOf = nil }
+        let slot = "\(client.id)/\(day)"
+        let key = pickupKeys[slot] ?? UUID().uuidString.lowercased()
+        pickupKeys[slot] = key
+        do {
+            guard let pickup = try await source.startPickup(clientID: client.id, day: day, idempotencyKey: key) else {
+                pickupKeys[slot] = nil
+                // The clients as they are now, without the one who is gone.
+                await refresh()
+                pickupProblem = "\(client.label) is no longer in Listora."
+                return nil
+            }
+            pickupKeys[slot] = nil
+            // Days are `yyyy-MM-dd`, which sort as they read; the newest day first.
+            let kept = ([pickup] + (pickups[client.id] ?? []).filter { $0.id != pickup.id })
+                .sorted { $0.pickedUpOn > $1.pickedUpOn }
+            pickups[client.id] = kept
+            persist { $0.pickups[client.id] = kept }
+            return pickup
+        } catch {
+            if !error.isUnauthenticated {
+                log.error("Starting a pickup failed: \(error.code, privacy: .public)")
+                pickupProblem = "Couldn't start the pickup: \(error.message)"
+            }
+            return nil
+        }
+    }
+
     /// Forgets the choice and the clients (signing out): whoever signs in next has their own.
     func forget() {
         clients = []
         pickups = [:]
         choice = nil
         problem = nil
+        pickupProblem = nil
+        pickupKeys = [:]
         do {
             try store.forgetListingFor()
         } catch {

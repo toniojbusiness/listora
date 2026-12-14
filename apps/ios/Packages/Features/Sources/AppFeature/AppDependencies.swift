@@ -156,20 +156,6 @@ public struct AppDependencies {
         )
     }
 
-    /// The inventory's screens from other features: the review, Pack check's scans, and the work
-    /// this phone runs on a listing.
-    private static func wire(
-        _ inventory: InventoryEnvironment,
-        _ review: ReviewEnvironment,
-        _ phone: PhoneExecutionEnvironment,
-        _ packCheck: PackCheckEnvironment,
-    ) {
-        packCheck.attach(to: inventory)
-        packCheck.attach(to: review)
-        inventory.reviewScreen = { request, onFinished in AnyView(review.flow(for: request, onFinished: onFinished)) }
-        inventory.phoneProgress = phone.runner
-    }
-
     /// Marketplaces: each connection's health, and where its automated steps run.
     private static func makeMarketplaces(
         _ apiClient: APIClient,
@@ -343,5 +329,22 @@ public struct AppDependencies {
             accessGrantStorage: accessGrantStorage,
             launchOptions: launchOptions,
         )
+    }
+}
+
+extension AppDependencies {
+    /// The inventory's screens from other features: the review, Pack check's scans, and the work
+    /// this phone runs on a listing.
+    private static func wire(
+        _ inventory: InventoryEnvironment,
+        _ review: ReviewEnvironment,
+        _ phone: PhoneExecutionEnvironment,
+        _ packCheck: PackCheckEnvironment,
+    ) {
+        packCheck.attach(to: inventory)
+        packCheck.attach(to: review)
+        inventory.reviewScreen = { request, onFinished in AnyView(review.flow(for: request, onFinished: onFinished)) }
+        review.clientItemSheet = { item in inventory.clientItemSheet?(item) }
+        inventory.phoneProgress = phone.runner
     }
 }

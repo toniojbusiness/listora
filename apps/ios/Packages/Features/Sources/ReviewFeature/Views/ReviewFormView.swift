@@ -244,7 +244,7 @@ struct ReviewFormView: View {
 }
 
 /// The cover photo and title at the top of the review, and for a client's item whose it is with
-/// its code.
+/// its code, and the way to move it to another client or to the seller's own.
 struct ReviewHeader: View {
     let model: ReviewFlowModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -252,10 +252,9 @@ struct ReviewHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             photoAndTitle
-            if let owner = model.owner {
-                ReviewOwnerTags(owner: owner)
-            }
+            ReviewOwnerSection(model: model)
         }
+        .checksClients(for: model)
     }
 
     private var photoAndTitle: some View {

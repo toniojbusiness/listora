@@ -30,6 +30,10 @@ protocol ListingClientsSource: Sendable {
     func clients() async throws(APIFailure) -> [ListingClient]
     /// A client's pickups, the newest day first; nil when the client no longer exists.
     func pickups(clientID: String) async throws(APIFailure) -> [ListingPickup]?
+    /// Records a pickup of a client made on `day`, `yyyy-MM-dd`: "New pickup", where the bag is
+    /// being listed. Asking again with the same key makes no second pickup. Nil when the client
+    /// no longer exists.
+    func startPickup(clientID: String, day: String, idempotencyKey: String) async throws(APIFailure) -> ListingPickup?
 }
 
 extension ListingOwner {
@@ -118,6 +122,27 @@ extension UploadAPI: ListingClientsSource {
             }
         case .notFound:
             return nil
+        case let .default(statusCode, response):
+            throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
+    func startPickup(clientID: String, day: String, idempotencyKey: String) async throws(APIFailure) -> ListingPickup? {
+        let output = try await call {
+            try await client.createClientPickup(
+                path: .init(clientId: clientID),
+                headers: .init(idempotencyKey: idempotencyKey),
+                body: .json(.init(pickedUpOn: day)),
+            )
+        }
+        switch output {
+        case let .created(response):
+            let pickup = try body { try response.body.json }
+            return ListingPickup(id: pickup.id, pickedUpOn: pickup.pickedUpOn)
+        case .notFound:
+            return nil
+        case let .unprocessableContent(response):
+            throw APIFailure(statusCode: 422, response: response)
         case let .default(statusCode, response):
             throw APIFailure(statusCode: statusCode, response: response)
         }

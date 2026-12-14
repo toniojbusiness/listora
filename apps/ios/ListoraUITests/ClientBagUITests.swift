@@ -138,6 +138,10 @@ final class ClientBagUITests: XCTestCase {
         shoot.tap()
         let shutter = app.buttons["camera.shutter"]
         try require(shutter.waitForExistence(timeout: 10), "the batch camera never opened")
+        // The camera says whose bag it is the whole time.
+        let owner = app.descendants(matching: .any)["camera.owner"]
+        try require(owner.exists && owner.label.contains("Jane Roe"), "the camera does not say whose bag it is")
+        keepScreenshot("A client's bag: camera")
         for _ in 0 ..< 9 {
             try require(waitUntilEnabled(shutter), "the shutter stayed off")
             shutter.tap()

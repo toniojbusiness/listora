@@ -34,6 +34,8 @@ protocol ReviewService: Sendable {
     /// Fixes the haul's total or count; every item in it gets its new share.
     func replaceHaul(haulID: String, with haul: HaulReplace) async throws(APIFailure) -> Haul
     func usage() async throws(APIFailure) -> Usage
+    /// Whether the account has any client, so an item that is not a client's can be moved to one.
+    func hasClients() async throws(APIFailure) -> Bool
     /// The server's text model's reading of the phrases of a spoken correction this app could
     /// not parse. A proposal only: it changes nothing on the item.
     func interpretVoiceCorrection(itemID: String, transcript: String, idempotencyKey: String)
@@ -197,6 +199,13 @@ struct APIReviewService: ReviewService {
     func usage() async throws(APIFailure) -> Usage {
         switch try await call({ try await client.getUsage() }) {
         case let .ok(response): try body { try response.body.json }
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
+    func hasClients() async throws(APIFailure) -> Bool {
+        switch try await call({ try await client.listClients() }) {
+        case let .ok(response): try !body { try response.body.json }.data.isEmpty
         case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
         }
     }

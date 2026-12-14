@@ -47,6 +47,14 @@ final class FakeClientsSource: ListingClientsSource {
         var failure: APIFailure?
         var clientReads = 0
         var pickupReads: [String] = []
+        /// Each pickup started, in order: whose, the day, and the request's key.
+        var pickupStarts: [PickupStart] = []
+    }
+
+    struct PickupStart: Equatable {
+        var clientID: String
+        var day: String
+        var key: String
     }
 
     let state: Mutex<State>
@@ -83,6 +91,34 @@ final class FakeClientsSource: ListingClientsSource {
             throw failure
         }
         return known ? pickups ?? [] : nil
+    }
+
+    var pickupStarts: [PickupStart] {
+        state.withLock(\.pickupStarts)
+    }
+
+    /// Records the pickup like the server: the newest day first, and the same key answers the
+    /// pickup it made before.
+    func startPickup(clientID: String, day: String, idempotencyKey: String) async throws(APIFailure) -> ListingPickup? {
+        let (pickup, failure) = state.withLock { state -> (ListingPickup?, APIFailure?) in
+            state.pickupStarts.append(PickupStart(clientID: clientID, day: day, key: idempotencyKey))
+            if let failure = state.failure {
+                return (nil, failure)
+            }
+            guard state.clients.contains(where: { $0.id == clientID }) else { return (nil, nil) }
+            let id = "pickup-\(idempotencyKey)"
+            if let made = state.pickups[clientID]?.first(where: { $0.id == id }) {
+                return (made, nil)
+            }
+            let pickup = ListingPickup(id: id, pickedUpOn: day)
+            state.pickups[clientID] = ([pickup] + (state.pickups[clientID] ?? []))
+                .sorted { $0.pickedUpOn > $1.pickedUpOn }
+            return (pickup, nil)
+        }
+        if let failure {
+            throw failure
+        }
+        return pickup
     }
 }
 

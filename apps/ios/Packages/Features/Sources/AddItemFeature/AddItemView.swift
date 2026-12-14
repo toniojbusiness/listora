@@ -132,7 +132,10 @@ struct DraftListView: View {
             .fullScreenCover(item: $camera) { session in
                 switch session {
                 case .single:
-                    CameraCaptureView(camera: environment.makeCamera()) { shots in
+                    CameraCaptureView(
+                        camera: environment.makeCamera(),
+                        header: model.shootingOwner().map { AnyView(OwnerCameraBanner(owner: $0)) },
+                    ) { shots in
                         camera = nil
                         if let id = await model.save(shots) {
                             path.append(.draft(id))
@@ -142,6 +145,7 @@ struct DraftListView: View {
                     BatchCaptureView(
                         camera: environment.makeCamera(),
                         model: model.captureModel(for: batchID, reader: environment.signalReader),
+                        owner: model.shootingOwner(ofBatch: batchID),
                     ) { kept in
                         await finishBatchCapture(batchID, kept: kept)
                     }

@@ -1,6 +1,7 @@
 import APIClient
 import Core
 import Foundation
+import ListoraAPI
 import SwiftUI
 
 /// Everything the review and price screens need, built once at launch by `AppDependencies`.
@@ -16,6 +17,11 @@ public final class ReviewEnvironment {
     /// Putting a saved item, or a batch's saved items, in a storage bin
     /// (docs/features/storage-bins.md); without it the saved screens offer no bin.
     public var binPicker: BinPicking?
+    /// The sheet a client's page opens on an item (the Clients feature's, from `AppDependencies`):
+    /// its code, and moving it to another client or to the seller's own. The review opens the
+    /// same one, so there is one way to move an item; without it the review offers no move. It
+    /// answers nil where the clients' screens are not there.
+    public var clientItemSheet: ClientItemSheet?
 
     public convenience init(
         apiClient: APIClient,
@@ -62,6 +68,7 @@ public final class ReviewEnvironment {
     {
         ReviewFlowView(environment: self, request: request, onFinished: onFinished)
             .environment(\.binPicking, binPicker)
+            .environment(\.clientItemSheet, clientItemSheet)
     }
 
     /// The rapid review of a batch's items (docs/features/batch.md): `onEvent` hears of each saved
@@ -72,6 +79,7 @@ public final class ReviewEnvironment {
     ) -> some View {
         BatchReviewView(environment: self, request: request, onEvent: onEvent)
             .environment(\.binPicking, binPicker)
+            .environment(\.clientItemSheet, clientItemSheet)
     }
 
     func makeModel(for request: ItemReviewRequest) -> ReviewFlowModel {
@@ -99,6 +107,11 @@ public struct BinPicking: Sendable {
     }
 }
 
+/// The item sheet another feature provides (the Clients feature's, from `AppDependencies`), for
+/// an item as the lists name it; nil when there is none to show.
+public typealias ClientItemSheet = @MainActor (Components.Schemas.ItemSummary) -> AnyView?
+
 extension EnvironmentValues {
     @Entry var binPicking: BinPicking?
+    @Entry var clientItemSheet: ClientItemSheet?
 }
