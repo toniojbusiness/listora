@@ -54,33 +54,35 @@ function LayoutForm({ style }: { readonly style: DescriptionStyle }) {
       <p className="ds-type-subheadline ds-text-secondary">{LAYOUT_EXPLAINED}</p>
       {style.layouts.length === 0 ? null : (
         <Section title="Start from" detail="Pick a layout, then make it yours below.">
-          <List label="Layouts to start from">
-            {style.layouts.map((layout) => (
-              <ListRow
-                key={layout.id}
-                title={layout.name}
-                subtitle={layout.summary}
-                trailing={
-                  chosen?.id === layout.id ? (
-                    <Icon name="check" label="Chosen" />
-                  ) : (
-                    <Button
-                      variant="tertiary"
-                      size="compact"
-                      disabled={save.isPending}
-                      aria-label={`Start from ${layout.name}`}
-                      onClick={() => {
-                        setDraft(layout.depop);
-                        save.reset();
-                      }}
-                    >
-                      Use
-                    </Button>
-                  )
-                }
-              />
-            ))}
-          </List>
+          <Card>
+            <List label="Layouts to start from">
+              {style.layouts.map((layout) => (
+                <ListRow
+                  key={layout.id}
+                  title={layout.name}
+                  subtitle={layout.summary}
+                  trailing={
+                    chosen?.id === layout.id ? (
+                      <Icon name="check" label="Chosen" />
+                    ) : (
+                      <Button
+                        variant="tertiary"
+                        size="compact"
+                        disabled={save.isPending}
+                        onClick={() => {
+                          setDraft(layout.depop);
+                          save.reset();
+                        }}
+                      >
+                        {/* The visible word starts the button's name, and the layout ends it. */}
+                        Use <span className="ds-visually-hidden">{layout.name}</span>
+                      </Button>
+                    )
+                  }
+                />
+              ))}
+            </List>
+          </Card>
           {chosen === undefined ? (
             <StatusBadge status={{ tone: 'neutral', label: 'Your own words' }} />
           ) : null}

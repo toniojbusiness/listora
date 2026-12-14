@@ -90,19 +90,23 @@ export function SettingsPage() {
     <Page title="Settings" width="readable">
       <ProfileCard signedInEmail={email} />
       <Section title="Marketplaces">
-        <List>
-          <MarketplacesRow />
-        </List>
+        <Card>
+          <List>
+            <MarketplacesRow />
+          </List>
+        </Card>
       </Section>
       <Section title="Selling">
-        <List>
-          <ListRow
-            title="Listing layout"
-            to="/settings/listing-layout"
-            leading={<Icon name="document" />}
-            subtitle="How Listora writes your listings on Depop, Poshmark, and Vinted"
-          />
-        </List>
+        <Card>
+          <List>
+            <ListRow
+              title="Listing layout"
+              to="/settings/listing-layout"
+              leading={<Icon name="document" />}
+              subtitle="How Listora writes your listings on Depop, Poshmark, and Vinted"
+            />
+          </List>
+        </Card>
       </Section>
       <Section title="Account">
         <div className="settings-account">

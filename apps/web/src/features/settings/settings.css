@@ -13,7 +13,8 @@
 
 .settings-profile-words {
   display: flex;
-  flex: 1;
+  /* Wide enough to read: in a narrow window the button goes under the words instead. */
+  flex: 1 1 12rem;
   flex-direction: column;
   gap: var(--spacingXxs);
   min-width: 0;

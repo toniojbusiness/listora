@@ -34,7 +34,11 @@ const CONNECTIONS = {
       marketplace: 'depop',
       mode: 'api',
       status: 'connected',
-      statusDisplay: { tone: 'success', label: 'Connected' },
+      statusDisplay: {
+        tone: 'success',
+        label: 'Connected',
+        detail: 'Signed in as practice_closet.',
+      },
       capabilities: {},
       availableActions: ['check'],
       displayName: 'practice_closet',
@@ -185,7 +189,7 @@ test('the listing layout: start from an offered layout, make it her own, and sav
   // The layout in use is marked; the other can be started from.
   const layouts = screen.getByRole('list', { name: 'Layouts to start from' });
   expect(within(layouts).getByRole('img', { name: 'Chosen' })).toBeDefined();
-  await user.click(within(layouts).getByRole('button', { name: 'Start from Details list' }));
+  await user.click(within(layouts).getByRole('button', { name: 'Use Details list' }));
   expect((text as HTMLTextAreaElement).value).toBe(DETAILS_LAYOUT);
   expect(screen.queryByText('Your own words')).toBeNull();
 
@@ -230,7 +234,8 @@ test("the marketplaces are read only: each with the server's status, and nothing
   const main = screen.getByRole('main');
   expect(await within(main).findByRole('heading', { name: 'Depop' })).toBeDefined();
   expect(within(main).getByText('Connected')).toBeDefined();
-  expect(within(main).getByText('Signed in as practice_closet.')).toBeDefined();
+  // Who is signed in is the status's own detail, shown once.
+  expect(within(main).getAllByText('Signed in as practice_closet.')).toHaveLength(1);
   expect(within(main).getByRole('heading', { name: 'eBay' })).toBeDefined();
   expect(within(main).getByText('Reconnect needed')).toBeDefined();
   expect(within(main).getByText("eBay stopped accepting Listora's access.")).toBeDefined();

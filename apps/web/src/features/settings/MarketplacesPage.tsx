@@ -12,7 +12,10 @@ import { marketplaceName, MODE_NOTES, modeLabel } from './marketplaces.ts';
 import { useConnections, type Connection } from './queries.ts';
 import './settings.css';
 
-/** One marketplace: its name, how Listora works with it, and the server's status in full. */
+/**
+ * One marketplace: its name, how Listora works with it, and the server's status in full. The
+ * status's own detail says who is signed in, so the page adds no sentence of its own.
+ */
 function MarketplaceCard({ connection }: { readonly connection: Connection }) {
   const mode = modeLabel(connection.mode);
   return (
@@ -23,11 +26,6 @@ function MarketplaceCard({ connection }: { readonly connection: Connection }) {
           {mode === undefined ? null : <span className="settings-mode">{mode}</span>}
         </div>
         <StatusBadge status={connection.statusDisplay} showDetail />
-        {connection.displayName === undefined ? null : (
-          <p className="ds-type-subheadline ds-text-secondary">
-            Signed in as {connection.displayName}.
-          </p>
-        )}
       </div>
     </Card>
   );

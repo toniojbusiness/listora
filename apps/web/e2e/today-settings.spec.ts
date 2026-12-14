@@ -212,7 +212,7 @@ test('the listing layout is saved as her own words, then put back to the default
   // Opened again it shows what was saved; starting from Listora's layout goes back to it.
   await main.getByRole('link', { name: 'Listing layout' }).click();
   await expect(text).toHaveValue(`${standard.depop}\n${own}`);
-  await main.getByRole('button', { name: `Start from ${standard.name}` }).click();
+  await main.getByRole('button', { name: `Use ${standard.name}` }).click();
   await expect(text).toHaveValue(standard.depop);
   await expect(main.getByText('Your own words')).toHaveCount(0);
   await main.getByRole('button', { name: 'Save' }).click();
@@ -254,11 +254,24 @@ test('the marketplaces are shown as the server says, with nothing to change them
   expect(changes.filter((change) => !change.includes('/dev/auth'))).toEqual([]);
 });
 
-test('Sign out in Settings ends the sign-in: nothing is kept, and Back shows the sign-in', async ({
+test('signed out, Settings is only the sign-in; Sign out in Settings keeps nothing, and Back shows the sign-in', async ({
   page,
   request,
 }) => {
   requireStack();
+  // Signed out, a deep link into Settings shows only the sign-in and asks the API nothing.
+  const early: string[] = [];
+  const watch = (sent: { url(): string }): void => {
+    if (sent.url().startsWith(`${STACK_API_URL}/v1/`)) early.push(sent.url());
+  };
+  page.on('request', watch);
+  await page.goto(`${STACK_ORIGIN}/settings/profile`);
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Profile' })).toHaveCount(0);
+  await expect(page.getByLabel('Your name')).toHaveCount(0);
+  expect(early).toEqual([]);
+  page.off('request', watch);
+
   await signIn(page, request, '/today');
   await expect(page.getByRole('heading', { level: 1, name: 'Today' })).toBeVisible();
   await page
