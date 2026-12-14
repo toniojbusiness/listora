@@ -35,6 +35,7 @@ describe('API feature discovery', () => {
       // The consignment build's later pieces each add their folder on the line below their
       // slot, and edit no other line of this list (docs/features/clients.md).
       // Slot (backups, piece P6): 'backups' goes on the line below this one.
+      'backups',
       'batches',
       // Slot (client updates, piece P7): 'client-updates' goes on the line below this one.
       'clients',

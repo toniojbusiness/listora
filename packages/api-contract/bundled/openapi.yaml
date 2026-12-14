@@ -107,6 +107,8 @@ tags:
     description: The 90-day clock of a client's pickups, days left, the heads-up, the Give back list, and marking an item as given back (docs/features/pickups.md).
   - name: consignment
     description: Consignment money, the deal's terms, each sale's split, monthly statements, payouts, supplies, and the seller's take-home (docs/features/consignment.md).
+  - name: backups
+    description: Backups of the seller's records, a small one to email and a full one to lock and save, as files that open without Listora (docs/features/backups.md).
 paths:
   /health/live:
     get:
@@ -5685,6 +5687,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SuppliesLog'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/backups/small:
+    get:
+      tags:
+        - backups
+      operationId: getSmallBackup
+      summary: Get the small backup, the one to email
+      description: |
+        The seller's records as spreadsheet files, for a backup small enough to email: the items,
+        the sales, each client's money and statements, the deal, the expenses, and the seller's
+        take-home by month. A client is named by number ("Client 1") and an item by its code
+        only: no client's name, phone, email, payout handle, or payout note is in any file, so the
+        backup can be mailed and passed on. The app zips `files` as `fileName`. Days are counted
+        in `timeZone`. `422 validation_failed` for an unknown `timeZone`.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The small backup's files.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Backup'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/backups/full:
+    get:
+      tags:
+        - backups
+      operationId: getFullBackup
+      summary: Get the full backup, the one to lock and save
+      description: |
+        Everything in the small backup, plus the clients' details (name, phone, email, how they
+        are paid), the pickups, each item's description, and `photos`: every photo of the items
+        the seller still has, each with the path it takes in the backup. The app downloads the
+        photos, zips them with `files` as `fileName`, and locks the zip with a password the seller
+        chooses (AES-256, the standard password-protected zip, which opens without Listora). The
+        password never reaches the server. Days are counted in `timeZone`.
+        `422 validation_failed` for an unknown `timeZone`.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The full backup's files and photos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Backup'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         default:
@@ -17003,6 +17058,103 @@ components:
           description: |
             The average gap between restock days in the year up to the month's end; absent with
             fewer than two.
+    Backup:
+      type: object
+      description: |
+        A backup of the seller's records (docs/features/backups.md), as the files that go into one
+        zip. The server writes the files; the app makes the zip, so a locked backup's password stays
+        on the seller's device. There is no restore: the files are for reading in a spreadsheet app
+        when Listora cannot be reached.
+      required:
+        - fileName
+        - madeOn
+        - files
+        - photos
+        - photoCount
+      properties:
+        fileName:
+          type: string
+          maxLength: 100
+          description: The name to save the zip as, for example `Listora full backup 2026-12-13.zip`.
+        madeOn:
+          type: string
+          format: date
+          description: The seller's day the backup was made on.
+        files:
+          type: array
+          maxItems: 20
+          description: The spreadsheet and text files, in the order a reader opens them.
+          items:
+            $ref: '#/components/schemas/BackupFile'
+        photos:
+          type: array
+          maxItems: 20000
+          description: |
+            The photos to add, in the items' order; always empty in the small backup. At most
+            20,000: `photoCount` is larger when more exist, and the backup's `Read me.txt` says so.
+          items:
+            $ref: '#/components/schemas/BackupPhoto'
+        photoCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Every photo the backup would hold; `photos` has them all up to 20,000.
+    BackupFile:
+      type: object
+      description: |
+        One file of a backup. A `.csv` file is RFC 4180 (comma-separated, double-quoted where
+        needed, CRLF line ends, UTF-8 with a byte order mark), as `CsvExport` is, so it opens as a
+        sheet in Numbers, Excel, and Google Sheets: the first row names the columns, amounts are
+        plain decimal dollars (`12.50`), days are `YYYY-MM-DD`, and a text cell a spreadsheet would
+        read as a formula starts with an apostrophe.
+      required:
+        - name
+        - content
+        - rowCount
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: The file's name in the zip, for example `Items.csv`.
+        content:
+          type: string
+          maxLength: 50000000
+          description: The file's text.
+        rowCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Rows after the header; 0 for a text file.
+    BackupPhoto:
+      type: object
+      description: One photo of a full backup, 1600 px on its long edge, with no location or other metadata.
+      required:
+        - path
+        - url
+        - byteSize
+        - sha256
+      properties:
+        path:
+          type: string
+          maxLength: 300
+          description: |
+            Where the photo goes in the zip, for example `Photos/Client 1/JR044/1.jpg`. A client is
+            named by number and an item by its code, never by a person's name; the item's row in
+            `Items.csv` names the same folder.
+        url:
+          type: string
+          format: uri
+          description: The unguessable URL the photo is read from.
+        byteSize:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: The file's size, to check the download against.
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Lowercase hex SHA-256 of the file, to check the download against.
     DescriptionStyleLayout:
       type: object
       description: A layout for descriptions that Listora offers, with the instructions it stands for.

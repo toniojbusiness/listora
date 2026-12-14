@@ -38522,4 +38522,365 @@ public enum Operations {
             }
         }
     }
+    /// Get the small backup, the one to email
+    ///
+    /// The seller's records as spreadsheet files, for a backup small enough to email: the items,
+    /// the sales, each client's money and statements, the deal, the expenses, and the seller's
+    /// take-home by month. A client is named by number ("Client 1") and an item by its code
+    /// only: no client's name, phone, email, payout handle, or payout note is in any file, so the
+    /// backup can be mailed and passed on. The app zips `files` as `fileName`. Days are counted
+    /// in `timeZone`. `422 validation_failed` for an unknown `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/backups/small`.
+    /// - Remark: Generated from `#/paths//v1/backups/small/get(getSmallBackup)`.
+    public enum GetSmallBackup {
+        public static let id: Swift.String = "getSmallBackup"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/backups/small/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/backups/small/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetSmallBackup.Input.Query
+            /// - Remark: Generated from `#/paths/v1/backups/small/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetSmallBackup.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetSmallBackup.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetSmallBackup.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.GetSmallBackup.Input.Query,
+                headers: Operations.GetSmallBackup.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/backups/small/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/backups/small/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.Backup)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Backup {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetSmallBackup.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetSmallBackup.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The small backup's files.
+            ///
+            /// - Remark: Generated from `#/paths//v1/backups/small/get(getSmallBackup)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetSmallBackup.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetSmallBackup.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/backups/small/get(getSmallBackup)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/backups/small/get(getSmallBackup)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Get the full backup, the one to lock and save
+    ///
+    /// Everything in the small backup, plus the clients' details (name, phone, email, how they
+    /// are paid), the pickups, each item's description, and `photos`: every photo of the items
+    /// the seller still has, each with the path it takes in the backup. The app downloads the
+    /// photos, zips them with `files` as `fileName`, and locks the zip with a password the seller
+    /// chooses (AES-256, the standard password-protected zip, which opens without Listora). The
+    /// password never reaches the server. Days are counted in `timeZone`.
+    /// `422 validation_failed` for an unknown `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/backups/full`.
+    /// - Remark: Generated from `#/paths//v1/backups/full/get(getFullBackup)`.
+    public enum GetFullBackup {
+        public static let id: Swift.String = "getFullBackup"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/backups/full/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/backups/full/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetFullBackup.Input.Query
+            /// - Remark: Generated from `#/paths/v1/backups/full/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetFullBackup.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetFullBackup.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetFullBackup.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.GetFullBackup.Input.Query,
+                headers: Operations.GetFullBackup.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/backups/full/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/backups/full/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.Backup)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Backup {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetFullBackup.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetFullBackup.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The full backup's files and photos.
+            ///
+            /// - Remark: Generated from `#/paths//v1/backups/full/get(getFullBackup)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetFullBackup.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetFullBackup.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/backups/full/get(getFullBackup)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/backups/full/get(getFullBackup)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
 }

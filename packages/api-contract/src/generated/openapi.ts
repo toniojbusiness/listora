@@ -4012,6 +4012,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/backups/small": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the small backup, the one to email
+         * @description The seller's records as spreadsheet files, for a backup small enough to email: the items,
+         *     the sales, each client's money and statements, the deal, the expenses, and the seller's
+         *     take-home by month. A client is named by number ("Client 1") and an item by its code
+         *     only: no client's name, phone, email, payout handle, or payout note is in any file, so the
+         *     backup can be mailed and passed on. The app zips `files` as `fileName`. Days are counted
+         *     in `timeZone`. `422 validation_failed` for an unknown `timeZone`.
+         */
+        get: operations["getSmallBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/backups/full": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the full backup, the one to lock and save
+         * @description Everything in the small backup, plus the clients' details (name, phone, email, how they
+         *     are paid), the pickups, each item's description, and `photos`: every photo of the items
+         *     the seller still has, each with the path it takes in the backup. The app downloads the
+         *     photos, zips them with `files` as `fileName`, and locks the zip with a password the seller
+         *     chooses (AES-256, the standard password-protected zip, which opens without Listora). The
+         *     password never reaches the server. Days are counted in `timeZone`.
+         *     `422 validation_failed` for an unknown `timeZone`.
+         */
+        get: operations["getFullBackup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9963,6 +10014,72 @@ export interface components {
              */
             averageDaysBetweenRestocks?: number;
         };
+        /**
+         * @description A backup of the seller's records (docs/features/backups.md), as the files that go into one
+         *     zip. The server writes the files; the app makes the zip, so a locked backup's password stays
+         *     on the seller's device. There is no restore: the files are for reading in a spreadsheet app
+         *     when Listora cannot be reached.
+         */
+        Backup: {
+            /** @description The name to save the zip as, for example `Listora full backup 2026-12-13.zip`. */
+            fileName: string;
+            /**
+             * Format: date
+             * @description The seller's day the backup was made on.
+             */
+            madeOn: string;
+            /** @description The spreadsheet and text files, in the order a reader opens them. */
+            files: components["schemas"]["BackupFile"][];
+            /**
+             * @description The photos to add, in the items' order; always empty in the small backup. At most
+             *     20,000: `photoCount` is larger when more exist, and the backup's `Read me.txt` says so.
+             */
+            photos: components["schemas"]["BackupPhoto"][];
+            /**
+             * Format: int32
+             * @description Every photo the backup would hold; `photos` has them all up to 20,000.
+             */
+            photoCount: number;
+        };
+        /**
+         * @description One file of a backup. A `.csv` file is RFC 4180 (comma-separated, double-quoted where
+         *     needed, CRLF line ends, UTF-8 with a byte order mark), as `CsvExport` is, so it opens as a
+         *     sheet in Numbers, Excel, and Google Sheets: the first row names the columns, amounts are
+         *     plain decimal dollars (`12.50`), days are `YYYY-MM-DD`, and a text cell a spreadsheet would
+         *     read as a formula starts with an apostrophe.
+         */
+        BackupFile: {
+            /** @description The file's name in the zip, for example `Items.csv`. */
+            name: string;
+            /** @description The file's text. */
+            content: string;
+            /**
+             * Format: int32
+             * @description Rows after the header; 0 for a text file.
+             */
+            rowCount: number;
+        };
+        /** @description One photo of a full backup, 1600 px on its long edge, with no location or other metadata. */
+        BackupPhoto: {
+            /**
+             * @description Where the photo goes in the zip, for example `Photos/Client 1/JR044/1.jpg`. A client is
+             *     named by number and an item by its code, never by a person's name; the item's row in
+             *     `Items.csv` names the same folder.
+             */
+            path: string;
+            /**
+             * Format: uri
+             * @description The unguessable URL the photo is read from.
+             */
+            url: string;
+            /**
+             * Format: int64
+             * @description The file's size, to check the download against.
+             */
+            byteSize: number;
+            /** @description Lowercase hex SHA-256 of the file, to check the download against. */
+            sha256: string;
+        };
         /** @description A layout for descriptions that Listora offers, with the instructions it stands for. */
         DescriptionStyleLayout: {
             /** @description The layout's stable name (`default`, `details_list`); more may be added. */
@@ -10739,6 +10856,9 @@ export type Payday = components['schemas']['Payday'];
 export type PaydayClient = components['schemas']['PaydayClient'];
 export type TakeHome = components['schemas']['TakeHome'];
 export type SuppliesLog = components['schemas']['SuppliesLog'];
+export type Backup = components['schemas']['Backup'];
+export type BackupFile = components['schemas']['BackupFile'];
+export type BackupPhoto = components['schemas']['BackupPhoto'];
 export type DescriptionStyleLayout = components['schemas']['DescriptionStyleLayout'];
 export type ScanPrices = components['schemas']['ScanPrices'];
 export type ResponseDefaultError = components['responses']['DefaultError'];
@@ -16693,6 +16813,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuppliesLog"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getSmallBackup: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The small backup's files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backup"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getFullBackup: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The full backup's files and photos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backup"];
                 };
             };
             422: components["responses"]["ValidationFailed"];

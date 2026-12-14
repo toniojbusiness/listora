@@ -118,6 +118,8 @@ tags:
   #
   #
   # Slot: backups (piece P6, paths/backups.yaml)
+  - name: backups
+    description: Backups of the seller's records, a small one to email and a full one to lock and save, as files that open without Listora (docs/features/backups.md).
   # (end of the backups slot)
   #
   #
@@ -450,6 +452,10 @@ paths:
   #
   #
   # Slot: backups (piece P6, paths/backups.yaml)
+  /v1/backups/small:
+    $ref: './paths/backups.yaml#/~1v1~1backups~1small'
+  /v1/backups/full:
+    $ref: './paths/backups.yaml#/~1v1~1backups~1full'
   # (end of the backups slot)
   #
   #
@@ -1807,6 +1813,12 @@ components:
     #
     #
     # Slot: backups (piece P6, paths/backups.yaml)
+    Backup:
+      $ref: './components/schemas/backups.yaml#/Backup'
+    BackupFile:
+      $ref: './components/schemas/backups.yaml#/BackupFile'
+    BackupPhoto:
+      $ref: './components/schemas/backups.yaml#/BackupPhoto'
     # (end of the backups slot)
     #
     #

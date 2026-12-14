@@ -2049,6 +2049,33 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/consignment/supplies`.
     /// - Remark: Generated from `#/paths//v1/consignment/supplies/get(getSuppliesLog)`.
     func getSuppliesLog(_ input: Operations.GetSuppliesLog.Input) async throws -> Operations.GetSuppliesLog.Output
+    /// Get the small backup, the one to email
+    ///
+    /// The seller's records as spreadsheet files, for a backup small enough to email: the items,
+    /// the sales, each client's money and statements, the deal, the expenses, and the seller's
+    /// take-home by month. A client is named by number ("Client 1") and an item by its code
+    /// only: no client's name, phone, email, payout handle, or payout note is in any file, so the
+    /// backup can be mailed and passed on. The app zips `files` as `fileName`. Days are counted
+    /// in `timeZone`. `422 validation_failed` for an unknown `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/backups/small`.
+    /// - Remark: Generated from `#/paths//v1/backups/small/get(getSmallBackup)`.
+    func getSmallBackup(_ input: Operations.GetSmallBackup.Input) async throws -> Operations.GetSmallBackup.Output
+    /// Get the full backup, the one to lock and save
+    ///
+    /// Everything in the small backup, plus the clients' details (name, phone, email, how they
+    /// are paid), the pickups, each item's description, and `photos`: every photo of the items
+    /// the seller still has, each with the path it takes in the backup. The app downloads the
+    /// photos, zips them with `files` as `fileName`, and locks the zip with a password the seller
+    /// chooses (AES-256, the standard password-protected zip, which opens without Listora). The
+    /// password never reaches the server. Days are counted in `timeZone`.
+    /// `422 validation_failed` for an unknown `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/backups/full`.
+    /// - Remark: Generated from `#/paths//v1/backups/full/get(getFullBackup)`.
+    func getFullBackup(_ input: Operations.GetFullBackup.Input) async throws -> Operations.GetFullBackup.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -5615,6 +5642,49 @@ extension APIProtocol {
         headers: Operations.GetSuppliesLog.Input.Headers = .init()
     ) async throws -> Operations.GetSuppliesLog.Output {
         try await getSuppliesLog(Operations.GetSuppliesLog.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get the small backup, the one to email
+    ///
+    /// The seller's records as spreadsheet files, for a backup small enough to email: the items,
+    /// the sales, each client's money and statements, the deal, the expenses, and the seller's
+    /// take-home by month. A client is named by number ("Client 1") and an item by its code
+    /// only: no client's name, phone, email, payout handle, or payout note is in any file, so the
+    /// backup can be mailed and passed on. The app zips `files` as `fileName`. Days are counted
+    /// in `timeZone`. `422 validation_failed` for an unknown `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/backups/small`.
+    /// - Remark: Generated from `#/paths//v1/backups/small/get(getSmallBackup)`.
+    public func getSmallBackup(
+        query: Operations.GetSmallBackup.Input.Query,
+        headers: Operations.GetSmallBackup.Input.Headers = .init()
+    ) async throws -> Operations.GetSmallBackup.Output {
+        try await getSmallBackup(Operations.GetSmallBackup.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get the full backup, the one to lock and save
+    ///
+    /// Everything in the small backup, plus the clients' details (name, phone, email, how they
+    /// are paid), the pickups, each item's description, and `photos`: every photo of the items
+    /// the seller still has, each with the path it takes in the backup. The app downloads the
+    /// photos, zips them with `files` as `fileName`, and locks the zip with a password the seller
+    /// chooses (AES-256, the standard password-protected zip, which opens without Listora). The
+    /// password never reaches the server. Days are counted in `timeZone`.
+    /// `422 validation_failed` for an unknown `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/backups/full`.
+    /// - Remark: Generated from `#/paths//v1/backups/full/get(getFullBackup)`.
+    public func getFullBackup(
+        query: Operations.GetFullBackup.Input.Query,
+        headers: Operations.GetFullBackup.Input.Headers = .init()
+    ) async throws -> Operations.GetFullBackup.Output {
+        try await getFullBackup(Operations.GetFullBackup.Input(
             query: query,
             headers: headers
         ))

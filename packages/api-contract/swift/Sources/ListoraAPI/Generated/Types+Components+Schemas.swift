@@ -23871,6 +23871,155 @@ extension Components {
                 case averageDaysBetweenRestocks
             }
         }
+        /// A backup of the seller's records (docs/features/backups.md), as the files that go into one
+        /// zip. The server writes the files; the app makes the zip, so a locked backup's password stays
+        /// on the seller's device. There is no restore: the files are for reading in a spreadsheet app
+        /// when Listora cannot be reached.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/Backup`.
+        public struct Backup: Codable, Hashable, Sendable {
+            /// The name to save the zip as, for example `Listora full backup 2026-12-13.zip`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Backup/fileName`.
+            public var fileName: Swift.String
+            /// The seller's day the backup was made on.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Backup/madeOn`.
+            public var madeOn: Swift.String
+            /// The spreadsheet and text files, in the order a reader opens them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Backup/files`.
+            public var files: [Components.Schemas.BackupFile]
+            /// The photos to add, in the items' order; always empty in the small backup. At most
+            /// 20,000: `photoCount` is larger when more exist, and the backup's `Read me.txt` says so.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Backup/photos`.
+            public var photos: [Components.Schemas.BackupPhoto]
+            /// Every photo the backup would hold; `photos` has them all up to 20,000.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Backup/photoCount`.
+            public var photoCount: Swift.Int32
+            /// Creates a new `Backup`.
+            ///
+            /// - Parameters:
+            ///   - fileName: The name to save the zip as, for example `Listora full backup 2026-12-13.zip`.
+            ///   - madeOn: The seller's day the backup was made on.
+            ///   - files: The spreadsheet and text files, in the order a reader opens them.
+            ///   - photos: The photos to add, in the items' order; always empty in the small backup. At most
+            ///   - photoCount: Every photo the backup would hold; `photos` has them all up to 20,000.
+            public init(
+                fileName: Swift.String,
+                madeOn: Swift.String,
+                files: [Components.Schemas.BackupFile],
+                photos: [Components.Schemas.BackupPhoto],
+                photoCount: Swift.Int32
+            ) {
+                self.fileName = fileName
+                self.madeOn = madeOn
+                self.files = files
+                self.photos = photos
+                self.photoCount = photoCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case fileName
+                case madeOn
+                case files
+                case photos
+                case photoCount
+            }
+        }
+        /// One file of a backup. A `.csv` file is RFC 4180 (comma-separated, double-quoted where
+        /// needed, CRLF line ends, UTF-8 with a byte order mark), as `CsvExport` is, so it opens as a
+        /// sheet in Numbers, Excel, and Google Sheets: the first row names the columns, amounts are
+        /// plain decimal dollars (`12.50`), days are `YYYY-MM-DD`, and a text cell a spreadsheet would
+        /// read as a formula starts with an apostrophe.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/BackupFile`.
+        public struct BackupFile: Codable, Hashable, Sendable {
+            /// The file's name in the zip, for example `Items.csv`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupFile/name`.
+            public var name: Swift.String
+            /// The file's text.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupFile/content`.
+            public var content: Swift.String
+            /// Rows after the header; 0 for a text file.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupFile/rowCount`.
+            public var rowCount: Swift.Int32
+            /// Creates a new `BackupFile`.
+            ///
+            /// - Parameters:
+            ///   - name: The file's name in the zip, for example `Items.csv`.
+            ///   - content: The file's text.
+            ///   - rowCount: Rows after the header; 0 for a text file.
+            public init(
+                name: Swift.String,
+                content: Swift.String,
+                rowCount: Swift.Int32
+            ) {
+                self.name = name
+                self.content = content
+                self.rowCount = rowCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case content
+                case rowCount
+            }
+        }
+        /// One photo of a full backup, 1600 px on its long edge, with no location or other metadata.
+        ///
+        /// - Remark: Generated from `#/components/schemas/BackupPhoto`.
+        public struct BackupPhoto: Codable, Hashable, Sendable {
+            /// Where the photo goes in the zip, for example `Photos/Client 1/JR044/1.jpg`. A client is
+            /// named by number and an item by its code, never by a person's name; the item's row in
+            /// `Items.csv` names the same folder.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupPhoto/path`.
+            public var path: Swift.String
+            /// The unguessable URL the photo is read from.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupPhoto/url`.
+            public var url: Swift.String
+            /// The file's size, to check the download against.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupPhoto/byteSize`.
+            public var byteSize: Swift.Int64
+            /// Lowercase hex SHA-256 of the file, to check the download against.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupPhoto/sha256`.
+            public var sha256: Swift.String
+            /// Creates a new `BackupPhoto`.
+            ///
+            /// - Parameters:
+            ///   - path: Where the photo goes in the zip, for example `Photos/Client 1/JR044/1.jpg`. A client is
+            ///   - url: The unguessable URL the photo is read from.
+            ///   - byteSize: The file's size, to check the download against.
+            ///   - sha256: Lowercase hex SHA-256 of the file, to check the download against.
+            public init(
+                path: Swift.String,
+                url: Swift.String,
+                byteSize: Swift.Int64,
+                sha256: Swift.String
+            ) {
+                self.path = path
+                self.url = url
+                self.byteSize = byteSize
+                self.sha256 = sha256
+            }
+            public enum CodingKeys: String, CodingKey {
+                case path
+                case url
+                case byteSize
+                case sha256
+            }
+        }
         /// A layout for descriptions that Listora offers, with the instructions it stands for.
         ///
         /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout`.

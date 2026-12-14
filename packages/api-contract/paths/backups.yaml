@@ -1,0 +1,51 @@
+/v1/backups/small:
+  get:
+    tags: [backups]
+    operationId: getSmallBackup
+    summary: Get the small backup, the one to email
+    description: |
+      The seller's records as spreadsheet files, for a backup small enough to email: the items,
+      the sales, each client's money and statements, the deal, the expenses, and the seller's
+      take-home by month. A client is named by number ("Client 1") and an item by its code
+      only: no client's name, phone, email, payout handle, or payout note is in any file, so the
+      backup can be mailed and passed on. The app zips `files` as `fileName`. Days are counted
+      in `timeZone`. `422 validation_failed` for an unknown `timeZone`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The small backup's files.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/backups.yaml#/Backup'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/backups/full:
+  get:
+    tags: [backups]
+    operationId: getFullBackup
+    summary: Get the full backup, the one to lock and save
+    description: |
+      Everything in the small backup, plus the clients' details (name, phone, email, how they
+      are paid), the pickups, each item's description, and `photos`: every photo of the items
+      the seller still has, each with the path it takes in the backup. The app downloads the
+      photos, zips them with `files` as `fileName`, and locks the zip with a password the seller
+      chooses (AES-256, the standard password-protected zip, which opens without Listora). The
+      password never reaches the server. Days are counted in `timeZone`.
+      `422 validation_failed` for an unknown `timeZone`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The full backup's files and photos.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/backups.yaml#/Backup'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'

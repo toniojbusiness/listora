@@ -279,7 +279,8 @@ src/
   consignment/   Consignment money: the deal's terms, a sale's split and its typed payout, a
                  client's statements and marking one paid, payday, take-home, the supplies log
                  (docs/features/consignment.md)
-  backups/       Back up now and the weekly backup (docs/features/backups.md; not built yet)
+  backups/       The small backup's and the full backup's files, and the full one's photos, for the
+                 app to zip (docs/features/backups.md)
   client-updates/ The update written for a client (docs/features/client-updates.md; not built yet)
   usage/         getUsage: the plan's quota use, from the counters the AI guards enforce
   listings/      Draft listings, the listing actions (publish, price, revise, end, relist,
@@ -634,7 +635,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/clients.md](features/clients.md)                         | Clients (consignment): numbers, letters, pickups, whose an item is, client codes, the slots  |
 | [features/pickups.md](features/pickups.md)                         | The 90-day clock of a client's pickup, days left, the Give back list (not built yet)         |
 | [features/consignment.md](features/consignment.md)                 | Consignment money: the split, statements, payouts, supplies, take-home, and their screens    |
-| [features/backups.md](features/backups.md)                         | Back up now: the small file to email, the full locked one, the weekly backup (not built yet) |
+| [features/backups.md](features/backups.md)                         | Back up now: the small file to email, the full locked one, the weekly backup, the zip format |
 | [features/client-updates.md](features/client-updates.md)           | The update written for a client, sent by the seller (not built yet)                          |
 | [features/offline.md](features/offline.md)                         | Looking things up and adding items with no internet (not built yet)                          |
 
