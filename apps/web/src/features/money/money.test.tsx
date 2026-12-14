@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import { AppContext } from '../../app-context.tsx';
 import { dismissToasts } from '../../design/index.ts';
 import { errorResponse } from '../../testing/app.tsx';
+import { feature } from './feature.ts';
 import { EveryoneMoneySection, MoneySection, owedNow } from './MoneySection.tsx';
 import { currentMonthIn, monthTitle, sellerTimeZone, shiftMonth, todayIn } from './month.ts';
 import { SaleSplitSection } from './SaleSplitSection.tsx';
@@ -834,9 +835,44 @@ test("a bundle names each item, a paid line says when, and a sale of the seller'
 
   split = saleSplit({ lines: [], sitePayoutAllowed: false });
   await app.services.queryClient.invalidateQueries();
-  await waitFor(() => {
-    expect(section.queryByText('Split with your client')).toBeNull();
+  expect(
+    await section.findByText(
+      "Nothing to split: this sale has no client's item, or it was canceled or returned before it was paid out.",
+    ),
+  ).toBeDefined();
+  expect(section.queryByText('Linen Blend Blazer')).toBeNull();
+});
+
+test("a split that cannot be read says so in the API's words and tries again", async () => {
+  let down = true;
+  const { section, user } = await drawSection(<SaleSplitSection saleId="sale-1" />, ({ path }) => {
+    if (path !== '/v1/consignment/sales/sale-1/split') return undefined;
+    return down
+      ? errorResponse(404, 'not_found', 'That sale is not here.')
+      : Response.json(saleSplit());
   });
+  expect((await section.findByRole('alert')).textContent).toBe('That sale is not here.');
+  down = false;
+  await user.click(section.getByRole('button', { name: 'Try again' }));
+  expect(await section.findByText('Your share')).toBeDefined();
+});
+
+test("the feature hands its sections to a client's page, a sale's page, and the Everyone page", () => {
+  expect(feature.clientSections?.map(({ id, title }) => ({ id, title }))).toEqual([
+    { id: 'money', title: 'Money' },
+  ]);
+  expect(
+    feature.saleSections?.map(({ id, title, Component }) => ({ id, title, Component })),
+  ).toEqual([{ id: 'split', title: 'Split with your client', Component: SaleSplitSection }]);
+  expect(
+    feature.everyoneSections?.map(({ id, title, Component }) => ({ id, title, Component })),
+  ).toEqual([{ id: 'money', title: 'Money', Component: EveryoneMoneySection }]);
+  expect(feature.routes?.map((route) => route.path)).toEqual([
+    'money',
+    'money/supplies',
+    'money/statements',
+    'money/statements/:statementId',
+  ]);
 });
 
 test('nothing in the money screens does arithmetic on an amount of money', () => {

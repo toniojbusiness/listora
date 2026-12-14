@@ -1,12 +1,13 @@
 // The split on a sale's page: each client's item of the sale with what was left after fees and
 // shipping, the client's share, and the seller's. While the fees are an estimate it says so and
 // takes the payout the site showed; once a line is on a paid statement it shows as it was paid.
-// A sale with no client's item draws nothing.
+// A sale with no client's item says there is nothing to split.
 //
-// The sales feature draws this on a sale's page (the iPad's `saleSplit` slot):
-//
-//     <SaleSplitSection saleId={sale.id} />
+// It is the `split` section of a sale's page (`saleSections` in feature.ts): the sales feature
+// draws the heading and this draws what is under it, as the iPad's `saleSplit` slot.
 import { useState } from 'react';
+
+import { problemWords } from '../../api/problem.ts';
 
 import {
   Banner,
@@ -16,7 +17,7 @@ import {
   Fact,
   Facts,
   Money,
-  Section,
+  Skeleton,
   Stack,
   StatusBadge,
 } from '../../design/index.ts';
@@ -80,14 +81,48 @@ function SplitLine({
 }
 
 export function SaleSplitSection({ saleId }: { readonly saleId: string }) {
-  const split = useSaleSplit(saleId).data;
+  const query = useSaleSplit(saleId);
   const [typing, setTyping] = useState(false);
   const [formKey, setFormKey] = useState(0);
 
-  // A sale with no client's item, or one still loading, shows no split: the sale's own page
-  // says what failed to load.
-  const first = split?.lines[0];
-  if (split === undefined || first === undefined) return null;
+  const split = query.data;
+  if (split === undefined) {
+    return (
+      <Card>
+        {query.isError ? (
+          <Stack gap="sm">
+            <p className="money-words" role="alert">
+              {problemWords(query.error).message}
+            </p>
+            <div>
+              <Button
+                onClick={() => {
+                  void query.refetch();
+                }}
+              >
+                Try again
+              </Button>
+            </div>
+          </Stack>
+        ) : (
+          <div role="status" aria-label="Loading the split">
+            <Skeleton width="long" />
+          </div>
+        )}
+      </Card>
+    );
+  }
+
+  const first = split.lines[0];
+  if (first === undefined) {
+    // The sales page draws this section's heading for every sale, so one with no split says so.
+    return (
+      <p className="money-words">
+        Nothing to split: this sale has no client&apos;s item, or it was canceled or returned before
+        it was paid out.
+      </p>
+    );
+  }
 
   const site = marketplaceName(first.marketplace);
   const type = (): void => {
@@ -96,12 +131,13 @@ export function SaleSplitSection({ saleId }: { readonly saleId: string }) {
   };
 
   return (
-    <Section
-      title="Split with your client"
-      detail="The profit above is the whole sale's. Fees and shipping come off first, then this is each side's share."
-    >
+    <>
       <Card>
         <Stack gap="sm">
+          <p className="money-note">
+            The sale&apos;s profit is the whole sale&apos;s. Fees and shipping come off first, then
+            this is each side&apos;s share.
+          </p>
           {split.sitePayoutNeeded ? (
             <Banner
               tone="warning"
@@ -149,6 +185,6 @@ export function SaleSplitSection({ saleId }: { readonly saleId: string }) {
         current={split.sitePayout}
         clearable
       />
-    </Section>
+    </>
   );
 }

@@ -4,7 +4,8 @@
 import { icons } from '../../design/index.ts';
 import type { WebFeature } from '../../frame/feature.ts';
 import { NAV_ORDER } from '../../frame/nav-order.ts';
-import { MoneySection } from './MoneySection.tsx';
+import { EveryoneMoneySection, MoneySection } from './MoneySection.tsx';
+import { SaleSplitSection } from './SaleSplitSection.tsx';
 
 export const feature: WebFeature = {
   name: 'money',
@@ -30,4 +31,9 @@ export const feature: WebFeature = {
   ],
   nav: [{ label: 'Money', to: '/money', order: NAV_ORDER.money, icon: icons.money }],
   clientSections: [{ id: 'money', title: 'Money', order: 20, Component: MoneySection }],
+  // The split's place on a sale's page, under the sale's own fees and profit.
+  saleSections: [
+    { id: 'split', title: 'Split with your client', order: 20, Component: SaleSplitSection },
+  ],
+  everyoneSections: [{ id: 'money', title: 'Money', order: 20, Component: EveryoneMoneySection }],
 };
