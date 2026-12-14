@@ -4,7 +4,7 @@ import type {
   ReportTotals as ReportTotalsView,
   YearReport,
 } from '@listora/api-contract';
-import { MARKETPLACES, type ItemStatus } from '@listora/db';
+import { MARKETPLACES } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import {
   mileageDeductionCents,
@@ -25,6 +25,7 @@ import { validationFailed } from '../errors.ts';
 import { loadMileageRate, yearExpenseRows } from '../expenses/repository.ts';
 import { mileageRateView } from '../expenses/views.ts';
 import type { ApiRouteContext } from '../features.ts';
+import { showsAsReturned } from '../pickups/stock.ts';
 import { keepSlice, loadBooks, sliceBy, within, type KeepSlice } from '../profit/books.ts';
 import { finalKeepView, NOTHING_KEPT, type KeepTotals, type KeptLine } from '../profit/keep.ts';
 import { periodWindow, soldItemRows, type ProfitPeriodQuery } from '../profit/repository.ts';
@@ -415,6 +416,7 @@ const INVENTORY_COLUMNS = [
   'Size',
   'Condition',
   'Status',
+  'Returned on',
   'Quantity',
   'Added on',
   'Purchase date',
@@ -433,7 +435,8 @@ function inventoryCells(row: InventoryExportRow): CsvCell[] {
     row.category,
     row.sizeLabel,
     row.condition,
-    statusText(row.status),
+    statusText(row),
+    row.returnedOn,
     integer(row.quantity),
     row.addedOn,
     row.purchaseDate,
@@ -469,7 +472,14 @@ function costBasis(costCents: number | null, haul: HaulBasis | null): string {
   return `Share of a $${total} haul of ${String(haul.itemCount)}`;
 }
 
-function statusText(status: ItemStatus): string {
+/**
+ * Where the item stands. One given back to its client is "Returned", whatever its status (it
+ * reads `ready` once its listing ended, and it is not stock: docs/features/pickups.md); its day
+ * is the next cell.
+ */
+function statusText(row: Pick<InventoryExportRow, 'status' | 'returnedOn'>): string {
+  if (showsAsReturned(row)) return 'Returned';
+  const { status } = row;
   switch (status) {
     case 'draft':
       return 'Draft';

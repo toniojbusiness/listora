@@ -3,13 +3,25 @@
  * seller holds to sell, so one that is a draft, ready, or listed and was not given back to its
  * client. An item given back keeps its status (so undoing the return puts it back exactly as
  * it was), and every read that counts or offers stock asks here instead of reading the status
- * alone: Inventory's lists and its oldest-first order, dead stock, and sell-through.
+ * alone: Inventory's lists and its oldest-first order, dead stock, and sell-through. A file that
+ * lists every item says "Returned" for it (`showsAsReturned`): the inventory export.
  */
 import { STOCK_ITEM_STATUSES, type ItemStatus } from '@listora/db';
 import { sql, type RawBuilder } from 'kysely';
 
 const isStockStatus = (status: ItemStatus): boolean =>
   (STOCK_ITEM_STATUSES as readonly ItemStatus[]).includes(status);
+
+/** The statuses of an item that sold: the sale is what became of it, given back or not. */
+const SOLD_ITEM_STATUSES: readonly ItemStatus[] = ['sold_pending_delist', 'sold', 'shipped'];
+
+/**
+ * Whether a list shows the item as returned in place of its status, as the apps do ("Returned
+ * Mar 1"): it was given back and did not sell since. Such an item is never stock.
+ */
+export function showsAsReturned(item: { status: ItemStatus; returnedOn: string | null }): boolean {
+  return item.returnedOn !== null && !SOLD_ITEM_STATUSES.includes(item.status);
+}
 
 function statusList(statuses: readonly ItemStatus[]): RawBuilder<unknown> {
   return sql.join(statuses.map((status) => sql.lit(status)));

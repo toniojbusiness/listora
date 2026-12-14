@@ -1,9 +1,10 @@
 /**
  * An item given back to its client is not stock (docs/features/pickups.md), against a real
  * Postgres: it leaves Inventory's draft, ready, and listed lists, the oldest-first order's
- * for-sale group, dead stock, sell-through's unsold side, and Today's drafts card, while every
- * list that is not about stock still shows it, with the day it went back. Undoing the return
- * puts every one of those reads back exactly as it was.
+ * for-sale group, dead stock, sell-through's unsold side, and Today's drafts card, and the
+ * inventory export says "Returned" and the day in place of its status, while every list that is
+ * not about stock still shows it, with the day it went back. Undoing the return puts every one
+ * of those reads back exactly as it was.
  */
 import type { ItemStatus, Marketplace } from '@listora/db';
 import { sql } from 'kysely';
@@ -129,18 +130,42 @@ describe('a returned item is not stock (real Postgres)', () => {
     return names;
   }
 
+  /**
+   * The inventory export's Status and "Returned on" cells, by the item's name. The titles here
+   * hold no comma or quote, so a row's cells are what its commas part.
+   */
+  async function exported(): Promise<Record<string, string>> {
+    const file = await api.call('exportInventory', { token, query: { timeZone: NEW_YORK } });
+    expect(file.status).toBe(200);
+    const [header = [], ...rows] = file.body.content
+      .slice(1)
+      .trimEnd()
+      .split('\r\n')
+      .map((line) => line.split(','));
+    const cell = (row: string[], column: string): string => row[header.indexOf(column)] ?? '';
+    return Object.fromEntries(
+      rows.map((row) => [
+        cell(row, 'Title'),
+        [cell(row, 'Status'), cell(row, 'Returned on')].filter((text) => text !== '').join(' '),
+      ]),
+    );
+  }
+
   /** Every read that counts or offers stock, as one value to compare. */
   async function stock() {
-    const [draft, ready, live, forSale, staleFirst, profit, today, unsold] = await Promise.all([
-      listed({ status: ['draft'] }),
-      listed({ status: ['ready'] }),
-      listed({ status: ['listed'] }),
-      listed({ status: ['draft', 'ready', 'listed'] }),
-      listed({ sort: 'stale_first' }),
-      api.call('getProfit', { token, query: PERIOD }),
-      api.call('getToday', { token, query: { timeZone: NEW_YORK } }),
-      listedItemCount(api.db, tenant, PERIOD),
-    ]);
+    const [draft, ready, live, forSale, staleFirst, profit, today, unsold, csv] = await Promise.all(
+      [
+        listed({ status: ['draft'] }),
+        listed({ status: ['ready'] }),
+        listed({ status: ['listed'] }),
+        listed({ status: ['draft', 'ready', 'listed'] }),
+        listed({ sort: 'stale_first' }),
+        api.call('getProfit', { token, query: PERIOD }),
+        api.call('getToday', { token, query: { timeZone: NEW_YORK } }),
+        listedItemCount(api.db, tenant, PERIOD),
+        exported(),
+      ],
+    );
     expect(profit.status).toBe(200);
     expect(today.status).toBe(200);
     const { deadStock } = profit.body;
@@ -155,6 +180,7 @@ describe('a returned item is not stock (real Postgres)', () => {
       oldest: deadStock.oldest.map((row) => row.title),
       listedUnsold: unsold,
       draftsCard: today.body.cards.find((card) => card.kind === 'review_drafts')?.title,
+      csv,
     };
   }
 
@@ -178,6 +204,14 @@ describe('a returned item is not stock (real Postgres)', () => {
     oldest: ['shirt', 'jacket', 'hat', 'skirt', 'scarf'],
     listedUnsold: 1,
     draftsCard: '1 draft to review',
+    csv: {
+      shirt: 'Ready',
+      jacket: 'Listed',
+      hat: 'Draft',
+      skirt: 'Ready',
+      boots: 'Sold',
+      scarf: 'Ready',
+    },
   };
 
   it('counts every unsold item as stock before any goes back', async () => {
@@ -203,6 +237,15 @@ describe('a returned item is not stock (real Postgres)', () => {
       oldest: ['skirt', 'scarf'],
       listedUnsold: 0,
       draftsCard: undefined,
+      // The export lists every item, and says what became of the ones that went back.
+      csv: {
+        shirt: 'Returned 2027-03-05',
+        jacket: 'Returned 2027-03-05',
+        hat: 'Returned 2027-03-05',
+        skirt: 'Ready',
+        boots: 'Sold',
+        scarf: 'Ready',
+      },
     });
   });
 
@@ -228,6 +271,21 @@ describe('a returned item is not stock (real Postgres)', () => {
     });
     const shirt = await api.call('getItem', { token, params: { itemId: idOf('shirt') } });
     expect(shirt.body).toMatchObject({ status: 'ready', returnedOn: '2027-03-05' });
+  });
+
+  it('says Sold for an item that sold all the same, and keeps the day it went back', async () => {
+    // A buyer was quicker than the take-down: the sale is what became of the item.
+    const setReturnedOn = (day: string | null) =>
+      sql`
+        update inventory_item set returned_on = ${day}
+        where account_id = ${tenant.accountId} and id = ${idOf('boots')}
+      `.execute(api.db);
+    await setReturnedOn('2027-03-02');
+    try {
+      expect((await exported())['boots']).toBe('Sold 2027-03-02');
+    } finally {
+      await setReturnedOn(null);
+    }
   });
 
   it('puts every read back exactly as it was when the return is undone', async () => {

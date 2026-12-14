@@ -1896,7 +1896,8 @@ export interface paths {
          * Export the inventory as CSV
          * @description One CSV row per item the seller has now, by SKU: its details, status, the day it was added
          *     in `timeZone`, its purchase date and place, its cost (and whether that is a haul share),
-         *     and its list price. The app saves `content` as `fileName` and shares it.
+         *     and its list price. An item given back to its client reads "Returned" in place of its
+         *     status, with the day in "Returned on". The app saves `content` as `fileName` and shares it.
          *     `422 validation_failed` for an unknown `timeZone`.
          */
         get: operations["exportInventory"];

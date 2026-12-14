@@ -74,8 +74,13 @@ it.
   of a sale whose fees are an estimate are empty, like its fees and profit.
 - **Inventory** (`listora-inventory-<today>.csv`): every item the seller has, in the order they
   were added. Client, Code, Title,
-  Brand, Category, Size, Condition, Status, Quantity, Added on, Purchase date, Purchased from,
-  Cost, Cost basis, and List price.
+  Brand, Category, Size, Condition, Status, Returned on, Quantity, Added on, Purchase date,
+  Purchased from, Cost, Cost basis, and List price.
+- **Status and Returned on.** An item given back to its client reads "Returned", whatever its
+  stored status (it turns `ready` once its listing ended, and it is not stock:
+  [pickups.md](pickups.md#a-returned-item-is-not-stock)), with the day in "Returned on". One
+  that sold all the same reads "Sold" and keeps the day. The file counts no stock; a count of
+  what is in stock would ask `isStock` (`apps/api/src/pickups/stock.ts`).
 - **Client and Code.** Client is whose the item is, as the app's lists name it: "Client 1" (the
   number, never the client's name, so a file can be passed on), "My own", or empty for an item
   not sorted yet. Code is the item's client code (`JR044`), or empty for an item without one. The

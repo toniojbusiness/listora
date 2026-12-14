@@ -113,6 +113,8 @@ export interface InventoryExportRow extends ExportOwner {
   sizeLabel: string | null;
   condition: string | null;
   status: ItemStatus;
+  /** The day the seller gave it back to its client (`YYYY-MM-DD`); null when they did not. */
+  returnedOn: string | null;
   quantity: number;
   /** The day it was added, in the seller's time zone. */
   addedOn: string;
@@ -123,7 +125,12 @@ export interface InventoryExportRow extends ExportOwner {
   listPriceCents: number | null;
 }
 
-/** Every item of the account, in the order they were added (their system codes' order). */
+/**
+ * Every item of the account, in the order they were added (their system codes' order): the
+ * sold, the archived, and the ones given back to a client among them, each saying which it is.
+ * The file counts no stock; a count of what is in stock would ask `isStock`
+ * (../pickups/stock.ts).
+ */
 export async function inventoryExportRows(
   db: DbExecutor,
   tenant: Tenant,
@@ -149,6 +156,7 @@ export async function inventoryExportRows(
       'item.size_label as sizeLabel',
       'item.condition',
       'item.status',
+      'item.returned_on as returnedOn',
       'item.quantity',
       sql<string>`to_char(item.created_at at time zone ${timeZone}, 'YYYY-MM-DD')`.as('addedOn'),
       sql<string | null>`to_char(item.purchase_date, 'YYYY-MM-DD')`.as('purchaseDate'),
