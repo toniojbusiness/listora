@@ -4,8 +4,9 @@ import ListoraAPI
 /// A marketplace's version of the listing before the seller touches it, as the List flow fills
 /// its review and List all sends it: the marketplace's draft copy, else the seller's own copy from
 /// the review if they edited it, else the analysis's copy for that marketplace, else the item's
-/// title and description, with the item's measurements written into the Depop description
-/// (``MeasurementCopy``); the price is the draft's, else the item's list price.
+/// title and description, with the item's measurements written into the description for Depop,
+/// Poshmark, and Vinted (``MeasurementCopy``); the price is the draft's, else the item's list
+/// price.
 struct SuggestedCopy: Equatable, Sendable {
     var title: String
     var description: String
