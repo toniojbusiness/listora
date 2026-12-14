@@ -227,7 +227,7 @@ private struct PayoutTarget: Identifiable {
 }
 
 /// "Client 1 - Jane Roe - JR", the month, and where the statement stands.
-private struct StatementHeader: View {
+struct StatementHeader: View {
     let statement: ClientStatement
 
     var body: some View {
@@ -250,7 +250,7 @@ private struct StatementHeader: View {
 
 /// The statement's lines added up: what sold, what came off first, what was left, and each side's
 /// share of it.
-private struct StatementTotalsCard: View {
+struct StatementTotalsCard: View {
     let statement: ClientStatement
 
     var body: some View {

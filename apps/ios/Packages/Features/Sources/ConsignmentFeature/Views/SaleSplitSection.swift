@@ -98,7 +98,7 @@ struct SaleSplitSection: View {
 }
 
 /// One client's item of the sale: what was left to share, the client's share, and the seller's.
-private struct SaleSplitLine: View {
+struct SaleSplitLine: View {
     let line: ConsignmentLine
     /// The line's place in the split, which names its rows for UI tests.
     let index: Int
@@ -132,9 +132,10 @@ private struct SaleSplitLine: View {
                 identifier: "saleSplit.line.\(index).sellerShare",
             )
             if let paid = line.paidWith {
-                let month = ConsignmentFormatting.monthTitle(paid.month)
+                let month = StatementMonth(paid.month)
+                let day = DayText.short(paid.paidOn, year: month?.year)
                 StatusBadge(
-                    "On \(month)'s statement, paid \(DayText.short(paid.paidOn))",
+                    "Paid \(day) with \(month?.name ?? paid.month)'s statement",
                     tone: .success,
                     showsIcon: false,
                 )

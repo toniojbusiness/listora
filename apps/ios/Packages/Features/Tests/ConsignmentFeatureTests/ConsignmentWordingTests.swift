@@ -92,6 +92,17 @@ struct ConsignmentWordingTests {
     }
 
     @Test
+    func `the Money screen is one column in a narrow window and two once both fit`() {
+        // An iPhone, and an iPad's narrow side of a split.
+        #expect(MoneyLayout.columns(forWidth: 0) == 1)
+        #expect(MoneyLayout.columns(forWidth: 358) == 1)
+        #expect(MoneyLayout.columns(forWidth: 703) == 1)
+        // Two 340-point columns and the gap between them.
+        #expect(MoneyLayout.columns(forWidth: 704) == 2)
+        #expect(MoneyLayout.columns(forWidth: 1000) == 2)
+    }
+
+    @Test
     func `a client reads by number, with the name on their own pages`() {
         #expect(jane.label == "Client 1")
         #expect(jane.heading == "Client 1 - Jane Roe - JR")

@@ -26,27 +26,26 @@ struct StatementLineRow: View {
     private var summary: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(line.name)
-                        .font(Typography.headline)
-                        .foregroundStyle(Palette.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(line.detail(year: year))
-                        .font(Typography.metadata)
-                        .foregroundStyle(Palette.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(line.name)
+                    .font(Typography.headline)
+                    .foregroundStyle(Palette.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Spacing.sm)
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(ConsignmentFormatting.money(line.clientShare))
                         .font(Typography.emphasis)
                         .foregroundStyle(Palette.textPrimary)
                         .fixedSize()
-                    Text("\(ConsignmentFormatting.rate(basisPoints: line.clientShareBasisPoints)) to the client")
+                    Text("Client's \(ConsignmentFormatting.rate(basisPoints: line.clientShareBasisPoints))")
                         .font(Typography.footnote)
                         .foregroundStyle(Palette.textSecondary)
+                        .fixedSize()
                 }
             }
+            Text(line.detail(year: year))
+                .font(Typography.metadata)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(sums)
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
@@ -62,15 +61,19 @@ struct StatementLineRow: View {
     }
 
     /// "Sold for $100.00, less $10.00 of fees and shipping: $90.00 to share. You keep $54.00."
+    /// A return says what comes back off, in plain amounts.
     private var sums: String {
+        if line.isReturn {
+            let sale = ConsignmentFormatting.money(cents: -line.salePrice.amountCents)
+            let shared = ConsignmentFormatting.money(cents: -line.net.amountCents)
+            let seller = ConsignmentFormatting.money(cents: -line.sellerShare.amountCents)
+            return "Takes back the \(sale) sale that was paid out: \(shared) comes off what was shared, "
+                + "\(seller) of it from your share."
+        }
         let price = ConsignmentFormatting.money(line.salePrice)
+        let off = ConsignmentFormatting.money(cents: line.deductionCents)
         let net = ConsignmentFormatting.money(line.net)
         let seller = ConsignmentFormatting.money(line.sellerShare)
-        if line.isReturn {
-            return "Takes back the \(ConsignmentFormatting.money(cents: -line.salePrice.amountCents)) sale "
-                + "that was paid out: \(net) off what was shared, \(seller) of it yours."
-        }
-        let off = ConsignmentFormatting.money(cents: line.deductionCents)
         return "Sold for \(price), less \(off) of fees and shipping: \(net) to share. You keep \(seller)."
     }
 

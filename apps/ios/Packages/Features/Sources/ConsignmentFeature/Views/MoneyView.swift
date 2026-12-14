@@ -8,6 +8,8 @@ import SwiftUI
 struct MoneyView: View {
     let environment: ConsignmentEnvironment
     @State private var model: MoneyModel
+    /// The width the screen has for its content, measured, so it follows the window.
+    @State private var width: CGFloat = 0
 
     init(environment: ConsignmentEnvironment) {
         self.environment = environment
@@ -22,8 +24,9 @@ struct MoneyView: View {
                 }
                 content
             }
-            .padding(Spacing.md)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .padding(Spacing.md)
         }
         .background(Palette.background)
         .navigationTitle("Money")
@@ -47,21 +50,20 @@ struct MoneyView: View {
             }
             // Side by side where the window is wide enough for two readable columns (an iPad),
             // one under the other elsewhere.
-            ViewThatFits(in: .horizontal) {
+            if MoneyLayout.columns(forWidth: width) > 1 {
                 HStack(alignment: .top, spacing: Spacing.lg) {
                     VStack(alignment: .leading, spacing: Spacing.lg) {
                         TakeHomeCard(takeHome: takeHome)
                         suppliesCard(supplies)
                     }
-                    .frame(minWidth: Self.columnWidth, maxWidth: .infinity, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                     paydaySection(payday)
-                        .frame(minWidth: Self.columnWidth, maxWidth: .infinity, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
-                VStack(alignment: .leading, spacing: Spacing.lg) {
-                    TakeHomeCard(takeHome: takeHome)
-                    paydaySection(payday)
-                    suppliesCard(supplies)
-                }
+            } else {
+                TakeHomeCard(takeHome: takeHome)
+                paydaySection(payday)
+                suppliesCard(supplies)
             }
         } else {
             LoadPlaceholder(
@@ -74,9 +76,6 @@ struct MoneyView: View {
             }
         }
     }
-
-    /// The narrowest a column of the two-column layout reads well at.
-    private static let columnWidth: CGFloat = 340
 
     private func paydaySection(_ payday: Payday) -> some View {
         PaydaySection(payday: payday, environment: environment) {
@@ -96,6 +95,18 @@ struct MoneyView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("money.supplies")
         }
+    }
+}
+
+/// How the Money screen lays its sections out for the width it has: by the window, never the
+/// device (docs/features/ios.md).
+enum MoneyLayout {
+    /// The narrowest a column reads well at: an iPhone's width less the screen's margins.
+    static let minimumColumnWidth: CGFloat = 340
+
+    /// Two columns once both fit side by side with the gap between them, else one.
+    static func columns(forWidth width: CGFloat) -> Int {
+        width >= minimumColumnWidth * 2 + Spacing.lg ? 2 : 1
     }
 }
 

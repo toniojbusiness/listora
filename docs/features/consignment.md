@@ -11,8 +11,10 @@ Code: `packages/consignment` (the rules, pure: `terms.ts`, `split.ts`, `lines.ts
 they are computed from and keeps what was paid), `apps/api/src/consignment` (the routes, the
 checks and sentences, the views), the category filter in `apps/api/src/expenses`
 (`categorySpendRows`, `SUPPLIES_CATEGORY`), and the refused move in
-`apps/api/src/clients/routes.ts` (`translateMoveError`). The screens are piece P5b of the
-consignment build (not built yet). No AI and no marketplace call is involved.
+`apps/api/src/clients/routes.ts` (`translateMoveError`). The screens are the app's
+`ConsignmentFeature` ([The screens](#the-screens)), wired in
+`AppFeature/AppDependencies+Consignment.swift`, and the split's place on a sale's screen in
+`SalesFeature` (`SaleSplitEntry`). No AI and no marketplace call is involved.
 
 ## The split
 
@@ -175,6 +177,47 @@ Other backend code reads the same money from `@listora/consignment`: `loadOpenLi
 not paid yet), `loadMonthLines` (what a month earned, for a client or all), `loadPaidStatements`,
 and `loadPaidLines`.
 
+## The screens
+
+`ConsignmentFeature` draws every amount and sentence as the server sent it and computes none.
+It follows the window's width like the rest of the app, so it is the same on an iPad, an
+iPhone, and later the web.
+
+- **The split on a sale** (`SaleSplitSection`, shown on the sale's screen through the Sales
+  feature's `saleSplit` slot, since a feature never imports another). Under "Fees and profit",
+  each client's item of the sale: what was left after fees and shipping, the client's share
+  with its rate and code, and the seller's share. While the fees are an estimate a banner says
+  so and "Type the payout" takes the payout the site showed (`SitePayoutSheet`); once typed,
+  the split is final, the sale's own fees and payout above follow, and "Change" or "Go back to
+  the estimate" stay until the line is on a paid statement, which it then names. A return after
+  payout shows as its own line. A sale with no client's item shows no split. For a client's
+  sale the sale's profit reads "Profit before the split", since it is the whole sale's.
+- **Money** (Settings > Business > Money, `MoneyView`), one month at a time with a step to the
+  months before, never past this month; two columns in a wide window:
+  - **Your take-home**: the seller's share of the clients' items, the profit of their own,
+    supplies off, and the take-home, marked estimated while a sale it counts is. It says that
+    the profit dashboard, Today, and Reports show the whole shop before the clients' shares.
+  - **Payday**: what is owed and already paid, and each client by number with their color, how
+    they are paid, and where their statement stands ("Owed", "1 estimated", "Paid Dec 5",
+    "Nothing owed", "Settled in December"). A row opens the statement.
+  - **Supplies**: the month's spend and restock pace; it opens the log (`SuppliesView`), where
+    a purchase is added (its day within the month shown, what was bought, the amount) and one
+    recorded by mistake is swiped away.
+- **A statement** (`StatementView`): the client's heading, the totals (sold, fees and shipping,
+  left to share, the client's share, the seller's), then each line with its code, day, and
+  marketplace, the sum in a sentence, and its marks (estimated fees, carried over, return). A
+  line still from estimated fees has "Type the payout <site> showed" right on it. The server's
+  reason a statement can't be paid shows as given, and "Mark paid" is offered only without one:
+  it asks for the day (today to start with, never later) and an optional note, and sends the
+  total as shown, so a statement that changed meanwhile is refused, read again, and shows its
+  new total. A retry of the same payment reuses its Idempotency-Key. A paid statement shows how
+  and when it was paid and offers "Undo payout", which asks first. A line opens its sale.
+- **A client's page** (the `money` section of `ClientPageSections`): for one client, what they
+  are owed now and their statements, newest first; for "Everyone", this month's owed total and
+  take-home with the way to Money; nothing for the seller's own and unsorted items.
+- **Settings' Money row** says what needs the seller: sold items waiting for their site's
+  payout (marked "Needs attention"), else what is owed or was paid this month.
+
 ## Local development
 
 Nothing to switch on and no credential.
@@ -184,6 +227,15 @@ Nothing to switch on and no credential.
   net, estimated fees flagged and a typed payout standing in for them, a return after payout
   under both policies, the terms of the day, what a month's statement holds, what stops a
   payout, the open months, take-home, and the restock pace.
+- `packages/e2e/src/consignment-seed.int.test.ts`: on the real local stack, the UI tests' seed
+  (`POST /consignment/sale` on the control endpoint, `seedClientSale`: a client of its own with
+  one item sold on Poshmark, its fees an estimate), the payout typed, and the statement paid.
+- The app: `ConsignmentFeatureTests` (the month and day arithmetic, the wording, and each model
+  against a scripted service: reads, the payout typed, marking paid with its total and key,
+  a changed statement, undo, supplies, signed out), `SalesFeatureTests`' `SaleSplitSlotTests`,
+  and `ConsignmentMoneyUITests` against the local stack (the split on the sale made final, the
+  statement marked paid, a supplies purchase, the take-home; and an estimated statement that
+  waits for its site's payout).
 - `apps/api/src/consignment/consignment.int.test.ts`: the API on a real Postgres. A sale's
   split, a statement with a carried line and a sale at 10 pm on the month's last day, the
   payout refused on a stale total, the paid statement frozen, a typed payout as the sale's own
@@ -220,8 +272,15 @@ a label and a handle, never an account or card number, as on the client's profil
 
 ## Open items
 
-- **The screens** (P5b): the split on a sale, the statement, payday, the supplies log, and
-  take-home; a seed of a client's sale for their UI tests in the e2e stack's slot.
+- **The whole shop's profit elsewhere.** The profit dashboard (`getProfit`), Today's money
+  summary, and Reports' year (`getYearReport`, the sales CSV) count a client's sale in full,
+  before the client's share. The take-home card and the sale's "Profit before the split" say
+  so; those three screens need the seller's share, or a label, of their own.
+- **The deal's terms have no screen.** The API lists, adds, and deletes versions
+  (`listConsignmentTerms`); the app shows each line's rate but not the terms, and the one
+  deal is the standard one until a version is recorded through the API.
+- **Dynamic Type and the iPad pass.** The money screens were laid out for both widths but not
+  yet seen at the largest text size or on an iPad simulator.
 - **A client who owes and has nothing left to sell.** A return after payout with no later sale
   stays on the open statement; there is no way to mark it settled by hand.
 - **An old item sorted to a client** brings its unpaid sales onto that client's statement. The

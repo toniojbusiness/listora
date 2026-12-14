@@ -162,6 +162,11 @@ tax, other), each `estimated` or `actual`:
   failure: the job runs again after 2 minutes, then 10, 1 hour, 6 hours, and 24 hours, and then
   stops. No access (a connection granted before Listora asked for `sell.finances`), an unknown
   order, or no fee at all: the sale keeps its estimate.
+- **Actual when the seller types the payout.** For a sale with a client's item whose fees are
+  an estimate, the payout the marketplace showed, typed by the seller, replaces the estimated
+  lines with one actual line, "Fees, from the payout you typed"
+  ([consignment.md](consignment.md#estimated-fees)); the marketplace's own fees, reported
+  later, replace it in turn.
 
 ## Payout, profit, and ROI
 

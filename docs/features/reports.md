@@ -26,7 +26,8 @@ seller's IANA time zone. A year outside 2000 to 2100 or an unknown time zone is 
   - `fees` while any of its sales' fees are still the fee table's estimate or have no fee line
     at all (`feesUnknownCount` says how many sales); the marketplace's own fees replace the
     estimate when its API reports them ([sales.md](sales.md#fee-lines)), so today only sales on
-    an API-connected eBay or Depop account have them;
+    an API-connected eBay or Depop account have them, and a client's sale whose payout the
+    seller typed ([consignment.md](consignment.md#estimated-fees));
   - `costOfGoods` while any sold item has no cost (`missingCostCount`);
   - `netProfit` while either is left out.
 
