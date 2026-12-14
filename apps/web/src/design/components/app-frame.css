@@ -54,7 +54,7 @@
   display: none;
 }
 
-.ds-frame-nav {
+.ds-frame-fold {
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -196,11 +196,11 @@
     display: block;
   }
 
-  .ds-frame-nav {
+  .ds-frame-fold {
     display: none;
   }
 
-  .ds-frame-side[data-open] .ds-frame-nav {
+  .ds-frame-side[data-open] .ds-frame-fold {
     display: flex;
   }
 

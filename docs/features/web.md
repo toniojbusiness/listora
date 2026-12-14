@@ -57,8 +57,10 @@ patching it in place. The React hooks lint plugin is left out for the same reaso
 
 `npm run check` runs the web tests and the build with the rest. Lint, the type check, and the
 format check cover `apps/web` like every workspace. The browsers the tests drive are installed
-once by `npm run e2e:browsers --workspace @listora/web` (into `.local/playwright`, next to the
-browser runner's Chromium; about 500 MB).
+once by `npm run e2e:browsers`, run from `apps/web` (into `.local/playwright`, next to the
+browser runner's Chromium; about 500 MB). Run from the repository's root with `--workspace`, the
+same script puts them outside the checkout, because the path is resolved from where `npm` was
+started.
 
 Tests sit next to the code, as everywhere. A component test draws on jsdom with Testing Library
 (`render`, `screen`, `userEvent`); `src/testing/app.tsx` draws the whole app over a sign-in
@@ -251,10 +253,13 @@ export const feature: WebFeature = {
 
 ## States
 
-`src/frame/states.tsx` has the states every screen has besides its content, so that a wait, an
-empty list, and a failure look and read the same everywhere:
+`src/frame/states.tsx` hands on the states every screen has besides its content, so that a
+wait, an empty list, and a failure look and read the same everywhere. They are the design
+language's own ([src/design/README.md](../../apps/web/src/design/README.md)), and a screen may
+import them from either place:
 
-- `LoadingState`: placeholder bars, never a spinner, with a label for a screen reader.
+- `LoadingState`: placeholders shaped like the content to come, never a spinner, with a label
+  for a screen reader.
 - `EmptyState`: nothing here yet, and what would put something here. A page that is only this
   state passes `heading="h1"`.
 - `ErrorState`: the problem in words (`problemWords`), and "Try again" when given `onRetry`.
@@ -263,9 +268,9 @@ empty list, and a failure look and read the same everywhere:
 - `OfflineBanner` (already in the frame): says there is no connection.
 - `ExternalLink` (`src/frame/ExternalLink.tsx`): the only way to link out of the app.
 
-They are the frame's own until the design language has its `EmptyState`, `Banner`, and
-skeletons. A component missing from `src/design` is asked for; until it lands a piece keeps a
-private one in its own folder.
+The frame itself is drawn with the design language's components: the side list is its
+`AppFrame`, the sign-in its fields and buttons. A component missing from `src/design` is asked
+for; until it lands a piece keeps a private one in its own folder.
 
 ## What the pieces share
 
@@ -274,10 +279,11 @@ private one in its own folder.
   [design.md](design.md)), the components, and the icons. A client color's four tokens are
   `--clientCoralFill`, `--clientCoralOnFill`, `--clientCoralInk`, and `--clientCoralSoft`, and so
   on for each of the ten names. Its entry is `src/design/index.ts`, which imports its own CSS;
-  `main.tsx` loads it when it exists. Fonts are files in `public/fonts/`, loaded by the design
-  CSS from `/fonts/...`; nothing is loaded from another site. The frame reads the body and display
-  fonts as `--fontBody` and `--fontDisplay`. The frame's own CSS (`src/frame/frame.css`) uses only these variables, each with a
-  system color after it, and repeats no value of the palette.
+  `main.tsx` loads it. Fonts are files in `public/fonts/`, loaded by the design CSS from
+  `/fonts/...`; nothing is loaded from another site. A screen imports its components from that
+  entry ([src/design/README.md](../../apps/web/src/design/README.md) has a line on each). The
+  frame's own CSS (`src/frame/frame.css`) only places the design's components, uses only these
+  variables, and repeats no value of the palette.
 - **Words and math are the server's.** The web draws what the API sends: no arithmetic on money
   and no counting of days in the browser. A missing field or sentence is a finding for the
   server, not something to work around.

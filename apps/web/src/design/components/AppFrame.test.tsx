@@ -55,11 +55,14 @@ function frame(at: string) {
 it('is the side list as a named navigation, and the screen as the page’s main part', () => {
   render(frame('/inventory'));
   const nav = screen.getByRole('navigation', { name: 'Listora' });
+  // The wordmark home first, then the rows: the whole side column is the navigation.
   expect(
     within(nav)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href')),
-  ).toEqual(['/', '/inventory', '/money', '/clients/c1']);
+  ).toEqual(['/', '/', '/inventory', '/money', '/clients/c1']);
+  expect(within(nav).getAllByRole('link')[0]?.textContent).toBe('Listora');
+  expect(within(nav).getByText('seller@listora.test')).toBeDefined();
   expect(within(nav).getByRole('heading', { level: 2 }).textContent).toBe('Clients');
   const main = screen.getByRole('main');
   expect(main.id).toBe('main');
@@ -95,7 +98,7 @@ it('folds the side list under a Menu button, and folds it again when a row is ch
   const menu = screen.getByRole('button', { name: 'Menu' });
   expect(menu.getAttribute('aria-expanded')).toBe('false');
   expect(document.getElementById(menu.getAttribute('aria-controls') ?? '')).toBe(
-    container.querySelector('.ds-frame-nav'),
+    container.querySelector('.ds-frame-fold'),
   );
   await userEvent.click(menu);
   expect(menu.getAttribute('aria-expanded')).toBe('true');

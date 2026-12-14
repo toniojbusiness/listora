@@ -108,6 +108,8 @@ export function Wordmark({ size = 30 }: { readonly size?: number }) {
       aria-label="Listora"
       focusable="false"
     >
+      {/* The name in words too, for whatever reads the drawing's text instead of its label. */}
+      <title>Listora</title>
       <g
         transform={`translate(${String(WORDMARK_MARK.x)} ${String(WORDMARK_MARK.y)}) scale(${String(WORDMARK_MARK.scale)})`}
       >

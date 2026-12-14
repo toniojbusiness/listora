@@ -1,7 +1,8 @@
-import { useId, useState, type SubmitEvent } from 'react';
+import { useState, type SubmitEvent } from 'react';
 
 import { problemWords } from '../api/problem.ts';
 import { useConfig, useSession, useSessionState } from '../app-context.tsx';
+import { Banner, Button, Card, Stack, TextField, Wordmark } from '../design/index.ts';
 import type { Challenge } from '../session/driver.ts';
 import type { SessionState } from '../session/session.ts';
 
@@ -32,10 +33,6 @@ export function SignInPage() {
   const [challenge, setChallenge] = useState<Challenge>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
-  const emailId = useId();
-  const codeId = useId();
-  const problemId = useId();
-
   const run = async (action: () => Promise<void>): Promise<void> => {
     setBusy(true);
     setProblem(undefined);
@@ -65,98 +62,104 @@ export function SignInPage() {
     void run(() => session.signIn(challenge, code));
   };
 
+  // What went wrong, announced at once, under the field it is about.
+  const trouble = problem === undefined ? null : <Banner tone="danger">{problem}</Banner>;
+
   return (
     <main className="sign-in">
-      <h1 className="wordmark">Listora</h1>
-      {notice === undefined ? null : (
-        <p className="banner" role="status">
-          {notice}
-        </p>
-      )}
-      {challenge === undefined ? (
-        <form onSubmit={onEmail} noValidate>
-          <label htmlFor={emailId}>Email</label>
-          <input
-            id={emailId}
-            name="email"
-            type="email"
-            autoComplete="username"
-            inputMode="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            required
-            // The page has one job: the field is where typing starts.
-            autoFocus
-            value={email}
-            aria-describedby={problem === undefined ? undefined : problemId}
-            onChange={(event) => {
-              setEmail(event.target.value);
-            }}
-          />
-          <button
-            type="submit"
-            className="button button-primary"
-            disabled={busy || email.trim() === ''}
-          >
-            Email me a code
-          </button>
-        </form>
-      ) : (
-        <form onSubmit={onCode} noValidate>
-          <p>If {challenge.email} can sign in to Listora, a code is on its way to that inbox.</p>
-          <label htmlFor={codeId}>Code from the email</label>
-          <input
-            id={codeId}
-            name="code"
-            type="text"
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            maxLength={12}
-            required
-            autoFocus
-            value={code}
-            aria-describedby={problem === undefined ? undefined : problemId}
-            onChange={(event) => {
-              setCode(event.target.value);
-            }}
-          />
-          <button
-            type="submit"
-            className="button button-primary"
-            disabled={busy || code.trim() === ''}
-          >
-            Sign in
-          </button>
-          <div className="sign-in-more">
-            <button
-              type="button"
-              className="button"
-              disabled={busy}
-              onClick={() => {
-                void sendCode();
-              }}
-            >
-              Send a new code
-            </button>
-            <button
-              type="button"
-              className="button"
-              disabled={busy}
-              onClick={() => {
-                setChallenge(undefined);
-                setProblem(undefined);
-              }}
-            >
-              Use a different email
-            </button>
-          </div>
-        </form>
-      )}
-      {problem === undefined ? null : (
-        <p id={problemId} className="field-problem" role="alert">
-          {problem}
-        </p>
-      )}
+      <h1 className="sign-in-brand">
+        <Wordmark size={challenge === undefined ? 56 : 40} />
+      </h1>
+      {notice === undefined ? null : <Banner tone="info">{notice}</Banner>}
+      <Card padding="lg">
+        {challenge === undefined ? (
+          <form onSubmit={onEmail} noValidate>
+            <Stack>
+              <TextField
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="username"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+                // The page has one job: the field is where typing starts.
+                autoFocus
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                }}
+              />
+              {trouble}
+              <Button
+                type="submit"
+                variant="primary"
+                size="large"
+                fullWidth
+                loading={busy}
+                disabled={email.trim() === ''}
+              >
+                Email me a code
+              </Button>
+            </Stack>
+          </form>
+        ) : (
+          <form onSubmit={onCode} noValidate>
+            <Stack>
+              <p className="sign-in-sent">
+                If {challenge.email} can sign in to Listora, a code is on its way to that inbox.
+              </p>
+              <TextField
+                label="Code from the email"
+                name="code"
+                type="text"
+                autoComplete="one-time-code"
+                inputMode="numeric"
+                maxLength={12}
+                required
+                autoFocus
+                value={code}
+                onChange={(event) => {
+                  setCode(event.target.value);
+                }}
+              />
+              {trouble}
+              <Button
+                type="submit"
+                variant="primary"
+                size="large"
+                fullWidth
+                loading={busy}
+                disabled={code.trim() === ''}
+              >
+                Sign in
+              </Button>
+              <div className="sign-in-more">
+                <Button
+                  variant="tertiary"
+                  disabled={busy}
+                  onClick={() => {
+                    void sendCode();
+                  }}
+                >
+                  Send a new code
+                </Button>
+                <Button
+                  variant="tertiary"
+                  disabled={busy}
+                  onClick={() => {
+                    setChallenge(undefined);
+                    setProblem(undefined);
+                  }}
+                >
+                  Use a different email
+                </Button>
+              </div>
+            </Stack>
+          </form>
+        )}
+      </Card>
     </main>
   );
 }

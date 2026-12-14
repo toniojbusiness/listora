@@ -1,11 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
-import type { CSSProperties } from 'react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, Outlet } from 'react-router';
 
 import { unwrap } from '../api/problem.ts';
 import { useApi, useSession, useSessionState } from '../app-context.tsx';
+import {
+  AppFrame,
+  Button,
+  ClientMark,
+  SideNavList,
+  SideNavRow,
+  SideNavSection,
+  Skeleton,
+  Wordmark,
+  clientColorNamed,
+} from '../design/index.ts';
 import type { Client, NavRow } from './feature.ts';
-import { EmptyState, ErrorState, LoadingState, OfflineBanner } from './states.tsx';
+import { EmptyState, ErrorState, OfflineBanner } from './states.tsx';
 
 /** The query every part of the app reads the clients through, so one answer serves them all. */
 export const CLIENTS_QUERY_KEY = ['clients'] as const;
@@ -19,103 +29,123 @@ export function useClients() {
   });
 }
 
-/** `coral` as the design system's token name for its fill, `--clientCoralFill`. */
-function clientFill(color: string): string {
-  const name = /^[a-z]+$/.test(color) ? color : 'unknown';
-  return `var(--client${name.charAt(0).toUpperCase()}${name.slice(1)}Fill)`;
-}
-
 /**
- * A client's row: their color, "Client 1", and their code letters. The name shows only on the
- * client's own page, as on the iPad. The color is never the only mark: the number is in words.
+ * A client's row: their color as a mark with their code letters on it, and "Client 1". The
+ * name shows only on the client's own page, as on the iPad. The color is never the only mark:
+ * the number is in words, and the letters are on the mark.
  */
 function ClientRow({ client }: { readonly client: Client }) {
-  // A shade this build does not know has no token, and the mark falls back to a neutral one.
-  const mark = { '--mark-fill': clientFill(client.color) } as CSSProperties;
   return (
-    <li>
-      <NavLink to={`/clients/${client.id}`} className="side-row">
-        <span className="client-mark" style={mark} aria-hidden="true" />
-        <span>Client {client.number}</span>
-        <span className="side-row-end">{client.codeLetters}</span>
-      </NavLink>
-    </li>
+    <SideNavRow
+      to={`/clients/${client.id}`}
+      label={`Client ${String(client.number)}`}
+      mark={
+        <ClientMark
+          // A shade this build does not know falls back as the iPad's does, so a client has
+          // the same color on both.
+          color={clientColorNamed(client.color, client.number)}
+          letters={client.codeLetters}
+          size="row"
+        />
+      }
+    />
   );
 }
 
-function ClientList() {
+/** The clients' rows, or what stands in their place while they load, fail, or are none. */
+function ClientRows() {
   const clients = useClients();
-  if (clients.isPending) return <LoadingState label="Loading your clients" />;
+  // A row of the list that is not a client: the wait, the failure, or that there are none.
+  if (clients.isPending) {
+    return (
+      <li>
+        {/* Placeholders shaped like the rows to come: a mark and a line each. */}
+        <div className="frame-side-loading" role="status">
+          <span className="ds-visually-hidden">Loading your clients</span>
+          {[0, 1].map((row) => (
+            <div className="frame-side-loading-row" key={row}>
+              <Skeleton shape="circle" />
+              <Skeleton width="long" />
+            </div>
+          ))}
+        </div>
+      </li>
+    );
+  }
   if (clients.isError) {
     return (
-      <ErrorState
-        problem={clients.error}
-        onRetry={() => {
-          void clients.refetch();
-        }}
-      />
+      <li className="frame-side-state">
+        <ErrorState
+          problem={clients.error}
+          onRetry={() => {
+            void clients.refetch();
+          }}
+        />
+      </li>
     );
   }
   if (clients.data.data.length === 0) {
-    return <p className="side-note">No clients yet.</p>;
+    return (
+      <li className="frame-side-state">
+        <p className="ds-type-subheadline ds-text-secondary">No clients yet.</p>
+      </li>
+    );
   }
-  return (
-    <ul className="side-list">
-      {clients.data.data.map((client) => (
-        <ClientRow key={client.id} client={client} />
-      ))}
-    </ul>
-  );
+  return clients.data.data.map((client) => <ClientRow key={client.id} client={client} />);
 }
 
 /**
- * The signed-in frame: the side list on the left, as the iPad's sidebar (the areas, then the
+ * The signed-in frame: the side list, as the iPad's sidebar (the wordmark, the areas, the
  * clients by number with their colors, then who is signed in), and the current screen beside it.
  */
 export function Shell({ nav }: { readonly nav: readonly NavRow[] }) {
   const session = useSession();
   const state = useSessionState();
   return (
-    <div className="shell">
-      <a className="skip-link" href="#main">
-        Skip to the page
-      </a>
-      <nav className="side" aria-label="Listora">
-        <Link to="/" className="wordmark">
-          Listora
+    <AppFrame
+      brand={
+        <Link to="/">
+          <Wordmark />
         </Link>
-        {nav.length === 0 ? null : (
-          <ul className="side-list">
-            {nav.map((row) => (
-              <li key={row.to}>
-                <NavLink to={row.to} className="side-row" end={row.to === '/'}>
-                  {row.icon === undefined ? null : <row.icon className="side-row-icon" />}
-                  <span>{row.label}</span>
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        )}
-        <h2 className="side-heading">Clients</h2>
-        <ClientList />
-        <div className="side-foot">
-          <span className="side-email">{state.status === 'signed_in' ? state.email : ''}</span>
-          <button
-            type="button"
-            className="button"
+      }
+      nav={
+        <>
+          {nav.length === 0 ? null : (
+            <SideNavList>
+              {nav.map((row) => (
+                <SideNavRow
+                  key={row.to}
+                  to={row.to}
+                  end={row.to === '/'}
+                  label={row.label}
+                  {...(row.icon === undefined ? {} : { icon: row.icon })}
+                />
+              ))}
+            </SideNavList>
+          )}
+          <SideNavSection title="Clients">
+            <ClientRows />
+          </SideNavSection>
+        </>
+      }
+      foot={
+        <>
+          <span className="frame-email ds-type-footnote ds-text-secondary">
+            {state.status === 'signed_in' ? state.email : ''}
+          </span>
+          <Button
             onClick={() => {
               void session.signOut();
             }}
           >
             Sign out
-          </button>
-        </div>
-      </nav>
-      <main id="main" className="page" tabIndex={-1}>
-        <OfflineBanner />
-        <Outlet />
-      </main>
-    </div>
+          </Button>
+        </>
+      }
+    >
+      <OfflineBanner />
+      <Outlet />
+    </AppFrame>
   );
 }
 

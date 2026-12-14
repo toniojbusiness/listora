@@ -237,11 +237,14 @@ test('the side list folds under a Menu button in a narrow window', async ({ page
   await openGallery(page, 'light', PHONE);
   const menu = page.getByRole('button', { name: 'Menu' });
   const nav = page.getByRole('navigation', { name: 'Listora' });
+  // The bar with the wordmark and Menu stays; the rows and the foot are folded away.
   await expect(menu).toBeVisible();
-  await expect(nav).toBeHidden();
+  await expect(nav.getByRole('link', { name: 'Listora' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Money' })).toBeHidden();
+  await expect(nav.getByRole('button', { name: 'Sign out' })).toBeHidden();
   await menu.click();
   await expect(menu).toHaveAttribute('aria-expanded', 'true');
-  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Money' })).toBeVisible();
   await expect(nav.getByRole('link', { name: 'Client 1', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
@@ -253,7 +256,7 @@ test('the side list folds under a Menu button in a narrow window', async ({ page
   await expect(menu).toBeInViewport();
   // Choosing a row folds it again.
   await nav.getByRole('link', { name: 'Money' }).click();
-  await expect(nav).toBeHidden();
+  await expect(nav.getByRole('link', { name: 'Money' })).toBeHidden();
   await expect(menu).toHaveAttribute('aria-expanded', 'false');
 });
 

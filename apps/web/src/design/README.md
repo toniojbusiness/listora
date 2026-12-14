@@ -62,13 +62,13 @@ One line each. Every property is documented where the component is defined.
 
 ### Page and layout
 
-| Component                                                 | Use                                                                                                                                       |
-| --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `Page`                                                    | A screen: `<Page title="Money" subtitle="This month" actions={...} back={{ to, label }}>`; it draws the one `h1` and names the tab.       |
-| `Section`                                                 | A part of a page under a small-capitals heading: `<Section title="Items" detail="..." action={...}>`.                                     |
-| `Card`                                                    | A surface that groups: `<Card>` (elevated), `variant="flat"` inside another card, `variant="ruled"` for dense places, `tone` to tint it.  |
-| `Stack`, `Row`                                            | Children in a column or a wrapping row, a spacing step apart: `<Stack gap="lg">`, `<Row justify="between">`.                              |
-| `AppFrame`, `SideNavList`, `SideNavSection`, `SideNavRow` | The signed-in frame as the iPad's sidebar: `<AppFrame brand={...} nav={...} foot={...}>`; rows take an `icon` or a `mark`, and a `badge`. |
+| Component                                                 | Use                                                                                                                                                        |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Page`                                                    | A screen: `<Page title="Money" subtitle="This month" actions={...} back={{ to, label }}>`; it draws the one `h1` and names the tab.                        |
+| `Section`                                                 | A part of a page under a small-capitals heading: `<Section title="Items" detail="..." action={...}>`.                                                      |
+| `Card`                                                    | A surface that groups: `<Card>` (elevated), `variant="flat"` inside another card, `variant="ruled"` for dense places, `tone` to tint it.                   |
+| `Stack`, `Row`                                            | Children in a column or a wrapping row, a spacing step apart: `<Stack gap="lg">`, `<Row justify="between">`.                                               |
+| `AppFrame`, `SideNavList`, `SideNavSection`, `SideNavRow` | The signed-in frame as the iPad's sidebar, which `src/frame/Shell.tsx` draws: `<AppFrame brand nav foot>`; rows take an `icon` or a `mark`, and a `badge`. |
 
 ### Actions
 
@@ -130,8 +130,8 @@ their record names, or the iPad's fallback for a name this build does not know.
 | `ConfirmDialog` | A question before something that cannot be undone: `<ConfirmDialog open title message confirmLabel destructive onConfirm onCancel>`. |
 | `toast`         | A passing confirmation: `toast('Copied')`, `toast('Marked as paid', { action: { label: 'Undo', onAction } })`. No provider needed.   |
 
-`LoadingState`, `EmptyState`, and `ErrorState` take the same properties as the frame's own
-(`src/frame/states.tsx`), so a screen can use either and read the same.
+`src/frame/states.tsx` hands on these same `LoadingState`, `EmptyState`, and `ErrorState`, so a
+screen that imports them from the frame gets the design's.
 
 In a component test (jsdom) a `Dialog` is simply open, a `PhotoWall` has one column, and
 `dismissToasts()` clears every toast between tests.
