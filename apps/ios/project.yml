@@ -127,6 +127,11 @@ targets:
           - com.listora.phone-work.refresh
           - com.listora.phone-work.processing
         UILaunchScreen: {}
+        # The app's Documents show in the Files app (On My iPad > Listora): the full backups it
+        # keeps are there, so the seller can copy one out with no need to open Listora
+        # (docs/features/backups.md). Nothing else is kept in Documents.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         # An iPhone is held upright. An iPad turns every way, and its window can be any size

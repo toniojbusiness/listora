@@ -58,17 +58,17 @@ UTF-8 with a byte order mark, CRLF line ends, amounts as plain decimal dollars, 
 apostrophe (so a phone number reads `'+1 (555) ...`). They open as sheets in Numbers, Excel, and
 Google Sheets. A sheet with no rows still has its header.
 
-| File               | One row per                                                              | Columns of note                                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `Items.csv`        | Item, in the order added                                                 | Client, Code, Status, Listed on, List price, Pickup day, Returned on, Bin; full: Client name, Description, Photos (the item's folder) |
-| `Sales.csv`        | Item sold on a sale that stands                                          | The same amounts as the sales export; fees and profit are empty while the fees are an estimate                                        |
-| `Client money.csv` | Client line (a sale or the return of a paid sale), paid or not           | Net, Client share %, Client share, Your share, Fees from, the Statement it was paid on                                                |
-| `Statements.csv`   | Paid statement, then one "Not paid yet" row per client with unpaid lines | Client total, Items with estimated fees, Paid on, Amount paid; full: Paid by, Payout handle, Note                                     |
-| `Take-home.csv`    | Month with a client line, an own sale, or supplies                       | `getTakeHome`'s numbers, and whether they are final                                                                                   |
-| `Expenses.csv`     | Expense                                                                  | Date, Category, Description, Miles, Amount                                                                                            |
-| `Clients.csv`      | Client                                                                   | Code letters, Color, Updates, Items; full: Client name, Phone, Email, Paid by, Payout handle                                          |
-| `Pickups.csv`      | Pickup                                                                   | Pickup day, Items                                                                                                                     |
-| `Deal.csv`         | Version of the deal, the standard one first                              | The shares, the high-value threshold, what a return after payout does                                                                 |
+| File               | One row per                                                              | Columns of note                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Items.csv`        | Item, in the order added                                                 | Client, Code, Status, Listed on, List price, Pickup day, Returned on, Bin; full: Client name, Description, Photos (the item's folder)                                                                                                                                                                                                                                                                            |
+| `Sales.csv`        | Item sold on a sale that stands                                          | Fees are empty while they are an estimate. For a seller with clients the last columns are Profit before the split, Client share, and You keep, as in the sales export: a client's item has no cost, its three amounts are its statement line's (the paid statement's once paid), and they are empty while its fees are an estimate; her own item's profit is all hers. Without clients the last column is Profit |
+| `Client money.csv` | Client line (a sale or the return of a paid sale), paid or not           | Net, Client share %, Client share, Your share, Fees from, the Statement it was paid on                                                                                                                                                                                                                                                                                                                           |
+| `Statements.csv`   | Paid statement, then one "Not paid yet" row per client with unpaid lines | Client total, Items with estimated fees, Paid on, Amount paid; full: Paid by, Payout handle, Note                                                                                                                                                                                                                                                                                                                |
+| `Take-home.csv`    | Month with a client line, an own sale, or supplies                       | `getTakeHome`'s numbers, and whether they are final                                                                                                                                                                                                                                                                                                                                                              |
+| `Expenses.csv`     | Expense                                                                  | Date, Category, Description, Miles, Amount                                                                                                                                                                                                                                                                                                                                                                       |
+| `Clients.csv`      | Client                                                                   | Code letters, Color, Updates, Items; full: Client name, Phone, Email, Paid by, Payout handle                                                                                                                                                                                                                                                                                                                     |
+| `Pickups.csv`      | Pickup                                                                   | Pickup day, Items                                                                                                                                                                                                                                                                                                                                                                                                |
+| `Deal.csv`         | Version of the deal, the standard one first                              | The shares, the high-value threshold, what a return after payout does                                                                                                                                                                                                                                                                                                                                            |
 
 The money is not computed here: a sold item's amounts are `soldItemMoney`'s, a client line and
 a statement's totals are `@listora/consignment`'s, and take-home is `takeHome`'s, so a backup
@@ -145,7 +145,10 @@ half-made left behind, and the staged photos stay, so the next try fetches only 
 
 Full backups are kept on the device, in `Documents/Backups/<account>`, where `<account>` is a
 hash of who is signed in. The folder is the record: the Backup screen lists what is there, with
-no connection needed.
+no connection needed. The Files app shows it too, under On My iPad (or iPhone) > Listora
+(`UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` in `project.yml`), so a backup
+can be copied out with Listora closed; each file there is locked with its password, and the app
+keeps nothing else in Documents.
 
 - **Once a week.** When the app opens or comes back (`business.refreshers`), a full backup is
   made if the newest one kept is a week old or older, or none is. One the seller made by hand
@@ -210,9 +213,6 @@ passwords of every person).
 
 ## Open items
 
-- **Files.** The kept backups are in the app's Documents but do not show in the Files app until
-  `UIFileSharingEnabled` and `LSSupportsOpeningDocumentsInPlace` are set in `project.yml`. Until
-  then the seller saves a copy elsewhere from the screen's share sheet.
 - **Saving to iCloud Drive by itself** waits for the Apple developer account (wire-up).
 - **Privacy docs.** [privacy.md](privacy.md) and the legal drafts do not yet say that the
   device keeps locked copies of clients' details.
