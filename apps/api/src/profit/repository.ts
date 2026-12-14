@@ -9,15 +9,13 @@ import type { ProfitFeeRow, ProfitItemRow, ProfitPeriodDays } from '@listora/sal
 import { STANDING_SALE_STATUSES } from '@listora/sales';
 import { sql, type RawBuilder } from 'kysely';
 
+import { hasStatus, isStock } from '../pickups/stock.ts';
 import type { Tenant } from '../tenancy.ts';
 
 export interface ProfitPeriodQuery extends ProfitPeriodDays {
   /** An IANA time zone the caller checked. */
   timeZone: string;
 }
-
-/** Items that are for sale or being prepared: what dead stock counts. */
-const ACTIVE_ITEM_STATUSES = ['draft', 'ready', 'listed'] as const satisfies readonly ItemStatus[];
 
 export function periodStart(period: ProfitPeriodQuery): RawBuilder<Date> {
   return sql<Date>`(${period.from}::date)::timestamp at time zone ${period.timeZone}`;
@@ -189,7 +187,10 @@ export async function standingSaleItemIds(
   return new Set(rows.map((row) => row.id));
 }
 
-/** Items listed now that were added by the period's end (sell-through's unsold side). */
+/**
+ * Items listed now that were added by the period's end (sell-through's unsold side). An item
+ * given back to its client is not among them, even while its listing is still coming down.
+ */
 export async function listedItemCount(
   db: DbExecutor,
   tenant: Tenant,
@@ -199,7 +200,7 @@ export async function listedItemCount(
     .selectFrom('inventory_item')
     .select((eb) => eb.fn.countAll<number>().as('count'))
     .where('account_id', '=', tenant.accountId)
-    .where('status', '=', 'listed')
+    .where(hasStatus(['listed']))
     .where('created_at', '<', periodEnd(period))
     .executeTakeFirstOrThrow();
   return row.count;
@@ -229,8 +230,9 @@ export interface DeadStockRows {
 }
 
 /**
- * Active items by their age on `today` (a day in `timeZone`): whole days since the purchase
- * date or, without one, since the item was added.
+ * Stock (items for sale or being prepared, and not given back to a client: `isStock`) by its
+ * age on `today` (a day in `timeZone`): whole days since the purchase date or, without one,
+ * since the item was added.
  */
 export async function deadStockRows(
   db: DbExecutor,
@@ -251,7 +253,7 @@ export async function deadStockRows(
       ),
     ])
     .where('account_id', '=', tenant.accountId)
-    .where('status', 'in', ACTIVE_ITEM_STATUSES);
+    .where(isStock());
 
   const [totals, oldest] = await Promise.all([
     db

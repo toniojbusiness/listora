@@ -896,11 +896,12 @@ extension Components {
         /// `added_newest`: newest added first (the default). `listed_newest` and `listed_oldest`: by
         /// when the item was first listed on any marketplace (`listed_oldest` is the longest listed
         /// first); items never listed come last. `price_high` and `price_low`: by list price; items
-        /// without one come last. `stale_first`: items still for sale (draft, ready, listed) that have
-        /// waited longest first, aged from the purchase date or, without one, from when the item was
-        /// added; sold and archived items come after them. `profit_high`: by profit at list price (list
-        /// price minus cost, a haul's share included), before fees and shipping; items without a price
-        /// or cost come last. `name_az`: by title, A to Z, ignoring case; untitled items come last.
+        /// without one come last. `stale_first`: items still for sale (draft, ready, listed, and not
+        /// given back to a client) that have waited longest first, aged from the purchase date or,
+        /// without one, from when the item was added; sold, archived, and given-back items come after
+        /// them. `profit_high`: by profit at list price (list price minus cost, a haul's share
+        /// included), before fees and shipping; items without a price or cost come last. `name_az`: by
+        /// title, A to Z, ignoring case; untitled items come last.
         /// `client`: every client's items by the client's number ("Client 1" first), each client's by
         /// client code; then the seller's own items, then the ones not sorted yet. `client_code`: by
         /// client code, its letters A to Z and then its number (`JR999` before `JR1000`); items without
@@ -1484,7 +1485,9 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Item/pickup`.
             public var pickup: Components.Schemas.ItemPickup?
-            /// Read-only; the day the seller gave the unsold item back to its client.
+            /// Read-only; the day the seller gave the unsold item back to its client. From then on the
+            /// item is not stock: it keeps its `status`, and shows as returned on this day instead.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/Item/returnedOn`.
             public var returnedOn: Swift.String?
@@ -1527,7 +1530,7 @@ extension Components {
             ///   - client: Read-only; the client the item is sold for. Present exactly with `client`.
             ///   - clientCode: Read-only; the code the seller sees, once the item has one (`setItemClientCode`). Only
             ///   - pickup: Read-only; the pickup the item came in, when the seller named one.
-            ///   - returnedOn: Read-only; the day the seller gave the unsold item back to its client.
+            ///   - returnedOn: Read-only; the day the seller gave the unsold item back to its client. From then on the
             ///   - photos: In display order; the first is the cover.
             ///   - listings:
             ///   - saleSummary:
@@ -1826,7 +1829,9 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemSummary/pickup`.
             public var pickup: Components.Schemas.ItemPickup?
-            /// The day the seller gave the unsold item back to its client.
+            /// The day the seller gave the unsold item back to its client. From then on the item is
+            /// not stock: it keeps its `status`, and shows as returned on this day instead.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/ItemSummary/returnedOn`.
             public var returnedOn: Swift.String?
@@ -1850,7 +1855,7 @@ extension Components {
             ///   - client: The client the item is sold for. Present exactly with `client`.
             ///   - clientCode: The code the seller sees, once the item has one (`setItemClientCode`). Only
             ///   - pickup: The pickup the item came in, when the seller named one.
-            ///   - returnedOn: The day the seller gave the unsold item back to its client.
+            ///   - returnedOn: The day the seller gave the unsold item back to its client. From then on the item is
             ///   - createdAt:
             ///   - updatedAt:
             public init(
@@ -9891,7 +9896,8 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/ProfitSummary/averageDaysToSell`.
             public var averageDaysToSell: Swift.Int32?
             /// `itemsSold` over `itemsSold` plus the items listed now that were added by the period's
-            /// end, in basis points. Absent when both are zero.
+            /// end (an item given back to its client is not one), in basis points. Absent when both
+            /// are zero.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/ProfitSummary/sellThroughBasisPoints`.
@@ -10267,8 +10273,8 @@ extension Components {
                 case status
             }
         }
-        /// Active inventory (draft, ready, or listed) that has not sold, by age today, whatever the
-        /// report's period.
+        /// Active inventory (draft, ready, or listed, and not given back to a client) that has not
+        /// sold, by age today, whatever the report's period.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/DeadStock`.

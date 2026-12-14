@@ -4514,11 +4514,12 @@ export interface components {
          *     `added_newest`: newest added first (the default). `listed_newest` and `listed_oldest`: by
          *     when the item was first listed on any marketplace (`listed_oldest` is the longest listed
          *     first); items never listed come last. `price_high` and `price_low`: by list price; items
-         *     without one come last. `stale_first`: items still for sale (draft, ready, listed) that have
-         *     waited longest first, aged from the purchase date or, without one, from when the item was
-         *     added; sold and archived items come after them. `profit_high`: by profit at list price (list
-         *     price minus cost, a haul's share included), before fees and shipping; items without a price
-         *     or cost come last. `name_az`: by title, A to Z, ignoring case; untitled items come last.
+         *     without one come last. `stale_first`: items still for sale (draft, ready, listed, and not
+         *     given back to a client) that have waited longest first, aged from the purchase date or,
+         *     without one, from when the item was added; sold, archived, and given-back items come after
+         *     them. `profit_high`: by profit at list price (list price minus cost, a haul's share
+         *     included), before fees and shipping; items without a price or cost come last. `name_az`: by
+         *     title, A to Z, ignoring case; untitled items come last.
          *     `client`: every client's items by the client's number ("Client 1" first), each client's by
          *     client code; then the seller's own items, then the ones not sorted yet. `client_code`: by
          *     client code, its letters A to Z and then its number (`JR999` before `JR1000`); items without
@@ -4703,7 +4704,8 @@ export interface components {
             pickup?: components["schemas"]["ItemPickup"];
             /**
              * Format: date
-             * @description Read-only; the day the seller gave the unsold item back to its client.
+             * @description Read-only; the day the seller gave the unsold item back to its client. From then on the
+             *     item is not stock: it keeps its `status`, and shows as returned on this day instead.
              */
             returnedOn?: string;
             /** @description In display order; the first is the cover. */
@@ -4797,7 +4799,8 @@ export interface components {
             pickup?: components["schemas"]["ItemPickup"];
             /**
              * Format: date
-             * @description The day the seller gave the unsold item back to its client.
+             * @description The day the seller gave the unsold item back to its client. From then on the item is
+             *     not stock: it keeps its `status`, and shows as returned on this day instead.
              */
             returnedOn?: string;
             createdAt: components["schemas"]["Timestamp"];
@@ -6730,7 +6733,8 @@ export interface components {
             /**
              * Format: int32
              * @description `itemsSold` over `itemsSold` plus the items listed now that were added by the period's
-             *     end, in basis points. Absent when both are zero.
+             *     end (an item given back to its client is not one), in basis points. Absent when both
+             *     are zero.
              */
             sellThroughBasisPoints?: number;
             /** @description True while any of the period's fee lines is an estimate; the profit is then an estimate too. */
@@ -6827,8 +6831,8 @@ export interface components {
             status: components["schemas"]["ItemStatus"];
         };
         /**
-         * @description Active inventory (draft, ready, or listed) that has not sold, by age today, whatever the
-         *     report's period.
+         * @description Active inventory (draft, ready, or listed, and not given back to a client) that has not
+         *     sold, by age today, whatever the report's period.
          */
         DeadStock: {
             over60Days: components["schemas"]["DeadStockBucket"];
@@ -11687,7 +11691,11 @@ export interface operations {
     listItems: {
         parameters: {
             query?: {
-                /** @description Only items in one of these statuses. */
+                /**
+                 * @description Only items in one of these statuses. An item given back to its client (`returnedOn`)
+                 *     is not stock, so it is in none of `draft`, `ready`, and `listed`, whatever its own
+                 *     `status` says; without this filter it is listed like any other item.
+                 */
                 status?: components["schemas"]["KnownItemStatus"][];
                 /** @description Free-text search over the client code, SKU, title, brand, and keywords. */
                 q?: string;

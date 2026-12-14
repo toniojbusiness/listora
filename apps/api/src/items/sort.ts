@@ -6,6 +6,7 @@ import type { ItemSort } from '@listora/api-contract';
 import { assertNever } from '@listora/shared';
 import { sql, type RawBuilder } from 'kysely';
 
+import { isStock } from '../pickups/stock.ts';
 import { epochMicroseconds, type SortTerm } from '../sorting.ts';
 
 export const DEFAULT_ITEM_SORT = 'added_newest' satisfies ItemSort;
@@ -19,8 +20,11 @@ const FIRST_LISTED_AT = sql`(
   where listing.account_id = inventory_item.account_id and listing.item_id = inventory_item.id
 )`;
 
-/** Still for sale: what the profit dashboard counts as stock (docs/features/profit.md). */
-const FOR_SALE = sql`inventory_item.status in ('draft', 'ready', 'listed')`;
+/**
+ * Still for sale: what the profit dashboard counts as stock (docs/features/profit.md), so not
+ * an item given back to its client.
+ */
+const FOR_SALE = isStock();
 
 /** The number of the item's client ("Client 1"); null for an item that is no client's. */
 const CLIENT_NUMBER = sql`(

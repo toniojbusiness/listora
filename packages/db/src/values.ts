@@ -547,6 +547,18 @@ export type ClientAgreementContentType = (typeof CLIENT_AGREEMENT_CONTENT_TYPES)
 // (docs/features/clients.md, "Slots for the later pieces").
 
 // Slot: pickups and the 90-day clock (piece P2, docs/features/pickups.md) ------------------------
+/**
+ * The statuses of stock: an item the seller holds to sell, for sale or being made ready. An
+ * item in one of them that was given back to its client (`inventory_item.returned_on`) is not
+ * stock (docs/features/pickups.md, "A returned item is not stock"), so a read of stock tests
+ * both. Not a CHECK's list: it is a part of `ITEM_STATUSES`.
+ */
+export const STOCK_ITEM_STATUSES = [
+  'draft',
+  'ready',
+  'listed',
+] as const satisfies readonly ItemStatus[];
+export type StockItemStatus = (typeof STOCK_ITEM_STATUSES)[number];
 // (end of the pickups slot)
 
 //

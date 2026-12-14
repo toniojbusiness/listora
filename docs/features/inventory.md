@@ -17,7 +17,10 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   and the choice is kept on the iPhone (`InventoryLayout`). Search goes over the client code, the
   system code, title, brand, and keywords. The quick filters above the list (`InventoryFilter`, kept under the search field
   on the screen's background, so items scroll out of sight beneath them) are one tap each: All, Needs
-  you, Drafts, Ready to list, Listed, Sold (sold, delisting, or shipped), and Archived; the filter
+  you, Drafts, Ready to list, Listed, Sold (sold, delisting, or shipped), and Archived (an item
+  given back to its client is under none of Drafts, Ready to list, and Listed, and reads
+  "Returned Mar 1" in place of its status: it is not stock,
+  [pickups.md](pickups.md#a-returned-item-is-not-stock)); the filter
   menu narrows by marketplace (items with a listing there that is not ended or sold), brand
   (exact, ignoring case), and whose the items are (`InventoryOwner`: one client by number, every
   client's, the seller's own, or the ones not sorted yet; `listItems`' `ownership` and
@@ -52,7 +55,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
     A marketplace whose account the seller made read only ([read-only.md](read-only.md)) is not
     offered, with the reason and where to turn it off, and an item is never sent to one (a failed
     listing's Retry included); an item given back to its client ([pickups.md](pickups.md)) is
-    skipped with that reason. The server refuses both as well.
+    skipped with that reason, by Relist too. The server refuses both as well.
   - **Change price** lowers or raises by a percentage (5 to 30%) or an amount, with an example from
     the first item. Every live listing changes, and the item's own list price too (`replaceItem`,
     applied once more on the newest version after a `409`); a listing price below the item's floor
@@ -89,7 +92,8 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   each photo in its own shape), or, with the toggle, a plain list for cross-checking (kept on the
   device, `ClientInventoryLayout`). Each card carries bright tags (`ItemCardTags`): the client
   code on the client's color (or, without a code, the client where clients are mixed), the
-  price, and Sold, Given back, or the item's status; another feature adds its own facts through
+  price, and Sold, "Returned Mar 1" (the day it went back to its client), or the item's status;
+  another feature adds its own facts through
   `InventoryEnvironment.cardTags` (the pickup clock's days left). The server sorts: Everyone's
   by client then code, a client's by code, the rest newest first ([sorting.md](sorting.md)), a
   page at a time as the wall scrolls. A card opens the Clients feature's item sheet

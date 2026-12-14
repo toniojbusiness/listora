@@ -10,7 +10,10 @@
     parameters:
       - name: status
         in: query
-        description: Only items in one of these statuses.
+        description: |
+          Only items in one of these statuses. An item given back to its client (`returnedOn`)
+          is not stock, so it is in none of `draft`, `ready`, and `listed`, whatever its own
+          `status` says; without this filter it is listed like any other item.
         schema:
           type: array
           items:

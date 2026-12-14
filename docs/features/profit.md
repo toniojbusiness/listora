@@ -37,14 +37,16 @@ that ends before it starts, or one longer than 3660 days.
   when it was added (zero when it was added after it sold).
 - **Sell-through.** Items sold over items sold plus the items listed now that were added by the
   period's end. It is an approximation for past periods: Listora does not keep a history of what
-  was listed when.
+  was listed when. An item given back to its client is not among the listed, even while its
+  listing is still coming down.
 - **Series.** One bucket per day up to 31 days, per week (Monday to Sunday) up to 184 days, and
   per month beyond. Empty buckets are included; the first starts on the period's first day.
 - **Brands and categories.** Matched ignoring case and surrounding spaces, ranked by net profit:
   the best five, then the worst five of the rest (never the same group in both). Items without a
   brand or category are left out.
 - **Dead stock.** Draft, ready, and listed items by age today, whatever the period: days since
-  the purchase date or, without one, since the item was added. Over 60 and over 90 days: the
+  the purchase date or, without one, since the item was added. An item given back to its client
+  is not stock and is left out ([pickups.md](pickups.md#a-returned-item-is-not-stock)). Over 60 and over 90 days: the
   count, the cost tied up, and how many have no cost; and the five oldest items over 60 days.
 
 ## What the seller keeps

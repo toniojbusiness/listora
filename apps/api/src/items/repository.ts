@@ -23,6 +23,7 @@ import type { OwnerColumns } from '../clients/repository.ts';
 import type { Tenant } from '../tenancy.ts';
 import type { DetailColumns, FieldProvenance } from './details.ts';
 import type { PhotoRow } from '../photos/mapping.ts';
+import { hasStatus } from '../pickups/stock.ts';
 import { itemSortTerms } from './sort.ts';
 
 /**
@@ -104,6 +105,10 @@ export async function findItemBySku(
 }
 
 export interface ItemListFilter {
+  /**
+   * Only items in one of these. An item given back to its client is in none of `draft`,
+   * `ready`, and `listed`: it is not stock (`hasStatus`, ../pickups/stock.ts).
+   */
   statuses: readonly ItemStatus[] | undefined;
   search: string | undefined;
   /** Only items of this kind: the unsorted ones, the seller's own, or every client's. */
@@ -145,7 +150,7 @@ export async function listItemRows(
     .selectAll()
     .where('account_id', '=', tenant.accountId);
   if (filter.statuses && filter.statuses.length > 0) {
-    query = query.where('status', 'in', filter.statuses);
+    query = query.where(hasStatus(filter.statuses));
   }
   if (filter.search !== undefined && filter.search !== '') {
     const pattern = `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;

@@ -212,6 +212,8 @@ async function draftsFact(executor: DbExecutor, accountId: string): Promise<Draf
     .select((eb) => [eb.fn.countAll<string>().as('count'), eb.fn.min('created_at').as('oldest')])
     .where('account_id', '=', accountId)
     .where('status', '=', 'draft')
+    // A draft given back to its client is no longer one to review (docs/features/pickups.md).
+    .where('returned_on', 'is', null)
     .executeTakeFirstOrThrow();
   return { count: Number(row.count), oldestCreatedAt: row.oldest };
 }

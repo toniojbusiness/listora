@@ -275,7 +275,8 @@ src/
                  and taking them out (docs/features/storage-bins.md)
   clients/       Clients: the people whose items the seller sells, their pickups, whose each item
                  is, and a client item's code (docs/features/clients.md)
-  pickups/       The 90-day clock of a client's pickup (docs/features/pickups.md; not built yet)
+  pickups/       The 90-day clock of a client's pickup, the Give back list, giving an item back,
+                 and what counts as stock once one went back (docs/features/pickups.md)
   consignment/   Consignment money: the deal's terms, a sale's split and its typed payout, a
                  client's statements and marking one paid, payday, take-home, the supplies log
                  (docs/features/consignment.md)
@@ -634,7 +635,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/thrift-scan.md](features/thrift-scan.md)                 | The thrift scan: Scan mode, its read and call, comparisons, Keep, offline, drafts, own sales |
 | [features/storage-bins.md](features/storage-bins.md)               | Storage bins: bins, their stickers, putting items in, "Find it" on sales and in Pack check   |
 | [features/clients.md](features/clients.md)                         | Clients (consignment): numbers, letters, pickups, whose an item is, client codes, the slots  |
-| [features/pickups.md](features/pickups.md)                         | The 90-day clock of a client's pickup, days left, the Give back list (not built yet)         |
+| [features/pickups.md](features/pickups.md)                         | The 90-day clock of a client's pickup, days left, the Give back list, returned items         |
 | [features/consignment.md](features/consignment.md)                 | Consignment money: the split, statements, payouts, supplies, take-home, and their screens    |
 | [features/backups.md](features/backups.md)                         | Back up now: the small file to email, the full locked one, the weekly backup, the zip format |
 | [features/client-updates.md](features/client-updates.md)           | The update written for each client, who is due one, how the seller sends it, the sent log    |

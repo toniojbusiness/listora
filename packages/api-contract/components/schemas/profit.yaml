@@ -158,7 +158,8 @@ ProfitSummary:
       maximum: 10000
       description: |
         `itemsSold` over `itemsSold` plus the items listed now that were added by the period's
-        end, in basis points. Absent when both are zero.
+        end (an item given back to its client is not one), in basis points. Absent when both
+        are zero.
     feesEstimated:
       type: boolean
       description: True while any of the period's fee lines is an estimate; the profit is then an estimate too.
@@ -306,8 +307,8 @@ DeadStockItem:
 DeadStock:
   type: object
   description: |
-    Active inventory (draft, ready, or listed) that has not sold, by age today, whatever the
-    report's period.
+    Active inventory (draft, ready, or listed, and not given back to a client) that has not
+    sold, by age today, whatever the report's period.
   required: [over60Days, over90Days, oldest]
   properties:
     over60Days:

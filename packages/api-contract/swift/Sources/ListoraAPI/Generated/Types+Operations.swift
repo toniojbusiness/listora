@@ -1214,7 +1214,10 @@ public enum Operations {
         public struct Input: Sendable, Hashable {
             /// - Remark: Generated from `#/paths/v1/items/GET/query`.
             public struct Query: Sendable, Hashable {
-                /// Only items in one of these statuses.
+                /// Only items in one of these statuses. An item given back to its client (`returnedOn`)
+                /// is not stock, so it is in none of `draft`, `ready`, and `listed`, whatever its own
+                /// `status` says; without this filter it is listed like any other item.
+                ///
                 ///
                 /// - Remark: Generated from `#/paths/v1/items/GET/query/status`.
                 public var status: [Components.Schemas.KnownItemStatus]?
@@ -1267,7 +1270,7 @@ public enum Operations {
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
-                ///   - status: Only items in one of these statuses.
+                ///   - status: Only items in one of these statuses. An item given back to its client (`returnedOn`)
                 ///   - q: Free-text search over the client code, SKU, title, brand, and keywords.
                 ///   - marketplace: Only items with a listing on this marketplace that is not ended or sold (a draft
                 ///   - brand: Only items of this brand (exact, ignoring case).

@@ -12,8 +12,8 @@ Code:
 
 - `packages/today/src/pickup-clock.ts`: the clock's rules, pure. `pickup-facts.ts`: every
   pickup with its client and its items counted. `pickup-cards.ts`: Today's cards.
-- `apps/api/src/pickups`: the routes, the item lists (`repository.ts`), the views, and giving
-  an item back (`return.ts`).
+- `apps/api/src/pickups`: the routes, the item lists (`repository.ts`), the views, giving an
+  item back (`return.ts`), and what counts as stock once one went back (`stock.ts`).
 - `apps/api/src/listings/actions.ts`: `endListing`, which "Returned" runs, and the refusal to
   list an item that was given back (`assertListable`).
 - `apps/ios/Packages/Features/Sources/PickupsFeature`: the screens. The app wires them in
@@ -107,12 +107,47 @@ early.
   can't be listed." Without this, the item would turn `ready` once its listing ended and "Post
   all ready items" would post it again.
 - **Undo.** `undoItemReturn` takes the day away, for an item marked by mistake. Nothing is
-  relisted by itself; the seller relists from the item screen.
+  relisted by itself; the seller relists from the item screen. The item is stock again, exactly
+  as it was (below).
 - **History.** `item.returned` (the day, the client's number, the code) and
   `item.return_undone` go in the item's history, with End listing's own
   `listing.end_requested`. A client is named by number, never by name.
 - **Locks.** The item's live listings are locked first, in id order, then the item: the order
   every listing action takes them in.
+
+## A returned item is not stock
+
+An item given back is with its client, so it is no longer something the seller holds to sell.
+Giving it back does not change its `status`: the item keeps the one it had (and turns `ready`
+once its listing ended, as any item does), and `returned_on` alone says it went back. So the
+rule is read, not written, and undoing the return puts every list and count back exactly as it
+was, with nothing to restore.
+
+The rule is in one place on the server, `apps/api/src/pickups/stock.ts`:
+
+- **Stock** is an item in `draft`, `ready`, or `listed` (`STOCK_ITEM_STATUSES` in `@listora/db`)
+  that was not given back (`isStock`).
+- **A list filtered by status** (`hasStatus`) answers a returned item under none of those three,
+  whatever its own status says. It still answers it under `sold` and `archived`, which say what
+  became of it, and without a status filter, where it is listed like any other item.
+
+Every read that counts or offers stock asks there:
+
+| Read                                         | What a returned item does                                 |
+| -------------------------------------------- | --------------------------------------------------------- |
+| `listItems` with `status`                    | Leaves Drafts, Ready to list, and Listed                  |
+| `listItems` sorted `stale_first`             | Comes after what is for sale, with the sold and archived  |
+| Dead stock on the profit dashboard           | Leaves the counts, the cost tied up, and the oldest items |
+| Sell-through on the profit dashboard         | Is not among the items listed now                         |
+| Today's `review_drafts` card and the summary | A draft given back is not one to review                   |
+| "Post all ready items" on a client's page    | Is not read, so it is never counted or sent               |
+
+What is not about stock still shows it: Inventory's All, a search, a client's page, the
+`marketplace` filter (a listing a buyer could still buy from is never out of sight; it is also
+on `stillListed`), and Needs you when its take-down failed. `Item` and `ItemSummary` carry
+`returnedOn`, and the apps show "Returned Mar 1" in place of the status on the item's card, its
+row, a client's page, a pickup's items, and the item screen. The item screen offers no List or
+Relist for it, and the bulk List and Relist skip it with the reason; End listing stays.
 
 ## Today's cards
 
@@ -172,8 +207,15 @@ that it ended.
   seller's own calendar, one client, another account's pickups as `404`, Today's cards
   through `getToday`, a return through End listing, a replayed retry, a read-only account left
   alone and said so, the refusals, a returned item not listed again, and undo.
+- `apps/api/src/pickups/returned-stock.int.test.ts`: every read of stock before a return, after
+  it (an item never listed, one still live, and a draft), and after undo, which must equal the
+  first; and the lists that still show a returned item, with its day.
 - `apps/ios/Packages/Features/Tests/PickupsFeatureTests` and `TodayFeatureTests/PickupCardTests`:
   what the screens show of the server's clock, the models, and Today's cards.
+- `apps/ios/Packages/Features/Tests/InventoryFeatureTests`: "Returned" and its day on a card
+  and a row whatever the status (`ClientInventoryTests`), no List or Relist on the item screen
+  (`MarketplaceRowStateTests`), and the bulk List and Relist skipping it (`BulkActionModelTests`,
+  `ClientPostingModelTests`).
 - `apps/ios/ListoraUITests/PickupsUITests.swift`: against the local stack, a Give back card
   opens the client's pickups, "Returned" ends the listing on the fake eBay, a new pickup
   starts with 90 days left, and Settings says what is due back.
@@ -189,8 +231,14 @@ No table of its own. It reads `client_pickup` and `inventory_item` (`pickup_id`,
 - **Days left on Inventory's cards.** `Item` carries the pickup day, not its dates. A card
   that shows days left should take them from this API, or from dates added to `ItemPickup`,
   rather than count them in the app.
-- **Returned items elsewhere.** Inventory, dead stock, and the reports still show a returned
-  item as `ready` once its listing ended. They should say "Returned" and leave it out of what
-  is for sale. Nothing can list it meanwhile.
+- **Returned items in the reports.** The exports (`apps/api/src/reports`) still write a
+  returned item's status as it is stored, and count it among the unsold. They should leave it
+  out of what is in stock, as the reads above do (`isStock`), and say "Returned" with its day.
+- **Returned items in other reads of unsold items.** The full backup's photos
+  (`IN_STOCK_STATUSES` in `apps/api/src/backups`), the sourcing insights' unsold items
+  (`unsoldItems` in `apps/api/src/sourcing`), and the import's match against items not yet on a
+  marketplace (`packages/imports/src/apply.ts`) read the status alone.
+- **Automatic changes to a listing left up.** A returned item's listing that could not be
+  ended (a read-only account) can still get a scheduled price drop or refresh until it is down.
 - **A push at day 75 and day 90.** The heads-up is a Today card and a line of the morning
   summary; it has no notification of its own.
