@@ -10,16 +10,12 @@
 // The browsers are the ones the web app's own tests use: install them once, from `apps/web`,
 // with `npm run e2e:browsers`.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
 import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const web = at('../../../');
 const root = at('../../../../../');
-
-// The checkout's own settings (its web port), as every workspace reads them.
-if (existsSync(`${root}.env`)) process.loadEnvFile(`${root}.env`);
 
 const env = {
   ...process.env,

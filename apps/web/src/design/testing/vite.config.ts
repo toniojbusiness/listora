@@ -3,6 +3,7 @@
 // deployed site is served with (tools/security-headers.ts), so the gallery proves the design
 // language draws under the app's content security policy: no inline style, no picture or font
 // from anywhere but the site itself.
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig, type Plugin } from 'vite';
@@ -10,6 +11,11 @@ import { defineConfig, type Plugin } from 'vite';
 import { securityHeaders } from '../../../tools/security-headers.ts';
 
 const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+
+// The checkout's own web port, from the repository's `.env` for what the environment does not
+// set, as the app's own configuration reads it: however this is started, the port is the same.
+const rootEnv = at('../../../../../.env');
+if (existsSync(rootEnv)) process.loadEnvFile(rootEnv);
 
 /** The gallery's port: two above the web app's own, which the app's browser tests use. */
 export function galleryPort(env: Readonly<Record<string, string | undefined>>): number {

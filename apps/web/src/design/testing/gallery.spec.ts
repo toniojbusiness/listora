@@ -120,6 +120,8 @@ for (const scheme of SCHEMES) {
         ),
       ).toBe(scheme === 'light' ? '#f7f4ee' : '#0f1913');
       expect(await overflows(page), 'the page scrolls sideways').toBe(false);
+      // The browser's tab is named after the page.
+      expect(await page.title()).toBe('Client 1 - Jane Roe - JR - Listora');
       expect(problems).toEqual([]);
       // The picture is taken last: on WebKit, taking one has the test tool add a style of its
       // own to the page, which the policy rightly refuses.
