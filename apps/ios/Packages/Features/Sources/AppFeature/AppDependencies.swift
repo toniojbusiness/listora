@@ -102,7 +102,7 @@ public struct AppDependencies {
             apiClient: apiClient, meter: interactionMeter, listingCopy: listingCopy,
             transcriber: Self.transcriber(for: launchOptions), defaults: defaults,
         )
-        phone = Self.makePhone(apiClient, accessTokens, version, configuration, signIn)
+        phone = Self.makePhone(apiClient, accessTokens, version, (configuration, server), signIn)
         packCheck = Self.makePackCheck(apiClient, accessTokens, phone, (configuration, launchOptions), defaults)
         sales = Self.makeSales(apiClient, accessTokens, showSignIn, phone, packCheck)
         tasks = Self.makeTasks(apiClient, accessTokens, showSignIn, phone)

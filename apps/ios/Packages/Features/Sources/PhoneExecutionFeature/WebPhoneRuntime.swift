@@ -96,17 +96,18 @@ public final class WebPhoneRuntime: NSObject, PhoneRuntime {
     /// The marketplaces whose runs the phone may get, for keeping their web views ready.
     private static let marketplaces = ["poshmark", "mercari", "depop", "ebay", "vinted"]
 
-    /// `photoHosts`: Listora's own photo hosts, the only ones it fetches a listing's photos from.
+    /// `photoHosts`: Listora's own photo hosts, the only ones it fetches a listing's photos from,
+    /// read for every photo.
     public init(
         sessions: any MarketplaceSessionStore,
         handOff: (any ChallengeHandOff)?,
-        photoHosts: [URL],
+        photoHosts: @escaping @Sendable () -> [URL],
         notifier: CheckNeededNotifier = CheckNeededNotifier(),
         fetchRuntime: @escaping @Sendable (_ have: String?) async -> RemoteRuntime? = { _ in nil },
     ) {
         self.sessions = sessions
         self.handOff = handOff
-        photos = PhotoCache(sources: PhotoSources(photoHosts))
+        photos = PhotoCache(sources: PhotoSources(live: photoHosts))
         self.notifier = notifier
         self.fetchRuntime = fetchRuntime
         super.init()

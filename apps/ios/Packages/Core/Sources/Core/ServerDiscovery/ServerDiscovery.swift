@@ -74,6 +74,13 @@ public final class ServerDiscovery: Sendable {
         current?.apiBaseURL ?? ServerDiscoveryConfiguration.unknownServer
     }
 
+    /// Listora's own photo hosts now: the API and the photo host of the settings in force, both
+    /// https, and none before any file. The phone fetches a listing's photos from these only.
+    public var photoHosts: [URL] {
+        guard let current else { return [] }
+        return [current.apiBaseURL] + (current.mediaBaseURL.map { [$0] } ?? [])
+    }
+
     /// Looks for a newer file, unless it looked too recently for `reason`, and returns the
     /// settings in force afterwards. Looks that overlap share one fetch.
     @discardableResult

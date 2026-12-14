@@ -5,7 +5,7 @@ import Foundation
 /// running side by side share the one download.
 ///
 /// It fetches only from Listora's own photo hosts (`PhotoSources`: the API, and the media host the
-/// build names), follows no redirect, and stops at `maxBytes`: a call can't make the phone fetch
+/// build or its settings file names), follows no redirect, and stops at `maxBytes`: a call can't make the phone fetch
 /// anything else, on the internet or on the seller's own network.
 @MainActor
 final class PhotoCache {
@@ -98,16 +98,25 @@ final class PhotoCache {
 /// Listora's own photo hosts, the only ones the phone fetches a listing's photos from: the API's
 /// origin (the local storage driver serves photos there) and the build's media host
 /// (`AppConfiguration.mediaBaseURL`, the photo CDN). Plain http only where the build's own URL
-/// is (Dev, which `AppConfiguration` alone allows it).
+/// is (Dev, which `AppConfiguration` alone allows it). A build that finds its server
+/// (docs/features/server-discovery.md) has the hosts its verified settings file names, https
+/// only, read for every photo, so they follow the server when it moves; before any file it has
+/// none.
 struct PhotoSources: Sendable {
-    let origins: Set<String>
+    private let bases: @Sendable () -> [URL]
 
     init(_ bases: [URL]) {
-        origins = Set(bases.compactMap(\.webOrigin))
+        self.init(live: { bases })
+    }
+
+    /// `bases` is read for every photo.
+    init(live bases: @escaping @Sendable () -> [URL]) {
+        self.bases = bases
     }
 
     func allows(_ url: URL) -> Bool {
-        url.webOrigin.map { origins.contains($0) } ?? false
+        guard let origin = url.webOrigin else { return false }
+        return bases().contains { $0.webOrigin == origin }
     }
 }
 

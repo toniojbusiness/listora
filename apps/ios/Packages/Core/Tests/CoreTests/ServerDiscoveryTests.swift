@@ -34,6 +34,25 @@ struct ServerDiscoveryTests {
     }
 
     @Test
+    func `the photo hosts are the ones the settings in force name, and none before any`() async throws {
+        let discovery = try launch()
+        #expect(discovery.photoHosts.isEmpty, "not even the address that never resolves")
+
+        try host.serve(SettingsFile.signed())
+        await discovery.refresh()
+        #expect(discovery.photoHosts.map(\.absoluteString) == [
+            "https://api.listora.example",
+            "https://media.listora.example",
+        ])
+
+        try host.serve(SettingsFile.signed(
+            SettingsFile.payload(sequence: 13, api: "https://api2.listora.example", media: nil),
+        ))
+        await discovery.refresh()
+        #expect(discovery.photoHosts.map(\.absoluteString) == ["https://api2.listora.example"])
+    }
+
+    @Test
     func `the kept file serves the next launch before anything is fetched`() async throws {
         try host.serve(SettingsFile.signed())
         _ = try await launch().refresh()

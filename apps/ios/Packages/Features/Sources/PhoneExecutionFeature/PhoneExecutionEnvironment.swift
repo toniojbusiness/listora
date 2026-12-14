@@ -17,21 +17,24 @@ public final class PhoneExecutionEnvironment {
     private let runtime: WebPhoneRuntime
 
     /// `configuration` names the keychain group the sessions are kept in and Listora's photo
-    /// hosts, the only ones a run fetches a listing's photos from.
+    /// hosts, the only ones a run fetches a listing's photos from. A build that finds its server
+    /// passes `photoHosts` instead: the hosts its settings file names now, read for every photo.
     public convenience init(
         apiClient: APIClient,
         accessTokens: AccessTokenStore,
         version: AppVersion,
         configuration: AppConfiguration,
+        photoHosts: (@Sendable () -> [URL])? = nil,
     ) {
         let sessions = KeychainMarketplaceSessionStore(accessGroup: configuration.phoneKeychainGroup)
         sessions.moveIntoAccessGroup()
+        let builtIn = [configuration.apiBaseURL] + (configuration.mediaBaseURL.map { [$0] } ?? [])
         self.init(
             service: APIPhoneWorkService(api: apiClient),
             sessions: sessions,
             isSignedIn: { accessTokens.grant != nil },
             appVersion: version.marketing,
-            photoHosts: [configuration.apiBaseURL] + (configuration.mediaBaseURL.map { [$0] } ?? []),
+            photoHosts: photoHosts ?? { builtIn },
         )
         // The sessions belong to the account that linked them, by its sign-in identity: signing
         // in to another account on this phone removes them. An earlier build named the account by
@@ -53,7 +56,7 @@ public final class PhoneExecutionEnvironment {
         sessions: any MarketplaceSessionStore,
         isSignedIn: @escaping @MainActor () -> Bool,
         appVersion: String,
-        photoHosts: [URL] = [],
+        photoHosts: @escaping @Sendable () -> [URL] = { [] },
         installationID: @escaping @Sendable () -> String = Installation.id,
     ) {
         let handOff = ChallengeHandOffModel()

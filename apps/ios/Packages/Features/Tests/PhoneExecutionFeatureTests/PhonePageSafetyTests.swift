@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import PhoneExecutionFeature
 
@@ -34,6 +35,27 @@ struct PhonePageSafetyTests {
         #expect(try sources.allows(url("http://127.0.0.1:3000/v1/storage/public/abc.jpg")))
         #expect(try !sources.allows(url("http://127.0.0.1:8080/abc.jpg")))
         #expect(try !sources.allows(url("http://localhost:3000/abc.jpg")))
+    }
+
+    @Test
+    func `a build that finds its server fetches photos only from the hosts in force now`() throws {
+        let hosts = Mutex<[URL]>([])
+        let sources = PhotoSources(live: { hosts.withLock { $0 } })
+        let photo = try url("https://d111111abcdef8.cloudfront.net/listing/abc.jpg")
+        #expect(!sources.allows(photo), "no settings file yet: nothing is fetched")
+        #expect(try !sources.allows(url("https://setup.listora.invalid/abc.jpg")))
+
+        try hosts
+            .withLock { $0 = try [url("https://api.listora.example"), url("https://d111111abcdef8.cloudfront.net")] }
+        #expect(sources.allows(photo))
+        #expect(try sources.allows(url("https://api.listora.example/v1/storage/public/abc.jpg")))
+        #expect(try !sources.allows(url("http://d111111abcdef8.cloudfront.net/listing/abc.jpg")), "https only")
+        #expect(try !sources.allows(url("https://another.cloudfront.net/abc.jpg")))
+
+        // The server moved: the old hosts are refused at once, the new ones allowed.
+        try hosts.withLock { $0 = try [url("https://api2.listora.example")] }
+        #expect(!sources.allows(photo))
+        #expect(try sources.allows(url("https://api2.listora.example/v1/storage/public/abc.jpg")))
     }
 
     @Test

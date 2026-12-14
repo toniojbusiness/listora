@@ -155,9 +155,11 @@ published.
 
 ## Limits
 
-- What reads the server once at launch does not follow a change until the app is next opened:
-  the phone's photo host list ([phone-execution.md](phone-execution.md)) and the Server row in
-  Settings. The API client and the sign-in follow at once.
+- The Server row in Settings (Diagnostics) shows the address the app started with, so after a
+  move it is right from the next time the app is opened. Everything that talks to the server
+  follows at once: the API client, the sign-in, and the phone's photo hosts, which are only the
+  hosts the settings file names, https only, and none before any file
+  ([phone-execution.md](phone-execution.md)).
 - A file has no end date. The kept file is used until a newer one is accepted.
 - A build signed with a free Apple ID still stops opening after 7 days
   ([apps/ios/README.md](../../apps/ios/README.md#installing-on-your-iphone)). Server discovery
