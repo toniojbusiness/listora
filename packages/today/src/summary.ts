@@ -21,6 +21,10 @@ import {
   type TodayItemRef,
 } from './cards.ts';
 import { moneySummary, type MoneySummary, type SaleMoneyFact } from './money.ts';
+import { pickupCards, type PickupCard } from './pickup-cards.ts';
+import { dayIn, type Day } from './pickup-clock.ts';
+import { loadPickupFacts } from './pickup-facts.ts';
+import { loadSummarySettings } from './settings.ts';
 
 /** Cards of one kind read at most; a seller with more sees the most urgent ones. */
 export const MAX_CARDS_PER_KIND = 50;
@@ -34,25 +38,67 @@ export interface TodaySummary {
   money: MoneySummary;
 }
 
+export interface TodayOptions {
+  /**
+   * The seller's time zone, which says what day it is for them (a pickup's days left). Without
+   * one, the zone the morning summary's setting keeps, and UTC for an account that has none yet.
+   */
+  timeZone?: string | undefined;
+}
+
 export async function loadToday(
   executor: DbExecutor,
   accountId: string,
   now: Date,
+  options: TodayOptions = {},
 ): Promise<TodaySummary> {
-  const [ship, delist, connections, drafts, sales] = await Promise.all([
+  const [ship, delist, connections, drafts, sales, pickups] = await Promise.all([
     shipFacts(executor, accountId),
     delistCards(executor, accountId),
     connectionFacts(executor, accountId),
     draftsFact(executor, accountId),
     saleMoneyFacts(executor, accountId, now),
+    pickupCardsOn(executor, accountId, now, options.timeZone),
   ]);
   const cards: TodayCard[] = [
     ...delist,
     ...ship.map((fact) => shipCard(fact, now)),
     ...connections.map(reconnectCard),
+    ...pickups,
     ...[reviewDraftsCard(drafts)].filter((card) => card !== null),
   ];
   return { generatedAt: now, cards: orderCards(cards), money: moneySummary(sales, now) };
+}
+
+/** The seller's calendar day at `now`: in `timeZone`, else in the zone their setting keeps. */
+async function sellerToday(
+  executor: DbExecutor,
+  accountId: string,
+  now: Date,
+  timeZone: string | undefined,
+): Promise<Day> {
+  const zone = timeZone ?? (await loadSummarySettings(executor, accountId)).timeZone ?? 'UTC';
+  return dayIn(zone, now);
+}
+
+/**
+ * The cards of the pickups with items still out (docs/features/pickups.md), the pickup that
+ * goes back soonest first, at most `MAX_CARDS_PER_KIND` of each kind.
+ */
+async function pickupCardsOn(
+  executor: DbExecutor,
+  accountId: string,
+  now: Date,
+  timeZone: string | undefined,
+): Promise<PickupCard[]> {
+  const facts = await loadPickupFacts(executor, accountId);
+  const open = facts.filter((fact) => fact.tally.out > 0);
+  if (open.length === 0) return [];
+  const today = await sellerToday(executor, accountId, now, timeZone);
+  const cards = open.flatMap((fact) => pickupCards(fact, today));
+  return [...Map.groupBy(cards, (card) => card.kind).values()].flatMap((ofKind) =>
+    ofKind.slice(0, MAX_CARDS_PER_KIND),
+  );
 }
 
 /** Items sold in a sale that still stands, not shipped yet: soonest ship-by first. */

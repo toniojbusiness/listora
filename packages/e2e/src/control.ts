@@ -348,6 +348,20 @@ async function handle(request: IncomingMessage, deps: ControlDependencies): Prom
     // slot below, between its two lines (docs/features/clients.md); their seeds go in the
     // matching slot at the end of seed.ts.
     // Slot: pickups and the 90-day clock (piece P2)
+    case 'POST /pickups/give-back': {
+      // Imported here, so this piece's lines all stay in its slot (docs/features/clients.md).
+      const { seedGiveBack } = await import('./seed.ts');
+      const body = await readJson(request);
+      const marketplaces = marketplacesIn(body, deps);
+      if (typeof marketplaces === 'string') return refused(marketplaces);
+      return { status: 201, body: await seedGiveBack(deps.api, marketplaces) };
+    }
+    case 'POST /pickups/listing': {
+      const { listingStatus } = await import('./seed.ts');
+      const listingId = field(await readJson(request), 'listingId');
+      if (typeof listingId !== 'string') return refused('listingId must be a listing id');
+      return { status: 200, body: await listingStatus(deps.api, listingId) };
+    }
     // (end of the pickups slot)
     //
     //

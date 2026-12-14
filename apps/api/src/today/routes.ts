@@ -1,6 +1,7 @@
 import type { ObjectStorage } from '@listora/storage';
 import {
   InvalidSummarySettingsError,
+  isTimeZone,
   loadSummarySettings,
   loadToday,
   saveSummarySettings,
@@ -21,12 +22,20 @@ export interface TodayRouteDependencies extends RouteDependencies {
 
 /**
  * `getToday`: what needs the seller, computed on every request from plain queries
- * (`loadToday` in @listora/today; docs/features/today.md). `getTodaySettings` and
+ * (`loadToday` in @listora/today; docs/features/today.md), on the seller's day in `timeZone`
+ * for the cards about a client's pickup (docs/features/pickups.md). `getTodaySettings` and
  * `replaceTodaySettings`: the morning summary notification's setting.
  */
 export function registerTodayRoutes(app: FastifyInstance, deps: TodayRouteDependencies): void {
-  contractRoute(app, deps, 'getToday', async ({ tenant, db }) => {
-    const summary = await loadToday(db, tenant.accountId, deps.now());
+  contractRoute(app, deps, 'getToday', async ({ tenant, db, query }) => {
+    if (query.timeZone !== undefined && !isTimeZone(query.timeZone)) {
+      throw validationFailed([
+        { field: 'timeZone', message: 'must be an IANA time zone, for example America/New_York' },
+      ]);
+    }
+    const summary = await loadToday(db, tenant.accountId, deps.now(), {
+      timeZone: query.timeZone,
+    });
     const itemIds = summary.cards.flatMap((card) => ('item' in card ? [card.item.id] : []));
     const covers = await coverPhotoRows(db, tenant, [...new Set(itemIds)]);
     return { status: 200, body: todayView(summary, covers, deps.storage) };

@@ -203,6 +203,25 @@ PickupId:
 # The consignment build's later pieces each add their parameters inside their own slot below,
 # between its two lines, and edit nothing outside it (docs/features/clients.md).
 # Slot: pickups and the 90-day clock (piece P2)
+PickupClockClientId:
+  name: clientId
+  in: query
+  required: false
+  description: Only this client's pickups and items.
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+TodayTimeZone:
+  name: timeZone
+  in: query
+  required: false
+  description: |
+    The seller's IANA time zone, for example `America/New_York`: it says what day it is for
+    them, which a pickup's days left count from. Left out, the zone the morning summary's
+    setting keeps, and UTC until the app has saved one.
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 64
 # (end of the pickups slot)
 #
 #

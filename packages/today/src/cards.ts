@@ -5,7 +5,8 @@
  *
  * A card exists only while its work is not done, so a card disappears by itself once the seller
  * (or Listora) finishes it: a shipped item, a completed delist, a working connection, a reviewed
- * draft. Every card is something the seller can do: Listora's own
+ * draft, a pickup's items listed or given back (pickup-cards.ts). Every card is something the
+ * seller can do: Listora's own
  * background problems (sale checks that fail or stall) go to the owner's alerts and the support
  * views, never to Today.
  */
@@ -15,8 +16,18 @@ import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import type { StatusDisplay } from '@listora/operations';
 import type { CurrencyCode } from '@listora/shared';
 
+import type { PickupCard } from './pickup-cards.ts';
+
 /** In the order the screen groups cards of equal urgency. */
-export const TODAY_CARD_KINDS = ['delist', 'ship', 'reconnect', 'review_drafts'] as const;
+export const TODAY_CARD_KINDS = [
+  'delist',
+  'ship',
+  'reconnect',
+  'give_back',
+  'finish_listing',
+  'pickup_heads_up',
+  'review_drafts',
+] as const;
 export type TodayCardKind = (typeof TODAY_CARD_KINDS)[number];
 
 /** Most urgent first. */
@@ -24,7 +35,7 @@ export const TODAY_URGENCIES = ['urgent', 'high', 'normal'] as const;
 export type TodayUrgency = (typeof TODAY_URGENCIES)[number];
 
 /** The screen a card's primary action opens. */
-export const TODAY_DESTINATIONS = ['item', 'sale', 'marketplaces', 'drafts'] as const;
+export const TODAY_DESTINATIONS = ['item', 'sale', 'marketplaces', 'drafts', 'pickups'] as const;
 export type TodayDestination = (typeof TODAY_DESTINATIONS)[number];
 
 export const TODAY_RULES = {
@@ -49,9 +60,11 @@ export interface TodayAction {
   itemId: string | null;
   saleId: string | null;
   connectionId: string | null;
+  /** The client whose pickups the action opens. */
+  clientId: string | null;
 }
 
-interface CardBase {
+export interface CardBase {
   /** Stable while the card's work is the same, so the app can animate one leaving. */
   id: string;
   urgency: TodayUrgency;
@@ -96,7 +109,7 @@ export interface ReviewDraftsCard extends CardBase {
   oldestCreatedAt: Date;
 }
 
-export type TodayCard = ShipCard | DelistCard | ReconnectCard | ReviewDraftsCard;
+export type TodayCard = ShipCard | DelistCard | ReconnectCard | ReviewDraftsCard | PickupCard;
 
 const LABEL_MAX_LENGTH = 60;
 
@@ -144,6 +157,7 @@ export function shipCard(fact: ShipFact, now: Date): ShipCard {
       itemId: fact.item.id,
       saleId: fact.saleId,
       connectionId: null,
+      clientId: null,
     },
     item: fact.item,
     saleId: fact.saleId,
@@ -188,6 +202,7 @@ export function delistCard(run: DelistRunView, item: TodayItemRef): DelistCard |
       itemId: item.id,
       saleId: null,
       connectionId: null,
+      clientId: null,
     },
     item,
     saleId: run.saleId,
@@ -228,6 +243,7 @@ export function reconnectCard(fact: ConnectionFact): ReconnectCard {
       itemId: null,
       saleId: null,
       connectionId: fact.id,
+      clientId: null,
     },
     connectionId: fact.id,
     marketplace: fact.marketplace,
@@ -261,6 +277,7 @@ export function reviewDraftsCard(fact: DraftsFact): ReviewDraftsCard | null {
       itemId: null,
       saleId: null,
       connectionId: null,
+      clientId: null,
     },
     count: fact.count,
     oldestCreatedAt: fact.oldestCreatedAt,

@@ -12198,6 +12198,9 @@ extension Components {
         /// `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
         /// `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
         /// seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
+        /// The cards about a client's pickup (docs/features/pickups.md), one per pickup:
+        /// `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
+        /// `pickup_heads_up`: unsold items from day 75. `give_back`: unsold items whose 90 days ended.
         /// Every card is something the seller can do: Listora's
         /// own background problems (sale checks that fail or stall) are for the owner's alerts and the
         /// support views, never a card.
@@ -12209,6 +12212,9 @@ extension Components {
             case ship = "ship"
             case reconnect = "reconnect"
             case reviewDrafts = "review_drafts"
+            case giveBack = "give_back"
+            case finishListing = "finish_listing"
+            case pickupHeadsUp = "pickup_heads_up"
         }
         /// A `KnownTodayUrgency`, or a level added after this client was built, which clients show
         /// like `normal`.
@@ -12324,7 +12330,8 @@ extension Components {
         }
         /// `item`: the item screen (`itemId`). `sale`: the sale's screen (`saleId`; `itemId` names the
         /// item too). `marketplaces`: the marketplace connections screen (`connectionId` names the
-        /// connection). `drafts`: the drafts waiting for review.
+        /// connection). `drafts`: the drafts waiting for review. `pickups`: a client's pickups and
+        /// their Give back list (`clientId`).
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownTodayDestination`.
@@ -12333,6 +12340,7 @@ extension Components {
             case sale = "sale"
             case marketplaces = "marketplaces"
             case drafts = "drafts"
+            case pickups = "pickups"
         }
         /// The card's one primary action and the screen it opens.
         ///
@@ -12350,6 +12358,8 @@ extension Components {
             public var saleId: Components.Schemas.Id?
             /// - Remark: Generated from `#/components/schemas/TodayAction/connectionId`.
             public var connectionId: Components.Schemas.Id?
+            /// - Remark: Generated from `#/components/schemas/TodayAction/clientId`.
+            public var clientId: Components.Schemas.Id?
             /// Creates a new `TodayAction`.
             ///
             /// - Parameters:
@@ -12358,18 +12368,21 @@ extension Components {
             ///   - itemId:
             ///   - saleId:
             ///   - connectionId:
+            ///   - clientId:
             public init(
                 label: Swift.String,
                 destination: Components.Schemas.TodayDestination,
                 itemId: Components.Schemas.Id? = nil,
                 saleId: Components.Schemas.Id? = nil,
-                connectionId: Components.Schemas.Id? = nil
+                connectionId: Components.Schemas.Id? = nil,
+                clientId: Components.Schemas.Id? = nil
             ) {
                 self.label = label
                 self.destination = destination
                 self.itemId = itemId
                 self.saleId = saleId
                 self.connectionId = connectionId
+                self.clientId = clientId
             }
             public enum CodingKeys: String, CodingKey {
                 case label
@@ -12377,6 +12390,7 @@ extension Components {
                 case itemId
                 case saleId
                 case connectionId
+                case clientId
             }
         }
         /// The item a card is about.
@@ -12597,7 +12611,7 @@ extension Components {
         }
         /// One thing that needs the seller. A card exists only while its work is not done, so it is
         /// gone from the next summary once the work is finished. The kind's own property (`shipment`,
-        /// `delist`, `connection`, or `drafts`) carries its facts.
+        /// `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/TodayCard`.
@@ -12626,6 +12640,8 @@ extension Components {
             public var connection: Components.Schemas.TodayConnection?
             /// - Remark: Generated from `#/components/schemas/TodayCard/drafts`.
             public var drafts: Components.Schemas.TodayDrafts?
+            /// - Remark: Generated from `#/components/schemas/TodayCard/pickup`.
+            public var pickup: Components.Schemas.TodayPickup?
             /// Creates a new `TodayCard`.
             ///
             /// - Parameters:
@@ -12640,6 +12656,7 @@ extension Components {
             ///   - delist:
             ///   - connection:
             ///   - drafts:
+            ///   - pickup:
             public init(
                 id: Swift.String,
                 kind: Components.Schemas.TodayCardKind,
@@ -12651,7 +12668,8 @@ extension Components {
                 shipment: Components.Schemas.TodayShipment? = nil,
                 delist: Components.Schemas.TodayDelist? = nil,
                 connection: Components.Schemas.TodayConnection? = nil,
-                drafts: Components.Schemas.TodayDrafts? = nil
+                drafts: Components.Schemas.TodayDrafts? = nil,
+                pickup: Components.Schemas.TodayPickup? = nil
             ) {
                 self.id = id
                 self.kind = kind
@@ -12664,6 +12682,7 @@ extension Components {
                 self.delist = delist
                 self.connection = connection
                 self.drafts = drafts
+                self.pickup = pickup
             }
             public enum CodingKeys: String, CodingKey {
                 case id
@@ -12677,6 +12696,7 @@ extension Components {
                 case delist
                 case connection
                 case drafts
+                case pickup
             }
         }
         /// Sales in a 7-day period. Canceled and returned sales count for nothing. `profit` is the sum
@@ -21670,6 +21690,852 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case code
+            }
+        }
+        /// A `KnownPickupStage`, or a stage added after this client was built, which clients show by
+        /// its `daysLeftLabel` alone.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupStage`.
+        public struct PickupStage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PickupStage/value1`.
+            public var value1: Components.Schemas.KnownPickupStage?
+            /// - Remark: Generated from `#/components/schemas/PickupStage/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `PickupStage`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownPickupStage? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// Where a pickup is in its 90 days. `listing`: through its "finish listing by" day (the pickup
+        /// day plus 14 days). `selling`: after it, before the heads-up. `heads_up`: from day 75 until
+        /// the day before it goes back. `give_back`: from its "goes back on" day (the pickup day plus
+        /// 90 days) on.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownPickupStage`.
+        @frozen public enum KnownPickupStage: String, Codable, Hashable, Sendable, CaseIterable {
+            case listing = "listing"
+            case selling = "selling"
+            case headsUp = "heads_up"
+            case giveBack = "give_back"
+        }
+        /// A `KnownPickupItemState`, or a state added after this client was built, which clients show
+        /// generically.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupItemState`.
+        public struct PickupItemState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PickupItemState/value1`.
+            public var value1: Components.Schemas.KnownPickupItemState?
+            /// - Remark: Generated from `#/components/schemas/PickupItemState/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `PickupItemState`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownPickupItemState? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// What became of an item that came in a pickup. `to_list`: not on a marketplace yet.
+        /// `listed`: on one. `archived`: put away unsold. `sold`: it sold, so it never goes back.
+        /// `returned`: the seller gave it back to the client. The first three are still with the
+        /// seller, unsold: they go back when the pickup's 90 days end.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownPickupItemState`.
+        @frozen public enum KnownPickupItemState: String, Codable, Hashable, Sendable, CaseIterable {
+            case toList = "to_list"
+            case listed = "listed"
+            case archived = "archived"
+            case sold = "sold"
+            case returned = "returned"
+        }
+        /// A `KnownPickupItemStage`, or a stage added after this client was built, which clients show
+        /// like `on_time`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupItemStage`.
+        public struct PickupItemStage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PickupItemStage/value1`.
+            public var value1: Components.Schemas.KnownPickupItemStage?
+            /// - Remark: Generated from `#/components/schemas/PickupItemStage/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `PickupItemStage`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownPickupItemStage? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// What an item on the clock needs from the seller. `on_time`: unsold, before day 75.
+        /// `heads_up`: unsold, from day 75: drop the price or push it once more. `give_back`: unsold
+        /// when its 90 days ended, so it goes back to the client. `done`: sold or given back.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownPickupItemStage`.
+        @frozen public enum KnownPickupItemStage: String, Codable, Hashable, Sendable, CaseIterable {
+            case onTime = "on_time"
+            case headsUp = "heads_up"
+            case giveBack = "give_back"
+            case done = "done"
+        }
+        /// A pickup's items, counted by what became of them.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupTally`.
+        public struct PickupTally: Codable, Hashable, Sendable {
+            /// Every item that came in the pickup.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupTally/items`.
+            public var items: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PickupTally/toList`.
+            public var toList: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PickupTally/listed`.
+            public var listed: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PickupTally/archived`.
+            public var archived: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PickupTally/sold`.
+            public var sold: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PickupTally/returned`.
+            public var returned: Swift.Int32
+            /// Still with the seller, unsold (`toList`, `listed`, and `archived` together).
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupTally/out`.
+            public var out: Swift.Int32
+            /// Creates a new `PickupTally`.
+            ///
+            /// - Parameters:
+            ///   - items: Every item that came in the pickup.
+            ///   - toList:
+            ///   - listed:
+            ///   - archived:
+            ///   - sold:
+            ///   - returned:
+            ///   - out: Still with the seller, unsold (`toList`, `listed`, and `archived` together).
+            public init(
+                items: Swift.Int32,
+                toList: Swift.Int32,
+                listed: Swift.Int32,
+                archived: Swift.Int32,
+                sold: Swift.Int32,
+                returned: Swift.Int32,
+                out: Swift.Int32
+            ) {
+                self.items = items
+                self.toList = toList
+                self.listed = listed
+                self.archived = archived
+                self.sold = sold
+                self.returned = returned
+                self.out = out
+            }
+            public enum CodingKeys: String, CodingKey {
+                case items
+                case toList
+                case listed
+                case archived
+                case sold
+                case returned
+                case out
+            }
+        }
+        /// A pickup (a bag the seller collected from a client on a day) and its 90-day clock, read on
+        /// the seller's today. The dates follow from the pickup day alone; the days and the stage from
+        /// today.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupClockPickup`.
+        public struct PickupClockPickup: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/client`.
+            public var client: Components.Schemas.ItemClient
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/pickedUpOn`.
+            public var pickedUpOn: Swift.String
+            /// The pickup day plus 14 days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/finishListingBy`.
+            public var finishListingBy: Swift.String
+            /// The pickup day plus 75 days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/headsUpOn`.
+            public var headsUpOn: Swift.String
+            /// The pickup day plus 90 days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/goesBackOn`.
+            public var goesBackOn: Swift.String
+            /// Days since the pickup day, 0 on the day itself; negative for a pickup dated ahead.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/day`.
+            public var day: Swift.Int32
+            /// Days until it goes back; 0 on that day and after it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/daysLeft`.
+            public var daysLeft: Swift.Int32
+            /// Days since it was due back; 0 until the day after.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/daysOver`.
+            public var daysOver: Swift.Int32
+            /// The days in words, for example `62 days left`, `Goes back today`, or `Due back 3 days ago`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/daysLeftLabel`.
+            public var daysLeftLabel: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/stage`.
+            public var stage: Components.Schemas.PickupStage
+            /// Whether the pickup still needs the seller: it has no items yet, or some are still with
+            /// the seller unsold. `false` once every item sold or went back.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/open`.
+            public var open: Swift.Bool
+            /// Whether its "finish listing by" day passed with items still to list.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/listingOverdue`.
+            public var listingOverdue: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickup/tally`.
+            public var tally: Components.Schemas.PickupTally
+            /// Creates a new `PickupClockPickup`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - client:
+            ///   - pickedUpOn:
+            ///   - finishListingBy: The pickup day plus 14 days.
+            ///   - headsUpOn: The pickup day plus 75 days.
+            ///   - goesBackOn: The pickup day plus 90 days.
+            ///   - day: Days since the pickup day, 0 on the day itself; negative for a pickup dated ahead.
+            ///   - daysLeft: Days until it goes back; 0 on that day and after it.
+            ///   - daysOver: Days since it was due back; 0 until the day after.
+            ///   - daysLeftLabel: The days in words, for example `62 days left`, `Goes back today`, or `Due back 3 days ago`.
+            ///   - stage:
+            ///   - open: Whether the pickup still needs the seller: it has no items yet, or some are still with
+            ///   - listingOverdue: Whether its "finish listing by" day passed with items still to list.
+            ///   - tally:
+            public init(
+                id: Components.Schemas.Id,
+                client: Components.Schemas.ItemClient,
+                pickedUpOn: Swift.String,
+                finishListingBy: Swift.String,
+                headsUpOn: Swift.String,
+                goesBackOn: Swift.String,
+                day: Swift.Int32,
+                daysLeft: Swift.Int32,
+                daysOver: Swift.Int32,
+                daysLeftLabel: Swift.String,
+                stage: Components.Schemas.PickupStage,
+                open: Swift.Bool,
+                listingOverdue: Swift.Bool,
+                tally: Components.Schemas.PickupTally
+            ) {
+                self.id = id
+                self.client = client
+                self.pickedUpOn = pickedUpOn
+                self.finishListingBy = finishListingBy
+                self.headsUpOn = headsUpOn
+                self.goesBackOn = goesBackOn
+                self.day = day
+                self.daysLeft = daysLeft
+                self.daysOver = daysOver
+                self.daysLeftLabel = daysLeftLabel
+                self.stage = stage
+                self.open = open
+                self.listingOverdue = listingOverdue
+                self.tally = tally
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case client
+                case pickedUpOn
+                case finishListingBy
+                case headsUpOn
+                case goesBackOn
+                case day
+                case daysLeft
+                case daysOver
+                case daysLeftLabel
+                case stage
+                case open
+                case listingOverdue
+                case tally
+            }
+        }
+        /// An item that came in a pickup, with its place on the pickup's clock. Every item of a pickup
+        /// has the pickup's days left; one that sold or went back is off the clock (`stage` `done`).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupClockItem`.
+        public struct PickupClockItem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/id`.
+            public var id: Components.Schemas.Id
+            /// The system's own code, for machine work; the seller sees `clientCode`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/sku`.
+            public var sku: Components.Schemas.Sku
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/title`.
+            public var title: Swift.String?
+            /// The item's cover photo, small; absent until a photo is processed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/thumbnailUrl`.
+            public var thumbnailUrl: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/listPrice`.
+            public var listPrice: Components.Schemas.Money?
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/status`.
+            public var status: Components.Schemas.ItemStatus
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/state`.
+            public var state: Components.Schemas.PickupItemState
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/stage`.
+            public var stage: Components.Schemas.PickupItemStage
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/client`.
+            public var client: Components.Schemas.ItemClient
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/pickup`.
+            public var pickup: Components.Schemas.ItemPickup
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/goesBackOn`.
+            public var goesBackOn: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/daysLeft`.
+            public var daysLeft: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/daysOver`.
+            public var daysOver: Swift.Int32
+            /// The item's place on the clock in words: the pickup's days (`12 days left`,
+            /// `Due back 3 days ago`) while it is still out, otherwise `Sold` or `Returned`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/daysLeftLabel`.
+            public var daysLeftLabel: Swift.String
+            /// The day the seller gave it back.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/returnedOn`.
+            public var returnedOn: Swift.String?
+            /// The marketplaces where a listing of the item may still be live. Not empty on a returned
+            /// item means a buyer can still buy what the seller no longer has.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockItem/liveOn`.
+            public var liveOn: [Components.Schemas.Marketplace]
+            /// Creates a new `PickupClockItem`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - sku: The system's own code, for machine work; the seller sees `clientCode`.
+            ///   - clientCode:
+            ///   - title:
+            ///   - thumbnailUrl: The item's cover photo, small; absent until a photo is processed.
+            ///   - listPrice:
+            ///   - status:
+            ///   - state:
+            ///   - stage:
+            ///   - client:
+            ///   - pickup:
+            ///   - goesBackOn:
+            ///   - daysLeft:
+            ///   - daysOver:
+            ///   - daysLeftLabel: The item's place on the clock in words: the pickup's days (`12 days left`,
+            ///   - returnedOn: The day the seller gave it back.
+            ///   - liveOn: The marketplaces where a listing of the item may still be live. Not empty on a returned
+            public init(
+                id: Components.Schemas.Id,
+                sku: Components.Schemas.Sku,
+                clientCode: Components.Schemas.ClientCode? = nil,
+                title: Swift.String? = nil,
+                thumbnailUrl: Swift.String? = nil,
+                listPrice: Components.Schemas.Money? = nil,
+                status: Components.Schemas.ItemStatus,
+                state: Components.Schemas.PickupItemState,
+                stage: Components.Schemas.PickupItemStage,
+                client: Components.Schemas.ItemClient,
+                pickup: Components.Schemas.ItemPickup,
+                goesBackOn: Swift.String,
+                daysLeft: Swift.Int32,
+                daysOver: Swift.Int32,
+                daysLeftLabel: Swift.String,
+                returnedOn: Swift.String? = nil,
+                liveOn: [Components.Schemas.Marketplace]
+            ) {
+                self.id = id
+                self.sku = sku
+                self.clientCode = clientCode
+                self.title = title
+                self.thumbnailUrl = thumbnailUrl
+                self.listPrice = listPrice
+                self.status = status
+                self.state = state
+                self.stage = stage
+                self.client = client
+                self.pickup = pickup
+                self.goesBackOn = goesBackOn
+                self.daysLeft = daysLeft
+                self.daysOver = daysOver
+                self.daysLeftLabel = daysLeftLabel
+                self.returnedOn = returnedOn
+                self.liveOn = liveOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case sku
+                case clientCode
+                case title
+                case thumbnailUrl
+                case listPrice
+                case status
+                case state
+                case stage
+                case client
+                case pickup
+                case goesBackOn
+                case daysLeft
+                case daysOver
+                case daysLeftLabel
+                case returnedOn
+                case liveOn
+            }
+        }
+        /// The 90-day clock of the account's pickups, or of one client's, on the seller's today: every
+        /// pickup with its dates and tally, and the items that need the seller.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupClock`.
+        public struct PickupClock: Codable, Hashable, Sendable {
+            /// The seller's calendar day the clock was read on.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClock/today`.
+            public var today: Swift.String
+            /// The pickups that still need the seller first, the one that goes back soonest first;
+            /// then the finished ones, the newest first.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClock/pickups`.
+            public var pickups: [Components.Schemas.PickupClockPickup]
+            /// Unsold items from day 75, the fewest days left first: drop the price or push them once
+            /// more. At most 500.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClock/headsUp`.
+            public var headsUp: [Components.Schemas.PickupClockItem]
+            /// The Give back list: unsold items whose 90 days ended, the longest overdue first. At
+            /// most 500.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClock/giveBack`.
+            public var giveBack: [Components.Schemas.PickupClockItem]
+            /// Items already given back whose listing may still be live somewhere, for the seller to
+            /// take down. At most 500.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClock/stillListed`.
+            public var stillListed: [Components.Schemas.PickupClockItem]
+            /// Creates a new `PickupClock`.
+            ///
+            /// - Parameters:
+            ///   - today: The seller's calendar day the clock was read on.
+            ///   - pickups: The pickups that still need the seller first, the one that goes back soonest first;
+            ///   - headsUp: Unsold items from day 75, the fewest days left first: drop the price or push them once
+            ///   - giveBack: The Give back list: unsold items whose 90 days ended, the longest overdue first. At
+            ///   - stillListed: Items already given back whose listing may still be live somewhere, for the seller to
+            public init(
+                today: Swift.String,
+                pickups: [Components.Schemas.PickupClockPickup],
+                headsUp: [Components.Schemas.PickupClockItem],
+                giveBack: [Components.Schemas.PickupClockItem],
+                stillListed: [Components.Schemas.PickupClockItem]
+            ) {
+                self.today = today
+                self.pickups = pickups
+                self.headsUp = headsUp
+                self.giveBack = giveBack
+                self.stillListed = stillListed
+            }
+            public enum CodingKeys: String, CodingKey {
+                case today
+                case pickups
+                case headsUp
+                case giveBack
+                case stillListed
+            }
+        }
+        /// One pickup's clock and its items.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PickupClockPickupDetail`.
+        public struct PickupClockPickupDetail: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickupDetail/today`.
+            public var today: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickupDetail/pickup`.
+            public var pickup: Components.Schemas.PickupClockPickup
+            /// The pickup's items: the ones still with the seller first, then sold, then returned; by
+            /// code within each. At most 500.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PickupClockPickupDetail/items`.
+            public var items: [Components.Schemas.PickupClockItem]
+            /// Creates a new `PickupClockPickupDetail`.
+            ///
+            /// - Parameters:
+            ///   - today:
+            ///   - pickup:
+            ///   - items: The pickup's items: the ones still with the seller first, then sold, then returned; by
+            public init(
+                today: Swift.String,
+                pickup: Components.Schemas.PickupClockPickup,
+                items: [Components.Schemas.PickupClockItem]
+            ) {
+                self.today = today
+                self.pickup = pickup
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case today
+                case pickup
+                case items
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ItemReturn`.
+        public struct ItemReturn: Codable, Hashable, Sendable {
+            /// The day the seller handed the item back, in their own calendar. Left out, it is the
+            /// seller's today. Not before the item's pickup day, and not after today.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemReturn/returnedOn`.
+            public var returnedOn: Swift.String?
+            /// Creates a new `ItemReturn`.
+            ///
+            /// - Parameters:
+            ///   - returnedOn: The day the seller handed the item back, in their own calendar. Left out, it is the
+            public init(returnedOn: Swift.String? = nil) {
+                self.returnedOn = returnedOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case returnedOn
+            }
+        }
+        /// A `KnownItemReturnOutcome`, or an outcome added after this client was built, which clients
+        /// show by its `statusDisplay` and `message`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemReturnOutcome`.
+        public struct ItemReturnOutcome: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemReturnOutcome/value1`.
+            public var value1: Components.Schemas.KnownItemReturnOutcome?
+            /// - Remark: Generated from `#/components/schemas/ItemReturnOutcome/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ItemReturnOutcome`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownItemReturnOutcome? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `ending`: an End listing change was queued; `operationId` names it, and the listing shows
+        /// as ended only once the marketplace confirmed it or the seller did. `left_up`: nothing was
+        /// queued and the listing is still up; `message` says why and what the seller can do.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownItemReturnOutcome`.
+        @frozen public enum KnownItemReturnOutcome: String, Codable, Hashable, Sendable, CaseIterable {
+            case ending = "ending"
+            case leftUp = "left_up"
+        }
+        /// What giving an item back did about one of its live listings.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemReturnListing`.
+        public struct ItemReturnListing: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemReturnListing/listingId`.
+            public var listingId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ItemReturnListing/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// - Remark: Generated from `#/components/schemas/ItemReturnListing/outcome`.
+            public var outcome: Components.Schemas.ItemReturnOutcome
+            /// - Remark: Generated from `#/components/schemas/ItemReturnListing/statusDisplay`.
+            public var statusDisplay: Components.Schemas.StatusDisplay
+            /// A sentence the app shows as given.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemReturnListing/message`.
+            public var message: Swift.String
+            /// The End listing operation, for `ending`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemReturnListing/operationId`.
+            public var operationId: Components.Schemas.Id?
+            /// Creates a new `ItemReturnListing`.
+            ///
+            /// - Parameters:
+            ///   - listingId:
+            ///   - marketplace:
+            ///   - outcome:
+            ///   - statusDisplay:
+            ///   - message: A sentence the app shows as given.
+            ///   - operationId: The End listing operation, for `ending`.
+            public init(
+                listingId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                outcome: Components.Schemas.ItemReturnOutcome,
+                statusDisplay: Components.Schemas.StatusDisplay,
+                message: Swift.String,
+                operationId: Components.Schemas.Id? = nil
+            ) {
+                self.listingId = listingId
+                self.marketplace = marketplace
+                self.outcome = outcome
+                self.statusDisplay = statusDisplay
+                self.message = message
+                self.operationId = operationId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case listingId
+                case marketplace
+                case outcome
+                case statusDisplay
+                case message
+                case operationId
+            }
+        }
+        /// An item given back to its client, and what was done about each live listing.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemReturnResult`.
+        public struct ItemReturnResult: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemReturnResult/itemId`.
+            public var itemId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ItemReturnResult/returnedOn`.
+            public var returnedOn: Swift.String
+            /// One entry per listing that was live; empty when none was.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemReturnResult/listings`.
+            public var listings: [Components.Schemas.ItemReturnListing]
+            /// Creates a new `ItemReturnResult`.
+            ///
+            /// - Parameters:
+            ///   - itemId:
+            ///   - returnedOn:
+            ///   - listings: One entry per listing that was live; empty when none was.
+            public init(
+                itemId: Components.Schemas.Id,
+                returnedOn: Swift.String,
+                listings: [Components.Schemas.ItemReturnListing]
+            ) {
+                self.itemId = itemId
+                self.returnedOn = returnedOn
+                self.listings = listings
+            }
+            public enum CodingKeys: String, CodingKey {
+                case itemId
+                case returnedOn
+                case listings
+            }
+        }
+        /// The pickup a `finish_listing`, `pickup_heads_up`, or `give_back` card is about, with the
+        /// dates of its 90-day clock (docs/features/pickups.md). The client is named by number, as
+        /// every list names one.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayPickup`.
+        public struct TodayPickup: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/pickupId`.
+            public var pickupId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/clientId`.
+            public var clientId: Components.Schemas.Id
+            /// The client's number, as in "Client 1".
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/clientNumber`.
+            public var clientNumber: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/clientColor`.
+            public var clientColor: Components.Schemas.ClientColor
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/pickedUpOn`.
+            public var pickedUpOn: Swift.String
+            /// The pickup day plus 14 days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/finishListingBy`.
+            public var finishListingBy: Swift.String
+            /// The pickup day plus 90 days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/goesBackOn`.
+            public var goesBackOn: Swift.String
+            /// Days until it goes back; 0 on that day and after it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/daysLeft`.
+            public var daysLeft: Swift.Int32
+            /// The items the card is about, those to list, to push once more, or to give back.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayPickup/itemCount`.
+            public var itemCount: Swift.Int32
+            /// Creates a new `TodayPickup`.
+            ///
+            /// - Parameters:
+            ///   - pickupId:
+            ///   - clientId:
+            ///   - clientNumber: The client's number, as in "Client 1".
+            ///   - clientColor:
+            ///   - pickedUpOn:
+            ///   - finishListingBy: The pickup day plus 14 days.
+            ///   - goesBackOn: The pickup day plus 90 days.
+            ///   - daysLeft: Days until it goes back; 0 on that day and after it.
+            ///   - itemCount: The items the card is about, those to list, to push once more, or to give back.
+            public init(
+                pickupId: Components.Schemas.Id,
+                clientId: Components.Schemas.Id,
+                clientNumber: Swift.Int32,
+                clientColor: Components.Schemas.ClientColor,
+                pickedUpOn: Swift.String,
+                finishListingBy: Swift.String,
+                goesBackOn: Swift.String,
+                daysLeft: Swift.Int32,
+                itemCount: Swift.Int32
+            ) {
+                self.pickupId = pickupId
+                self.clientId = clientId
+                self.clientNumber = clientNumber
+                self.clientColor = clientColor
+                self.pickedUpOn = pickedUpOn
+                self.finishListingBy = finishListingBy
+                self.goesBackOn = goesBackOn
+                self.daysLeft = daysLeft
+                self.itemCount = itemCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case pickupId
+                case clientId
+                case clientNumber
+                case clientColor
+                case pickedUpOn
+                case finishListingBy
+                case goesBackOn
+                case daysLeft
+                case itemCount
             }
         }
         /// A `KnownConsignmentReturnPolicy`, or a policy added after this client was built. Clients

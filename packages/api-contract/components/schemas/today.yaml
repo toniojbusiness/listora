@@ -12,10 +12,13 @@ KnownTodayCardKind:
     `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
     `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
     seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
+    The cards about a client's pickup (docs/features/pickups.md), one per pickup:
+    `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
+    `pickup_heads_up`: unsold items from day 75. `give_back`: unsold items whose 90 days ended.
     Every card is something the seller can do: Listora's
     own background problems (sale checks that fail or stall) are for the owner's alerts and the
     support views, never a card.
-  enum: [delist, ship, reconnect, review_drafts]
+  enum: [delist, ship, reconnect, review_drafts, give_back, finish_listing, pickup_heads_up]
 TodayUrgency:
   description: |
     A `KnownTodayUrgency`, or a level added after this client was built, which clients show
@@ -43,8 +46,9 @@ KnownTodayDestination:
   description: |
     `item`: the item screen (`itemId`). `sale`: the sale's screen (`saleId`; `itemId` names the
     item too). `marketplaces`: the marketplace connections screen (`connectionId` names the
-    connection). `drafts`: the drafts waiting for review.
-  enum: [item, sale, marketplaces, drafts]
+    connection). `drafts`: the drafts waiting for review. `pickups`: a client's pickups and
+    their Give back list (`clientId`).
+  enum: [item, sale, marketplaces, drafts, pickups]
 TodayAction:
   type: object
   description: The card's one primary action and the screen it opens.
@@ -61,6 +65,8 @@ TodayAction:
     saleId:
       $ref: './common.yaml#/Id'
     connectionId:
+      $ref: './common.yaml#/Id'
+    clientId:
       $ref: './common.yaml#/Id'
 TodayItem:
   type: object
@@ -148,12 +154,63 @@ TodayDrafts:
       minimum: 1
     oldestCreatedAt:
       $ref: './common.yaml#/Timestamp'
+TodayPickup:
+  type: object
+  description: |
+    The pickup a `finish_listing`, `pickup_heads_up`, or `give_back` card is about, with the
+    dates of its 90-day clock (docs/features/pickups.md). The client is named by number, as
+    every list names one.
+  required:
+    [
+      pickupId,
+      clientId,
+      clientNumber,
+      clientColor,
+      pickedUpOn,
+      finishListingBy,
+      goesBackOn,
+      daysLeft,
+      itemCount,
+    ]
+  properties:
+    pickupId:
+      $ref: './common.yaml#/Id'
+    clientId:
+      $ref: './common.yaml#/Id'
+    clientNumber:
+      type: integer
+      format: int32
+      minimum: 1
+      description: The client's number, as in "Client 1".
+    clientColor:
+      $ref: './clients.yaml#/ClientColor'
+    pickedUpOn:
+      type: string
+      format: date
+    finishListingBy:
+      type: string
+      format: date
+      description: The pickup day plus 14 days.
+    goesBackOn:
+      type: string
+      format: date
+      description: The pickup day plus 90 days.
+    daysLeft:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Days until it goes back; 0 on that day and after it.
+    itemCount:
+      type: integer
+      format: int32
+      minimum: 1
+      description: The items the card is about, those to list, to push once more, or to give back.
 TodayCard:
   type: object
   description: |
     One thing that needs the seller. A card exists only while its work is not done, so it is
     gone from the next summary once the work is finished. The kind's own property (`shipment`,
-    `delist`, `connection`, or `drafts`) carries its facts.
+    `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
   required: [id, kind, urgency, title, action]
   properties:
     id:
@@ -182,6 +239,8 @@ TodayCard:
       $ref: '#/TodayConnection'
     drafts:
       $ref: '#/TodayDrafts'
+    pickup:
+      $ref: '#/TodayPickup'
 TodayMoneyPeriod:
   type: object
   description: |

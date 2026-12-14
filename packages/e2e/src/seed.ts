@@ -484,6 +484,60 @@ export async function seedPackOrders(
 // The consignment build's later pieces each add their seeds inside their own slot below,
 // between its two lines (docs/features/clients.md).
 // Slot: pickups and the 90-day clock (piece P2)
+
+export interface SeededGiveBack {
+  /** Jane Roe, whose pickup of `pickedUpOn` is past its 90 days. */
+  client: SeededClient;
+  /** An item of that pickup that is live on the marketplaces asked for. */
+  listed: SeededListedItem;
+  /** An item of that pickup that was never listed. */
+  unlisted: SeededItem;
+}
+
+/**
+ * A Give back list to work through (docs/features/pickups.md): the invented clients, Jane Roe's
+ * pickup dated `daysAgo` days back (91 by default, so its 90 days ended whatever the device's
+ * time zone), and two of her items that came in it: one published on `marketplaces` through the
+ * API and the worker, and one never listed. Each call adds two more items to the same pickup.
+ */
+export async function seedGiveBack(
+  api: StackApi,
+  marketplaces: readonly Marketplace[] = ['ebay'],
+  daysAgo = 91,
+): Promise<SeededGiveBack> {
+  const pickedUpOn = new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
+  const [client] = await seedClients(api, pickedUpOn);
+  if (client === undefined) throw new Error('no client was seeded');
+  const owner = { ownership: 'client', clientId: client.id, pickupId: client.pickupId } as const;
+  // Listed first as the seller's own stock, then moved to the client with the next code: a
+  // listing already posted keeps the line it went up with.
+  const listed = await createListedItem(api, { title: 'Madewell Denim Jacket' }, marketplaces);
+  const moved = await call<{ data: { clientCode?: string }[] }>(api, 'POST', '/v1/item-owners', {
+    itemIds: [listed.id],
+    owner,
+    assignCodes: true,
+  });
+  const clientCode = moved.data[0]?.clientCode;
+  const unlisted = await createReadyItem(api, { title: 'J.Crew Wool Sweater' }, undefined, owner);
+  return {
+    client,
+    listed: { ...listed, ...(clientCode === undefined ? {} : { clientCode }) },
+    unlisted,
+  };
+}
+
+/** A listing as the API shows it now: its status and the label of its honest status. */
+export async function listingStatus(
+  api: StackApi,
+  listingId: string,
+): Promise<{ status: string; label: string }> {
+  const listing = await call<{ status: string; statusDisplay: { label: string } }>(
+    api,
+    'GET',
+    `/v1/listings/${listingId}`,
+  );
+  return { status: listing.status, label: listing.statusDisplay.label };
+}
 // (end of the pickups slot)
 
 //

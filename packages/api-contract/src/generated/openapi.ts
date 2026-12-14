@@ -2248,9 +2248,11 @@ export interface paths {
         /**
          * Get what needs the seller today
          * @description The Today screen: one card per thing that needs the seller (items to ship, delists that
-         *     are not done, connections to reconnect, and drafts to review), most urgent first, and the
-         *     money summary. Computed from the account's own data on every request, with no AI and no
-         *     marketplace call, so the app asks for it each time it opens. A card is gone once its work is done.
+         *     are not done, connections to reconnect, a client's pickup to finish listing or to give
+         *     back, and drafts to review), most urgent first, and the money summary. Computed from the
+         *     account's own data on every request, with no AI and no marketplace call, so the app asks
+         *     for it each time it opens. A card is gone once its work is done. A time zone the server
+         *     does not know is `422 validation_failed`.
          */
         get: operations["getToday"];
         put?: never;
@@ -3666,6 +3668,88 @@ export interface paths {
         put: operations["setItemClientCode"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pickup-clock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the 90-day clock of the pickups
+         * @description Every pickup with its "finish listing by" and "goes back on" days, its days left, and its
+         *     items' tally, and the items that need the seller: the heads-up list (unsold from day 75),
+         *     the Give back list (unsold when the 90 days ended), and items given back whose listing may
+         *     still be live. Read on the seller's today in `timeZone`. With `clientId`, one client's
+         *     pickups and items only. The seller's own items have no clock.
+         */
+        get: operations["getPickupClock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pickup-clock/pickups/{pickupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pickupId: components["parameters"]["PickupId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get one pickup's clock and its items
+         * @description The pickup's dates, days left, and tally, and every item that came in it with its place on
+         *     the clock, read on the seller's today in `timeZone`.
+         */
+        get: operations["getPickupClockPickup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/items/{itemId}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a client's item as given back
+         * @description Records the day the seller handed an unsold item back to its client, and takes its
+         *     listings down the way End listing does: each live listing whose End action is available
+         *     gets an `end` operation on the operation engine (`ending`), and a listing that cannot be
+         *     ended now (a read-only account, a change still in progress, a marketplace Listora cannot
+         *     end on) is `left_up`, with the reason. Nothing else reaches a marketplace. Sending it
+         *     again for an item already given back keeps its day and tries the listings still live
+         *     again. `409 invalid_state_transition` for an item that is not a client's or that sold. An
+         *     item given back cannot be listed again until the return is undone.
+         */
+        post: operations["returnItem"];
+        /**
+         * Undo marking an item as given back
+         * @description For an item marked by mistake: it is on its pickup's clock again and can be listed again.
+         *     Nothing is relisted by itself; a listing that was ended stays ended until the seller
+         *     relists it. `204` also for an item that was not given back.
+         */
+        delete: operations["undoItemReturn"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6962,12 +7046,15 @@ export interface components {
          * @description `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
          *     `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
          *     seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
+         *     The cards about a client's pickup (docs/features/pickups.md), one per pickup:
+         *     `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
+         *     `pickup_heads_up`: unsold items from day 75. `give_back`: unsold items whose 90 days ended.
          *     Every card is something the seller can do: Listora's
          *     own background problems (sale checks that fail or stall) are for the owner's alerts and the
          *     support views, never a card.
          * @enum {string}
          */
-        KnownTodayCardKind: "delist" | "ship" | "reconnect" | "review_drafts";
+        KnownTodayCardKind: "delist" | "ship" | "reconnect" | "review_drafts" | "give_back" | "finish_listing" | "pickup_heads_up";
         /**
          * @description A `KnownTodayUrgency`, or a level added after this client was built, which clients show
          *     like `normal`.
@@ -6987,10 +7074,11 @@ export interface components {
         /**
          * @description `item`: the item screen (`itemId`). `sale`: the sale's screen (`saleId`; `itemId` names the
          *     item too). `marketplaces`: the marketplace connections screen (`connectionId` names the
-         *     connection). `drafts`: the drafts waiting for review.
+         *     connection). `drafts`: the drafts waiting for review. `pickups`: a client's pickups and
+         *     their Give back list (`clientId`).
          * @enum {string}
          */
-        KnownTodayDestination: "item" | "sale" | "marketplaces" | "drafts";
+        KnownTodayDestination: "item" | "sale" | "marketplaces" | "drafts" | "pickups";
         /** @description The card's one primary action and the screen it opens. */
         TodayAction: {
             /** @description The button's title, for example `Open sale` or `Reconnect`. */
@@ -6999,6 +7087,7 @@ export interface components {
             itemId?: components["schemas"]["Id"];
             saleId?: components["schemas"]["Id"];
             connectionId?: components["schemas"]["Id"];
+            clientId?: components["schemas"]["Id"];
         };
         /** @description The item a card is about. */
         TodayItem: {
@@ -7050,7 +7139,7 @@ export interface components {
         /**
          * @description One thing that needs the seller. A card exists only while its work is not done, so it is
          *     gone from the next summary once the work is finished. The kind's own property (`shipment`,
-         *     `delist`, `connection`, or `drafts`) carries its facts.
+         *     `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
          */
         TodayCard: {
             /** @description Stable while the card's work is the same, for example `ship:<saleItemId>`. */
@@ -7065,6 +7154,7 @@ export interface components {
             delist?: components["schemas"]["TodayDelist"];
             connection?: components["schemas"]["TodayConnection"];
             drafts?: components["schemas"]["TodayDrafts"];
+            pickup?: components["schemas"]["TodayPickup"];
         };
         /**
          * @description Sales in a 7-day period. Canceled and returned sales count for nothing. `profit` is the sum
@@ -9249,6 +9339,280 @@ export interface components {
             code?: string;
         };
         /**
+         * @description A `KnownPickupStage`, or a stage added after this client was built, which clients show by
+         *     its `daysLeftLabel` alone.
+         */
+        PickupStage: components["schemas"]["KnownPickupStage"];
+        /**
+         * @description Where a pickup is in its 90 days. `listing`: through its "finish listing by" day (the pickup
+         *     day plus 14 days). `selling`: after it, before the heads-up. `heads_up`: from day 75 until
+         *     the day before it goes back. `give_back`: from its "goes back on" day (the pickup day plus
+         *     90 days) on.
+         * @enum {string}
+         */
+        KnownPickupStage: "listing" | "selling" | "heads_up" | "give_back";
+        /**
+         * @description A `KnownPickupItemState`, or a state added after this client was built, which clients show
+         *     generically.
+         */
+        PickupItemState: components["schemas"]["KnownPickupItemState"];
+        /**
+         * @description What became of an item that came in a pickup. `to_list`: not on a marketplace yet.
+         *     `listed`: on one. `archived`: put away unsold. `sold`: it sold, so it never goes back.
+         *     `returned`: the seller gave it back to the client. The first three are still with the
+         *     seller, unsold: they go back when the pickup's 90 days end.
+         * @enum {string}
+         */
+        KnownPickupItemState: "to_list" | "listed" | "archived" | "sold" | "returned";
+        /**
+         * @description A `KnownPickupItemStage`, or a stage added after this client was built, which clients show
+         *     like `on_time`.
+         */
+        PickupItemStage: components["schemas"]["KnownPickupItemStage"];
+        /**
+         * @description What an item on the clock needs from the seller. `on_time`: unsold, before day 75.
+         *     `heads_up`: unsold, from day 75: drop the price or push it once more. `give_back`: unsold
+         *     when its 90 days ended, so it goes back to the client. `done`: sold or given back.
+         * @enum {string}
+         */
+        KnownPickupItemStage: "on_time" | "heads_up" | "give_back" | "done";
+        /** @description A pickup's items, counted by what became of them. */
+        PickupTally: {
+            /**
+             * Format: int32
+             * @description Every item that came in the pickup.
+             */
+            items: number;
+            /** Format: int32 */
+            toList: number;
+            /** Format: int32 */
+            listed: number;
+            /** Format: int32 */
+            archived: number;
+            /** Format: int32 */
+            sold: number;
+            /** Format: int32 */
+            returned: number;
+            /**
+             * Format: int32
+             * @description Still with the seller, unsold (`toList`, `listed`, and `archived` together).
+             */
+            out: number;
+        };
+        /**
+         * @description A pickup (a bag the seller collected from a client on a day) and its 90-day clock, read on
+         *     the seller's today. The dates follow from the pickup day alone; the days and the stage from
+         *     today.
+         */
+        PickupClockPickup: {
+            id: components["schemas"]["Id"];
+            client: components["schemas"]["ItemClient"];
+            /** Format: date */
+            pickedUpOn: string;
+            /**
+             * Format: date
+             * @description The pickup day plus 14 days.
+             */
+            finishListingBy: string;
+            /**
+             * Format: date
+             * @description The pickup day plus 75 days.
+             */
+            headsUpOn: string;
+            /**
+             * Format: date
+             * @description The pickup day plus 90 days.
+             */
+            goesBackOn: string;
+            /**
+             * Format: int32
+             * @description Days since the pickup day, 0 on the day itself; negative for a pickup dated ahead.
+             */
+            day: number;
+            /**
+             * Format: int32
+             * @description Days until it goes back; 0 on that day and after it.
+             */
+            daysLeft: number;
+            /**
+             * Format: int32
+             * @description Days since it was due back; 0 until the day after.
+             */
+            daysOver: number;
+            /** @description The days in words, for example `62 days left`, `Goes back today`, or `Due back 3 days ago`. */
+            daysLeftLabel: string;
+            stage: components["schemas"]["PickupStage"];
+            /**
+             * @description Whether the pickup still needs the seller: it has no items yet, or some are still with
+             *     the seller unsold. `false` once every item sold or went back.
+             */
+            open: boolean;
+            /** @description Whether its "finish listing by" day passed with items still to list. */
+            listingOverdue: boolean;
+            tally: components["schemas"]["PickupTally"];
+        };
+        /**
+         * @description An item that came in a pickup, with its place on the pickup's clock. Every item of a pickup
+         *     has the pickup's days left; one that sold or went back is off the clock (`stage` `done`).
+         */
+        PickupClockItem: {
+            id: components["schemas"]["Id"];
+            /** @description The system's own code, for machine work; the seller sees `clientCode`. */
+            sku: components["schemas"]["Sku"];
+            clientCode?: components["schemas"]["ClientCode"];
+            title?: string;
+            /**
+             * Format: uri
+             * @description The item's cover photo, small; absent until a photo is processed.
+             */
+            thumbnailUrl?: string;
+            listPrice?: components["schemas"]["Money"];
+            status: components["schemas"]["ItemStatus"];
+            state: components["schemas"]["PickupItemState"];
+            stage: components["schemas"]["PickupItemStage"];
+            client: components["schemas"]["ItemClient"];
+            pickup: components["schemas"]["ItemPickup"];
+            /** Format: date */
+            goesBackOn: string;
+            /** Format: int32 */
+            daysLeft: number;
+            /** Format: int32 */
+            daysOver: number;
+            /**
+             * @description The item's place on the clock in words: the pickup's days (`12 days left`,
+             *     `Due back 3 days ago`) while it is still out, otherwise `Sold` or `Returned`.
+             */
+            daysLeftLabel: string;
+            /**
+             * Format: date
+             * @description The day the seller gave it back.
+             */
+            returnedOn?: string;
+            /**
+             * @description The marketplaces where a listing of the item may still be live. Not empty on a returned
+             *     item means a buyer can still buy what the seller no longer has.
+             */
+            liveOn: components["schemas"]["Marketplace"][];
+        };
+        /**
+         * @description The 90-day clock of the account's pickups, or of one client's, on the seller's today: every
+         *     pickup with its dates and tally, and the items that need the seller.
+         */
+        PickupClock: {
+            /**
+             * Format: date
+             * @description The seller's calendar day the clock was read on.
+             */
+            today: string;
+            /**
+             * @description The pickups that still need the seller first, the one that goes back soonest first;
+             *     then the finished ones, the newest first.
+             */
+            pickups: components["schemas"]["PickupClockPickup"][];
+            /**
+             * @description Unsold items from day 75, the fewest days left first: drop the price or push them once
+             *     more. At most 500.
+             */
+            headsUp: components["schemas"]["PickupClockItem"][];
+            /**
+             * @description The Give back list: unsold items whose 90 days ended, the longest overdue first. At
+             *     most 500.
+             */
+            giveBack: components["schemas"]["PickupClockItem"][];
+            /**
+             * @description Items already given back whose listing may still be live somewhere, for the seller to
+             *     take down. At most 500.
+             */
+            stillListed: components["schemas"]["PickupClockItem"][];
+        };
+        /** @description One pickup's clock and its items. */
+        PickupClockPickupDetail: {
+            /** Format: date */
+            today: string;
+            pickup: components["schemas"]["PickupClockPickup"];
+            /**
+             * @description The pickup's items: the ones still with the seller first, then sold, then returned; by
+             *     code within each. At most 500.
+             */
+            items: components["schemas"]["PickupClockItem"][];
+        };
+        ItemReturn: {
+            /**
+             * Format: date
+             * @description The day the seller handed the item back, in their own calendar. Left out, it is the
+             *     seller's today. Not before the item's pickup day, and not after today.
+             */
+            returnedOn?: string;
+        };
+        /**
+         * @description A `KnownItemReturnOutcome`, or an outcome added after this client was built, which clients
+         *     show by its `statusDisplay` and `message`.
+         */
+        ItemReturnOutcome: components["schemas"]["KnownItemReturnOutcome"];
+        /**
+         * @description `ending`: an End listing change was queued; `operationId` names it, and the listing shows
+         *     as ended only once the marketplace confirmed it or the seller did. `left_up`: nothing was
+         *     queued and the listing is still up; `message` says why and what the seller can do.
+         * @enum {string}
+         */
+        KnownItemReturnOutcome: "ending" | "left_up";
+        /** @description What giving an item back did about one of its live listings. */
+        ItemReturnListing: {
+            listingId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            outcome: components["schemas"]["ItemReturnOutcome"];
+            statusDisplay: components["schemas"]["StatusDisplay"];
+            /** @description A sentence the app shows as given. */
+            message: string;
+            /** @description The End listing operation, for `ending`. */
+            operationId?: components["schemas"]["Id"];
+        };
+        /** @description An item given back to its client, and what was done about each live listing. */
+        ItemReturnResult: {
+            itemId: components["schemas"]["Id"];
+            /** Format: date */
+            returnedOn: string;
+            /** @description One entry per listing that was live; empty when none was. */
+            listings: components["schemas"]["ItemReturnListing"][];
+        };
+        /**
+         * @description The pickup a `finish_listing`, `pickup_heads_up`, or `give_back` card is about, with the
+         *     dates of its 90-day clock (docs/features/pickups.md). The client is named by number, as
+         *     every list names one.
+         */
+        TodayPickup: {
+            pickupId: components["schemas"]["Id"];
+            clientId: components["schemas"]["Id"];
+            /**
+             * Format: int32
+             * @description The client's number, as in "Client 1".
+             */
+            clientNumber: number;
+            clientColor: components["schemas"]["ClientColor"];
+            /** Format: date */
+            pickedUpOn: string;
+            /**
+             * Format: date
+             * @description The pickup day plus 14 days.
+             */
+            finishListingBy: string;
+            /**
+             * Format: date
+             * @description The pickup day plus 90 days.
+             */
+            goesBackOn: string;
+            /**
+             * Format: int32
+             * @description Days until it goes back; 0 on that day and after it.
+             */
+            daysLeft: number;
+            /**
+             * Format: int32
+             * @description The items the card is about, those to list, to push once more, or to give back.
+             */
+            itemCount: number;
+        };
+        /**
          * @description A `KnownConsignmentReturnPolicy`, or a policy added after this client was built. Clients
          *     show an unknown policy generically.
          */
@@ -9765,6 +10129,14 @@ export interface components {
         StorageLocationId: components["schemas"]["Id"];
         ClientId: components["schemas"]["Id"];
         PickupId: components["schemas"]["Id"];
+        /** @description Only this client's pickups and items. */
+        PickupClockClientId: components["schemas"]["Id"];
+        /**
+         * @description The seller's IANA time zone, for example `America/New_York`: it says what day it is for
+         *     them, which a pickup's days left count from. Left out, the zone the morning summary's
+         *     setting keeps, and UTC until the app has saved one.
+         */
+        TodayTimeZone: string;
         ConsignmentTermsId: components["schemas"]["Id"];
         /** @description The statement's calendar month, `YYYY-MM`. */
         StatementMonthPath: components["schemas"]["StatementMonth"];
@@ -10322,6 +10694,23 @@ export type ClientPickupReplace = components['schemas']['ClientPickupReplace'];
 export type ItemsOwnerSet = components['schemas']['ItemsOwnerSet'];
 export type ItemsOwnerResult = components['schemas']['ItemsOwnerResult'];
 export type ItemClientCodeSet = components['schemas']['ItemClientCodeSet'];
+export type PickupStage = components['schemas']['PickupStage'];
+export type KnownPickupStage = components['schemas']['KnownPickupStage'];
+export type PickupItemState = components['schemas']['PickupItemState'];
+export type KnownPickupItemState = components['schemas']['KnownPickupItemState'];
+export type PickupItemStage = components['schemas']['PickupItemStage'];
+export type KnownPickupItemStage = components['schemas']['KnownPickupItemStage'];
+export type PickupTally = components['schemas']['PickupTally'];
+export type PickupClockPickup = components['schemas']['PickupClockPickup'];
+export type PickupClockItem = components['schemas']['PickupClockItem'];
+export type PickupClock = components['schemas']['PickupClock'];
+export type PickupClockPickupDetail = components['schemas']['PickupClockPickupDetail'];
+export type ItemReturn = components['schemas']['ItemReturn'];
+export type ItemReturnOutcome = components['schemas']['ItemReturnOutcome'];
+export type KnownItemReturnOutcome = components['schemas']['KnownItemReturnOutcome'];
+export type ItemReturnListing = components['schemas']['ItemReturnListing'];
+export type ItemReturnResult = components['schemas']['ItemReturnResult'];
+export type TodayPickup = components['schemas']['TodayPickup'];
 export type ConsignmentReturnPolicy = components['schemas']['ConsignmentReturnPolicy'];
 export type KnownConsignmentReturnPolicy = components['schemas']['KnownConsignmentReturnPolicy'];
 export type ConsignmentTerms = components['schemas']['ConsignmentTerms'];
@@ -10392,6 +10781,8 @@ export type ParameterPriceDropRuleId = components['parameters']['PriceDropRuleId
 export type ParameterStorageLocationId = components['parameters']['StorageLocationId'];
 export type ParameterClientId = components['parameters']['ClientId'];
 export type ParameterPickupId = components['parameters']['PickupId'];
+export type ParameterPickupClockClientId = components['parameters']['PickupClockClientId'];
+export type ParameterTodayTimeZone = components['parameters']['TodayTimeZone'];
 export type ParameterConsignmentTermsId = components['parameters']['ConsignmentTermsId'];
 export type ParameterStatementMonthPath = components['parameters']['StatementMonthPath'];
 export type ParameterStatementMonthQuery = components['parameters']['StatementMonthQuery'];
@@ -13619,7 +14010,14 @@ export interface operations {
     };
     getToday: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: it says what day it is for
+                 *     them, which a pickup's days left count from. Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["TodayTimeZone"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -13635,6 +14033,7 @@ export interface operations {
                     "application/json": components["schemas"]["Today"];
                 };
             };
+            422: components["responses"]["ValidationFailed"];
             default: components["responses"]["DefaultError"];
         };
     };
@@ -15801,6 +16200,128 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    getPickupClock: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+                /** @description Only this client's pickups and items. */
+                clientId?: components["parameters"]["PickupClockClientId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The clock as of the seller's today. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupClock"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getPickupClockPickup: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                pickupId: components["parameters"]["PickupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pickup and its items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickupClockPickupDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    returnItem: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemReturn"];
+            };
+        };
+        responses: {
+            /** @description The item is given back; each live listing's outcome. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemReturnResult"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    undoItemReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item is not marked as given back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     listConsignmentTerms: {
         parameters: {
             query: {
@@ -16261,9 +16782,9 @@ export const knownInviteStatusValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const knownInviteActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownInviteAction"]> = ["revoke", "restore"];
 export const knownInviteRedemptionStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownInviteRedemptionStatus"]> = ["ready", "email_verification_sent"];
 export const knownSaleEmailStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleEmailStatus"]> = ["unavailable", "not_set_up", "confirming", "working"];
-export const knownTodayCardKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayCardKind"]> = ["delist", "ship", "reconnect", "review_drafts"];
+export const knownTodayCardKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayCardKind"]> = ["delist", "ship", "reconnect", "review_drafts", "give_back", "finish_listing", "pickup_heads_up"];
 export const knownTodayUrgencyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayUrgency"]> = ["urgent", "high", "normal"];
-export const knownTodayDestinationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayDestination"]> = ["item", "sale", "marketplaces", "drafts"];
+export const knownTodayDestinationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayDestination"]> = ["item", "sale", "marketplaces", "drafts", "pickups"];
 export const knownRefreshCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownRefreshCadence"]> = ["off", "every_72_hours", "daily", "every_few_days", "weekly", "custom"];
 export const knownListingRefreshStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingRefreshState"]> = ["scheduled", "off", "unavailable"];
 export const knownPriceDropRuleScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPriceDropRuleScope"]> = ["item", "brand"];
@@ -16309,6 +16830,10 @@ export const knownScanResearchStatusValues: ReadonlyArray<FlattenedDeepRequired<
 export const knownScanResearchReputationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownScanResearchReputation"]> = ["strong", "average", "weak", "unknown"];
 export const knownClientColorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientColor"]> = ["coral", "tangerine", "sunflower", "lime", "emerald", "teal", "sky", "cobalt", "violet", "magenta"];
 export const knownClientUpdateCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientUpdateCadence"]> = ["weekly", "before_payday"];
+export const knownPickupStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPickupStage"]> = ["listing", "selling", "heads_up", "give_back"];
+export const knownPickupItemStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPickupItemState"]> = ["to_list", "listed", "archived", "sold", "returned"];
+export const knownPickupItemStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPickupItemStage"]> = ["on_time", "heads_up", "give_back", "done"];
+export const knownItemReturnOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownItemReturnOutcome"]> = ["ending", "left_up"];
 export const knownConsignmentReturnPolicyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownConsignmentReturnPolicy"]> = ["deduct_from_next", "seller_covers"];
 export const knownConsignmentLineKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownConsignmentLineKind"]> = ["sale", "return"];
 export const knownConsignmentLineBasisValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownConsignmentLineBasis"]> = ["marketplace", "entered", "estimated"];

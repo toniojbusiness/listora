@@ -103,6 +103,8 @@ tags:
     description: Bins where items are kept, such as B-12, and the items in each (docs/features/storage-bins.md).
   - name: clients
     description: The people whose items the seller sells for them, their pickups, and whose each item is (docs/features/clients.md).
+  - name: pickups
+    description: The 90-day clock of a client's pickups, days left, the heads-up, the Give back list, and marking an item as given back (docs/features/pickups.md).
   - name: consignment
     description: Consignment money, the deal's terms, each sale's split, monthly statements, payouts, supplies, and the seller's take-home (docs/features/consignment.md).
 paths:
@@ -3237,9 +3239,13 @@ paths:
       summary: Get what needs the seller today
       description: |
         The Today screen: one card per thing that needs the seller (items to ship, delists that
-        are not done, connections to reconnect, and drafts to review), most urgent first, and the
-        money summary. Computed from the account's own data on every request, with no AI and no
-        marketplace call, so the app asks for it each time it opens. A card is gone once its work is done.
+        are not done, connections to reconnect, a client's pickup to finish listing or to give
+        back, and drafts to review), most urgent first, and the money summary. Computed from the
+        account's own data on every request, with no AI and no marketplace call, so the app asks
+        for it each time it opens. A card is gone once its work is done. A time zone the server
+        does not know is `422 validation_failed`.
+      parameters:
+        - $ref: '#/components/parameters/TodayTimeZone'
       responses:
         '200':
           description: The summary as of `generatedAt`.
@@ -3247,6 +3253,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Today'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/DefaultError'
   /v1/today/settings:
@@ -5234,6 +5242,117 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/DefaultError'
+  /v1/pickup-clock:
+    get:
+      tags:
+        - pickups
+      operationId: getPickupClock
+      summary: Get the 90-day clock of the pickups
+      description: |
+        Every pickup with its "finish listing by" and "goes back on" days, its days left, and its
+        items' tally, and the items that need the seller: the heads-up list (unsold from day 75),
+        the Give back list (unsold when the 90 days ended), and items given back whose listing may
+        still be live. Read on the seller's today in `timeZone`. With `clientId`, one client's
+        pickups and items only. The seller's own items have no clock.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+        - $ref: '#/components/parameters/PickupClockClientId'
+      responses:
+        '200':
+          description: The clock as of the seller's today.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PickupClock'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/pickup-clock/pickups/{pickupId}:
+    parameters:
+      - $ref: '#/components/parameters/PickupId'
+    get:
+      tags:
+        - pickups
+      operationId: getPickupClockPickup
+      summary: Get one pickup's clock and its items
+      description: |
+        The pickup's dates, days left, and tally, and every item that came in it with its place on
+        the clock, read on the seller's today in `timeZone`.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The pickup and its items.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PickupClockPickupDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/items/{itemId}/return:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    post:
+      tags:
+        - pickups
+      operationId: returnItem
+      summary: Mark a client's item as given back
+      description: |
+        Records the day the seller handed an unsold item back to its client, and takes its
+        listings down the way End listing does: each live listing whose End action is available
+        gets an `end` operation on the operation engine (`ending`), and a listing that cannot be
+        ended now (a read-only account, a change still in progress, a marketplace Listora cannot
+        end on) is `left_up`, with the reason. Nothing else reaches a marketplace. Sending it
+        again for an item already given back keeps its day and tries the listings still live
+        again. `409 invalid_state_transition` for an item that is not a client's or that sold. An
+        item given back cannot be listed again until the return is undone.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/SellerTimeZone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemReturn'
+      responses:
+        '200':
+          description: The item is given back; each live listing's outcome.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemReturnResult'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - pickups
+      operationId: undoItemReturn
+      summary: Undo marking an item as given back
+      description: |
+        For an item marked by mistake: it is on its pickup's clock again and can be listed again.
+        Nothing is relisted by itself; a listing that was ended stays ended until the seller
+        relists it. `204` also for an item that was not given back.
+      responses:
+        '204':
+          description: The item is not marked as given back.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /v1/consignment/terms:
     get:
       tags:
@@ -5783,6 +5902,25 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Id'
+    PickupClockClientId:
+      name: clientId
+      in: query
+      required: false
+      description: Only this client's pickups and items.
+      schema:
+        $ref: '#/components/schemas/Id'
+    TodayTimeZone:
+      name: timeZone
+      in: query
+      required: false
+      description: |
+        The seller's IANA time zone, for example `America/New_York`: it says what day it is for
+        them, which a pickup's days left count from. Left out, the zone the morning summary's
+        setting keeps, and UTC until the app has saved one.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
     ConsignmentTermsId:
       name: termsId
       in: path
@@ -11573,6 +11711,9 @@ components:
         `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
         `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
         seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
+        The cards about a client's pickup (docs/features/pickups.md), one per pickup:
+        `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
+        `pickup_heads_up`: unsold items from day 75. `give_back`: unsold items whose 90 days ended.
         Every card is something the seller can do: Listora's
         own background problems (sale checks that fail or stall) are for the owner's alerts and the
         support views, never a card.
@@ -11581,6 +11722,9 @@ components:
         - ship
         - reconnect
         - review_drafts
+        - give_back
+        - finish_listing
+        - pickup_heads_up
     TodayUrgency:
       description: |
         A `KnownTodayUrgency`, or a level added after this client was built, which clients show
@@ -11611,12 +11755,14 @@ components:
       description: |
         `item`: the item screen (`itemId`). `sale`: the sale's screen (`saleId`; `itemId` names the
         item too). `marketplaces`: the marketplace connections screen (`connectionId` names the
-        connection). `drafts`: the drafts waiting for review.
+        connection). `drafts`: the drafts waiting for review. `pickups`: a client's pickups and
+        their Give back list (`clientId`).
       enum:
         - item
         - sale
         - marketplaces
         - drafts
+        - pickups
     TodayAction:
       type: object
       description: The card's one primary action and the screen it opens.
@@ -11635,6 +11781,8 @@ components:
         saleId:
           $ref: '#/components/schemas/Id'
         connectionId:
+          $ref: '#/components/schemas/Id'
+        clientId:
           $ref: '#/components/schemas/Id'
     TodayItem:
       type: object
@@ -11743,7 +11891,7 @@ components:
       description: |
         One thing that needs the seller. A card exists only while its work is not done, so it is
         gone from the next summary once the work is finished. The kind's own property (`shipment`,
-        `delist`, `connection`, or `drafts`) carries its facts.
+        `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
       required:
         - id
         - kind
@@ -11777,6 +11925,8 @@ components:
           $ref: '#/components/schemas/TodayConnection'
         drafts:
           $ref: '#/components/schemas/TodayDrafts'
+        pickup:
+          $ref: '#/components/schemas/TodayPickup'
     TodayMoneyPeriod:
       type: object
       description: |
@@ -15813,6 +15963,438 @@ components:
             to 999999. Small letters, a space or dash before the number, and missing or extra
             leading zeros are accepted and stored the one way (`jr 44` is `JR044`). Left out: the
             item takes its client's next code, unless it already has one, which it keeps.
+    PickupStage:
+      description: |
+        A `KnownPickupStage`, or a stage added after this client was built, which clients show by
+        its `daysLeftLabel` alone.
+      anyOf:
+        - $ref: '#/components/schemas/KnownPickupStage'
+        - type: string
+          maxLength: 64
+    KnownPickupStage:
+      type: string
+      description: |
+        Where a pickup is in its 90 days. `listing`: through its "finish listing by" day (the pickup
+        day plus 14 days). `selling`: after it, before the heads-up. `heads_up`: from day 75 until
+        the day before it goes back. `give_back`: from its "goes back on" day (the pickup day plus
+        90 days) on.
+      enum:
+        - listing
+        - selling
+        - heads_up
+        - give_back
+    PickupItemState:
+      description: |
+        A `KnownPickupItemState`, or a state added after this client was built, which clients show
+        generically.
+      anyOf:
+        - $ref: '#/components/schemas/KnownPickupItemState'
+        - type: string
+          maxLength: 64
+    KnownPickupItemState:
+      type: string
+      description: |
+        What became of an item that came in a pickup. `to_list`: not on a marketplace yet.
+        `listed`: on one. `archived`: put away unsold. `sold`: it sold, so it never goes back.
+        `returned`: the seller gave it back to the client. The first three are still with the
+        seller, unsold: they go back when the pickup's 90 days end.
+      enum:
+        - to_list
+        - listed
+        - archived
+        - sold
+        - returned
+    PickupItemStage:
+      description: |
+        A `KnownPickupItemStage`, or a stage added after this client was built, which clients show
+        like `on_time`.
+      anyOf:
+        - $ref: '#/components/schemas/KnownPickupItemStage'
+        - type: string
+          maxLength: 64
+    KnownPickupItemStage:
+      type: string
+      description: |
+        What an item on the clock needs from the seller. `on_time`: unsold, before day 75.
+        `heads_up`: unsold, from day 75: drop the price or push it once more. `give_back`: unsold
+        when its 90 days ended, so it goes back to the client. `done`: sold or given back.
+      enum:
+        - on_time
+        - heads_up
+        - give_back
+        - done
+    PickupTally:
+      type: object
+      description: A pickup's items, counted by what became of them.
+      required:
+        - items
+        - toList
+        - listed
+        - archived
+        - sold
+        - returned
+        - out
+      properties:
+        items:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Every item that came in the pickup.
+        toList:
+          type: integer
+          format: int32
+          minimum: 0
+        listed:
+          type: integer
+          format: int32
+          minimum: 0
+        archived:
+          type: integer
+          format: int32
+          minimum: 0
+        sold:
+          type: integer
+          format: int32
+          minimum: 0
+        returned:
+          type: integer
+          format: int32
+          minimum: 0
+        out:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Still with the seller, unsold (`toList`, `listed`, and `archived` together).
+    PickupClockPickup:
+      type: object
+      description: |
+        A pickup (a bag the seller collected from a client on a day) and its 90-day clock, read on
+        the seller's today. The dates follow from the pickup day alone; the days and the stage from
+        today.
+      required:
+        - id
+        - client
+        - pickedUpOn
+        - finishListingBy
+        - headsUpOn
+        - goesBackOn
+        - day
+        - daysLeft
+        - daysOver
+        - daysLeftLabel
+        - stage
+        - open
+        - listingOverdue
+        - tally
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        client:
+          $ref: '#/components/schemas/ItemClient'
+        pickedUpOn:
+          type: string
+          format: date
+        finishListingBy:
+          type: string
+          format: date
+          description: The pickup day plus 14 days.
+        headsUpOn:
+          type: string
+          format: date
+          description: The pickup day plus 75 days.
+        goesBackOn:
+          type: string
+          format: date
+          description: The pickup day plus 90 days.
+        day:
+          type: integer
+          format: int32
+          description: Days since the pickup day, 0 on the day itself; negative for a pickup dated ahead.
+        daysLeft:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Days until it goes back; 0 on that day and after it.
+        daysOver:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Days since it was due back; 0 until the day after.
+        daysLeftLabel:
+          type: string
+          maxLength: 60
+          description: The days in words, for example `62 days left`, `Goes back today`, or `Due back 3 days ago`.
+        stage:
+          $ref: '#/components/schemas/PickupStage'
+        open:
+          type: boolean
+          description: |
+            Whether the pickup still needs the seller: it has no items yet, or some are still with
+            the seller unsold. `false` once every item sold or went back.
+        listingOverdue:
+          type: boolean
+          description: Whether its "finish listing by" day passed with items still to list.
+        tally:
+          $ref: '#/components/schemas/PickupTally'
+    PickupClockItem:
+      type: object
+      description: |
+        An item that came in a pickup, with its place on the pickup's clock. Every item of a pickup
+        has the pickup's days left; one that sold or went back is off the clock (`stage` `done`).
+      required:
+        - id
+        - sku
+        - status
+        - state
+        - stage
+        - client
+        - pickup
+        - goesBackOn
+        - daysLeft
+        - daysOver
+        - daysLeftLabel
+        - liveOn
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        sku:
+          $ref: '#/components/schemas/Sku'
+          description: The system's own code, for machine work; the seller sees `clientCode`.
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+        title:
+          type: string
+          maxLength: 200
+        thumbnailUrl:
+          type: string
+          format: uri
+          description: The item's cover photo, small; absent until a photo is processed.
+        listPrice:
+          $ref: '#/components/schemas/Money'
+        status:
+          $ref: '#/components/schemas/ItemStatus'
+        state:
+          $ref: '#/components/schemas/PickupItemState'
+        stage:
+          $ref: '#/components/schemas/PickupItemStage'
+        client:
+          $ref: '#/components/schemas/ItemClient'
+        pickup:
+          $ref: '#/components/schemas/ItemPickup'
+        goesBackOn:
+          type: string
+          format: date
+        daysLeft:
+          type: integer
+          format: int32
+          minimum: 0
+        daysOver:
+          type: integer
+          format: int32
+          minimum: 0
+        daysLeftLabel:
+          type: string
+          maxLength: 60
+          description: |
+            The item's place on the clock in words: the pickup's days (`12 days left`,
+            `Due back 3 days ago`) while it is still out, otherwise `Sold` or `Returned`.
+        returnedOn:
+          type: string
+          format: date
+          description: The day the seller gave it back.
+        liveOn:
+          type: array
+          description: |
+            The marketplaces where a listing of the item may still be live. Not empty on a returned
+            item means a buyer can still buy what the seller no longer has.
+          items:
+            $ref: '#/components/schemas/Marketplace'
+    PickupClock:
+      type: object
+      description: |
+        The 90-day clock of the account's pickups, or of one client's, on the seller's today: every
+        pickup with its dates and tally, and the items that need the seller.
+      required:
+        - today
+        - pickups
+        - headsUp
+        - giveBack
+        - stillListed
+      properties:
+        today:
+          type: string
+          format: date
+          description: The seller's calendar day the clock was read on.
+        pickups:
+          type: array
+          description: |
+            The pickups that still need the seller first, the one that goes back soonest first;
+            then the finished ones, the newest first.
+          items:
+            $ref: '#/components/schemas/PickupClockPickup'
+        headsUp:
+          type: array
+          description: |
+            Unsold items from day 75, the fewest days left first: drop the price or push them once
+            more. At most 500.
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/PickupClockItem'
+        giveBack:
+          type: array
+          description: |
+            The Give back list: unsold items whose 90 days ended, the longest overdue first. At
+            most 500.
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/PickupClockItem'
+        stillListed:
+          type: array
+          description: |
+            Items already given back whose listing may still be live somewhere, for the seller to
+            take down. At most 500.
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/PickupClockItem'
+    PickupClockPickupDetail:
+      type: object
+      description: One pickup's clock and its items.
+      required:
+        - today
+        - pickup
+        - items
+      properties:
+        today:
+          type: string
+          format: date
+        pickup:
+          $ref: '#/components/schemas/PickupClockPickup'
+        items:
+          type: array
+          description: |
+            The pickup's items: the ones still with the seller first, then sold, then returned; by
+            code within each. At most 500.
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/PickupClockItem'
+    ItemReturn:
+      type: object
+      properties:
+        returnedOn:
+          type: string
+          format: date
+          description: |
+            The day the seller handed the item back, in their own calendar. Left out, it is the
+            seller's today. Not before the item's pickup day, and not after today.
+    ItemReturnOutcome:
+      description: |
+        A `KnownItemReturnOutcome`, or an outcome added after this client was built, which clients
+        show by its `statusDisplay` and `message`.
+      anyOf:
+        - $ref: '#/components/schemas/KnownItemReturnOutcome'
+        - type: string
+          maxLength: 64
+    KnownItemReturnOutcome:
+      type: string
+      description: |
+        `ending`: an End listing change was queued; `operationId` names it, and the listing shows
+        as ended only once the marketplace confirmed it or the seller did. `left_up`: nothing was
+        queued and the listing is still up; `message` says why and what the seller can do.
+      enum:
+        - ending
+        - left_up
+    ItemReturnListing:
+      type: object
+      description: What giving an item back did about one of its live listings.
+      required:
+        - listingId
+        - marketplace
+        - outcome
+        - statusDisplay
+        - message
+      properties:
+        listingId:
+          $ref: '#/components/schemas/Id'
+        marketplace:
+          $ref: '#/components/schemas/Marketplace'
+        outcome:
+          $ref: '#/components/schemas/ItemReturnOutcome'
+        statusDisplay:
+          $ref: '#/components/schemas/StatusDisplay'
+        message:
+          type: string
+          maxLength: 500
+          description: A sentence the app shows as given.
+        operationId:
+          $ref: '#/components/schemas/Id'
+          description: The End listing operation, for `ending`.
+    ItemReturnResult:
+      type: object
+      description: An item given back to its client, and what was done about each live listing.
+      required:
+        - itemId
+        - returnedOn
+        - listings
+      properties:
+        itemId:
+          $ref: '#/components/schemas/Id'
+        returnedOn:
+          type: string
+          format: date
+        listings:
+          type: array
+          description: One entry per listing that was live; empty when none was.
+          items:
+            $ref: '#/components/schemas/ItemReturnListing'
+    TodayPickup:
+      type: object
+      description: |
+        The pickup a `finish_listing`, `pickup_heads_up`, or `give_back` card is about, with the
+        dates of its 90-day clock (docs/features/pickups.md). The client is named by number, as
+        every list names one.
+      required:
+        - pickupId
+        - clientId
+        - clientNumber
+        - clientColor
+        - pickedUpOn
+        - finishListingBy
+        - goesBackOn
+        - daysLeft
+        - itemCount
+      properties:
+        pickupId:
+          $ref: '#/components/schemas/Id'
+        clientId:
+          $ref: '#/components/schemas/Id'
+        clientNumber:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The client's number, as in "Client 1".
+        clientColor:
+          $ref: '#/components/schemas/ClientColor'
+        pickedUpOn:
+          type: string
+          format: date
+        finishListingBy:
+          type: string
+          format: date
+          description: The pickup day plus 14 days.
+        goesBackOn:
+          type: string
+          format: date
+          description: The pickup day plus 90 days.
+        daysLeft:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Days until it goes back; 0 on that day and after it.
+        itemCount:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The items the card is about, those to list, to push once more, or to give back.
     ConsignmentReturnPolicy:
       description: |
         A `KnownConsignmentReturnPolicy`, or a policy added after this client was built. Clients

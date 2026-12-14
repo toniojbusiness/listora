@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { DelistCard, ShipCard } from './cards.ts';
+import { saveSummarySettings } from './settings.ts';
 import { loadToday } from './summary.ts';
 import { createTodayHarness, type TodayHarness } from './test-support.ts';
 
@@ -344,6 +345,82 @@ describe('the Today summary (real Postgres)', () => {
     });
   });
 
+  describe('pickups', () => {
+    // 2027-03-01 is day 90 of a pickup made on 2026-12-01.
+    const at = new Date('2027-03-01T15:00:00.000Z');
+    const utc = { timeZone: 'UTC' };
+
+    it('has a card per pickup with items still out: to give back, to push, to list', async () => {
+      const accountId = await harness.account();
+      const day90 = await harness.clientPickup(accountId, '2026-12-01');
+      await harness.pickupItem(accountId, day90, 'listed');
+      await harness.pickupItem(accountId, day90, 'ready');
+      await harness.pickupItem(accountId, day90, 'sold');
+      await harness.pickupItem(accountId, day90, 'listed', '2027-02-20');
+      const day75 = await harness.clientPickup(accountId, '2026-12-16');
+      await harness.pickupItem(accountId, day75, 'listed');
+      const listing = await harness.clientPickup(accountId, '2027-02-16');
+      await harness.pickupItem(accountId, listing, 'ready');
+      await harness.pickupItem(accountId, listing, 'draft');
+      // A pickup whose items all sold or went back, and one with nothing in it yet.
+      const done = await harness.clientPickup(accountId, '2026-11-01');
+      await harness.pickupItem(accountId, done, 'shipped');
+      await harness.pickupItem(accountId, done, 'ready', '2027-02-01');
+      await harness.clientPickup(accountId, '2027-03-01');
+
+      const { cards } = await loadToday(harness.db, accountId, at, utc);
+      // The two drafts of the third pickup also count in the drafts card.
+      expect(cards.map((card) => [card.kind, card.urgency, card.title])).toEqual([
+        ['give_back', 'high', 'Give back 2 items to Client 1'],
+        ['finish_listing', 'normal', "2 of Client 3's items still to list"],
+        ['pickup_heads_up', 'normal', "Client 2's items go back in 15 days"],
+        ['review_drafts', 'normal', '1 draft to review'],
+      ]);
+      expect(cards[0]).toMatchObject({
+        id: `give_back:${day90.pickupId}`,
+        action: { destination: 'pickups', clientId: day90.clientId },
+        pickup: {
+          pickupId: day90.pickupId,
+          clientNumber: 1,
+          goesBackOn: '2027-03-01',
+          daysLeft: 0,
+          itemCount: 2,
+        },
+      });
+      expect(cards[1]).toMatchObject({
+        detail: 'The 2 weeks to list this pickup end tomorrow.',
+        pickup: { finishListingBy: '2027-03-02', itemCount: 2 },
+      });
+    });
+
+    it("reads the day in the seller's time zone: the one given, else their setting's, else UTC", async () => {
+      const accountId = await harness.account();
+      const pickup = await harness.clientPickup(accountId, '2026-12-01');
+      await harness.pickupItem(accountId, pickup, 'listed');
+      // 05:30 UTC on March 1 is still February 28 in Los Angeles: day 89 there.
+      const early = new Date('2027-03-01T05:30:00.000Z');
+      const kinds = async (options?: { timeZone: string }) =>
+        (await loadToday(harness.db, accountId, early, options)).cards.map((card) => card.kind);
+      expect(await kinds({ timeZone: 'America/New_York' })).toEqual(['give_back']);
+      expect(await kinds({ timeZone: 'America/Los_Angeles' })).toEqual(['pickup_heads_up']);
+      expect(await kinds()).toEqual(['give_back']);
+      await saveSummarySettings(harness.db, accountId, {
+        enabled: true,
+        localTime: '08:00',
+        timeZone: 'America/Los_Angeles',
+      });
+      expect(await kinds()).toEqual(['pickup_heads_up']);
+    });
+
+    it("has no card for the seller's own items, which have no clock", async () => {
+      const accountId = await harness.account();
+      await harness.item(accountId, { status: 'listed', ownership: 'own' });
+      await harness.item(accountId, { status: 'listed' });
+      const { cards } = await loadToday(harness.db, accountId, at, utc);
+      expect(cards).toEqual([]);
+    });
+  });
+
   it("never shows another account's work", async () => {
     const accountId = await harness.account();
     const other = await harness.account('OT');
@@ -351,6 +428,8 @@ describe('the Today summary (real Postgres)', () => {
     await harness.sale(other, 'ebay', [{ itemId: item.id }]);
     await harness.item(other, { status: 'draft' });
     await harness.connection(other, 'ebay', { status: 'revoked' });
+    const pickup = await harness.clientPickup(other, '2020-01-01');
+    await harness.pickupItem(other, pickup, 'listed');
     const summary = await loadToday(harness.db, accountId, now());
     expect(summary.cards).toEqual([]);
     expect(summary.money.thisWeek.sales).toBe(0);

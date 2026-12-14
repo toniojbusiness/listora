@@ -87,6 +87,17 @@ extension Components {
         public typealias ClientId = Components.Schemas.Id
         /// - Remark: Generated from `#/components/parameters/PickupId`.
         public typealias PickupId = Components.Schemas.Id
+        /// Only this client's pickups and items.
+        ///
+        /// - Remark: Generated from `#/components/parameters/PickupClockClientId`.
+        public typealias PickupClockClientId = Components.Schemas.Id
+        /// The seller's IANA time zone, for example `America/New_York`: it says what day it is for
+        /// them, which a pickup's days left count from. Left out, the zone the morning summary's
+        /// setting keeps, and UTC until the app has saved one.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/parameters/TodayTimeZone`.
+        public typealias TodayTimeZone = Swift.String
         /// - Remark: Generated from `#/components/parameters/ConsignmentTermsId`.
         public typealias ConsignmentTermsId = Components.Schemas.Id
         /// The statement's calendar month, `YYYY-MM`.

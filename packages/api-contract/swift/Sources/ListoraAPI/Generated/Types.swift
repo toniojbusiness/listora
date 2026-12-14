@@ -1112,9 +1112,11 @@ public protocol APIProtocol: Sendable {
     /// Get what needs the seller today
     ///
     /// The Today screen: one card per thing that needs the seller (items to ship, delists that
-    /// are not done, connections to reconnect, and drafts to review), most urgent first, and the
-    /// money summary. Computed from the account's own data on every request, with no AI and no
-    /// marketplace call, so the app asks for it each time it opens. A card is gone once its work is done.
+    /// are not done, connections to reconnect, a client's pickup to finish listing or to give
+    /// back, and drafts to review), most urgent first, and the money summary. Computed from the
+    /// account's own data on every request, with no AI and no marketplace call, so the app asks
+    /// for it each time it opens. A card is gone once its work is done. A time zone the server
+    /// does not know is `422 validation_failed`.
     ///
     ///
     /// - Remark: HTTP `GET /v1/today`.
@@ -1868,6 +1870,52 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /v1/items/{itemId}/client-code`.
     /// - Remark: Generated from `#/paths//v1/items/{itemId}/client-code/put(setItemClientCode)`.
     func setItemClientCode(_ input: Operations.SetItemClientCode.Input) async throws -> Operations.SetItemClientCode.Output
+    /// Get the 90-day clock of the pickups
+    ///
+    /// Every pickup with its "finish listing by" and "goes back on" days, its days left, and its
+    /// items' tally, and the items that need the seller: the heads-up list (unsold from day 75),
+    /// the Give back list (unsold when the 90 days ended), and items given back whose listing may
+    /// still be live. Read on the seller's today in `timeZone`. With `clientId`, one client's
+    /// pickups and items only. The seller's own items have no clock.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pickup-clock`.
+    /// - Remark: Generated from `#/paths//v1/pickup-clock/get(getPickupClock)`.
+    func getPickupClock(_ input: Operations.GetPickupClock.Input) async throws -> Operations.GetPickupClock.Output
+    /// Get one pickup's clock and its items
+    ///
+    /// The pickup's dates, days left, and tally, and every item that came in it with its place on
+    /// the clock, read on the seller's today in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pickup-clock/pickups/{pickupId}`.
+    /// - Remark: Generated from `#/paths//v1/pickup-clock/pickups/{pickupId}/get(getPickupClockPickup)`.
+    func getPickupClockPickup(_ input: Operations.GetPickupClockPickup.Input) async throws -> Operations.GetPickupClockPickup.Output
+    /// Mark a client's item as given back
+    ///
+    /// Records the day the seller handed an unsold item back to its client, and takes its
+    /// listings down the way End listing does: each live listing whose End action is available
+    /// gets an `end` operation on the operation engine (`ending`), and a listing that cannot be
+    /// ended now (a read-only account, a change still in progress, a marketplace Listora cannot
+    /// end on) is `left_up`, with the reason. Nothing else reaches a marketplace. Sending it
+    /// again for an item already given back keeps its day and tries the listings still live
+    /// again. `409 invalid_state_transition` for an item that is not a client's or that sold. An
+    /// item given back cannot be listed again until the return is undone.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/items/{itemId}/return`.
+    /// - Remark: Generated from `#/paths//v1/items/{itemId}/return/post(returnItem)`.
+    func returnItem(_ input: Operations.ReturnItem.Input) async throws -> Operations.ReturnItem.Output
+    /// Undo marking an item as given back
+    ///
+    /// For an item marked by mistake: it is on its pickup's clock again and can be listed again.
+    /// Nothing is relisted by itself; a listing that was ended stays ended until the seller
+    /// relists it. `204` also for an item that was not given back.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/items/{itemId}/return`.
+    /// - Remark: Generated from `#/paths//v1/items/{itemId}/return/delete(undoItemReturn)`.
+    func undoItemReturn(_ input: Operations.UndoItemReturn.Input) async throws -> Operations.UndoItemReturn.Output
     /// List the consignment deal's versions
     ///
     /// The standard deal, then each version the account recorded, by the day it took effect.
@@ -3928,15 +3976,23 @@ extension APIProtocol {
     /// Get what needs the seller today
     ///
     /// The Today screen: one card per thing that needs the seller (items to ship, delists that
-    /// are not done, connections to reconnect, and drafts to review), most urgent first, and the
-    /// money summary. Computed from the account's own data on every request, with no AI and no
-    /// marketplace call, so the app asks for it each time it opens. A card is gone once its work is done.
+    /// are not done, connections to reconnect, a client's pickup to finish listing or to give
+    /// back, and drafts to review), most urgent first, and the money summary. Computed from the
+    /// account's own data on every request, with no AI and no marketplace call, so the app asks
+    /// for it each time it opens. A card is gone once its work is done. A time zone the server
+    /// does not know is `422 validation_failed`.
     ///
     ///
     /// - Remark: HTTP `GET /v1/today`.
     /// - Remark: Generated from `#/paths//v1/today/get(getToday)`.
-    public func getToday(headers: Operations.GetToday.Input.Headers = .init()) async throws -> Operations.GetToday.Output {
-        try await getToday(Operations.GetToday.Input(headers: headers))
+    public func getToday(
+        query: Operations.GetToday.Input.Query = .init(),
+        headers: Operations.GetToday.Input.Headers = .init()
+    ) async throws -> Operations.GetToday.Output {
+        try await getToday(Operations.GetToday.Input(
+            query: query,
+            headers: headers
+        ))
     }
     /// Get the morning summary setting
     ///
@@ -5226,6 +5282,90 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Get the 90-day clock of the pickups
+    ///
+    /// Every pickup with its "finish listing by" and "goes back on" days, its days left, and its
+    /// items' tally, and the items that need the seller: the heads-up list (unsold from day 75),
+    /// the Give back list (unsold when the 90 days ended), and items given back whose listing may
+    /// still be live. Read on the seller's today in `timeZone`. With `clientId`, one client's
+    /// pickups and items only. The seller's own items have no clock.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pickup-clock`.
+    /// - Remark: Generated from `#/paths//v1/pickup-clock/get(getPickupClock)`.
+    public func getPickupClock(
+        query: Operations.GetPickupClock.Input.Query,
+        headers: Operations.GetPickupClock.Input.Headers = .init()
+    ) async throws -> Operations.GetPickupClock.Output {
+        try await getPickupClock(Operations.GetPickupClock.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get one pickup's clock and its items
+    ///
+    /// The pickup's dates, days left, and tally, and every item that came in it with its place on
+    /// the clock, read on the seller's today in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pickup-clock/pickups/{pickupId}`.
+    /// - Remark: Generated from `#/paths//v1/pickup-clock/pickups/{pickupId}/get(getPickupClockPickup)`.
+    public func getPickupClockPickup(
+        path: Operations.GetPickupClockPickup.Input.Path,
+        query: Operations.GetPickupClockPickup.Input.Query,
+        headers: Operations.GetPickupClockPickup.Input.Headers = .init()
+    ) async throws -> Operations.GetPickupClockPickup.Output {
+        try await getPickupClockPickup(Operations.GetPickupClockPickup.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Mark a client's item as given back
+    ///
+    /// Records the day the seller handed an unsold item back to its client, and takes its
+    /// listings down the way End listing does: each live listing whose End action is available
+    /// gets an `end` operation on the operation engine (`ending`), and a listing that cannot be
+    /// ended now (a read-only account, a change still in progress, a marketplace Listora cannot
+    /// end on) is `left_up`, with the reason. Nothing else reaches a marketplace. Sending it
+    /// again for an item already given back keeps its day and tries the listings still live
+    /// again. `409 invalid_state_transition` for an item that is not a client's or that sold. An
+    /// item given back cannot be listed again until the return is undone.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/items/{itemId}/return`.
+    /// - Remark: Generated from `#/paths//v1/items/{itemId}/return/post(returnItem)`.
+    public func returnItem(
+        path: Operations.ReturnItem.Input.Path,
+        query: Operations.ReturnItem.Input.Query,
+        headers: Operations.ReturnItem.Input.Headers,
+        body: Operations.ReturnItem.Input.Body
+    ) async throws -> Operations.ReturnItem.Output {
+        try await returnItem(Operations.ReturnItem.Input(
+            path: path,
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Undo marking an item as given back
+    ///
+    /// For an item marked by mistake: it is on its pickup's clock again and can be listed again.
+    /// Nothing is relisted by itself; a listing that was ended stays ended until the seller
+    /// relists it. `204` also for an item that was not given back.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/items/{itemId}/return`.
+    /// - Remark: Generated from `#/paths//v1/items/{itemId}/return/delete(undoItemReturn)`.
+    public func undoItemReturn(
+        path: Operations.UndoItemReturn.Input.Path,
+        headers: Operations.UndoItemReturn.Input.Headers = .init()
+    ) async throws -> Operations.UndoItemReturn.Output {
+        try await undoItemReturn(Operations.UndoItemReturn.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// List the consignment deal's versions

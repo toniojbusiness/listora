@@ -106,6 +106,8 @@ tags:
   # The consignment build's later pieces each add their tag inside their own slot below,
   # between its two lines, and edit nothing outside it (docs/features/clients.md).
   # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+  - name: pickups
+    description: The 90-day clock of a client's pickups, days left, the heads-up, the Give back list, and marking an item as given back (docs/features/pickups.md).
   # (end of the pickups slot)
   #
   #
@@ -414,6 +416,12 @@ paths:
   # The consignment build's later pieces each add their paths inside their own slot below,
   # between its two lines, and edit nothing outside it (docs/features/clients.md).
   # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+  /v1/pickup-clock:
+    $ref: './paths/pickups.yaml#/~1v1~1pickup-clock'
+  /v1/pickup-clock/pickups/{pickupId}:
+    $ref: './paths/pickups.yaml#/~1v1~1pickup-clock~1pickups~1{pickupId}'
+  /v1/items/{itemId}/return:
+    $ref: './paths/pickups.yaml#/~1v1~1items~1{itemId}~1return'
   # (end of the pickups slot)
   #
   #
@@ -523,6 +531,10 @@ components:
     # The consignment build's later pieces each add their parameters (also in components/parameters.yaml, at its end) inside their own slot below,
     # between its two lines, and edit nothing outside it (docs/features/clients.md).
     # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+    PickupClockClientId:
+      $ref: './components/parameters.yaml#/PickupClockClientId'
+    TodayTimeZone:
+      $ref: './components/parameters.yaml#/TodayTimeZone'
     # (end of the pickups slot)
     #
     #
@@ -1697,6 +1709,40 @@ components:
     # The consignment build's later pieces each add their schemas inside their own slot below,
     # between its two lines, and edit nothing outside it (docs/features/clients.md).
     # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+    PickupStage:
+      $ref: './components/schemas/pickups.yaml#/PickupStage'
+    KnownPickupStage:
+      $ref: './components/schemas/pickups.yaml#/KnownPickupStage'
+    PickupItemState:
+      $ref: './components/schemas/pickups.yaml#/PickupItemState'
+    KnownPickupItemState:
+      $ref: './components/schemas/pickups.yaml#/KnownPickupItemState'
+    PickupItemStage:
+      $ref: './components/schemas/pickups.yaml#/PickupItemStage'
+    KnownPickupItemStage:
+      $ref: './components/schemas/pickups.yaml#/KnownPickupItemStage'
+    PickupTally:
+      $ref: './components/schemas/pickups.yaml#/PickupTally'
+    PickupClockPickup:
+      $ref: './components/schemas/pickups.yaml#/PickupClockPickup'
+    PickupClockItem:
+      $ref: './components/schemas/pickups.yaml#/PickupClockItem'
+    PickupClock:
+      $ref: './components/schemas/pickups.yaml#/PickupClock'
+    PickupClockPickupDetail:
+      $ref: './components/schemas/pickups.yaml#/PickupClockPickupDetail'
+    ItemReturn:
+      $ref: './components/schemas/pickups.yaml#/ItemReturn'
+    ItemReturnOutcome:
+      $ref: './components/schemas/pickups.yaml#/ItemReturnOutcome'
+    KnownItemReturnOutcome:
+      $ref: './components/schemas/pickups.yaml#/KnownItemReturnOutcome'
+    ItemReturnListing:
+      $ref: './components/schemas/pickups.yaml#/ItemReturnListing'
+    ItemReturnResult:
+      $ref: './components/schemas/pickups.yaml#/ItemReturnResult'
+    TodayPickup:
+      $ref: './components/schemas/today.yaml#/TodayPickup'
     # (end of the pickups slot)
     #
     #

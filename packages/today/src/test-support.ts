@@ -8,7 +8,9 @@ import { sql } from 'kysely';
 
 import { startAutoDelist } from '@listora/auto-delist';
 import {
+  allocateClientNumber,
   createInventoryItem,
+  inTransaction,
   jsonb,
   type ConnectionMode,
   type ConnectionStatus,
@@ -66,6 +68,18 @@ export interface TodayHarness {
     options?: { soldAt?: Date; shipBy?: Date | null; shippingCents?: number },
   ): Promise<{ saleId: string; saleItemIds: string[] }>;
   setItemStatus(accountId: string, itemId: string, status: ItemStatus): Promise<void>;
+  /** A new client of the account with one pickup made on `pickedUpOn`. */
+  clientPickup(
+    accountId: string,
+    pickedUpOn: string,
+  ): Promise<{ clientId: string; clientNumber: number; pickupId: string }>;
+  /** An item of the client that came in the pickup, in `status`. */
+  pickupItem(
+    accountId: string,
+    pickup: { clientId: string; pickupId: string },
+    status: ItemStatus,
+    returnedOn?: string,
+  ): Promise<{ id: string; sku: string }>;
   /** Pending jobs of a task: key and payload. */
   jobs(task: string): Promise<{ key: string | null; payload: Record<string, unknown> }[]>;
   close(): Promise<void>;
@@ -191,6 +205,47 @@ export async function createTodayHarness(prefix: string): Promise<TodayHarness> 
         .where('account_id', '=', accountId)
         .where('id', '=', itemId)
         .execute();
+    },
+    async clientPickup(accountId, pickedUpOn) {
+      return inTransaction(db, async (trx) => {
+        const number = await allocateClientNumber(trx, accountId);
+        const client = await trx
+          .insertInto('client')
+          .values({
+            account_id: accountId,
+            number,
+            name: `Client ${String(number)}`,
+            // Two letters no other client of the account has: AA, AB, ...
+            code_letters: `A${String.fromCharCode(64 + number)}`,
+            color: 'coral',
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const pickup = await trx
+          .insertInto('client_pickup')
+          .values({ account_id: accountId, client_id: client.id, picked_up_on: pickedUpOn })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return { clientId: client.id, clientNumber: number, pickupId: pickup.id };
+      });
+    },
+    async pickupItem(accountId, pickup, status, returnedOn) {
+      const item = await createInventoryItem(db, accountId, {
+        title: `Item ${String(next())}`,
+        status,
+        ownership: 'client',
+        client_id: pickup.clientId,
+        pickup_id: pickup.pickupId,
+      });
+      if (returnedOn !== undefined) {
+        await db
+          .updateTable('inventory_item')
+          .set({ returned_on: returnedOn })
+          .where('account_id', '=', accountId)
+          .where('id', '=', item.id)
+          .execute();
+      }
+      return item;
     },
     async jobs(task) {
       const { rows } = await sql<{ key: string | null; payload: Record<string, unknown> }>`

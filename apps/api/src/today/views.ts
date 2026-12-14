@@ -56,6 +56,7 @@ function cardView(
       ...(card.action.itemId === null ? {} : { itemId: card.action.itemId }),
       ...(card.action.saleId === null ? {} : { saleId: card.action.saleId }),
       ...(card.action.connectionId === null ? {} : { connectionId: card.action.connectionId }),
+      ...(card.action.clientId === null ? {} : { clientId: card.action.clientId }),
     },
   };
   const item = (ref: TodayItemRef): TodayItem => {
@@ -115,6 +116,10 @@ function cardView(
         ...base,
         drafts: { count: card.count, oldestCreatedAt: card.oldestCreatedAt.toISOString() },
       };
+    case 'give_back':
+    case 'finish_listing':
+    case 'pickup_heads_up':
+      return { ...base, pickup: card.pickup };
     default:
       return assertNever(card, 'Today card');
   }

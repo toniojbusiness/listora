@@ -57,6 +57,7 @@ describe('API feature discovery', () => {
       'phone',
       'photos',
       // Slot (pickups, piece P2): 'pickups' goes on the line below this one.
+      'pickups',
       'prefill',
       'price-drops',
       'pricing',

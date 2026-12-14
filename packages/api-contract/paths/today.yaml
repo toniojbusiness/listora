@@ -5,9 +5,13 @@
     summary: Get what needs the seller today
     description: |
       The Today screen: one card per thing that needs the seller (items to ship, delists that
-      are not done, connections to reconnect, and drafts to review), most urgent first, and the
-      money summary. Computed from the account's own data on every request, with no AI and no
-      marketplace call, so the app asks for it each time it opens. A card is gone once its work is done.
+      are not done, connections to reconnect, a client's pickup to finish listing or to give
+      back, and drafts to review), most urgent first, and the money summary. Computed from the
+      account's own data on every request, with no AI and no marketplace call, so the app asks
+      for it each time it opens. A card is gone once its work is done. A time zone the server
+      does not know is `422 validation_failed`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/TodayTimeZone'
     responses:
       '200':
         description: The summary as of `generatedAt`.
@@ -15,6 +19,8 @@
           application/json:
             schema:
               $ref: '../components/schemas/today.yaml#/Today'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
 /v1/today/settings:

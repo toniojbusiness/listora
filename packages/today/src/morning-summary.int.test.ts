@@ -64,6 +64,30 @@ describe('the morning summary (real Postgres)', () => {
     expect(await run(new Date('2026-10-26T12:10:00Z'))).toEqual({ claimed: 1, sent: 1 });
   });
 
+  it("says what to give back and what to list, on the account's own day", async () => {
+    // 08:00 in Los Angeles on 2027-03-01 (PST, UTC-8) is 16:00 UTC: day 90 of a pickup made on
+    // 2026-12-01, and day 12 of one made on 2027-02-17.
+    const accountId = await harness.account();
+    await saveSummarySettings(harness.db, accountId, {
+      enabled: true,
+      localTime: '08:00',
+      timeZone: 'America/Los_Angeles',
+    });
+    const old = await harness.clientPickup(accountId, '2026-12-01');
+    await harness.pickupItem(accountId, old, 'listed');
+    await harness.pickupItem(accountId, old, 'listed');
+    const recent = await harness.clientPickup(accountId, '2027-02-17');
+    await harness.pickupItem(accountId, recent, 'ready');
+    const nearing = await harness.clientPickup(accountId, '2026-12-10');
+    await harness.pickupItem(accountId, nearing, 'listed');
+
+    expect(await run(new Date('2027-03-01T16:00:00Z'))).toEqual({ claimed: 1, sent: 1 });
+    const jobs = await harness.jobs(PUSH_TASK);
+    expect(jobs[0]?.payload).toMatchObject({
+      body: 'Give back 2 items, list 1 pickup item, and push 1 item that goes back soon.',
+    });
+  });
+
   it('sends a late summary within its window, and skips a day the window passed', async () => {
     await busyAccount({ localTime: '07:30', timeZone: 'UTC' });
     const due = new Date('2026-10-25T07:30:00Z').getTime();

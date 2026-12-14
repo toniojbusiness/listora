@@ -7,7 +7,7 @@
  * verified it ("Active (confirmed by eBay)").
  */
 import type { AiClient } from '@listora/ai';
-import type { KnownListingAction, ListingVariant } from '@listora/api-contract';
+import type { KnownListingAction, ListingEndReason, ListingVariant } from '@listora/api-contract';
 import {
   isPrefillMarketplace,
   marketplaceCategories,
@@ -321,21 +321,9 @@ export function registerListingActionRoutes(
     );
   });
 
-  contractRoute(app, deps, 'endListing', async ({ tenant, db, params, body, request }) => {
-    const { trx, row } = await prepareAction(db, tenant, params.listingId, 'end', views);
-    return queue(
-      trx,
-      tenant,
-      row,
-      requestKey(request),
-      views,
-      { kind: 'end', desired: { status: 'ended' } },
-      'listing.end_requested',
-      {
-        reason: body.reason,
-      },
-    );
-  });
+  contractRoute(app, deps, 'endListing', async ({ tenant, db, params, body, request }) =>
+    endListing(db, tenant, params.listingId, requestKey(request), views, body.reason),
+  );
 
   contractRoute(app, deps, 'relistListing', async ({ tenant, db, params, request }) => {
     if (!db.isTransaction) throw new Error("relist must run in the request's transaction");
@@ -388,6 +376,32 @@ async function prepareAction(
   const item = await lockItem(trx, tenant, row.item_id);
   if (!item) throw notFound('Item');
   return { trx, row, item };
+}
+
+/**
+ * Ends an active listing (the item's screen, and an item given back to its client,
+ * docs/features/pickups.md): the same checks as every action, then an `end` operation keyed by
+ * `key`.
+ */
+export async function endListing(
+  db: DbExecutor,
+  tenant: Tenant,
+  listingId: string,
+  key: string,
+  views: ListingViewContext,
+  reason: ListingEndReason,
+) {
+  const { trx, row } = await prepareAction(db, tenant, listingId, 'end', views);
+  return queue(
+    trx,
+    tenant,
+    row,
+    key,
+    views,
+    { kind: 'end', desired: { status: 'ended' } },
+    'listing.end_requested',
+    { reason },
+  );
 }
 
 /**
@@ -474,6 +488,13 @@ const STATE_REFUSAL = {
 } as const satisfies Record<KnownListingAction, string>;
 
 function assertListable(item: InventoryItem, verb: string): void {
+  // An item given back to its client is no longer the seller's to sell (docs/features/pickups.md).
+  if (item.returned_on !== null) {
+    throw new ApiError(
+      'invalid_state_transition',
+      `${item.client_code ?? 'This item'} was given back to its client, so it can't be ${verb}.`,
+    );
+  }
   if (!LISTABLE_ITEM_STATUSES.has(item.status)) {
     throw new ApiError(
       'invalid_state_transition',

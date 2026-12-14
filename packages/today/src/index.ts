@@ -13,6 +13,7 @@ export {
   TODAY_URGENCIES,
 } from './cards.ts';
 export type {
+  CardBase,
   ConnectionFact,
   DelistCard,
   DraftsFact,
@@ -27,6 +28,44 @@ export type {
   TodayItemRef,
   TodayUrgency,
 } from './cards.ts';
+export { pickupCards } from './pickup-cards.ts';
+export type {
+  FinishListingCard,
+  GiveBackCard,
+  PickupCard,
+  PickupHeadsUpCard,
+  TodayPickupRef,
+} from './pickup-cards.ts';
+export {
+  addDays,
+  dayIn,
+  daysBetween,
+  daysLeftLabel,
+  EMPTY_TALLY,
+  isDay,
+  isOpenPickup,
+  isStillOut,
+  isTimeZone,
+  pickupClock,
+  pickupItemStage,
+  pickupItemState,
+  PICKUP_ITEM_STAGES,
+  PICKUP_ITEM_STATES,
+  PICKUP_RULES,
+  PICKUP_STAGES,
+  tallied,
+} from './pickup-clock.ts';
+export type {
+  Day,
+  PickupClock,
+  PickupItemFact,
+  PickupItemStage,
+  PickupItemState,
+  PickupStage,
+  PickupTally,
+} from './pickup-clock.ts';
+export { loadPickupFacts } from './pickup-facts.ts';
+export type { PickupFact, PickupFactFilter } from './pickup-facts.ts';
 export { moneySummary } from './money.ts';
 export type { MoneyPeriod, MoneySummary, SaleMoneyFact } from './money.ts';
 export {
@@ -46,4 +85,4 @@ export {
 } from './settings.ts';
 export type { TodaySummarySettings } from './settings.ts';
 export { loadToday, MAX_CARDS_PER_KIND } from './summary.ts';
-export type { TodaySummary } from './summary.ts';
+export type { TodayOptions, TodaySummary } from './summary.ts';

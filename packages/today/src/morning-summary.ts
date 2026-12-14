@@ -47,7 +47,7 @@ export async function runMorningSummaries(
   const result: MorningSummaryResult = { claimed: 0, sent: 0 };
   for (;;) {
     const batch = await inTransaction(deps.db, async (trx) => {
-      const claimed = await sql<{ account_id: string; local_date: string }>`
+      const claimed = await sql<{ account_id: string; local_date: string; time_zone: string }>`
         update today_summary_setting setting
         set last_sent_on = due.local_date
         from (
@@ -66,11 +66,12 @@ export async function runMorningSummaries(
           for update skip locked
         ) due
         where setting.account_id = due.account_id
-        returning setting.account_id, to_char(due.local_date, 'YYYY-MM-DD') as local_date
+        returning setting.account_id, to_char(due.local_date, 'YYYY-MM-DD') as local_date,
+          setting.time_zone
       `.execute(trx);
       let sent = 0;
       for (const row of claimed.rows) {
-        const summary = await loadToday(trx, row.account_id, now);
+        const summary = await loadToday(trx, row.account_id, now, { timeZone: row.time_zone });
         const notification = morningNotification(row.account_id, summary);
         if (notification === null) continue;
         await enqueuePush(trx, notification, {
@@ -137,6 +138,16 @@ function summaryParts(cards: readonly TodayCard[]): string[] {
     const names = [...new Set(reconnect.map((card) => MARKETPLACE_NAMES[card.marketplace]))];
     parts.push(`reconnect ${joinList(names)}`);
   }
+
+  const count = (kind: 'give_back' | 'finish_listing' | 'pickup_heads_up'): number =>
+    of(kind).reduce((sum, card) => sum + card.pickup.itemCount, 0);
+  const giveBack = count('give_back');
+  if (giveBack > 0) parts.push(`give back ${plural(giveBack, 'item')}`);
+  const toList = count('finish_listing');
+  if (toList > 0) parts.push(`list ${plural(toList, 'pickup item')}`);
+  const headsUp = count('pickup_heads_up');
+  if (headsUp > 0)
+    parts.push(`push ${plural(headsUp, 'item')} that ${headsUp === 1 ? 'goes' : 'go'} back soon`);
 
   const drafts = of('review_drafts')[0];
   if (drafts !== undefined) parts.push(`review ${plural(drafts.count, 'draft')}`);

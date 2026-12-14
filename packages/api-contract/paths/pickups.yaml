@@ -1,0 +1,107 @@
+/v1/pickup-clock:
+  get:
+    tags: [pickups]
+    operationId: getPickupClock
+    summary: Get the 90-day clock of the pickups
+    description: |
+      Every pickup with its "finish listing by" and "goes back on" days, its days left, and its
+      items' tally, and the items that need the seller: the heads-up list (unsold from day 75),
+      the Give back list (unsold when the 90 days ended), and items given back whose listing may
+      still be live. Read on the seller's today in `timeZone`. With `clientId`, one client's
+      pickups and items only. The seller's own items have no clock.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+      - $ref: '../components/parameters.yaml#/PickupClockClientId'
+    responses:
+      '200':
+        description: The clock as of the seller's today.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pickups.yaml#/PickupClock'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/pickup-clock/pickups/{pickupId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/PickupId'
+  get:
+    tags: [pickups]
+    operationId: getPickupClockPickup
+    summary: Get one pickup's clock and its items
+    description: |
+      The pickup's dates, days left, and tally, and every item that came in it with its place on
+      the clock, read on the seller's today in `timeZone`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The pickup and its items.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pickups.yaml#/PickupClockPickupDetail'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/items/{itemId}/return:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ItemId'
+  post:
+    tags: [pickups]
+    operationId: returnItem
+    summary: Mark a client's item as given back
+    description: |
+      Records the day the seller handed an unsold item back to its client, and takes its
+      listings down the way End listing does: each live listing whose End action is available
+      gets an `end` operation on the operation engine (`ending`), and a listing that cannot be
+      ended now (a read-only account, a change still in progress, a marketplace Listora cannot
+      end on) is `left_up`, with the reason. Nothing else reaches a marketplace. Sending it
+      again for an item already given back keeps its day and tries the listings still live
+      again. `409 invalid_state_transition` for an item that is not a client's or that sold. An
+      item given back cannot be listed again until the return is undone.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/pickups.yaml#/ItemReturn'
+    responses:
+      '200':
+        description: The item is given back; each live listing's outcome.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pickups.yaml#/ItemReturnResult'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  delete:
+    tags: [pickups]
+    operationId: undoItemReturn
+    summary: Undo marking an item as given back
+    description: |
+      For an item marked by mistake: it is on its pickup's clock again and can be listed again.
+      Nothing is relisted by itself; a listing that was ended stays ended until the seller
+      relists it. `204` also for an item that was not given back.
+    responses:
+      '204':
+        description: The item is not marked as given back.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
