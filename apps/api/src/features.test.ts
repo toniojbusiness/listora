@@ -38,6 +38,7 @@ describe('API feature discovery', () => {
       'backups',
       'batches',
       // Slot (client updates, piece P7): 'client-updates' goes on the line below this one.
+      'client-updates',
       'clients',
       'connections',
       // Slot (money, piece P5a): 'consignment' goes on the line below this one.

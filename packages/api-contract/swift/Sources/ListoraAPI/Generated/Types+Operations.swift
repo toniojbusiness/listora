@@ -38883,4 +38883,1025 @@ public enum Operations {
             }
         }
     }
+    /// List the clients and who is due an update
+    ///
+    /// Every client with the update in one line, whether they are due one, and the latest line of
+    /// their sent log. The ones due come first. Days are counted in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-updates`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/get(listClientUpdates)`.
+    public enum ListClientUpdates {
+        public static let id: Swift.String = "listClientUpdates"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/client-updates/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/client-updates/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.ListClientUpdates.Input.Query
+            /// - Remark: Generated from `#/paths/v1/client-updates/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListClientUpdates.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListClientUpdates.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListClientUpdates.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.ListClientUpdates.Input.Query,
+                headers: Operations.ListClientUpdates.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/client-updates/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ClientUpdateList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ClientUpdateList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListClientUpdates.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListClientUpdates.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The clients' updates.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/get(listClientUpdates)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListClientUpdates.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListClientUpdates.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/get(listClientUpdates)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/get(listClientUpdates)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Get the update written for a client
+    ///
+    /// The message as a text and as an email, written from the client's sales, statement, and
+    /// items as they are now, with the ways the client can be reached and their sent log.
+    /// Listora sends nothing: the app opens the message addressed to the client and the seller
+    /// sends it.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-updates/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/get(getClientUpdate)`.
+    public enum GetClientUpdate {
+        public static let id: Swift.String = "getClientUpdate"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/GET/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                public init(clientId: Components.Parameters.ClientId) {
+                    self.clientId = clientId
+                }
+            }
+            public var path: Operations.GetClientUpdate.Input.Path
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetClientUpdate.Input.Query
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetClientUpdate.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetClientUpdate.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetClientUpdate.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.GetClientUpdate.Input.Path,
+                query: Operations.GetClientUpdate.Input.Query,
+                headers: Operations.GetClientUpdate.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ClientUpdate)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ClientUpdate {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetClientUpdate.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetClientUpdate.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The update.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/get(getClientUpdate)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetClientUpdate.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetClientUpdate.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/get(getClientUpdate)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/get(getClientUpdate)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/get(getClientUpdate)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Choose how a client gets their update
+    ///
+    /// A text or an email, kept for the client until it is chosen again. `422` when the client's
+    /// profile has no phone number for `text`, or no email address for `email`.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/client-updates/{clientId}/channel`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/channel/put(setClientUpdateChannel)`.
+    public enum SetClientUpdateChannel {
+        public static let id: Swift.String = "setClientUpdateChannel"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                public init(clientId: Components.Parameters.ClientId) {
+                    self.clientId = clientId
+                }
+            }
+            public var path: Operations.SetClientUpdateChannel.Input.Path
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.SetClientUpdateChannel.Input.Query
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.SetClientUpdateChannel.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.SetClientUpdateChannel.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.SetClientUpdateChannel.Input.Headers
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/requestBody/content/application\/json`.
+                case json(Components.Schemas.ClientUpdateChannelSet)
+            }
+            public var body: Operations.SetClientUpdateChannel.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.SetClientUpdateChannel.Input.Path,
+                query: Operations.SetClientUpdateChannel.Input.Query,
+                headers: Operations.SetClientUpdateChannel.Input.Headers = .init(),
+                body: Operations.SetClientUpdateChannel.Input.Body
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/channel/PUT/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ClientUpdate)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ClientUpdate {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.SetClientUpdateChannel.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.SetClientUpdateChannel.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Chosen; the update as it is now.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/channel/put(setClientUpdateChannel)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.SetClientUpdateChannel.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.SetClientUpdateChannel.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/channel/put(setClientUpdateChannel)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/channel/put(setClientUpdateChannel)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/channel/put(setClientUpdateChannel)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Record that the seller sent a client their update
+    ///
+    /// Adds today in `timeZone` to the client's sent log, after the seller sent the text or the
+    /// email the app opened, or said they sent the update another way. The client is then no
+    /// longer due one. Listora keeps the day and the way, never the words.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/client-updates/{clientId}/sent`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/post(recordClientUpdateSent)`.
+    public enum RecordClientUpdateSent {
+        public static let id: Swift.String = "recordClientUpdateSent"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                public init(clientId: Components.Parameters.ClientId) {
+                    self.clientId = clientId
+                }
+            }
+            public var path: Operations.RecordClientUpdateSent.Input.Path
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.RecordClientUpdateSent.Input.Query
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                /// every retry of that action. The server stores the first successful response for at
+                /// least 24 hours: a retry with the same key and body gets that response again without
+                /// repeating the action; the same key with a different body gets
+                /// `422 idempotency_key_reused`; a retry while the first request is still running gets
+                /// `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                /// stored, so retrying it with the same key runs it again.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RecordClientUpdateSent.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - idempotencyKey: A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                ///   - accept:
+                public init(
+                    idempotencyKey: Components.Parameters.IdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.RecordClientUpdateSent.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.RecordClientUpdateSent.Input.Headers
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.ClientUpdateSentCreate)
+            }
+            public var body: Operations.RecordClientUpdateSent.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.RecordClientUpdateSent.Input.Path,
+                query: Operations.RecordClientUpdateSent.Input.Query,
+                headers: Operations.RecordClientUpdateSent.Input.Headers,
+                body: Operations.RecordClientUpdateSent.Input.Body
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Created: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/responses/201/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/POST/responses/201/content/application\/json`.
+                    case json(Components.Schemas.ClientUpdate)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ClientUpdate {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.RecordClientUpdateSent.Output.Created.Body
+                /// Creates a new `Created`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.RecordClientUpdateSent.Output.Created.Body) {
+                    self.body = body
+                }
+            }
+            /// Recorded; the update as it is now.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/post(recordClientUpdateSent)/responses/201`.
+            ///
+            /// HTTP response code: `201 created`.
+            case created(Operations.RecordClientUpdateSent.Output.Created)
+            /// The associated value of the enum case if `self` is `.created`.
+            ///
+            /// - Throws: An error if `self` is not `.created`.
+            /// - SeeAlso: `.created`.
+            public var created: Operations.RecordClientUpdateSent.Output.Created {
+                get throws {
+                    switch self {
+                    case let .created(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "created",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/post(recordClientUpdateSent)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/post(recordClientUpdateSent)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/post(recordClientUpdateSent)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Take a line off a client's sent log
+    ///
+    /// For an update marked sent by mistake; the client is due again as if it never went.
+    ///
+    /// - Remark: HTTP `DELETE /v1/client-updates/{clientId}/sent/{sentId}`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/{sentId}/delete(deleteClientUpdateSent)`.
+    public enum DeleteClientUpdateSent {
+        public static let id: Swift.String = "deleteClientUpdateSent"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/{sentId}/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/{sentId}/DELETE/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/{sentId}/DELETE/path/sentId`.
+                public var sentId: Components.Parameters.ClientUpdateSentId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                ///   - sentId:
+                public init(
+                    clientId: Components.Parameters.ClientId,
+                    sentId: Components.Parameters.ClientUpdateSentId
+                ) {
+                    self.clientId = clientId
+                    self.sentId = sentId
+                }
+            }
+            public var path: Operations.DeleteClientUpdateSent.Input.Path
+            /// - Remark: Generated from `#/paths/v1/client-updates/{clientId}/sent/{sentId}/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteClientUpdateSent.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteClientUpdateSent.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.DeleteClientUpdateSent.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.DeleteClientUpdateSent.Input.Path,
+                headers: Operations.DeleteClientUpdateSent.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Taken off.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/{sentId}/delete(deleteClientUpdateSent)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.DeleteClientUpdateSent.Output.NoContent)
+            /// Taken off.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/{sentId}/delete(deleteClientUpdateSent)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.DeleteClientUpdateSent.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/{sentId}/delete(deleteClientUpdateSent)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/{sentId}/delete(deleteClientUpdateSent)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
 }

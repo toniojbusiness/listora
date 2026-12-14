@@ -2076,6 +2076,52 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/backups/full`.
     /// - Remark: Generated from `#/paths//v1/backups/full/get(getFullBackup)`.
     func getFullBackup(_ input: Operations.GetFullBackup.Input) async throws -> Operations.GetFullBackup.Output
+    /// List the clients and who is due an update
+    ///
+    /// Every client with the update in one line, whether they are due one, and the latest line of
+    /// their sent log. The ones due come first. Days are counted in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-updates`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/get(listClientUpdates)`.
+    func listClientUpdates(_ input: Operations.ListClientUpdates.Input) async throws -> Operations.ListClientUpdates.Output
+    /// Get the update written for a client
+    ///
+    /// The message as a text and as an email, written from the client's sales, statement, and
+    /// items as they are now, with the ways the client can be reached and their sent log.
+    /// Listora sends nothing: the app opens the message addressed to the client and the seller
+    /// sends it.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-updates/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/get(getClientUpdate)`.
+    func getClientUpdate(_ input: Operations.GetClientUpdate.Input) async throws -> Operations.GetClientUpdate.Output
+    /// Choose how a client gets their update
+    ///
+    /// A text or an email, kept for the client until it is chosen again. `422` when the client's
+    /// profile has no phone number for `text`, or no email address for `email`.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/client-updates/{clientId}/channel`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/channel/put(setClientUpdateChannel)`.
+    func setClientUpdateChannel(_ input: Operations.SetClientUpdateChannel.Input) async throws -> Operations.SetClientUpdateChannel.Output
+    /// Record that the seller sent a client their update
+    ///
+    /// Adds today in `timeZone` to the client's sent log, after the seller sent the text or the
+    /// email the app opened, or said they sent the update another way. The client is then no
+    /// longer due one. Listora keeps the day and the way, never the words.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/client-updates/{clientId}/sent`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/post(recordClientUpdateSent)`.
+    func recordClientUpdateSent(_ input: Operations.RecordClientUpdateSent.Input) async throws -> Operations.RecordClientUpdateSent.Output
+    /// Take a line off a client's sent log
+    ///
+    /// For an update marked sent by mistake; the client is due again as if it never went.
+    ///
+    /// - Remark: HTTP `DELETE /v1/client-updates/{clientId}/sent/{sentId}`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/{sentId}/delete(deleteClientUpdateSent)`.
+    func deleteClientUpdateSent(_ input: Operations.DeleteClientUpdateSent.Input) async throws -> Operations.DeleteClientUpdateSent.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -5686,6 +5732,102 @@ extension APIProtocol {
     ) async throws -> Operations.GetFullBackup.Output {
         try await getFullBackup(Operations.GetFullBackup.Input(
             query: query,
+            headers: headers
+        ))
+    }
+    /// List the clients and who is due an update
+    ///
+    /// Every client with the update in one line, whether they are due one, and the latest line of
+    /// their sent log. The ones due come first. Days are counted in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-updates`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/get(listClientUpdates)`.
+    public func listClientUpdates(
+        query: Operations.ListClientUpdates.Input.Query,
+        headers: Operations.ListClientUpdates.Input.Headers = .init()
+    ) async throws -> Operations.ListClientUpdates.Output {
+        try await listClientUpdates(Operations.ListClientUpdates.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get the update written for a client
+    ///
+    /// The message as a text and as an email, written from the client's sales, statement, and
+    /// items as they are now, with the ways the client can be reached and their sent log.
+    /// Listora sends nothing: the app opens the message addressed to the client and the seller
+    /// sends it.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-updates/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/get(getClientUpdate)`.
+    public func getClientUpdate(
+        path: Operations.GetClientUpdate.Input.Path,
+        query: Operations.GetClientUpdate.Input.Query,
+        headers: Operations.GetClientUpdate.Input.Headers = .init()
+    ) async throws -> Operations.GetClientUpdate.Output {
+        try await getClientUpdate(Operations.GetClientUpdate.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Choose how a client gets their update
+    ///
+    /// A text or an email, kept for the client until it is chosen again. `422` when the client's
+    /// profile has no phone number for `text`, or no email address for `email`.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/client-updates/{clientId}/channel`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/channel/put(setClientUpdateChannel)`.
+    public func setClientUpdateChannel(
+        path: Operations.SetClientUpdateChannel.Input.Path,
+        query: Operations.SetClientUpdateChannel.Input.Query,
+        headers: Operations.SetClientUpdateChannel.Input.Headers = .init(),
+        body: Operations.SetClientUpdateChannel.Input.Body
+    ) async throws -> Operations.SetClientUpdateChannel.Output {
+        try await setClientUpdateChannel(Operations.SetClientUpdateChannel.Input(
+            path: path,
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Record that the seller sent a client their update
+    ///
+    /// Adds today in `timeZone` to the client's sent log, after the seller sent the text or the
+    /// email the app opened, or said they sent the update another way. The client is then no
+    /// longer due one. Listora keeps the day and the way, never the words.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/client-updates/{clientId}/sent`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/post(recordClientUpdateSent)`.
+    public func recordClientUpdateSent(
+        path: Operations.RecordClientUpdateSent.Input.Path,
+        query: Operations.RecordClientUpdateSent.Input.Query,
+        headers: Operations.RecordClientUpdateSent.Input.Headers,
+        body: Operations.RecordClientUpdateSent.Input.Body
+    ) async throws -> Operations.RecordClientUpdateSent.Output {
+        try await recordClientUpdateSent(Operations.RecordClientUpdateSent.Input(
+            path: path,
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Take a line off a client's sent log
+    ///
+    /// For an update marked sent by mistake; the client is due again as if it never went.
+    ///
+    /// - Remark: HTTP `DELETE /v1/client-updates/{clientId}/sent/{sentId}`.
+    /// - Remark: Generated from `#/paths//v1/client-updates/{clientId}/sent/{sentId}/delete(deleteClientUpdateSent)`.
+    public func deleteClientUpdateSent(
+        path: Operations.DeleteClientUpdateSent.Input.Path,
+        headers: Operations.DeleteClientUpdateSent.Input.Headers = .init()
+    ) async throws -> Operations.DeleteClientUpdateSent.Output {
+        try await deleteClientUpdateSent(Operations.DeleteClientUpdateSent.Input(
+            path: path,
             headers: headers
         ))
     }

@@ -263,4 +263,10 @@ SellerTimeZone:
 #
 #
 # Slot: client updates (piece P7)
+ClientUpdateSentId:
+  name: sentId
+  in: path
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
 # (end of the client updates slot)

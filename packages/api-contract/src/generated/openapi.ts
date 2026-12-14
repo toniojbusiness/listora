@@ -4063,6 +4063,122 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/client-updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the clients and who is due an update
+         * @description Every client with the update in one line, whether they are due one, and the latest line of
+         *     their sent log. The ones due come first. Days are counted in `timeZone`.
+         */
+        get: operations["listClientUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client-updates/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get the update written for a client
+         * @description The message as a text and as an email, written from the client's sales, statement, and
+         *     items as they are now, with the ways the client can be reached and their sent log.
+         *     Listora sends nothing: the app opens the message addressed to the client and the seller
+         *     sends it.
+         */
+        get: operations["getClientUpdate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client-updates/{clientId}/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose how a client gets their update
+         * @description A text or an email, kept for the client until it is chosen again. `422` when the client's
+         *     profile has no phone number for `text`, or no email address for `email`.
+         */
+        put: operations["setClientUpdateChannel"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client-updates/{clientId}/sent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record that the seller sent a client their update
+         * @description Adds today in `timeZone` to the client's sent log, after the seller sent the text or the
+         *     email the app opened, or said they sent the update another way. The client is then no
+         *     longer due one. Listora keeps the day and the way, never the words.
+         */
+        post: operations["recordClientUpdateSent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client-updates/{clientId}/sent/{sentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                sentId: components["parameters"]["ClientUpdateSentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Take a line off a client's sent log
+         * @description For an update marked sent by mistake; the client is due again as if it never went.
+         */
+        delete: operations["deleteClientUpdateSent"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -10080,6 +10196,178 @@ export interface components {
             /** @description Lowercase hex SHA-256 of the file, to check the download against. */
             sha256: string;
         };
+        /**
+         * @description A `KnownClientUpdateChannel`, or a way added after this client was built. Clients offer an
+         *     unknown way only as Copy.
+         */
+        ClientUpdateChannel: components["schemas"]["KnownClientUpdateChannel"];
+        /**
+         * @description How a client wants their update: a `text` to their phone number, or an `email` to their
+         *     address. The seller sends it themselves, from their own number or mail; Listora only opens
+         *     it written and addressed.
+         * @enum {string}
+         */
+        KnownClientUpdateChannel: "text" | "email";
+        /**
+         * @description A `KnownClientUpdateSentVia`, or a way added after this client was built. Clients show an
+         *     unknown way as sent.
+         */
+        ClientUpdateSentVia: components["schemas"]["KnownClientUpdateSentVia"];
+        /**
+         * @description How an update went out: the `text` or the `email` the app opened and the seller sent, or
+         *     `other` when the seller copied it and sent it another way.
+         * @enum {string}
+         */
+        KnownClientUpdateSentVia: "text" | "email" | "other";
+        /**
+         * @description Whether the client is due an update (docs/features/client-updates.md). A `weekly` client is
+         *     due a week after their last one. A `before_payday` client is due in the last week of each
+         *     month, until the seller sends it or marks that month's statement paid. A client with no
+         *     item is never due.
+         */
+        ClientUpdateDue: {
+            due: boolean;
+            /**
+             * Format: date
+             * @description The day the update became due or, when it is not due, the day it comes due next. Absent
+             *     while the client has no item.
+             */
+            dueOn?: string;
+            /** @description The sentence to show as given, such as `Due today` or `Next due Dec 25`. */
+            label: string;
+        };
+        /** @description One line of the sent log, the day the seller sent a client their update. */
+        ClientUpdateSent: {
+            id: components["schemas"]["Id"];
+            /**
+             * Format: date
+             * @description The seller's own day the update went out.
+             */
+            sentOn: string;
+            via: components["schemas"]["ClientUpdateSentVia"];
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        /** @description A way the client can be reached, from their profile. */
+        ClientUpdateReach: {
+            channel: components["schemas"]["ClientUpdateChannel"];
+            /** @description The client's phone number for `text`, their email address for `email`. */
+            address: string;
+        };
+        /** @description The update as an email. */
+        ClientUpdateEmail: {
+            subject: string;
+            body: string;
+        };
+        /**
+         * @description The numbers the update was written from, the same the client's statement shows. `owed` is
+         *     the client's share of everything not paid out yet.
+         */
+        ClientUpdateFacts: {
+            /**
+             * Format: int32
+             * @description Items sold and not paid out yet.
+             */
+            soldCount: number;
+            /**
+             * Format: int32
+             * @description Sales paid out earlier that came back since, still to take off.
+             */
+            returnedCount: number;
+            /** @description Below zero when returns outweigh what sold. */
+            owed: components["schemas"]["Money"];
+            /**
+             * @description True while any of it rests on estimated fees. The update then says "about", and the
+             *     amount is final once the seller typed the payout the site showed.
+             */
+            owedEstimated: boolean;
+            /**
+             * Format: date
+             * @description The day of the client's latest payout, if any.
+             */
+            lastPaidOn?: string;
+            /**
+             * Format: int32
+             * @description Items on a marketplace now.
+             */
+            listedCount: number;
+            /**
+             * Format: int32
+             * @description Items with the seller that are not on a marketplace yet.
+             */
+            toListCount: number;
+            /**
+             * Format: int32
+             * @description Unsold items whose 90 days are over.
+             */
+            dueBackNowCount: number;
+            /**
+             * Format: int32
+             * @description Unsold items in the last 15 of their 90 days.
+             */
+            dueBackSoonCount: number;
+            /**
+             * Format: date
+             * @description The first day one of those goes back.
+             */
+            dueBackSoonOn?: string;
+        };
+        /** @description A client in the list of updates, with whether they are due one. */
+        ClientUpdateSummary: {
+            client: components["schemas"]["ItemClient"];
+            cadence: components["schemas"]["ClientUpdateCadence"];
+            due: components["schemas"]["ClientUpdateDue"];
+            /** @description The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`. */
+            summary: string;
+            /**
+             * @description How the update goes to this client: the way the seller chose for them, else a text when
+             *     they have a phone number, else an email. Absent for a client with neither.
+             */
+            channel?: components["schemas"]["ClientUpdateChannel"];
+            /** @description The latest line of the client's sent log. */
+            lastSent?: components["schemas"]["ClientUpdateSent"];
+        };
+        /** @description Every client, the ones due an update first (the longest due first). */
+        ClientUpdateList: {
+            data: components["schemas"]["ClientUpdateSummary"][];
+            /**
+             * Format: int32
+             * @description How many clients are due an update.
+             */
+            dueCount: number;
+        };
+        /**
+         * @description The update written for a client (docs/features/client-updates.md): what sold and is not
+         *     paid out yet, their share of it, what is listed, and what is due back. `text` and `email`
+         *     say the same things. The seller reads the message, changes what they like, and sends it
+         *     from their own number or mail; Listora never sends it.
+         */
+        ClientUpdate: {
+            client: components["schemas"]["ItemClient"];
+            cadence: components["schemas"]["ClientUpdateCadence"];
+            due: components["schemas"]["ClientUpdateDue"];
+            /** @description The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`. */
+            summary: string;
+            /**
+             * @description How the update goes to this client: the way the seller chose for them
+             *     (`setClientUpdateChannel`), else a text when they have a phone number, else an email.
+             *     Absent for a client with neither, whose update can only be copied.
+             */
+            channel?: components["schemas"]["ClientUpdateChannel"];
+            /** @description The ways the client's profile allows, a text first. */
+            reach: components["schemas"]["ClientUpdateReach"][];
+            /** @description The update as a text message. */
+            text: string;
+            email: components["schemas"]["ClientUpdateEmail"];
+            facts: components["schemas"]["ClientUpdateFacts"];
+            /** @description The client's sent log, the newest first; at most the latest 20. */
+            sent: components["schemas"]["ClientUpdateSent"][];
+        };
+        ClientUpdateChannelSet: {
+            channel: components["schemas"]["KnownClientUpdateChannel"];
+        };
+        ClientUpdateSentCreate: {
+            via: components["schemas"]["KnownClientUpdateSentVia"];
+        };
         /** @description A layout for descriptions that Listora offers, with the instructions it stands for. */
         DescriptionStyleLayout: {
             /** @description The layout's stable name (`default`, `details_list`); more may be added. */
@@ -10261,6 +10549,7 @@ export interface components {
         StatementMonthQuery: components["schemas"]["StatementMonth"];
         /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
         SellerTimeZone: string;
+        ClientUpdateSentId: components["schemas"]["Id"];
     };
     requestBodies: never;
     headers: never;
@@ -10859,6 +11148,20 @@ export type SuppliesLog = components['schemas']['SuppliesLog'];
 export type Backup = components['schemas']['Backup'];
 export type BackupFile = components['schemas']['BackupFile'];
 export type BackupPhoto = components['schemas']['BackupPhoto'];
+export type ClientUpdateChannel = components['schemas']['ClientUpdateChannel'];
+export type KnownClientUpdateChannel = components['schemas']['KnownClientUpdateChannel'];
+export type ClientUpdateSentVia = components['schemas']['ClientUpdateSentVia'];
+export type KnownClientUpdateSentVia = components['schemas']['KnownClientUpdateSentVia'];
+export type ClientUpdateDue = components['schemas']['ClientUpdateDue'];
+export type ClientUpdateSent = components['schemas']['ClientUpdateSent'];
+export type ClientUpdateReach = components['schemas']['ClientUpdateReach'];
+export type ClientUpdateEmail = components['schemas']['ClientUpdateEmail'];
+export type ClientUpdateFacts = components['schemas']['ClientUpdateFacts'];
+export type ClientUpdateSummary = components['schemas']['ClientUpdateSummary'];
+export type ClientUpdateList = components['schemas']['ClientUpdateList'];
+export type ClientUpdate = components['schemas']['ClientUpdate'];
+export type ClientUpdateChannelSet = components['schemas']['ClientUpdateChannelSet'];
+export type ClientUpdateSentCreate = components['schemas']['ClientUpdateSentCreate'];
 export type DescriptionStyleLayout = components['schemas']['DescriptionStyleLayout'];
 export type ScanPrices = components['schemas']['ScanPrices'];
 export type ResponseDefaultError = components['responses']['DefaultError'];
@@ -10907,6 +11210,7 @@ export type ParameterConsignmentTermsId = components['parameters']['ConsignmentT
 export type ParameterStatementMonthPath = components['parameters']['StatementMonthPath'];
 export type ParameterStatementMonthQuery = components['parameters']['StatementMonthQuery'];
 export type ParameterSellerTimeZone = components['parameters']['SellerTimeZone'];
+export type ParameterClientUpdateSentId = components['parameters']['ClientUpdateSentId'];
 export type $defs = Record<string, never>;
 export interface operations {
     getLiveness: {
@@ -16869,6 +17173,157 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    listClientUpdates: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The clients' updates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientUpdateList"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getClientUpdate: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The update. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientUpdate"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    setClientUpdateChannel: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientUpdateChannelSet"];
+            };
+        };
+        responses: {
+            /** @description Chosen; the update as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientUpdate"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    recordClientUpdateSent: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientUpdateSentCreate"];
+            };
+        };
+        responses: {
+            /** @description Recorded; the update as it is now. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientUpdate"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteClientUpdateSent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                sentId: components["parameters"]["ClientUpdateSentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken off. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -17009,3 +17464,5 @@ export const knownConsignmentLineKindValues: ReadonlyArray<FlattenedDeepRequired
 export const knownConsignmentLineBasisValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownConsignmentLineBasis"]> = ["marketplace", "entered", "estimated"];
 export const knownStatementStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownStatementStatus"]> = ["open", "paid", "settled"];
 export const knownStatementPayBlockerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownStatementPayBlocker"]> = ["no_lines", "estimated_lines", "nothing_owed"];
+export const knownClientUpdateChannelValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientUpdateChannel"]> = ["text", "email"];
+export const knownClientUpdateSentViaValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientUpdateSentVia"]> = ["text", "email", "other"];

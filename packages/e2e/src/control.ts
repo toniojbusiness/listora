@@ -95,6 +95,7 @@ import {
   packLabels,
   seedClients,
   seedClientSale,
+  seedClientUpdate,
   seedPackOrders,
 } from './seed.ts';
 
@@ -379,6 +380,16 @@ async function handle(request: IncomingMessage, deps: ControlDependencies): Prom
     //
     //
     // Slot: client updates (piece P7)
+    // `POST /client-updates/client` `{ seller? }`: a client who is due their weekly update, for
+    // the client updates screens (`seedClientUpdate`): reachable by text and by email, last
+    // sent one ten days ago, with two ready items that go back in ten days and one sold on
+    // Poshmark for $100.00 on estimated fees. Answers `{ client: { id, number, name, codeLetters }, phone, email, soldTitle }`
+    // (docs/features/client-updates.md).
+    case 'POST /client-updates/client': {
+      const api = sellerApi(deps, await readJson(request));
+      if (typeof api === 'string') return refused(api);
+      return { status: 201, body: await seedClientUpdate(api, deps.db) };
+    }
     // (end of the client updates slot)
     default:
       if (deps.full !== undefined) {

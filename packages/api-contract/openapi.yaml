@@ -124,6 +124,8 @@ tags:
   #
   #
   # Slot: client updates (piece P7, paths/client-updates.yaml)
+  - name: client-updates
+    description: The update written for each client, who is due one, and the log of the ones the seller sent (docs/features/client-updates.md).
   # (end of the client updates slot)
 
 paths:
@@ -460,6 +462,16 @@ paths:
   #
   #
   # Slot: client updates (piece P7, paths/client-updates.yaml)
+  /v1/client-updates:
+    $ref: './paths/client-updates.yaml#/~1v1~1client-updates'
+  /v1/client-updates/{clientId}:
+    $ref: './paths/client-updates.yaml#/~1v1~1client-updates~1{clientId}'
+  /v1/client-updates/{clientId}/channel:
+    $ref: './paths/client-updates.yaml#/~1v1~1client-updates~1{clientId}~1channel'
+  /v1/client-updates/{clientId}/sent:
+    $ref: './paths/client-updates.yaml#/~1v1~1client-updates~1{clientId}~1sent'
+  /v1/client-updates/{clientId}/sent/{sentId}:
+    $ref: './paths/client-updates.yaml#/~1v1~1client-updates~1{clientId}~1sent~1{sentId}'
   # (end of the client updates slot)
 
 components:
@@ -561,6 +573,8 @@ components:
     #
     #
     # Slot: client updates (piece P7, paths/client-updates.yaml)
+    ClientUpdateSentId:
+      $ref: './components/parameters.yaml#/ClientUpdateSentId'
     # (end of the client updates slot)
 
   responses:
@@ -1823,4 +1837,32 @@ components:
     #
     #
     # Slot: client updates (piece P7, paths/client-updates.yaml)
+    ClientUpdateChannel:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateChannel'
+    KnownClientUpdateChannel:
+      $ref: './components/schemas/client-updates.yaml#/KnownClientUpdateChannel'
+    ClientUpdateSentVia:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateSentVia'
+    KnownClientUpdateSentVia:
+      $ref: './components/schemas/client-updates.yaml#/KnownClientUpdateSentVia'
+    ClientUpdateDue:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateDue'
+    ClientUpdateSent:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateSent'
+    ClientUpdateReach:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateReach'
+    ClientUpdateEmail:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateEmail'
+    ClientUpdateFacts:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateFacts'
+    ClientUpdateSummary:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateSummary'
+    ClientUpdateList:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateList'
+    ClientUpdate:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdate'
+    ClientUpdateChannelSet:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateChannelSet'
+    ClientUpdateSentCreate:
+      $ref: './components/schemas/client-updates.yaml#/ClientUpdateSentCreate'
     # (end of the client updates slot)

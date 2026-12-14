@@ -124,6 +124,7 @@ import type {
 //
 //
 // Slot: client updates (piece P7) ---------------------------------------------------------------
+import type { ClientUpdateChannel, ClientUpdateSentVia } from './values.ts';
 // (end of the client updates slot)
 
 /** Written and maintained only by the database (defaults and triggers). */
@@ -1798,6 +1799,27 @@ export interface ConsignmentPayoutTable {
 //
 
 // Slot: client updates (piece P7, docs/features/client-updates.md) -------------------------------
+
+/** How a client wants their update; a client without a row gets the default. */
+export interface ClientUpdatePreferenceTable {
+  account_id: string;
+  client_id: string;
+  channel: ClientUpdateChannel;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/** The sent log: each time the seller sent a client their update, or said they did. */
+export interface ClientUpdateSentTable {
+  id: Id;
+  account_id: string;
+  client_id: string;
+  /** The seller's own day the update went out. */
+  sent_on: DateString;
+  via: ClientUpdateSentVia;
+  created_at: CreatedAt;
+}
+
 // (end of the client updates slot)
 
 export interface Database {
@@ -1901,5 +1923,7 @@ export interface Database {
   //
   //
   // Slot: client updates (piece P7) ------------------------------------------------------------
+  client_update_preference: ClientUpdatePreferenceTable;
+  client_update_sent: ClientUpdateSentTable;
   // (end of the client updates slot)
 }

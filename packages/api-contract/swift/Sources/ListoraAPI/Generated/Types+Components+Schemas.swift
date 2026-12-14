@@ -24020,6 +24020,581 @@ extension Components {
                 case sha256
             }
         }
+        /// A `KnownClientUpdateChannel`, or a way added after this client was built. Clients offer an
+        /// unknown way only as Copy.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateChannel`.
+        public struct ClientUpdateChannel: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateChannel/value1`.
+            public var value1: Components.Schemas.KnownClientUpdateChannel?
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateChannel/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ClientUpdateChannel`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownClientUpdateChannel? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// How a client wants their update: a `text` to their phone number, or an `email` to their
+        /// address. The seller sends it themselves, from their own number or mail; Listora only opens
+        /// it written and addressed.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownClientUpdateChannel`.
+        @frozen public enum KnownClientUpdateChannel: String, Codable, Hashable, Sendable, CaseIterable {
+            case text = "text"
+            case email = "email"
+        }
+        /// A `KnownClientUpdateSentVia`, or a way added after this client was built. Clients show an
+        /// unknown way as sent.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateSentVia`.
+        public struct ClientUpdateSentVia: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSentVia/value1`.
+            public var value1: Components.Schemas.KnownClientUpdateSentVia?
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSentVia/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ClientUpdateSentVia`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownClientUpdateSentVia? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// How an update went out: the `text` or the `email` the app opened and the seller sent, or
+        /// `other` when the seller copied it and sent it another way.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownClientUpdateSentVia`.
+        @frozen public enum KnownClientUpdateSentVia: String, Codable, Hashable, Sendable, CaseIterable {
+            case text = "text"
+            case email = "email"
+            case other = "other"
+        }
+        /// Whether the client is due an update (docs/features/client-updates.md). A `weekly` client is
+        /// due a week after their last one. A `before_payday` client is due in the last week of each
+        /// month, until the seller sends it or marks that month's statement paid. A client with no
+        /// item is never due.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateDue`.
+        public struct ClientUpdateDue: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateDue/due`.
+            public var due: Swift.Bool
+            /// The day the update became due or, when it is not due, the day it comes due next. Absent
+            /// while the client has no item.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateDue/dueOn`.
+            public var dueOn: Swift.String?
+            /// The sentence to show as given, such as `Due today` or `Next due Dec 25`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateDue/label`.
+            public var label: Swift.String
+            /// Creates a new `ClientUpdateDue`.
+            ///
+            /// - Parameters:
+            ///   - due:
+            ///   - dueOn: The day the update became due or, when it is not due, the day it comes due next. Absent
+            ///   - label: The sentence to show as given, such as `Due today` or `Next due Dec 25`.
+            public init(
+                due: Swift.Bool,
+                dueOn: Swift.String? = nil,
+                label: Swift.String
+            ) {
+                self.due = due
+                self.dueOn = dueOn
+                self.label = label
+            }
+            public enum CodingKeys: String, CodingKey {
+                case due
+                case dueOn
+                case label
+            }
+        }
+        /// One line of the sent log, the day the seller sent a client their update.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateSent`.
+        public struct ClientUpdateSent: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSent/id`.
+            public var id: Components.Schemas.Id
+            /// The seller's own day the update went out.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSent/sentOn`.
+            public var sentOn: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSent/via`.
+            public var via: Components.Schemas.ClientUpdateSentVia
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSent/createdAt`.
+            public var createdAt: Components.Schemas.Timestamp
+            /// Creates a new `ClientUpdateSent`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - sentOn: The seller's own day the update went out.
+            ///   - via:
+            ///   - createdAt:
+            public init(
+                id: Components.Schemas.Id,
+                sentOn: Swift.String,
+                via: Components.Schemas.ClientUpdateSentVia,
+                createdAt: Components.Schemas.Timestamp
+            ) {
+                self.id = id
+                self.sentOn = sentOn
+                self.via = via
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case sentOn
+                case via
+                case createdAt
+            }
+        }
+        /// A way the client can be reached, from their profile.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateReach`.
+        public struct ClientUpdateReach: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateReach/channel`.
+            public var channel: Components.Schemas.ClientUpdateChannel
+            /// The client's phone number for `text`, their email address for `email`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateReach/address`.
+            public var address: Swift.String
+            /// Creates a new `ClientUpdateReach`.
+            ///
+            /// - Parameters:
+            ///   - channel:
+            ///   - address: The client's phone number for `text`, their email address for `email`.
+            public init(
+                channel: Components.Schemas.ClientUpdateChannel,
+                address: Swift.String
+            ) {
+                self.channel = channel
+                self.address = address
+            }
+            public enum CodingKeys: String, CodingKey {
+                case channel
+                case address
+            }
+        }
+        /// The update as an email.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateEmail`.
+        public struct ClientUpdateEmail: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateEmail/subject`.
+            public var subject: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateEmail/body`.
+            public var body: Swift.String
+            /// Creates a new `ClientUpdateEmail`.
+            ///
+            /// - Parameters:
+            ///   - subject:
+            ///   - body:
+            public init(
+                subject: Swift.String,
+                body: Swift.String
+            ) {
+                self.subject = subject
+                self.body = body
+            }
+            public enum CodingKeys: String, CodingKey {
+                case subject
+                case body
+            }
+        }
+        /// The numbers the update was written from, the same the client's statement shows. `owed` is
+        /// the client's share of everything not paid out yet.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts`.
+        public struct ClientUpdateFacts: Codable, Hashable, Sendable {
+            /// Items sold and not paid out yet.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/soldCount`.
+            public var soldCount: Swift.Int32
+            /// Sales paid out earlier that came back since, still to take off.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/returnedCount`.
+            public var returnedCount: Swift.Int32
+            /// Below zero when returns outweigh what sold.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/owed`.
+            public var owed: Components.Schemas.Money
+            /// True while any of it rests on estimated fees. The update then says "about", and the
+            /// amount is final once the seller typed the payout the site showed.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/owedEstimated`.
+            public var owedEstimated: Swift.Bool
+            /// The day of the client's latest payout, if any.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/lastPaidOn`.
+            public var lastPaidOn: Swift.String?
+            /// Items on a marketplace now.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/listedCount`.
+            public var listedCount: Swift.Int32
+            /// Items with the seller that are not on a marketplace yet.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/toListCount`.
+            public var toListCount: Swift.Int32
+            /// Unsold items whose 90 days are over.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/dueBackNowCount`.
+            public var dueBackNowCount: Swift.Int32
+            /// Unsold items in the last 15 of their 90 days.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/dueBackSoonCount`.
+            public var dueBackSoonCount: Swift.Int32
+            /// The first day one of those goes back.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateFacts/dueBackSoonOn`.
+            public var dueBackSoonOn: Swift.String?
+            /// Creates a new `ClientUpdateFacts`.
+            ///
+            /// - Parameters:
+            ///   - soldCount: Items sold and not paid out yet.
+            ///   - returnedCount: Sales paid out earlier that came back since, still to take off.
+            ///   - owed: Below zero when returns outweigh what sold.
+            ///   - owedEstimated: True while any of it rests on estimated fees. The update then says "about", and the
+            ///   - lastPaidOn: The day of the client's latest payout, if any.
+            ///   - listedCount: Items on a marketplace now.
+            ///   - toListCount: Items with the seller that are not on a marketplace yet.
+            ///   - dueBackNowCount: Unsold items whose 90 days are over.
+            ///   - dueBackSoonCount: Unsold items in the last 15 of their 90 days.
+            ///   - dueBackSoonOn: The first day one of those goes back.
+            public init(
+                soldCount: Swift.Int32,
+                returnedCount: Swift.Int32,
+                owed: Components.Schemas.Money,
+                owedEstimated: Swift.Bool,
+                lastPaidOn: Swift.String? = nil,
+                listedCount: Swift.Int32,
+                toListCount: Swift.Int32,
+                dueBackNowCount: Swift.Int32,
+                dueBackSoonCount: Swift.Int32,
+                dueBackSoonOn: Swift.String? = nil
+            ) {
+                self.soldCount = soldCount
+                self.returnedCount = returnedCount
+                self.owed = owed
+                self.owedEstimated = owedEstimated
+                self.lastPaidOn = lastPaidOn
+                self.listedCount = listedCount
+                self.toListCount = toListCount
+                self.dueBackNowCount = dueBackNowCount
+                self.dueBackSoonCount = dueBackSoonCount
+                self.dueBackSoonOn = dueBackSoonOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case soldCount
+                case returnedCount
+                case owed
+                case owedEstimated
+                case lastPaidOn
+                case listedCount
+                case toListCount
+                case dueBackNowCount
+                case dueBackSoonCount
+                case dueBackSoonOn
+            }
+        }
+        /// A client in the list of updates, with whether they are due one.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateSummary`.
+        public struct ClientUpdateSummary: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSummary/client`.
+            public var client: Components.Schemas.ItemClient
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSummary/cadence`.
+            public var cadence: Components.Schemas.ClientUpdateCadence
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSummary/due`.
+            public var due: Components.Schemas.ClientUpdateDue
+            /// The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSummary/summary`.
+            public var summary: Swift.String
+            /// How the update goes to this client: the way the seller chose for them, else a text when
+            /// they have a phone number, else an email. Absent for a client with neither.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSummary/channel`.
+            public var channel: Components.Schemas.ClientUpdateChannel?
+            /// The latest line of the client's sent log.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSummary/lastSent`.
+            public var lastSent: Components.Schemas.ClientUpdateSent?
+            /// Creates a new `ClientUpdateSummary`.
+            ///
+            /// - Parameters:
+            ///   - client:
+            ///   - cadence:
+            ///   - due:
+            ///   - summary: The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`.
+            ///   - channel: How the update goes to this client: the way the seller chose for them, else a text when
+            ///   - lastSent: The latest line of the client's sent log.
+            public init(
+                client: Components.Schemas.ItemClient,
+                cadence: Components.Schemas.ClientUpdateCadence,
+                due: Components.Schemas.ClientUpdateDue,
+                summary: Swift.String,
+                channel: Components.Schemas.ClientUpdateChannel? = nil,
+                lastSent: Components.Schemas.ClientUpdateSent? = nil
+            ) {
+                self.client = client
+                self.cadence = cadence
+                self.due = due
+                self.summary = summary
+                self.channel = channel
+                self.lastSent = lastSent
+            }
+            public enum CodingKeys: String, CodingKey {
+                case client
+                case cadence
+                case due
+                case summary
+                case channel
+                case lastSent
+            }
+        }
+        /// Every client, the ones due an update first (the longest due first).
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateList`.
+        public struct ClientUpdateList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateList/data`.
+            public var data: [Components.Schemas.ClientUpdateSummary]
+            /// How many clients are due an update.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateList/dueCount`.
+            public var dueCount: Swift.Int32
+            /// Creates a new `ClientUpdateList`.
+            ///
+            /// - Parameters:
+            ///   - data:
+            ///   - dueCount: How many clients are due an update.
+            public init(
+                data: [Components.Schemas.ClientUpdateSummary],
+                dueCount: Swift.Int32
+            ) {
+                self.data = data
+                self.dueCount = dueCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+                case dueCount
+            }
+        }
+        /// The update written for a client (docs/features/client-updates.md): what sold and is not
+        /// paid out yet, their share of it, what is listed, and what is due back. `text` and `email`
+        /// say the same things. The seller reads the message, changes what they like, and sends it
+        /// from their own number or mail; Listora never sends it.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdate`.
+        public struct ClientUpdate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/client`.
+            public var client: Components.Schemas.ItemClient
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/cadence`.
+            public var cadence: Components.Schemas.ClientUpdateCadence
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/due`.
+            public var due: Components.Schemas.ClientUpdateDue
+            /// The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/summary`.
+            public var summary: Swift.String
+            /// How the update goes to this client: the way the seller chose for them
+            /// (`setClientUpdateChannel`), else a text when they have a phone number, else an email.
+            /// Absent for a client with neither, whose update can only be copied.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/channel`.
+            public var channel: Components.Schemas.ClientUpdateChannel?
+            /// The ways the client's profile allows, a text first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/reach`.
+            public var reach: [Components.Schemas.ClientUpdateReach]
+            /// The update as a text message.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/text`.
+            public var text: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/email`.
+            public var email: Components.Schemas.ClientUpdateEmail
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/facts`.
+            public var facts: Components.Schemas.ClientUpdateFacts
+            /// The client's sent log, the newest first; at most the latest 20.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientUpdate/sent`.
+            public var sent: [Components.Schemas.ClientUpdateSent]
+            /// Creates a new `ClientUpdate`.
+            ///
+            /// - Parameters:
+            ///   - client:
+            ///   - cadence:
+            ///   - due:
+            ///   - summary: The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`.
+            ///   - channel: How the update goes to this client: the way the seller chose for them
+            ///   - reach: The ways the client's profile allows, a text first.
+            ///   - text: The update as a text message.
+            ///   - email:
+            ///   - facts:
+            ///   - sent: The client's sent log, the newest first; at most the latest 20.
+            public init(
+                client: Components.Schemas.ItemClient,
+                cadence: Components.Schemas.ClientUpdateCadence,
+                due: Components.Schemas.ClientUpdateDue,
+                summary: Swift.String,
+                channel: Components.Schemas.ClientUpdateChannel? = nil,
+                reach: [Components.Schemas.ClientUpdateReach],
+                text: Swift.String,
+                email: Components.Schemas.ClientUpdateEmail,
+                facts: Components.Schemas.ClientUpdateFacts,
+                sent: [Components.Schemas.ClientUpdateSent]
+            ) {
+                self.client = client
+                self.cadence = cadence
+                self.due = due
+                self.summary = summary
+                self.channel = channel
+                self.reach = reach
+                self.text = text
+                self.email = email
+                self.facts = facts
+                self.sent = sent
+            }
+            public enum CodingKeys: String, CodingKey {
+                case client
+                case cadence
+                case due
+                case summary
+                case channel
+                case reach
+                case text
+                case email
+                case facts
+                case sent
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateChannelSet`.
+        public struct ClientUpdateChannelSet: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateChannelSet/channel`.
+            public var channel: Components.Schemas.KnownClientUpdateChannel
+            /// Creates a new `ClientUpdateChannelSet`.
+            ///
+            /// - Parameters:
+            ///   - channel:
+            public init(channel: Components.Schemas.KnownClientUpdateChannel) {
+                self.channel = channel
+            }
+            public enum CodingKeys: String, CodingKey {
+                case channel
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.channel = try container.decode(
+                    Components.Schemas.KnownClientUpdateChannel.self,
+                    forKey: .channel
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "channel"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateSentCreate`.
+        public struct ClientUpdateSentCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateSentCreate/via`.
+            public var via: Components.Schemas.KnownClientUpdateSentVia
+            /// Creates a new `ClientUpdateSentCreate`.
+            ///
+            /// - Parameters:
+            ///   - via:
+            public init(via: Components.Schemas.KnownClientUpdateSentVia) {
+                self.via = via
+            }
+            public enum CodingKeys: String, CodingKey {
+                case via
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.via = try container.decode(
+                    Components.Schemas.KnownClientUpdateSentVia.self,
+                    forKey: .via
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "via"
+                ])
+            }
+        }
         /// A layout for descriptions that Listora offers, with the instructions it stands for.
         ///
         /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout`.

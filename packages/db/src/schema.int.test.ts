@@ -1093,6 +1093,8 @@ const COLUMNS = {
   //
   //
   // Slot: client updates (piece P7) ----------------------------------------------------------
+  client_update_preference: ['account_id', 'client_id', 'channel', 'created_at', 'updated_at'],
+  client_update_sent: ['id', 'account_id', 'client_id', 'sent_on', 'via', 'created_at'],
   // (end of the client updates slot)
 } as const satisfies { [Table in keyof Database]: readonly (keyof Database[Table])[] };
 
@@ -1216,6 +1218,8 @@ const CHECKED_VALUES: readonly [table: string, column: string, allowed: readonly
   //
   //
   // Slot: client updates (piece P7) ----------------------------------------------------------
+  ['client_update_preference', 'channel', values.CLIENT_UPDATE_CHANNELS],
+  ['client_update_sent', 'via', values.CLIENT_UPDATE_SENT_VIA],
   // (end of the client updates slot)
 ];
 

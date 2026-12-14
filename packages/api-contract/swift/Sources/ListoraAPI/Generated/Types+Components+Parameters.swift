@@ -112,5 +112,7 @@ extension Components {
         ///
         /// - Remark: Generated from `#/components/parameters/SellerTimeZone`.
         public typealias SellerTimeZone = Swift.String
+        /// - Remark: Generated from `#/components/parameters/ClientUpdateSentId`.
+        public typealias ClientUpdateSentId = Components.Schemas.Id
     }
 }

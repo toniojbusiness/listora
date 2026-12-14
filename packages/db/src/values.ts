@@ -581,4 +581,19 @@ export type ConsignmentPaidLineBasis = (typeof CONSIGNMENT_PAID_LINE_BASES)[numb
 //
 
 // Slot: client updates (piece P7, docs/features/client-updates.md) -------------------------------
+
+/**
+ * `client_update_preference.channel`: how a client wants their update, a text or an email. The
+ * seller sends it themselves; Listora only opens it written and addressed.
+ */
+export const CLIENT_UPDATE_CHANNELS = ['text', 'email'] as const;
+export type ClientUpdateChannel = (typeof CLIENT_UPDATE_CHANNELS)[number];
+
+/**
+ * `client_update_sent.via`: how an update went out. `text` and `email` are the message the app
+ * opened and the seller sent; `other` is one the seller copied and sent another way.
+ */
+export const CLIENT_UPDATE_SENT_VIA = ['text', 'email', 'other'] as const;
+export type ClientUpdateSentVia = (typeof CLIENT_UPDATE_SENT_VIA)[number];
+
 // (end of the client updates slot)

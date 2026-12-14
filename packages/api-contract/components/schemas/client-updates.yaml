@@ -1,0 +1,245 @@
+ClientUpdateChannel:
+  description: |
+    A `KnownClientUpdateChannel`, or a way added after this client was built. Clients offer an
+    unknown way only as Copy.
+  anyOf:
+    - $ref: '#/KnownClientUpdateChannel'
+    - type: string
+      maxLength: 64
+KnownClientUpdateChannel:
+  type: string
+  description: |
+    How a client wants their update: a `text` to their phone number, or an `email` to their
+    address. The seller sends it themselves, from their own number or mail; Listora only opens
+    it written and addressed.
+  enum: [text, email]
+ClientUpdateSentVia:
+  description: |
+    A `KnownClientUpdateSentVia`, or a way added after this client was built. Clients show an
+    unknown way as sent.
+  anyOf:
+    - $ref: '#/KnownClientUpdateSentVia'
+    - type: string
+      maxLength: 64
+KnownClientUpdateSentVia:
+  type: string
+  description: |
+    How an update went out: the `text` or the `email` the app opened and the seller sent, or
+    `other` when the seller copied it and sent it another way.
+  enum: [text, email, other]
+ClientUpdateDue:
+  type: object
+  description: |
+    Whether the client is due an update (docs/features/client-updates.md). A `weekly` client is
+    due a week after their last one. A `before_payday` client is due in the last week of each
+    month, until the seller sends it or marks that month's statement paid. A client with no
+    item is never due.
+  required: [due, label]
+  properties:
+    due:
+      type: boolean
+    dueOn:
+      type: string
+      format: date
+      description: |
+        The day the update became due or, when it is not due, the day it comes due next. Absent
+        while the client has no item.
+    label:
+      type: string
+      maxLength: 80
+      description: The sentence to show as given, such as `Due today` or `Next due Dec 25`.
+ClientUpdateSent:
+  type: object
+  description: One line of the sent log, the day the seller sent a client their update.
+  required: [id, sentOn, via, createdAt]
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+    sentOn:
+      type: string
+      format: date
+      description: The seller's own day the update went out.
+    via:
+      $ref: '#/ClientUpdateSentVia'
+    createdAt:
+      $ref: './common.yaml#/Timestamp'
+ClientUpdateReach:
+  type: object
+  description: A way the client can be reached, from their profile.
+  required: [channel, address]
+  properties:
+    channel:
+      $ref: '#/ClientUpdateChannel'
+    address:
+      type: string
+      maxLength: 254
+      description: The client's phone number for `text`, their email address for `email`.
+ClientUpdateEmail:
+  type: object
+  description: The update as an email.
+  required: [subject, body]
+  properties:
+    subject:
+      type: string
+      maxLength: 200
+    body:
+      type: string
+      maxLength: 8000
+ClientUpdateFacts:
+  type: object
+  description: |
+    The numbers the update was written from, the same the client's statement shows. `owed` is
+    the client's share of everything not paid out yet.
+  required:
+    - soldCount
+    - returnedCount
+    - owed
+    - owedEstimated
+    - listedCount
+    - toListCount
+    - dueBackNowCount
+    - dueBackSoonCount
+  properties:
+    soldCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Items sold and not paid out yet.
+    returnedCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Sales paid out earlier that came back since, still to take off.
+    owed:
+      $ref: './common.yaml#/Money'
+      description: Below zero when returns outweigh what sold.
+    owedEstimated:
+      type: boolean
+      description: |
+        True while any of it rests on estimated fees. The update then says "about", and the
+        amount is final once the seller typed the payout the site showed.
+    lastPaidOn:
+      type: string
+      format: date
+      description: The day of the client's latest payout, if any.
+    listedCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Items on a marketplace now.
+    toListCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Items with the seller that are not on a marketplace yet.
+    dueBackNowCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Unsold items whose 90 days are over.
+    dueBackSoonCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Unsold items in the last 15 of their 90 days.
+    dueBackSoonOn:
+      type: string
+      format: date
+      description: The first day one of those goes back.
+ClientUpdateSummary:
+  type: object
+  description: A client in the list of updates, with whether they are due one.
+  required: [client, cadence, due, summary]
+  properties:
+    client:
+      $ref: './items.yaml#/ItemClient'
+    cadence:
+      $ref: './clients.yaml#/ClientUpdateCadence'
+    due:
+      $ref: '#/ClientUpdateDue'
+    summary:
+      type: string
+      maxLength: 200
+      description: 'The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`.'
+    channel:
+      $ref: '#/ClientUpdateChannel'
+      description: |
+        How the update goes to this client: the way the seller chose for them, else a text when
+        they have a phone number, else an email. Absent for a client with neither.
+    lastSent:
+      $ref: '#/ClientUpdateSent'
+      description: The latest line of the client's sent log.
+ClientUpdateList:
+  type: object
+  description: Every client, the ones due an update first (the longest due first).
+  required: [data, dueCount]
+  properties:
+    data:
+      type: array
+      maxItems: 200
+      items:
+        $ref: '#/ClientUpdateSummary'
+    dueCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: How many clients are due an update.
+ClientUpdate:
+  type: object
+  description: |
+    The update written for a client (docs/features/client-updates.md): what sold and is not
+    paid out yet, their share of it, what is listed, and what is due back. `text` and `email`
+    say the same things. The seller reads the message, changes what they like, and sends it
+    from their own number or mail; Listora never sends it.
+  required: [client, cadence, due, summary, reach, text, email, facts, sent]
+  properties:
+    client:
+      $ref: './items.yaml#/ItemClient'
+    cadence:
+      $ref: './clients.yaml#/ClientUpdateCadence'
+    due:
+      $ref: '#/ClientUpdateDue'
+    summary:
+      type: string
+      maxLength: 200
+      description: 'The update in one line, to show as given: `5 listed, 2 sold, $58.20 owed`.'
+    channel:
+      $ref: '#/ClientUpdateChannel'
+      description: |
+        How the update goes to this client: the way the seller chose for them
+        (`setClientUpdateChannel`), else a text when they have a phone number, else an email.
+        Absent for a client with neither, whose update can only be copied.
+    reach:
+      type: array
+      maxItems: 2
+      description: The ways the client's profile allows, a text first.
+      items:
+        $ref: '#/ClientUpdateReach'
+    text:
+      type: string
+      maxLength: 4000
+      description: The update as a text message.
+    email:
+      $ref: '#/ClientUpdateEmail'
+    facts:
+      $ref: '#/ClientUpdateFacts'
+    sent:
+      type: array
+      maxItems: 20
+      description: The client's sent log, the newest first; at most the latest 20.
+      items:
+        $ref: '#/ClientUpdateSent'
+ClientUpdateChannelSet:
+  type: object
+  additionalProperties: false
+  required: [channel]
+  properties:
+    channel:
+      $ref: '#/KnownClientUpdateChannel'
+ClientUpdateSentCreate:
+  type: object
+  additionalProperties: false
+  required: [via]
+  properties:
+    via:
+      $ref: '#/KnownClientUpdateSentVia'

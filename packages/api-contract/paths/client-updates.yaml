@@ -1,0 +1,128 @@
+/v1/client-updates:
+  get:
+    tags: [client-updates]
+    operationId: listClientUpdates
+    summary: List the clients and who is due an update
+    description: |
+      Every client with the update in one line, whether they are due one, and the latest line of
+      their sent log. The ones due come first. Days are counted in `timeZone`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The clients' updates.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/client-updates.yaml#/ClientUpdateList'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/client-updates/{clientId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  get:
+    tags: [client-updates]
+    operationId: getClientUpdate
+    summary: Get the update written for a client
+    description: |
+      The message as a text and as an email, written from the client's sales, statement, and
+      items as they are now, with the ways the client can be reached and their sent log.
+      Listora sends nothing: the app opens the message addressed to the client and the seller
+      sends it.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The update.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/client-updates.yaml#/ClientUpdate'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/client-updates/{clientId}/channel:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  put:
+    tags: [client-updates]
+    operationId: setClientUpdateChannel
+    summary: Choose how a client gets their update
+    description: |
+      A text or an email, kept for the client until it is chosen again. `422` when the client's
+      profile has no phone number for `text`, or no email address for `email`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/client-updates.yaml#/ClientUpdateChannelSet'
+    responses:
+      '200':
+        description: Chosen; the update as it is now.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/client-updates.yaml#/ClientUpdate'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/client-updates/{clientId}/sent:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  post:
+    tags: [client-updates]
+    operationId: recordClientUpdateSent
+    summary: Record that the seller sent a client their update
+    description: |
+      Adds today in `timeZone` to the client's sent log, after the seller sent the text or the
+      email the app opened, or said they sent the update another way. The client is then no
+      longer due one. Listora keeps the day and the way, never the words.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/client-updates.yaml#/ClientUpdateSentCreate'
+    responses:
+      '201':
+        description: Recorded; the update as it is now.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/client-updates.yaml#/ClientUpdate'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/client-updates/{clientId}/sent/{sentId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+    - $ref: '../components/parameters.yaml#/ClientUpdateSentId'
+  delete:
+    tags: [client-updates]
+    operationId: deleteClientUpdateSent
+    summary: Take a line off a client's sent log
+    description: For an update marked sent by mistake; the client is due again as if it never went.
+    responses:
+      '204':
+        description: Taken off.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'

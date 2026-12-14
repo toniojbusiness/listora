@@ -623,4 +623,93 @@ async function createSeedClient(api: StackApi): Promise<SeededClientSale['client
 //
 
 // Slot: client updates (piece P7)
+
+export interface SeededClientUpdate {
+  client: { id: string; number: number; name: string; codeLetters: string };
+  phone: string;
+  email: string;
+  /** The item that sold, by its title. */
+  soldTitle: string;
+}
+
+/**
+ * A client who is due their weekly update, for the client updates screens
+ * (docs/features/client-updates.md): a client of its own (an invented person, with letters no
+ * other seed uses), reachable by text and by email, whose last update went out by text ten
+ * days ago, so the next has been due for three; a pickup from 80 days ago with two ready items
+ * that go back in ten days; and a third item of that pickup marked as sold on Poshmark for
+ * $100.00, whose fees are an estimate, so the update writes the client's share as "about".
+ */
+export async function seedClientUpdate(api: StackApi, db: Db): Promise<SeededClientUpdate> {
+  const taken = new Set(
+    (await call<{ data: { codeLetters: string }[] }>(api, 'GET', '/v1/clients')).data.map(
+      (client) => client.codeLetters,
+    ),
+  );
+  const letter = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+  let codeLetters = `W${letter()}${letter()}`;
+  while (taken.has(codeLetters)) codeLetters = `W${letter()}${letter()}`;
+  const created = await call<{ id: string; number: number }>(api, 'POST', '/v1/clients', {
+    name: UPDATE_CLIENT.name,
+    codeLetters,
+    color: 'cobalt',
+    phone: UPDATE_CLIENT.phone,
+    email: UPDATE_CLIENT.email,
+    updateCadence: 'weekly',
+    payoutMethod: { label: 'Venmo', handle: '@dana-park' },
+  });
+  // The last update went out ten days ago, as the sent log keeps it.
+  const { account_id: accountId } = await db
+    .selectFrom('client')
+    .select('account_id')
+    .where('id', '=', created.id)
+    .executeTakeFirstOrThrow();
+  await db
+    .insertInto('client_update_sent')
+    .values({
+      account_id: accountId,
+      client_id: created.id,
+      sent_on: daysAgo(10),
+      via: 'text',
+    })
+    .execute();
+  const pickup = await call<{ id: string }>(api, 'POST', `/v1/clients/${created.id}/pickups`, {
+    pickedUpOn: daysAgo(80),
+  });
+  const owner = { ownership: 'client', clientId: created.id, pickupId: pickup.id } as const;
+  // A client's item cost the seller nothing.
+  const free = { cost: undefined, purchaseSource: undefined };
+  const price = { amountCents: 100_00, currency: 'USD' };
+  const sold = await createReadyItem(
+    api,
+    { ...free, title: UPDATE_CLIENT.soldTitle, listPrice: price },
+    undefined,
+    owner,
+  );
+  for (const title of ['Corduroy Overshirt', 'Pleated Midi Skirt']) {
+    await createReadyItem(api, { ...free, title }, undefined, owner);
+  }
+  await call(api, 'POST', '/v1/sales', {
+    marketplace: 'poshmark',
+    items: [{ itemId: sold.id, salePrice: price }],
+  });
+  return {
+    client: { id: created.id, number: created.number, name: UPDATE_CLIENT.name, codeLetters },
+    phone: UPDATE_CLIENT.phone,
+    email: UPDATE_CLIENT.email,
+    soldTitle: UPDATE_CLIENT.soldTitle,
+  };
+}
+
+/** The day `days` before today, in UTC. */
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+const UPDATE_CLIENT = {
+  name: 'Dana Park',
+  phone: '+1 555 010 0142',
+  email: 'dana.park@example.com',
+  soldTitle: 'Quilted Chore Jacket',
+};
 // (end of the client updates slot)
