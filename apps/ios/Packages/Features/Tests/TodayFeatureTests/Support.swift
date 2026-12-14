@@ -72,6 +72,8 @@ final class FakeTodayService: TodayService, @unchecked Sendable {
     private var settings: Result<SummarySettings, APIFailure>
     private var saves: [Result<SummarySettings, APIFailure>]
     private(set) var saved: [SavedSettings] = []
+    /// The time zone each summary was asked for in.
+    private(set) var askedTimeZones: [String] = []
 
     init(
         todays: [Result<Today, APIFailure>] = [],
@@ -83,8 +85,11 @@ final class FakeTodayService: TodayService, @unchecked Sendable {
         self.saves = saves
     }
 
-    func today() async throws(APIFailure) -> Today {
-        try lock.withLock { todays.isEmpty ? .failure(.networkUnavailable) : todays.removeFirst() }.get()
+    func today(timeZone: String) async throws(APIFailure) -> Today {
+        try lock.withLock {
+            askedTimeZones.append(timeZone)
+            return todays.isEmpty ? .failure(.networkUnavailable) : todays.removeFirst()
+        }.get()
     }
 
     func summarySettings() async throws(APIFailure) -> SummarySettings {

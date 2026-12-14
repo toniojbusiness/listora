@@ -11,8 +11,10 @@ typealias SummarySettings = Components.Schemas.TodaySummarySettings
 /// The Today screen's calls, returning the contract's types and throwing ``APIFailure`` for every
 /// other answer. A protocol so the models' tests run against a fake.
 protocol TodayService: Sendable {
-    /// What needs the seller now, computed by the server on every call (`getToday`).
-    func today() async throws(APIFailure) -> Today
+    /// What needs the seller now, computed by the server on every call (`getToday`). `timeZone`
+    /// is this device's, which says what day it is for the seller: a pickup's days left count
+    /// from it.
+    func today(timeZone: String) async throws(APIFailure) -> Today
     func summarySettings() async throws(APIFailure) -> SummarySettings
     func saveSummarySettings(
         enabled: Bool,
@@ -25,9 +27,10 @@ protocol TodayService: Sendable {
 struct APITodayService: TodayService {
     let client: Client
 
-    func today() async throws(APIFailure) -> Today {
-        switch try await call({ try await client.getToday() }) {
+    func today(timeZone: String) async throws(APIFailure) -> Today {
+        switch try await call({ try await client.getToday(query: .init(timeZone: timeZone)) }) {
         case let .ok(response): try body { try response.body.json }
+        case let .unprocessableContent(response): throw APIFailure(statusCode: 422, response: response)
         case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
         }
     }

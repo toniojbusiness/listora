@@ -61,6 +61,7 @@ public struct TodayView<Settings: View>: View {
                     case let .item(id): environment.itemDestination(id)
                     case let .sale(id): environment.saleDestination(id)
                     case .marketplaces: environment.marketplacesDestination()
+                    case let .pickups(clientID): environment.pickupsDestination?(clientID)
                     // Opened in its own tab, never pushed here.
                     case .drafts: EmptyView()
                     }
@@ -184,7 +185,7 @@ public struct TodayView<Settings: View>: View {
     private func open(_ destination: TodayDestination) {
         switch destination {
         case .drafts: onOpenDrafts()
-        case .item, .sale, .marketplaces: path.append(destination)
+        case .item, .sale, .marketplaces, .pickups: path.append(destination)
         }
     }
 }

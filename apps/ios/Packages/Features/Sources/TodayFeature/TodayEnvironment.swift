@@ -18,6 +18,10 @@ public final class TodayEnvironment {
     let saleDestination: @MainActor (String) -> AnyView
     /// The marketplace connections screen, pushed on Today's navigation stack.
     let marketplacesDestination: @MainActor () -> AnyView
+    /// A client's pickups and their Give back list, pushed on Today's navigation stack by the
+    /// cards about a pickup (docs/features/pickups.md). Until the app sets it, those cards have
+    /// no button.
+    public var pickupsDestination: (@MainActor (_ clientID: String) -> AnyView)?
     /// Syncs the linked marketplaces on a pull to refresh (docs/features/sync.md).
     public weak var sync: (any MarketplaceSync)?
     /// The header's Sync now button.
@@ -58,7 +62,11 @@ public final class TodayEnvironment {
     }
 
     func makeModel() -> TodayModel {
-        TodayModel(service: service, isSignedIn: isSignedIn)
+        TodayModel(
+            service: service,
+            isSignedIn: isSignedIn,
+            opensPickups: { [weak self] in self?.pickupsDestination != nil },
+        )
     }
 
     func makeSettingsModel() -> SummarySettingsModel {

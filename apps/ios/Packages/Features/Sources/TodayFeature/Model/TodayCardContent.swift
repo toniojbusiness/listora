@@ -12,6 +12,8 @@ public enum TodayDestination: Hashable, Sendable {
     case marketplaces
     /// The drafts waiting for review (the Add Item tab).
     case drafts
+    /// A client's pickups and their Give back list.
+    case pickups(clientID: String)
 }
 
 /// What one Today card shows, from the server's card: its icon, how urgent it looks, its facts as
@@ -48,7 +50,9 @@ struct TodayCardContent: Equatable, Identifiable {
     /// None for a card this app cannot open.
     let action: Action?
 
-    init(_ card: TodayCard, now: Date, calendar: Calendar = .current) {
+    /// `opensPickups`: whether the app can open a client's pickups; without it a card about a
+    /// pickup shows with no button.
+    init(_ card: TodayCard, now: Date, calendar: Calendar = .current, opensPickups: Bool = true) {
         id = card.id
         title = card.title
         thumbnailURL = card.item?.thumbnailUrl.flatMap(URL.init(string:))
@@ -57,12 +61,13 @@ struct TodayCardContent: Equatable, Identifiable {
         case .high: Badge(label: "Soon", tone: .neutral)
         case .normal, nil: nil
         }
-        action = Self.action(card.action)
+        action = Self.action(card.action, opensPickups: opensPickups)
         let kind: KindContent = switch card.kind.value1 {
         case .ship: Self.ship(card, now: now, calendar: calendar)
         case .delist: Self.delist(card)
         case .reconnect: Self.reconnect(card)
         case .reviewDrafts: Self.drafts(card, calendar: calendar)
+        case .giveBack, .finishListing, .pickupHeadsUp: Self.pickup(card, now: now, calendar: calendar)
         case nil: KindContent(systemImage: "sparkles")
         }
         systemImage = kind.systemImage
@@ -117,12 +122,64 @@ struct TodayCardContent: Equatable, Identifiable {
         return content
     }
 
-    private static func action(_ action: Components.Schemas.TodayAction) -> Action? {
+    /// A card about a client's pickup: its client as a chip, and the date its work is due by, as
+    /// the seller wrote the pickup day (a calendar day, never shifted by a time zone).
+    private static func pickup(_ card: TodayCard, now: Date, calendar: Calendar) -> KindContent {
+        let isLate = card.urgency.value1 == .high
+        var content = switch card.kind.value1 {
+        case .giveBack: KindContent(systemImage: "arrow.uturn.backward", iconTone: .actionNeeded)
+        case .finishListing: KindContent(systemImage: "bag", iconTone: isLate ? .actionNeeded : nil)
+        default: KindContent(systemImage: "clock")
+        }
+        guard let pickup = card.pickup else { return content }
+        content.facts.append(Fact(text: "Client \(pickup.clientNumber)", systemImage: "person.crop.circle"))
+        let fact = switch card.kind.value1 {
+        case .giveBack:
+            Fact(
+                text: "Due back \(calendarDay(pickup.goesBackOn, now: now, calendar: calendar))",
+                systemImage: "exclamationmark.circle",
+                tone: .actionNeeded,
+            )
+        case .finishListing:
+            Fact(
+                text: "Finish by \(calendarDay(pickup.finishListingBy, now: now, calendar: calendar))",
+                systemImage: isLate ? "exclamationmark.circle" : "calendar",
+                tone: isLate ? .actionNeeded : nil,
+            )
+        default:
+            Fact(
+                text: "Goes back \(calendarDay(pickup.goesBackOn, now: now, calendar: calendar))",
+                systemImage: "calendar",
+            )
+        }
+        content.facts.append(fact)
+        return content
+    }
+
+    /// "Mar 1" for the server's calendar day `2027-03-01`, with the year when it is not `now`'s;
+    /// the day as sent when it is not one. A calendar day is no moment in time, so it reads the
+    /// same in every time zone.
+    static func calendarDay(_ day: String, now: Date, calendar: Calendar) -> String {
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC") ?? .gmt
+        guard parts.count == 3,
+              let date = utc.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+        else { return day }
+        var style = Date.FormatStyle(calendar: utc, timeZone: utc.timeZone).month(.abbreviated).day()
+        if parts[0] != calendar.component(.year, from: now) {
+            style = style.year()
+        }
+        return date.formatted(style)
+    }
+
+    private static func action(_ action: Components.Schemas.TodayAction, opensPickups: Bool) -> Action? {
         let destination: TodayDestination? = switch action.destination.value1 {
         case .item: action.itemId.map { .item(id: $0) }
         case .sale: action.saleId.map { .sale(id: $0) } ?? action.itemId.map { .item(id: $0) }
         case .marketplaces: .marketplaces
         case .drafts: .drafts
+        case .pickups: opensPickups ? action.clientId.map { .pickups(clientID: $0) } : nil
         case nil: action.itemId.map { .item(id: $0) }
         }
         return destination.map { Action(label: action.label, destination: $0) }

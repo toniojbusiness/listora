@@ -27,6 +27,8 @@ final class TodayModel {
     private let isSignedIn: @MainActor () -> Bool
     private let now: @MainActor () -> Date
     private let timeZone: @MainActor () -> TimeZone
+    /// Whether the app can open a client's pickups; a pickup card has no button without it.
+    private let opensPickups: @MainActor () -> Bool
     private var timeZoneChecked = false
 
     init(
@@ -34,11 +36,13 @@ final class TodayModel {
         isSignedIn: @escaping @MainActor () -> Bool = { true },
         now: @escaping @MainActor () -> Date = { Date() },
         timeZone: @escaping @MainActor () -> TimeZone = { .current },
+        opensPickups: @escaping @MainActor () -> Bool = { true },
     ) {
         self.service = service
         self.isSignedIn = isSignedIn
         self.now = now
         self.timeZone = timeZone
+        self.opensPickups = opensPickups
     }
 
     /// True once loaded with nothing to do.
@@ -59,9 +63,10 @@ final class TodayModel {
             phase = .loading
         }
         do {
-            let today = try await service.today()
+            let today = try await service.today(timeZone: timeZone().identifier)
             let now = now()
-            cards = today.cards.map { TodayCardContent($0, now: now) }
+            let opensPickups = opensPickups()
+            cards = today.cards.map { TodayCardContent($0, now: now, opensPickups: opensPickups) }
             money = MoneySummaryContent(today.money)
             generatedAt = today.generatedAt
             phase = .loaded

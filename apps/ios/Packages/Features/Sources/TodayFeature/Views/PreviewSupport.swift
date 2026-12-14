@@ -4,7 +4,7 @@ import ListoraAPI
 
 /// A day with nothing to do, for SwiftUI previews.
 private struct CaughtUpTodayService: TodayService {
-    func today() async throws(APIFailure) -> Today {
+    func today(timeZone _: String) async throws(APIFailure) -> Today {
         let period = TodayMoneyPeriod(
             start: Date(timeIntervalSinceNow: -7 * 86400),
             end: Date(),

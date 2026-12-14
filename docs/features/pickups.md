@@ -1,10 +1,196 @@
 # Pickups and the 90-day clock
 
-A client's items stay with the seller for 90 days from the day of their pickup. This feature
-shows each pickup's "finish listing by" day (pickup day plus 14 days) and "goes back on" day
-(pickup day plus 90), each item's days left, a heads-up around day 75, and the "Give back" list
-at day 90, where the seller marks an item returned and its listing comes down.
+A pickup is a bag the seller collects from a client on a day. Every item that came in it is on
+that pickup's clock: two weeks to list it, a heads-up at day 75, and at day 90 what did not sell
+goes on the client's Give back list. The seller taps "Returned" when they hand an item back, and
+its listing comes down. The seller's own items have no clock.
 
-Not built yet: piece P2 of the consignment build fills this doc in. The pickup itself (its day,
-its client, the items that came in it) and `inventory_item.returned_on` already exist; see
-[clients.md](clients.md).
+The pickup itself (its day, its client, the items that came in it) and
+`inventory_item.returned_on` are the clients groundwork's; see [clients.md](clients.md).
+
+Code:
+
+- `packages/today/src/pickup-clock.ts`: the clock's rules, pure. `pickup-facts.ts`: every
+  pickup with its client and its items counted. `pickup-cards.ts`: Today's cards.
+- `apps/api/src/pickups`: the routes, the item lists (`repository.ts`), the views, and giving
+  an item back (`return.ts`).
+- `apps/api/src/listings/actions.ts`: `endListing`, which "Returned" runs, and the refusal to
+  list an item that was given back (`assertListable`).
+- `apps/ios/Packages/Features/Sources/PickupsFeature`: the screens. The app wires them in
+  `AppFeature/AppDependencies+Pickups.swift`.
+
+No AI is involved. The only marketplace work is End listing, through the operation engine.
+
+## The clock
+
+The rules are `PICKUP_RULES` in `pickup-clock.ts`, and one function reads them,
+`pickupClock(pickedUpOn, today)`:
+
+| Date                | Rule                   | A pickup made on 2026-12-01 |
+| ------------------- | ---------------------- | --------------------------- |
+| "Finish listing by" | The pickup day plus 14 | 2026-12-15                  |
+| The heads-up starts | The pickup day plus 75 | 2027-02-14                  |
+| "Goes back on"      | The pickup day plus 90 | 2027-03-01                  |
+
+- **Days are calendar days.** A pickup day is the seller's own (`YYYY-MM-DD`, as they wrote
+  it), and "today" is the seller's today: the calendar day in the time zone their device sends
+  (`timeZone`, as Reports and the money screens send it). Adding days is plain date arithmetic,
+  so a month's length, a leap day, and a clock change never move a date. The server's own time
+  zone plays no part.
+- **Day 0 is the pickup day.** `day` counts the days since, `daysLeft` the days until it goes
+  back (0 on that day and after), and `daysOver` the days since it was due.
+- **Stages** (`PickupStage`): `listing` through day 14, `selling` from day 15, `heads_up` from
+  day 75, `give_back` from day 90 on.
+- **An item** is `to_list` (a draft, or ready), `listed`, `archived` (put away unsold), `sold`,
+  or `returned` (`pickupItemState`). The first three are still with the seller, unsold: they
+  are the ones the heads-up and the Give back list are about. An item archived after its sale
+  stays `sold`. An item given back is `returned` whatever its listing says.
+- **Words.** `daysLeftLabel` says the days as the app shows them: "62 days left", "1 day
+  left", "Goes back today", "Due back yesterday", "Due back 3 days ago". The apps show these
+  and never count a day themselves, so the iPad, the iPhone, and the web say the same.
+
+Both readers of the clock (Today's cards and the pickups API) call `pickupClock`, and both
+count a pickup's items with `loadPickupFacts`, so they cannot disagree.
+
+## The API
+
+Paths are in `packages/api-contract/paths/pickups.yaml`, schemas in
+`components/schemas/pickups.yaml`. Every read takes `timeZone`.
+
+- **`getPickupClock`** (`GET /v1/pickup-clock`, optional `clientId`): every pickup with its
+  three dates, `day`, `daysLeft`, `daysOver`, `daysLeftLabel`, `stage`, its items counted
+  (`tally`), `open` (false once every item sold or went back), and `listingOverdue` (its
+  "finish listing by" day passed with items still to list). The pickups that still need the
+  seller come first, the one that goes back soonest first; then the finished ones, newest
+  first. With them, three lists of items, at most 500 each:
+  - `giveBack`: unsold items whose 90 days ended, the longest overdue first;
+  - `headsUp`: unsold items from day 75, the fewest days left first;
+  - `stillListed`: items already given back whose listing may still be live somewhere.
+- **`getPickupClockPickup`** (`GET /v1/pickup-clock/pickups/{pickupId}`): one pickup and its
+  items, the ones still with the seller first.
+- **`returnItem`** (`POST /v1/items/{itemId}/return`) and **`undoItemReturn`** (`DELETE`): see
+  below.
+
+Making a pickup, moving its day, and deleting an empty one are the clients API's
+(`createClientPickup`, `replaceClientPickup`, `deleteClientPickup`).
+
+Another account's client, pickup, or item is `404`. A time zone the runtime does not know is
+`422`.
+
+## Giving an item back
+
+`returnItem` records the day the seller handed the item back (`returnedOn`; the seller's today
+when left out, never before the pickup day and never after today) and takes the item's listings
+down. It is allowed on any day, not only once the 90 days ended: a client may ask for an item
+early.
+
+- **Through End listing, and nothing else.** For each listing of the item that may be live,
+  `returnItem` calls `endListing`, the function the item screen's End listing runs: the same
+  checks, the same `end` operation on the operation engine, the same honest status. There is no
+  second way to a marketplace.
+- **Read-only accounts are left alone.** End listing refuses a listing on a read-only
+  connection ([read-only.md](read-only.md)), and `returnItem` does not work around it: the
+  listing is answered as `left_up`, with the reason and what the seller can do ("...take this
+  listing down in the Depop app"). The same goes for a listing with a change still in progress
+  and for a marketplace Listora cannot end on.
+- **Never false success.** The answer has one entry per live listing: `ending` (an operation
+  was queued, named by `operationId`; assisted marketplaces get a task in Tasks) or `left_up`.
+  A listing shows as ended only once the marketplace confirmed it or the seller did, as always.
+  Until then the item is on `stillListed`, so a listing a buyer could still buy from is never
+  out of sight.
+- **Sending it again** for an item already given back keeps its day and tries the listings
+  still live again ("Take down" in the app).
+- **Refusals.** `409 invalid_state_transition` for an item that is not a client's, or that
+  sold.
+- **A returned item is not listed again.** `assertListable` refuses to create, publish, or
+  relist a listing of an item with `returned_on`: "JR044 was given back to its client, so it
+  can't be listed." Without this, the item would turn `ready` once its listing ended and "Post
+  all ready items" would post it again.
+- **Undo.** `undoItemReturn` takes the day away, for an item marked by mistake. Nothing is
+  relisted by itself; the seller relists from the item screen.
+- **History.** `item.returned` (the day, the client's number, the code) and
+  `item.return_undone` go in the item's history, with End listing's own
+  `listing.end_requested`. A client is named by number, never by name.
+- **Locks.** The item's live listings are locked first, in id order, then the item: the order
+  every listing action takes them in.
+
+## Today's cards
+
+One card per pickup, never per item (`pickup-cards.ts`; the table of every card is in
+[today.md](today.md)). A card is gone once its work is done.
+
+| Card              | Shown for                                                                                       | Urgency                                  |
+| ----------------- | ----------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| `give_back`       | A pickup from day 90 with items still out                                                       | `high`                                   |
+| `finish_listing`  | A pickup with items not listed yet, from 3 days before its "finish listing by" day until day 75 | `normal` before that day, `high` from it |
+| `pickup_heads_up` | A pickup from day 75 to day 89 with items still out; it also says how many are not listed yet   | `normal`                                 |
+
+Each card's action opens that client's pickups (`destination: pickups`, `clientId`), and its
+`pickup` carries the dates. A card names the client by number ("Give back 2 items to Client
+1"), as every list does. The morning summary says the same in a few words ("Give back 2 items,
+list 1 pickup item...").
+
+`getToday` takes an optional `timeZone` for the seller's day. Without one it uses the zone the
+morning summary's setting keeps, and UTC for an account that has none yet. The morning summary
+job passes the account's own zone.
+
+## The screens
+
+- **A client's page** has a Pickups section (`ClientPageSections` in Core): "New pickup", the
+  Give back list, the items given back that are still listed, the ones going back soon, and
+  the client's pickups as cards. Everyone's page shows every client's, each row and card
+  marked with its client.
+- **Settings > Business > Pickups** is the same for every client, the way to it in a narrow
+  window. Its row says what is due back ("3 items to give back").
+- **A Today card** about a pickup pushes that client's pickups on Today's own stack.
+- **A pickup** opens to its items. An item still with the seller can be given back from there
+  on any day; the pickup's day can be moved, and a pickup nothing came in can be deleted.
+- **"Returned"** asks once ("Give JR044 back?"), then shows what happened to each listing in
+  the server's words, with an Undo.
+
+The app shows the server's dates, days, and words. It formats a calendar day as written
+("Dec 15"), never through a time zone.
+
+## Local development
+
+Nothing to switch on. The e2e stack's control endpoint seeds a Give back list:
+`POST /pickups/give-back` (`seedGiveBack` in `packages/e2e/src/seed.ts`) makes the invented
+client Jane Roe a pickup dated 91 days back, with one item live on the fake eBay and one never
+listed; `POST /pickups/listing` `{ listingId }` answers a listing's status, for a test to see
+that it ended.
+
+## Tests
+
+- `packages/today/src/pickup-clock.test.ts`: days 14, 75, and 90 and the days on each side of
+  them; month ends, year ends, and leap days; a clock change; one instant read as two days in
+  two time zones; the seller's midnight; the days in words; an item's state.
+- `packages/today/src/pickup-cards.test.ts`: when each card shows and leaves, its words, its
+  urgency.
+- `packages/today/src/summary.int.test.ts` and `morning-summary.int.test.ts`: the cards from
+  real rows, the time zone given, kept, or missing, and the morning summary's sentence.
+- `apps/api/src/pickups/pickups.int.test.ts`: the clock's dates and tally, the lists, the
+  seller's own calendar, one client, another account's pickups as `404`, Today's cards
+  through `getToday`, a return through End listing, a replayed retry, a read-only account left
+  alone and said so, the refusals, a returned item not listed again, and undo.
+- `apps/ios/Packages/Features/Tests/PickupsFeatureTests` and `TodayFeatureTests/PickupCardTests`:
+  what the screens show of the server's clock, the models, and Today's cards.
+- `apps/ios/ListoraUITests/PickupsUITests.swift`: against the local stack, a Give back card
+  opens the client's pickups, "Returned" ends the listing on the fake eBay, a new pickup
+  starts with 90 days left, and Settings says what is due back.
+
+## Data
+
+No table of its own. It reads `client_pickup` and `inventory_item` (`pickup_id`, `status`,
+`pre_archive_status`, `returned_on`) and writes `inventory_item.returned_on`
+([clients.md](clients.md#data)).
+
+## Open items
+
+- **Days left on Inventory's cards.** `Item` carries the pickup day, not its dates. A card
+  that shows days left should take them from this API, or from dates added to `ItemPickup`,
+  rather than count them in the app.
+- **Returned items elsewhere.** Inventory, dead stock, and the reports still show a returned
+  item as `ready` once its listing ended. They should say "Returned" and leave it out of what
+  is for sale. Nothing can list it meanwhile.
+- **A push at day 75 and day 90.** The heads-up is a Today card and a line of the morning
+  summary; it has no notification of its own.

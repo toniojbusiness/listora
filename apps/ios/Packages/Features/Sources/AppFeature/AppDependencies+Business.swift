@@ -5,6 +5,7 @@ import InventoryFeature
 import SalesFeature
 import SettingsFeature
 import SwiftUI
+import TodayFeature
 
 /// What the Clients feature gives the app's shell: the rows under Clients in a wide window's
 /// sidebar, and the page each opens. (Its screen in Settings > Business, the way to the clients
@@ -72,6 +73,8 @@ struct BusinessContext {
     let showSignIn: @MainActor () -> Void
     let inventory: InventoryEnvironment
     let sales: SalesEnvironment
+    /// Today, whose cards about a pickup open the Pickups screen.
+    let today: TodayEnvironment
     let defaults: UserDefaults
     let launchOptions: DebugLaunchOptions
 }
@@ -80,15 +83,15 @@ extension AppDependencies {
     /// The consignment features, each wired by its own file, in the order a client's page and
     /// Settings > Business show them.
     static func makeBusiness(
-        _ apiClient: APIClient,
-        _ accessTokens: AccessTokenStore,
+        _ session: (apiClient: APIClient, accessTokens: AccessTokenStore),
         _ showSignIn: @escaping @MainActor () -> Void,
         _ screens: (inventory: InventoryEnvironment, sales: SalesEnvironment),
+        _ today: TodayEnvironment,
         _ local: (defaults: UserDefaults, launchOptions: DebugLaunchOptions),
     ) -> BusinessFeatures {
         let context = BusinessContext(
-            apiClient: apiClient, accessTokens: accessTokens, showSignIn: showSignIn,
-            inventory: screens.inventory, sales: screens.sales,
+            apiClient: session.apiClient, accessTokens: session.accessTokens, showSignIn: showSignIn,
+            inventory: screens.inventory, sales: screens.sales, today: today,
             defaults: local.defaults, launchOptions: local.launchOptions,
         )
         var business = BusinessFeatures()

@@ -22,6 +22,12 @@ not done, so it is gone from the next summary once the work is finished.
 | `reconnect`     | A connection only the seller can fix: `reauth_required` or `revoked` ([connections.md](connections.md))                                                                                                                            | `high`                                                                                       | The marketplaces screen   |
 | `review_drafts` | Items in `draft`, as one card with the count                                                                                                                                                                                       | `normal`                                                                                     | The drafts (Add Item tab) |
 
+A client's pickup has cards of its own, one per pickup: `give_back` (items still unsold when
+its 90 days ended, `high`), `finish_listing` (items not listed yet as its 2 weeks run out,
+`normal` then `high`), and `pickup_heads_up` (unsold items from day 75, `normal`). Each opens
+that client's pickups. Their rules are in [pickups.md](pickups.md#todays-cards); within one
+urgency they come after `reconnect` and before `review_drafts`, in that order.
+
 - **Only what the seller can do.** A card is work the seller can or must do, in plain words with
   one action. Listora's own background problems (sale checks that fail or stall, retries, the
   runner or the phone's work) are never a card: they go to the owner's alerts
@@ -29,7 +35,10 @@ not done, so it is gone from the next summary once the work is finished.
   needs the seller, it is the action it needs (a marketplace that signed them out is a
   `reconnect` card), not its internal cause.
 - **Order.** Most urgent first; within one urgency by kind in the order of the table; within one
-  kind, soonest ship-by and oldest delist first.
+  kind, soonest ship-by, oldest delist, and the pickup that goes back soonest first.
+- **The seller's day.** A pickup's days count from the seller's own calendar day, so `getToday`
+  takes the device's `timeZone`. Without one it uses the zone the morning summary's setting
+  keeps, and UTC for an account that has none yet ([pickups.md](pickups.md#the-clock)).
 - **No card for old listings.** A listing that has gone a while without selling is not a card:
   listing refresh keeps it fresh on its own, on the seller's schedule
   ([listing-refresh.md](listing-refresh.md)), and the item screen shows its next and last
@@ -54,7 +63,9 @@ back from a card's screen and when the app comes to the front) and on pull to re
 cards on screen while it loads and when a later load fails. Done cards leave with an animation.
 With nothing to do and no sales in either week it shows "You're all caught up"; with sales, a
 smaller caught-up card above the money summary. Cards push the item, sale, and marketplaces screens on
-Today's own navigation stack (the app passes them in, since a feature never depends on another);
+Today's own navigation stack, and a pickup card pushes that client's pickups (the app passes
+them in, since a feature never depends on another; a pickup card has no button until the app
+has);
 the drafts card switches to the Add Item tab when this iPhone has drafts, and otherwise to Inventory
 filtered to drafts (drafts made on another device or before a reinstall), whose item screen offers
 Review item.
