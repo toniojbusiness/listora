@@ -39,6 +39,9 @@ export default defineConfig({
     emptyOutDir: true,
     // No source maps are built, so none can reach the public bucket.
     sourcemap: false,
+    // A picture a screen imports stays a file of the site, however small. Inlined as a `data:`
+    // address it would be refused by the page's own policy (`img-src 'self'`).
+    assetsInlineLimit: 0,
     rolldownOptions: {
       onLog(level, log, handler) {
         // Libraries mark files "use client" for servers that render React. This app is only

@@ -306,6 +306,13 @@ for; until it lands a piece keeps a private one in its own folder.
 - **Words and math are the server's.** The web draws what the API sends: no arithmetic on money
   and no counting of days in the browser. A missing field or sentence is a finding for the
   server, not something to work around.
+- **Her time zone.** Where the API needs the seller's calendar day (a pickup's days left,
+  "today"), a screen passes `sellerTimeZone()` (`src/frame/time-zone.ts`), the computer's own
+  zone by name, and the server does the counting.
+- **Pictures are files.** A picture a screen imports is built as a file of the site, however
+  small (`build.assetsInlineLimit: 0`): inlined as a `data:` address it would be refused by the
+  page's policy. The site's icon is `favicon.ico`, `favicon.svg`, and `apple-touch-icon.png` in
+  `public/`, linked from `index.html`.
 
 ## Rules every web piece keeps
 

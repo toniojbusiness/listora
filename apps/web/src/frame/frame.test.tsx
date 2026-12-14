@@ -7,6 +7,7 @@ import type { WebFeature } from './feature.ts';
 import { collectFeatures, discoverFeatures, FeatureError } from './features.ts';
 import { NAV_ORDER } from './nav-order.ts';
 import { signedOutNotice } from './SignInPage.tsx';
+import { sellerTimeZone } from './time-zone.ts';
 
 const Section = () => null;
 
@@ -231,4 +232,10 @@ test.each([
       modules({ name: 'money', [slot]: section }, { name: 'sales', [slot]: section }),
     ),
   ).toThrow(new FeatureError(message));
+});
+
+test('the seller’s time zone is the computer’s own, by its name', () => {
+  // A name the server can read a calendar day in, such as America/New_York: never an offset.
+  expect(sellerTimeZone()).toBe(new Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(sellerTimeZone()).toMatch(/^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/);
 });
