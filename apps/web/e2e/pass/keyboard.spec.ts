@@ -74,11 +74,20 @@ async function signInByKeyboard(
   await expect(side(page)).toBeVisible();
 }
 
-/** Presses the next-control key until the keyboard is on the control named, and says how often. */
-async function tabTo(page: Page, browserName: string, name: string | RegExp): Promise<number> {
+/**
+ * Presses the next-control key, or with `back` the one before it (Shift), until the keyboard is
+ * on the control named, and says how often.
+ */
+async function tabTo(
+  page: Page,
+  browserName: string,
+  name: string | RegExp,
+  direction: 'on' | 'back' = 'on',
+): Promise<number> {
+  const key = direction === 'back' ? `Shift+${nextKey(browserName)}` : nextKey(browserName);
   const limit = await reach(page);
   for (let presses = 1; presses <= limit; presses += 1) {
-    await page.keyboard.press(nextKey(browserName));
+    await page.keyboard.press(key);
     const on = await focused(page);
     if (typeof name === 'string' ? on === name : name.test(on)) return presses;
   }
@@ -134,21 +143,17 @@ test('signing in, the side list, and opening a screen, by keyboard', async ({
   expect(numbers).toEqual(numbers.toSorted((a, b) => a - b));
   expect(numbers).toContain(world.client.number);
 
-  // Enter on a row opens its screen, and the row is then the lit one.
-  await page.evaluate(() => {
-    (document.activeElement as HTMLElement | null)?.blur();
-  });
-  await tabTo(page, browserName, 'Money');
+  // Back up the list with Shift and Tab, from Sign out to Money. Enter on a row opens its
+  // screen, and the row is then the lit one.
+  await tabTo(page, browserName, 'Money', 'back');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`${STACK_ORIGIN}/money`);
   await expect(page.getByRole('heading', { level: 1, name: 'Money' })).toBeVisible();
   await expect(side(page).locator('a[aria-current="page"]')).toHaveText('Money');
 
-  // "Skip to the page" puts the keyboard past the side list, on the page itself.
-  await page.evaluate(() => {
-    (document.activeElement as HTMLElement | null)?.blur();
-  });
-  await tabTo(page, browserName, 'Skip to the page');
+  // Further back, to the top: "Skip to the page" puts the keyboard past the side list, on the
+  // page itself.
+  await tabTo(page, browserName, 'Skip to the page', 'back');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
   expect(problems).toEqual([]);
