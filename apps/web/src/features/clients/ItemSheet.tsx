@@ -88,20 +88,18 @@ function ItemSheet({
             </div>
           </div>
           {client === undefined || current.ownership !== 'client' ? null : (
-            <Section title="Code">
-              <ItemCodeField
-                key={client.id}
-                item={current}
-                client={client}
-                onSaved={(code) => {
-                  setCurrent((before) => ({ ...before, clientCode: code }));
-                }}
-              />
-            </Section>
+            <ItemCodeField
+              key={client.id}
+              item={current}
+              client={client}
+              onSaved={(code) => {
+                setCurrent((before) => ({ ...before, clientCode: code }));
+              }}
+            />
           )}
           <Section title="Belongs to">
             <Stack gap="sm">
-              <p className="ds-type-headline">{ownerWords(current)}</p>
+              <p className="clients-text ds-type-headline">{ownerWords(current)}</p>
               <div>
                 <Button
                   onClick={() => {

@@ -107,8 +107,8 @@ export function EveryonePage() {
       {directory.hasLoaded && directory.clients.length === 0 ? (
         <Card>
           <Stack gap="sm">
-            <h2 className="ds-type-title3">No clients yet</h2>
-            <p className="ds-type-subheadline ds-text-secondary">
+            <h2 className="clients-text ds-type-title3">No clients yet</h2>
+            <p className="clients-text ds-type-subheadline ds-text-secondary">
               A client is someone whose items you sell for them. Each gets a number, code letters
               for their items, and a color of their own.
             </p>
@@ -132,7 +132,7 @@ export function EveryonePage() {
                   <Group key={group.client?.id ?? 'own'} group={group} />
                 ))}
                 {list.isCutShort ? (
-                  <p className="ds-type-footnote ds-text-secondary">
+                  <p className="clients-text ds-type-footnote ds-text-secondary">
                     Showing the first {MAX_ITEMS} of your clients&apos; items.
                   </p>
                 ) : null}

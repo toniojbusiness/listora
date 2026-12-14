@@ -7,7 +7,13 @@
 // own invented items and client, names them apart, and looks only at those.
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
-import { requireStack, STACK_CONTROL_URL, STACK_EMAIL, STACK_ORIGIN } from './support/sites.ts';
+import {
+  requireStack,
+  STACK_API_URL,
+  STACK_CONTROL_URL,
+  STACK_EMAIL,
+  STACK_ORIGIN,
+} from './support/sites.ts';
 
 interface SeededClient {
   readonly id: string;
@@ -348,4 +354,36 @@ test('Everyone lines items up by code, and an item moved to My own leaves its cl
   await expect(own.getByRole('link', { name: earlier.title })).toBeVisible();
   await expect(own.getByText(earlier.clientCode)).toHaveCount(0);
   expect(refused).toEqual([]);
+});
+
+test("a visitor who is not signed in gets only the sign-in on every clients' address", async ({
+  page,
+  request,
+}) => {
+  requireStack();
+  const [jane] = await seedClients(request);
+  if (jane === undefined) throw new Error('the stack seeded no clients');
+  const asked: string[] = [];
+  page.on('request', (sent) => {
+    if (sent.url().startsWith(`${STACK_API_URL}/v1/`)) asked.push(sent.url());
+  });
+  for (const path of [
+    '/clients',
+    '/clients/my-own',
+    '/clients/to-sort',
+    `/clients/${jane.id}`,
+    `/clients/${jane.id}/codes`,
+    `/clients/${jane.id}?item=${jane.id}`,
+  ]) {
+    await page.goto(`${STACK_ORIGIN}${path}`);
+    await expect(page.getByLabel('Email')).toBeVisible();
+    // None of the screens is drawn, and none of their words.
+    await expect(page.getByRole('navigation', { name: 'Listora' })).toHaveCount(0);
+    await expect(page.getByText(jane.name)).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: /Everyone|To sort|My own|Client/u }),
+    ).toHaveCount(0);
+  }
+  // Nothing was asked of the API: a client's name, phone, and email stay where they are.
+  expect(asked).toEqual([]);
 });

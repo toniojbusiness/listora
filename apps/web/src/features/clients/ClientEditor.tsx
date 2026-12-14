@@ -37,6 +37,8 @@ import {
   type ClientPayoutMethod,
 } from './rules.ts';
 
+import './clients.css';
+
 type Cadence = 'weekly' | 'before_payday';
 
 const CADENCES: readonly { readonly value: Cadence; readonly label: string }[] = [
@@ -449,10 +451,10 @@ export function ClientEditor({
           {editing === undefined ? null : (
             <Section title="Delete">
               {deleteBlocked !== undefined ? (
-                <p className="ds-type-footnote ds-text-secondary">{deleteBlocked}</p>
+                <p className="clients-text ds-type-footnote ds-text-secondary">{deleteBlocked}</p>
               ) : (
                 <Stack gap="xs">
-                  <p className="ds-type-footnote ds-text-secondary">
+                  <p className="clients-text ds-type-footnote ds-text-secondary">
                     Their number is never given to another client.
                   </p>
                   <div>

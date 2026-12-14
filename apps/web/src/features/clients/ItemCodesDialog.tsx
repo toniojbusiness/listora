@@ -93,7 +93,7 @@ export function ItemCodesDialog({
       }
     >
       <Stack gap="md">
-        <p className="ds-type-subheadline ds-text-secondary">
+        <p className="clients-text ds-type-subheadline ds-text-secondary">
           Type the code you wrote down for each item, or give the rest {clientLabel(client)}&apos;s
           next codes.
         </p>

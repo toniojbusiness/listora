@@ -4,6 +4,12 @@
  * value is a token of the design language.
  */
 
+/* Text a screen draws itself, in one of the type classes: no space of its own around it. */
+
+.clients-text {
+  margin: 0;
+}
+
 /* Where items go: one choice of several, each a row with a mark, a title, and a line under it. */
 
 .clients-choices {

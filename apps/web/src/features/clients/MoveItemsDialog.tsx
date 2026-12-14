@@ -198,7 +198,7 @@ export function MoveItemsDialog({
             </label>
           ) : null}
           {directory.clients.length === 0 ? (
-            <p className="ds-type-footnote ds-text-secondary">
+            <p className="clients-text ds-type-footnote ds-text-secondary">
               Add a client first to move items to them.
             </p>
           ) : null}

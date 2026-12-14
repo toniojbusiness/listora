@@ -128,7 +128,7 @@ export function SortingPage() {
           ) : (
             <Stack gap="md">
               <Row justify="between">
-                <p className="ds-type-emphasis ds-text-secondary" role="status">
+                <p className="clients-text ds-type-emphasis ds-text-secondary" role="status">
                   {chosen.length === 0
                     ? `${String(read.items.length)} to sort`
                     : `${String(chosen.length)} selected`}
@@ -168,7 +168,7 @@ export function SortingPage() {
                 </ul>
               </Card>
               {read.isCutShort ? (
-                <p className="ds-type-footnote ds-text-secondary">
+                <p className="clients-text ds-type-footnote ds-text-secondary">
                   Showing the first {MAX_ITEMS} items. Sort these to see the rest.
                 </p>
               ) : null}

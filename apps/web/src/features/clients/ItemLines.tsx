@@ -34,6 +34,8 @@ import {
   type ItemSummary,
 } from './items.ts';
 
+import './clients.css';
+
 /** The address that opens an item's sheet over the page it is on. */
 export function itemSheetLink(item: Pick<ItemSummary, 'id'>): string {
   return `?item=${encodeURIComponent(item.id)}`;
@@ -132,7 +134,7 @@ export function ItemLines({
   readonly isCutShort?: boolean;
 }) {
   if (items.length === 0)
-    return <p className="ds-type-subheadline ds-text-secondary">{emptyMessage}</p>;
+    return <p className="clients-text ds-type-subheadline ds-text-secondary">{emptyMessage}</p>;
   return (
     <Stack gap="sm">
       {layout === 'wall' ? (
@@ -154,7 +156,9 @@ export function ItemLines({
         </Card>
       )}
       {isCutShort ? (
-        <p className="ds-type-footnote ds-text-secondary">Showing the first {MAX_ITEMS} items.</p>
+        <p className="clients-text ds-type-footnote ds-text-secondary">
+          Showing the first {MAX_ITEMS} items.
+        </p>
       ) : null}
     </Stack>
   );
