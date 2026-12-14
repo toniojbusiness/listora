@@ -165,8 +165,11 @@ struct PickupDetailView: View {
                         .accessibilityIdentifier("pickups.detail.day")
                 } footer: {
                     Text("Every date of this pickup's 90 days moves with it.")
+                        .pickupFormFooter()
                 }
+                .listRowBackground(Palette.surface.color)
             }
+            .pickupFormStyle()
             .navigationTitle("Change the day")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

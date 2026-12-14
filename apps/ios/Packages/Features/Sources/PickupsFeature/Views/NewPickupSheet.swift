@@ -30,8 +30,10 @@ struct NewPickupSheet: View {
                     } footer: {
                         if model.clients.isEmpty {
                             Text("Add a client first, in Settings > Business > Clients.")
+                                .pickupFormFooter()
                         }
                     }
+                    .listRowBackground(Palette.surface.color)
                 }
                 Section {
                     DatePicker("Pickup day", selection: $day, in: ...Date(), displayedComponents: .date)
@@ -41,7 +43,9 @@ struct NewPickupSheet: View {
                         "The day you collected the bag. You have 2 weeks from it to list everything, "
                             + "and what hasn't sold goes back after 90 days.",
                     )
+                    .pickupFormFooter()
                 }
+                .listRowBackground(Palette.surface.color)
                 if let message = model.pickupError {
                     Section {
                         Text(message)
@@ -49,8 +53,10 @@ struct NewPickupSheet: View {
                             .foregroundStyle(Palette.danger)
                             .accessibilityIdentifier("pickups.new.error")
                     }
+                    .listRowBackground(Palette.surface.color)
                 }
             }
+            .pickupFormStyle()
             .navigationTitle("New pickup")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -74,5 +80,23 @@ struct NewPickupSheet: View {
                 dismiss()
             }
         }
+    }
+}
+
+extension View {
+    /// A pickup's small form in the app's own paper and ink instead of the system's grey: the
+    /// rows are cards on the background every other screen has.
+    func pickupFormStyle() -> some View {
+        font(Typography.body)
+            .foregroundStyle(Palette.textPrimary)
+            .tint(Palette.brand.color)
+            .scrollContentBackground(.hidden)
+            .background(Palette.background)
+    }
+
+    /// The line under a form's row.
+    func pickupFormFooter() -> some View {
+        font(Typography.footnote)
+            .foregroundStyle(Palette.textSecondary)
     }
 }

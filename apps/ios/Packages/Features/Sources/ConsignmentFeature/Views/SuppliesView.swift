@@ -87,6 +87,7 @@ struct SuppliesView: View {
                         + "(mailers, tape, labels) to see how often you restock.")
                         .font(Typography.subheadline)
                         .foregroundStyle(Palette.textSecondary)
+                        .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                         .accessibilityIdentifier("supplies.empty")
                 }
@@ -107,6 +108,9 @@ struct SuppliesView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        // As wide as the app's other pages, where an iPad's list would run edge to edge.
+        .frame(maxWidth: Layout.readableWidth)
+        .frame(maxWidth: .infinity)
         .background(Palette.background)
         .navigationTitle("Supplies, \(model.month.title)")
         .navigationBarTitleDisplayMode(.inline)
