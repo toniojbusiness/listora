@@ -2,11 +2,11 @@ import Core
 import DesignSystem
 import SwiftUI
 
-/// The signed-in app's frame: the tabs' screens (and, beside a sidebar, a client's page), with
-/// the tab rail under them in a narrow window and the sidebar beside them in a wide one
-/// (``ShellLayout``). The screens are one `TabView` in both, at the same place in the view tree,
-/// so a window that changes width (an iPad turned, split, or slid over) keeps every screen's
-/// state: only the rail and the sidebar trade places.
+/// The signed-in app's frame: the tabs' screens (and, beside a sidebar, a client's page over
+/// them), with the tab rail under them in a narrow window and the sidebar beside them in a wide
+/// one (``ShellLayout``). The screens are one `TabView` of the five tabs in both, at the same
+/// place in the view tree, so a window that changes width (an iPad turned, split, or slid over)
+/// keeps every screen's state: only the rail and the sidebar trade places.
 struct ShellView<Screen: View>: View {
     @Binding var selection: ShellSelection
     /// The sidebar's clients and their pages; nil until the Clients feature is wired.
@@ -59,21 +59,25 @@ struct ShellView<Screen: View>: View {
         }
     }
 
+    /// The five tabs' screens, and over them the page of the sidebar's chosen client. The page
+    /// is not a sixth tab: a narrow window keeps four tabs and moves the rest into the system's
+    /// More list, which put Sales behind a back button once the account had clients. Under the
+    /// page the tab keeps its state, out of VoiceOver's and a tap's reach.
     private var screens: some View {
-        TabView(selection: areaBinding) {
+        TabView(selection: tabBinding) {
             ForEach(AppTab.allCases) { tab in
-                Tab(tab.title, systemImage: tab.systemImage, value: ShellArea.tab(tab)) {
+                Tab(tab.title, systemImage: tab.systemImage, value: tab) {
                     // The rail or the sidebar stands in for the system tab bar, which TabView
                     // still drives.
                     screen(tab)
                         .toolbar(.hidden, for: .tabBar)
                 }
             }
-            if let clients {
-                Tab("Clients", systemImage: "person.2", value: ShellArea.clients) {
-                    clientPage(clients)
-                        .toolbar(.hidden, for: .tabBar)
-                }
+        }
+        .accessibilityHidden(area == .clients)
+        .overlay {
+            if area == .clients, let clients {
+                clientPage(clients)
             }
         }
     }
@@ -86,19 +90,6 @@ struct ShellView<Screen: View>: View {
             clients.page(scope)
                 .id(scope.key)
         }
-    }
-
-    /// The window's area, for the `TabView`. It only reads: the rail and the sidebar change the
-    /// selection themselves.
-    private var areaBinding: Binding<ShellArea> {
-        Binding(
-            get: { area },
-            set: { newArea in
-                if case let .tab(tab) = newArea {
-                    selection.show(tab)
-                }
-            },
-        )
     }
 
     private var tabBinding: Binding<AppTab> {

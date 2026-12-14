@@ -97,15 +97,36 @@ final class ShellUITests: XCTestCase {
         try shot("today", orientation: "landscape")
     }
 
+    /// A seller with clients still has five tabs in a narrow window, each opening straight to its
+    /// screen. The clients' page was once a sixth tab, and a narrow window moves the tabs past the
+    /// fourth into the system's More list: Sales then opened behind a back button.
+    func testInANarrowWindowEveryTabOpensWithNothingToGoBackTo() throws {
+        guard !isPad else {
+            throw XCTSkip("An iPad's full-screen window is wide: it has the sidebar, not the tab rail.")
+        }
+        try launch(sample: true)
+        for (title, screen) in [("Tasks", "Tasks"), ("Sales", "Sales"), ("Inventory", "Inventory")] {
+            app.tabRail.buttons[title].tap()
+            XCTAssertTrue(app.navigationBars[screen].waitForExistence(timeout: 5), "no \(screen) screen")
+            XCTAssertEqual(app.navigationBars.count, 1, "\(screen) sits under another navigation bar")
+            XCTAssertFalse(app.navigationBars["More"].exists, "\(screen) opened from the system's More list")
+            for back in ["More", "Back"] {
+                XCTAssertFalse(app.navigationBars.buttons[back].exists, "\(screen) has a \(back) button")
+            }
+        }
+    }
+
     func testSettingsListsTheBusinessFeatures() throws {
         try launch(sample: true)
         openSettings()
+        // Settings builds its rows as they scroll in, and the Business rows are far down it.
         for row in ["clients", "pickups", "money", "backup", "clientUpdates"] {
-            let button = app.buttons["settings.business.\(row)"]
-            XCTAssertTrue(button.waitForExistence(timeout: 5), "missing the \(row) row")
+            XCTAssertTrue(app.scroll(to: app.buttons["settings.business.\(row)"]), "missing the \(row) row")
         }
         try shot("settings-business")
-        app.buttons["settings.business.money"].tap()
+        let money = app.buttons["settings.business.money"]
+        XCTAssertTrue(app.scroll(to: money, down: true, swipes: 3), "the Money row scrolled out of reach")
+        money.tap()
         XCTAssertTrue(app.navigationBars["Money"].waitForExistence(timeout: 5))
     }
 
@@ -131,12 +152,27 @@ final class ShellUITests: XCTestCase {
             XCTAssertTrue(app.tabRail.exists)
         }
         openSettings()
-        XCTAssertTrue(app.buttons["settings.help"].waitForExistence(timeout: 5))
-        let rows = ["clients", "pickups", "money", "backup", "clientUpdates"]
-            .filter { app.buttons["settings.business.\($0)"].exists }
+        // Settings builds its rows as they scroll in: what shows of Business is gathered on the
+        // way down to Help, near the foot of the list.
+        let help = app.buttons["settings.help"]
+        var rows: Set<String> = []
+        var showsHeading = false
+        for _ in 0 ..< 24 {
+            for row in ["clients", "pickups", "money", "backup", "clientUpdates"]
+                where app.buttons["settings.business.\(row)"].exists
+            {
+                rows.insert(row)
+            }
+            showsHeading = showsHeading || app.staticTexts["Business"].exists
+            if help.exists, help.isHittable {
+                break
+            }
+            app.swipeUp()
+        }
+        XCTAssertTrue(help.exists, "Settings did not scroll to Help")
         XCTAssertEqual(
-            app.staticTexts["Business"].exists, !rows.isEmpty,
-            "the Business heading shows exactly over the wired features' rows (\(rows))",
+            showsHeading, !rows.isEmpty,
+            "the Business heading shows exactly over the wired features' rows (\(rows.sorted()))",
         )
     }
 
