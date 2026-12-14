@@ -1,0 +1,146 @@
+import APIClient
+import Foundation
+import Observation
+
+/// One client's statement for a month (`getClientStatement`): each item sold, its split, any
+/// return taken off, and the total owed. An open statement is the sales as they are now; marking
+/// it paid freezes it. Every amount and sentence is the server's.
+@MainActor
+@Observable
+final class StatementModel {
+    let clientID: String
+    let month: String
+    private(set) var statement: ClientStatement?
+    private(set) var phase: LoadPhase = .loading
+    /// A payout, an undo, or a typed payout on its way to the server.
+    private(set) var isSaving = false
+    private let service: any ConsignmentService
+    private let calendar: Calendar
+    private let now: @MainActor () -> Date
+    private let isSignedIn: @MainActor () -> Bool
+    /// One key per payment as filled in, so a retry after a lost answer pays once.
+    private var paymentKey = UUID().uuidString.lowercased()
+    private var keyedPayment: StatementPaymentRequest?
+
+    init(
+        clientID: String,
+        month: String,
+        service: any ConsignmentService,
+        calendar: Calendar = .current,
+        now: @escaping @MainActor () -> Date = { Date() },
+        isSignedIn: @escaping @MainActor () -> Bool = { true },
+    ) {
+        self.clientID = clientID
+        self.month = month
+        self.service = service
+        self.calendar = calendar
+        self.now = now
+        self.isSignedIn = isSignedIn
+    }
+
+    var timeZone: String {
+        calendar.timeZone.identifier
+    }
+
+    /// The seller's today, `2026-12-13`: the latest day a payout can be dated.
+    var today: String {
+        DayText.day(of: now(), calendar: calendar)
+    }
+
+    /// `2026-12-05` for the day `date` falls on in the seller's time zone.
+    func dayText(_ date: Date) -> String {
+        DayText.day(of: date, calendar: calendar)
+    }
+
+    /// The year the statement's days are shown without.
+    var year: Int? {
+        StatementMonth(month)?.year
+    }
+
+    /// Open, with a total to pay and no line still estimated: "Mark paid" is offered.
+    var canPay: Bool {
+        guard let statement else { return false }
+        return statement.status.isOpen && statement.payBlocker == nil
+    }
+
+    func load() async {
+        guard isSignedIn() else {
+            statement = nil
+            phase = .signedOut
+            return
+        }
+        if statement == nil {
+            phase = .loading
+        }
+        do {
+            statement = try await service.statement(clientID: clientID, month: month, timeZone: timeZone)
+            phase = .loaded
+        } catch {
+            phase = .failed(message: error.message)
+        }
+    }
+
+    /// Marks the statement paid on `paidOn` for the total shown. Returns why it was refused, in
+    /// the server's words, or nil once it is paid. A statement that changed since it was shown is
+    /// refused and read again, so the seller sees the new total before paying it.
+    func pay(paidOn: String, note: String) async -> String? {
+        guard !isSaving, let statement, canPay else { return nil }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let payment = StatementPaymentRequest(
+            paidOn: paidOn,
+            timeZone: timeZone,
+            expectedTotal: statement.totals.clientTotal,
+            note: trimmed.isEmpty ? nil : trimmed,
+        )
+        if payment != keyedPayment {
+            keyedPayment = payment
+            paymentKey = UUID().uuidString.lowercased()
+        }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            self.statement = try await service.payStatement(
+                clientID: clientID,
+                month: month,
+                payment: payment,
+                idempotencyKey: paymentKey,
+            )
+            phase = .loaded
+            return nil
+        } catch {
+            if error.knownCode == .versionConflict || error.knownCode == .invalidStateTransition {
+                await load()
+            }
+            return error.message
+        }
+    }
+
+    /// Undoes a payout marked by mistake: the statement is open again.
+    func undoPayout() async -> String? {
+        guard !isSaving else { return nil }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            try await service.undoPayout(clientID: clientID, month: month)
+        } catch {
+            return error.message
+        }
+        keyedPayment = nil
+        await load()
+        return nil
+    }
+
+    /// Types the payout the marketplace showed for a line's sale, which makes its lines final.
+    func setPayout(saleID: String, cents: Int64) async -> String? {
+        guard !isSaving else { return nil }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            _ = try await service.setSitePayout(saleID: saleID, payoutCents: cents, timeZone: timeZone)
+        } catch {
+            return error.message
+        }
+        await load()
+        return nil
+    }
+}

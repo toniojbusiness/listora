@@ -45,6 +45,8 @@ public final class SalesEnvironment {
     public weak var sync: (any MarketplaceSync)?
     /// The header's Sync now button.
     public var syncButton: (@MainActor () -> AnyView)?
+    /// The split of a sale's client items, under the sale's money (the consignment feature's).
+    public var saleSplit: SaleSplitEntry?
 
     /// `phoneWork` runs at once the marketplace changes a sale queued for this phone.
     public convenience init(

@@ -4,7 +4,8 @@ import ListoraAPI
 import SwiftUI
 
 /// One sale: what sold, where, and for how much; each fee (estimated until the marketplace
-/// reports it); the payout, profit, and ROI; the delist on every other marketplace, exactly as
+/// reports it); the payout, profit, and ROI; for a client's item, the split of what is left
+/// between the seller and the client; the delist on every other marketplace, exactly as
 /// the server words it; and the steps the sale's status allows. After a cancel or return it asks
 /// whether to relist, and relists only where the seller chooses. With Pack check on, an order
 /// still to ship is packed from here first ("Pack this order"), and a packed one says when and how.
@@ -17,12 +18,15 @@ struct SaleDetailView: View {
     @State private var packing: Packing?
     private let phoneProgress: (any PhoneWorkProgressSource)?
     private let packScreen: (@MainActor (SalePackOrder, @escaping @MainActor () -> Void) -> AnyView)?
+    /// The split of the sale's client items, when the app has consignment money.
+    private let saleSplit: SaleSplitEntry?
 
     init(environment: SalesEnvironment, saleID: String) {
         _model = State(initialValue: environment.makeDetailModel(saleID: saleID))
         _package = State(initialValue: environment.makePackModel(saleID: saleID))
         phoneProgress = environment.phoneProgress
         packScreen = environment.salePacking?.packScreen
+        saleSplit = environment.saleSplit
     }
 
     var body: some View {
@@ -112,7 +116,13 @@ struct SaleDetailView: View {
                 if !sale.delistRuns.isEmpty {
                     DelistSection(sale: sale, phoneProgress: phoneProgress?.progress ?? [])
                 }
-                MoneySection(sale: sale)
+                MoneySection(sale: sale, isSplitWithClient: saleSplit != nil && sale.hasClientItem)
+                if let saleSplit {
+                    // Typing the site's payout there changes the sale's own fees, shown above.
+                    saleSplit.section(SaleSplitRequest(sale: sale)) {
+                        Task { await model.load() }
+                    }
+                }
                 if sale.items.count > 1 {
                     ItemsSection(sale: sale)
                 }
@@ -285,4 +295,39 @@ private struct SaleHeader: View {
 private struct Packing: Identifiable {
     let id = UUID()
     let order: SalePackOrder
+}
+
+/// Which sale a split is asked for, and what changes when the sale does.
+public struct SaleSplitRequest: Hashable, Sendable {
+    public let saleID: String
+    /// Changes whenever the sale does (its status, its last change), so the split is read again.
+    public let revision: String
+
+    init(sale: Sale) {
+        saleID = sale.id
+        revision = "\(sale.status.value1?.rawValue ?? sale.status.value2 ?? "")@\(sale.updatedAt.timeIntervalSince1970)"
+    }
+}
+
+/// The split of a sale's client items between the seller and the client, drawn under the sale's
+/// money. It is another feature's (consignment money), handed over by `AppDependencies`, since a
+/// feature never imports another; without it the sale's screen shows no split.
+@MainActor
+public struct SaleSplitEntry {
+    /// The section for a sale; it draws nothing for a sale with no client's item. `onChanged`
+    /// runs after the seller changed what the sale's own fees are (the payout the site showed).
+    let section: @MainActor (SaleSplitRequest, @escaping @MainActor () -> Void) -> AnyView
+
+    public init(
+        section: @escaping @MainActor (SaleSplitRequest, @escaping @MainActor () -> Void) -> AnyView,
+    ) {
+        self.section = section
+    }
+}
+
+extension Sale {
+    /// One of the sale's items is a client's: it carries the client's code.
+    var hasClientItem: Bool {
+        items.contains { $0.clientCode != nil }
+    }
 }

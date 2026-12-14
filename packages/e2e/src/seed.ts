@@ -490,6 +490,73 @@ export async function seedPackOrders(
 //
 
 // Slot: money, the split and statements (pieces P5a and P5b)
+
+export interface SeededClientSale {
+  client: { id: string; number: number; name: string; codeLetters: string };
+  item: SeededItem;
+  saleId: string;
+  /** What the item sold for, in cents. */
+  salePriceCents: number;
+}
+
+/**
+ * A client's item that sold today, for the money screens (docs/features/consignment.md): a
+ * client of its own (an invented person, with letters no other seed uses, so its statement
+ * holds this sale alone whatever else the stack has seen), one ready item of theirs with its
+ * code, and that item marked as sold on Poshmark for $100.00 through the API, as "Mark as sold"
+ * does. Poshmark reports no fees, so the sale's fees are the fee table's estimate: the split is
+ * estimated, and the statement cannot be marked paid until the site's payout is typed.
+ */
+export async function seedClientSale(api: StackApi): Promise<SeededClientSale> {
+  const client = await createSeedClient(api);
+  const item = await createReadyItem(
+    api,
+    {
+      title: 'Linen Blend Blazer',
+      brand: 'Everlane',
+      department: 'women',
+      category: 'clothing/outerwear/blazers',
+      sizeLabel: 'M',
+      colors: ['beige'],
+      listPrice: { amountCents: CLIENT_SALE_PRICE_CENTS, currency: 'USD' },
+      // A client's item cost the seller nothing.
+      cost: undefined,
+      purchaseSource: undefined,
+    },
+    undefined,
+    { ownership: 'client', clientId: client.id },
+  );
+  const sale = await call<{ id: string }>(api, 'POST', '/v1/sales', {
+    marketplace: 'poshmark',
+    items: [
+      { itemId: item.id, salePrice: { amountCents: CLIENT_SALE_PRICE_CENTS, currency: 'USD' } },
+    ],
+  });
+  return { client, item, saleId: sale.id, salePriceCents: CLIENT_SALE_PRICE_CENTS };
+}
+
+const CLIENT_SALE_PRICE_CENTS = 100_00;
+
+/** A client named Mo Vance with letters of their own: `Q` and two more, tried until free. */
+async function createSeedClient(api: StackApi): Promise<SeededClientSale['client']> {
+  const taken = new Set(
+    (await call<{ data: { codeLetters: string }[] }>(api, 'GET', '/v1/clients')).data.map(
+      (client) => client.codeLetters,
+    ),
+  );
+  const letter = () => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+  let codeLetters = `Q${letter()}${letter()}`;
+  while (taken.has(codeLetters)) codeLetters = `Q${letter()}${letter()}`;
+  const created = await call<{ id: string; number: number }>(api, 'POST', '/v1/clients', {
+    name: 'Mo Vance',
+    codeLetters,
+    color: 'violet',
+    email: 'mo.vance@example.com',
+    updateCadence: 'before_payday',
+    payoutMethod: { label: 'Venmo', handle: '@mo-vance' },
+  });
+  return { id: created.id, number: created.number, name: 'Mo Vance', codeLetters };
+}
 // (end of the consignment slot)
 
 //

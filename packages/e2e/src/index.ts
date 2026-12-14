@@ -16,9 +16,11 @@ export {
   READY_ITEM_DETAILS,
   SEED_CLIENTS,
   seedClients,
+  seedClientSale,
 } from './seed.ts';
 export type {
   SeededClient,
+  SeededClientSale,
   SeededItem,
   SeededItemOwner,
   SeededListedItem,

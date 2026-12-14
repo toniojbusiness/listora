@@ -15,6 +15,12 @@
  *   and Sam Poe (SP), each with a pickup on that day (today when left out), answering `[{ id,
  *   number, name, codeLetters, pickupId, pickedUpOn }]` (`seedClients`). Asked again, it answers
  *   with the same clients (docs/features/clients.md).
+ * - `POST /consignment/sale` `{ seller? }`: a client's item that sold today, for the money
+ *   screens (`seedClientSale`): a client of its own (Mo Vance, with letters no other seed
+ *   uses), one ready item with its code, marked as sold on Poshmark for $100.00, its fees an
+ *   estimate until the site's payout is typed. Answers `{ client: { id, number, name,
+ *   codeLetters }, item: { id, sku, clientCode }, saleId, salePriceCents }`
+ *   (docs/features/consignment.md).
  * - `POST /connections/ebay` `{ status }`: puts the user's eBay connection in a health state, as
  *   the daily check would have recorded it: `degraded` (eBay could not be asked) or
  *   `reauth_required` (eBay refused the grant), or back to `connected`, which a test that
@@ -88,6 +94,7 @@ import {
   type StackApi,
   packLabels,
   seedClients,
+  seedClientSale,
   seedPackOrders,
 } from './seed.ts';
 
@@ -345,6 +352,11 @@ async function handle(request: IncomingMessage, deps: ControlDependencies): Prom
     //
     //
     // Slot: money, the split and statements (pieces P5a and P5b)
+    case 'POST /consignment/sale': {
+      const api = sellerApi(deps, await readJson(request));
+      if (typeof api === 'string') return refused(api);
+      return { status: 201, body: await seedClientSale(api) };
+    }
     // (end of the consignment slot)
     //
     //

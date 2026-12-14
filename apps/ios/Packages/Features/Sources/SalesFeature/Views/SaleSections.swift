@@ -180,9 +180,13 @@ extension Components.Schemas.DelistResultState {
     }
 }
 
-/// The sale's money: price, shipping, each fee, payout, label cost, cost, profit, and ROI.
+/// The sale's money: price, shipping, each fee, payout, label cost, cost, profit, and ROI. For a
+/// sale of a client's item the profit is the whole sale's, before the client's share comes off,
+/// and says so; the split below it shows what the seller keeps.
 struct MoneySection: View {
     let sale: Sale
+    /// True when the split of this sale is shown below: the profit here is before it.
+    var isSplitWithClient = false
 
     var body: some View {
         let estimated = sale.feesEstimated == true
@@ -232,7 +236,7 @@ struct MoneySection: View {
         } else if let profit = sale.profit {
             Divider()
             HStack(alignment: .firstTextBaseline) {
-                Text(sale.feesEstimated == true ? "Profit (estimated)" : "Profit")
+                Text(profitLabel)
                     .font(Typography.headline)
                     .foregroundStyle(Palette.textPrimary)
                 Spacer()
@@ -254,6 +258,14 @@ struct MoneySection: View {
                 .font(Typography.subheadline)
                 .foregroundStyle(Palette.textSecondary)
         }
+    }
+}
+
+extension MoneySection {
+    /// "Profit", "Profit (estimated)", and for a client's item "Profit before the split".
+    var profitLabel: String {
+        let label = isSplitWithClient ? "Profit before the split" : "Profit"
+        return sale.feesEstimated == true ? "\(label) (estimated)" : label
     }
 }
 
