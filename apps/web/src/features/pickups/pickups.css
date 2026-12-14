@@ -1,0 +1,76 @@
+/*
+ * The pickups screens' own layout, on the design tokens. A pickup's card is one link (the design
+ * language has no card that is a link yet), and the cards sit side by side in a wide window.
+ */
+
+.pickups-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+  gap: var(--spacingMd);
+  align-items: start;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+/* The card's title is its link, stretched over the whole card, as a list row's is. */
+.pickups-card {
+  position: relative;
+  min-width: 0;
+  border-radius: var(--radiusLarge);
+}
+
+.pickups-card-head {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: center;
+}
+
+.pickups-card-heading {
+  display: grid;
+  flex: 1;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+.pickups-card-link {
+  color: var(--textPrimary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.pickups-card-link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: var(--radiusLarge);
+}
+
+.pickups-card-link:focus-visible {
+  outline: none;
+}
+
+.pickups-card-link:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.pickups-card:hover .pickups-card-link {
+  text-decoration: underline;
+}
+
+.pickups-card-chevron {
+  flex: none;
+  color: var(--textSecondary);
+}
+
+/* A line of words that is the screen's own: no paragraph margin of the browser's. */
+.pickups-line {
+  margin: 0;
+}
+
+/* A dialog's fields, one under the other. */
+.pickups-form {
+  display: grid;
+  gap: var(--spacingMd);
+}
