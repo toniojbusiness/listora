@@ -41,7 +41,7 @@ by about $1.80 a month:
   (`scripts/deploy-personal.sh`; 57 runner images were pushed in 3 days before).
 
 The cost budget (`infra/src/config.ts`) and the account's free allowances are shared with any
-other workload in the same AWS account; the captain's personal account also runs another project.
+other workload in the same AWS account; the captain's personal account holds only Listora.
 
 On 2026-10-29 rejected-traffic VPC flow logs were turned on (security audit L16; the earlier
 follow-up 14 in [security.md](security.md)), about $2 a month: only rejected flows, kept 7 days.

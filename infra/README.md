@@ -76,10 +76,13 @@ and never a CAPTCHA or bot check solved (it stops and falls back to an assisted 
   the image declares every path the task mounts, and the container smoke test runs the runner
   on the image's own volume instead of a tmpfs.
 
-**The iPhone app.** The personal environment is the production environment for now, so the
-iOS `Prod-Release` configuration's `API_BASE_URL` points at it (there is no separate Personal
-build configuration). The app's endpoint is the compute stack's `ApiUrl` output, set at the
-first deploy (step 8 below): `https://api.<domain>` with a domain, or the HTTP API's
+**The app.** The personal environment is the production environment for now, so the iOS
+`Prod-Release` build is the one that uses it (there is no separate Personal build
+configuration). That build carries no server address: it finds the server in a signed settings
+file the owner publishes after a deploy
+([docs/features/server-discovery.md](../docs/features/server-discovery.md);
+[Point the app at it](#point-the-app-at-it) below). The address in that file is the compute
+stack's `ApiUrl` output: `https://api.<domain>` with a domain, or the HTTP API's
 `https://<id>.execute-api.<region>.amazonaws.com` without one.
 
 #### Without a domain
@@ -117,12 +120,14 @@ them breaks; turning it off is a separate, later step:
 2. Re-register every third-party URL above at `https://api.<domain>`: the eBay RuName accept
    URL, the Depop redirect URI, each marketplace's webhook endpoints, the Stripe webhook
    endpoint, and the App Store Server Notifications URL.
-3. Set the new `ApiUrl` in the app (step 8) and ship a TestFlight build.
+3. Publish the app's settings file again with the new `ApiUrl` and `PhotoCdnDomain` (step 8).
+   No new build is needed.
 4. Activate the receipt rule set (step 6). Each account's forwarding address (Settings > Link
    accounts > Sale emails) is then at `in.<domain>`, and the containers read sale emails
    (`EMAIL_INGEST=ses`).
 5. Confirm everything works at the new URL: connect a marketplace, see a webhook and a Stripe
-   and App Store notification arrive, and check that the app in use is the new build.
+   and App Store notification arrive, and check that the app in use reads the new address
+   (`node scripts/app-config/app-config.ts verify --published`).
 6. Only then, optionally, set `disableDefaultEndpoint: true` in personal's `ingress`
    (`src/config.ts`), refresh the snapshots, and deploy, so only `https://api.<domain>`
    serves the API. A URL still registered at the execute-api URL fails from that deploy on.
@@ -214,33 +219,77 @@ and fails fast, naming the missing or invalid key without printing its value.
 ## Deploying the personal environment
 
 The personal environment deploys with one script, `scripts/deploy-personal.sh`, which deploys
-only to the captain's account `976033325938` (pinned in the script; any other account is
-refused). GitHub runs it after every push to `main` whose server checks pass
+only to the captain's account, pinned in the script as `EXPECTED_ACCOUNT` (any other account is
+refused; `<account>` below stands for it). While the pin is twelve zeros, which no account
+has, the account does not exist yet and every deploy is refused: write its 12 digits on that
+one line and commit ([The first deploy into a new account](#the-first-deploy-into-a-new-account)).
+GitHub runs it after every push to `main` whose server checks pass
 ([Deploying from GitHub](#deploying-from-github)); from a Mac it is the first deploy, the
 fallback, and the way to change what only an administrator may (the bootstrap, the Anthropic
 key). Both run the same steps in the same order as the Deploy workflow.
 
 **Before the first run:** sign in to the account's AWS CLI profile (for example
-`aws sso login --profile prequal-main`; one sign-in covers the whole deploy, since `cdk` gets
+`aws sso login --profile listora-admin`; one sign-in covers the whole deploy, since `cdk` gets
 the profile's credentials from the AWS CLI through `credential_process` in a private config the
-script removes on exit, instead of the hour-long SSO token `cdk` cannot renew), start Docker (`LISTORA_CONTAINER_CLI=finch` uses Finch
-instead), and put the Anthropic key in `~/.config/listora/anthropic.env` as one
+script removes on exit, instead of the hour-long SSO token `cdk` cannot renew), start Docker
+(or Finch, with `finch vm start` and `LISTORA_CONTAINER_CLI=finch`), and put the Anthropic key in `~/.config/listora/anthropic.env` as one
 `ANTHROPIC_API_KEY=...` line. Export `LISTORA_OWNER_EMAIL`, the address you sign in to the app
 with: the user pool's owner, who invites everyone else (docs/features/auth.md, The owner pool). Optional settings (`LISTORA_AWS_REGION`,
 `LISTORA_AVAILABILITY_ZONES`, `LISTORA_ALARM_EMAIL`, `LISTORA_DOMAIN` with
 `LISTORA_HOSTED_ZONE_ID`) come from the environment, as for `cdk` ([Settings](#settings)).
 
 ```sh
-scripts/deploy-personal.sh --dry-run --profile prequal-main   # offline: checks and prints every step
-scripts/deploy-personal.sh --profile prequal-main             # deploys
-scripts/deploy-personal.sh --code-only --profile prequal-main # a commit that changes only code, fast
+scripts/deploy-personal.sh --dry-run --profile listora-admin   # offline: checks and prints every step
+scripts/deploy-personal.sh --profile listora-admin             # deploys
+scripts/deploy-personal.sh --code-only --profile listora-admin # a commit that changes only code, fast
 ```
+
+#### The first deploy into a new account
+
+Two values are needed, and neither is a secret:
+
+- **The account id.** In `scripts/deploy-personal.sh`, the line `readonly EXPECTED_ACCOUNT=`
+  takes the account's 12 digits in place of the twelve zeros. Commit it: the script refuses a
+  checkout with uncommitted changes. Nothing else names the account (the tests read the pin
+  from the script).
+- **The owner's address**, as `LISTORA_OWNER_EMAIL` in the environment of every deploy. It is
+  not committed, so it stays out of a public repository, and it must be the same on every
+  later deploy ([The owner's account](#the-owners-account)).
+
+Then, with the `listora-admin` profile set up in `~/.aws/config` and the Anthropic key file in
+place:
+
+```sh
+aws sso login --profile listora-admin          # approve in the browser
+finch vm start                                 # if the container VM is not running
+export LISTORA_OWNER_EMAIL=<the owner's app sign-in address> LISTORA_CONTAINER_CLI=finch
+scripts/deploy-personal.sh --dry-run --profile listora-admin   # offline, prints every step
+scripts/deploy-personal.sh --profile listora-admin             # the deploy
+```
+
+What a new account adds:
+
+- **Email.** A new account's SES is in its sandbox: it sends only to addresses it has verified.
+  The owner's address is verified by the link of step 7. For everyone the owner invites,
+  personal runs with `inviteEmailVerification: 'ses'` (`src/config.ts`), so redeeming an invite
+  first has AWS email the invitee a verification link
+  ([docs/features/invites.md](../docs/features/invites.md#reaching-invitees-in-the-ses-sandbox)).
+  Once AWS grants the account SES production access, set it back to `'none'`.
+- **Zones.** Step 3's `use1-az3` refusal depends on the account, so another account's zones do
+  not carry over. If the script asks for `LISTORA_AVAILABILITY_ZONES`, set what it prints and
+  keep it for every later deploy.
+- **Holds.** AWS can refuse a first CloudFront distribution or first containers in an account
+  that is hours old and ask for the account to be verified. A stack that failed while being
+  created is handled as in [Rollback](#rollback); the verification is a support request from
+  the account's console.
+- **Cost Explorer** shows nothing until it has been opened once in the console and a day has
+  passed, so the first weekly health email may carry no cost.
 
 From a clean checkout of the commit to deploy (the image is tagged with it), the script:
 
 1. **Checks locally**: the tools, a clean checkout, `LISTORA_OWNER_EMAIL`, and the Anthropic
    key file (never printed).
-2. **Verifies the account**: `aws sts get-caller-identity` must be `976033325938`.
+2. **Verifies the account**: `aws sts get-caller-identity` must be the pinned account.
 3. **Checks the zones and the stacks**: refuses `use1-az3` (no API Gateway VPC links) and
    suggests a `LISTORA_AVAILABILITY_ZONES` value; refuses any stack that is busy, failed, or
    `ROLLBACK_COMPLETE`, so it never deletes or replaces something that exists.
@@ -266,10 +315,10 @@ From a clean checkout of the commit to deploy (the image is tagged with it), the
 
    ```sh
    cd infra && node src/deploy/bootstrap-template.ts personal >cdk.out/bootstrap.yaml
-   npx cdk bootstrap aws://976033325938/us-east-1 --profile prequal-main \
+   npx cdk bootstrap aws://<account>/us-east-1 --profile listora-admin \
      --template cdk.out/bootstrap.yaml \
      --qualifier listora --toolkit-stack-name CDKToolkit-listora \
-     --cloudformation-execution-policies arn:aws:iam::976033325938:policy/listora-personal-cdk-execution \
+     --cloudformation-execution-policies arn:aws:iam::<account>:policy/listora-personal-cdk-execution \
      --termination-protection
    ```
 
@@ -300,8 +349,8 @@ From a clean checkout of the commit to deploy (the image is tagged with it), the
    (CloudFormation changes a service only when its template changes, as on a rollback to the
    commit it last deployed), it moves the service back to the stack's task definition.
 10. **Waits for health** (`/health/ready` with the database ok, 10 minutes at most), runs the
-    **smoke test**, and prints the API URL and the app client id to put in the iPhone app's
-    Prod configuration. A release that fails either is **rolled back**: before the services
+    **smoke test**, and prints the API URL and the command that signs the app's settings
+    file ([Point the app at it](#point-the-app-at-it)). A release that fails either is **rolled back**: before the services
     move, the script records the task definition each one runs, and it moves each back to that
     one (a rollout like any other, so the API stays up), checks health again, and fails the
     deploy, saying whether the previous release is healthy. The first deploy has nothing to go
@@ -319,19 +368,29 @@ invited), so the deploy runs without one and skips the signed-in steps; to run t
 It never starts an analysis or touches a marketplace, so it costs no AI usage. A failed step
 fails the deploy with the step's name.
 
-**Point the iPhone app at it.** Set the printed values in `apps/ios/Config/Prod.xcconfig`,
-keeping the `$()` that stops xcconfig from reading `//` as a comment, for example:
+#### Point the app at it
 
-```text
-API_BASE_URL = https:/$()/abc123.execute-api.us-east-1.amazonaws.com
-COGNITO_REGION = us-east-1
-COGNITO_CLIENT_ID = 1example23456789abcdefghij
+The release app carries no server address, so nothing in `apps/ios/Config/Prod.xcconfig` is
+edited and no build is made. The app finds its server in a small signed settings file
+([docs/features/server-discovery.md](../docs/features/server-discovery.md)). A full deploy ends
+by printing the command that writes and signs that file, with the four stack outputs it needs
+already filled in: `ApiUrl` (compute), `UserPoolId` and `AppClientId` (auth), and
+`PhotoCdnDomain` (storage), for example:
+
+```sh
+node scripts/app-config/app-config.ts sign \
+  --api https://abc123.execute-api.us-east-1.amazonaws.com \
+  --region us-east-1 --pool-id us-east-1_AbCdEf123 --client-id 1example23456789abcdefghij \
+  --media https://d111111abcdef8.cloudfront.net
 ```
 
-Then ship a TestFlight build ([apps/ios/README.md](../apps/ios/README.md#environments)) and
-sign in from Settings with `LISTORA_OWNER_EMAIL`: the app emails you a code. The URL changes
-only when a domain is added ([Without a domain](#without-a-domain)); the client id only if the
-auth stack is replaced.
+Run it from the repository root on the Mac that holds the signing key (made once with
+`node scripts/app-config/app-config.ts init`). It prints the git commands that publish the
+file; then `node scripts/app-config/app-config.ts verify --published` checks what the app will
+read. An installed app picks the file up the next time it comes forward. Sign in with
+`LISTORA_OWNER_EMAIL`: the app emails you a code. Publish a new file only when a value changes:
+the address and the photo host when a domain is added ([Without a domain](#without-a-domain)),
+the pool and client ids only if the auth stack is replaced.
 
 **The owner's account.** The auth stack creates the owner's Cognito user, verified and without
 a password, so the first sign-in is an emailed code like every later one. Changing
@@ -348,7 +407,7 @@ Most commits change only code, and redeploying every stack through CloudFormatio
 slow (a compute stack update alone takes about four minutes). `--code-only` is the fast path:
 
 ```sh
-scripts/deploy-personal.sh --code-only --profile prequal-main
+scripts/deploy-personal.sh --code-only --profile listora-admin
 ```
 
 It runs the same local checks, account check, stack checks, and offline synthesis as the full
@@ -430,22 +489,24 @@ deploy can change through the bootstrap is bounded by Listora's bootstrap templa
 ([Trust boundary](#trust-boundary)), which exclude the deploy role itself.
 
 **One-time setup**, after the workflow is on `main`, with administrator credentials (the
-`prequal-main` profile in the examples):
+`listora-admin` profile in the examples):
 
-1. **Deploy the role.** The account already has a GitHub OIDC provider (it belongs to another
-   app, which keeps it): `githubOidcProvider=existing` trusts it as it is. The restricted
-   bootstrap cannot deploy this stack, by design, so it deploys with plain CloudFormation:
+1. **Deploy the role.** A new account has no GitHub OIDC provider, and the stack creates it
+   (`githubOidcProvider=create`, the default). If the account already has one (an account can
+   have only one per URL), add `-c githubOidcProvider=existing` to trust it as it is. The
+   restricted bootstrap cannot deploy this stack, by design, so it deploys with plain
+   CloudFormation:
 
    ```sh
    cd infra
    npx cdk synth listora-personal-deploy-access --quiet --output cdk.out/deploy-access \
-     -c env=personal -c account=976033325938 -c imageTag="$(git rev-parse HEAD)" \
-     -c ownerEmail=<owner> -c githubOidcProvider=existing
-   aws cloudformation deploy --profile prequal-main --region us-east-1 \
+     -c env=personal -c account=<account> -c imageTag="$(git rev-parse HEAD)" \
+     -c ownerEmail=<owner>
+   aws cloudformation deploy --profile listora-admin --region us-east-1 \
      --stack-name listora-personal-deploy-access \
      --template-file cdk.out/deploy-access/listora-personal-deploy-access.template.json \
      --capabilities CAPABILITY_NAMED_IAM --tags project=listora environment=personal
-   aws cloudformation update-termination-protection --profile prequal-main --region us-east-1 \
+   aws cloudformation update-termination-protection --profile listora-admin --region us-east-1 \
      --enable-termination-protection --stack-name listora-personal-deploy-access
    ```
 
@@ -465,7 +526,7 @@ deploy can change through the bootstrap is bounded by Listora's bootstrap templa
    JSON
    gh api -X POST repos/toniojbusiness/listora/environments/personal/deployment-branch-policies \
      -f name=main -f type=branch
-   gh variable set AWS_ACCOUNT_ID --env personal --body 976033325938
+   gh variable set AWS_ACCOUNT_ID --env personal --body <account>
    gh variable set AWS_REGION --env personal --body us-east-1
    gh secret set OWNER_EMAIL --env personal --body <owner, lowercase>
    ```
@@ -523,8 +584,8 @@ hand. Before the data stack:
   unreadable).
 
 Listora's bootstrap (`CDKToolkit-listora`, termination-protected) and the
-`listora-personal-cdk-execution` policy go last. Leave the account's default `CDKToolkit` alone:
-other apps deploy through it.
+`listora-personal-cdk-execution` policy go last. Leave a default `CDKToolkit` alone, if the
+account has one: other apps deploy through it.
 
 ## First deploy of an environment
 
@@ -588,16 +649,14 @@ arn:aws:iam::<account>:policy/listora-<env>-cdk-execution --termination-protecti
    Set real values with `aws secretsmanager put-secret-value --secret-id
 listora/staging/<name> --secret-string ...`, then redeploy or force a new ECS deployment so
    tasks read them.
-8. **Point the iPhone app at it (personal only).** Read the compute stack's `ApiUrl` output
-   (`https://api.<domain>`, or the execute-api URL without a domain):
-   `aws cloudformation describe-stacks --stack-name listora-personal-compute --query
-"Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text`. Set it as
-   `API_BASE_URL` in `apps/ios/Config/Prod.xcconfig` (see
-   [apps/ios/README.md](../apps/ios/README.md#environments)) before the next TestFlight build,
-   and `COGNITO_CLIENT_ID` from the auth stack's `AppClientId` output (`COGNITO_REGION` is the
-   region).
-   Run this again whenever the URL changes (adding a domain later changes it; see
-   [Adding a domain later](#without-a-domain)).
+8. **Point the app at it (personal only).** Sign and publish the app's settings file with the
+   command the deploy printed ([Point the app at it](#point-the-app-at-it)); no xcconfig is
+   edited and no build is made. Its values are stack outputs, which
+   `aws cloudformation describe-stacks --stack-name listora-personal-<stack> --query
+"Stacks[0].Outputs[?OutputKey=='<output>'].OutputValue" --output text` also reads: `ApiUrl`
+   (compute), `UserPoolId` and `AppClientId` (auth), and `PhotoCdnDomain` (storage).
+   Publish a new file whenever one of them changes (adding a domain later changes the address
+   and the photo host; see [Adding a domain later](#without-a-domain)).
 
 Later deploys are step 5 only.
 
@@ -643,9 +702,9 @@ an administrator, whatever inline policy it gives the role. Tests check that eve
 it and that every action a role is given is within it.
 
 **Follow-up (T-33, security hardening):** scoping the service grants to Listora's tagged
-resources. They are service-wide (`ec2:*` on every resource), and the personal account also
-holds another app's stacks, so a reviewed template can still name another app's resource of
-those services.
+resources. They are service-wide (`ec2:*` on every resource), so in an account that also
+holds another app's stacks a reviewed template can still name that app's resource of those
+services. The personal account holds only Listora.
 
 ## Conventions
 

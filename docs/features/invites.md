@@ -82,11 +82,11 @@ can lock others out of signing up by sending wrong codes.
 
 ### Reaching invitees in the SES sandbox
 
-The personal environment's AWS account has SES production access (granted 2026-10-27), so the
-pool's codes reach any address and it runs with `INVITE_EMAIL_VERIFICATION=none`
-(`ENVIRONMENT_SETTINGS.personal.signIn`): redeeming answers `ready` at once. An account still in
-SES's sandbox, which sends only to verified addresses, sets `ses`: redeeming then also makes the
-invitee's address an SES email identity (`CreateEmailIdentity`), which emails them a
+The personal environment's AWS account is new, so its SES is still in the sandbox, which sends
+only to verified addresses, and it runs with `INVITE_EMAIL_VERIFICATION=ses`
+(`ENVIRONMENT_SETTINGS.personal.signIn`). An account with SES production access, whose codes
+reach any address, sets `none`: redeeming answers `ready` at once. With `ses`, redeeming also
+makes the invitee's address an SES email identity (`CreateEmailIdentity`), which emails them a
 verification link from Amazon Web Services. Until they click it, `redeemInvite` answers
 `status: email_verification_sent` and the app says to open that email first; Continue redeems
 again, and once SES reports the address verified the answer is `ready` and the sign-in code is

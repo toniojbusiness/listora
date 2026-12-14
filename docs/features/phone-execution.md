@@ -168,9 +168,13 @@ photos, and hands checks to the seller. Every rule stays in the runtime.
   photos are the server's `listing` image, sized and compressed once when the photo was
   processed ([photos.md](photos.md)); the app downloads each one once and hands it to every
   marketplace that posts it. It downloads only from Listora's own photo hosts, the API and the
-  build's media host (`MEDIA_BASE_URL`, the photo CDN), over https (plain http only from a Dev
-  build's own local API), follows no redirect, and stops at 15 MB (`PhotoCache`): a call can't
-  make the phone fetch anything else, on the internet or on the seller's own network.
+  media host (the photo CDN), over https (plain http only from a Dev build's own local API),
+  follows no redirect, and stops at 15 MB (`PhotoCache`): a call can't make the phone fetch
+  anything else, on the internet or on the seller's own network. A Dev or Staging build takes
+  the two hosts from its xcconfig (`API_BASE_URL`, `MEDIA_BASE_URL`). The release build takes
+  them from the settings file in force (`apiBaseURL`, `mediaBaseURL`), read again for every
+  photo, so it has no photo host before a file exists and follows a new file at once
+  ([server-discovery.md](server-discovery.md)).
 - **The controller page** loads Listora's blank page once and never navigates after it: its
   navigation policy cancels every later load (`ControllerLoad`), and the `listora` message
   handler answers only that page's main frame (`RuntimeLane`).

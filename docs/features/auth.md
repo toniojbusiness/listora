@@ -101,14 +101,18 @@ people they invite:
 EMAIL_OTP]` (Cognito requires `PASSWORD` in the list; nobody has one), MFA off (one-time
   codes cannot be combined with it), and no account recovery (there is no password to reset).
 - **SES sending.** Email codes need the pool to send through SES (`DEVELOPER`). The email stack
-  holds the owner's address as an SES identity, which in the SES sandbox was also what let SES
-  send to it. The account has SES production access since 2026-10-27, so codes reach invitees
-  too ([invites.md](invites.md#reaching-invitees-in-the-ses-sandbox)). The codes come from the owner's own address without a domain, and from
-  `no-reply@<domain>` (the domain's DKIM-verified identity) with one.
+  holds the owner's address as an SES identity, which in the SES sandbox is also what lets SES
+  send to it. A new account's SES is in that sandbox, so each invitee's address is verified
+  the same way before their codes can reach them
+  ([invites.md](invites.md#reaching-invitees-in-the-ses-sandbox)). The codes come from the
+  owner's own address without a domain, and from `no-reply@<domain>` (the domain's
+  DKIM-verified identity) with one.
 - **The one-time setup.** Creating the identity emails the owner a verification link from AWS.
   `scripts/deploy-personal.sh` waits after the email stack until it is clicked, then deploys
-  the pool, and at the end prints `COGNITO_CLIENT_ID` for the iPhone app's
-  `Config/Prod.xcconfig` (infra/README.md, Deploying the personal environment).
+  the pool, and at the end prints the command that signs the app's settings file, with the
+  pool's id and its app client id in it. The release app reads its sign-in pool from that
+  file; nothing is set in `Config/Prod.xcconfig` ([server-discovery.md](server-discovery.md);
+  infra/README.md, Point the app at it).
 - **The app client** is the iPhone app's, as specified below for staging and prod, minus the
   OAuth settings: `ALLOW_USER_AUTH` and refresh only, no secret, ID and access tokens for an
   hour, refresh tokens for 30 days, and 10 minutes to enter a code.
