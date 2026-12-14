@@ -1,0 +1,117 @@
+/*
+ * Today's own layout. Colors, sizes, and type are the design tokens; nothing here names a raw
+ * color or styles a `ds-` class. The card's icon tile and the fact chip are private to this
+ * feature until the design language has the iPad's `StampMark` and `Chip`.
+ */
+
+.today-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingLg);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingSm);
+}
+
+.today-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacingSm);
+}
+
+.today-card-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+.today-card-title {
+  margin: 0;
+  color: var(--textPrimary);
+  font: var(--typeHeadline);
+  overflow-wrap: anywhere;
+}
+
+.today-card-detail {
+  margin: 0;
+  color: var(--textSecondary);
+  font: var(--typeSubheadline);
+  overflow-wrap: anywhere;
+}
+
+.today-card-marks,
+.today-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacingXs);
+}
+
+.today-card-marks {
+  margin-bottom: var(--spacingXxs);
+}
+
+/* The icon tile that stands where an item's photo would: the iPad's stamp mark. */
+.today-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border: 2px solid currentcolor;
+  border-radius: var(--radiusSmall);
+  color: var(--brand);
+}
+
+.today-mark[data-attention='true'] {
+  color: var(--warning);
+}
+
+/* One fact of a card: a ship-by date, a bin, a client. */
+.today-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacingXxs);
+  padding: var(--spacingXxs) var(--spacingXs);
+  border-radius: var(--radiusSmall);
+  background: var(--surfaceSecondary);
+  color: var(--textPrimary);
+  font: var(--typeSmallEmphasis);
+}
+
+.today-caught-up {
+  display: flex;
+  align-items: center;
+  gap: var(--spacingSm);
+}
+
+.today-caught-up p {
+  margin: 0;
+}
+
+.today-money {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingXxs);
+  margin-bottom: var(--spacingSm);
+}
+
+.today-money p {
+  margin: 0;
+}
+
+.today-money-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacingXs);
+}

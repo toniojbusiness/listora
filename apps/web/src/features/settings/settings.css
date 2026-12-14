@@ -1,0 +1,128 @@
+/*
+ * Settings' own layout. Colors, sizes, and type are the design tokens; nothing here names a raw
+ * color or styles a `ds-` class. The round initials mark is private to this feature until the
+ * design language has the iPad's `Avatar`.
+ */
+
+.settings-profile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacingMd);
+}
+
+.settings-profile-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+.settings-profile-words p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: var(--brandSoft);
+  color: var(--brand);
+  font: var(--typeTitle);
+  font-family: var(--fontDisplay);
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingMd);
+}
+
+.settings-form p {
+  margin: 0;
+}
+
+.settings-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingSm);
+}
+
+.settings-email {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingXxs);
+  overflow-wrap: anywhere;
+}
+
+.settings-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingSm);
+  margin: 0;
+}
+
+.settings-notes dt {
+  color: var(--textPrimary);
+  font: var(--typeEmphasis);
+}
+
+.settings-notes dd {
+  margin: 0;
+  color: var(--textSecondary);
+  font: var(--typeSubheadline);
+}
+
+.settings-marketplaces {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingMd);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-marketplace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingXs);
+}
+
+.settings-marketplace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacingXs);
+}
+
+.settings-marketplace-name {
+  margin: 0;
+  color: var(--textPrimary);
+  font: var(--typeHeadline);
+}
+
+.settings-mode {
+  padding: var(--spacingXxs) var(--spacingXs);
+  border-radius: var(--radiusSmall);
+  background: var(--surfaceSecondary);
+  color: var(--textSecondary);
+  font: var(--typeSmallEmphasis);
+}
+
+.settings-account {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacingSm);
+}
+
+.settings-account p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
