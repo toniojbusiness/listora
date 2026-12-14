@@ -161,12 +161,7 @@ describe('the restricted CDK execution policy', () => {
     for (const action of ['iam:CreateRole', 'iam:PutRolePolicy', 'iam:UpdateAssumeRolePolicy']) {
       expect(allows(Statement, action, role(deployRoleName('personal')), bounded)).toBe(false);
       expect(
-        allows(
-          Statement,
-          action,
-          role(`cdk-hnb659fds-deploy-role-${ACCOUNT}-us-east-1`),
-          bounded,
-        ),
+        allows(Statement, action, role(`cdk-hnb659fds-deploy-role-${ACCOUNT}-us-east-1`), bounded),
       ).toBe(false);
       expect(allows(Statement, action, role('listora-prod-compute-TaskRole'), bounded)).toBe(false);
       expect(allows(Statement, action, role('admin'), bounded)).toBe(false);
