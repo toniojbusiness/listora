@@ -472,44 +472,53 @@ Each build configuration reads one xcconfig file in `Config/`, and `AppConfigura
 values from Info.plist at launch. A missing or invalid value stops the app at launch with an
 error that names the key.
 
-| Configuration     | xcconfig                  | `API_BASE_URL`                                              | Sign-in                            | Bundle id suffix |
-| ----------------- | ------------------------- | ----------------------------------------------------------- | ---------------------------------- | ---------------- |
-| `Dev-Debug`       | `Config/Dev.xcconfig`     | `http://127.0.0.1:3000` (local API)                         | the local API's dev driver         | `.dev`           |
-| `Staging-Release` | `Config/Staging.xcconfig` | placeholder `.invalid` host                                 | none until staging has a user pool | `.staging`       |
-| `Prod-Release`    | `Config/Prod.xcconfig`    | the personal environment's `ApiUrl` (its `execute-api` URL) | its user pool's iPhone app client  | none             |
+| Configuration     | xcconfig                  | Server                                              | Sign-in                            | Bundle id suffix |
+| ----------------- | ------------------------- | --------------------------------------------------- | ---------------------------------- | ---------------- |
+| `Dev-Debug`       | `Config/Dev.xcconfig`     | `API_BASE_URL`: `http://127.0.0.1:3000` (local API) | the local API's dev driver         | `.dev`           |
+| `Staging-Release` | `Config/Staging.xcconfig` | `API_BASE_URL`: a placeholder `.invalid` host       | none until staging has a user pool | `.staging`       |
+| `Prod-Release`    | `Config/Prod.xcconfig`    | none baked in: found from a signed settings file    | the pool the settings file names   | none             |
 
 - Run and test use `Dev-Debug`; archive uses `Prod-Release`. The build type is part of each
   name because Xcode gives Swift packages debug settings only for configurations whose name
   contains "Debug".
-- Dev uses plain HTTP so the simulator can reach `npm run dev:api` on this Mac. Staging and
-  Prod must use HTTPS; `AppConfiguration` rejects anything else.
+- **`Prod-Release` is the build to install on a seller's iPad or iPhone.** It finds its server
+  ([docs/features/server-discovery.md](../../docs/features/server-discovery.md)): it carries no
+  API address, sign-in pool, or photo host. It fetches a small signed settings file from
+  `SERVER_DISCOVERY_URLS` (a file on this repository's `app-config` branch), accepts it only when
+  a key in `SERVER_DISCOVERY_PUBLIC_KEYS` signed it, keeps the last good one on the device, and
+  shows "Listora is being set up" until one exists. Moving the backend means publishing a new
+  file with `scripts/app-config`, not a new build: after a deploy, run
+  `node scripts/app-config/app-config.ts sign` with the values the deploy printed, publish, and
+  check with `verify --published`. `Config/Prod.xcconfig` must name no `API_BASE_URL` or
+  `COGNITO_CLIENT_ID`; `AppConfiguration` refuses a build that names both a discovery address and
+  a server of its own.
+- Dev uses plain HTTP so the simulator can reach `npm run dev:api` on this Mac. Staging must use
+  HTTPS, and so must every address in a settings file; `AppConfiguration` and the settings check
+  reject anything else.
 - Only the Dev Info.plists (the app's and the Share Extension's) carry the ATS local-networking
   exception (`NSAllowsLocalNetworking`). XcodeGen derives them from the shared plists, and
   `make ios-check-ats` (part of `make ios-test`) fails if Staging or Prod would ship it.
-- The Staging host ends in `.invalid` and never resolves until it is set. Prod points at the
-  personal environment, which is production for now (there is no separate Personal
-  configuration): its `API_BASE_URL` is the compute stack's `ApiUrl` output, the HTTP API's
-  `execute-api` URL until the environment has a domain, then `https://api.<domain>`, so update
-  it and ship a build when the domain is added, before the `execute-api` URL is turned off
-  ([infra/README.md](../../infra/README.md#without-a-domain)). Staging's domain arrives
-  with the staging AWS account (gate G-AWS, T-30).
-- Sign-in outside Dev needs `COGNITO_REGION` and `COGNITO_CLIENT_ID`, the user pool's region
-  and its iPhone app client (`Base.xcconfig` leaves both empty). `scripts/deploy-personal.sh`
-  prints Prod's with the API URL; set them in `Config/Prod.xcconfig` before the next TestFlight
-  build. An empty client id is a build that cannot sign in, not an error.
+- The Staging host ends in `.invalid` and never resolves until it is set. Staging's domain
+  arrives with the staging AWS account (gate G-AWS, T-30). Staging signs in once
+  `COGNITO_REGION` and `COGNITO_CLIENT_ID`, the user pool's region and its iPhone app client, are
+  set in `Config/Staging.xcconfig` (`Base.xcconfig` leaves both empty); an empty client id is a
+  build that cannot sign in, not an error.
 - To point Dev at a different port or host (for example a LAN address for a physical device),
   copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` (gitignored) and set
   `API_BASE_URL` there.
-- No configuration value is a secret. Never put credentials in an xcconfig file.
+- No configuration value is a secret. Never put credentials in an xcconfig file. The key that
+  signs the settings file is not in the repository: only its public half is, in
+  `Config/Prod.xcconfig`.
 
 ## Installing on your iPhone
 
 `make ios-install-device` builds the app for the iPhone connected to this Mac, signs it with the
 Apple ID signed in to Xcode, installs it, and launches it (`scripts/ios-install-device.sh`). A
 free Apple ID works: Xcode gives it a Personal Team, which needs no Apple Developer Program
-account. It builds `Prod-Release` by default, so the app talks to the personal environment and
-signs in with its user pool; `IOS_DEVICE_CONFIGURATION=Dev-Debug` builds Dev instead (Dev also
-needs a LAN `API_BASE_URL` in `Config/Local.xcconfig`).
+account. It builds `Prod-Release` by default, the build for a seller's device: the app finds its
+server from the published settings file and signs in with the pool that file names
+([Environments](#environments)); `IOS_DEVICE_CONFIGURATION=Dev-Debug` builds Dev instead (Dev
+also needs a LAN `API_BASE_URL` in `Config/Local.xcconfig`).
 
 The signing values live in `Config/Device.xcconfig` (gitignored). The command passes
 `Config/PersonalTeam.xcconfig`, which includes it, to `xcodebuild -xcconfig`, so its values
