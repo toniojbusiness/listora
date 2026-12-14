@@ -71,14 +71,15 @@ export function report(sizes: readonly FileSize[]): string[] {
     kinds.set(kind, [...(kinds.get(kind) ?? []), size]);
   }
   const first = sizes.filter((size) => size.first);
+  const files = (count: number): string => (count === 1 ? '1 file' : `${String(count)} files`);
   return [
     `${''.padEnd(44)}${'on disk'.padStart(11)}${'gzip'.padStart(11)}`,
-    line(`the first page (${String(first.length)} files)`, total(first)),
+    line(`the first page (${files(first.length)})`, total(first)),
     ...first.map((size) => line(`  ${size.file}`, size)),
     ...[...kinds.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
-      .map(([kind, files]) => line(`every ${kind} (${String(files.length)} files)`, total(files))),
-    line(`everything (${String(sizes.length)} files)`, total(sizes)),
+      .map(([kind, ofKind]) => line(`every ${kind} (${files(ofKind.length)})`, total(ofKind))),
+    line(`everything (${files(sizes.length)})`, total(sizes)),
   ];
 }
 
