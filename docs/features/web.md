@@ -234,6 +234,8 @@ export const feature: WebFeature = {
   ],
   nav: [{ label: 'Money', to: '/money', order: NAV_ORDER.money }],
   clientSections: [{ id: 'money', title: 'Money', order: 20, Component: MoneySection }],
+  saleSections: [{ id: 'split', title: 'The split', order: 20, Component: SaleSplit }],
+  everyoneSections: [{ id: 'money', title: 'Money', order: 20, Component: EveryoneMoney }],
 };
 ```
 
@@ -245,10 +247,27 @@ export const feature: WebFeature = {
   the frame lists the clients by number, with their color and code letters (`listClients`;
   `useClients()` shares that one answer). A client's row goes to `/clients/<id>`, which the
   clients feature owns.
-- **Sections of a client's page**: the clients feature assembles the page from the sections
-  every feature hands over (`FeatureSet.clientSections`), each drawn with the client.
-- Two features may not claim one route, one side-list address, one section id, or the home
-  page, and a feature's `name` must be its folder: the app and its tests fail naming both
+- **Rows of the side list**, continued. A row is lit on its own address and on the pages under
+  it. A row with `end: true` is lit only on its own address: `{ label: 'Inventory', to:
+'/items', order: NAV_ORDER.items, end: true }`. Under the Clients heading the frame draws
+  Everyone (`/clients`), each client (`/clients/<id>`), My own (`/clients/my-own`), and To sort
+  (`/clients/to-sort`), which is there only while `unsortedItemCount` is above 0, with the
+  count. The clients feature owns those four routes.
+- **Sections of a client's page** (`clientSections`): the clients feature assembles the page
+  from the sections every feature hands over, each drawn with the client:
+  `Component: ({ client }) => ...`.
+- **Sections of a sale's page** (`saleSections`): the same, for the sales feature's page of one
+  sale, each drawn with the sale's id: `saleSections: [{ id: 'split', title: 'The split',
+order: 20, Component: ({ saleId }) => ... }]`.
+- **Sections of the Everyone page** (`everyoneSections`): the same, for the page of every
+  client together, drawn with nothing: `everyoneSections: [{ id: 'money', title: 'Money',
+order: 20, Component: () => ... }]`.
+- **Reading them.** A screen that assembles a page reads every feature's contribution with
+  `useFeatures()` (`src/frame/features.ts`): `const { clientSections } = useFeatures();`. It
+  works in any screen inside the signed-in frame, and a screen never calls `discoverFeatures()`
+  itself.
+- Two features may not claim one route, one side-list address, one section id of a page, or the
+  home page, and a feature's `name` must be its folder: the app and its tests fail naming both
   features, instead of one quietly hiding the other.
 
 ## States

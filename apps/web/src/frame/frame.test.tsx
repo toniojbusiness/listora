@@ -47,7 +47,14 @@ test('features are put together: routes, rows in the side list order, client sec
 });
 
 test('a build with no feature folders has an empty set', () => {
-  expect(collectFeatures({})).toEqual({ features: [], routes: [], nav: [], clientSections: [] });
+  expect(collectFeatures({})).toEqual({
+    features: [],
+    routes: [],
+    nav: [],
+    clientSections: [],
+    saleSections: [],
+    everyoneSections: [],
+  });
   // The real folders of this build: whatever is there must pass the same checks.
   expect(() => discoverFeatures()).not.toThrow();
 });
@@ -182,4 +189,46 @@ test('what the tab kept is read back only when it is whole', () => {
   expect(tabStore.read()).toBeUndefined();
   window.sessionStorage.setItem('listora.session', 'not json');
   expect(tabStore.read()).toBeUndefined();
+});
+
+test('a sale’s page and the Everyone page are put together from sections, as a client’s is', () => {
+  const set = collectFeatures(
+    modules(
+      {
+        name: 'money',
+        saleSections: [{ id: 'split', title: 'The split', order: 20, Component: Section }],
+        everyoneSections: [{ id: 'money', title: 'Money', order: 20, Component: Section }],
+      },
+      {
+        name: 'pickups',
+        saleSections: [{ id: 'pickup', title: 'Pickup', order: 10, Component: Section }],
+        everyoneSections: [{ id: 'pickups', title: 'Pickups', order: 10, Component: Section }],
+      },
+    ),
+  );
+  expect(set.saleSections.map((section) => section.id)).toEqual(['pickup', 'split']);
+  expect(set.everyoneSections.map((section) => section.id)).toEqual(['pickups', 'money']);
+  // One id may be a client section, a sale section, and an Everyone section: each page has its own.
+  expect(() =>
+    collectFeatures(
+      modules({
+        name: 'money',
+        clientSections: [{ id: 'money', title: 'Money', order: 1, Component: Section }],
+        saleSections: [{ id: 'money', title: 'Money', order: 1, Component: Section }],
+        everyoneSections: [{ id: 'money', title: 'Money', order: 1, Component: Section }],
+      }),
+    ),
+  ).not.toThrow();
+});
+
+test.each([
+  ['saleSections', 'the sales and money features both have the sale section x'],
+  ['everyoneSections', 'the sales and money features both have the Everyone section x'],
+] as const)('two features may not claim one of the %s', (slot, message) => {
+  const section = [{ id: 'x', title: 'A', order: 1, Component: Section }];
+  expect(() =>
+    collectFeatures(
+      modules({ name: 'money', [slot]: section }, { name: 'sales', [slot]: section }),
+    ),
+  ).toThrow(new FeatureError(message));
 });

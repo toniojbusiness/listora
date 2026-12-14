@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, test } from 'vitest';
 
+import { useFeatures } from './frame/features.ts';
 import { NAV_ORDER } from './frame/nav-order.ts';
 import {
   clientFixture,
@@ -239,4 +240,96 @@ test('a reload keeps the session without the code being asked again', async () =
   await waitFor(() => {
     expect(app.store.kept?.refreshToken).toBe('refresh-1');
   });
+});
+
+test('under Clients: Everyone, each client, My own, and To sort only while something waits', async () => {
+  window.history.pushState({}, '', '/clients/client-1');
+  let unsorted = 0;
+  const app = testApp({
+    handler: (request) =>
+      new URL(request.url).pathname === '/v1/clients'
+        ? Response.json({
+            data: [clientFixture(1, 'JR', 'coral')],
+            unsortedItemCount: unsorted,
+            ownItemCount: 4,
+          })
+        : undefined,
+  });
+  app.draw();
+  await app.services.session.restore();
+  await signInThroughTheScreen(app);
+  const side = screen.getByRole('navigation', { name: 'Listora' });
+  await within(side).findByRole('link', { name: /Client 1/ });
+  const rows = (): (string | null)[] =>
+    within(side)
+      .getAllByRole('link')
+      .slice(1)
+      .map((link) => link.getAttribute('href'));
+  // Nothing to sort: the row is not there, as on the iPad.
+  expect(rows()).toEqual(['/clients', '/clients/client-1', '/clients/my-own']);
+  // Everyone is at /clients and is not lit on a client's own page under it.
+  expect(within(side).getByRole('link', { name: 'Everyone' }).hasAttribute('aria-current')).toBe(
+    false,
+  );
+  expect(
+    within(side)
+      .getByRole('link', { name: /Client 1/ })
+      .getAttribute('aria-current'),
+  ).toBe('page');
+  await userEvent.setup().click(within(side).getByRole('link', { name: 'Everyone' }));
+  expect(within(side).getByRole('link', { name: 'Everyone' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
+
+  unsorted = 3;
+  await app.services.queryClient.invalidateQueries();
+  expect(await within(side).findByRole('link', { name: 'To sort, 3 to sort' })).toBeDefined();
+  expect(rows()).toEqual(['/clients', '/clients/client-1', '/clients/my-own', '/clients/to-sort']);
+});
+
+test('a row with `end` is lit only on its own address; a screen reads the features', async () => {
+  window.history.pushState({}, '', '/items/item-1');
+  function ItemPage() {
+    const features = useFeatures();
+    return (
+      <h1>
+        {`Item with ${String(features.saleSections.length)} sale and ${String(features.everyoneSections.length)} Everyone sections`}
+      </h1>
+    );
+  }
+  const Nothing = () => null;
+  const app = testApp({
+    handler: clients,
+    features: [
+      {
+        name: 'items',
+        routes: [
+          { path: 'items', element: <h1>Items</h1> },
+          { path: 'items/:itemId', element: <ItemPage /> },
+        ],
+        nav: [{ label: 'Inventory', to: '/items', order: NAV_ORDER.items, end: true }],
+        saleSections: [{ id: 'item', title: 'Item', order: 1, Component: Nothing }],
+      },
+      {
+        name: 'money',
+        routes: [{ path: 'money/*', element: <h1>Money</h1> }],
+        nav: [{ label: 'Money', to: '/money', order: NAV_ORDER.money }],
+        everyoneSections: [{ id: 'money', title: 'Money', order: 1, Component: Nothing }],
+      },
+    ],
+  });
+  app.draw();
+  await app.services.session.restore();
+  await signInThroughTheScreen(app);
+  expect(
+    await screen.findByRole('heading', { name: 'Item with 1 sale and 1 Everyone sections' }),
+  ).toBeDefined();
+  const side = screen.getByRole('navigation', { name: 'Listora' });
+  expect(within(side).getByRole('link', { name: 'Inventory' }).hasAttribute('aria-current')).toBe(
+    false,
+  );
+  await userEvent.setup().click(within(side).getByRole('link', { name: 'Inventory' }));
+  expect(within(side).getByRole('link', { name: 'Inventory' }).getAttribute('aria-current')).toBe(
+    'page',
+  );
 });

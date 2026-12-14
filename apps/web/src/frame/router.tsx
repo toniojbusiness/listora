@@ -1,6 +1,6 @@
 import { Link, useRouteError, type RouteObject } from 'react-router';
 
-import type { FeatureSet } from './features.ts';
+import { FeaturesContext, type FeatureSet } from './features.ts';
 import { Shell, Welcome } from './Shell.tsx';
 import { EmptyState, ErrorState } from './states.tsx';
 
@@ -43,7 +43,12 @@ export function appRoutes(features: FeatureSet): RouteObject[] {
   return [
     {
       path: '/',
-      element: <Shell nav={features.nav} />,
+      // Every screen inside the frame can read the features (`useFeatures`).
+      element: (
+        <FeaturesContext value={features}>
+          <Shell nav={features.nav} />
+        </FeaturesContext>
+      ),
       errorElement: <RouteProblem />,
       children: [
         {

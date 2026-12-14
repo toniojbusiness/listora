@@ -52,10 +52,13 @@ function ClientRow({ client }: { readonly client: Client }) {
   );
 }
 
-/** The clients' rows, or what stands in their place while they load, fail, or are none. */
+/**
+ * The rows under the Clients heading, as on the iPad: Everyone, each client by number, My own,
+ * and To sort, which is there only while something is waiting to be sorted. While the clients
+ * load or fail, what stands in their place.
+ */
 function ClientRows() {
   const clients = useClients();
-  // A row of the list that is not a client: the wait, the failure, or that there are none.
   if (clients.isPending) {
     return (
       <li>
@@ -84,14 +87,37 @@ function ClientRows() {
       </li>
     );
   }
-  if (clients.data.data.length === 0) {
-    return (
-      <li className="frame-side-state">
-        <p className="ds-type-subheadline ds-text-secondary">No clients yet.</p>
-      </li>
-    );
-  }
-  return clients.data.data.map((client) => <ClientRow key={client.id} client={client} />);
+  const { data, unsortedItemCount } = clients.data;
+  return (
+    <>
+      <SideNavRow
+        to="/clients"
+        end
+        label="Everyone"
+        mark={<ClientMark color={null} icon="everyone" size="row" />}
+      />
+      {data.length === 0 ? (
+        <li className="frame-side-state">
+          <p className="ds-type-subheadline ds-text-secondary">No clients yet.</p>
+        </li>
+      ) : (
+        data.map((client) => <ClientRow key={client.id} client={client} />)
+      )}
+      <SideNavRow
+        to="/clients/my-own"
+        label="My own"
+        mark={<ClientMark color={null} icon="own" size="row" />}
+      />
+      {unsortedItemCount > 0 ? (
+        <SideNavRow
+          to="/clients/to-sort"
+          label="To sort"
+          mark={<ClientMark color={null} icon="toSort" size="row" />}
+          badge={{ count: unsortedItemCount, label: 'to sort' }}
+        />
+      ) : null}
+    </>
+  );
 }
 
 /**
@@ -116,7 +142,7 @@ export function Shell({ nav }: { readonly nav: readonly NavRow[] }) {
                 <SideNavRow
                   key={row.to}
                   to={row.to}
-                  end={row.to === '/'}
+                  end={row.end ?? row.to === '/'}
                   label={row.label}
                   {...(row.icon === undefined ? {} : { icon: row.icon })}
                 />

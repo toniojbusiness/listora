@@ -16,6 +16,11 @@ export interface NavRow {
   readonly to: string;
   /** Lower comes first. `NAV_ORDER` (nav-order.ts) has each feature's place. */
   readonly order: number;
+  /**
+   * The row is lit only on its own address, not on the pages under it: a row at `/clients`
+   * that should not be lit on `/clients/<id>`. The home row (`/`) is always like this.
+   */
+  readonly end?: boolean;
   /** An icon of the design system, drawn before the label and hidden from screen readers. */
   readonly icon?: ComponentType<{ className?: string }>;
 }
@@ -31,6 +36,31 @@ export interface ClientSection {
   readonly Component: ComponentType<{ readonly client: Client }>;
 }
 
+/** A section a feature draws on a sale's page (the sales feature assembles the page). */
+export interface SaleSection {
+  /** Unique among every feature's sale sections; also the section's anchor on the page. */
+  readonly id: string;
+  /** The section's heading, such as `The client's share`. */
+  readonly title: string;
+  /** Lower comes first. */
+  readonly order: number;
+  readonly Component: ComponentType<{ readonly saleId: string }>;
+}
+
+/**
+ * A section a feature draws on the Everyone page, which is every client together and so is
+ * given no client (the clients feature assembles the page).
+ */
+export interface EveryoneSection {
+  /** Unique among every feature's Everyone sections; also the section's anchor on the page. */
+  readonly id: string;
+  /** The section's heading, such as `Money`. */
+  readonly title: string;
+  /** Lower comes first. */
+  readonly order: number;
+  readonly Component: ComponentType;
+}
+
 export interface WebFeature {
   /** The folder's name. */
   readonly name: string;
@@ -42,4 +72,6 @@ export interface WebFeature {
   readonly routes?: readonly RouteObject[];
   readonly nav?: readonly NavRow[];
   readonly clientSections?: readonly ClientSection[];
+  readonly saleSections?: readonly SaleSection[];
+  readonly everyoneSections?: readonly EveryoneSection[];
 }

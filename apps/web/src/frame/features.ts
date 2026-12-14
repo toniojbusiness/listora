@@ -1,6 +1,7 @@
+import { createContext, use } from 'react';
 import type { RouteObject } from 'react-router';
 
-import type { ClientSection, NavRow, WebFeature } from './feature.ts';
+import type { ClientSection, EveryoneSection, NavRow, SaleSection, WebFeature } from './feature.ts';
 
 /** Every feature's contribution, checked and put in order. */
 export interface FeatureSet {
@@ -11,6 +12,10 @@ export interface FeatureSet {
   readonly nav: readonly NavRow[];
   /** A client's page's sections, top to bottom. */
   readonly clientSections: readonly ClientSection[];
+  /** A sale's page's sections, top to bottom. */
+  readonly saleSections: readonly SaleSection[];
+  /** The Everyone page's sections, top to bottom. */
+  readonly everyoneSections: readonly EveryoneSection[];
 }
 
 /** A feature folder is wrong in a way that would break another feature or the frame. */
@@ -76,6 +81,12 @@ export function collectFeatures(modules: Readonly<Record<string, FeatureModule>>
     for (const section of feature.clientSections ?? []) {
       claim('client section', section.id, feature.name);
     }
+    for (const section of feature.saleSections ?? []) {
+      claim('sale section', section.id, feature.name);
+    }
+    for (const section of feature.everyoneSections ?? []) {
+      claim('Everyone section', section.id, feature.name);
+    }
     features.push(feature);
   }
 
@@ -84,6 +95,8 @@ export function collectFeatures(modules: Readonly<Record<string, FeatureModule>>
     routes: features.flatMap((feature) => feature.routes ?? []),
     nav: byOrder(features.flatMap((feature) => feature.nav ?? [])),
     clientSections: byOrder(features.flatMap((feature) => feature.clientSections ?? [])),
+    saleSections: byOrder(features.flatMap((feature) => feature.saleSections ?? [])),
+    everyoneSections: byOrder(features.flatMap((feature) => feature.everyoneSections ?? [])),
   };
 }
 
@@ -92,4 +105,20 @@ export function discoverFeatures(): FeatureSet {
   return collectFeatures(
     import.meta.glob<FeatureModule>('../features/*/feature.{ts,tsx}', { eager: true }),
   );
+}
+
+/** The features of the app that is running, for the screens inside the signed-in frame. */
+export const FeaturesContext = createContext<FeatureSet | undefined>(undefined);
+
+/**
+ * Every feature's contribution, for a screen that assembles a page from what other features
+ * hand over: a client's page from `clientSections`, a sale's from `saleSections`, the Everyone
+ * page from `everyoneSections`. A screen reads them here and never finds the features itself.
+ */
+export function useFeatures(): FeatureSet {
+  const features = use(FeaturesContext);
+  if (features === undefined) {
+    throw new Error('useFeatures is for a screen inside the signed-in frame');
+  }
+  return features;
 }
