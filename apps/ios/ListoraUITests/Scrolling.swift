@@ -7,6 +7,16 @@ extension XCUIApplication {
         UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
     }
 
+    /// Waits for Today on a launch against the local stack: its count of cards, or "You're all
+    /// caught up" where the stack's account has nothing to do (a test run alone, on a fresh
+    /// stack).
+    func waitForToday(timeout: TimeInterval = 20) -> Bool {
+        descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", ["today.count", "today.caughtUp"]))
+            .firstMatch
+            .waitForExistence(timeout: timeout)
+    }
+
     /// Scrolls until `element` can be tapped, and says whether it can. A list builds its rows as
     /// they scroll in, so one far down does not exist yet: the swipes go on whether or not it
     /// does, which matters most in an iPad's sheets, shorter than an iPhone's screen. `container`

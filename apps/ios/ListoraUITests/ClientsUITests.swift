@@ -160,10 +160,7 @@ final class ClientsUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ].merging(environment) { _, added in added }
         app.launchQuietly()
-        let today = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier IN %@", ["today.count", "today.caughtUp"]))
-            .firstMatch
-        try require(today.waitForExistence(timeout: 20), "Today did not load")
+        try require(app.waitForToday(), "Today did not load")
     }
 
     /// Opens one of the clients rows ("Everyone", "Client 3", "To sort"): the sidebar's on an
@@ -193,15 +190,20 @@ final class ClientsUITests: XCTestCase {
     /// Moves the ticked items to `client`, with the client's next codes or to type them after.
     private func move(to client: ClientsAPI.Client, typingCodes: Bool) throws {
         app.buttons["clients.sort.move"].tap()
+        // The sheet's rows scroll under the bar that holds Move, and a tap on a row there lands
+        // on Move (an iPad's sheet is short enough for it): each is brought clear of the bar first.
+        let confirm = app.buttons["clients.move.confirm"]
         let destination = app.buttons["clients.move.client-\(client.number)"]
         try require(scroll(to: destination), "the client is not offered as a destination")
+        destination.scrollClear(of: confirm, in: app)
         destination.tap()
         if typingCodes {
             let typed = app.buttons["clients.move.codes.typed"]
             try require(scroll(to: typed), "no way to type the codes after the move")
+            typed.scrollClear(of: confirm, in: app)
             typed.tap()
         }
-        app.buttons["clients.move.confirm"].tap()
+        confirm.tap()
         try require(destination.waitForNonExistence(timeout: 15), "the move did not finish")
     }
 

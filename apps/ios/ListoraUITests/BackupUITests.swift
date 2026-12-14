@@ -109,7 +109,11 @@ final class BackupUITests: XCTestCase {
         let off = app.buttons["backup.weekly.off"]
         try require(scroll(to: off), "no Turn off button")
         off.tap()
-        let confirm = app.buttons["Turn off"].firstMatch
+        // The confirmation's own button, not the one that asked for it, which reads the same
+        // (an iPad shows the confirmation beside it, an iPhone under it).
+        let confirm = app.buttons.matching(
+            NSPredicate(format: "label == %@ AND identifier != %@", "Turn off", "backup.weekly.off"),
+        ).firstMatch
         try require(confirm.waitForExistence(timeout: 5), "turning off was not confirmed first")
         confirm.tap()
         try require(app.buttons["backup.weekly.on"].waitForExistence(timeout: 5), "the weekly backup stayed on")
@@ -129,7 +133,7 @@ final class BackupUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        try require(app.staticTexts["today.count"].waitForExistence(timeout: 20), "Today did not load")
+        try require(app.waitForToday(), "Today did not load")
     }
 
     /// Settings > Business > Backup: Settings is the sidebar's own row in a wide window, the
@@ -153,8 +157,10 @@ final class BackupUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH %@", "backup.kept.Listora full backup"))
     }
 
+    /// Empties a field. The tap is at the field's end: on an iPad a tap in its middle puts the
+    /// cursor among the characters, and deleting from there leaves the ones after it.
     private func clear(_ field: XCUIElement) {
-        field.tap()
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
     }
 

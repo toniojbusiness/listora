@@ -211,9 +211,13 @@ final class ConsignmentMoneyUITests: XCTestCase {
         add.tap()
         let whatField = app.textFields["What you bought"]
         try require(whatField.waitForExistence(timeout: 5), "the Add supplies sheet did not open")
-        try require(whatField.typeChecked(what), "could not type what was bought")
+        try require(
+            whatField.typeChecked(what),
+            "could not type what was bought (field at \(whatField.frame), hittable: \(whatField.isHittable), "
+                + "keyboards: \(app.keyboards.count), value: \(String(describing: whatField.value)))",
+        )
         let amountField = app.textFields["Amount"]
-        amountField.tap()
+        try require(amountField.tapForFocus(), "the amount field did not take the keyboard")
         amountField.typeText(amount)
         let save = app.buttons["supply.save"]
         try require(save.isEnabled, "the purchase can't be saved")

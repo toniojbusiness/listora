@@ -231,7 +231,7 @@ final class PickupsUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        try require(app.staticTexts["today.count"].waitForExistence(timeout: 20), "Today did not load")
+        try require(app.waitForToday(), "Today did not load")
     }
 
     /// Swipes until `element` can be tapped: up the screen, or back down it for something above.

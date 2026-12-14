@@ -31,7 +31,9 @@ extension XCUIElement {
     /// `typeText` (a task's link field once held "ht" of a whole URL, so its Done stayed off).
     func typeChecked(_ text: String, attempts: Int = 3) -> Bool {
         for _ in 0 ..< attempts {
-            tap()
+            // A tap while its sheet is still coming up is dropped, and typing into a field
+            // without the focus fails the test outright: tap until the field has it.
+            guard tapForFocus() else { continue }
             let typed = (value as? String) ?? ""
             let placeholder = placeholderValue ?? ""
             if typed != text {
@@ -39,6 +41,21 @@ extension XCUIElement {
                 typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: length) + text)
             }
             if (value as? String) == text {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Taps the field until it has the keyboard's focus; false when it never takes it.
+    func tapForFocus(attempts: Int = 4) -> Bool {
+        for _ in 0 ..< attempts {
+            tap()
+            let focused = XCTNSPredicateExpectation(
+                predicate: NSPredicate(format: "hasKeyboardFocus == true"),
+                object: self,
+            )
+            if XCTWaiter().wait(for: [focused], timeout: 2) == .completed {
                 return true
             }
         }

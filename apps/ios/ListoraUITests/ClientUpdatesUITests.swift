@@ -91,7 +91,11 @@ final class ClientUpdatesUITests: XCTestCase {
         // The client's page has the update's section: due, the update in a line, the last one sent.
         try openPage(ofClient: seed.client.number)
         let send = app.buttons["clientUpdate.send"]
-        try require(scroll(to: send), "the client's page has no update section")
+        try require(
+            scroll(to: send),
+            "the client's page has no update section (Send update exists: \(send.exists), "
+                + "at \(send.exists ? "\(send.frame)" : "nowhere"))",
+        )
         try requireLabel(of: "clientUpdate.summary", contains: "1 sold, about $32.00 owed")
         try requireLabel(of: "clientUpdate.lastSent", contains: "by text")
         try shot("client-page")
