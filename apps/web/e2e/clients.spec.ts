@@ -1,0 +1,351 @@
+// The clients' screens against the local stack's real API, on the built files under the deployed
+// site's headers: adding a client and the letters warning, changing the color, To sort with the
+// next codes, a typed code that clashes, Everyone lined up by code, and an item moved to My own
+// leaving its client's page.
+//
+// The stack is shared by both browsers and by the other screens' tests, so every test makes its
+// own invented items and client, names them apart, and looks only at those.
+import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+
+import { requireStack, STACK_CONTROL_URL, STACK_EMAIL, STACK_ORIGIN } from './support/sites.ts';
+
+interface SeededClient {
+  readonly id: string;
+  readonly number: number;
+  readonly name: string;
+  readonly codeLetters: string;
+}
+
+interface SeededItem {
+  readonly id: string;
+  readonly title: string;
+  readonly clientCode?: string;
+}
+
+/** The stack's two invented clients, Jane Roe (JR) and Sam Poe (SP); asked again, the same two. */
+async function seedClients(request: APIRequestContext): Promise<readonly SeededClient[]> {
+  const seeded = await request.post(`${STACK_CONTROL_URL}/clients`, { data: {} });
+  expect(seeded.ok()).toBe(true);
+  return (await seeded.json()) as SeededClient[];
+}
+
+/** A ready item with photos: no one's yet, or a client's with the code it took. */
+async function seedItem(
+  request: APIRequestContext,
+  title: string,
+  owner?: { readonly ownership: 'client'; readonly clientId: string },
+): Promise<SeededItem> {
+  const seeded = await request.post(`${STACK_CONTROL_URL}/items`, {
+    data: { details: { title }, ...(owner === undefined ? {} : { owner }) },
+  });
+  expect(seeded.ok()).toBe(true);
+  const { id, clientCode } = (await seeded.json()) as { id: string; clientCode?: string };
+  return { id, title, ...(clientCode === undefined ? {} : { clientCode }) };
+}
+
+/** Signs in through the screen, as she does, and lands on `path`. */
+async function signIn(page: Page, request: APIRequestContext, path: string): Promise<void> {
+  await page.goto(`${STACK_ORIGIN}${path}`);
+  await page.getByLabel('Email').fill(STACK_EMAIL);
+  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await expect(page.getByLabel('Code from the email')).toBeVisible();
+  const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
+    params: { email: STACK_EMAIL },
+  });
+  const { code } = (await emailed.json()) as { code: string };
+  await page.getByLabel('Code from the email').fill(code);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('navigation', { name: 'Listora' })).toBeVisible();
+}
+
+/** Letters no seed uses, new for every test and browser: Q and three more. */
+function freshLetters(): string {
+  const letter = (): string => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+  return `Q${letter()}${letter()}${letter()}`;
+}
+
+/** A word that tells this run's items apart from every other run's. */
+function runMark(): string {
+  return freshLetters().toLowerCase();
+}
+
+/** What the page's content security policy refused, which must be nothing. */
+function watchPolicy(page: Page): string[] {
+  const refused: string[] = [];
+  page.on('console', (message) => {
+    if (/content security policy|trusted ?types/iu.test(message.text())) {
+      refused.push(message.text());
+    }
+  });
+  return refused;
+}
+
+/** The number in a code: 44 in JR044. */
+const numberOf = (code: string): number => Number(/[0-9]+$/u.exec(code)?.[0]);
+
+const main = (page: Page): Locator => page.getByRole('main');
+const side = (page: Page): Locator => page.getByRole('navigation', { name: 'Listora' });
+
+test('add a client with the letters warning, change the color, and delete the client', async ({
+  page,
+  request,
+}) => {
+  requireStack();
+  const refused = watchPolicy(page);
+  const [jane] = await seedClients(request);
+  if (jane === undefined) throw new Error('the stack seeded no clients');
+  const letters = freshLetters();
+  // Initials J and R, which Jane Roe has, so the server offers one more letter.
+  const name = `Jane R${letters.slice(1).toLowerCase()}`;
+
+  await signIn(page, request, '/clients');
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Everyone' })).toBeVisible();
+  await main(page).getByRole('button', { name: 'Add client' }).click();
+  const editor = page.getByRole('dialog', { name: 'New client' });
+  await editor.getByLabel('Name').fill(name);
+  await expect(editor.getByLabel('Code letters')).toHaveValue(/^JR[A-Z]{1,2}$/u);
+  await expect(
+    editor.getByText(/^Another client has JR, so JR[A-Z]{1,2} is suggested\./u),
+  ).toBeVisible();
+
+  // Letters another client has are warned about as they are typed, and Save sends nothing.
+  await editor.getByLabel('Code letters').fill('jr');
+  await expect(editor.getByLabel('Code letters')).toHaveValue('JR');
+  await expect(editor.getByText('Those letters are taken')).toBeVisible();
+  await expect(
+    editor.getByText(
+      `Client ${String(jane.number)} already has the letters JR. Add a letter to tell them apart.`,
+    ),
+  ).toBeVisible();
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeVisible();
+
+  await editor.getByLabel('Code letters').fill(letters);
+  await expect(editor.getByText('Those letters are taken')).toBeHidden();
+  await expect(
+    editor.getByText(`Codes will read ${letters}001, ${letters}002, and so on.`),
+  ).toBeVisible();
+  await editor.getByText('Every week', { exact: true }).click();
+  await editor.getByLabel('Email').fill(`${letters.toLowerCase()}@example.com`);
+  await editor.getByLabel('Paid by').fill('Venmo');
+  await editor.getByLabel('Their name there').fill('@invented');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toBeHidden();
+
+  // The new client has a group on Everyone and a row in the side list, by number.
+  const group = main(page).getByRole('heading', {
+    name: new RegExp(`^Client \\d+ - ${name}$`, 'u'),
+  });
+  await expect(group).toBeVisible();
+  const number = /^Client (\d+) /u.exec(await group.innerText())?.[1] ?? '';
+  await side(page)
+    .getByRole('link', { name: `Client ${number}`, exact: true })
+    .click();
+  await expect(
+    main(page).getByRole('heading', { level: 1, name: `Client ${number} - ${name} - ${letters}` }),
+  ).toBeVisible();
+  await expect(main(page).getByText('0 items')).toBeVisible();
+  await expect(main(page).getByText('Every week')).toBeVisible();
+  await expect(main(page).getByText('Venmo @invented')).toBeVisible();
+  await expect(main(page).getByText(`${letters}001`)).toBeVisible();
+
+  // Change the color: the editor shows the new one again, and so does a reload.
+  await main(page).getByRole('button', { name: 'Edit client' }).click();
+  const edit = page.getByRole('dialog', { name: `Client ${number}` });
+  const sky = edit.getByRole('radio', { name: 'Sky' });
+  await expect(sky).not.toBeChecked();
+  await edit.getByText('Sky', { exact: true }).click();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await page.reload();
+  await main(page).getByRole('button', { name: 'Edit client' }).click();
+  await expect(edit.getByRole('radio', { name: 'Sky' })).toBeChecked();
+
+  // A client with no items can be deleted, after a question; Everyone opens without them.
+  await edit.getByRole('button', { name: 'Delete client' }).click();
+  const question = page.getByRole('alertdialog', { name: `Delete Client ${number}?` });
+  await expect(question.getByText("This can't be undone.")).toBeVisible();
+  await question.getByRole('button', { name: 'Delete client' }).click();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Everyone' })).toBeVisible();
+  await expect(page).toHaveURL(`${STACK_ORIGIN}/clients`);
+  await expect(group).toBeHidden();
+  await expect(
+    side(page).getByRole('link', { name: `Client ${number}`, exact: true }),
+  ).toBeHidden();
+  expect(refused).toEqual([]);
+});
+
+test('To sort: ticked items take the next codes in order, and a typed code that clashes is refused', async ({
+  page,
+  request,
+}) => {
+  requireStack();
+  const refused = watchPolicy(page);
+  const [jane] = await seedClients(request);
+  if (jane === undefined) throw new Error('the stack seeded no clients');
+  const mark = runMark();
+  // Made one after another; the list is newest first.
+  const first = await seedItem(request, `Pocket tee ${mark}`);
+  const second = await seedItem(request, `Wide trousers ${mark}`);
+  const third = await seedItem(request, `Flare dress ${mark}`);
+
+  await signIn(page, request, '/clients/to-sort');
+  await expect(main(page).getByRole('heading', { level: 1, name: 'To sort' })).toBeVisible();
+  const ticks = main(page).getByRole('list', { name: 'Items to sort' });
+  await ticks.getByRole('checkbox', { name: new RegExp(first.title, 'u') }).check();
+  await ticks.getByRole('checkbox', { name: new RegExp(second.title, 'u') }).check();
+  await expect(main(page).getByText('2 selected')).toBeVisible();
+
+  await main(page).getByRole('button', { name: 'Move 2 items' }).click();
+  const move = page.getByRole('dialog', { name: 'Move 2 items' });
+  await expect(move.getByRole('button', { name: 'Move', exact: true })).toBeDisabled();
+  await move.getByText(`Client ${String(jane.number)}`, { exact: true }).click();
+  // The two codes the items will take, as the page says before anything moves.
+  const offered = await move.getByText(/^Next codes: JR\d+ to JR\d+$/u).innerText();
+  const [firstCode = '', lastCode = ''] = offered.match(/JR\d+/gu) ?? [];
+  expect(numberOf(lastCode)).toBe(numberOf(firstCode) + 1);
+  await expect(move.getByText('Each item takes the next code, in the order shown.')).toBeVisible();
+  await move.getByRole('button', { name: 'Move', exact: true }).click();
+  await expect(move).toBeHidden();
+  await expect(page.getByText(`2 items moved to Client ${String(jane.number)}`)).toBeVisible();
+  await expect(ticks.getByRole('checkbox', { name: new RegExp(first.title, 'u') })).toBeHidden();
+
+  // On the client's codes, each item has the code it was promised: the list's order, newest
+  // first, so the later one took the first code.
+  await side(page)
+    .getByRole('link', { name: `Client ${String(jane.number)}`, exact: true })
+    .click();
+  await main(page).getByRole('link', { name: 'Check codes' }).click();
+  await expect(
+    main(page).getByRole('heading', { level: 1, name: `Client ${String(jane.number)}'s codes` }),
+  ).toBeVisible();
+  const codes = main(page).getByRole('list', {
+    name: `Client ${String(jane.number)}'s items by code`,
+  });
+  await expect(codes.getByRole('listitem').filter({ hasText: second.title })).toContainText(
+    firstCode,
+  );
+  await expect(codes.getByRole('listitem').filter({ hasText: first.title })).toContainText(
+    lastCode,
+  );
+
+  // The third moves without a code: she types the one she wrote down, which another item has.
+  await side(page).getByRole('link', { name: 'To sort' }).click();
+  await ticks.getByRole('checkbox', { name: new RegExp(third.title, 'u') }).check();
+  await main(page).getByRole('button', { name: 'Move 1 item' }).click();
+  const one = page.getByRole('dialog', { name: 'Move 1 item' });
+  await one.getByText(`Client ${String(jane.number)}`, { exact: true }).click();
+  await one.getByText("I'll type the codes I wrote down").click();
+  await expect(
+    one.getByText('The items move without a code. You type each one next.'),
+  ).toBeVisible();
+  await one.getByRole('button', { name: 'Move', exact: true }).click();
+
+  const typing = page.getByRole('dialog', { name: `Codes for Client ${String(jane.number)}` });
+  await expect(typing.getByText(third.title)).toBeVisible();
+  await expect(typing.getByText('No code')).toBeVisible();
+  // Typed loosely, the page says how it will be stored; the server says another item has it.
+  await typing.getByLabel('Code').fill(`jr ${String(numberOf(firstCode))}`);
+  await expect(typing.getByText(`Saves as ${firstCode}.`)).toBeVisible();
+  await typing.getByRole('button', { name: 'Save code' }).click();
+  await expect(typing.getByText('That code is taken')).toBeVisible();
+  await expect(
+    typing.getByText(
+      `Another item already has the code ${firstCode}. Type a different one, or take the next code.`,
+    ),
+  ).toBeVisible();
+  // The next code is the one after the two just given.
+  await typing.getByRole('button', { name: 'Use next code' }).click();
+  await expect(typing.getByLabel('Code')).toHaveValue(/^JR\d+$/u);
+  expect(numberOf(await typing.getByLabel('Code').inputValue())).toBe(numberOf(lastCode) + 1);
+  await typing.getByRole('button', { name: 'Done' }).click();
+  await expect(typing).toBeHidden();
+  await expect(ticks.getByRole('checkbox', { name: new RegExp(third.title, 'u') })).toBeHidden();
+  expect(refused).toEqual([]);
+});
+
+test('Everyone lines items up by code, and an item moved to My own leaves its client', async ({
+  page,
+  request,
+}) => {
+  requireStack();
+  const refused = watchPolicy(page);
+  const [jane, sam] = await seedClients(request);
+  if (jane === undefined || sam === undefined) throw new Error('the stack seeded no clients');
+  const mark = runMark();
+  const owner = { ownership: 'client', clientId: jane.id } as const;
+  const earlier = await seedItem(request, `Denim jacket ${mark}`, owner);
+  // A title that looks like markup is drawn as the words it is.
+  const later = await seedItem(request, `<b>Striped</b> top ${mark}`, owner);
+  if (earlier.clientCode === undefined || later.clientCode === undefined) {
+    throw new Error("a client's seeded item took no code");
+  }
+
+  await signIn(page, request, '/clients');
+  await expect(
+    main(page).getByRole('heading', { name: `Client ${String(jane.number)} - ${jane.name}` }),
+  ).toBeVisible();
+  await expect(
+    main(page).getByRole('heading', { name: `Client ${String(sam.number)} - ${sam.name}` }),
+  ).toBeVisible();
+  await expect(main(page).getByRole('heading', { name: 'My own' })).toBeVisible();
+
+  // Every code of the client's group, top to bottom, counts up; the two new items are among
+  // them with the codes they took, one after the other.
+  const group = main(page).getByRole('list', { name: `Client ${String(jane.number)}'s items` });
+  await expect(group.getByRole('listitem').filter({ hasText: later.title })).toContainText(
+    later.clientCode,
+  );
+  await expect(group.getByRole('listitem').filter({ hasText: earlier.title })).toContainText(
+    earlier.clientCode,
+  );
+  const shown = (await group.getByText(/^JR\d+$/u).allInnerTexts()).map(numberOf);
+  expect(shown.length).toBeGreaterThanOrEqual(2);
+  expect(shown).toEqual(shown.toSorted((left, right) => left - right));
+  expect(numberOf(later.clientCode)).toBe(numberOf(earlier.clientCode) + 1);
+  await expect(group.locator('b')).toHaveCount(0);
+
+  // The client's page: the item is on it, among the photo cards.
+  await side(page)
+    .getByRole('link', { name: `Client ${String(jane.number)}`, exact: true })
+    .click();
+  await expect(
+    main(page).getByRole('heading', {
+      level: 1,
+      name: `Client ${String(jane.number)} - ${jane.name} - ${jane.codeLetters}`,
+    }),
+  ).toBeVisible();
+  const wall = main(page).getByRole('list', { name: `Client ${String(jane.number)}'s items` });
+  const card = wall.getByRole('link', { name: earlier.title });
+  await expect(card).toBeVisible();
+
+  // Its sheet: whose it is, and the way to move it.
+  await card.click();
+  const sheet = page.getByRole('dialog', { name: earlier.clientCode });
+  await expect(
+    sheet.getByText(`Client ${String(jane.number)} - ${jane.name} - ${jane.codeLetters}`),
+  ).toBeVisible();
+  await sheet.getByRole('button', { name: 'Move to another client or My own' }).click();
+  const move = page.getByRole('dialog', { name: 'Move 1 item' });
+  // Not where the item already is.
+  await expect(move.getByText(`Client ${String(jane.number)}`, { exact: true })).toBeHidden();
+  await move.getByText('My own', { exact: true }).click();
+  await move.getByRole('button', { name: 'Move', exact: true }).click();
+
+  // The sheet follows: her own item has no code. Closed, the item is gone from the page.
+  const moved = page.getByRole('dialog', { name: 'Item' });
+  await expect(moved.getByText('My own', { exact: true })).toBeVisible();
+  await expect(moved.getByLabel('Code')).toHaveCount(0);
+  await moved.getByRole('button', { name: 'Done' }).click();
+  await expect(moved).toBeHidden();
+  await expect(wall.getByRole('link', { name: earlier.title })).toHaveCount(0);
+  await expect(wall.getByRole('link', { name: later.title })).toBeVisible();
+
+  // It is one of her own now, without a code.
+  await side(page).getByRole('link', { name: 'My own' }).click();
+  await expect(main(page).getByRole('heading', { level: 1, name: 'My own' })).toBeVisible();
+  const own = main(page).getByRole('list', { name: 'My own items' });
+  await expect(own.getByRole('link', { name: earlier.title })).toBeVisible();
+  await expect(own.getByText(earlier.clientCode)).toHaveCount(0);
+  expect(refused).toEqual([]);
+});
