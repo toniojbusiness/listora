@@ -1,12 +1,14 @@
 // The split of a sale's client items, as the iPad's `SaleSplitSection`: what was left after
 // fees and shipping, the client's share with its rate and code, and her share. Every amount is
-// the server's (`getSaleSplit`); this section reads. Typing the payout a site showed is Money's.
+// the server's (`getSaleSplit`); this section reads. Typing the payout a site showed is Money's,
+// which the banner links to.
 import { useQuery } from '@tanstack/react-query';
 
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import {
   Banner,
+  ButtonLink,
   Card,
   ErrorState,
   Fact,
@@ -104,7 +106,7 @@ export function SaleSplitSection({ sale }: { readonly sale: Sale }) {
       </Section>
     );
   }
-  const { lines, sitePayout, sitePayoutNeeded } = split.data;
+  const { lines, sitePayout, sitePayoutNeeded, sitePayoutAllowed } = split.data;
   if (lines.length === 0) return null;
   const site = marketplaceName(lines[0]?.marketplace ?? sale.marketplace);
   return (
@@ -114,7 +116,13 @@ export function SaleSplitSection({ sale }: { readonly sale: Sale }) {
     >
       <Stack gap="sm">
         {sitePayoutNeeded ? (
-          <Banner tone="warning" title={`Estimated until you type ${site}'s payout`}>
+          <Banner
+            tone="warning"
+            title={`Estimated until you type ${site}'s payout`}
+            {...(sitePayoutAllowed
+              ? { action: <ButtonLink to="/money">Type it in Money</ButtonLink> }
+              : {})}
+          >
             {`These shares use Listora's estimate of the fees. Type the payout ${site} showed for this order to make them final.`}
           </Banner>
         ) : null}

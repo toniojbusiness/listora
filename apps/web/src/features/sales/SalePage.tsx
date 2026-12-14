@@ -9,6 +9,7 @@ import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import {
   Banner,
+  ButtonLink,
   Card,
   ErrorState,
   Fact,
@@ -157,6 +158,7 @@ function ItemsSection({ sale }: { readonly sale: Sale }) {
             <ListRow
               key={item.itemId}
               title={itemName(item)}
+              to={`/items/${encodeURIComponent(item.itemId)}`}
               leading={<Thumbnail src={item.thumbnailUrl} size="small" />}
               {...(item.clientCode === undefined ? {} : { subtitle: item.clientCode })}
               trailing={
@@ -213,8 +215,20 @@ function DatesSection({ sale }: { readonly sale: Sale }) {
     ['Canceled', sale.canceledAt],
     ['Returned', sale.returnedAt],
   ];
+  const [only] = sale.items;
   return (
-    <Section title="Dates">
+    <Section
+      title="Dates"
+      {...(sale.items.length === 1 && only !== undefined
+        ? {
+            action: (
+              <ButtonLink to={`/items/${encodeURIComponent(only.itemId)}`} variant="tertiary">
+                Open the item
+              </ButtonLink>
+            ),
+          }
+        : {})}
+    >
       <Card>
         <Facts layout="split">
           {sale.externalOrderId === undefined ? null : (
