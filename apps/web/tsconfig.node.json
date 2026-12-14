@@ -1,0 +1,23 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "rootDir": ".",
+    "outDir": ".tsbuild/node",
+    "tsBuildInfoFile": ".tsbuild/node/tsconfig.tsbuildinfo"
+  },
+  "include": [
+    "vite.config.ts",
+    "playwright.config.ts",
+    "tools",
+    "e2e",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/testing/**/*"
+  ],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "../../packages/api-contract" }]
+}

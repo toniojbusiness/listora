@@ -36,27 +36,29 @@ write path (a new operation kind, script, or automatic feature) must refuse or s
 
 ## 2. Stack
 
-| Area       | Choice                                                                                            | Why                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| iPhone app | Native Swift 6 / SwiftUI, iOS 18+, XcodeGen, local SPM modules, GRDB                              | Camera, Vision OCR, barcodes, background upload, Share Extension, and StoreKit are native     |
-| Backend    | TypeScript on Node 26: Fastify API plus a worker process                                          | One language for the API, worker, infra (CDK), and the later web app                          |
-| Contract   | OpenAPI 3.1 in `packages/api-contract` → generated TS types and Swift client; CI fails on drift   | Client and server cannot drift apart                                                          |
-| Database   | PostgreSQL 18 (Homebrew locally, RDS in prod), Kysely, plain SQL migrations                       | Relational inventory, strong constraints, JSONB for marketplace payloads                      |
-| Jobs       | Graphile Worker (Postgres-backed), enqueued in the same transaction as the operation row          | No second datastore; an operation can't be recorded without its job, or the reverse           |
-| Photos     | Client sends JPEG without GPS; S3 + CloudFront (local-disk driver in dev); `sharp` derivatives    | Marketplaces fetch images by URL; GPS stripping protects privacy                              |
-| Auth       | Amazon Cognito (Sign in with Apple, email OTP); dev OTP driver                                    | Managed and in the same AWS account                                                           |
-| Billing    | Stripe (web) plus StoreKit 2 (in-app), with entitlements unified on the server                    | App Store rule 3.1.3(b)                                                                       |
-| Hosting    | AWS: ECS Fargate, ALB, RDS, S3/CloudFront, SES, KMS, Secrets Manager, CloudWatch; CDK (`infra`)   | Standard, robust, one security boundary                                                       |
-| Push       | APNs (token-based key); fake driver in dev                                                        | Delist alerts and assisted tasks                                                              |
-| Automation | Playwright's headless Chromium in the browser runner (Fargate), or the iPhone app's own web views | Poshmark, Mercari, Depop, and eBay until their APIs ([automation.md](features/automation.md)) |
-| Tooling    | npm workspaces, TypeScript strict, ESLint (flat config) + Prettier, Vitest                        | No extra package manager or build system                                                      |
+| Area       | Choice                                                                                            | Why                                                                                                    |
+| ---------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| iPhone app | Native Swift 6 / SwiftUI, iOS 18+, XcodeGen, local SPM modules, GRDB                              | Camera, Vision OCR, barcodes, background upload, Share Extension, and StoreKit are native              |
+| Backend    | TypeScript on Node 26: Fastify API plus a worker process                                          | One language for the API, worker, infra (CDK), and the web app                                         |
+| Web app    | A static single-page app: React 19, Vite, the contract's types through `openapi-fetch`            | No server of its own to run or secure; the same contract as the iPhone app ([web.md](features/web.md)) |
+| Contract   | OpenAPI 3.1 in `packages/api-contract` → generated TS types and Swift client; CI fails on drift   | Client and server cannot drift apart                                                                   |
+| Database   | PostgreSQL 18 (Homebrew locally, RDS in prod), Kysely, plain SQL migrations                       | Relational inventory, strong constraints, JSONB for marketplace payloads                               |
+| Jobs       | Graphile Worker (Postgres-backed), enqueued in the same transaction as the operation row          | No second datastore; an operation can't be recorded without its job, or the reverse                    |
+| Photos     | Client sends JPEG without GPS; S3 + CloudFront (local-disk driver in dev); `sharp` derivatives    | Marketplaces fetch images by URL; GPS stripping protects privacy                                       |
+| Auth       | Amazon Cognito (Sign in with Apple, email OTP); dev OTP driver                                    | Managed and in the same AWS account                                                                    |
+| Billing    | Stripe (web) plus StoreKit 2 (in-app), with entitlements unified on the server                    | App Store rule 3.1.3(b)                                                                                |
+| Hosting    | AWS: ECS Fargate, ALB, RDS, S3/CloudFront, SES, KMS, Secrets Manager, CloudWatch; CDK (`infra`)   | Standard, robust, one security boundary                                                                |
+| Push       | APNs (token-based key); fake driver in dev                                                        | Delist alerts and assisted tasks                                                                       |
+| Automation | Playwright's headless Chromium in the browser runner (Fargate), or the iPhone app's own web views | Poshmark, Mercari, Depop, and eBay until their APIs ([automation.md](features/automation.md))          |
+| Tooling    | npm workspaces, TypeScript strict, ESLint (flat config) + Prettier, Vitest                        | No extra package manager or build system                                                               |
 
 ### TypeScript conventions
 
 - **No JavaScript build step.** Node 26 runs `.ts` files directly through type stripping
   (`node src/main.ts`), both in development and in production. `tsc --build` is only a type
   checker. It emits declarations into each workspace's gitignored `.tsbuild/` so that project
-  references work.
+  references work. The one exception is the web app, which a browser runs: Vite bundles it
+  ([features/web.md](features/web.md)).
 - Because Node strips types without compiling them, code uses only erasable syntax
   (`erasableSyntaxOnly`): no `enum`, `namespace`, or constructor parameter properties. Use
   string-literal unions and `as const` objects instead.
@@ -103,6 +105,8 @@ apps/
                 health, background read health, and the account import (@listora/admin)
   ios/          iPhone app: XcodeGen project.yml, app and Share Extension targets, Packages/
                 (Core, DesignSystem, APIClient, Features); not an npm workspace
+  web/          Web app: a static single-page app (React, Vite) that talks to the API; its
+                features plug in by folder, and it is built, never run by Node (@listora/web)
 packages/
   ai/           AI provider layer: provider interface, model registry, price table, usage
                 metering, budget guards, plan quota counter, fake and Anthropic providers
@@ -232,6 +236,8 @@ adds its own files to these places instead of editing a shared list:
   schemas in `packages/api-contract/components/schemas/<area>.yaml`, plus one `$ref` line per
   new path or component in the root `openapi.yaml` (see the package README).
 - **Migrations.** A new pair of files named by UTC timestamp (section 6).
+- **Web screens.** A folder `apps/web/src/features/<feature>/` and its browser test
+  `apps/web/e2e/<feature>.spec.ts` ([features/web.md](features/web.md)).
 - **Docs.** The feature's file in `docs/features/` ([README.md](README.md)).
 
 ## 4. API conventions
@@ -557,6 +563,10 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
   every marketplace on its fake and the browser runner: the one suite that crosses every feature
   end to end. It runs nightly and on demand, not per pull request
   ([features/e2e.md](features/e2e.md)).
+- **The web app.** Its unit and component tests are the `web` Vitest project
+  (`npm run test:web`, on jsdom); `npm run web:build` builds it and runs the bundle guard; its
+  browser tests run on Chromium and WebKit (`npm run e2e:web`). `npm run check` runs the first
+  two ([features/web.md](features/web.md)).
 - CI runs the same fresh-clone path as local development; see the CI section of the
   [README](../README.md#ci). A Linux job builds the application image and smoke-tests it
   (`scripts/container-smoke.sh`) when an image input changed. A Linux job runs `make ios-lint`;
@@ -645,6 +655,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/server-discovery.md](features/server-discovery.md)       | How the release app finds its server: the signed settings file, publishing one, moving       |
 | [features/offline.md](features/offline.md)                         | Looking things up and adding items with no internet; an item created once                    |
 | [features/account-import.md](features/account-import.md)           | Loading a copy of one account from another server: its checks, what is loaded, running it    |
+| [features/web.md](features/web.md)                                 | The web app: its workspace, the rules every web piece keeps, the bundle guard                |
 
 ### Former section numbers
 

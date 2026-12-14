@@ -28,6 +28,8 @@ COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY apps/admin/package.json apps/admin/
 COPY infra/package.json infra/
+# The web app's manifest only: all of its dependencies are devDependencies, so none is installed.
+COPY apps/web/package.json apps/web/
 COPY packages/ packages/
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 

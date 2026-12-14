@@ -71,7 +71,7 @@ has the steps.
 
 | Command                        | What it does                                                                                                                                     |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run check`                | Format check, lint, type check, API contract check, infra synth, unit and integration tests                                                      |
+| `npm run check`                | Format check, lint, type check, API contract check, infra synth, unit, web, and integration tests, the web build                                 |
 | `npm run check:static`         | The first half of `npm run check`: everything but the tests                                                                                      |
 | `npm run format`               | Rewrite files with Prettier                                                                                                                      |
 | `npm run lint`                 | ESLint (type-aware, zero warnings) and shellcheck                                                                                                |
@@ -83,6 +83,10 @@ has the steps.
 | `npm run test:integration`     | Integration tests (`*.int.test.ts`) against the local Postgres                                                                                   |
 | `npm run dev:api`              | Run the API with reload on change (`http://127.0.0.1:3000/health/ready`)                                                                         |
 | `npm run dev:worker`           | Run the worker with reload on change                                                                                                             |
+| `npm run dev:web`              | Run the web app's dev server (`http://127.0.0.1:5173`); see [web.md](docs/features/web.md)                                                       |
+| `npm run test:web`             | The web app's unit and component tests (`apps/web`, on jsdom)                                                                                    |
+| `npm run web:build`            | Build the web app into `apps/web/dist` and fail if the files hold anything a browser must not get                                                |
+| `npm run e2e:web`              | The web app's browser tests on Chromium and WebKit                                                                                               |
 | `npm run dev:fake-marketplace` | Run the fake marketplace at `FAKE_MARKETPLACE_URL`, for the worker in development                                                                |
 | `npm run dev:fake-ebay`        | Run the fake eBay at `EBAY_FAKE_URL`, which the worker lists on and sellers connect with under `EBAY_ENV=fake`                                   |
 | `npm run dev:fake-depop`       | Run the fake Depop at `DEPOP_FAKE_URL`, which api-connected Depop listings use with `DEPOP_ENV=fake`                                             |
@@ -129,6 +133,7 @@ apps/api/               Fastify HTTP API (@listora/api)
 apps/worker/            Background worker and the on-demand browser runner (@listora/worker)
 apps/admin/             Operator CLI: AI cost reports, spend check, kill switch, blocks, activity search (@listora/admin)
 apps/ios/               iPhone app: Swift 6 / SwiftUI, XcodeGen, local Swift packages
+apps/web/               Web app: a static single-page app in React and Vite that talks to the API (@listora/web)
 packages/ai/            AI provider layer: providers, price table, metering, budget guards, quota counter (@listora/ai)
 packages/analysis/      Item analysis: prompt, output schema, provenance, marketplace copy, the job (@listora/analysis)
 packages/batches/       Batch listing: batches, their items' state, the job that starts each item's analysis (@listora/batches)
@@ -177,6 +182,7 @@ do not run CI, so one commit never runs twice. Its jobs:
 | `Backend unit tests (Linux)`                      | Linux                | Always                                                      |
 | `Backend integration tests (Linux, shard N of 2)` | Linux, two of them   | Always                                                      |
 | `Backend check (Linux)`                           | Linux                | Always; passes when every backend job passed                |
+| `Web app (Linux)`                                 | Linux                | Always                                                      |
 | `Application image build and smoke test (Linux)`  | Linux                | Only when an image input changed; otherwise a passing no-op |
 | `iOS lint (Linux)`                                | Linux                | Only when an iOS input changed; otherwise skipped           |
 | `iOS build (macOS)`                               | macOS                | Only when an iOS input changed, after the lint passed       |
@@ -200,11 +206,16 @@ of the test files, `npm run test:integration -- --shard=<n>/2`. `Backend check (
 up, and is the server check Deploy personal waits for. Every job installs with
 `.github/actions/npm-ci` (Node from `.nvmrc`, then `npm ci`).
 
+`Web app (Linux)` runs the web app's tests (`npm run test:web`), builds it with the bundle guard
+(`npm run web:build`), then runs its browser tests on Chromium and WebKit against the local stack
+(`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). The web app's lint, type
+check, and format check are part of the static job.
+
 **Cache rule.** The repository's Actions caches share 10 GB, past which GitHub evicts the least
 recently used. So only pushes to `main` save a cache, and pull requests restore `main`'s: the npm
 downloads (keyed by the lockfile), headless Chromium (keyed by the pinned `playwright-core`
-version, not the whole lockfile), the API contract's SwiftPM builds, and the iOS jobs' caches
-below. After each push to `main`, `Prune superseded caches` deletes every `main` entry but the
+version, not the whole lockfile), the web tests' Chromium and WebKit (the same key, in a family
+of its own), the API contract's SwiftPM builds, and the iOS jobs' caches below. After each push to `main`, `Prune superseded caches` deletes every `main` entry but the
 newest of each family (the key without its last part), so the caches stay near one entry each
 (10.6 GB and evicting before, October 2026).
 

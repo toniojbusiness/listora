@@ -40,6 +40,7 @@
     { "path": "apps/api" },
     { "path": "apps/worker" },
     { "path": "infra" },
-    { "path": "apps/admin" }
+    { "path": "apps/admin" },
+    { "path": "apps/web" }
   ]
 }

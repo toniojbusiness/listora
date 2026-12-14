@@ -17,6 +17,9 @@ apps/ios
 docs
 infra/*
 !infra/package.json
+# The web app is static files served elsewhere; the image needs only its manifest, for npm ci.
+apps/web/*
+!apps/web/package.json
 packages/api-contract/swift
 packages/api-contract/tools
 packages/eval/corpus

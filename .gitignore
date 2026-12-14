@@ -21,6 +21,9 @@ apps/ios/Config/Device.xcconfig
 # Test output
 coverage/
 
+# The web app's built files (`npm run web:build`)
+apps/web/dist/
+
 # CDK synthesis output (`npm run infra:synth`, `cdk synth`)
 infra/cdk.out/
 

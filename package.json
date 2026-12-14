@@ -2,7 +2,7 @@
   "name": "listora",
   "private": true,
   "type": "module",
-  "description": "Listora monorepo: iPhone app, API, worker, and shared packages.",
+  "description": "Listora monorepo: iPhone app, web app, API, worker, and shared packages.",
   "engines": {
     "node": ">=26.0.0 <27",
     "npm": ">=11"
@@ -12,10 +12,11 @@
     "apps/api",
     "apps/worker",
     "infra",
-    "apps/admin"
+    "apps/admin",
+    "apps/web"
   ],
   "scripts": {
-    "check": "npm run check:static && npm run test:unit && npm run test:integration",
+    "check": "npm run check:static && npm run test:unit && npm run test:web && npm run web:build && npm run test:integration",
     "check:static": "npm run format:check && npm run lint && npm run typecheck && npm run contract:check && npm run infra:synth",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -27,8 +28,12 @@
     "test:unit": "npm run test:tools && vitest run --project unit",
     "test:tools": "node --test \"scripts/app-config/*.test.ts\"",
     "test:integration": "vitest run --project integration",
+    "test:web": "vitest run --project web",
+    "web:build": "npm run build --workspace @listora/web",
+    "e2e:web": "npm run e2e --workspace @listora/web --",
     "dev:api": "npm run dev --workspace @listora/api",
     "dev:worker": "npm run dev --workspace @listora/worker",
+    "dev:web": "npm run dev --workspace @listora/web",
     "dev:runner": "npm run runner --workspace @listora/worker",
     "dev:fake-marketplace": "npm run fake --workspace @listora/marketplaces",
     "dev:fake-ebay": "npm run fake:ebay --workspace @listora/marketplaces",

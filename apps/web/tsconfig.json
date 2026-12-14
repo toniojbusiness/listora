@@ -1,0 +1,7 @@
+{
+  // Two projects. The app's own sources see the browser and nothing of Node, so an import of a
+  // Node module fails the type check as well as the lint fence (docs/features/web.md). The files
+  // Node runs (the Vite and Playwright configuration, the tools, the tests) see both.
+  "files": [],
+  "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
+}
