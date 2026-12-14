@@ -1,0 +1,44 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": ".tsbuild",
+    "tsBuildInfoFile": ".tsbuild/tsconfig.tsbuildinfo"
+  },
+  "include": ["src"],
+  "references": [
+    {
+      "path": "../shared"
+    },
+    {
+      "path": "../db"
+    },
+    {
+      "path": "../storage"
+    },
+    {
+      "path": "../photos"
+    },
+    {
+      "path": "../sourcing"
+    },
+    {
+      "path": "../auto-delist"
+    },
+    {
+      "path": "../automation"
+    },
+    {
+      "path": "../connections"
+    },
+    {
+      "path": "../imports"
+    },
+    {
+      "path": "../sales"
+    },
+    {
+      "path": "../testing"
+    }
+  ]
+}

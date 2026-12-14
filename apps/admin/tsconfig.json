@@ -7,6 +7,7 @@
   },
   "include": ["src"],
   "references": [
+    { "path": "../../packages/account-import" },
     { "path": "../../packages/automation" },
     { "path": "../../packages/activity" },
     { "path": "../../packages/ai" },

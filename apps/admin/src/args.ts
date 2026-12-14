@@ -76,6 +76,17 @@ Accounts:
                        the accounts with a marketplace connection to that shop (its handle, any
                        case), with their Test mode
 
+Account import (docs/features/account-import.md):
+  import-copy check --run ID --account ID [--manifest SHA256]
+                       queue a check of the copy staged under uploads/import/<run>/: the worker
+                       checks every file and records the counts next to the manifest's, and
+                       loads nothing
+  import-copy load --run ID --account ID [--manifest SHA256]
+                       queue the load of that copy into the empty account, all of it or none
+  import-copy status --run ID --account ID
+                       what the run recorded (checked, loaded, or refused and why), whether its
+                       job still waits, and what the account holds now: counts and totals only
+
 Options:
   --day YYYY-MM-DD    a UTC day
   --since, --until    a time (ISO 8601, for example 2026-10-26T18:00:00Z); --until excludes it
@@ -182,6 +193,20 @@ export type Command =
     }
   | { readonly name: 'account-find'; readonly shop: string; readonly json: boolean }
   | {
+      readonly name: 'import-copy-queue';
+      readonly runId: string;
+      readonly accountId: string;
+      readonly mode: 'check' | 'load';
+      /** The SHA-256 of the copy's manifest.json, to load that copy and no other. */
+      readonly manifestSha256: string | undefined;
+    }
+  | {
+      readonly name: 'import-copy-status';
+      readonly runId: string;
+      readonly accountId: string;
+      readonly json: boolean;
+    }
+  | {
       readonly name: 'sale-history-read' | 'sale-history-show';
       readonly accountId: string;
       readonly marketplace: Marketplace;
@@ -216,6 +241,8 @@ const OPTIONS = {
   sale: { type: 'string' },
   marketplace: { type: 'string' },
   shop: { type: 'string' },
+  run: { type: 'string' },
+  manifest: { type: 'string' },
   since: { type: 'string' },
   until: { type: 'string' },
   confirm: { type: 'boolean' },
@@ -425,6 +452,43 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
       const shop = typeof values.shop === 'string' ? values.shop.trim().replace(/^@/, '') : '';
       if (shop === '') throw new UsageError('--shop is required: the shop handle');
       return { name: 'account-find', shop, json: values.json === true };
+    }
+    case 'import-copy': {
+      if (action !== 'check' && action !== 'load' && action !== 'status') {
+        throw new UsageError('import-copy needs check, load, or status');
+      }
+      expectArgs(command, rest, 0);
+      allowOnly(
+        command,
+        values,
+        action === 'status' ? ['run', 'account', 'json'] : ['run', 'account', 'manifest'],
+      );
+      const account = optionalAccount(values);
+      if (account === undefined) throw new UsageError('--account is required: the account id');
+      const run = typeof values.run === 'string' ? values.run : '';
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(run)) {
+        throw new UsageError('--run is required: 1 to 64 letters, digits, ".", "_" or "-"');
+      }
+      if (action === 'status') {
+        return {
+          name: 'import-copy-status',
+          runId: run,
+          accountId: account,
+          json: values.json === true,
+        };
+      }
+      const manifest =
+        typeof values.manifest === 'string' ? values.manifest.toLowerCase() : undefined;
+      if (manifest !== undefined && !/^[0-9a-f]{64}$/.test(manifest)) {
+        throw new UsageError("--manifest must be the SHA-256 of the copy's manifest.json");
+      }
+      return {
+        name: 'import-copy-queue',
+        runId: run,
+        accountId: account,
+        mode: action,
+        manifestSha256: manifest,
+      };
     }
     case 'sale-history': {
       if (action !== 'read' && action !== 'show') {

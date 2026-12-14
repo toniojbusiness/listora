@@ -148,6 +148,7 @@ packages/email-sales/   Email sale detection: forwarding addresses, folder and S
 packages/today/         The Today screen: card rules, the summary's queries, the morning summary (@listora/today)
 packages/pack-check/    Pack check: label scans and verdicts, the to-ship list, packing, label reads' records (@listora/pack-check)
 packages/activity/      The activity timeline and the sale explanation, from the records that keep them (@listora/activity)
+packages/account-import/ Account import: a copy of one account, checked and loaded whole into an empty account (@listora/account-import)
 packages/shared/        Shared types and utilities (@listora/shared)
 packages/testing/       Test-only helpers (@listora/testing)
 packages/tag-parse/     Deterministic tag-text parsers (@listora/tag-parse)

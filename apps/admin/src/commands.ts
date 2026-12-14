@@ -18,6 +18,7 @@ import { assertNever, type Logger } from '@listora/shared';
 import { runActivityCommand } from './activity.ts';
 import { USAGE, type Command } from './args.ts';
 import { runFeatureTestsCommand } from './feature-tests.ts';
+import { runImportCopyCommand } from './import-copy.ts';
 import { runReadHealthCommand } from './read-health.ts';
 import { runTestModeAccessCommand } from './test-mode-access.ts';
 import {
@@ -423,6 +424,11 @@ export async function runCommand(command: Command, context: CommandContext): Pro
     case 'test-mode-access-set':
     case 'account-find':
       await runTestModeAccessCommand(command, context);
+      return;
+
+    case 'import-copy-queue':
+    case 'import-copy-status':
+      await runImportCopyCommand(command, context);
       return;
 
     default:

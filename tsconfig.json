@@ -34,6 +34,7 @@
     { "path": "packages/batches" },
     { "path": "packages/imports" },
     { "path": "packages/retention" },
+    { "path": "packages/account-import" },
     { "path": "packages/eval" },
     { "path": "packages/e2e" },
     { "path": "apps/api" },

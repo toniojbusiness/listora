@@ -8,6 +8,7 @@
     "admin": "node --env-file-if-exists=../../.env src/cli.ts"
   },
   "dependencies": {
+    "@listora/account-import": "*",
     "@listora/activity": "*",
     "@listora/ai": "*",
     "@listora/automation": "*",

@@ -95,12 +95,12 @@ apps/
                 metrics, the daily connection health check, the delist SLA, push delivery, sale
                 fees, the morning summary, sale email ingest, sale-check health, background read
                 alerts, listing imports, the listing refresh schedule, the price drop schedule,
-                package photos); and the
+                package photos, the account import); and the
                 on-demand browser runner (src/runner/main.ts)
                 (@listora/worker)
   admin/        Operator CLI (`npm run admin`): AI cost reports, spend check, AI kill switch
                 and account blocks, marketplace data purges, the activity search, sale-check
-                health, and background read health (@listora/admin)
+                health, background read health, and the account import (@listora/admin)
   ios/          iPhone app: XcodeGen project.yml, app and Share Extension targets, Packages/
                 (Core, DesignSystem, APIClient, Features); not an npm workspace
 packages/
@@ -180,6 +180,9 @@ packages/
                 handlers and their bundle (@listora/alerts)
   retention/    Data retention: how long logs and raw payloads are kept, the daily job that
                 deletes what expired (@listora/retention)
+  account-import/ Account import: a copy of one account from another Listora server, checked
+                and loaded whole into an empty account, as a worker job
+                (@listora/account-import)
   shared/       Types and utilities used by every backend workspace (@listora/shared)
   testing/      Test-only helpers: test DB URL, scratch databases, process harness, free ports
                 (@listora/testing)
@@ -640,6 +643,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/backups.md](features/backups.md)                         | Back up now: the small file to email, the full locked one, the weekly backup, the zip format |
 | [features/client-updates.md](features/client-updates.md)           | The update written for each client, who is due one, how the seller sends it, the sent log    |
 | [features/offline.md](features/offline.md)                         | Looking things up and adding items with no internet (not built yet)                          |
+| [features/account-import.md](features/account-import.md)           | Loading a copy of one account from another server: its checks, what is loaded, running it    |
 
 ### Former section numbers
 

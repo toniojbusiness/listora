@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { ACCOUNT_IMPORT_TASK } from '@listora/account-import';
 import { ACCOUNT_DELETION_TASK } from '@listora/accounts';
 import { ITEM_ANALYSIS_TASK } from '@listora/analysis';
 import { AUTO_DELIST_SLA_TASK } from '@listora/auto-delist';
@@ -81,6 +82,7 @@ describe('worker feature discovery', () => {
   it('finds every feature in features/', () => {
     expect(WORKER_FEATURES.map(({ name }) => name)).toEqual([
       'account-deletion',
+      'account-import',
       'ai-spend-check',
       'analysis',
       'auto-delist',
@@ -111,6 +113,7 @@ describe('worker feature discovery', () => {
     expect(Object.keys(tasks).sort()).toEqual(
       [
         ACCOUNT_DELETION_TASK,
+        ACCOUNT_IMPORT_TASK,
         BATCH_ITEM_ANALYSIS_TASK,
         CONNECTION_DELETION_TASK,
         ITEM_ANALYSIS_TASK,

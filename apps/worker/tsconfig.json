@@ -7,6 +7,7 @@
   },
   "include": ["src"],
   "references": [
+    { "path": "../../packages/account-import" },
     { "path": "../../packages/shared" },
     { "path": "../../packages/accounts" },
     { "path": "../../packages/testing" },

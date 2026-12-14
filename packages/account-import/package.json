@@ -1,0 +1,28 @@
+{
+  "name": "@listora/account-import",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Account import: loads a private copy of one account (the old API's answers and its photo files, staged in the photo storage) into an empty account of this deployment, once, checked against the copy's own manifest and totals.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
+  },
+  "dependencies": {
+    "@listora/db": "*",
+    "@listora/photos": "*",
+    "@listora/shared": "*",
+    "@listora/sourcing": "*",
+    "@listora/storage": "*",
+    "kysely": "^0.29.7"
+  },
+  "devDependencies": {
+    "@listora/auto-delist": "*",
+    "@listora/automation": "*",
+    "@listora/connections": "*",
+    "@listora/imports": "*",
+    "@listora/sales": "*",
+    "@listora/testing": "*",
+    "sharp": "^0.35.5"
+  }
+}
