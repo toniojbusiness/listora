@@ -236,8 +236,9 @@ The pieces with a slot are pickups (P2), money (P5a), backups (P6), and client u
 Everything else a piece adds is a file of its own: its API folder, its worker file, its contract
 `paths/` and `schemas/` files, its migration, its doc. Their docs and their rows in
 [architecture.md](../architecture.md) are already there, so a piece fills in its own doc and
-does not edit the overview. `packages/consignment` is registered as an empty workspace (the root
-`tsconfig.json`, the API's dependencies, the lockfile), for the money piece to fill.
+does not edit the overview. `packages/consignment`, registered here as an empty workspace (the
+root `tsconfig.json`, the API's dependencies, the lockfile), now holds the money piece's rules
+([consignment.md](consignment.md)).
 
 After a rebase onto a `main` that changed the contract, run `npm run contract:generate` and
 commit the result; never merge generated files by hand.
@@ -248,8 +249,9 @@ commit the result; never merge generated files by hand.
   its content, and Depop never takes a name twice. A client code can be typed again after its
   item was deleted, where a system code is never reused. Before that adapter goes live, name its
   listings after the system code.
-- **Moving a sold item** changes whose sale it is. The money piece decides whether a sale already
-  paid out stops the move.
+- **Moving a sold item** changes whose sale it is: its unpaid line follows it to the new
+  client's statement. An item with a sale already paid out stays its client's until that payout
+  is undone ([consignment.md](consignment.md#an-item-with-a-paid-out-sale-stays-its-clients)).
 - **A client who leaves.** There is no archived state; a client with items stays in the list.
 - **Privacy docs.** [privacy.md](privacy.md) and the legal drafts do not mention clients'
   contact details yet.

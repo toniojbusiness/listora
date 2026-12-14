@@ -1720,6 +1720,11 @@ export interface ConsignmentSitePayoutTable {
   sale_id: string;
   currency: Generated<CurrencyCode>;
   payout_cents: number;
+  /**
+   * The sale's fee line the payout was written as; null once the marketplace's own fees
+   * replaced it, which then win.
+   */
+  fee_line_id: Nullable<string>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }

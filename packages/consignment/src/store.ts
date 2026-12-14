@@ -1,7 +1,7 @@
 /**
  * Consignment money in the database (docs/features/consignment.md): the terms' versions, the
- * sales a statement is computed from, the payout a marketplace showed for a sale, and the
- * statements marked paid with their frozen lines. Every function takes the account and filters
+ * sales a statement is computed from, the payout a marketplace showed for a sale (written to
+ * the sale as its fees), and the statements marked paid with their frozen lines. Every function takes the account and filters
  * on it.
  *
  * A statement that is not paid is not stored: `loadOpenLines` computes its lines from `sale`,
@@ -16,7 +16,12 @@ import type {
   DbTransaction,
   SaleStatus,
 } from '@listora/db';
-import { STANDING_SALE_STATUSES, type ProfitFeeRow } from '@listora/sales';
+import {
+  recordEstimatedFees,
+  replaceWithActualFees,
+  STANDING_SALE_STATUSES,
+  type ProfitFeeRow,
+} from '@listora/sales';
 import { sql, type Selectable } from 'kysely';
 
 import {
@@ -201,18 +206,18 @@ export async function loadSaleRows(
 export interface SaleMoneyRows {
   /** The sales' fee lines, summed as the profit dashboard sums them. */
   fees: ProfitFeeRow[];
-  /** The payout typed for a sale, in cents, by sale id. */
-  sitePayouts: Map<string, number>;
+  /** The sales whose fee lines are the payout the seller typed. */
+  enteredSales: Set<string>;
 }
 
-/** The fee lines and typed payouts of the rows' sales. */
+/** The fee lines of the rows' sales, and which of them the seller typed as a payout. */
 export async function loadSaleMoney(
   db: DbExecutor,
   accountId: string,
   rows: readonly ConsignmentSaleRow[],
 ): Promise<SaleMoneyRows> {
   const saleIds = [...new Set(rows.map((row) => row.saleId))];
-  if (saleIds.length === 0) return { fees: [], sitePayouts: new Map() };
+  if (saleIds.length === 0) return { fees: [], enteredSales: new Set() };
   const [fees, payouts] = await Promise.all([
     db
       .selectFrom('fee_line as fee')
@@ -229,18 +234,19 @@ export async function loadSaleMoney(
       .execute(),
     db
       .selectFrom('consignment_site_payout')
-      .select(['sale_id', 'payout_cents'])
+      .select('sale_id')
       .where('account_id', '=', accountId)
       .where('sale_id', 'in', saleIds)
+      .where('fee_line_id', 'is not', null)
       .execute(),
   ]);
-  return {
-    fees,
-    sitePayouts: new Map(payouts.map((payout) => [payout.sale_id, payout.payout_cents])),
-  };
+  return { fees, enteredSales: new Set(payouts.map((payout) => payout.sale_id)) };
 }
 
-/** The payout typed for a sale, in cents. */
+/**
+ * The payout typed for a sale, in cents, while it is the sale's fees. Once the marketplace
+ * reported the fees itself, they replaced the typed payout's line and it no longer counts.
+ */
 export async function findSitePayout(
   db: DbExecutor,
   accountId: string,
@@ -251,35 +257,113 @@ export async function findSitePayout(
     .select('payout_cents')
     .where('account_id', '=', accountId)
     .where('sale_id', '=', saleId)
+    .where('fee_line_id', 'is not', null)
     .executeTakeFirst();
   return row?.payout_cents;
 }
 
+/** What the sale's fee line says when the seller typed the payout the marketplace showed. */
+export const SITE_PAYOUT_FEE_DESCRIPTION = 'Fees, from the payout you typed';
+
+export interface SitePayout {
+  /** The payout the marketplace showed for the whole order. */
+  payoutCents: number;
+  /** The order's sale prices plus the shipping the buyer paid; never less than the payout. */
+  buyerPaidCents: number;
+}
+
+/**
+ * Keeps the payout the seller typed for a sale and makes it the sale's fees: the sale's
+ * order-level fee lines (the estimate, or an earlier typed payout) give way to one actual line
+ * of what the buyer paid minus the payout. So the sale screen, the profit dashboard, Reports,
+ * and the statement all read the same fees. The caller holds `lockSaleItems` and has checked
+ * that the marketplace did not report the fees itself.
+ */
 export async function saveSitePayout(
-  db: DbExecutor,
+  trx: DbTransaction,
   accountId: string,
   saleId: string,
-  payoutCents: number,
+  payout: SitePayout,
 ): Promise<void> {
-  await db
+  const sale = await trx
+    .selectFrom('sale')
+    .select('currency')
+    .where('account_id', '=', accountId)
+    .where('id', '=', saleId)
+    .forUpdate()
+    .executeTakeFirstOrThrow();
+  // A payout of everything the buyer paid is a fee line of zero: the sale then has its fees,
+  // which are none, rather than no fee line, which reads as not known yet.
+  await replaceWithActualFees(trx, accountId, saleId, [
+    {
+      kind: 'marketplace',
+      description: SITE_PAYOUT_FEE_DESCRIPTION,
+      amountCents: payout.buyerPaidCents - payout.payoutCents,
+      currency: sale.currency,
+    },
+  ]);
+  const line = await trx
+    .selectFrom('fee_line')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('sale_id', '=', saleId)
+    .where('sale_item_id', 'is', null)
+    .executeTakeFirstOrThrow();
+  await trx
     .insertInto('consignment_site_payout')
-    .values({ account_id: accountId, sale_id: saleId, payout_cents: payoutCents })
+    .values({
+      account_id: accountId,
+      sale_id: saleId,
+      payout_cents: payout.payoutCents,
+      fee_line_id: line.id,
+    })
     .onConflict((conflict) =>
-      conflict.columns(['account_id', 'sale_id']).doUpdateSet({ payout_cents: payoutCents }),
+      conflict
+        .columns(['account_id', 'sale_id'])
+        .doUpdateSet({ payout_cents: payout.payoutCents, fee_line_id: line.id }),
     )
     .execute();
 }
 
+/**
+ * Forgets the payout typed for a sale. While it is the sale's fees, they go back to the fee
+ * table's estimate for the day it sold, as recording the sale made them; once the marketplace's
+ * own fees replaced it, they stay.
+ */
 export async function deleteSitePayout(
-  db: DbExecutor,
+  trx: DbTransaction,
   accountId: string,
   saleId: string,
 ): Promise<void> {
-  await db
+  const sale = await trx
+    .selectFrom('sale')
+    .select(['marketplace', 'sold_at', 'currency'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', saleId)
+    .forUpdate()
+    .executeTakeFirst();
+  const typed = await trx
     .deleteFrom('consignment_site_payout')
     .where('account_id', '=', accountId)
     .where('sale_id', '=', saleId)
-    .execute();
+    .returning('fee_line_id')
+    .executeTakeFirst();
+  if (sale === undefined || typed === undefined || typed.fee_line_id === null) return;
+  const { salePriceCents } = await trx
+    .selectFrom('sale_item')
+    .select(sql<number>`coalesce(sum(sale_price_cents), 0)::bigint`.as('salePriceCents'))
+    .where('account_id', '=', accountId)
+    .where('sale_id', '=', saleId)
+    .executeTakeFirstOrThrow();
+  await replaceWithActualFees(trx, accountId, saleId, []);
+  await recordEstimatedFees(trx, {
+    accountId,
+    saleId,
+    marketplace: sale.marketplace,
+    soldAt: sale.sold_at,
+    currency: sale.currency,
+    salePriceCents,
+  });
 }
 
 // Lines ----------------------------------------------------------------------------------------
@@ -411,7 +495,7 @@ export async function loadOpenLines(
     loadSaleMoney(db, accountId, rows),
     loadPendingReturns(db, accountId, timeZone, terms, filter),
   ]);
-  const unpaid = itemNets(rows, money.fees, money.sitePayouts).filter(
+  const unpaid = itemNets(rows, money.fees, money.enteredSales).filter(
     ({ row }) => !row.paid && (filter.clientId === undefined || row.clientId === filter.clientId),
   );
   return [...saleLines(unpaid, terms), ...returns];
@@ -424,7 +508,7 @@ export interface SaleLines {
   open: ConsignmentLine[];
   /** The lines on paid statements. */
   paid: PaidLine[];
-  /** True when the sale's fees are the marketplace's own, so no payout needs typing. */
+  /** True when the sale's fees are the marketplace's own, not typed, so no payout needs typing. */
   marketplaceFees: boolean;
 }
 
@@ -450,12 +534,15 @@ export async function loadSaleLines(
   const standing = rows.filter((row) =>
     (STANDING_SALE_STATUSES as readonly SaleStatus[]).includes(row.status),
   );
-  const unpaid = itemNets(standing, money.fees, money.sitePayouts).filter(({ row }) => !row.paid);
+  const unpaid = itemNets(standing, money.fees, money.enteredSales).filter(({ row }) => !row.paid);
   return {
     rows,
     open: [...saleLines(unpaid, terms), ...returns],
     paid,
-    marketplaceFees: money.fees.length > 0 && !money.fees.some((fee) => fee.estimated),
+    marketplaceFees:
+      money.fees.length > 0 &&
+      !money.fees.some((fee) => fee.estimated) &&
+      !money.enteredSales.has(saleId),
   };
 }
 
@@ -488,7 +575,7 @@ export async function loadOwnSales(
 ): Promise<OwnSale[]> {
   const rows = await loadSaleRows(db, accountId, timeZone, { kind: 'month', month });
   const money = await loadSaleMoney(db, accountId, rows);
-  return itemNets(rows, money.fees, money.sitePayouts)
+  return itemNets(rows, money.fees, money.enteredSales)
     .filter(({ row }) => row.clientId === null)
     .map((net) => ({
       netProfitCents: net.netCents - (net.row.costCents ?? 0),

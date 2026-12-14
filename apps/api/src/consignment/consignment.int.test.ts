@@ -7,6 +7,7 @@
  * item, and amount is invented.
  */
 import type { Marketplace, SaleStatus } from '@listora/db';
+import { replaceWithActualFees } from '@listora/sales';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createTestApi, fieldsOf, type TestApi } from '../test-support.ts';
@@ -397,11 +398,38 @@ describe('consignment money (real Postgres)', () => {
         sellerShare: usd(52_95),
       });
 
-      // Cleared, it is an estimate again; typed again, it is final.
+      // The sale's own fees follow, so the sale screen and Reports agree with the statement.
+      const final = await api.call('getSale', { token, params: { saleId } });
+      expect(final.body).toMatchObject({
+        feesEstimated: false,
+        netProceeds: usd(88_25),
+        fees: [
+          {
+            type: 'marketplace',
+            source: 'actual',
+            amount: usd(11_75),
+            description: 'Fees, from the payout you typed',
+          },
+        ],
+      });
+
+      // Cleared, it is the fee table's estimate again (Poshmark's 20%); typed again, it is final.
       expect((await api.call('clearSaleSitePayout', { token, params: { saleId } })).status).toBe(
         204,
       );
-      expect((await split(saleId)).body.lines[0]?.basis).toBe('estimated');
+      const cleared = await split(saleId);
+      expect(cleared.body).toMatchObject({ sitePayoutNeeded: true, sitePayoutAllowed: true });
+      expect(cleared.body.sitePayout).toBeUndefined();
+      expect(cleared.body.lines[0]).toMatchObject({ basis: 'estimated', fees: usd(20_00) });
+      expect((await api.call('getSale', { token, params: { saleId } })).body).toMatchObject({
+        feesEstimated: true,
+        netProceeds: usd(80_00),
+      });
+      // Clearing what is not there changes nothing.
+      expect((await api.call('clearSaleSitePayout', { token, params: { saleId } })).status).toBe(
+        204,
+      );
+      expect((await split(saleId)).body.lines[0]).toMatchObject({ fees: usd(20_00) });
       await api.call('setSaleSitePayout', {
         token,
         params: { saleId },
@@ -454,6 +482,84 @@ describe('consignment money (real Postgres)', () => {
         basis: 'entered',
         fees: usd(0),
         clientShare: usd(9_60),
+      });
+      // The sale has its fees now, which are none: its payout is everything the buyer paid.
+      expect((await api.call('getSale', { token, params: { saleId } })).body).toMatchObject({
+        feesEstimated: false,
+        netProceeds: usd(24_00),
+      });
+    });
+
+    it("split a bundle's typed payout by sale price, as the sale screen splits its fees", async () => {
+      const pat = await client('Pat Doe');
+      const blazer = await clientItem(pat.id, 'Invented blazer');
+      const scarf = await clientItem(pat.id, 'Invented scarf');
+      const saleId = await sale({
+        soldAt: '2026-11-18T15:00:00Z',
+        marketplace: 'poshmark',
+        lines: [
+          { itemId: blazer.id, priceCents: 90_00 },
+          { itemId: scarf.id, priceCents: 30_00 },
+        ],
+        fees: [{ amountCents: 24_00, estimated: true }],
+        shippingChargedCents: 6_00,
+        shippingCostCents: 5_00,
+      });
+      // The buyer paid $126.00 and the site paid out $110.00: $16.00 of fees, $12.00 and $4.00.
+      const typed = await api.call('setSaleSitePayout', {
+        token,
+        params: { saleId },
+        query: ZONE,
+        body: { payout: usd(110_00) },
+      });
+      expect(typed.status).toBe(200);
+      expect(typed.body.lines.map((line) => [line.basis, line.fees, line.net])).toEqual([
+        ['entered', usd(12_00), usd(78_75)],
+        ['entered', usd(4_00), usd(26_25)],
+      ]);
+      const shown = await api.call('getSale', { token, params: { saleId } });
+      expect(shown.body.netProceeds).toEqual(usd(110_00));
+      expect(shown.body.items.map((item) => item.fees)).toEqual([usd(12_00), usd(4_00)]);
+    });
+
+    it("give way to the marketplace's own fees once it reports them", async () => {
+      const pat = await client('Pat Doe');
+      const made = await clientItem(pat.id, 'Invented cardigan');
+      const saleId = await sale({
+        soldAt: '2026-11-18T15:00:00Z',
+        lines: [{ itemId: made.id, priceCents: 100_00 }],
+        fees: [{ amountCents: 10_00, estimated: true }],
+      });
+      await api.call('setSaleSitePayout', {
+        token,
+        params: { saleId },
+        query: ZONE,
+        body: { payout: usd(88_25) },
+      });
+      // What the fee check does when the marketplace answers.
+      await replaceWithActualFees(api.db, accountId, saleId, [
+        {
+          kind: 'marketplace',
+          description: 'Invented selling fee',
+          amountCents: 12_00,
+          currency: 'USD',
+        },
+      ]);
+      const reported = await split(saleId);
+      expect(reported.body).toMatchObject({ sitePayoutNeeded: false, sitePayoutAllowed: false });
+      expect(reported.body.sitePayout).toBeUndefined();
+      expect(reported.body.lines[0]).toMatchObject({
+        basis: 'marketplace',
+        fees: usd(12_00),
+        net: usd(88_00),
+      });
+      // Clearing the payout that no longer counts leaves the marketplace's fees alone.
+      expect((await api.call('clearSaleSitePayout', { token, params: { saleId } })).status).toBe(
+        204,
+      );
+      expect((await split(saleId)).body.lines[0]).toMatchObject({
+        basis: 'marketplace',
+        fees: usd(12_00),
       });
     });
 

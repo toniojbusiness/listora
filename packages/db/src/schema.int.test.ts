@@ -1036,6 +1036,7 @@ const COLUMNS = {
     'payout_cents',
     'created_at',
     'updated_at',
+    'fee_line_id',
   ],
   consignment_statement: [
     'id',

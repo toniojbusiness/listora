@@ -145,8 +145,8 @@ packages/
                 marketplaces' public searches (comps/) (@listora/automation)
   operations/   Operation engine: enqueue, state machine, executor, crash recovery, listing
                 drift resync (@listora/operations)
-  consignment/  Consignment money: the deal's terms, the split of a client item's sale, statements,
-                payouts; registered empty, for docs/features/consignment.md
+  consignment/  Consignment money: the deal's terms, the split of a client item's sale, statements
+                and their payouts, the payout typed for a sale, take-home, the restock pace
                 (@listora/consignment)
   sales/        Sale intake: inbound events, recording sales (which starts their auto-delist);
                 the sale lifecycle, fee lines, payout and profit, the profit dashboard's and the
@@ -276,7 +276,9 @@ src/
   clients/       Clients: the people whose items the seller sells, their pickups, whose each item
                  is, and a client item's code (docs/features/clients.md)
   pickups/       The 90-day clock of a client's pickup (docs/features/pickups.md; not built yet)
-  consignment/   The split, statements, and payouts (docs/features/consignment.md; not built yet)
+  consignment/   Consignment money: the deal's terms, a sale's split and its typed payout, a
+                 client's statements and marking one paid, payday, take-home, the supplies log
+                 (docs/features/consignment.md)
   backups/       Back up now and the weekly backup (docs/features/backups.md; not built yet)
   client-updates/ The update written for a client (docs/features/client-updates.md; not built yet)
   usage/         getUsage: the plan's quota use, from the counters the AI guards enforce
@@ -631,7 +633,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/storage-bins.md](features/storage-bins.md)               | Storage bins: bins, their stickers, putting items in, "Find it" on sales and in Pack check   |
 | [features/clients.md](features/clients.md)                         | Clients (consignment): numbers, letters, pickups, whose an item is, client codes, the slots  |
 | [features/pickups.md](features/pickups.md)                         | The 90-day clock of a client's pickup, days left, the Give back list (not built yet)         |
-| [features/consignment.md](features/consignment.md)                 | Consignment money: the split, statements, payouts, supplies, take-home (not built yet)       |
+| [features/consignment.md](features/consignment.md)                 | Consignment money: the split, statements, payouts, supplies, take-home, and their screens    |
 | [features/backups.md](features/backups.md)                         | Back up now: the small file to email, the full locked one, the weekly backup (not built yet) |
 | [features/client-updates.md](features/client-updates.md)           | The update written for a client, sent by the seller (not built yet)                          |
 | [features/offline.md](features/offline.md)                         | Looking things up and adding items with no internet (not built yet)                          |

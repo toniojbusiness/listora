@@ -5,18 +5,19 @@
  * - **The same money as every other screen.** An item's share of its order's shipping and fees
  *   is `soldItemMoney`'s, the split the sale screen, the profit dashboard, and Reports use.
  * - **Where the fees come from.** `marketplace`: the marketplace's own fee lines. `entered`: the
- *   payout the marketplace showed for the order, typed by the seller; it stands in for the fees
- *   while they are estimates, split across the order's items by sale price. `estimated`: only
- *   the fee table's estimate, or no fee line at all. An estimated line is shown as estimated and
- *   is never paid.
+ *   payout the marketplace showed for the order, typed by the seller, which was written to the
+ *   sale as its fee line (what the buyer paid minus the payout). `estimated`: only the fee
+ *   table's estimate, or no fee line at all. An estimated line is shown as estimated and is
+ *   never paid.
  */
 import type { ConsignmentLineKind, Marketplace } from '@listora/db';
 import {
   soldItemMoney,
-  splitByWeight,
   type ProfitFeeRow,
   type ProfitItemRow,
+  type SoldItemFeeSource,
 } from '@listora/sales';
+import { assertNever } from '@listora/shared';
 
 import { splitNet } from './split.ts';
 import { termsOn, type ConsignmentTerms } from './terms.ts';
@@ -72,56 +73,36 @@ export interface ConsignmentLine {
 }
 
 /**
- * Each sold item's net, in the rows' order. `sitePayouts` holds the payout typed for a sale, by
- * sale id; it is used only while the sale's fees are not the marketplace's own.
+ * Each sold item's net, in the rows' sale order: `soldItemMoney`'s shares, so a line agrees with
+ * the sale screen, the profit dashboard, and Reports to the cent. `enteredSales` holds the sales
+ * whose fee lines are the payout the seller typed (`saveSitePayout`).
  */
 export function itemNets<Row extends ConsignmentSaleRow>(
   rows: readonly Row[],
   fees: readonly ProfitFeeRow[],
-  sitePayouts: ReadonlyMap<string, number>,
+  enteredSales: ReadonlySet<string>,
 ): ItemNet<Row>[] {
-  const money = soldItemMoney(rows, fees);
-  const bySale = Map.groupBy(money, (item) => item.row.saleId);
-  const nets: ItemNet<Row>[] = [];
-  for (const [saleId, items] of bySale) {
-    const first = items[0];
-    if (first === undefined) continue;
-    const payout = sitePayouts.get(saleId);
-    if (first.feeSource === 'actual' || payout === undefined) {
-      const basis = first.feeSource === 'actual' ? 'marketplace' : 'estimated';
-      for (const item of items) {
-        nets.push({
-          row: item.row,
-          shippingChargedCents: item.revenueCents - item.row.salePriceCents,
-          feesCents: item.feesCents,
-          shippingCents: item.shippingCents,
-          netCents: item.revenueCents - item.feesCents - item.shippingCents,
-          basis,
-        });
-      }
-      continue;
-    }
-    // The typed payout is what the marketplace paid for the whole order: each item's share of
-    // it, by sale price, is its price and shipping charged less its fees. The label bought
-    // outside the payout still comes off.
-    const prices = items.map((item) => item.row.salePriceCents);
-    const payoutShares = splitByWeight(payout, prices);
-    const labelShares = splitByWeight(first.row.shippingCostCents ?? 0, prices);
-    items.forEach((item, index) => {
-      const shippingChargedCents = item.revenueCents - item.row.salePriceCents;
-      const payoutShare = payoutShares[index] ?? 0;
-      const shippingCents = labelShares[index] ?? 0;
-      nets.push({
-        row: item.row,
-        shippingChargedCents,
-        feesCents: item.row.salePriceCents + shippingChargedCents - payoutShare,
-        shippingCents,
-        netCents: payoutShare - shippingCents,
-        basis: 'entered',
-      });
-    });
+  return soldItemMoney(rows, fees).map((item) => ({
+    row: item.row,
+    shippingChargedCents: item.revenueCents - item.row.salePriceCents,
+    feesCents: item.feesCents,
+    shippingCents: item.shippingCents,
+    netCents: item.revenueCents - item.feesCents - item.shippingCents,
+    basis: feeBasis(item.feeSource, enteredSales.has(item.row.saleId)),
+  }));
+}
+
+/** Where a sale's fees come from: its fee lines' source, and whether the seller typed them. */
+function feeBasis(source: SoldItemFeeSource, entered: boolean): ConsignmentLineBasis {
+  switch (source) {
+    case 'actual':
+      return entered ? 'entered' : 'marketplace';
+    case 'estimated':
+    case 'none':
+      return 'estimated';
+    default:
+      return assertNever(source);
   }
-  return nets;
 }
 
 /** The sale line of each client's item among `nets`, under the terms of the day it sold. */

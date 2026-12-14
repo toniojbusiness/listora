@@ -95,15 +95,26 @@ come from (`basis`):
 - `estimated`: only the estimate, or no fee line at all. The app shows the line as estimated,
   and its statement cannot be marked paid.
 - `entered`: the seller typed the payout the marketplace showed for the order
-  (`setSaleSitePayout`, kept in `consignment_site_payout`). It stands in for the fees: each
-  item's share of it, by sale price, is its price and shipping charged less its fees, and the
-  label bought outside the payout still comes off. The line is then final.
+  (`setSaleSitePayout`). The line is then final.
+
+**A typed payout becomes the sale's fees** (`saveSitePayout`). The sale's order-level fee lines
+(the estimate, or an earlier typed payout) are replaced by one `actual` line, "Fees, from the
+payout you typed": what the buyer paid (the sale prices plus the shipping charged) minus the
+payout. It is written with the sales code's own `replaceWithActualFees`, under the sale's lock,
+and `consignment_site_payout.fee_line_id` names the line. So the statement, the sale screen,
+the profit dashboard, and Reports read the same fee lines and agree to the cent: the sale's
+payout is the one typed, each item of a bundle takes its share of the fees by sale price, and a
+label bought outside the payout still comes off. A payout of everything the buyer paid is a fee
+line of $0, which says the fees are known and are none.
 
 The payout is the whole order's, as the marketplace shows it, from $0 to what the buyer paid.
 It is refused for a sale with no client's item, one that no longer stands, one whose fees the
-marketplace reported itself (they win, and a typed payout is then ignored), and one already on
-a paid statement. It changes only consignment's lines: the sale's own fee lines, and so the
-sale screen and Reports, still show the estimate (see Open items).
+marketplace reported itself, and one already on a paid statement. When the marketplace reports
+the fees after a payout was typed, its lines replace the typed one (the `sale_fees` job,
+[sales.md](sales.md#fee-lines)), which clears `fee_line_id`: the marketplace's fees win, the
+lines are `marketplace`, and the typed payout no longer counts or shows. `clearSaleSitePayout`
+puts the fee table's estimate for the day of the sale back (`recordEstimatedFees`), unless the
+marketplace's own fees already replaced the typed line.
 
 ### A return after payout
 
@@ -175,10 +186,12 @@ Nothing to switch on and no credential.
   payout, the open months, take-home, and the restock pace.
 - `apps/api/src/consignment/consignment.int.test.ts`: the API on a real Postgres. A sale's
   split, a statement with a carried line and a sale at 10 pm on the month's last day, the
-  payout refused on a stale total, the paid statement frozen, a return after payout on the next
-  statement and taken off once, undo in order, the item that stays its client's (by the API and
-  by the database), a payout and a move racing, two payouts racing, the terms' versions, payday,
-  supplies, take-home, an unlinked marketplace's paid line kept, and other accounts kept out.
+  payout refused on a stale total, the paid statement frozen, a typed payout as the sale's own
+  fees (alone, in a bundle, cleared, and replaced by the marketplace's), a return after payout
+  on the next statement and taken off once, undo in order, the item that stays its client's (by
+  the API and by the database), a payout and a move racing, two payouts racing, the terms'
+  versions, payday, supplies, take-home, an unlinked marketplace's paid line kept, and other
+  accounts kept out.
 
 ## Data
 
@@ -188,7 +201,9 @@ Migration `20261214022756_consignment`.
   `high_value_threshold_cents`, `high_value_client_share_basis_points`, and
   `return_after_payout` (`CONSIGNMENT_RETURN_POLICIES`).
 - `consignment_site_payout`: `sale_id` and the `payout_cents` the seller typed; it goes with
-  its sale.
+  its sale. `fee_line_id` (migration `20261214034855_site_payout_fee_line`, which also turns the
+  payouts typed before it into fee lines) is the sale's fee line the payout was written as,
+  null once the marketplace's own fees replaced it.
 - `consignment_statement`: a statement marked paid, one per client and `month` (`YYYY-MM`),
   with the `time_zone` its days were counted in. A client with one cannot be deleted.
 - `consignment_statement_line`: a paid statement's line, `kind` (`CONSIGNMENT_LINE_KINDS`) with
@@ -207,9 +222,6 @@ a label and a handle, never an account or card number, as on the client's profil
 
 - **The screens** (P5b): the split on a sale, the statement, payday, the supplies log, and
   take-home; a seed of a client's sale for their UI tests in the e2e stack's slot.
-- **A typed payout and the sale's own fees.** The payout stands in for the fees on the
-  statement only. Writing it to the sale as its fees would make the sale screen and Reports
-  final too.
 - **A client who owes and has nothing left to sell.** A return after payout with no later sale
   stays on the open statement; there is no way to mark it settled by hand.
 - **An old item sorted to a client** brings its unpaid sales onto that client's statement. The

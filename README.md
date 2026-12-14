@@ -143,7 +143,7 @@ packages/automation/    Browser automation: Playwright runner, safety rules, aut
 packages/operations/    Operation engine on Graphile Worker (@listora/operations)
 packages/observability/ Trust metrics: catalog, CloudWatch EMF output, worker metrics job (@listora/observability)
 packages/sales/         Sale intake, eBay notifications, the order poll, eBay account deletion (@listora/sales)
-packages/consignment/   Consignment money: the split, statements, payouts; registered empty for now (@listora/consignment)
+packages/consignment/   Consignment money: the deal's terms, a sale's split, statements, payouts, take-home (@listora/consignment)
 packages/email-sales/   Email sale detection: forwarding addresses, folder and SES ingest, DKIM/SPF, parsers (@listora/email-sales)
 packages/today/         The Today screen: card rules, the summary's queries, the morning summary (@listora/today)
 packages/pack-check/    Pack check: label scans and verdicts, the to-ship list, packing, label reads' records (@listora/pack-check)

@@ -163,7 +163,10 @@ export function registerConsignmentRoutes(app: FastifyInstance, deps: ApiRouteCo
         });
       }
       if (errors.length > 0) throw validationFailed(errors);
-      await saveSitePayout(trx, tenant.accountId, params.saleId, body.payout.amountCents);
+      await saveSitePayout(trx, tenant.accountId, params.saleId, {
+        payoutCents: body.payout.amountCents,
+        buyerPaidCents: buyerPaid,
+      });
       return {
         status: 200,
         body: saleSplitView(

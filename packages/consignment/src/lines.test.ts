@@ -43,13 +43,14 @@ function fee(saleId: string, amountCents: number, more: Partial<ProfitFeeRow> = 
   return { saleId, saleItemId: null, shippingLabel: false, amountCents, estimated: false, ...more };
 }
 
+/** `entered` names the sales whose fee lines are the payout the seller typed. */
 function lines(
   rows: ConsignmentSaleRow[],
   fees: ProfitFeeRow[],
-  payouts: [string, number][] = [],
+  entered: string[] = [],
   terms: ConsignmentTerms[] = [],
 ) {
-  return saleLines(itemNets(rows, fees, new Map(payouts)), terms);
+  return saleLines(itemNets(rows, fees, new Set(entered)), terms);
 }
 
 describe('a sold item of a client', () => {
@@ -173,7 +174,7 @@ describe('a bundle', () => {
         clientCode: null,
       }),
     ];
-    const nets = itemNets(rows, [fee('s1', 13_01)], new Map());
+    const nets = itemNets(rows, [fee('s1', 13_01)], new Set());
     expect(nets.reduce((total, net) => total + net.netCents, 0)).toBe(
       100_00 + 10_00 - 13_01 - 4_01,
     );
@@ -197,12 +198,8 @@ describe('estimated fees', () => {
   });
 
   it('give way to the payout the seller typed, which is then what is shared', () => {
-    // The estimate said $10 of fees; the site paid $88.25.
-    const [line] = lines(
-      [row('s1', 'a', 100_00)],
-      [fee('s1', 10_00, { estimated: true })],
-      [['s1', 88_25]],
-    );
+    // The estimate said $10 of fees; the site paid $88.25, so the sale's fee line is $11.75.
+    const [line] = lines([row('s1', 'a', 100_00)], [fee('s1', 11_75)], ['s1']);
     expect(line).toMatchObject({
       basis: 'entered',
       feesCents: 11_75,
@@ -212,7 +209,18 @@ describe('estimated fees', () => {
     });
   });
 
+  it('are still estimated when a payout was typed but the fee lines are an estimate again', () => {
+    const [line] = lines([row('s1', 'a', 100_00)], [fee('s1', 10_00, { estimated: true })], ['s1']);
+    expect(line).toMatchObject({ basis: 'estimated', netCents: 90_00 });
+  });
+
+  it('count a typed payout of everything the buyer paid as final, with no fees', () => {
+    const [line] = lines([row('s1', 'a', 24_00)], [fee('s1', 0)], ['s1']);
+    expect(line).toMatchObject({ basis: 'entered', feesCents: 0, netCents: 24_00 });
+  });
+
   it("split a bundle's typed payout by sale price, and still take off the outside label", () => {
+    // The buyer paid $126.00 and the site paid out $110.00, so the sale's fee line is $16.00.
     const split = lines(
       [
         row('s1', 'a', 90_00, { shippingChargedCents: 6_00, shippingCostCents: 5_00 }),
@@ -222,8 +230,8 @@ describe('estimated fees', () => {
           clientCode: 'JR002',
         }),
       ],
-      [],
-      [['s1', 110_00]],
+      [fee('s1', 16_00)],
+      ['s1'],
     );
     expect(split.map((line) => line.basis)).toEqual(['entered', 'entered']);
     // $110.00 by 90:30 is $82.50 and $27.50; the $5.00 label is $3.75 and $1.25.
@@ -234,11 +242,6 @@ describe('estimated fees', () => {
         line.salePriceCents + line.shippingChargedCents - line.feesCents - line.shippingCents,
       );
     }
-  });
-
-  it("leave the marketplace's own fees alone once it reports them, typed payout or not", () => {
-    const [line] = lines([row('s1', 'a', 100_00)], [fee('s1', 12_00)], [['s1', 70_00]]);
-    expect(line).toMatchObject({ basis: 'marketplace', feesCents: 12_00, netCents: 88_00 });
   });
 });
 
