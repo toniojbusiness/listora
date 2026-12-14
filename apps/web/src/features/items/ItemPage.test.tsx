@@ -156,6 +156,17 @@ test('an item shows its photos, standing, listing in the server words, money, an
   expect(activity.textContent).toContain('eBay · Dec 1');
 });
 
+test('a listing whose address is not one a link may open has no link', async () => {
+  const api = itemApi(
+    itemFixture({ listings: [listingFixture({ externalUrl: 'javascript:alert(1)' })] }),
+  );
+  await itemsApp('/items/item-1', api.route);
+  const marketplaces = await screen.findByRole('list', { name: 'Marketplaces' });
+  expect(marketplaces.textContent).toContain('Active (confirmed by eBay)');
+  expect(within(marketplaces).queryByRole('link')).toBeNull();
+  expect(marketplaces.textContent).not.toContain('See it on');
+});
+
 test('another photo is shown when it is chosen, and a photo not ready says so', async () => {
   const user = userEvent.setup();
   const unready = without(

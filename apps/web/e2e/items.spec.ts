@@ -151,7 +151,16 @@ test('the wall and the list, a search by code, the order by client, and a status
       .catch(() => undefined);
   });
 
-  // A bookmarked search opens signed out as the sign-in, and signed in as that search.
+  // A bookmarked search opens signed out as the sign-in and asks the API for nothing; signed in,
+  // it opens as that search.
+  const asked: string[] = [];
+  page.on('request', (sent) => {
+    if (sent.url().startsWith(`${STACK_API_URL}/v1/`)) asked.push(sent.url());
+  });
+  await page.goto(`${STACK_ORIGIN}/items?q=${brand}`);
+  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inventory' })).toHaveCount(0);
+  expect(asked).toEqual([]);
   await signIn(page, request, `/items?q=${brand}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Inventory' })).toBeVisible();
   const wall = page.getByRole('list', { name: 'Items' });

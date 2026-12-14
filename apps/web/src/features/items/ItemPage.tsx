@@ -31,8 +31,9 @@ import {
   clientColorNamed,
   formatMoney,
   statusLook,
+  type IconName,
 } from '../../design/index.ts';
-import { ExternalLink } from '../../frame/ExternalLink.tsx';
+import { ExternalLink, safeExternalUrl } from '../../frame/ExternalLink.tsx';
 import { ItemEditDialog } from './ItemEditDialog.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
 import {
@@ -64,6 +65,9 @@ const ACTIVITY_PAGE_SIZE = 10;
 function ListingCard({ listing }: { readonly listing: Listing }) {
   const name = marketplaceName(listing.marketplace);
   const lastChange = lastChangeLine(listing);
+  // Only an address a link from data may open is offered: anything else is not shown as one.
+  const address =
+    listing.externalUrl === undefined ? undefined : safeExternalUrl(listing.externalUrl);
   return (
     <li className="items-marketplace">
       <Card variant="flat">
@@ -75,11 +79,13 @@ function ListingCard({ listing }: { readonly listing: Listing }) {
             )}
           </div>
           <p className="items-note">{modeLabel(listing)}</p>
-          <StatusBadge status={listing.statusDisplay} showDetail />
+          <div>
+            <StatusBadge status={listing.statusDisplay} showDetail />
+          </div>
           {lastChange === null ? null : <p className="items-note">{lastChange}</p>}
-          {listing.externalUrl === undefined ? null : (
+          {address === undefined ? null : (
             <p>
-              <ExternalLink href={listing.externalUrl} className="items-link">
+              <ExternalLink href={address} className="items-link">
                 See it on {name}
               </ExternalLink>
             </p>
@@ -98,13 +104,15 @@ function Marketplaces({ item }: { readonly item: Item }) {
       detail="A change shows as done only once the marketplace confirms it, or you do."
     >
       {item.listings.length === 0 ? (
-        <Card variant="flat">
-          <Stack gap="xxs">
-            <p className="ds-type-emphasis">Not listed</p>
-            {note === null ? null : <p className="items-note">{note}</p>}
-            <p className="items-note">Listing and ending are done in the Listora app.</p>
-          </Stack>
-        </Card>
+        <div className="items-marketplace">
+          <Card variant="flat">
+            <Stack gap="xxs">
+              <p className="ds-type-emphasis">Not listed</p>
+              {note === null ? null : <p className="items-note">{note}</p>}
+              <p className="items-note">Listing and ending are done in the Listora app.</p>
+            </Stack>
+          </Card>
+        </div>
       ) : (
         <ul className="items-marketplaces" aria-label="Marketplaces">
           {item.listings.map((listing) => (
@@ -139,7 +147,7 @@ function CostAndProfit({ item }: { readonly item: Item }) {
           {saleSummary === undefined ? null : (
             <Fact label="Sold for">
               <Money amount={saleSummary.salePrice} />
-              <Link to={`/sales/${saleSummary.saleId}`} className="items-link">
+              <Link to={`/sales/${encodeURIComponent(saleSummary.saleId)}`} className="items-link">
                 See the sale
               </Link>
             </Fact>
@@ -171,7 +179,7 @@ function Details({ item }: { readonly item: Item }) {
           <Facts layout="split">
             {client === undefined ? null : (
               <Fact label="Client">
-                <Link to={`/clients/${client.id}`} className="items-client">
+                <Link to={`/clients/${encodeURIComponent(client.id)}`} className="items-client">
                   <ClientMark
                     color={clientColorNamed(client.color, client.number)}
                     letters={client.codeLetters}
@@ -183,7 +191,7 @@ function Details({ item }: { readonly item: Item }) {
             )}
             {pickup === undefined ? null : (
               <Fact label="Picked up">
-                <Link to={`/pickups/${pickup.id}`} className="items-link">
+                <Link to={`/pickups/${encodeURIComponent(pickup.id)}`} className="items-link">
                   {dayInWords(pickup.pickedUpOn)}
                 </Link>
               </Fact>
@@ -212,18 +220,32 @@ function Details({ item }: { readonly item: Item }) {
   );
 }
 
+/** What kind of thing happened, as an icon; the iPad's choice for each kind. */
+const ACTIVITY_ICONS: Readonly<Record<string, IconName | undefined>> = {
+  sale: 'money',
+  delist: 'tag',
+  task: 'tasks',
+  operation: 'refresh',
+  package: 'package',
+};
+
 /**
- * One line: an icon in the outcome's tone, the server's words, then who did it and when. The
- * words carry what happened; the icon only repeats how it went, so it is decoration.
+ * One line: an icon for what happened, in the outcome's tone (only a confirmed outcome looks
+ * done), the server's words, then who did it and when. The words carry what happened; the icon
+ * only repeats it, so it is decoration.
  */
 function ActivityLine({ entry }: { readonly entry: ActivityEntry }) {
-  const look = statusLook(activityTone(entry.outcome));
+  const kind: string = entry.kind;
+  const icon = (Object.hasOwn(ACTIVITY_ICONS, kind) ? ACTIVITY_ICONS[kind] : undefined) ?? 'edit';
   return (
     <ListRow
       title={entry.title}
       leading={
-        <span className="items-activity-icon" data-tone={look.tone}>
-          <Icon name={look.icon} size={20} />
+        <span
+          className="items-activity-icon"
+          data-tone={statusLook(activityTone(entry.outcome)).tone}
+        >
+          <Icon name={icon} size={20} />
         </span>
       }
       subtitle={

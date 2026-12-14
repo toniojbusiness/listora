@@ -63,7 +63,7 @@ import './items.css';
 const SEARCH_DELAY_MS = 300;
 
 function itemPath(item: ItemSummary): string {
-  return `/items/${item.id}`;
+  return `/items/${encodeURIComponent(item.id)}`;
 }
 
 /** The item's client's color, or none for an item that is no client's. */
