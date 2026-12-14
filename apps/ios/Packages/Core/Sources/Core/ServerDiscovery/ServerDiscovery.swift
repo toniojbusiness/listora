@@ -85,7 +85,14 @@ public final class ServerDiscovery: Sendable {
     /// settings in force afterwards. Looks that overlap share one fetch.
     @discardableResult
     public func refresh(_ reason: Reason = .manual) async -> ServerSettings? {
-        let look: Task<Void, Never>? = state.withLock { locked in
+        await look(for: reason)?.value
+        return current
+    }
+
+    /// The look `reason` asks for: the one under way, a new one, or none when the last look was
+    /// too recent for it.
+    func look(for reason: Reason) -> Task<Void, Never>? {
+        state.withLock { locked in
             if let look = locked.look {
                 return look
             }
@@ -101,8 +108,6 @@ public final class ServerDiscovery: Sendable {
             locked.look = look
             return look
         }
-        await look?.value
-        return current
     }
 
     /// A request could not reach the server: it may have moved. Looks for a newer file, without

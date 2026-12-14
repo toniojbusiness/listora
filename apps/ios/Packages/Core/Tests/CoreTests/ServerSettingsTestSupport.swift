@@ -68,6 +68,8 @@ final class SettingsHost: Sendable {
 
     private let files = Mutex<[URL: Data]>([:])
     private let fetched = Mutex<[URL]>([])
+    /// Fetches wait here while a test holds them.
+    private let held = Mutex<[CheckedContinuation<Void, Never>]?>(nil)
 
     /// Every fetch so far, in order.
     var fetches: [URL] {
@@ -80,7 +82,31 @@ final class SettingsHost: Sendable {
 
     func fetch(_ url: URL) async -> Data? {
         fetched.withLock { $0.append(url) }
+        await withCheckedContinuation { continuation in
+            let isHeld = held.withLock { waiting in
+                waiting?.append(continuation)
+                return waiting != nil
+            }
+            if !isHeld {
+                continuation.resume()
+            }
+        }
         return files.withLock { $0[url] }
+    }
+
+    /// Fetches from now on do not answer until ``release()``.
+    func hold() {
+        held.withLock { $0 = [] }
+    }
+
+    func release() {
+        let waiting = held.withLock { waiting in
+            defer { waiting = nil }
+            return waiting ?? []
+        }
+        for continuation in waiting {
+            continuation.resume()
+        }
     }
 }
 

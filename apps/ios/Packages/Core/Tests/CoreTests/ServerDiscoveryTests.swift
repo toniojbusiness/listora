@@ -1,6 +1,6 @@
-import Core
 import Foundation
 import Testing
+@testable import Core
 
 struct ServerDiscoveryTests {
     private let host = SettingsHost()
@@ -154,11 +154,18 @@ struct ServerDiscoveryTests {
     func `looks that overlap share one fetch`() async throws {
         let discovery = try launch()
         try host.serve(SettingsFile.signed())
-        async let first = discovery.refresh()
-        async let second = discovery.refresh()
-        let results = await [first, second]
-        #expect(results.allSatisfy { $0?.sequence == 12 })
+        // The first look waits on its fetch while the second is asked for.
+        host.hold()
+        let first = try #require(discovery.look(for: .manual))
+        let second = try #require(discovery.look(for: .manual))
+        #expect(first == second)
+        host.release()
+        await first.value
+        #expect(discovery.current?.sequence == 12)
         #expect(host.fetches.count == 1)
+        // Once it has ended, the next look fetches again.
+        await discovery.refresh()
+        #expect(host.fetches.count == 2)
     }
 
     @Test
