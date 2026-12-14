@@ -3,6 +3,8 @@ import XCTest
 /// The profit dashboard against the real API (the local stack `make ios-test` starts): a sale
 /// recorded through the API shows up in this month's totals exactly as the server reports them,
 /// with the seller's own marketplace row and dead stock, and the period picker moves to the year.
+/// The stack's account may have a client by now (another test's seed): the dashboard then leads
+/// with what the seller keeps, which is the server's figure too (`SellerKeepUITests`).
 @MainActor
 final class ProfitDashboardUITests: XCTestCase {
     private let app = XCUIApplication()
@@ -29,10 +31,12 @@ final class ProfitDashboardUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 15))
         entry.tap()
 
-        // The month's totals, as the server computed them.
-        let netProfit = app.staticTexts["profit.netProfit"]
+        // The month's totals, as the server computed them: the net profit or, for a seller with
+        // clients, what they keep of it.
+        let figure = expected.keep?.amount ?? expected.netProfit
+        let netProfit = app.staticTexts[expected.keep == nil ? "profit.netProfit" : "profit.keep"]
         XCTAssertTrue(netProfit.waitForExistence(timeout: 15))
-        XCTAssertTrue(netProfit.label.hasSuffix(Self.money(expected.netProfit.amountCents)), netProfit.label)
+        XCTAssertTrue(netProfit.label.hasSuffix(Self.money(figure.amountCents)), netProfit.label)
         let revenue = app.descendants(matching: .any)["profit.revenue"]
         XCTAssertTrue(revenue.label.contains(Self.money(expected.revenue.amountCents)), revenue.label)
         let sales = app.descendants(matching: .any)["profit.salesCount"]

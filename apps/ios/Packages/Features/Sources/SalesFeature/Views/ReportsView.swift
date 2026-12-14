@@ -165,45 +165,91 @@ private struct YearReportSections: View {
 }
 
 /// The year's totals on a price tag: the revenue in Fraunces, then the lines that make the
-/// profit, each one the server could not compute shown as not known, with why.
-private struct YearTotalTag: View {
+/// profit, each one the server could not compute shown as not known, with why. A seller with
+/// clients is led with what they keep instead, in the server's words, with the whole shop's
+/// lines and the clients' share adding up to it under it.
+struct YearTotalTag: View {
     let year: Int
     let totals: ReportTotals
 
     var body: some View {
+        let keep = totals.keep.map(KeepContent.init)
         VStack(alignment: .leading, spacing: Spacing.sm) {
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text("\(String(year)) revenue")
+                Text("\(String(year)) \(keep?.title.lowercased() ?? "revenue")")
                     .font(Typography.eyebrow)
                     .textCase(.uppercase)
                     .tracking(0.6)
                     .foregroundStyle(Palette.textSecondary)
-                Text(SaleFormatting.money(totals.revenue))
-                    .font(Typography.priceLarge)
-                    .foregroundStyle(Palette.textPrimary)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
+                if let keep {
+                    KeepFigure(keep: keep)
+                } else {
+                    Text(SaleFormatting.money(totals.revenue))
+                        .font(Typography.priceLarge)
+                        .foregroundStyle(Palette.textPrimary)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                }
                 Text(SalesSummaryView.counts(totals.salesCount, totals.itemsSold, since: nil))
                     .font(Typography.subheadline)
                     .foregroundStyle(Palette.textSecondary)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("reports.revenue")
+            .accessibilityIdentifier(keep == nil ? "reports.revenue" : "reports.keep")
             Divider().overlay(Palette.separator.color)
             VStack(alignment: .leading, spacing: Spacing.xs) {
+                if keep != nil {
+                    ReportLine("Revenue", totals.revenue)
+                        .accessibilityIdentifier("reports.revenue")
+                }
                 ReportLine("Fees", totals.fees, negative: true, unknown: ReportNotes.fees(totals))
                     .accessibilityIdentifier("reports.fees")
                 ReportLine("Shipping", totals.shipping, negative: true)
                     .accessibilityIdentifier("reports.shipping")
                 ReportLine("Cost of goods", totals.costOfGoods, negative: true, unknown: ReportNotes.cost(totals))
                     .accessibilityIdentifier("reports.costOfGoods")
-                Divider().overlay(Palette.separator.color)
-                ReportLine("Profit", totals.netProfit, emphasized: true, unknown: ReportNotes.profit)
-                    .accessibilityIdentifier("reports.profit")
+                if let keep {
+                    if !keep.parts.isEmpty {
+                        Divider().overlay(Palette.separator.color)
+                        ForEach(keep.parts) { part in
+                            KeepPartRow(part: part)
+                                .accessibilityIdentifier("reports.keep.part.\(part.id)")
+                        }
+                    }
+                } else {
+                    Divider().overlay(Palette.separator.color)
+                    ReportLine("Profit", totals.netProfit, emphasized: true, unknown: ReportNotes.profit)
+                        .accessibilityIdentifier("reports.profit")
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .tagStyle()
+    }
+}
+
+/// What the seller keeps, large; "Not known yet" and the server's reason while it is not final.
+private struct KeepFigure: View {
+    let keep: KeepContent
+
+    var body: some View {
+        if let amount = keep.amount {
+            Text(amount)
+                .font(Typography.priceLarge)
+                .foregroundStyle(keep.isLoss ? Palette.danger : Palette.textPrimary)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+        } else {
+            Text("Not known yet")
+                .font(Typography.price)
+                .foregroundStyle(Palette.textSecondary)
+        }
+        if let note = keep.note {
+            Text(note)
+                .font(Typography.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -267,8 +313,12 @@ enum ReportNotes {
 
     static let profit = "Shown once every fee and cost is known"
 
-    /// The profit, or why it isn't shown, for a month's or marketplace's row.
+    /// The profit, or why it isn't shown, for a month's or marketplace's row. A seller with
+    /// clients reads what they keep of the row instead.
     static func rowProfit(_ totals: ReportTotals) -> String {
+        if let keep = totals.keep {
+            return KeepContent(keep).rowText(feesUnknown: totals.feesUnknownCount > 0)
+        }
         if let profit = totals.netProfit {
             return "Profit \(SaleFormatting.money(profit))"
         }
@@ -280,7 +330,7 @@ enum ReportNotes {
 }
 
 /// A month or a marketplace: its sales, revenue, and profit, ruled.
-private struct ReportRow: View {
+struct ReportRow: View {
     let title: String
     let totals: ReportTotals
 
@@ -303,7 +353,9 @@ private struct ReportRow: View {
                 Text(ReportNotes.rowProfit(totals))
                     .font(Typography.footnote)
                     .foregroundStyle(
-                        (totals.netProfit?.amountCents ?? 0) < 0 ? Palette.danger : Palette.textSecondary,
+                        ((totals.keep?.amount ?? totals.netProfit)?.amountCents ?? 0) < 0
+                            ? Palette.danger
+                            : Palette.textSecondary,
                     )
                     .multilineTextAlignment(.trailing)
             }

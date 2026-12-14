@@ -111,8 +111,8 @@ enum MoneyLayout {
 }
 
 /// The seller's take-home for the month: what they keep of the clients' items, plus the profit of
-/// their own, minus supplies. This is the seller's own figure; the profit dashboard, Today, and
-/// Reports show the whole shop before the clients' shares come off.
+/// their own, minus supplies. The profit dashboard, Today, and Reports lead with the same figure
+/// before supplies ("You keep", docs/features/profit.md).
 struct TakeHomeCard: View {
     let takeHome: TakeHome
 
@@ -149,8 +149,7 @@ struct TakeHomeCard: View {
                 )
                 Text(
                     "Your clients earned \(ConsignmentFormatting.money(takeHome.clientShare)). "
-                        + "Profit, Today, and Reports show the whole shop before their shares come off; "
-                        + "this is what you keep.",
+                        + "Profit, Today, and Reports show what you keep too, before supplies come off.",
                 )
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)

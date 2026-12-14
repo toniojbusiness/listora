@@ -1,4 +1,5 @@
 import Foundation
+import ListoraAPI
 import Observation
 
 /// What the profit chart plots.
@@ -14,6 +15,20 @@ enum ProfitChartMetric: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .netProfit: "Net profit"
         case .revenue: "Revenue"
+        }
+    }
+
+    /// What the chart calls this metric for `report`: a seller with clients charts what they
+    /// keep, under the server's name for it, where a seller without charts the net profit.
+    func title(for report: ProfitReport) -> String {
+        self == .netProfit ? report.summary.keep?.label ?? title : title
+    }
+
+    /// The bucket's amount for this metric: what the seller keeps of it when the server says.
+    func amount(of bucket: Components.Schemas.ProfitBucket) -> Components.Schemas.Money {
+        switch self {
+        case .netProfit: bucket.keep ?? bucket.netProfit
+        case .revenue: bucket.revenue
         }
     }
 }

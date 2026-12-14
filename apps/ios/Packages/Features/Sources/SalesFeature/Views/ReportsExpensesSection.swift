@@ -41,7 +41,8 @@ struct ReportsExpensesSection: View {
             .accessibilityIdentifier("reports.expenses.total")
             if let net = report.netAfterExpenses {
                 ExpenseTotalRow(
-                    title: "Profit after expenses",
+                    // For a seller with clients the expenses come off what they keep.
+                    title: "\(report.total.keep?.label ?? "Profit") after expenses",
                     detail: nil,
                     amount: SaleFormatting.money(net),
                     emphasized: true,

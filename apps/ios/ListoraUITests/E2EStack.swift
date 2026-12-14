@@ -294,6 +294,23 @@ struct ProfitSummary: Decodable {
     let netProfit: SavedMoney
     let revenue: SavedMoney
     let salesCount: Int
+    /// What the seller keeps, once the stack's account has a client (docs/features/profit.md).
+    let keep: SellerKeepBody?
+}
+
+/// The parts of the contract's `SellerKeep` the tests check.
+struct SellerKeepBody: Decodable {
+    struct Part: Decodable {
+        let label: String
+        let amount: SavedMoney
+    }
+
+    let label: String
+    /// Absent in a year report while a fee or cost it counts is not final.
+    let amount: SavedMoney?
+    let parts: [Part]
+    let estimated: Bool
+    let note: String?
 }
 
 /// The parts of the contract's `SalesSummary` the test checks.

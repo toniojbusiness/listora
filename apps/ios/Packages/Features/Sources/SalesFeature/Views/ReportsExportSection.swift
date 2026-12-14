@@ -13,7 +13,10 @@ struct ReportsExportSection: View {
                 model: model,
                 export: .sales,
                 title: "Sales in \(String(model.year))",
-                subtitle: "Each item sold: price, fees, shipping, cost, and profit",
+                // A seller with clients gets the split's columns in the file.
+                subtitle: model.report?.total.keep == nil
+                    ? "Each item sold: price, fees, shipping, cost, and profit"
+                    : "Each item sold: price, fees, shipping, cost, the client's share, and what you keep",
             )
             ExportRow(
                 model: model,

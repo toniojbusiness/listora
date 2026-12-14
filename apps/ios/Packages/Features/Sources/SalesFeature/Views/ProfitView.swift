@@ -188,6 +188,14 @@ private struct ProfitReportView: View {
                 )
             }
             ProfitStatsGrid(summary: summary)
+            if let note = report.wholeShopNote {
+                // For a seller with clients: which numbers below still count the whole sale.
+                Text(note)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("profit.wholeShopNote")
+            }
             ProfitChartSection(report: report, model: model)
             MarketplaceProfitSection(rows: report.marketplaces)
             ProfitRankingSection(
@@ -209,14 +217,18 @@ private struct ProfitReportView: View {
     }
 }
 
-/// Net profit first, then the lines that make it up.
-private struct ProfitSummaryCard: View {
+/// The figure to lead with, then the lines that make it up: the net profit or, for a seller with
+/// clients, what they keep once the clients' shares are off, in the server's words.
+struct ProfitSummaryCard: View {
     let summary: Components.Schemas.ProfitSummary
 
     var body: some View {
+        let keep = summary.keep.map(KeepContent.init)
+        let title = keep?.title ?? (summary.feesEstimated ? "Net profit (estimated)" : "Net profit")
+        let figure = summary.keep?.amount ?? summary.netProfit
         VStack(alignment: .leading, spacing: Spacing.sm) {
             HStack(alignment: .firstTextBaseline) {
-                Text(summary.feesEstimated ? "Net profit (estimated)" : "Net profit")
+                Text(title)
                     .font(Typography.eyebrow)
                     .textCase(.uppercase)
                     .tracking(0.6)
@@ -232,20 +244,18 @@ private struct ProfitSummaryCard: View {
                         .accessibilityIdentifier("profit.roi")
                 }
             }
-            Text(SaleFormatting.money(summary.netProfit))
+            Text(SaleFormatting.money(figure))
                 .font(Typography.priceLarge)
-                .foregroundStyle(summary.netProfit.amountCents < 0 ? Palette.danger : Palette.textPrimary)
+                .foregroundStyle(figure.amountCents < 0 ? Palette.danger : Palette.textPrimary)
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-                .accessibilityLabel(
-                    "\(summary.feesEstimated ? "Net profit, estimated" : "Net profit"), "
-                        + SaleFormatting.money(summary.netProfit),
-                )
-                .accessibilityIdentifier("profit.netProfit")
-            if summary.feesEstimated {
-                Text("Some fees are estimated until the marketplace reports them.")
+                .accessibilityLabel("\(Self.spoken(title)), \(SaleFormatting.money(figure))")
+                .accessibilityIdentifier(keep == nil ? "profit.netProfit" : "profit.keep")
+            if let note = keep == nil ? Self.estimateNote(summary) : keep?.note {
+                Text(note)
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -258,8 +268,28 @@ private struct ProfitSummaryCard: View {
                 MoneyRow("Cost of goods", summary.costOfGoods, negative: true)
                     .accessibilityIdentifier("profit.costOfGoods")
             }
+            if let keep, !keep.parts.isEmpty {
+                // The whole shop's profit, the clients' share off it: they add up to the figure.
+                Divider()
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    ForEach(keep.parts) { part in
+                        KeepPartRow(part: part)
+                            .accessibilityIdentifier("profit.keep.part.\(part.id)")
+                    }
+                }
+            }
         }
         .cardStyle()
+    }
+
+    /// "Net profit, estimated" for "Net profit (estimated)", as VoiceOver reads it best.
+    static func spoken(_ title: String) -> String {
+        title.replacingOccurrences(of: " (estimated)", with: ", estimated")
+    }
+
+    /// The whole profit's own note; a seller with clients gets the server's instead.
+    static func estimateNote(_ summary: Components.Schemas.ProfitSummary) -> String? {
+        summary.feesEstimated ? "Some fees are estimated until the marketplace reports them." : nil
     }
 }
 

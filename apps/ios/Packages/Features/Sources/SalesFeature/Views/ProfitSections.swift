@@ -4,7 +4,8 @@ import DesignSystem
 import ListoraAPI
 import SwiftUI
 
-/// Net profit or revenue over the period, one bar per day, week, or month.
+/// Net profit (for a seller with clients, what they keep) or revenue over the period, one bar per
+/// day, week, or month.
 struct ProfitChartSection: View {
     let report: ProfitReport
     @Bindable var model: ProfitModel
@@ -21,7 +22,7 @@ struct ProfitChartSection: View {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 HStack(spacing: Spacing.xs) {
                     ForEach(ProfitChartMetric.allCases) { metric in
-                        ChoiceChip(metric.title, isSelected: model.chartMetric == metric) {
+                        ChoiceChip(metric.title(for: report), isSelected: model.chartMetric == metric) {
                             model.chartMetric = metric
                         }
                         .accessibilityIdentifier("profit.chart.\(metric.rawValue)")
@@ -53,7 +54,7 @@ struct ProfitChartSection: View {
     private var points: [Point] {
         report.series.compactMap { bucket in
             guard let date = date(bucket.start) else { return nil }
-            let money = model.chartMetric == .netProfit ? bucket.netProfit : bucket.revenue
+            let money = model.chartMetric.amount(of: bucket)
             return Point(id: bucket.start, date: date, cents: money.amountCents)
         }
     }
@@ -70,7 +71,7 @@ struct ProfitChartSection: View {
         Chart(points) { point in
             BarMark(
                 x: .value("Period", point.date, unit: unit, calendar: model.calendar),
-                y: .value(model.chartMetric.title, Double(point.cents) / 100),
+                y: .value(model.chartMetric.title(for: report), Double(point.cents) / 100),
             )
             .foregroundStyle(barColor(point.cents))
             .cornerRadius(Radius.small / 2)
@@ -101,7 +102,7 @@ struct ProfitChartSection: View {
             }
         }
         .frame(height: 200)
-        .accessibilityLabel("\(model.chartMetric.title) \(subtitle.lowercased())")
+        .accessibilityLabel("\(model.chartMetric.title(for: report)) \(subtitle.lowercased())")
         .accessibilityIdentifier("profit.chart")
     }
 
@@ -179,7 +180,8 @@ struct MarketplaceProfitSection: View {
                     .foregroundStyle(Palette.textSecondary)
             }
             Spacer(minLength: Spacing.sm)
-            ProfitAmount(money: row.netProfit)
+            // For a seller with clients, what they keep of the marketplace's sales.
+            ProfitAmount(money: row.keep ?? row.netProfit)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("profit.marketplace.\(row.marketplace.id)")

@@ -174,6 +174,111 @@ struct MoneySummaryContentTests {
         #expect(!content.hasSales)
         #expect(content.comparison.text == "Same as last week")
     }
+
+    @Test
+    func `a seller without clients has no figure of their own to lead with`() throws {
+        let content = try money(
+            this: period(sales: 3, total: 14200, profit: 6150),
+            last: period(sales: 2, total: 9800, profit: 4100),
+        )
+        #expect(content.keep == nil)
+        #expect(content.comparison.text == "$44 more than last week")
+    }
+
+    /// What the server sends a seller with clients (`SellerKeep`), in its own words.
+    private func keep(
+        _ cents: Int,
+        whole: Int,
+        clients: Int,
+        afterPayout: Int? = nil,
+        estimated: Bool = false,
+    ) -> [String: Any] {
+        var parts: [[String: Any]] = [
+            ["label": "Whole shop profit", "amount": usd(whole)],
+            ["label": "Clients' share", "amount": usd(-clients)],
+        ]
+        if let afterPayout {
+            parts.append(["label": "Returns and changes after payout", "amount": usd(afterPayout)])
+        }
+        var object: [String: Any] = [
+            "label": "You keep",
+            "amount": usd(cents),
+            "parts": parts,
+            "estimated": estimated,
+        ]
+        if estimated {
+            object["note"] = "An estimate until every sale's fees are final."
+        }
+        return object
+    }
+
+    /// A week as the server sends it to a seller with clients.
+    private func week(_ base: [String: Any], keeping keep: [String: Any]) -> [String: Any] {
+        base.merging(["keep": keep]) { $1 }
+    }
+
+    @Test
+    func `leads a seller with clients with what they keep, in the server's words, and compares it`() throws {
+        let content = try money(
+            this: week(
+                period(sales: 2, total: 14000, profit: nil, without: 1),
+                keeping: keep(7800, whole: 11400, clients: 3600),
+            ),
+            last: week(
+                period(sales: 2, total: 25000, profit: nil, without: 2),
+                keeping: keep(11700, whole: 22500, clients: 10800),
+            ),
+        )
+        #expect(content.keep == MoneySummaryContent.Keep(
+            title: "You keep",
+            amount: "$78",
+            isLoss: false,
+            parts: [
+                .init(id: 0, label: "Whole shop profit", amount: "$114"),
+                .init(id: 1, label: "Clients' share", amount: "-$36"),
+            ],
+            note: nil,
+        ))
+        // The week's sales stay, as a line under the figure.
+        #expect(content.sales == "$140")
+        // What is led with is what is compared: $78 against last week's $117.
+        #expect(content.comparison == MoneySummaryContent.Comparison(
+            text: "$39 less than last week",
+            systemImage: "arrow.down.right",
+            tone: .neutral,
+        ))
+    }
+
+    @Test
+    func `marks an estimated figure and shows the server's sentence and every part`() throws {
+        let content = try money(
+            this: week(
+                period(sales: 3, total: 17000, profit: nil, without: 3),
+                keeping: keep(6180, whole: 14100, clients: 2520, afterPayout: -5400, estimated: true),
+            ),
+            last: week(period(sales: 0, total: 0, profit: 0), keeping: keep(0, whole: 0, clients: 0)),
+        )
+        #expect(content.keep?.title == "You keep (estimated)")
+        #expect(content.keep?.amount == "$61.80")
+        #expect(content.keep?.note == "An estimate until every sale's fees are final.")
+        #expect(content.keep?.parts.map(\MoneySummaryContent.KeepPart.amount) == ["$141", "-$25.20", "-$54"])
+        #expect(content.comparison.text == "$61.80 more than last week")
+    }
+
+    @Test
+    func `a return after payout in a week with no sale is still worth showing, as a loss`() throws {
+        let content = try money(
+            this: week(
+                period(sales: 0, total: 0, profit: 0),
+                keeping: keep(-5400, whole: 0, clients: -3600, afterPayout: -9000),
+            ),
+            last: week(period(sales: 0, total: 0, profit: 0), keeping: keep(0, whole: 0, clients: 0)),
+        )
+        #expect(content.hasSales)
+        #expect(content.keep?.amount == "-$54")
+        #expect(content.keep?.isLoss == true)
+        #expect(content.keep?.parts.map(\MoneySummaryContent.KeepPart.amount) == ["$0", "$36", "-$90"])
+    }
 }
 
 @MainActor
