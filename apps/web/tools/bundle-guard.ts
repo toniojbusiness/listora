@@ -26,6 +26,7 @@ interface Rule {
   pattern: RegExp;
 }
 
+// Each is a string a browser must never be sent, or one the page's own policy would refuse.
 // A leaked Node import is a quoted specifier (`from"node:fs"`); a bare `node:` would also match
 // every minified object that has a `node` property. An AWS key id is `AKIA` and 16 more
 // characters; those four letters alone turn up by chance in encoded data.
@@ -38,6 +39,10 @@ const FORBIDDEN: readonly Rule[] = [
   { problem: 'names the token encryption key', pattern: /TOKEN_ENCRYPTION_KEY/ },
   { problem: 'holds the phone runtime', pattern: /phone-runtime/ },
   { problem: 'points at a source map', pattern: /sourceMappingURL=/ },
+  // The page's policy lets a picture come from the site's own files, a `blob:`, or the photo
+  // host (`img-src`), so one inlined as a `data:` address would be refused in the browser. A
+  // picture a screen imports is always built as a file (`assetsInlineLimit: 0`, vite.config.ts).
+  { problem: 'holds a picture inlined as a data: address', pattern: /data:image\// },
 ];
 const DEV_SIGN_IN: Rule = { problem: 'holds the dev sign-in', pattern: /\/dev\/auth/ };
 

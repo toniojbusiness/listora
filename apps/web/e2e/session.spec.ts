@@ -4,7 +4,15 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-import { FakePool, POOL_CODE, POOL_EMAIL, signInOnPoolSite } from './support/pool.ts';
+import {
+  FakePool,
+  NO_SCREEN_PATH,
+  POOL_CODE,
+  POOL_EMAIL,
+  apiError,
+  signInOnPoolSite,
+  standInAnswer,
+} from './support/pool.ts';
 import { POOL, POOL_ENDPOINT, POOL_ORIGIN } from './support/sites.ts';
 
 const MINUTE = 60_000;
@@ -42,7 +50,8 @@ test.afterEach(() => {
 test('signing in with the emailed code, on the production build under its headers', async ({
   page,
 }) => {
-  const response = await page.goto(`${POOL_ORIGIN}/clients/client-1`);
+  // The frame's own tests open an address no screen has, so the requests counted are the frame's.
+  const response = await page.goto(`${POOL_ORIGIN}${NO_SCREEN_PATH}`);
   const headers = response?.headers() ?? {};
   expect(headers['content-security-policy']).toBe(
     "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; " +
@@ -78,8 +87,8 @@ test('signing in with the emailed code, on the production build under its header
   const side = page.getByRole('navigation', { name: 'Listora' });
   await expect(side.getByRole('link', { name: /Client 1/ })).toContainText('JR');
   await expect(side.getByText(POOL_EMAIL)).toBeVisible();
-  // The page she asked for before signing in.
-  await expect(page).toHaveURL(`${POOL_ORIGIN}/clients/client-1`);
+  // The address she asked for before signing in.
+  await expect(page).toHaveURL(`${POOL_ORIGIN}${NO_SCREEN_PATH}`);
 
   expect(pool.operations).toEqual([
     'InitiateAuth',
@@ -95,7 +104,7 @@ test('signing in with the emailed code, on the production build under its header
 });
 
 test('the sign-in page and the frame pass an accessibility scan', async ({ page }) => {
-  await page.goto(POOL_ORIGIN);
+  await page.goto(`${POOL_ORIGIN}${NO_SCREEN_PATH}`);
   await expect(page.getByLabel('Email')).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await signInOnPoolSite(page);
@@ -175,19 +184,10 @@ test('thirty minutes without use signs out, says why, and revokes the token', as
 test('"too many requests" is shown in words with the wait, and Try again works', async ({
   page,
 }) => {
-  pool.apiAnswer = () => ({
-    status: 429,
-    body: {
-      error: {
-        code: 'rate_limited',
-        message: 'Too many requests. Try again in a moment.',
-        retryable: true,
-        retryAfterSeconds: 30,
-        requestId: 'e2e',
-      },
-    },
-  });
-  const working = new FakePool(page).apiAnswer;
+  pool.apiAnswer = () =>
+    apiError(429, 'rate_limited', 'Too many requests. Try again in a moment.', {
+      retryAfterSeconds: 30,
+    });
   await signInOnPoolSite(page);
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('Too many requests. Try again in a moment.');
@@ -196,7 +196,7 @@ test('"too many requests" is shown in words with the wait, and Try again works',
   // The page does not hammer: it asked once and waits for her.
   expect(pool.apiRequests).toHaveLength(1);
 
-  pool.apiAnswer = working;
+  pool.apiAnswer = standInAnswer;
   await alert.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByRole('link', { name: /Client 1/ })).toBeVisible();
   // The browser reports a failed request as a console error; that one is the test's own doing.

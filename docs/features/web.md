@@ -366,6 +366,8 @@ policy rightly refuses.
 - a quoted `node:` import, `/dev/auth`, `postgres://`, `sk-ant`, an AWS access key id (`AKIA` and
   16 more characters), `BEGIN ... PRIVATE KEY`, `TOKEN_ENCRYPTION_KEY`, `phone-runtime`, or a
   `sourceMappingURL`;
+- a picture inlined as a `data:image` address, which the page's own policy would refuse
+  (`img-src` allows the site's files, a `blob:`, and the photo host);
 - a file that is not code, a style sheet, a font, or a picture (a `.json` or a `.map` is data or
   a leak; the one `config.json` is written at deploy time, not built);
 - a page or style sheet that loads anything from another site;

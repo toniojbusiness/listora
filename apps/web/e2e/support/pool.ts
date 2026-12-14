@@ -3,9 +3,93 @@
 // tokens last `tokenSeconds`, every refresh hands out a new refresh token and stops accepting
 // the one it was given, a revoked token is refused, and the API answers `401` to any bearer
 // that is not the newest one or has run out.
+import type { components } from '@listora/api-contract/types';
 import type { Page, Route } from '@playwright/test';
 
 import { POOL, POOL_ENDPOINT, POOL_ORIGIN } from './sites.ts';
+
+type Schemas = components['schemas'];
+
+/**
+ * An address of the app that no screen has. The frame's own tests start here, so what they count
+ * (the requests, the alerts) is the frame's and stays so whatever screens are added.
+ */
+export const NO_SCREEN_PATH = '/an-address/no-screen-has';
+
+const MOMENT = '2026-12-01T00:00:00Z';
+
+/** What the stand-in API answers `GET /v1/clients`: one invented client. */
+const CLIENTS: Schemas['ClientList'] = {
+  data: [
+    {
+      id: 'client-1',
+      number: 1,
+      name: 'Invented Name',
+      codeLetters: 'JR',
+      color: 'coral',
+      updateCadence: 'weekly',
+      itemCount: 0,
+      nextCode: 'JR001',
+      createdAt: MOMENT,
+      updatedAt: MOMENT,
+    },
+  ],
+  unsortedItemCount: 0,
+  ownItemCount: 0,
+};
+
+const QUIET_WEEK: Schemas['TodayMoneyPeriod'] = {
+  start: MOMENT,
+  end: MOMENT,
+  sales: 0,
+  itemsSold: 0,
+  salesTotal: { amountCents: 0, currency: 'USD' },
+  profitPendingSales: 0,
+};
+
+/** What it answers `GET /v1/today`: nothing needs her, and no sale this week or last. */
+const TODAY: Schemas['Today'] = {
+  generatedAt: MOMENT,
+  cards: [],
+  money: { thisWeek: QUIET_WEEK, lastWeek: QUIET_WEEK },
+};
+
+export interface ApiAnswer {
+  readonly status: number;
+  readonly body: unknown;
+}
+
+/** An error answer in the API's own shape (apps/api/src/errors.ts). */
+export function apiError(status: number, code: string, message: string, extra = {}): ApiAnswer {
+  return {
+    status,
+    body: {
+      error: {
+        code,
+        message,
+        retryable: status === 429 || status >= 500,
+        requestId: 'e2e',
+        ...extra,
+      },
+    },
+  };
+}
+
+/**
+ * The stand-in API's answers, by path, each in the contract's own shape: the clients, a quiet
+ * Today, and "no such endpoint" for every other path, as the real API answers a path it does not
+ * have. It never answers one path with another path's data.
+ */
+export function standInAnswer(path: string): ApiAnswer {
+  switch (path) {
+    case '/v1/clients':
+      return { status: 200, body: CLIENTS };
+    case '/v1/today':
+      return { status: 200, body: TODAY };
+    default:
+      return apiError(404, 'not_found', 'There is no such endpoint.');
+  }
+}
 
 export const POOL_EMAIL = 'seller@example.com';
 export const POOL_CODE = '123456';
@@ -48,28 +132,8 @@ export class FakePool {
   readonly live = new Set<string>();
   /** Every `/v1` request the page sent to the API: `METHOD path`, and the bearer it carried. */
   readonly apiRequests: { readonly what: string; readonly bearer: string | undefined }[] = [];
-  /** What the API answers; set by a test to make it fail. */
-  apiAnswer: (path: string) => { status: number; body: unknown } = () => ({
-    status: 200,
-    body: {
-      data: [
-        {
-          id: 'client-1',
-          number: 1,
-          name: 'Invented Name',
-          codeLetters: 'JR',
-          color: 'coral',
-          updateCadence: 'weekly',
-          itemCount: 0,
-          nextCode: 'JR001',
-          createdAt: '2026-12-01T00:00:00Z',
-          updatedAt: '2026-12-01T00:00:00Z',
-        },
-      ],
-      unsortedItemCount: 0,
-      ownItemCount: 0,
-    },
-  });
+  /** What the API answers a signed-in request; set by a test to make it fail or go wrong. */
+  apiAnswer: (path: string) => ApiAnswer = standInAnswer;
 
   readonly #page: Page;
   #issued = 0;
@@ -170,17 +234,7 @@ export class FakePool {
       current !== undefined && bearer === current.token && current.expiresAt > (await this.#now());
     const { status, body } = accepted
       ? this.apiAnswer(path)
-      : {
-          status: 401,
-          body: {
-            error: {
-              code: 'unauthenticated',
-              message: 'Sign in to continue.',
-              retryable: false,
-              requestId: 'e2e',
-            },
-          },
-        };
+      : apiError(401, 'unauthenticated', 'Sign in to continue.');
     await route.fulfill({
       status,
       headers: {
@@ -194,8 +248,8 @@ export class FakePool {
   }
 }
 
-/** Signs in on the pool site through the screen. */
-export async function signInOnPoolSite(page: Page, path = '/'): Promise<void> {
+/** Signs in on the pool site through the screen, on an address no screen has unless one is given. */
+export async function signInOnPoolSite(page: Page, path = NO_SCREEN_PATH): Promise<void> {
   await page.goto(`${POOL_ORIGIN}${path}`);
   await page.getByLabel('Email').fill(POOL_EMAIL);
   await page.getByRole('button', { name: 'Email me a code' }).click();

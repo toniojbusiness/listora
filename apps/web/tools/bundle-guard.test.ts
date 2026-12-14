@@ -50,9 +50,23 @@ test.each([
   ['the token key name', 'env.TOKEN_ENCRYPTION_KEY', 'names the token encryption key'],
   ['the phone runtime', 'load("phone-runtime.js")', 'holds the phone runtime'],
   ['a source map link', '//# sourceMappingURL=app.js.map', 'points at a source map'],
+  [
+    'an inlined picture',
+    'const mark="data:image/svg+xml,%3csvg%3e%3c/svg%3e"',
+    'holds a picture inlined as a data: address',
+  ],
 ])('%s fails the bundle', async (_name, content, problem) => {
   const dir = await bundle({ 'assets/app.js': content });
   expect(await scanBundle(dir)).toEqual([{ file: 'assets/app.js', problem }]);
+});
+
+test('a picture inlined in a style sheet fails the bundle', async () => {
+  const dir = await bundle({
+    'assets/app.css': '.mark{background:url(data:image/png;base64,iVBORw0KGgo=)}',
+  });
+  expect(await scanBundle(dir)).toEqual([
+    { file: 'assets/app.css', problem: 'holds a picture inlined as a data: address' },
+  ]);
 });
 
 test('the dev sign-in passes only in a build that asked for it', async () => {
