@@ -36,6 +36,10 @@ public struct DebugLaunchOptions: Equatable, Sendable {
     /// `LISTORA_SCAN_NO_SIGNAL=1`: the thrift scan finds no signal, as at the bins of a store,
     /// so its reads wait in the queue until a launch without it.
     public var scanHasNoSignal = false
+    /// `LISTORA_SAMPLE_BUSINESS=1`: fill the consignment side of the app (the sidebar's clients, a
+    /// client's page, Settings > Business) with invented sample clients and items, drawn on the
+    /// device with no server, for the shell's UI tests and screenshots.
+    public var showsSampleBusiness = false
 
     public static let none = DebugLaunchOptions()
 
@@ -51,6 +55,7 @@ public struct DebugLaunchOptions: Equatable, Sendable {
         scannedCodes: [String]? = nil,
         scriptedPrinting: Bool = false,
         scanHasNoSignal: Bool = false,
+        showsSampleBusiness: Bool = false,
     ) {
         self.resetLocalData = resetLocalData
         self.fixturePhotosDirectory = fixturePhotosDirectory
@@ -63,6 +68,7 @@ public struct DebugLaunchOptions: Equatable, Sendable {
         self.scannedCodes = scannedCodes
         self.scriptedPrinting = scriptedPrinting
         self.scanHasNoSignal = scanHasNoSignal
+        self.showsSampleBusiness = showsSampleBusiness
     }
 
     /// The options in this process's environment (debug builds), otherwise ``none``.
@@ -100,6 +106,7 @@ public struct DebugLaunchOptions: Equatable, Sendable {
             scannedCodes: environment["LISTORA_SCANNED_CODES"].map { $0.split(separator: "|").map(String.init) },
             scriptedPrinting: environment["LISTORA_SCRIPTED_PRINTING"] == "1",
             scanHasNoSignal: environment["LISTORA_SCAN_NO_SIGNAL"] == "1",
+            showsSampleBusiness: environment["LISTORA_SAMPLE_BUSINESS"] == "1",
         )
     }
 

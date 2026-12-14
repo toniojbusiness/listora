@@ -38,7 +38,8 @@ settings:
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    TARGETED_DEVICE_FAMILY: '1'
+    # iPhone and iPad: one app, laid out by the window's width (docs/features/ios.md, "iPad").
+    TARGETED_DEVICE_FAMILY: '1,2'
     CODE_SIGN_STYLE: Automatic
     DEAD_CODE_STRIPPING: YES
 
@@ -120,14 +121,13 @@ targets:
         BGTaskSchedulerPermittedIdentifiers:
           - com.listora.phone-work.refresh
           - com.listora.phone-work.processing
-        LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        # An iPhone is held upright. An iPad turns every way, and its window can be any size
+        # (Split View, Slide Over, iPadOS 26's free windows), which needs all four.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        # The app is iPhone-only and portrait. On iPad it runs as an iPhone app, which iPadOS 26
-        # windows freely, so the iPad key lists every orientation (Xcode warns otherwise).
         UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
@@ -269,6 +269,11 @@ schemes:
         - package: Features/PackCheckFeatureTests
         - package: Features/ImportFeatureTests
         - package: Features/SyncFeatureTests
+        - package: Features/ClientsFeatureTests
+        - package: Features/PickupsFeatureTests
+        - package: Features/ConsignmentFeatureTests
+        - package: Features/BackupFeatureTests
+        - package: Features/ClientUpdatesFeatureTests
     profile:
       config: Prod-Release
     analyze:

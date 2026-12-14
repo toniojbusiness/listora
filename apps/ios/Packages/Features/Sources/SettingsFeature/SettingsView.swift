@@ -116,6 +116,7 @@ public struct SettingsView: View {
             List {
                 profileSection
                 marketplacesSection
+                businessSection
                 sellingSection
                 peopleSection
                 testModeSection
@@ -324,6 +325,8 @@ extension SettingsView {
         case .linkAccounts, .marketplaces, .imports, .listingRefresh, .priceDrops, .notifications, .saleEmails,
              .packCheck, .storageBins:
             screens.screen(for: destination)
+        case let .business(business):
+            screens.business.screen(for: business)
         case .people, .descriptionStyle:
             accountScreen(for: destination)
         case .help:

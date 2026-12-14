@@ -67,6 +67,9 @@ public struct AppDependencies {
     /// What the app shows of each marketplace: only the features that passed live
     /// (docs/features/verified-features.md).
     public let features: MarketplaceFeatures
+    /// The consignment side: clients, pickups, money, backup, and client updates, as the sidebar,
+    /// a client's page, and Settings > Business show them (docs/features/clients.md).
+    public let business: BusinessFeatures
 
     public init(
         configuration: AppConfiguration,
@@ -126,6 +129,7 @@ public struct AppDependencies {
         settings = SettingsModels(apiClient, accessTokens, signIn, phone, profileDirectory, launchOptions)
         sync = Self.makeSync(apiClient, accessTokens, phone, (today, sales), linkAccounts)
         gettingStarted = GettingStartedModel(defaults: defaults, showsNow: launchOptions.showsGettingStarted)
+        business = Self.makeBusiness(apiClient, accessTokens, showSignIn, (inventory, sales), (defaults, launchOptions))
     }
 
     /// Add Item: the drafts on this iPhone, their upload queue, and the review and Scan mode they

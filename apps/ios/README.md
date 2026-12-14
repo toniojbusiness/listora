@@ -1,7 +1,8 @@
 # Listora iOS app
 
-The native iPhone app: Swift 6 (strict concurrency), SwiftUI, iOS 18 and later. It is not an
-npm workspace. Read [docs/architecture.md](../../docs/architecture.md) first.
+The native app for iPhone and iPad: Swift 6 (strict concurrency), SwiftUI, iOS 18 and later. One
+app runs on both, laid out by the width of its window ([iPad](#ipad)). It is not an npm
+workspace. Read [docs/architecture.md](../../docs/architecture.md) first.
 
 The app talks to the backend only through the generated `ListoraAPI` Swift package in
 `packages/api-contract/swift`; see
@@ -11,7 +12,9 @@ The app talks to the backend only through the generated `ListoraAPI` Swift packa
 
 - Xcode 26.3 or 27.1 with the iPhone 17 simulator (Xcode > Settings > Components installs the
   iOS runtime). CI builds with 26.3; Xcode 27.1's stricter concurrency checks pass too, and
-  warnings stay errors on both. The tests reuse that simulator and never create one.
+  warnings stay errors on both. The tests reuse that simulator and never create one. To run the
+  app or its tests on an iPad, create an iPad simulator once and name it in `IOS_SIMULATOR`
+  ([iPad](#ipad)).
 - XcodeGen, SwiftLint, and SwiftFormat from Homebrew:
 
   ```sh
@@ -74,16 +77,21 @@ Code lives in local Swift packages under `Packages/`. The app target only compos
 
 ```text
 Packages/
-  Core/          Models and utilities with no UI: AppConfiguration, AppEnvironment, AppVersion,
-                 the TagReader protocol with its TagReading model, the VoiceTranscriber
-                 protocol, the listing URL parser (ListingURL, SharedContent), the vocabulary's
-                 display names (VocabularyName)
-  DesignSystem/  Palette (light and dark colors), Typography, Spacing, Radius, Elevation, Motion,
-                 Haptics, and the shared components (docs/features/design.md)
+  Core/          Models and utilities with no screens of their own: AppConfiguration,
+                 AppEnvironment, AppVersion, the TagReader protocol with its TagReading model,
+                 the VoiceTranscriber protocol, the listing URL parser (ListingURL,
+                 SharedContent), the vocabulary's display names (VocabularyName), and what the
+                 features share about clients: whose items a screen is about (ClientScope,
+                 ClientReference, ItemOwnership) and the sections of a client's page
+                 (ClientPageSections)
+  DesignSystem/  Palette (light and dark colors, the client colors), Typography, Spacing, Radius,
+                 Elevation, Motion, Haptics, and the shared components, the photo wall and its
+                 bright tags among them (docs/features/design.md)
   APIClient/     The generated ListoraAPI client over URLSession, the signed-in session (Keychain),
                  APIFailure (the contract's error model), and the sign-in clients (dev, Cognito)
   Features/      One library per feature:
-    AppFeature        Root tab shell and AppDependencies (composes the features)
+    AppFeature        The root shell (the tab rail in a narrow window, the sidebar in a wide one)
+                      and AppDependencies (composes the features)
     TodayFeature      Today tab (the home): what needs the seller, the money summary, and the
                       morning summary setting
     InventoryFeature  Inventory tab
@@ -117,6 +125,12 @@ Packages/
                       list, label and sticker scans (VisionKit), packing, the package photo,
                       item stickers and packing slips through AirPrint
                       (docs/features/pack-check.md)
+    ClientsFeature, PickupsFeature, ConsignmentFeature, BackupFeature, ClientUpdatesFeature
+                      The consignment side of the app: clients, pickups and the 90-day clock,
+                      the money (splits, statements, supplies, take-home), backup, and the
+                      updates written for clients. Their targets, test targets, and places in
+                      the app are registered ([Consignment features](#consignment-features));
+                      their screens are built one feature at a time
 ```
 
 Dependency rules:
@@ -127,6 +141,9 @@ Dependency rules:
   that imports features; the Share Extension target imports only `ShareLinkFeature`.
 - Add a feature as a new target and library product in `Packages/Features/Package.swift`, and
   its tests as a test target there. List new test targets in the scheme in `project.yml`.
+- The layout follows the window's horizontal size class and never the device
+  (`ShellLayout`): no `UIDevice` idiom check, no `#if` for iPad. A screen that needs more columns
+  in a wide window measures its own width (`PhotoCardWall`).
 - Views use `Palette`, `Typography`, and `Spacing`, not raw colors, fonts, or numbers, and the
   DesignSystem components (buttons, cards, badges, banners, the bottom action bar) instead of
   styling their own. `PaletteTests` checks that every text color meets WCAG AA contrast on every
@@ -139,6 +156,67 @@ Dependency rules:
 - A feature whose screens another feature opens (`ReviewFeature`, opened from Add Item) is
   handed over as a view builder (`ItemReviewDestination`), with the request and outcome as value
   types in `Core` (`ItemReviewRequest`, `ItemReviewOutcome`).
+
+## iPad
+
+The app runs on iPad as the same app (`TARGETED_DEVICE_FAMILY: '1,2'` in `project.yml`): an
+iPhone stays upright, an iPad turns every way and its window can be any size (Split View, Slide
+Over, iPadOS 26's windows). `ShellView` (AppFeature) lays the signed-in app out by the window's
+horizontal size class:
+
+- **Narrow** (an iPhone, an iPad's Slide Over or the small side of a split): the tab rail under
+  the tabs, as before.
+- **Wide** (an iPad full screen or the large side of a split): a sidebar beside the tabs' screens
+  instead of the rail (`Sidebar`): the five areas, then the clients (Everyone, each client by
+  number with their color, My own) once the Clients feature lists them, and the seller's profile
+  at the foot, which opens Settings. A client's row opens their page beside the sidebar.
+
+The tabs' screens are one `TabView` in both layouts, at the same place in the view tree, so
+turning or resizing an iPad keeps every screen's state; only the rail and the sidebar trade
+places. The tab under a client's page is kept (`ShellSelection`), so a window that narrows shows
+that tab again and one that widens shows the page again.
+
+The simulator tests run on one simulator, the iPhone 17 by default. An iPad simulator is not made
+for you; create one once (any iPad of an installed iOS runtime), then name it:
+
+```sh
+xcrun simctl create 'Listora iPad' 'iPad (A16)'
+make ios-unit-test IOS_SIMULATOR='Listora iPad'
+make ios-ui-test IOS_SIMULATOR='Listora iPad' IOS_UI_TESTS='-only-testing:ListoraUITests/ShellUITests'
+```
+
+`ShellUITests` checks the frame on whichever it runs on (the sidebar on an iPad in both
+orientations, the rail on an iPhone) and, with `TEST_RUNNER_LISTORA_SCREENSHOT_DIR=<folder>`,
+saves a screenshot of each step there. Every other screen was laid out for an iPhone's width and
+has not had its iPad pass yet: the camera, on-device text reading, speech, and printing are
+unproven on an iPad.
+
+## Consignment features
+
+Clients, pickups, money, backup, and client updates each have a feature target, a test target
+(in `Package.swift` and the scheme), and a file in AppFeature that wires them,
+`AppDependencies+<Feature>.swift`. Building one of them means adding files to its own folders and
+filling in its own wiring file; no shared list changes. What a feature can fill in
+(`BusinessFeatures`, built by `AppDependencies.makeBusiness`):
+
+| Slot                                    | Shows as                                                                 |
+| --------------------------------------- | ------------------------------------------------------------------------ |
+| `clients` (`ClientsShell`)              | The sidebar's client rows and the page each opens (Clients)              |
+| `clientPage.register(section)`          | A section of a client's page: `inventory`, `pickups`, `money`, `updates` |
+| `screens.register(destination, screen)` | A row of Settings > Business, with an optional line of its own           |
+| `refreshers`, `signOutHandlers`         | What it loads when the app opens, and forgets at sign-out                |
+
+A client's page belongs to the Clients feature, and its sections to other features, which may not
+import each other. So the page is put together from view builders: each feature registers the
+section it draws in `ClientPageSections` (Core), and the page asks for each section's view for the
+scope it shows (`ClientScope`: Everyone, one client, My own, To sort). A section nobody registered,
+or that answers nil for a scope (no money on the seller's own items), is left out. The same goes
+for Settings > Business (`BusinessScreens` in SettingsFeature), the way to these features in a
+narrow window: a row shows once its feature registers a screen.
+
+Until those features exist, `LISTORA_SAMPLE_BUSINESS=1` (debug builds, `SampleBusiness`) fills
+every slot with invented clients and items drawn on the device, so the shell, the photo wall, and
+Settings > Business can be seen and tested with no server.
 
 ## Tag reading
 

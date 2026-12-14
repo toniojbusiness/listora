@@ -26,6 +26,11 @@ let package = Package(
         .library(name: "ImportFeature", targets: ["ImportFeature"]),
         .library(name: "PackCheckFeature", targets: ["PackCheckFeature"]),
         .library(name: "SyncFeature", targets: ["SyncFeature"]),
+        .library(name: "ClientsFeature", targets: ["ClientsFeature"]),
+        .library(name: "PickupsFeature", targets: ["PickupsFeature"]),
+        .library(name: "ConsignmentFeature", targets: ["ConsignmentFeature"]),
+        .library(name: "BackupFeature", targets: ["BackupFeature"]),
+        .library(name: "ClientUpdatesFeature", targets: ["ClientUpdatesFeature"]),
     ],
     dependencies: [
         .package(path: "../Core"),
@@ -60,6 +65,11 @@ let package = Package(
                 "ImportFeature",
                 "PackCheckFeature",
                 "SyncFeature",
+                "ClientsFeature",
+                "PickupsFeature",
+                "ConsignmentFeature",
+                "BackupFeature",
+                "ClientUpdatesFeature",
             ],
         ),
         .target(
@@ -160,7 +170,37 @@ let package = Package(
             name: "SyncFeature",
             dependencies: ["Core", "DesignSystem", "APIClient", .product(name: "ListoraAPI", package: "swift")],
         ),
-        .testTarget(name: "AppFeatureTests", dependencies: ["AppFeature", "Core", "APIClient", "SignInFeature"]),
+        // The consignment features (docs/features/clients.md). Each is its own target with its own
+        // tests, so the pieces that build them add files to their folders and never edit this list.
+        // Clients: the people the seller sells for, their codes and colors, and each client's page.
+        .target(
+            name: "ClientsFeature",
+            dependencies: ["Core", "DesignSystem", "APIClient", .product(name: "ListoraAPI", package: "swift")],
+        ),
+        // Pickups: a client's pickup days and the 90-day clock, with what goes back.
+        .target(
+            name: "PickupsFeature",
+            dependencies: ["Core", "DesignSystem", "APIClient", .product(name: "ListoraAPI", package: "swift")],
+        ),
+        // Consignment money: each sale's split, the clients' statements, supplies, and take-home.
+        .target(
+            name: "ConsignmentFeature",
+            dependencies: ["Core", "DesignSystem", "APIClient", .product(name: "ListoraAPI", package: "swift")],
+        ),
+        // Backup: a copy of the seller's records to keep outside Listora.
+        .target(
+            name: "BackupFeature",
+            dependencies: ["Core", "DesignSystem", "APIClient", .product(name: "ListoraAPI", package: "swift")],
+        ),
+        // Client updates: the message written for each client, for the seller to send.
+        .target(
+            name: "ClientUpdatesFeature",
+            dependencies: ["Core", "DesignSystem", "APIClient", .product(name: "ListoraAPI", package: "swift")],
+        ),
+        .testTarget(
+            name: "AppFeatureTests",
+            dependencies: ["AppFeature", "Core", "DesignSystem", "APIClient", "SignInFeature", "SettingsFeature"],
+        ),
         .testTarget(
             name: "TodayFeatureTests",
             dependencies: ["TodayFeature", "Core", "APIClient", .product(name: "ListoraAPI", package: "swift")],
@@ -266,6 +306,56 @@ let package = Package(
             dependencies: [
                 "PackCheckFeature",
                 "Core",
+                "APIClient",
+                .product(name: "ListoraAPI", package: "swift"),
+            ],
+        ),
+        .testTarget(
+            name: "ClientsFeatureTests",
+            dependencies: [
+                "ClientsFeature",
+                "Core",
+                "DesignSystem",
+                "APIClient",
+                .product(name: "ListoraAPI", package: "swift"),
+            ],
+        ),
+        .testTarget(
+            name: "PickupsFeatureTests",
+            dependencies: [
+                "PickupsFeature",
+                "Core",
+                "DesignSystem",
+                "APIClient",
+                .product(name: "ListoraAPI", package: "swift"),
+            ],
+        ),
+        .testTarget(
+            name: "ConsignmentFeatureTests",
+            dependencies: [
+                "ConsignmentFeature",
+                "Core",
+                "DesignSystem",
+                "APIClient",
+                .product(name: "ListoraAPI", package: "swift"),
+            ],
+        ),
+        .testTarget(
+            name: "BackupFeatureTests",
+            dependencies: [
+                "BackupFeature",
+                "Core",
+                "DesignSystem",
+                "APIClient",
+                .product(name: "ListoraAPI", package: "swift"),
+            ],
+        ),
+        .testTarget(
+            name: "ClientUpdatesFeatureTests",
+            dependencies: [
+                "ClientUpdatesFeature",
+                "Core",
+                "DesignSystem",
                 "APIClient",
                 .product(name: "ListoraAPI", package: "swift"),
             ],

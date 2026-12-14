@@ -213,6 +213,8 @@ private struct TabRailHiddenModifier: ViewModifier {
 private struct TabRailHost<ID: Hashable>: ViewModifier {
     let items: [TabRailItem<ID>]
     @Binding var selection: ID
+    /// The window has another way between the tabs (a sidebar), so the rail stays away.
+    let isReplaced: Bool
     @State private var visibility = TabRailVisibility()
     @State private var isKeyboardShown = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -224,7 +226,7 @@ private struct TabRailHost<ID: Hashable>: ViewModifier {
             content
                 .environment(visibility)
             // The rail steps aside for the keyboard, as the system's tab bar stays under it.
-            if !visibility.isHidden, !isKeyboardShown {
+            if !isReplaced, !visibility.isHidden, !isKeyboardShown {
                 TabRail(items, selection: $selection)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -242,9 +244,14 @@ private struct TabRailHost<ID: Hashable>: ViewModifier {
 extension View {
     /// Shows `items` on a ``TabRail`` under a `TabView`, in place of the system tab bar, which
     /// each tab's content hides (`.toolbar(.hidden, for: .tabBar)`); the `TabView` keeps owning
-    /// `selection`.
-    public func tabRail<ID: Hashable>(_ items: [TabRailItem<ID>], selection: Binding<ID>) -> some View {
-        modifier(TabRailHost(items: items, selection: selection))
+    /// `selection`. `isReplaced` leaves the rail out while a wide window shows a sidebar instead;
+    /// the view under it keeps its place and its state either way.
+    public func tabRail<ID: Hashable>(
+        _ items: [TabRailItem<ID>],
+        selection: Binding<ID>,
+        isReplaced: Bool = false,
+    ) -> some View {
+        modifier(TabRailHost(items: items, selection: selection, isReplaced: isReplaced))
     }
 
     /// Hides the tab rail while this screen shows and `hidden` is true: a flow with its own bottom

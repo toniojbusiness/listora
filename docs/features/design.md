@@ -1,6 +1,6 @@
 # Listora design
 
-How the iPhone app looks and behaves: the design system in the `DesignSystem` package (Hang Tag,
+How the app looks and behaves on iPhone and iPad: the design system in the `DesignSystem` package (Hang Tag,
 below), the rules every screen follows, and the UI audits behind it. The code conventions are in
 [apps/ios/README.md](../../apps/ios/README.md); this file is about what the user sees.
 
@@ -57,6 +57,43 @@ review, price, and Settings, in light and dark mode) are in [design/palette/](de
 status colors differ from each other, in both modes. The string and the rail carry meaning, so
 they reach the 3:1 of meaningful graphics on every background; the stitching stays quieter than
 the string, so decoration never reads as a connection.
+
+### Client colors (`ClientColor`)
+
+A seller who sells for clients gives each client a color, which marks that client's items
+everywhere: the code tag on a photo card, the stripe under its photo, the mark beside "Client 1"
+in the sidebar. The colors are ten bold shades, named and fixed rather than picked freely, so
+every one is known to read in both modes. A client's record keeps the name, never a color value,
+so the web app later shows the same client in its own rendering of the same name. A name a build
+does not know falls back to the color suggested for the client's number
+(`ClientColor.named(_:clientNumber:)`); new clients are offered the colors in an order that keeps
+the first few far apart (`suggestionOrder`).
+
+Each color has four tokens (`ClientColorTokens`, values in `Palette.swift`): `fill`, the bold
+shade; `onFill`, the label on it; and, for text on the app's own surfaces, `ink` with its `soft`
+background.
+
+| Name        | Fill (light / dark)   | Ink (light / dark)    | Soft (light / dark)   |
+| ----------- | --------------------- | --------------------- | --------------------- |
+| `coral`     | `#D9352B` / `#FF8A7A` | `#B3261E` / `#FF9C8F` | `#FBE3DF` / `#4A1A14` |
+| `tangerine` | `#C2500A` / `#FF9F4A` | `#A34207` / `#FFAC63` | `#FBE6D4` / `#47250B` |
+| `marigold`  | `#8A7000` / `#F2D43D` | `#705A00` / `#F5DA5C` | `#F6EDC4` / `#3A3008` |
+| `lime`      | `#4F7D0C` / `#B5E04A` | `#3F6608` / `#C0E663` | `#E6F2CF` / `#293A0C` |
+| `emerald`   | `#108542` / `#4FDBA0` | `#0B6B35` / `#5FE0A9` | `#D7F2DF` / `#0D3B29` |
+| `teal`      | `#0B7C80` / `#45D6D9` | `#076468` / `#55DBDE` | `#D3F0F0` / `#0B3A3C` |
+| `sky`       | `#0A74B8` / `#6CC4FF` | `#075E96` / `#7BCAFF` | `#D9ECF9` / `#0E344D` |
+| `cobalt`    | `#3457E0` / `#9DB2FF` | `#2A47BD` / `#A9BBFF` | `#E0E6FB` / `#1C2A5E` |
+| `violet`    | `#7B3FE4` / `#D09CFF` | `#6A2FD0` / `#D6ABFF` | `#EAE0FB` / `#33206B` |
+| `magenta`   | `#C71F8E` / `#FF8AD4` | `#A81877` / `#FF99D9` | `#FADDF0` / `#4D1639` |
+
+The label on a fill is white in light mode and a deep shade of the color in dark mode.
+`ClientColorTests` holds every color, in both modes, to: the label on its fill at 4.5:1; its ink
+on every background and on its soft color at 4.5:1; its fill against every background at 3:1 (a
+graphic that carries meaning); and fills that differ from each other. The color is never the only
+mark: a client's rows and tags always carry their number or code in words.
+
+The rest of the app keeps Forest and clay; the client colors, the photo wall, and the bright tags
+are the bold part, on the screens a consignment seller lives in.
 
 ### Brand: Looptag
 
@@ -160,6 +197,9 @@ same on every screen. The table with each style's use is in `Typography.swift`.
 | `Banner`, `toast(_:)`                       | Inline status message with Retry or dismiss; a passing confirmation                                                                                                                       |
 | `BottomActionBar`, `bottomActionBar(_:)`    | The pinned bar for a screen's main actions                                                                                                                                                |
 | `solidBarEdges()`                           | A hard edge under the navigation bar (iOS 26), so content never shows through; set once at the root                                                                                       |
+| `ClientMark`, `ClientColorSwatch`           | A client's color as a dot or a round monogram of their code letters (neutral for Everyone and My own); one shade in the color picker, ringed and checked when chosen                      |
+| `BrightTag`                                 | One short fact on a photo card, in bold on a solid pill: the code in the client's color, the price in ink, days left, "Sold"; solid where a `StatusBadge` is soft, and never cut short    |
+| `PhotoCard`, `PhotoCardWall`, `PhotoWall`   | A large photo card (the photo edge to edge, a stripe of the client's color, the title, its bright tags) and the wall of them, like a pinboard (Photo wall, below)                         |
 | `RemoteImage`, `RemoteImageLoader`          | A server photo filling its frame: disk and memory caches, decoded at display size ([performance.md](performance.md#ios)); never `AsyncImage`                                              |
 
 The review flow enters amounts on its own keypad (`KeypadView` in `ReviewFeature`) rather than
@@ -236,6 +276,36 @@ are in [design/hangtag-screens/](design/hangtag-screens/).
   Inventory's select mode. UI tests find it as `app.tabRail` (`ListoraUITests/TabRail.swift`):
   `app.tabBars` finds only UIKit's. Tapping the current tab again does not pop to its first
   screen, as the system bar did.
+
+## Photo wall
+
+A client's page shows their items as a wall of large photo cards (`PhotoCardWall`), the look the
+seller asked for: bold and bright, but organized. Each card (`PhotoCard`) is the item's photo edge
+to edge, a stripe of its client's color, the title, and its bright tags (`BrightTag`), which wrap.
+A card is as tall as its photo makes it (the photo keeps its shape, held between 1:2 and 2:1), so
+the wall reads like a pinboard rather than a grid.
+
+- **Columns** follow the wall's own width, not the device (`PhotoWall.columnCount`): as many
+  232-point columns as fit, and two narrower ones where fewer than two do. That is two columns on
+  every iPhone, two beside the sidebar on an 11-inch iPad upright and three on its side, four on
+  a 13-inch iPad on its side. At accessibility text sizes the columns are twice as wide, so an
+  iPhone's wall is one column.
+- **Dealing** (`PhotoWall.distribute`): each card, in order, goes to the shortest column so far,
+  so the columns end about level and the first cards stay at the top. Each column is lazy, so a
+  long wall builds only the cards on screen.
+- **Tags** say one fact each in words; the color only groups them. The code is in the client's
+  color, the price in ink, days left quiet until they run short (amber), and "Sold" green only
+  once the sale is confirmed, as everywhere (Principles, 1).
+
+## The sidebar (iPad)
+
+In a wide window the tab rail gives way to a sidebar (`Sidebar` in AppFeature; apps/ios/README.md
+"iPad"): the Listora wordmark, the five areas (Add's camera on a small clay tag, as on the rail),
+the clients under a "Clients" heading (each with their color and code letters), and the seller's
+profile at the foot. The current row sits on the brand's soft clay; a tab's badge is a count at
+the row's end, read by VoiceOver as on the rail ("2 need you"). Its text stops growing at the
+first accessibility size, so the column keeps its 280 points, with the large content viewer on a
+long press.
 
 ## Screenshots
 

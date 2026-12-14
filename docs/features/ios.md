@@ -14,6 +14,14 @@ The details and commands are in [apps/ios/README.md](../../apps/ios/README.md).
   opens another's screens (Add Item opens the review), it gets a view builder from
   `AppDependencies` and talks through a value type in `Core` (`ItemReviewRequest`,
   `ItemReviewOutcome`).
+- One app for iPhone and iPad. The layout follows the window's horizontal size class, never the
+  device: a wide window has a sidebar, a narrow one the tab rail (`ShellLayout`, `ShellView` in
+  AppFeature; apps/ios/README.md "iPad"). No `UIDevice` idiom check and no iPad-only code path;
+  a screen that wants more columns measures its own width.
+- A screen made of parts from several features (a client's page) is put together from view
+  builders the features register (`ClientPageSections` in Core), keyed by a value type that says
+  what the screen is about (`ClientScope`); Settings > Business takes its rows the same way
+  (`BusinessScreens`). The app wires each feature in its own `AppDependencies+<Feature>.swift`.
 - The app and the Share Extension share the signed-in session through an App Group
   (`APP_GROUP_IDENTIFIER` in `Base.xcconfig`): the session is a keychain item in the group's
   access group (`SESSION_KEYCHAIN_GROUP`, `KeychainAccessGrantStorage.session(accessGroup:)`).

@@ -16,12 +16,14 @@ import TodayFeature
 
 /// The app's root: the welcome and sign-in screens while nobody is signed in, and once someone is,
 /// one tab per top-level area, and Settings over them, opened from the seller's avatar in the Today
-/// and Sales headers. The session ending anywhere (sign-out, a `401`, a refresh the pool refuses,
-/// expiry) brings the sign-in back. While a marketplace connection needs attention, Inventory shows
-/// the connection banner, which opens Marketplaces in Settings, and the avatar has a dot.
+/// and Sales headers. A narrow window (an iPhone) has the tab rail under the tabs; a wide one (an
+/// iPad) has a sidebar beside them instead, which also lists the clients (``ShellView``). The
+/// session ending anywhere (sign-out, a `401`, a refresh the pool refuses, expiry) brings the
+/// sign-in back. While a marketplace connection needs attention, Inventory shows the connection
+/// banner, which opens Marketplaces in Settings, and the avatar has a dot.
 public struct RootView: View {
     private let dependencies: AppDependencies
-    @State private var selection: AppTab
+    @State private var shell: ShellSelection
     @State private var settingsPath: [SettingsDestination] = []
     @State private var showsSettings = false
     /// What to open once the first-run guide has closed (a sheet cannot open while it closes).
@@ -32,7 +34,7 @@ public struct RootView: View {
     public init(dependencies: AppDependencies, initialTab: AppTab = .today) {
         BrandAppearance.install()
         self.dependencies = dependencies
-        _selection = State(initialValue: initialTab)
+        _shell = State(initialValue: ShellSelection(tab: initialTab))
     }
 
     public var body: some View {
@@ -73,10 +75,11 @@ public struct RootView: View {
             if !signedIn {
                 showsSettings = false
                 settingsPath = []
-                selection = .today
+                shell = ShellSelection()
                 dependencies.settings.profile.signedOut()
                 dependencies.settings.invites.signedOut()
                 dependencies.sync.signedOut()
+                dependencies.business.signedOut()
             }
         }
         // The avatar in the headers shows the seller's own initials or photo.
@@ -96,29 +99,34 @@ public struct RootView: View {
         .onAppear {
             dependencies.addItem.onListItem = { itemID in
                 dependencies.inventory.listItem(id: itemID)
-                selection = .inventory
+                shell.show(.inventory)
             }
         }
         .task { dependencies.startBackgroundWork() }
     }
 
     private var tabs: some View {
-        TabView(selection: $selection) {
-            ForEach(AppTab.allCases) { tab in
-                Tab(tab.title, systemImage: tab.systemImage, value: tab) {
-                    // The tab rail stands in for the system tab bar, which TabView still drives.
-                    screen(for: tab)
-                        // What the marketplace sync is doing, where the seller syncs.
-                        .overlay(alignment: .bottom) {
-                            if tab == .today || tab == .sales {
-                                SyncIndicator(model: dependencies.sync)
-                            }
+        ShellView(
+            selection: $shell,
+            clients: dependencies.business.clients,
+            profile: SidebarProfile(
+                name: dependencies.settings.profile.title,
+                initials: dependencies.settings.profile.initials,
+                photo: dependencies.settings.profile.photo,
+                needsAttention: dependencies.marketplaces.attention != nil,
+            ),
+            badge: badgeCount(for:),
+            onOpenSettings: { openSettings() },
+            screen: { tab in
+                screen(for: tab)
+                    // What the marketplace sync is doing, where the seller syncs.
+                    .overlay(alignment: .bottom) {
+                        if tab == .today || tab == .sales {
+                            SyncIndicator(model: dependencies.sync)
                         }
-                        .toolbar(.hidden, for: .tabBar)
-                }
-            }
-        }
-        .tabRail(railItems, selection: $selection)
+                    }
+            },
+        )
         .tint(Palette.brand.color)
         // Deleting the account keeps its result on screen; closing Settings then shows the sign-in.
         .sheet(isPresented: $showsSettings, onDismiss: { dependencies.signIn.finishSignOut() }, content: { settings })
@@ -145,26 +153,18 @@ public struct RootView: View {
             await dependencies.sync.syncOnOpen()
         }
         .onReceive(NotificationCenter.default.publisher(for: TaskNotificationRouter.openTasks)) { _ in
-            selection = .tasks
+            shell.show(.tasks)
         }
         // The badge follows the server while the app is open, and when it comes back.
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             await dependencies.tasks.inbox.follow()
         }
-    }
-
-    private var railItems: [TabRailItem<AppTab>] {
-        AppTab.allCases.map { tab in
-            let badge = badgeCount(for: tab)
-            return TabRailItem(
-                id: tab,
-                title: tab.title,
-                systemImage: tab.systemImage,
-                badge: badge,
-                badgeDescription: tab.badgeDescription(badge),
-                isTag: tab.isTag,
-            )
+        // The consignment features load what the shell shows of them (the sidebar's clients)
+        // when the app opens, and again when it comes back.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
+            await dependencies.business.refresh()
         }
     }
 
@@ -186,19 +186,19 @@ public struct RootView: View {
                 onOpenDrafts: {
                     // The Add Item tab lists this iPhone's drafts; the server's others are in Inventory.
                     if dependencies.addItem.hasDrafts {
-                        selection = .addItem
+                        shell.show(.addItem)
                     } else {
                         dependencies.inventory.showDrafts()
-                        selection = .inventory
+                        shell.show(.inventory)
                     }
                 },
-                onAddItem: { selection = .addItem },
+                onAddItem: { shell.show(.addItem) },
                 settings: { settingsButton },
             )
         case .inventory:
             InventoryView(
                 environment: dependencies.inventory,
-                onAddItem: { selection = .addItem },
+                onAddItem: { shell.show(.addItem) },
                 header: {
                     ConnectionAttentionBanner(model: dependencies.marketplaces) {
                         openSettings(at: [.marketplaces])
@@ -208,7 +208,7 @@ public struct RootView: View {
         case .sales:
             SalesView(
                 environment: dependencies.sales,
-                onOpenInventory: { selection = .inventory },
+                onOpenInventory: { shell.show(.inventory) },
                 settings: { settingsButton },
             )
         case .addItem:
@@ -245,7 +245,7 @@ extension RootView {
             },
             onAddItem: {
                 guide.finish()
-                selection = .addItem
+                shell.show(.addItem)
             },
             onSkip: { guide.finish() },
         )
@@ -292,6 +292,7 @@ extension RootView {
                 saleEmails: { AnyView(SaleEmailsView(model: dependencies.settings.saleEmails)) },
                 packCheck: { AnyView(dependencies.packCheck.settingsScreen()) },
                 storageBins: { AnyView(dependencies.packCheck.binsScreen()) },
+                business: dependencies.business.screens,
             ),
             features: dependencies.features,
             marketplacesSummary: dependencies.marketplaces.healthLine.map {

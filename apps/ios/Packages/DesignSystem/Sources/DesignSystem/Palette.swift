@@ -145,3 +145,106 @@ public enum Palette {
     /// The brass ring around a tag's punched eyelet.
     public static let eyelet = ColorToken(light: 0xD3C29F, dark: 0x6E5E44)
 }
+
+/// One client color's four tokens: the bold `fill` (a tag, a stripe, a swatch), the label `onFill`
+/// that sits on it, and for text on the app's own surfaces the deeper `ink` with its `soft`
+/// background.
+public struct ClientColorTokens: Equatable, Sendable {
+    public let fill: ColorToken
+    public let onFill: ColorToken
+    public let soft: ColorToken
+    public let ink: ColorToken
+}
+
+extension Palette {
+    /// The tokens of a client color (``ClientColor``): ten bold shades a seller picks from to
+    /// mark one client's items everywhere. A fixed, tested set, not free picks: `ClientColorTests`
+    /// holds every one to the label contrast on its fill (4.5:1), its ink on its soft color and
+    /// on every background (4.5:1), and its fill against every background (3:1, a graphic that
+    /// carries meaning), in both modes. The values live here and nowhere else; a client stores
+    /// only the color's name.
+    public static func client(_ color: ClientColor) -> ClientColorTokens {
+        switch color {
+        case .coral: clientCoral
+        case .tangerine: clientTangerine
+        case .marigold: clientMarigold
+        case .lime: clientLime
+        case .emerald: clientEmerald
+        case .teal: clientTeal
+        case .sky: clientSky
+        case .cobalt: clientCobalt
+        case .violet: clientViolet
+        case .magenta: clientMagenta
+        }
+    }
+
+    private static let clientCoral = ClientColorTokens(
+        fill: ColorToken(light: 0xD9352B, dark: 0xFF8A7A),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x3A0B06),
+        soft: ColorToken(light: 0xFBE3DF, dark: 0x4A1A14),
+        ink: ColorToken(light: 0xB3261E, dark: 0xFF9C8F),
+    )
+
+    private static let clientTangerine = ClientColorTokens(
+        fill: ColorToken(light: 0xC2500A, dark: 0xFF9F4A),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x351500),
+        soft: ColorToken(light: 0xFBE6D4, dark: 0x47250B),
+        ink: ColorToken(light: 0xA34207, dark: 0xFFAC63),
+    )
+
+    private static let clientMarigold = ClientColorTokens(
+        fill: ColorToken(light: 0x8A7000, dark: 0xF2D43D),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x2E2000),
+        soft: ColorToken(light: 0xF6EDC4, dark: 0x3A3008),
+        ink: ColorToken(light: 0x705A00, dark: 0xF5DA5C),
+    )
+
+    private static let clientLime = ClientColorTokens(
+        fill: ColorToken(light: 0x4F7D0C, dark: 0xB5E04A),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x1B2A00),
+        soft: ColorToken(light: 0xE6F2CF, dark: 0x293A0C),
+        ink: ColorToken(light: 0x3F6608, dark: 0xC0E663),
+    )
+
+    private static let clientEmerald = ClientColorTokens(
+        fill: ColorToken(light: 0x108542, dark: 0x4FDBA0),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x00301C),
+        soft: ColorToken(light: 0xD7F2DF, dark: 0x0D3B29),
+        ink: ColorToken(light: 0x0B6B35, dark: 0x5FE0A9),
+    )
+
+    private static let clientTeal = ClientColorTokens(
+        fill: ColorToken(light: 0x0B7C80, dark: 0x45D6D9),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x002E30),
+        soft: ColorToken(light: 0xD3F0F0, dark: 0x0B3A3C),
+        ink: ColorToken(light: 0x076468, dark: 0x55DBDE),
+    )
+
+    private static let clientSky = ClientColorTokens(
+        fill: ColorToken(light: 0x0A74B8, dark: 0x6CC4FF),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x00263F),
+        soft: ColorToken(light: 0xD9ECF9, dark: 0x0E344D),
+        ink: ColorToken(light: 0x075E96, dark: 0x7BCAFF),
+    )
+
+    private static let clientCobalt = ClientColorTokens(
+        fill: ColorToken(light: 0x3457E0, dark: 0x9DB2FF),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x0C1A52),
+        soft: ColorToken(light: 0xE0E6FB, dark: 0x1C2A5E),
+        ink: ColorToken(light: 0x2A47BD, dark: 0xA9BBFF),
+    )
+
+    private static let clientViolet = ClientColorTokens(
+        fill: ColorToken(light: 0x7B3FE4, dark: 0xD09CFF),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x260A5C),
+        soft: ColorToken(light: 0xEAE0FB, dark: 0x33206B),
+        ink: ColorToken(light: 0x6A2FD0, dark: 0xD6ABFF),
+    )
+
+    private static let clientMagenta = ClientColorTokens(
+        fill: ColorToken(light: 0xC71F8E, dark: 0xFF8AD4),
+        onFill: ColorToken(light: 0xFFFFFF, dark: 0x4A0633),
+        soft: ColorToken(light: 0xFADDF0, dark: 0x4D1639),
+        ink: ColorToken(light: 0xA81877, dark: 0xFF99D9),
+    )
+}

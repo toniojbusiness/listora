@@ -6,6 +6,8 @@
 IOS_DIR := apps/ios
 IOS_PROJECT := $(IOS_DIR)/Listora.xcodeproj
 IOS_BUILD_DIR := $(CURDIR)/.build/ios
+# The app runs on iPhone and iPad; the tests run on one simulator at a time. For an iPad, create a
+# simulator once and pass its name: IOS_SIMULATOR='Listora iPad' (apps/ios/README.md, "iPad").
 IOS_SIMULATOR ?= iPhone 17
 # One exact device by its UDID instead of the name, which can match a device per installed iOS
 # runtime: CI sets it (scripts/ios-ci-simulator.sh).
