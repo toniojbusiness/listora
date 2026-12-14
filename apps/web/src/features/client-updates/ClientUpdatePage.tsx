@@ -36,7 +36,7 @@ import {
   type ClientUpdate,
 } from './words.ts';
 
-const BACK = { to: '/client-updates', label: 'Client updates' } as const;
+const BACK = { to: '/updates', label: 'Client updates' } as const;
 
 /** A client's update, by the client's id in the address. */
 export function ClientUpdatePage() {

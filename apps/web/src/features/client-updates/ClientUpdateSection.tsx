@@ -37,7 +37,7 @@ export function ClientUpdateSection({ client }: { readonly client: Client }) {
             </p>
             <div>
               <ButtonLink
-                to={`/client-updates/${client.id}`}
+                to={`/updates/${client.id}`}
                 variant={update.due.due ? 'primary' : 'secondary'}
                 icon="updates"
               >

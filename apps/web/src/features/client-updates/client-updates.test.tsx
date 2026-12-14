@@ -2,7 +2,7 @@
 // the test. Every person here is invented.
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { afterEach, beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import { dismissToasts } from '../../design/index.ts';
 import type { Client, WebFeature } from '../../frame/feature.ts';
@@ -111,7 +111,7 @@ beforeEach(() => {
 afterEach(dismissToasts);
 
 test('the list: the due clients first as the server sent them, each opening its update', async () => {
-  const { requests } = await open('/client-updates', (request) =>
+  const { requests } = await open('/updates', (request) =>
     path(request) === `GET /v1/client-updates?timeZone=${encodeURIComponent(ZONE)}`
       ? Response.json({
           dueCount: 1,
@@ -143,12 +143,12 @@ test('the list: the due clients first as the server sent them, each opening its 
   expect(first?.textContent).toContain('WNX');
   // A list tells clients apart by number: the name shows only on the client's own screens.
   expect(first?.textContent).not.toContain('Invented');
-  expect(within(the(first)).getByRole('link').getAttribute('href')).toBe('/client-updates/c7');
+  expect(within(the(first)).getByRole('link').getAttribute('href')).toBe('/updates/c7');
   expect(second?.textContent).toContain('Next due Dec 21');
   // The side list has the screen's row.
   const side = screen.getByRole('navigation', { name: 'Listora' });
   expect(within(side).getByRole('link', { name: 'Client updates' }).getAttribute('href')).toBe(
-    '/client-updates',
+    '/updates',
   );
   expect(requests.some((request) => new URL(request.url).pathname === '/v1/client-updates')).toBe(
     true,
@@ -156,7 +156,7 @@ test('the list: the due clients first as the server sent them, each opening its 
 });
 
 test('the list with no client says what would put one there', async () => {
-  await open('/client-updates', (request) =>
+  await open('/updates', (request) =>
     request.method === 'GET' ? Response.json({ dueCount: 0, data: [] }) : undefined,
   );
   expect(await screen.findByText('No clients to write to yet')).toBeDefined();
@@ -165,7 +165,7 @@ test('the list with no client says what would put one there', async () => {
 
 test('the list that cannot be read says so in the API’s words, and tries again', async () => {
   let fail = true;
-  const { user } = await open('/client-updates', () =>
+  const { user } = await open('/updates', () =>
     fail
       ? errorResponse(503, 'unavailable', 'Listora is restarting. Try again in a moment.')
       : Response.json({ dueCount: 0, data: [] }),
@@ -183,7 +183,7 @@ test('the list that cannot be read says so in the API’s words, and tries again
 
 test('the update: the words as a text, then as an email kept as the client’s way', async () => {
   let current = update();
-  const { user, requests } = await open('/client-updates/c7', async (request) => {
+  const { user, requests } = await open('/updates/c7', async (request) => {
     switch (path(request)) {
       case `GET /v1/client-updates/c7?timeZone=${encodeURIComponent(ZONE)}`:
         return Response.json(current);
@@ -244,7 +244,7 @@ test('the update: the words as a text, then as an email kept as the client’s w
 });
 
 test('Copy copies the words shown, and says to mark the update as sent', async () => {
-  const { user } = await open('/client-updates/c7', (request) =>
+  const { user } = await open('/updates/c7', (request) =>
     request.method === 'GET' ? Response.json(update()) : undefined,
   );
   await user.click(await screen.findByRole('button', { name: 'Copy' }));
@@ -256,9 +256,31 @@ test('Copy copies the words shown, and says to mark the update as sent', async (
   expect(await navigator.clipboard.readText()).toBe(EMAIL_BODY);
 });
 
+test('a browser that refuses the copy leaves the words selected, and says so', async () => {
+  const { user } = await open('/updates/c7', (request) =>
+    request.method === 'GET' ? Response.json(update()) : undefined,
+  );
+  const copy = await screen.findByRole('button', { name: 'Copy' });
+  const refused = vi
+    .spyOn(navigator.clipboard, 'writeText')
+    .mockRejectedValue(new DOMException('Write permission denied.', 'NotAllowedError'));
+  try {
+    await user.click(copy);
+    expect(
+      await screen.findByText(
+        "Your browser didn't allow the copy. The words are selected: copy them yourself.",
+      ),
+    ).toBeDefined();
+    expect(window.getSelection()?.toString()).toBe(TEXT);
+    expect(screen.queryByText("Copied. Once you've sent it, press Mark as sent.")).toBeNull();
+  } finally {
+    refused.mockRestore();
+  }
+});
+
 test('Mark as sent logs it once, and Undo takes the latest line off', async () => {
   let sent = update().sent;
-  const { user, requests } = await open('/client-updates/c7', (request) => {
+  const { user, requests } = await open('/updates/c7', (request) => {
     const route = `${request.method} ${new URL(request.url).pathname}`;
     if (route === 'GET /v1/client-updates/c7') {
       return Response.json(
@@ -315,7 +337,7 @@ test('Mark as sent logs it once, and Undo takes the latest line off', async () =
 
 test('a log that could not be written is tried again with the same key', async () => {
   let fail = true;
-  const { user, requests } = await open('/client-updates/c7', (request) => {
+  const { user, requests } = await open('/updates/c7', (request) => {
     if (request.method === 'GET') return Response.json(update());
     if (request.method !== 'POST') return undefined;
     if (fail) return errorResponse(503, 'unavailable', 'Listora is restarting.');
@@ -352,7 +374,7 @@ test('a log that could not be written is tried again with the same key', async (
 
 test('a line already gone from the log is what Undo asked for', async () => {
   let sent = update().sent;
-  const { user } = await open('/client-updates/c7', (request) => {
+  const { user } = await open('/updates/c7', (request) => {
     if (request.method === 'GET') return Response.json(update({ sent }));
     if (request.method === 'DELETE') {
       sent = [];
@@ -366,7 +388,7 @@ test('a line already gone from the log is what Undo asked for', async () => {
 });
 
 test('a client with no email: the email can be read and copied, not opened or kept', async () => {
-  const { user, requests } = await open('/client-updates/c7', (request) =>
+  const { user, requests } = await open('/updates/c7', (request) =>
     request.method === 'GET'
       ? Response.json(update({ reach: [{ channel: 'text', address: '+1 555 010 0199' }] }))
       : undefined,
@@ -389,7 +411,7 @@ test('a client with no email: the email can be read and copied, not opened or ke
 });
 
 test('a client with no phone and no email can only be sent a copy', async () => {
-  const { user } = await open('/client-updates/c7', (request) =>
+  const { user } = await open('/updates/c7', (request) =>
     request.method === 'GET'
       ? Response.json({ ...update({ reach: [], sent: [] }), channel: undefined })
       : undefined,
@@ -405,7 +427,7 @@ test('a client with no phone and no email can only be sent a copy', async () => 
 });
 
 test('a way added after this build is shown as a text to copy', async () => {
-  await open('/client-updates/c7', (request) =>
+  await open('/updates/c7', (request) =>
     request.method === 'GET'
       ? Response.json(
           // What a later server may answer: a way this build's types do not hold.
@@ -422,7 +444,7 @@ test('a way added after this build is shown as a text to copy', async () => {
 });
 
 test('a share that is final has no estimate banner', async () => {
-  await open('/client-updates/c7', (request) =>
+  await open('/updates/c7', (request) =>
     request.method === 'GET'
       ? Response.json(update({ facts: { ...update().facts, owedEstimated: false } }))
       : undefined,
@@ -432,7 +454,7 @@ test('a share that is final has no estimate banner', async () => {
 });
 
 test('another account’s client is not found, in the API’s words', async () => {
-  await open('/client-updates/nobody', () =>
+  await open('/updates/nobody', () =>
     errorResponse(404, 'not_found', 'That client was not found.'),
   );
   expect(await screen.findByText('That client was not found.')).toBeDefined();
@@ -462,6 +484,6 @@ test('the Update section of a client’s page: due, the one line, the last sent,
   expect(screen.getByText('Weekly')).toBeDefined();
   expect(screen.getByText('Sent Dec 4 by text')).toBeDefined();
   expect(screen.getByRole('link', { name: 'Send update' }).getAttribute('href')).toBe(
-    '/client-updates/c7',
+    '/updates/c7',
   );
 });

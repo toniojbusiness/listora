@@ -32,7 +32,7 @@ export function ClientUpdateRows({
         <ListRow
           key={client.id}
           title={clientLabel(client)}
-          to={`/client-updates/${client.id}`}
+          to={`/updates/${client.id}`}
           leading={
             <ClientMark
               color={clientColorNamed(client.color, client.number)}

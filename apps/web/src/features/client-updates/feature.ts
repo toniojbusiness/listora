@@ -12,13 +12,13 @@ export const feature: WebFeature = {
   name: 'client-updates',
   routes: [
     {
-      path: 'client-updates',
+      path: 'updates',
       lazy: async () => ({
         Component: (await import('./ClientUpdatesPage.tsx')).ClientUpdatesPage,
       }),
     },
     {
-      path: 'client-updates/:clientId',
+      path: 'updates/:clientId',
       lazy: async () => ({
         Component: (await import('./ClientUpdatePage.tsx')).ClientUpdatePage,
       }),
@@ -27,7 +27,7 @@ export const feature: WebFeature = {
   nav: [
     {
       label: 'Client updates',
-      to: '/client-updates',
+      to: '/updates',
       order: NAV_ORDER.clientUpdates,
       icon: icons.updates,
     },
