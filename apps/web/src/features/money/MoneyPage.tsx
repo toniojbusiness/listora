@@ -16,6 +16,7 @@ import {
   Money,
   Page,
   Section,
+  Stack,
   formatMoney,
 } from '../../design/index.ts';
 import { currentMonthIn, isMonth, sellerTimeZone } from './month.ts';
@@ -53,26 +54,28 @@ function TakeHomeCard({ takeHome }: { readonly takeHome: TakeHome }) {
         : {})}
     >
       <Card>
-        <Facts layout="split">
-          <Fact
-            label="Your share of clients' items"
-            note={`${itemsText(takeHome.clientItemsSold)} sold`}
-          >
-            <Money amount={takeHome.sellerShare} />
-          </Fact>
-          <Fact label="Your own items" note={`${itemsText(takeHome.ownItemsSold)} sold`}>
-            <Money amount={takeHome.ownProfit} />
-          </Fact>
-          <Fact label="Supplies, taken off">
-            <Money amount={takeHome.supplies} />
-          </Fact>
-          <Fact label={takeHome.estimated ? 'Take-home (estimated)' : 'Take-home'} rule>
-            <Money amount={takeHome.takeHome} size="price" />
-          </Fact>
-        </Facts>
-        <p className="money-note">
-          {`Your clients earned ${formatMoney(takeHome.clientShare)}. Profit, Today, and Reports show what you keep too, before supplies come off.`}
-        </p>
+        <Stack gap="sm">
+          <Facts layout="split">
+            <Fact
+              label="Your share of clients' items"
+              note={`${itemsText(takeHome.clientItemsSold)} sold`}
+            >
+              <Money amount={takeHome.sellerShare} />
+            </Fact>
+            <Fact label="Your own items" note={`${itemsText(takeHome.ownItemsSold)} sold`}>
+              <Money amount={takeHome.ownProfit} />
+            </Fact>
+            <Fact label="Supplies, taken off">
+              <Money amount={takeHome.supplies} />
+            </Fact>
+            <Fact label={takeHome.estimated ? 'Take-home (estimated)' : 'Take-home'} rule>
+              <Money amount={takeHome.takeHome} size="price" />
+            </Fact>
+          </Facts>
+          <p className="money-note">
+            {`Your clients earned ${formatMoney(takeHome.clientShare)}. Profit, Today, and Reports show what you keep too, before supplies come off.`}
+          </p>
+        </Stack>
       </Card>
     </Section>
   );
@@ -102,27 +105,29 @@ function PaydaySection({ payday }: { readonly payday: Payday }) {
   return (
     <Section title="Payday" {...(estimated === undefined ? {} : { detail: estimated })}>
       <Card>
-        <Facts layout="split">
-          <Fact label="Owed to clients">
-            <Money amount={payday.owedTotal} size="price" />
-          </Fact>
-          {payday.paidTotal.amountCents === 0 ? null : (
-            <Fact label="Already paid">
-              <Money amount={payday.paidTotal} />
+        <Stack gap="sm">
+          <Facts layout="split">
+            <Fact label="Owed to clients">
+              <Money amount={payday.owedTotal} size="price" />
             </Fact>
+            {payday.paidTotal.amountCents === 0 ? null : (
+              <Fact label="Already paid">
+                <Money amount={payday.paidTotal} />
+              </Fact>
+            )}
+          </Facts>
+          {payday.clients.length === 0 ? (
+            <p className="money-words">
+              No clients yet. Add a client, and what they are owed shows here.
+            </p>
+          ) : (
+            <List label="Clients' statements">
+              {payday.clients.map((row) => (
+                <PaydayRow key={row.client.id} row={row} month={payday.month} />
+              ))}
+            </List>
           )}
-        </Facts>
-        {payday.clients.length === 0 ? (
-          <p className="money-words">
-            No clients yet. Add a client, and what they are owed shows here.
-          </p>
-        ) : (
-          <List label="Clients' statements">
-            {payday.clients.map((row) => (
-              <PaydayRow key={row.client.id} row={row} month={payday.month} />
-            ))}
-          </List>
-        )}
+        </Stack>
       </Card>
     </Section>
   );
@@ -132,14 +137,14 @@ function PaydaySection({ payday }: { readonly payday: Payday }) {
 export function SuppliesSummary({ supplies }: { readonly supplies: SuppliesLog }) {
   const pace = restockPace(supplies);
   return (
-    <>
+    <Stack gap="sm">
       <Facts layout="split">
         <Fact label="Spent on supplies" note={restocksText(supplies)}>
           <Money amount={supplies.total} size="price" />
         </Fact>
       </Facts>
       {pace === undefined ? null : <p className="money-note">{pace}</p>}
-    </>
+    </Stack>
   );
 }
 

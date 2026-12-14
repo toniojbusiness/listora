@@ -12,6 +12,7 @@ import {
   Facts,
   Money,
   MoneyField,
+  Stack,
   TextField,
   toast,
 } from '../../design/index.ts';
@@ -230,17 +231,19 @@ export function PayStatementDialog({
     >
       <form id={formId} className="money-form" onSubmit={pay} noValidate>
         <Card variant="flat">
-          <Facts layout="split">
-            <Fact
-              label={`Pay ${clientLabel(statement.client)}`}
-              {...(payoutMethod === undefined ? {} : { note: payoutMethod })}
-            >
-              <Money amount={total} size="price" tone="brand" />
-            </Fact>
-          </Facts>
-          <p className="money-note">
-            {`Listora moves no money. Pay ${statement.client.name} yourself, then mark it here.`}
-          </p>
+          <Stack gap="xs">
+            <Facts layout="split">
+              <Fact
+                label={`Pay ${clientLabel(statement.client)}`}
+                {...(payoutMethod === undefined ? {} : { note: payoutMethod })}
+              >
+                <Money amount={total} size="price" tone="brand" />
+              </Fact>
+            </Facts>
+            <p className="money-note">
+              {`Listora moves no money. Pay ${statement.client.name} yourself, then mark it here.`}
+            </p>
+          </Stack>
         </Card>
         <TextField
           label="Paid on"

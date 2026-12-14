@@ -20,6 +20,7 @@ import {
   Money,
   Page,
   Section,
+  Stack,
   StatusBadge,
   formatMoney,
   toast,
@@ -54,31 +55,33 @@ function TotalsCard({ statement }: { readonly statement: ClientStatement }) {
   const label = clientLabel(statement.client);
   return (
     <Card>
-      <Facts layout="split">
-        <Fact label={`Sold (${itemsText(totals.lineCount)})`}>
-          <Money amount={totals.salePrice} />
-        </Fact>
-        <Fact label="Fees and shipping, taken off first">
-          <Money amount={totals.deductions} />
-        </Fact>
-        <Fact label="Left to share">
-          <Money amount={totals.net} />
-        </Fact>
-        <Fact
-          label={totals.estimatedCount > 0 ? `${label}'s share (estimated)` : `${label}'s share`}
-          rule
-        >
-          <Money amount={totals.clientTotal} size="price" tone="brand" />
-        </Fact>
-        <Fact label="Your share">
-          <Money amount={totals.sellerTotal} />
-        </Fact>
-      </Facts>
-      {totals.carriedClientTotal.amountCents === 0 ? null : (
-        <p className="money-note">
-          {`${formatMoney(totals.carriedClientTotal)} of their share is carried over from earlier months.`}
-        </p>
-      )}
+      <Stack gap="sm">
+        <Facts layout="split">
+          <Fact label={`Sold (${itemsText(totals.lineCount)})`}>
+            <Money amount={totals.salePrice} />
+          </Fact>
+          <Fact label="Fees and shipping, taken off first">
+            <Money amount={totals.deductions} />
+          </Fact>
+          <Fact label="Left to share">
+            <Money amount={totals.net} />
+          </Fact>
+          <Fact
+            label={totals.estimatedCount > 0 ? `${label}'s share (estimated)` : `${label}'s share`}
+            rule
+          >
+            <Money amount={totals.clientTotal} size="price" tone="brand" />
+          </Fact>
+          <Fact label="Your share">
+            <Money amount={totals.sellerTotal} />
+          </Fact>
+        </Facts>
+        {totals.carriedClientTotal.amountCents === 0 ? null : (
+          <p className="money-note">
+            {`${formatMoney(totals.carriedClientTotal)} of their share is carried over from earlier months.`}
+          </p>
+        )}
+      </Stack>
     </Card>
   );
 }
@@ -97,20 +100,22 @@ function PayoutCard({
   return (
     <Section title="Payout">
       <Card>
-        <Facts layout="split">
-          <Fact
-            label={`Paid ${shortDayText(payout.paidOn)}`}
-            {...(method === undefined ? {} : { note: method })}
-          >
-            <Money amount={payout.amount} size="price" />
-          </Fact>
-        </Facts>
-        {payout.note === undefined ? null : <p className="money-words">{payout.note}</p>}
-        <div>
-          <Button variant="destructiveText" icon="undo" onClick={onUndo} disabled={busy}>
-            Undo payout
-          </Button>
-        </div>
+        <Stack gap="sm">
+          <Facts layout="split">
+            <Fact
+              label={`Paid ${shortDayText(payout.paidOn)}`}
+              {...(method === undefined ? {} : { note: method })}
+            >
+              <Money amount={payout.amount} size="price" />
+            </Fact>
+          </Facts>
+          {payout.note === undefined ? null : <p className="money-words">{payout.note}</p>}
+          <div>
+            <Button variant="destructiveText" icon="undo" onClick={onUndo} disabled={busy}>
+              Undo payout
+            </Button>
+          </div>
+        </Stack>
       </Card>
     </Section>
   );
@@ -200,20 +205,6 @@ function Statement({ clientId, month }: { readonly clientId: string; readonly mo
       lead={<ClientMark color={color} letters={statement.client.codeLetters} size="large" />}
       back={back}
       width="readable"
-      actions={
-        payable ? (
-          <Button
-            variant="primary"
-            icon="check"
-            onClick={() => {
-              setFormKey((key) => key + 1);
-              setPaying(true);
-            }}
-          >
-            {`Mark paid · ${formatMoney(statement.totals.clientTotal)}`}
-          </Button>
-        ) : undefined
-      }
     >
       <div>
         <StatusBadge status={standing(statement)} />
@@ -255,6 +246,20 @@ function Statement({ clientId, month }: { readonly clientId: string; readonly mo
         </Banner>
       )}
       <TotalsCard statement={statement} />
+      {payable ? (
+        <Button
+          variant="primary"
+          size="large"
+          fullWidth
+          icon="check"
+          onClick={() => {
+            setFormKey((key) => key + 1);
+            setPaying(true);
+          }}
+        >
+          {`Mark paid · ${formatMoney(statement.totals.clientTotal)}`}
+        </Button>
+      ) : null}
       {statement.payout === undefined ? null : (
         <PayoutCard
           payout={statement.payout}

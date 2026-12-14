@@ -7,7 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import { AppContext } from '../../app-context.tsx';
 import { dismissToasts } from '../../design/index.ts';
 import { errorResponse } from '../../testing/app.tsx';
-import { MoneySection, owedNow } from './MoneySection.tsx';
+import { EveryoneMoneySection, MoneySection, owedNow } from './MoneySection.tsx';
 import { currentMonthIn, monthTitle, sellerTimeZone, shiftMonth, todayIn } from './month.ts';
 import { SaleSplitSection } from './SaleSplitSection.tsx';
 import { openMoney, type Answer } from './testing/api.tsx';
@@ -152,9 +152,10 @@ test('Money says what is estimated and already paid, and a month ahead shows thi
     ),
   ).toBeDefined();
   expect(screen.getByText('Already paid').closest('div')?.textContent).toContain('$20.00');
-  expect(screen.getByRole('link', { name: 'Client 3' }).closest('li')?.textContent).toContain(
-    '1 estimated',
-  );
+  expect(
+    within(screen.getByRole('main')).getByRole('link', { name: 'Client 3' }).closest('li')
+      ?.textContent,
+  ).toContain('1 estimated');
   expect(screen.getByText('No restock this month')).toBeDefined();
   expect(sent.every((one) => one.query.get('month') === thisMonth)).toBe(true);
 });
@@ -703,6 +704,28 @@ test('a client with nothing sold, and what is owed when returns outweigh the sal
   ).toEqual(usd(36_00));
   expect(owedNow([summary({ totals: totals({ clientTotal: usd(-5_00) }) })])).toEqual(usd(0));
   expect(owedNow([summary({ status: 'paid' })])).toBeUndefined();
+});
+
+test("the Everyone page's money card: this month's owed total and take-home, and the way to Money", async () => {
+  const { section, sent } = await drawSection(<EveryoneMoneySection />, ({ path, query }) => {
+    const month = query.get('month') ?? '';
+    if (path === '/v1/consignment/payday') return Response.json(payday({ month }));
+    if (path === '/v1/consignment/take-home') {
+      return Response.json(takeHome({ month, estimated: true }));
+    }
+    return undefined;
+  });
+  expect((await section.findByText('Owed to clients')).closest('div')?.textContent).toContain(
+    '$36.00',
+  );
+  expect(section.getByText('Your take-home (estimated)').closest('div')?.textContent).toContain(
+    '$83.25',
+  );
+  expect(section.getByText(monthTitle(thisMonth))).toBeDefined();
+  expect(
+    section.getByRole('link', { name: 'Payday, supplies, and take-home' }).getAttribute('href'),
+  ).toBe('/money');
+  expect(sent.every((one) => one.query.get('month') === thisMonth)).toBe(true);
 });
 
 test("a sale's split is estimated until the site's payout is typed, then it can be changed or cleared", async () => {

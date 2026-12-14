@@ -1,10 +1,20 @@
 // The `money` section of one client's page: what they are owed now, and their statements, the
 // newest month first. A statement opens to its lines, where it is marked paid.
-import { Button, ButtonLink, Card, Fact, Facts, Money, Skeleton } from '../../design/index.ts';
+import {
+  Button,
+  ButtonLink,
+  Card,
+  Fact,
+  Facts,
+  Money,
+  Skeleton,
+  Stack,
+} from '../../design/index.ts';
 import { problemWords } from '../../api/problem.ts';
 import type { Client } from '../../frame/feature.ts';
 import { StatementRows, statementsPath } from './parts.tsx';
-import { useClientStatements } from './queries.ts';
+import { currentMonthIn, monthTitle, sellerTimeZone } from './month.ts';
+import { useClientStatements, usePayday, useTakeHome } from './queries.ts';
 import { clientLabel, type Money as MoneyAmount, type StatementSummary } from './words.ts';
 
 import './money.css';
@@ -58,26 +68,69 @@ export function MoneySection({ client }: { readonly client: Client }) {
   const owed = owedNow(all) ?? { amountCents: 0, currency: 'USD' };
   return (
     <Card>
-      <p className="money-note">Fees and shipping come off each sale first, then the split.</p>
-      <Facts layout="split">
-        <Fact label={`Owed to ${label} now`}>
-          <Money amount={owed} size="price" tone="brand" />
-        </Fact>
-      </Facts>
-      {all.length === 0 ? (
-        <p className="money-words">
-          {`Nothing sold yet. A statement starts with ${label}'s first sale.`}
-        </p>
-      ) : (
-        <StatementRows statements={all.slice(0, PREVIEW_COUNT)} label={`${label}'s statements`} />
-      )}
-      {all.length > PREVIEW_COUNT ? (
+      <Stack gap="sm">
+        <p className="money-note">Fees and shipping come off each sale first, then the split.</p>
+        <Facts layout="split">
+          <Fact label={`Owed to ${label} now`}>
+            <Money amount={owed} size="price" tone="brand" />
+          </Fact>
+        </Facts>
+        {all.length === 0 ? (
+          <p className="money-words">
+            {`Nothing sold yet. A statement starts with ${label}'s first sale.`}
+          </p>
+        ) : (
+          <StatementRows statements={all.slice(0, PREVIEW_COUNT)} label={`${label}'s statements`} />
+        )}
+        {all.length > PREVIEW_COUNT ? (
+          <div>
+            <ButtonLink to={statementsPath(client.id)} variant="tertiary">
+              {`All ${String(all.length)} statements`}
+            </ButtonLink>
+          </div>
+        ) : null}
+      </Stack>
+    </Card>
+  );
+}
+
+/**
+ * The money card of the "Everyone" page: this month's payday and take-home in short, with the
+ * way to the Money screen.
+ */
+export function EveryoneMoneySection() {
+  const month = currentMonthIn(sellerTimeZone());
+  const payday = usePayday(month);
+  const takeHome = useTakeHome(month);
+  const failed = [payday, takeHome].find((query) => query.isError && !query.data);
+  return (
+    <Card>
+      <Stack gap="sm">
+        <p className="money-note">{monthTitle(month)}</p>
+        {payday.data !== undefined && takeHome.data !== undefined ? (
+          <Facts layout="split">
+            <Fact label="Owed to clients">
+              <Money amount={payday.data.owedTotal} size="price" tone="brand" />
+            </Fact>
+            <Fact label={takeHome.data.estimated ? 'Your take-home (estimated)' : 'Your take-home'}>
+              <Money amount={takeHome.data.takeHome} />
+            </Fact>
+          </Facts>
+        ) : failed !== undefined ? (
+          <p className="money-words" role="alert">
+            {problemWords(failed.error).message}
+          </p>
+        ) : (
+          <div role="status" aria-label="Loading money">
+            <Skeleton width="long" />
+          </div>
+        )}
         <div>
-          <ButtonLink to={statementsPath(client.id)} variant="tertiary">
-            {`All ${String(all.length)} statements`}
+          <ButtonLink to="/money" variant="tertiary">
+            Payday, supplies, and take-home
           </ButtonLink>
         </div>
-      ) : null}
+      </Stack>
     </Card>
   );
 }

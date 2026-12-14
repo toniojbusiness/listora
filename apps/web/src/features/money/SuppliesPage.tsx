@@ -18,6 +18,7 @@ import {
   Money,
   Page,
   Row,
+  Section,
   toast,
 } from '../../design/index.ts';
 import { AddSupplyDialog } from './dialogs.tsx';
@@ -79,19 +80,6 @@ export function SuppliesPage() {
       title={`Supplies, ${monthTitle(month)}`}
       back={{ to: moneyPath(month === currentMonth ? undefined : month), label: 'Money' }}
       width="readable"
-      actions={
-        <Button
-          variant="primary"
-          icon="plus"
-          disabled={log === undefined}
-          onClick={() => {
-            setFormKey((key) => key + 1);
-            setAdding(true);
-          }}
-        >
-          Add supplies
-        </Button>
-      }
     >
       {failure === undefined ? null : (
         <Banner
@@ -120,35 +108,51 @@ export function SuppliesPage() {
           <Card>
             <SuppliesSummary supplies={log} />
           </Card>
-          {log.entries.length === 0 ? (
-            <p className="money-words">
-              {`No supplies bought in ${monthTitle(month)} yet. Add what you buy (mailers, tape, labels) to see how often you restock.`}
-            </p>
-          ) : (
-            <Card>
-              <List label="Supplies bought">
-                {log.entries.map((entry) => (
-                  <ListRow
-                    key={entry.id}
-                    title={entry.description ?? entry.category}
-                    subtitle={shortDayText(entry.incurredOn, year)}
-                    trailing={
-                      <Row gap="xs">
-                        {entry.amount === undefined ? null : <Money amount={entry.amount} />}
-                        <IconButton
-                          icon="delete"
-                          label={`Delete ${entry.description ?? entry.category}, ${shortDayText(entry.incurredOn, year)}`}
-                          onClick={() => {
-                            setDeleting(entry);
-                          }}
-                        />
-                      </Row>
-                    }
-                  />
-                ))}
-              </List>
-            </Card>
-          )}
+          <Section
+            title="Purchases"
+            action={
+              <Button
+                variant="primary"
+                icon="plus"
+                onClick={() => {
+                  setFormKey((key) => key + 1);
+                  setAdding(true);
+                }}
+              >
+                Add supplies
+              </Button>
+            }
+          >
+            {log.entries.length === 0 ? (
+              <p className="money-words">
+                {`No supplies bought in ${monthTitle(month)} yet. Add what you buy (mailers, tape, labels) to see how often you restock.`}
+              </p>
+            ) : (
+              <Card>
+                <List label="Supplies bought">
+                  {log.entries.map((entry) => (
+                    <ListRow
+                      key={entry.id}
+                      title={entry.description ?? entry.category}
+                      subtitle={shortDayText(entry.incurredOn, year)}
+                      trailing={
+                        <Row gap="xs">
+                          {entry.amount === undefined ? null : <Money amount={entry.amount} />}
+                          <IconButton
+                            icon="delete"
+                            label={`Delete ${entry.description ?? entry.category}, ${shortDayText(entry.incurredOn, year)}`}
+                            onClick={() => {
+                              setDeleting(entry);
+                            }}
+                          />
+                        </Row>
+                      }
+                    />
+                  ))}
+                </List>
+              </Card>
+            )}
+          </Section>
           <AddSupplyDialog
             key={formKey}
             open={adding}

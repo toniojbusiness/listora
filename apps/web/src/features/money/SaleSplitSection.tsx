@@ -17,6 +17,7 @@ import {
   Facts,
   Money,
   Section,
+  Stack,
   StatusBadge,
 } from '../../design/index.ts';
 import { SitePayoutDialog } from './dialogs.tsx';
@@ -100,39 +101,41 @@ export function SaleSplitSection({ saleId }: { readonly saleId: string }) {
       detail="The profit above is the whole sale's. Fees and shipping come off first, then this is each side's share."
     >
       <Card>
-        {split.sitePayoutNeeded ? (
-          <Banner
-            tone="warning"
-            title={`Estimated until you type ${site}'s payout`}
-            action={
-              split.sitePayoutAllowed ? (
-                <Button icon="payout" onClick={type}>
-                  Type the payout
-                </Button>
-              ) : undefined
-            }
-          >
-            {`These shares use Listora's estimate of the fees. Type the payout ${site} showed for this order to make them final.`}
-          </Banner>
-        ) : null}
-        <ul className="money-lines">
-          {split.lines.map((line, index) => (
-            // A line has no id of its own; its place in the split is its key.
-            <SplitLine key={index} line={line} showsItem={split.lines.length > 1} />
-          ))}
-        </ul>
-        {split.sitePayout === undefined ? null : (
-          <Facts layout="split">
-            <Fact label="Payout you typed" rule>
-              <Money amount={split.sitePayout} />
-              {split.sitePayoutAllowed ? (
-                <Button variant="tertiary" onClick={type}>
-                  Change
-                </Button>
-              ) : null}
-            </Fact>
-          </Facts>
-        )}
+        <Stack gap="sm">
+          {split.sitePayoutNeeded ? (
+            <Banner
+              tone="warning"
+              title={`Estimated until you type ${site}'s payout`}
+              action={
+                split.sitePayoutAllowed ? (
+                  <Button icon="payout" onClick={type}>
+                    Type the payout
+                  </Button>
+                ) : undefined
+              }
+            >
+              {`These shares use Listora's estimate of the fees. Type the payout ${site} showed for this order to make them final.`}
+            </Banner>
+          ) : null}
+          <ul className="money-lines">
+            {split.lines.map((line, index) => (
+              // A line has no id of its own; its place in the split is its key.
+              <SplitLine key={index} line={line} showsItem={split.lines.length > 1} />
+            ))}
+          </ul>
+          {split.sitePayout === undefined ? null : (
+            <Facts layout="split">
+              <Fact label="Payout you typed" rule>
+                <Money amount={split.sitePayout} />
+                {split.sitePayoutAllowed ? (
+                  <Button variant="tertiary" onClick={type}>
+                    Change
+                  </Button>
+                ) : null}
+              </Fact>
+            </Facts>
+          )}
+        </Stack>
       </Card>
       <SitePayoutDialog
         key={formKey}
