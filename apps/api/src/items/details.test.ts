@@ -183,6 +183,7 @@ function rowStub(): Parameters<typeof detailsFromRow>[0] {
     client_code: null,
     pickup_id: null,
     returned_on: null,
+    creation_key: null,
     ...columnsFromDetails({}),
   };
 }

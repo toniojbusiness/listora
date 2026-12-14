@@ -948,6 +948,8 @@ public struct Client: APIProtocol {
     /// Creates a `draft` item and allocates its SKU (for example `AJ-000184`) in the same
     /// transaction. Every detail is optional so a draft can be created before analysis.
     /// With an `owner` that is a client, the item also takes that client's next code (`JR044`).
+    /// With a `creationKey` an item of the account already has, it creates nothing and answers
+    /// that item (`ItemCreate.creationKey`).
     ///
     ///
     /// - Remark: HTTP `POST /v1/items`.

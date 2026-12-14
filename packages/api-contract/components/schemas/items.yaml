@@ -275,6 +275,20 @@ ItemCreate:
       description: |
         Whose the item is. A client's item takes the client's next code (`Item.clientCode`) in
         the same transaction. Left out, the item is `unsorted` and waits under "To sort".
+    creationKey:
+      type: string
+      minLength: 16
+      maxLength: 128
+      pattern: '^[A-Za-z0-9_-]+$'
+      description: |
+        A key the caller makes up for this one item and keeps for as long as it may send the
+        request again (the app derives it from its draft). When an item of the account was
+        created with the same key, the answer is that item as it is now, with `201`, and nothing
+        is created or changed, whatever else the request says: no second item, no second SKU,
+        and no second client code, however long after the first request. The `Idempotency-Key`
+        alone does that for 24 hours; this key is kept with the item, so a request whose answer
+        was lost can be sent again days later. Left out, every request the `Idempotency-Key`
+        does not replay creates an item.
 ItemReplace:
   type: object
   required: [expectedVersion, details]

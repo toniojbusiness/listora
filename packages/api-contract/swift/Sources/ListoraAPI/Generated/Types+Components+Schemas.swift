@@ -1362,21 +1362,37 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemCreate/owner`.
             public var owner: Components.Schemas.ItemOwnerChoice?
+            /// A key the caller makes up for this one item and keeps for as long as it may send the
+            /// request again (the app derives it from its draft). When an item of the account was
+            /// created with the same key, the answer is that item as it is now, with `201`, and nothing
+            /// is created or changed, whatever else the request says: no second item, no second SKU,
+            /// and no second client code, however long after the first request. The `Idempotency-Key`
+            /// alone does that for 24 hours; this key is kept with the item, so a request whose answer
+            /// was lost can be sent again days later. Left out, every request the `Idempotency-Key`
+            /// does not replay creates an item.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemCreate/creationKey`.
+            public var creationKey: Swift.String?
             /// Creates a new `ItemCreate`.
             ///
             /// - Parameters:
             ///   - details:
             ///   - owner: Whose the item is. A client's item takes the client's next code (`Item.clientCode`) in
+            ///   - creationKey: A key the caller makes up for this one item and keeps for as long as it may send the
             public init(
                 details: Components.Schemas.ItemDetails? = nil,
-                owner: Components.Schemas.ItemOwnerChoice? = nil
+                owner: Components.Schemas.ItemOwnerChoice? = nil,
+                creationKey: Swift.String? = nil
             ) {
                 self.details = details
                 self.owner = owner
+                self.creationKey = creationKey
             }
             public enum CodingKeys: String, CodingKey {
                 case details
                 case owner
+                case creationKey
             }
         }
         /// - Remark: Generated from `#/components/schemas/ItemReplace`.

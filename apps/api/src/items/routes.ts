@@ -52,6 +52,7 @@ import {
   hasSale,
   inFlightOperationMarketplaces,
   insertItem,
+  itemCreatedWithKey,
   listItemRows,
   liveListingMarketplaces,
   lockItem,
@@ -120,6 +121,13 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
 
   contractRoute(app, deps, 'createItem', async ({ tenant, db, body }) =>
     inTransaction(db, async (trx) => {
+      // An item the request's key already made is the answer, as it is now: the request is one
+      // whose first answer never arrived, however long ago, so it creates and changes nothing,
+      // and takes no second SKU or client code (docs/features/offline.md).
+      if (body.creationKey !== undefined) {
+        const made = await itemCreatedWithKey(trx, tenant, body.creationKey);
+        if (made) return { status: 201, body: await itemView(trx, tenant, made, deps) };
+      }
       const details = normalizeDetails(body.details);
       await assertValidDetails(trx, tenant, undefined, details);
       const owner =
@@ -132,6 +140,7 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
           columnsFromDetails(details),
           provenanceAfterWrite(details, undefined),
           await newItemOwnerColumns(trx, tenant, owner),
+          body.creationKey,
         );
       } catch (error) {
         throw translateWriteError(error);

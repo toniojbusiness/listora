@@ -303,6 +303,11 @@ export interface InventoryItemTable {
   pickup_id: Nullable<string>;
   /** The day the seller gave the unsold item back to its client. */
   returned_on: Nullable<DateString>;
+  /**
+   * The key its creator named it by, so creating it again returns it instead of a second item
+   * (`createItem`, docs/features/offline.md); only an item created with one has it.
+   */
+  creation_key: Nullable<string>;
 }
 
 export interface PhotoTable {

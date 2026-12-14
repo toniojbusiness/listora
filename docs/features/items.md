@@ -20,6 +20,10 @@ analysis in [ai.md](ai.md), and listings in [marketplaces.md](marketplaces.md).
 - **Whose an item is.** `ownership` is `own`, `client`, or `unsorted`, and a client's item has
   a client code (`JR044`) next to its SKU, which stays the system's own code
   ([clients.md](clients.md)).
+- **Created once.** `createItem` with a `creationKey` an item of the account already has
+  answers that item and creates nothing, however long after the first request, so an item the
+  app added with no connection and sends again later is one item with one code
+  ([offline.md](offline.md#nothing-is-sent-twice)).
 
 ## Deleting an item
 

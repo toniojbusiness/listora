@@ -100,6 +100,7 @@ const COLUMNS = {
     'client_code',
     'pickup_id',
     'returned_on',
+    'creation_key',
   ],
   photo: [
     'id',

@@ -261,6 +261,7 @@ export async function analysisBelongsToItem(
 /**
  * Creates a draft with the account's next SKU, in the caller's transaction. `owner` says whose
  * it is (clients/owner.ts, `newItemOwnerColumns`); without one the item is `unsorted`.
+ * `creationKey` is the key its creator named it by (`itemCreatedWithKey`).
  */
 export async function insertItem(
   trx: DbTransaction,
@@ -268,6 +269,7 @@ export async function insertItem(
   columns: DetailColumns,
   provenance: FieldProvenance,
   owner?: OwnerColumns,
+  creationKey?: string,
 ): Promise<InventoryItem> {
   const { measurements, ...rest } = columns;
   return createInventoryItem(trx, tenant.accountId, {
@@ -275,7 +277,32 @@ export async function insertItem(
     ...owner,
     measurements: jsonb(measurements),
     field_provenance: jsonb(provenance as JsonObject),
+    ...(creationKey === undefined ? {} : { creation_key: creationKey }),
   });
+}
+
+/**
+ * The account's item that was created with `creationKey`, if there is one, for `createItem` to
+ * answer instead of creating a second (docs/features/offline.md, "Nothing is sent twice").
+ *
+ * It first takes a lock on the key for the rest of the transaction, so of two requests creating
+ * with one key at the same moment (two devices, or a retry racing its first try) the second
+ * waits here until the first has committed and then finds its item. The unique index on the key
+ * is what holds if anything ever gets past the lock.
+ */
+export async function itemCreatedWithKey(
+  trx: DbTransaction,
+  tenant: Tenant,
+  creationKey: string,
+): Promise<InventoryItem | undefined> {
+  const lockName = `item-creation:${tenant.accountId}:${creationKey}`;
+  await sql`select pg_advisory_xact_lock(hashtextextended(${lockName}, 0))`.execute(trx);
+  return trx
+    .selectFrom('inventory_item')
+    .selectAll()
+    .where('account_id', '=', tenant.accountId)
+    .where('creation_key', '=', creationKey)
+    .executeTakeFirst();
 }
 
 /**

@@ -167,6 +167,8 @@ export interface paths {
          * @description Creates a `draft` item and allocates its SKU (for example `AJ-000184`) in the same
          *     transaction. Every detail is optional so a draft can be created before analysis.
          *     With an `owner` that is a client, the item also takes that client's next code (`JR044`).
+         *     With a `creationKey` an item of the account already has, it creates nothing and answers
+         *     that item (`ItemCreate.creationKey`).
          */
         post: operations["createItem"];
         delete?: never;
@@ -4656,6 +4658,17 @@ export interface components {
              *     the same transaction. Left out, the item is `unsorted` and waits under "To sort".
              */
             owner?: components["schemas"]["ItemOwnerChoice"];
+            /**
+             * @description A key the caller makes up for this one item and keeps for as long as it may send the
+             *     request again (the app derives it from its draft). When an item of the account was
+             *     created with the same key, the answer is that item as it is now, with `201`, and nothing
+             *     is created or changed, whatever else the request says: no second item, no second SKU,
+             *     and no second client code, however long after the first request. The `Idempotency-Key`
+             *     alone does that for 24 hours; this key is kept with the item, so a request whose answer
+             *     was lost can be sent again days later. Left out, every request the `Idempotency-Key`
+             *     does not replay creates an item.
+             */
+            creationKey?: string;
         };
         ItemReplace: {
             /**
