@@ -287,6 +287,8 @@ struct ReviewHeader: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityElement(children: .combine)
+        // The UI tests' handle on the item: its system code, which no screen shows.
+        .accessibilityIdentifier("review.item.\(model.item?.sku ?? "")")
     }
 }
 

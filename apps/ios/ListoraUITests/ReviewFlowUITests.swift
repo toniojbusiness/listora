@@ -59,10 +59,7 @@ final class ReviewFlowUITests: XCTestCase {
                 + "it has a tiny embroidered logo",
         ])
         createDraftAndOpenReview()
-        let sku = try XCTUnwrap(
-            app.navigationBars.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[A-Z0-9]{1,8}-[0-9]{6,}"))
-                .firstMatch.label,
-        )
+        let sku = try XCTUnwrap(app.systemCode(after: "review.item."), "the review does not carry its item's code")
         speakACorrection()
         acceptAndUndo()
         correctFast()
