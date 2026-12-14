@@ -1,0 +1,52 @@
+/*
+ * What the design language sets on the page itself: the display font, the page's colors and
+ * text, and the focus ring. Everything else is a component's own, under a `ds-` class, so no
+ * rule here or in a component can meet a feature's or the frame's class by chance.
+ */
+
+/*
+ * Fraunces (SIL Open Font License 1.1; /fonts/OFL.txt): the static instance the iPad bundles
+ * (opsz 72, wght 700, SOFT 100, WONK 0), as WOFF2. One weight: the display styles are all bold.
+ * Served from the site itself; nothing is loaded from anyone else.
+ */
+@font-face {
+  font-family: Fraunces;
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/Fraunces-72ptSuperSoftBoldNonWonky.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+  color: var(--textPrimary);
+  accent-color: var(--brand);
+  background: var(--background);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: var(--typeBody);
+}
+
+/* One focus ring everywhere: the brand's, clear of the control's own edge. */
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* For a screen reader only: a label the page shows another way. */
+.ds-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

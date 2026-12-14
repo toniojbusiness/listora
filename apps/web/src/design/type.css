@@ -1,0 +1,110 @@
+/*
+ * The type scale as classes, one per style of Typography.swift, for text a screen draws itself:
+ * `<p className="ds-type-footnote">`. A style whose digits hold still on the iPad
+ * (`monospacedDigit`) has tabular figures here; `tokens.test.ts` checks each against the iPad's.
+ * Components use the same variables. Nothing adds a weight or a digit style of its own.
+ */
+
+.ds-type-large-title {
+  font: var(--typeLargeTitle);
+}
+
+.ds-type-title {
+  font: var(--typeTitle);
+}
+
+.ds-type-title3 {
+  font: var(--typeTitle3);
+}
+
+.ds-type-headline {
+  font: var(--typeHeadline);
+}
+
+.ds-type-number {
+  font: var(--typeNumber);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-type-body {
+  font: var(--typeBody);
+}
+
+.ds-type-callout {
+  font: var(--typeCallout);
+}
+
+.ds-type-code {
+  font: var(--typeCode);
+}
+
+.ds-type-subheadline {
+  font: var(--typeSubheadline);
+}
+
+.ds-type-emphasis {
+  font: var(--typeEmphasis);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-type-footnote {
+  font: var(--typeFootnote);
+}
+
+.ds-type-metadata {
+  font: var(--typeMetadata);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-type-sku {
+  font: var(--typeSku);
+}
+
+.ds-type-small-emphasis {
+  font: var(--typeSmallEmphasis);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-type-caption {
+  font: var(--typeCaption);
+}
+
+.ds-type-label {
+  font: var(--typeLabel);
+}
+
+/* A stamp's one word and a section's heading are shown in capitals, as on the iPad. */
+.ds-type-stamp {
+  font: var(--typeStamp);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
+.ds-type-eyebrow {
+  font: var(--typeEyebrow);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ds-type-price {
+  font: var(--typePrice);
+}
+
+.ds-type-price-large {
+  font: var(--typePriceLarge);
+}
+
+.ds-type-amount-entry {
+  font: var(--typeAmountEntry);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-type-keypad {
+  font: var(--typeKeypad);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The two colors text has. A tone or a client's color comes from a component, never from here. */
+.ds-text-secondary {
+  color: var(--textSecondary);
+}
