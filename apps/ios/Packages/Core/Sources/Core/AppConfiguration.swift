@@ -2,7 +2,9 @@ import Foundation
 
 /// Build-time configuration, read once at launch from the app's Info.plist. The values come from
 /// the xcconfig file of the active build configuration (`apps/ios/Config/*.xcconfig`), so the
-/// same binary layout serves Dev, Staging, and Prod.
+/// same binary layout serves Dev, Staging, and Prod. A build that finds its server
+/// (``serverDiscovery``, Prod) names no server here: it learns the API, the photo host, and the
+/// sign-in pool from a signed settings file (docs/features/server-discovery.md).
 public struct AppConfiguration: Equatable, Sendable {
     /// Info.plist keys. Each one is set from an xcconfig variable of the same purpose.
     public enum InfoKey {
@@ -15,10 +17,15 @@ public struct AppConfiguration: Equatable, Sendable {
         public static let supportEmail = "ListoraSupportEmail"
         public static let mediaBaseURL = "ListoraMediaBaseURL"
         public static let phoneKeychainGroup = "ListoraPhoneKeychainGroup"
+        public static let serverDiscoveryURLs = "ListoraServerDiscoveryURLs"
+        public static let serverDiscoveryPublicKeys = "ListoraServerDiscoveryPublicKeys"
     }
 
     public let environment: AppEnvironment
-    public let apiBaseURL: URL
+    /// Where the API is. In a build that finds its server, the address this launch started with:
+    /// the kept settings file's, or ``ServerDiscoveryConfiguration/unknownServer`` before any.
+    /// The address in force is ``ServerDiscovery/apiBaseURL``.
+    public internal(set) var apiBaseURL: URL
     /// The App Group the app shares with its Share Extension (the session keychain item).
     public let appGroupIdentifier: String
     /// The keychain access group of the signed-in session, which the app and its Share Extension
@@ -28,7 +35,7 @@ public struct AppConfiguration: Equatable, Sendable {
     public let sessionKeychainGroup: String
     /// The Cognito user pool client the app signs in with outside Dev, or nil when the build has
     /// none (`COGNITO_CLIENT_ID` in the xcconfig is empty).
-    public let cognito: CognitoConfiguration?
+    public internal(set) var cognito: CognitoConfiguration?
     /// Where Settings > Help and contact sends the seller's email, or nil when the build names no
     /// address (`SUPPORT_EMAIL` in the xcconfig is empty); Help then says so.
     public let supportEmail: String?
@@ -36,11 +43,14 @@ public struct AppConfiguration: Equatable, Sendable {
     /// CloudFront distribution of the S3 storage driver), or nil when the API serves them (the
     /// local driver, Dev). The phone fetches a listing's photos only from these two
     /// (docs/features/phone-execution.md).
-    public let mediaBaseURL: URL?
+    public internal(set) var mediaBaseURL: URL?
     /// The keychain access group of what only the app keeps (the phone's marketplace sessions):
     /// the app's own group, set in personal device builds, whose default group is the one shared
     /// with the Share Extension. Nil elsewhere, where the app's default group is its own.
     public let phoneKeychainGroup: String?
+    /// Where a build that finds its server looks for its signed settings file, and the keys it
+    /// trusts; nil for a build with a server of its own (Dev, Staging).
+    public let serverDiscovery: ServerDiscoveryConfiguration?
 
     public init(
         environment: AppEnvironment,
@@ -51,10 +61,15 @@ public struct AppConfiguration: Equatable, Sendable {
         supportEmail: String? = nil,
         mediaBaseURL: URL? = nil,
         phoneKeychainGroup: String? = nil,
+        serverDiscovery: ServerDiscoveryConfiguration? = nil,
     ) throws(ConfigurationError) {
-        try Self.validate(apiBaseURL, key: InfoKey.apiBaseURL, for: environment)
+        try Self.validate(apiBaseURL, key: InfoKey.apiBaseURL, allowsInsecureHTTP: environment.allowsInsecureHTTP)
         if let mediaBaseURL {
-            try Self.validate(mediaBaseURL, key: InfoKey.mediaBaseURL, for: environment)
+            try Self.validate(
+                mediaBaseURL,
+                key: InfoKey.mediaBaseURL,
+                allowsInsecureHTTP: environment.allowsInsecureHTTP,
+            )
         }
         if let supportEmail, supportEmail.wholeMatch(of: /[^@\s]+@[^@\s]+\.[^@\s]+/) == nil {
             throw .invalid(key: InfoKey.supportEmail, reason: "must be an email address")
@@ -70,6 +85,7 @@ public struct AppConfiguration: Equatable, Sendable {
         self.supportEmail = supportEmail
         self.mediaBaseURL = mediaBaseURL
         self.phoneKeychainGroup = phoneKeychainGroup
+        self.serverDiscovery = serverDiscovery
     }
 
     /// Parses and validates the configuration. Errors name the bad key but never echo its value.
@@ -78,10 +94,11 @@ public struct AppConfiguration: Equatable, Sendable {
         guard let environment = AppEnvironment(rawValue: rawEnvironment) else {
             throw .invalid(key: InfoKey.environment, reason: "must be one of dev, staging, prod")
         }
-        let rawURL = try Self.string(for: InfoKey.apiBaseURL, in: infoDictionary)
-        guard let url = URL(string: rawURL) else {
-            throw .invalid(key: InfoKey.apiBaseURL, reason: Self.notAnHTTPURL)
-        }
+        let serverDiscovery = try ServerDiscoveryConfiguration(
+            urls: Self.optionalString(for: InfoKey.serverDiscoveryURLs, in: infoDictionary),
+            keys: Self.optionalString(for: InfoKey.serverDiscoveryPublicKeys, in: infoDictionary),
+        )
+        let url = try Self.apiBaseURL(in: infoDictionary, findsItsServer: serverDiscovery != nil)
         let appGroup = try Self.string(for: InfoKey.appGroup, in: infoDictionary)
         let sessionKeychainGroup = try Self.string(for: InfoKey.sessionKeychainGroup, in: infoDictionary)
         var mediaBaseURL: URL?
@@ -100,6 +117,7 @@ public struct AppConfiguration: Equatable, Sendable {
             supportEmail: Self.optionalString(for: InfoKey.supportEmail, in: infoDictionary),
             mediaBaseURL: mediaBaseURL,
             phoneKeychainGroup: Self.optionalString(for: InfoKey.phoneKeychainGroup, in: infoDictionary),
+            serverDiscovery: serverDiscovery,
         )
     }
 
@@ -108,6 +126,29 @@ public struct AppConfiguration: Equatable, Sendable {
     }
 
     private static let notAnHTTPURL = "must be an absolute http(s) URL with a host"
+
+    /// The build's API address. A build that finds its server must name none, so a stale address
+    /// can never be baked in beside the one it learns; it starts from the one that never resolves.
+    private static func apiBaseURL(
+        in info: [String: Any],
+        findsItsServer: Bool,
+    ) throws(ConfigurationError) -> URL {
+        guard !findsItsServer else {
+            guard try optionalString(for: InfoKey.apiBaseURL, in: info) == nil,
+                  try optionalString(for: InfoKey.cognitoClientID, in: info) == nil
+            else {
+                throw .invalid(
+                    key: InfoKey.serverDiscoveryURLs,
+                    reason: "is set, so the build must name no API address or sign-in client of its own",
+                )
+            }
+            return ServerDiscoveryConfiguration.unknownServer
+        }
+        guard let url = try URL(string: string(for: InfoKey.apiBaseURL, in: info)) else {
+            throw .invalid(key: InfoKey.apiBaseURL, reason: notAnHTTPURL)
+        }
+        return url
+    }
 
     /// The app client id turns sign-in on, and then needs its region. Without a client id the
     /// build has no sign-in, whatever the region says (Prod keeps its region while the client id
@@ -139,10 +180,12 @@ public struct AppConfiguration: Equatable, Sendable {
         return trimmed
     }
 
-    private static func validate(
+    /// An absolute http(s) address with a host and no user, password, query, or fragment. Plain
+    /// http only where `allowsInsecureHTTP` (Dev, to reach the API on the developer's Mac).
+    static func validate(
         _ url: URL,
         key: String,
-        for environment: AppEnvironment,
+        allowsInsecureHTTP: Bool,
     ) throws(ConfigurationError) {
         guard let scheme = url.scheme?.lowercased(), let host = url.host(), !host.isEmpty else {
             throw .invalid(key: key, reason: notAnHTTPURL)
@@ -150,7 +193,7 @@ public struct AppConfiguration: Equatable, Sendable {
         switch scheme {
         case "https":
             break
-        case "http" where environment.allowsInsecureHTTP:
+        case "http" where allowsInsecureHTTP:
             break
         case "http":
             throw .invalid(key: key, reason: "must use https outside Dev")
