@@ -15,6 +15,7 @@ final class BatchListingUITests: XCTestCase {
     func testAThreeItemHaulIsShotGroupedReviewedAndSavedWithSKUs() async throws {
         let stack = try E2EStack.fromEnvironment()
         try launch(signedInTo: stack)
+        try await app.listAsMyOwn(in: stack)
         shootTheHaul()
         checkTheGrouping()
         waitForTheAnalyses()
@@ -139,6 +140,8 @@ final class BatchListingUITests: XCTestCase {
         let haul = app.buttons["batchReview.haulCost.1"]
         XCTAssertTrue(haul.waitForExistence(timeout: 5))
         XCTAssertEqual(haul.label, "One $12 haul of 3 items, $4.00 each")
+        // Under the keypad, which on an iPad pushes it below the bar that holds Approve.
+        haul.scrollClear(of: firstApprove, in: app)
         haul.tap()
         XCTAssertTrue(waitForLabel(of: cost, prefix: "$4"), cost.label)
         XCTAssertEqual(

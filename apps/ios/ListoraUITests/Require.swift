@@ -47,6 +47,13 @@ extension XCUIElement {
         return false
     }
 
+    /// Waits until the element answers `predicate` ("isEnabled == true"). Not `async`: XCTest's
+    /// waiter is not for asynchronous code, and an `async` test waits through here.
+    func wait(until predicate: NSPredicate, timeout: TimeInterval = 10) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: predicate, object: self)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
+
     /// Taps the field until it has the keyboard's focus; false when it never takes it.
     func tapForFocus(attempts: Int = 4) -> Bool {
         for _ in 0 ..< attempts {

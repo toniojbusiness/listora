@@ -53,7 +53,7 @@ final class ScreenshotTourUITests: XCTestCase {
     /// The review flow against the local stack (`make ios-screenshots` starts it, with the fake AI
     /// of `ReviewFlowUITests`): the analysis, the confidence-first review, cost, price, and the
     /// saved item.
-    func testReviewTour() throws {
+    func testReviewTour() async throws {
         let stack = try E2EStack.fromEnvironment()
         app.launchEnvironment = try [
             "LISTORA_FIXTURE_PHOTOS": fixturesPath,
@@ -65,6 +65,8 @@ final class ScreenshotTourUITests: XCTestCase {
         app.launchQuietly()
         XCTAssertTrue(app.waitForShell())
         tab("Add")
+        // The consignment tour's clients are in the stack's account by now.
+        try await app.listAsMyOwn(in: stack)
         app.buttons["addItem.importPhotos"].tap()
         let tagPhoto = app.buttons["photo.tile.2"]
         XCTAssertTrue(tagPhoto.waitForExistence(timeout: 15))

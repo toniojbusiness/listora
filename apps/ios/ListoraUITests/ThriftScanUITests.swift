@@ -14,8 +14,10 @@ final class ThriftScanUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testAScanIsKeptOrPutBackStraightBackToTheCamera() throws {
-        try launch(signedInTo: E2EStack.fromEnvironment())
+    func testAScanIsKeptOrPutBackStraightBackToTheCamera() async throws {
+        // An account of its own: the call and the three prices are scaled to what the account's
+        // items sold for, and the stack's own account has the sales of the tests before this one.
+        try await launch(signedInTo: E2EStack.fromEnvironment().freshAccount())
         let scanMode = app.segmentedControls["addItem.mode"].buttons["Scan"]
         XCTAssertTrue(scanMode.waitForExistence(timeout: 15), "Scan mode shows where the thrift scan is on")
         scanMode.tap()

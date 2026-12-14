@@ -30,12 +30,12 @@ extension ScreenshotTourUITests {
         try shot("53-profile")
         back()
 
-        app.buttons["settings.notifications"].tap()
+        reveal(app.buttons["settings.notifications"]).tap()
         XCTAssertTrue(app.switches["saleEmails.askBeforeDelist"].waitForExistence(timeout: 10))
         try shot("54-notifications")
         back()
 
-        app.buttons["settings.saleEmails"].tap()
+        reveal(app.buttons["settings.saleEmails"]).tap()
         XCTAssertTrue(app.descendants(matching: .any)["saleEmails.status"].waitForExistence(timeout: 10))
         try shot("55-sale-emails")
         back()

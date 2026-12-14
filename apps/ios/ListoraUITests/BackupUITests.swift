@@ -53,13 +53,17 @@ final class BackupUITests: XCTestCase {
         let again = app.secureTextFields["backup.password.again"]
         again.tap()
         again.typeText("something else")
-        try require(app.staticTexts["The two passwords don't match."].waitForExistence(timeout: 5))
+        // Two passwords that differ keep Back up off. The line under the field that says so is
+        // read with the field (its hint), so it is in the picture and not an element of its own.
         XCTAssertFalse(submit.isEnabled)
         try shot("password-mismatch")
         clear(again)
         again.typeText(password)
-        try require(app.staticTexts["The two passwords don't match."].waitForNonExistence(timeout: 5))
-        XCTAssertTrue(submit.isEnabled)
+        try require(
+            submit.wait(until: NSPredicate(format: "isEnabled == true"), timeout: 5),
+            "Back up stays off with the same password typed twice (the second field holds "
+                + "\((again.value as? String)?.count ?? 0) characters of \(password.count))",
+        )
         try shot("password")
         submit.tap()
 

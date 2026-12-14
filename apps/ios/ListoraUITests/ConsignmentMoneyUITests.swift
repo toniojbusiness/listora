@@ -94,7 +94,8 @@ final class ConsignmentMoneyUITests: XCTestCase {
     private func makeTheSplitFinalOnTheSale(of seed: ClientSaleSeed) throws {
         try openArea("Sales")
         let saleRow = app.buttons["sales.row.\(seed.item.sku)"]
-        try require(saleRow.waitForExistence(timeout: 15), "the seeded sale is not in the Sales tab")
+        // Among the account's sales, under the Sales tab's cards: scrolled to, clear of the rail.
+        try require(app.scroll(to: saleRow), "the seeded sale is not in the Sales tab")
         saleRow.tap()
         try require(element("saleSplit.estimated").waitForExistence(timeout: 15), "the split is not shown as estimated")
         // Poshmark's 20% is the estimate: $80.00 left, 40% of it the client's.

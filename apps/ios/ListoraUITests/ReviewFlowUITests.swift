@@ -16,7 +16,7 @@ final class ReviewFlowUITests: XCTestCase {
 
     func testAFixtureItemGoesFromDraftThroughReviewAndPriceToASavedItemWithASKU() async throws {
         let stack = try E2EStack.fromEnvironment()
-        try launch(signedInTo: stack)
+        try await launch(signedInTo: stack)
         createDraftAndOpenReview()
         reviewConfidenceFirst()
         identifyHarder()
@@ -54,7 +54,7 @@ final class ReviewFlowUITests: XCTestCase {
     /// `FakeAI/default.json`), and every change waits as a chip until the seller accepts it.
     func testASpokenCorrectionIsProposedAsChipsAndAcceptedAsTheSellersOwnEdits() async throws {
         let stack = try E2EStack.fromEnvironment()
-        try launch(signedInTo: stack, environment: [
+        try await launch(signedInTo: stack, environment: [
             "LISTORA_VOICE_TRANSCRIPT": "Size medium, small stain on the left cuff, paid four dollars at Goodwill, "
                 + "it has a tiny embroidered logo",
         ])
@@ -155,21 +155,6 @@ final class ReviewFlowUITests: XCTestCase {
     }
 
     // MARK: Steps
-
-    private func launch(signedInTo stack: E2EStack, environment: [String: String] = [:]) throws {
-        let fixtures = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Fixtures", withExtension: nil))
-        app.launchEnvironment = [
-            "LISTORA_FIXTURE_PHOTOS": fixtures.path(percentEncoded: false),
-            "LISTORA_RESET_LOCAL_DATA": "1",
-            "LISTORA_DEV_API_BASE_URL": stack.apiURL.absoluteString,
-            "LISTORA_DEV_ACCESS_TOKEN": stack.token,
-            "LISTORA_DEV_ACCESS_EMAIL": stack.email,
-        ].merging(environment) { _, new in new }
-        app.launchQuietly()
-        let tab = app.areaButton("Add")
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
-        tab.tap()
-    }
 
     /// Imports the fixture photos, makes the third one the tag so the phone reads it, and opens
     /// the review, which waits for the upload, the photo processing, and the analysis.
@@ -356,4 +341,24 @@ extension ReviewFlowUITests {
     }
 
     private static let barMargin: CGFloat = 8
+}
+
+extension ReviewFlowUITests {
+    /// Opens Add Item signed in to the stack, the items about to be added said to be the
+    /// seller's own where the account has clients by now.
+    private func launch(signedInTo stack: E2EStack, environment: [String: String] = [:]) async throws {
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Fixtures", withExtension: nil))
+        app.launchEnvironment = [
+            "LISTORA_FIXTURE_PHOTOS": fixtures.path(percentEncoded: false),
+            "LISTORA_RESET_LOCAL_DATA": "1",
+            "LISTORA_DEV_API_BASE_URL": stack.apiURL.absoluteString,
+            "LISTORA_DEV_ACCESS_TOKEN": stack.token,
+            "LISTORA_DEV_ACCESS_EMAIL": stack.email,
+        ].merging(environment) { _, new in new }
+        app.launchQuietly()
+        let tab = app.areaButton("Add")
+        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        tab.tap()
+        try await app.listAsMyOwn(in: stack)
+    }
 }

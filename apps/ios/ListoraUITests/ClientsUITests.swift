@@ -229,13 +229,7 @@ final class ClientsUITests: XCTestCase {
 
     /// Swipes up until `element` can be tapped: the lists build their rows as they scroll in.
     func scroll(to element: XCUIElement, swipes: Int = 12) -> Bool {
-        for _ in 0 ..< swipes {
-            if element.waitForExistence(timeout: 2), element.isHittable {
-                return true
-            }
-            app.swipeUp()
-        }
-        return element.exists && element.isHittable
+        app.scroll(to: element, swipes: swipes)
     }
 
     private func waitForValue(of element: XCUIElement, _ value: String, timeout: TimeInterval = 10) -> Bool {

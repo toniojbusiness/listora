@@ -24,7 +24,10 @@ final class AccessibilityAuditUITests: XCTestCase {
             .descendants(matching: .any)["NotificationShortLookView"]
     }
 
-    private func audit(_ screen: String) throws {
+    /// `overPhotos` is for a sheet opened over the draft's photos: an iPad's sheet leaves them
+    /// showing behind it, where the audit reads the words in a photo (a care tag's) and finds no
+    /// element for them, since nothing behind a sheet can be reached.
+    private func audit(_ screen: String, overPhotos: Bool = false) throws {
         // Let transitions finish: the audit samples the screen.
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.5))
         if systemBanner.exists {
@@ -43,7 +46,9 @@ final class AccessibilityAuditUITests: XCTestCase {
         let banner = systemBanner
         try app.performAccessibilityAudit(for: types) { issue in
             // A banner that arrived during the audit: its text is SpringBoard's, not the app's.
-            guard let element = issue.element else { return banner.exists }
+            guard let element = issue.element else {
+                return banner.exists || (overPhotos && issue.auditType == .elementDetection)
+            }
             let center = CGPoint(x: element.frame.midX, y: element.frame.midY)
             // A photo's pixels can have any contrast or size.
             if element.elementType == .image || chrome.contains(where: { $0.contains(center) }) {
@@ -110,7 +115,7 @@ final class AccessibilityAuditUITests: XCTestCase {
 
         app.buttons["photo.tile.2"].tap()
         XCTAssertTrue(app.buttons["photo.done"].waitForExistence(timeout: 5))
-        try audit("Photo")
+        try audit("Photo", overPhotos: true)
         app.buttons["photo.done"].tap()
         // Back on the draft once the photo sheet has closed.
         XCTAssertTrue(app.buttons["photo.tile.2"].waitForExistence(timeout: 5))

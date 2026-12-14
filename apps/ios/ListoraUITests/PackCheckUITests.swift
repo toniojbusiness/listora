@@ -129,7 +129,8 @@ final class PackCheckUITests: XCTestCase {
         app.launchQuietly()
         app.areaButton("Sales").tap()
         let row = app.buttons["sales.row.\(tee.sku)"]
-        XCTAssertTrue(row.waitForExistence(timeout: 15), "no sale for the tee")
+        // Among the account's sales, under the Sales tab's cards: scrolled to, clear of the rail.
+        XCTAssertTrue(app.scroll(to: row), "no sale for the tee")
         row.tap()
 
         let pack = app.buttons["sale.action.pack"]

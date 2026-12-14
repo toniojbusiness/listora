@@ -181,8 +181,9 @@ final class LinkAccountsUITests: XCTestCase {
         let settings = app.buttons["settings.open"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
+        // Below the Business rows, which an iPhone's Settings has to scroll past.
         let saleEmails = app.buttons["settings.saleEmails"]
-        XCTAssertTrue(saleEmails.waitForExistence(timeout: 5), "no Sale emails\n\(app.debugDescription)")
+        XCTAssertTrue(app.scroll(to: saleEmails), "no Sale emails\n\(app.debugDescription)")
         saleEmails.tap()
 
         let list = app.collectionViews.firstMatch
@@ -235,7 +236,9 @@ final class LinkAccountsUITests: XCTestCase {
         let settings = app.buttons["settings.open"]
         XCTAssertTrue(settings.waitForExistence(timeout: 10))
         settings.tap()
-        app.buttons["settings.notifications"].tap()
+        let notifications = app.buttons["settings.notifications"]
+        XCTAssertTrue(app.scroll(to: notifications), "no Notifications row\n\(app.debugDescription)")
+        notifications.tap()
         let ask = app.switches["saleEmails.askBeforeDelist"]
         XCTAssertTrue(ask.waitForExistence(timeout: 10), "no setting\n\(app.debugDescription)")
         XCTAssertEqual(ask.value as? String, "0")

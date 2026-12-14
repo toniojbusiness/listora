@@ -452,6 +452,18 @@ Rules for UI tests that hold up on CI's slower, freshly erased simulator, and on
   while its sheet is still coming up is dropped, and typing without the focus fails the test.
 - A test that waits for Today waits with `app.waitForToday()`: a fresh stack's Today is "You're
   all caught up", with no count of cards.
+- The stack's one account is shared by every test of a run, so what a test finds in it depends on
+  the tests before it: clients, sales, a pickup shot today. A test that adds the seller's own
+  items first says so with `app.listAsMyOwn(in:)` (`ListingFor.swift`), since Add Item waits for
+  that choice once the account has a client. A test whose words depend on the account's history
+  (a scan's call is scaled to its sales) signs in to an account of its own,
+  `stack.freshAccount()`; the stack's seeds still go to the shared one. A test that looks for
+  what it just made looks for it by what only it has ("No items yet"), not for the first of its
+  kind.
+- An identifier on a row replaces the identifiers of the buttons inside it. Put it on the row's
+  words, or make the row a container first (`.accessibilityElement(children: .contain)`).
+- A text field's hint or error line is read with the field (its accessibility hint), so it is
+  not an element a test can find: check what the error does (the button it keeps off).
 - A screenshot is saved with `uprightPNG` (`Screenshots.swift`), which turns it upright when the
   iPad is on its side.
 - Nothing animates forever with `repeatForever`. XCUITest waits up to a minute for the app to

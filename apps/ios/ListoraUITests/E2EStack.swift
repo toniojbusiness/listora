@@ -23,6 +23,57 @@ struct E2EStack {
         )
     }
 
+    /// A new account on the stack, signed in through the dev sign-in: for a test whose screens
+    /// depend on what the account holds. The stack's own account is shared by every test of a
+    /// run, so once the tests that make them have run it has clients (Add Item then waits to be
+    /// told whose the items are) and sales (a scan's prices are scaled to them). The stack's
+    /// seeds go to its own account, never to this one.
+    func freshAccount() async throws -> E2EStack {
+        let email = "e2e-\(UUID().uuidString.prefix(8).lowercased())@listora.test"
+        _ = try await devAuth("codes", body: ["email": email], expecting: 202)
+        // The code is printed to the API's log, which the control endpoint reads.
+        var code: String?
+        for _ in 0 ..< 50 where code == nil {
+            code = try await devSignInCode(for: email)
+            if code == nil {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+        }
+        let session = try await devAuth(
+            "sessions",
+            body: ["email": email, "code": XCTUnwrap(code, "the API never logged a sign-in code for \(email)")],
+            expecting: 200,
+        )
+        struct Session: Decodable {
+            let accessToken: String
+        }
+        let token = try JSONDecoder().decode(Session.self, from: session).accessToken
+        return E2EStack(apiURL: apiURL, token: token, email: email, controlURL: controlURL)
+    }
+
+    private func devAuth(_ path: String, body: [String: String], expecting status: Int) async throws -> Data {
+        var request = URLRequest(url: apiURL.appending(path: "dev/auth/\(path)"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, status, String(bytes: data, encoding: .utf8) ?? "")
+        return data
+    }
+
+    /// The newest dev sign-in code the API logged for `email`; nil while it has logged none.
+    private func devSignInCode(for email: String) async throws -> String? {
+        let base = try XCTUnwrap(controlURL, "the local stack has no control endpoint")
+        var url = base.appending(path: "dev/sign-in-code")
+        url.append(queryItems: [URLQueryItem(name: "email", value: email)])
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        struct Code: Decodable {
+            let code: String
+        }
+        return try JSONDecoder().decode(Code.self, from: data).code
+    }
+
     /// The item as the API has it (`getItemBySku`).
     func item(sku: String) async throws -> SavedItem {
         var request = URLRequest(url: apiURL.appending(path: "v1/skus/\(sku)"))

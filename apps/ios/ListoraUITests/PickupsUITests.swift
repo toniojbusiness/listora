@@ -215,11 +215,15 @@ final class PickupsUITests: XCTestCase {
         try shot("new-pickup")
         save.tap()
         try require(save.waitForNonExistence(timeout: 15), "the new pickup was not saved")
+        // The new pickup among the client's: today's, with nothing in it. Another of today's may
+        // already hold a bag (the stack's client is shared by the tests that shoot one).
         let fresh = app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "pickups.pickup.", "90 days left"),
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND label CONTAINS %@ AND label CONTAINS %@",
+                "pickups.pickup.", "90 days left", "No items yet",
+            ),
         ).firstMatch
-        try require(scroll(to: fresh), "the new pickup does not show 90 days left")
-        try require(fresh.label.contains("No items yet"), fresh.label)
+        try require(scroll(to: fresh), "no new pickup with 90 days left and no items yet")
         try shot("new-pickup-card")
     }
 
@@ -236,17 +240,7 @@ final class PickupsUITests: XCTestCase {
 
     /// Swipes until `element` can be tapped: up the screen, or back down it for something above.
     private func scroll(to element: XCUIElement, down: Bool = false, swipes: Int = 12) -> Bool {
-        for _ in 0 ..< swipes {
-            if element.waitForExistence(timeout: 2), element.isHittable {
-                return true
-            }
-            if down {
-                app.swipeDown()
-            } else {
-                app.swipeUp()
-            }
-        }
-        return element.exists && element.isHittable
+        app.scroll(to: element, down: down, swipes: swipes)
     }
 
     /// Waits until the element's label holds `text`. Not `async`: XCTest's waiter is not for
