@@ -2,28 +2,31 @@
 // (testing/fake-server.ts), driven the way she uses them.
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, test } from 'vitest';
 
 import { dismissToasts } from '../../design/index.ts';
-import type { Client, ClientSection } from '../../frame/feature.ts';
+import type { Client, ClientSection, EveryoneSection, WebFeature } from '../../frame/feature.ts';
 import { testApp } from '../../testing/app.tsx';
 import { feature } from './feature.ts';
-import type { EveryoneSection } from './sections.ts';
 import { fakeServer, type FakeServer } from './testing/fake-server.ts';
 import { client, clientItem, item } from './testing/fixtures.ts';
 
-// What the other features hand over is theirs to test; here each test says what there is.
-const handed = vi.hoisted(() => ({
-  sections: [] as ClientSection[],
-  everyone: [] as EveryoneSection[],
-  itemPage: false,
-}));
-vi.mock('./sections.ts', () => ({
-  ITEMS_SECTION_IDS: ['items', 'inventory'],
-  clientSections: () => handed.sections,
-  everyoneSections: () => handed.everyone,
-  itemPagePath: (id: string) => (handed.itemPage ? `/items/${id}` : undefined),
-}));
+// What the other features hand over is theirs to test; here each test says what there is,
+// and a feature of the test's own hands it to the frame.
+const handed: {
+  sections: ClientSection[];
+  everyone: EveryoneSection[];
+  itemPage: boolean;
+} = { sections: [], everyone: [], itemPage: false };
+
+function otherFeature(): WebFeature {
+  return {
+    name: 'other',
+    routes: handed.itemPage ? [{ path: 'items/:itemId', element: null }] : [],
+    clientSections: handed.sections,
+    everyoneSections: handed.everyone,
+  };
+}
 
 afterEach(() => {
   dismissToasts();
@@ -56,7 +59,7 @@ function seeded(): FakeServer {
 /** The app, signed in, at `path`. */
 async function open(path: string, server: FakeServer) {
   window.history.pushState({}, '', path);
-  const app = testApp({ handler: server.handler, features: [feature] });
+  const app = testApp({ handler: server.handler, features: [feature, otherFeature()] });
   await app.services.session.restore();
   const challenge = await app.services.session.requestCode('seller@example.com');
   await app.services.session.signIn(challenge, '123456');

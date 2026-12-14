@@ -6,7 +6,15 @@ import { useRef, useState } from 'react';
 import { newIdempotencyKey } from '../../api/client.ts';
 import { problemWords } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
-import { Banner, Button, ChoiceChips, ClientMark, Dialog, Stack } from '../../design/index.ts';
+import {
+  Banner,
+  Button,
+  ChoiceChips,
+  ChoiceList,
+  ClientMark,
+  Dialog,
+  Stack,
+} from '../../design/index.ts';
 import { firstBatch, moveItems, useChanged, useDirectory } from './api.ts';
 import {
   clientLabel,
@@ -157,52 +165,37 @@ export function MoveItemsDialog({
             {failure}
           </Banner>
         )}
-        <fieldset className="clients-choices" disabled={moving}>
-          <legend className="clients-choices-label">Move to</legend>
-          {clients.map((client) => (
-            <label key={client.id} className="clients-choice">
-              <input
-                type="radio"
-                className="clients-choice-input"
-                name="move-to"
-                value={client.id}
-                checked={choice === client.id}
-                onChange={() => {
-                  setChoice(client.id);
-                }}
-              />
-              <ClientMark color={colorOf(client)} letters={client.codeLetters} size="row" />
-              <span className="clients-choice-words">
-                <span className="clients-choice-title">{clientLabel(client)}</span>
-                <span className="clients-choice-detail">{client.name}</span>
-              </span>
-            </label>
-          ))}
-          {offersOwn ? (
-            <label className="clients-choice">
-              <input
-                type="radio"
-                className="clients-choice-input"
-                name="move-to"
-                value={OWN}
-                checked={choice === OWN}
-                onChange={() => {
-                  setChoice(OWN);
-                }}
-              />
-              <ClientMark color={null} icon="own" size="row" />
-              <span className="clients-choice-words">
-                <span className="clients-choice-title">My own</span>
-                <span className="clients-choice-detail">Your own items: no code, no split</span>
-              </span>
-            </label>
-          ) : null}
-          {directory.clients.length === 0 ? (
-            <p className="clients-text ds-type-footnote ds-text-secondary">
-              Add a client first to move items to them.
-            </p>
-          ) : null}
-        </fieldset>
+        <ChoiceList
+          label="Move to"
+          options={[
+            ...clients.map((client) => ({
+              value: client.id,
+              title: clientLabel(client),
+              subtitle: client.name,
+              leading: (
+                <ClientMark color={colorOf(client)} letters={client.codeLetters} size="row" />
+              ),
+            })),
+            ...(offersOwn
+              ? [
+                  {
+                    value: OWN,
+                    title: 'My own',
+                    subtitle: 'Your own items: no code, no split',
+                    leading: <ClientMark color={null} icon="own" size="row" />,
+                  },
+                ]
+              : []),
+          ]}
+          value={choice ?? null}
+          onChange={setChoice}
+          disabled={moving}
+        />
+        {directory.clients.length === 0 ? (
+          <p className="clients-text ds-type-footnote ds-text-secondary">
+            Add a client first to move items to them.
+          </p>
+        ) : null}
         {destinationClient === undefined ? null : (
           <ChoiceChips
             label="Codes"

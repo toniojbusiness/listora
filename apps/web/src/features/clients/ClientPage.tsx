@@ -28,7 +28,7 @@ import { ItemSheetHost } from './ItemSheet.tsx';
 import { EVERYONE_PATH, clientCodesPath, clientPath } from './paths.ts';
 import { countOf } from './rules.ts';
 import { ScopeItems } from './ScopeItems.tsx';
-import { clientSections, ITEMS_SECTION_IDS } from './sections.ts';
+import { ITEMS_SECTION_IDS, useClientSections } from './sections.ts';
 
 /** The states a client's page has before there is a client to show; undefined once there is. */
 function useClientOfPage(): { readonly client: Client | undefined; readonly state: ReactNode } {
@@ -118,9 +118,9 @@ export function ClientPage() {
   const { client, state } = useClientOfPage();
   const [editing, setEditing] = useState(false);
   const [editRound, setEditRound] = useState(0);
+  const sections = useClientSections();
   if (client === undefined) return state;
 
-  const sections = clientSections();
   // The items come first: another feature's section when one draws them, otherwise this one's.
   const drawsItems = !sections.some((section) => ITEMS_SECTION_IDS.includes(section.id));
   return (

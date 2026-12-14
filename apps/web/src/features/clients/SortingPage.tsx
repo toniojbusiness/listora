@@ -8,7 +8,9 @@ import {
   Banner,
   Button,
   Card,
+  CheckRow,
   ClientMark,
+  List,
   Money,
   Page,
   Row,
@@ -36,35 +38,6 @@ import {
 import { countOf } from './rules.ts';
 
 import './clients.css';
-
-function TickRow({
-  item,
-  ticked,
-  onToggle,
-}: {
-  readonly item: ItemSummary;
-  readonly ticked: boolean;
-  readonly onToggle: () => void;
-}) {
-  return (
-    <li>
-      <label className="clients-tick">
-        <input
-          type="checkbox"
-          className="clients-tick-input"
-          checked={ticked}
-          onChange={onToggle}
-        />
-        <Thumbnail src={thumbnailUrl(item)} />
-        <span className="clients-tick-title">{displayTitle(item)}</span>
-        <span className="clients-tick-end">
-          {item.listPrice === undefined ? null : <Money amount={item.listPrice} />}
-          <StatusBadge variant="inline" status={statusDisplay(item)} />
-        </span>
-      </label>
-    </li>
-  );
-}
 
 export function SortingPage() {
   const list = useItems({ kind: 'unsorted' });
@@ -154,18 +127,25 @@ export function SortingPage() {
                 </Row>
               </Row>
               <Card>
-                <ul className="clients-ticks" aria-label="Items to sort">
+                <List label="Items to sort">
                   {read.items.map((item) => (
-                    <TickRow
+                    <CheckRow
                       key={item.id}
-                      item={item}
-                      ticked={ticked.has(item.id)}
-                      onToggle={() => {
+                      title={displayTitle(item)}
+                      checked={ticked.has(item.id)}
+                      onChange={() => {
                         toggle(item);
                       }}
+                      leading={<Thumbnail src={thumbnailUrl(item)} />}
+                      trailing={
+                        <>
+                          {item.listPrice === undefined ? null : <Money amount={item.listPrice} />}
+                          <StatusBadge variant="inline" status={statusDisplay(item)} />
+                        </>
+                      }
                     />
                   ))}
-                </ul>
+                </List>
               </Card>
               {read.isCutShort ? (
                 <p className="clients-text ds-type-footnote ds-text-secondary">

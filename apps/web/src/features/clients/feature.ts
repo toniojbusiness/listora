@@ -1,9 +1,7 @@
 // The clients feature: Everyone, a client's page, adding and editing a client, To sort, Check
-// codes, and the item sheet (docs/features/clients.md, "The screens").
+// codes, and the item sheet (docs/features/clients.md, "The screens"). The frame's side list
+// has the rows that lead here: Everyone, each client, My own, and To sort.
 import type { WebFeature } from '../../frame/feature.ts';
-import { NAV_ORDER } from '../../frame/nav-order.ts';
-import { icons } from '../../design/index.ts';
-import { EVERYONE_PATH, MY_OWN_PATH, TO_SORT_PATH } from './paths.ts';
 
 export const feature: WebFeature = {
   name: 'clients',
@@ -28,11 +26,5 @@ export const feature: WebFeature = {
       path: 'clients/:clientId/codes',
       lazy: async () => ({ Component: (await import('./ClientPage.tsx')).ClientCodesPage }),
     },
-  ],
-  // The side list's rows that are no one client's; the frame lists the clients themselves.
-  nav: [
-    { label: 'Everyone', to: EVERYONE_PATH, order: NAV_ORDER.clients, icon: icons.everyone },
-    { label: 'My own', to: MY_OWN_PATH, order: NAV_ORDER.clients + 1, icon: icons.own },
-    { label: 'To sort', to: TO_SORT_PATH, order: NAV_ORDER.clients + 2, icon: icons.toSort },
   ],
 };

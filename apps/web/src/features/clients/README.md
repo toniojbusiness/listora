@@ -29,17 +29,11 @@ codes typed after a move are `ItemCodesDialog.tsx` and `ItemCodeField.tsx`.
   word: letters or a code it says are taken show as its own sentence.
 - **A change reads everything again** (`useChanged`), the clients first, so every list, count,
   and section on the page follows, whoever drew it.
-- **Other features plug in through `sections.ts`**: a client's page draws every feature's
+- **Other features plug in through `sections.ts`** (the frame's `useFeatures`): a client's page draws every feature's
   `clientSections`, and a section with the id `items` or `inventory` takes the place of this
   feature's own Items section. Everyone draws every feature's `everyoneSections`.
 - **An item's status label** is this feature's own table (`statusLabel`), the iPad's words: the
   API sends an item's status as a value, not as words.
-
-## Private stand-ins
-
-`clients.css` styles two things the design language has no component for yet: a list of items to
-tick (To sort) and a choice of several rows with a client's mark (Move to). They give way to the
-design's own when those land.
 
 ## Tests
 

@@ -1,126 +1,12 @@
 /*
- * The clients feature's own styles, for the two things the design language has no component for
- * yet: a list of choices that each carry a client's mark, and a list of items to tick. Every
- * value is a token of the design language.
+ * The clients feature's own styles: the little layout its screens have that no component of the
+ * design language gives. Every value is a token of the design language.
  */
 
 /* Text a screen draws itself, in one of the type classes: no space of its own around it. */
 
 .clients-text {
   margin: 0;
-}
-
-/* Where items go: one choice of several, each a row with a mark, a title, and a line under it. */
-
-.clients-choices {
-  display: grid;
-  gap: var(--spacingXs);
-  min-width: 0;
-  padding: 0;
-  margin: 0;
-  border: 0;
-}
-
-.clients-choices-label {
-  padding: 0;
-  margin-bottom: var(--spacingXs);
-  font: var(--typeEyebrow);
-  color: var(--textSecondary);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.clients-choice {
-  display: flex;
-  gap: var(--spacingSm);
-  align-items: center;
-  min-height: var(--layoutMinimumTapTarget);
-  padding: var(--spacingSm);
-  cursor: pointer;
-  background: var(--surface);
-  border: 1px solid var(--separator);
-  border-radius: var(--radiusMedium);
-}
-
-.clients-choice:has(input:checked) {
-  border-color: var(--brand);
-  box-shadow: inset 0 0 0 1px var(--brand);
-}
-
-.clients-choice:has(input:focus-visible) {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.clients-choice-input,
-.clients-tick-input {
-  flex: none;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin: 0;
-  accent-color: var(--brand);
-  cursor: pointer;
-}
-
-.clients-choice-words {
-  display: grid;
-  flex: 1;
-  gap: var(--spacingXxs);
-  min-width: 0;
-}
-
-.clients-choice-title {
-  font: var(--typeHeadline);
-  color: var(--textPrimary);
-}
-
-.clients-choice-detail {
-  font: var(--typeSubheadline);
-  color: var(--textSecondary);
-}
-
-/* Items to tick: the whole row is the tick box's label. */
-
-.clients-ticks {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.clients-tick {
-  display: flex;
-  gap: var(--spacingMd);
-  align-items: center;
-  min-height: var(--layoutMinimumTapTarget);
-  padding-block: var(--spacingSm);
-  cursor: pointer;
-  border-bottom: 1px solid var(--separator);
-}
-
-.clients-ticks > li:last-child .clients-tick {
-  border-bottom: 0;
-}
-
-.clients-tick:has(input:focus-visible) {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.clients-tick-title {
-  flex: 1;
-  min-width: 0;
-  font: var(--typeHeadline);
-  color: var(--textPrimary);
-  overflow-wrap: anywhere;
-}
-
-.clients-tick-end {
-  display: grid;
-  flex: none;
-  gap: var(--spacingXxs);
-  justify-items: end;
-  max-width: 45%;
-  text-align: end;
 }
 
 /* An item's photo beside its title and tags, at the top of its sheet or of a code's card. */

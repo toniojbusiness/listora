@@ -26,7 +26,7 @@ import {
   type ItemSummary,
 } from './items.ts';
 import { MoveItemsDialog } from './MoveItemsDialog.tsx';
-import { itemPagePath } from './sections.ts';
+import { useItemPagePath } from './sections.ts';
 
 import './clients.css';
 
@@ -55,7 +55,7 @@ function ItemSheet({
   const [moving, setMoving] = useState(false);
   const [moveRound, setMoveRound] = useState(0);
   const client = directory.client(current.client?.id);
-  const itemPage = itemPagePath(current.id);
+  const itemPage = useItemPagePath(current.id);
 
   return (
     <>

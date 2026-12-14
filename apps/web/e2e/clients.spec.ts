@@ -89,6 +89,10 @@ function watchPolicy(page: Page): string[] {
 /** The number in a code: 44 in JR044. */
 const numberOf = (code: string): number => Number(/[0-9]+$/u.exec(code)?.[0]);
 
+/** The row of a client where items go: "Client 1", then their name. */
+const clientRow = (client: SeededClient): RegExp =>
+  new RegExp(`^Client ${String(client.number)}\\b`, 'u');
+
 const main = (page: Page): Locator => page.getByRole('main');
 const side = (page: Page): Locator => page.getByRole('navigation', { name: 'Listora' });
 
@@ -198,14 +202,14 @@ test('To sort: ticked items take the next codes in order, and a typed code that 
   await signIn(page, request, '/clients/to-sort');
   await expect(main(page).getByRole('heading', { level: 1, name: 'To sort' })).toBeVisible();
   const ticks = main(page).getByRole('list', { name: 'Items to sort' });
-  await ticks.getByRole('checkbox', { name: new RegExp(first.title, 'u') }).check();
-  await ticks.getByRole('checkbox', { name: new RegExp(second.title, 'u') }).check();
+  await ticks.getByRole('listitem').filter({ hasText: first.title }).click();
+  await ticks.getByRole('listitem').filter({ hasText: second.title }).click();
   await expect(main(page).getByText('2 selected')).toBeVisible();
 
   await main(page).getByRole('button', { name: 'Move 2 items' }).click();
   const move = page.getByRole('dialog', { name: 'Move 2 items' });
   await expect(move.getByRole('button', { name: 'Move', exact: true })).toBeDisabled();
-  await move.getByText(`Client ${String(jane.number)}`, { exact: true }).click();
+  await move.getByRole('radio', { name: clientRow(jane) }).check();
   // The two codes the items will take, as the page says before anything moves.
   const offered = await move.getByText(/^Next codes: JR\d+ to JR\d+$/u).innerText();
   const [firstCode = '', lastCode = ''] = offered.match(/JR\d+/gu) ?? [];
@@ -237,10 +241,10 @@ test('To sort: ticked items take the next codes in order, and a typed code that 
 
   // The third moves without a code: she types the one she wrote down, which another item has.
   await side(page).getByRole('link', { name: 'To sort' }).click();
-  await ticks.getByRole('checkbox', { name: new RegExp(third.title, 'u') }).check();
+  await ticks.getByRole('listitem').filter({ hasText: third.title }).click();
   await main(page).getByRole('button', { name: 'Move 1 item' }).click();
   const one = page.getByRole('dialog', { name: 'Move 1 item' });
-  await one.getByText(`Client ${String(jane.number)}`, { exact: true }).click();
+  await one.getByRole('radio', { name: clientRow(jane) }).check();
   await one.getByRole('radio', { name: "I'll type the codes I wrote down" }).check();
   await expect(
     one.getByText('The items move without a code. You type each one next.'),
@@ -334,8 +338,9 @@ test('Everyone lines items up by code, and an item moved to My own leaves its cl
   await sheet.getByRole('button', { name: 'Move to another client or My own' }).click();
   const move = page.getByRole('dialog', { name: 'Move 1 item' });
   // Not where the item already is.
-  await expect(move.getByText(`Client ${String(jane.number)}`, { exact: true })).toBeHidden();
-  await move.getByText('My own', { exact: true }).click();
+  await expect(move.getByRole('radio', { name: clientRow(jane) })).toHaveCount(0);
+  await expect(move.getByRole('radio', { name: clientRow(sam) })).toBeVisible();
+  await move.getByRole('radio', { name: /^My own/u }).check();
   await move.getByRole('button', { name: 'Move', exact: true }).click();
 
   // The sheet follows: her own item has no code. Closed, the item is gone from the page.

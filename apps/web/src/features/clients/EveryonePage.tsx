@@ -21,7 +21,7 @@ import { ItemLines, ItemsBlock } from './ItemLines.tsx';
 import { clientLabel, colorOf, everyoneGroups, type EveryoneGroup } from './items.ts';
 import { ItemSheetHost } from './ItemSheet.tsx';
 import { countOf } from './rules.ts';
-import { everyoneSections } from './sections.ts';
+import { useEveryoneSections } from './sections.ts';
 
 import './clients.css';
 
@@ -62,6 +62,7 @@ export function EveryonePage() {
   const directory = useDirectory();
   const clientItems = useItems({ kind: 'clients' });
   const ownItems = useItems({ kind: 'own' });
+  const sections = useEveryoneSections();
   const [adding, setAdding] = useState(false);
   const [addRound, setAddRound] = useState(0);
   const add = (): void => {
@@ -157,7 +158,7 @@ export function EveryonePage() {
         </>
       ) : null}
       {/* What the other features say about all the clients together, under the items. */}
-      {everyoneSections().map((section) => (
+      {sections.map((section) => (
         <Section key={section.id} id={section.id} title={section.title}>
           <section.Component />
         </Section>
