@@ -40,3 +40,25 @@
 .cu-sent-line {
   min-height: var(--layoutMinimumTapTarget);
 }
+
+/* Whether an update is due: a mark and the server's words in one tone. */
+.cu-due {
+  display: inline-flex;
+  gap: var(--spacingXxs);
+  align-items: center;
+  font: var(--typeEmphasis);
+  color: var(--textSecondary);
+  overflow-wrap: anywhere;
+}
+
+.cu-due-now {
+  color: var(--warning);
+}
+
+/* The due label and the cadence side by side, on one line of their own middles. */
+.cu-standing {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXxs) var(--spacingXs);
+  align-items: center;
+}
