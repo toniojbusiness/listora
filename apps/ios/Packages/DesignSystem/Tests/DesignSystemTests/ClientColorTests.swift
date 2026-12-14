@@ -172,7 +172,9 @@ struct PhotoWallTests {
         #expect(PhotoWall.distribute(heights: [1, 1, 1, 1], columns: 2) == [[0, 2], [1, 3]])
         // A tall first card: the next two both go beside it.
         #expect(PhotoWall.distribute(heights: [3, 1, 1, 1], columns: 2) == [[0], [1, 2, 3]])
-        #expect(PhotoWall.distribute(heights: [2, 1, 1, 2, 1], columns: 3) == [[0, 4], [1, 3], [2]])
+        // The fourth card goes to the leftmost of the two short columns, which leaves the third
+        // column the shortest for the fifth.
+        #expect(PhotoWall.distribute(heights: [2, 1, 1, 2, 1], columns: 3) == [[0], [1, 3], [2, 4]])
         #expect(PhotoWall.distribute(heights: [], columns: 3) == [[], [], []])
         #expect(PhotoWall.distribute(heights: [1, 2], columns: 0) == [[0, 1]])
         let dealt = PhotoWall.distribute(heights: (0 ..< 40).map { CGFloat(1 + $0 % 3) }, columns: 4)
