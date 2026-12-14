@@ -139,6 +139,9 @@ function CostAndProfit({ item }: { readonly item: Item }) {
           {saleSummary === undefined ? null : (
             <Fact label="Sold for">
               <Money amount={saleSummary.salePrice} />
+              <Link to={`/sales/${saleSummary.saleId}`} className="items-link">
+                See the sale
+              </Link>
             </Fact>
           )}
           {saleSummary?.profit === undefined ? null : (
@@ -179,7 +182,11 @@ function Details({ item }: { readonly item: Item }) {
               </Fact>
             )}
             {pickup === undefined ? null : (
-              <Fact label="Picked up">{dayInWords(pickup.pickedUpOn)}</Fact>
+              <Fact label="Picked up">
+                <Link to={`/pickups/${pickup.id}`} className="items-link">
+                  {dayInWords(pickup.pickedUpOn)}
+                </Link>
+              </Fact>
             )}
             <Fact label="Bin">
               {item.storageLocation === undefined ? 'None' : binLabel(item.storageLocation)}
