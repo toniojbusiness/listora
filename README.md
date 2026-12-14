@@ -75,11 +75,11 @@ has the steps.
 | `npm run check:static`         | The first half of `npm run check`: everything but the tests                                                                                      |
 | `npm run format`               | Rewrite files with Prettier                                                                                                                      |
 | `npm run lint`                 | ESLint (type-aware, zero warnings) and shellcheck                                                                                                |
-| `npm run typecheck`            | `tsc --build` over every workspace (type check only; no JS output)                                                                               |
+| `npm run typecheck`            | `tsc --build` over every workspace, then `scripts/app-config` (type check only; no JS output)                                                    |
 | `npm run contract:generate`    | Bundle the API contract (`packages/api-contract/openapi.yaml` and the files it references) and regenerate the TypeScript types and Swift client  |
 | `npm run contract:check`       | Lint the API spec, fail if the bundle or generated code is stale, and test the Swift client package                                              |
 | `npm run infra:synth`          | `cdk synth` of the AWS stacks for every environment, offline with placeholder settings (see `infra/README.md`)                                   |
-| `npm run test:unit`            | Unit tests (`*.test.ts`, no external services)                                                                                                   |
+| `npm run test:unit`            | Unit tests (`*.test.ts`, no external services), after `scripts/app-config`'s own (`npm run test:tools`, `node --test`)                           |
 | `npm run test:integration`     | Integration tests (`*.int.test.ts`) against the local Postgres                                                                                   |
 | `npm run dev:api`              | Run the API with reload on change (`http://127.0.0.1:3000/health/ready`)                                                                         |
 | `npm run dev:worker`           | Run the worker with reload on change                                                                                                             |
