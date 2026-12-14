@@ -76,7 +76,8 @@ function ProfitRow({ sale, split }: { readonly sale: Sale; readonly split: boole
     );
   }
   if (sale.profit === undefined) {
-    return <p className="sales-note">Add the item&apos;s cost to see the profit.</p>;
+    // A client's item has no cost of hers to add: the split below says what each side gets.
+    return split ? null : <p className="sales-note">Add the item&apos;s cost to see the profit.</p>;
   }
   const label = split ? 'Profit before the split' : 'Profit';
   return (

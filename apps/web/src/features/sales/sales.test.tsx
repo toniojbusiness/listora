@@ -137,7 +137,11 @@ const split: SaleSplit = {
   sitePayoutAllowed: true,
 };
 
-const SALES = [clientSale, ownSale, returned, noCost];
+const clientNoProfit: Sale = { ...clientSale, id: 'sale-client-no-profit' };
+delete clientNoProfit.profit;
+delete clientNoProfit.cost;
+
+const SALES = [clientSale, ownSale, returned, noCost, clientNoProfit];
 
 function api(overrides: ApiHandler = () => undefined): ApiHandler {
   return async (request) => {
@@ -231,11 +235,13 @@ test('more sales are asked for with the server’s cursor, and a sale that does 
   expect(screen.getByText('2 sales shown')).toBeDefined();
   await userEvent.click(screen.getByRole('button', { name: 'Show more sales' }));
 
-  expect((await screen.findByText('4 sales')).textContent).toBe('4 sales');
+  expect((await screen.findByText('5 sales')).textContent).toBe('5 sales');
   expect(asked(app, '/v1/sales').at(-1)?.searchParams.get('cursor')).toBe('next');
   expect(row('sale-returned').textContent).toContain('Returned');
   expect(row('sale-returned').textContent).toContain('No profit');
   expect(row('sale-no-cost').textContent).toContain('Add cost for profit');
+  // A client's item has no cost of hers to add, so the row asks for none.
+  expect(row('sale-client-no-profit').textContent).not.toContain('Add cost');
   expect(screen.queryByRole('button', { name: 'Show more sales' })).toBeNull();
 });
 
@@ -334,6 +340,19 @@ test('her own sale: the marketplace’s fees, the label, the cost, and a loss; n
   expect(screen.queryByRole('region', { name: 'Other marketplaces' })).toBeNull();
   expect(screen.getByText('12-34567-89012')).toBeDefined();
   expect(asked(app, '/v1/consignment/sales/sale-own/split')).toEqual([]);
+});
+
+test('a client’s sale the server gave no profit for asks for no cost', async () => {
+  await open(
+    '/sales/sale-client-no-profit',
+    api((request) =>
+      new URL(request.url).pathname === '/v1/consignment/sales/sale-client-no-profit/split'
+        ? Response.json({ ...split, saleId: 'sale-client-no-profit' })
+        : undefined,
+    ),
+  );
+  expect(await screen.findByRole('region', { name: 'Split with your client' })).toBeDefined();
+  expect(screen.queryByText(/cost to see the profit/)).toBeNull();
 });
 
 test('a returned sale says it made no profit', async () => {

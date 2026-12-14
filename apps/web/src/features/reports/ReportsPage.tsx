@@ -126,7 +126,11 @@ function TotalsTable({
     {
       id: 'sales',
       header: 'Sales',
-      cell: (row) => salesCounts(row.totals.salesCount, row.totals.itemsSold),
+      cell: (row) => (
+        <span className="sales-amount">
+          {salesCounts(row.totals.salesCount, row.totals.itemsSold)}
+        </span>
+      ),
     },
     {
       id: 'revenue',

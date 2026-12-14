@@ -82,7 +82,10 @@ function SummaryCard({ summary }: { readonly summary: SalesSummary }) {
 function ProfitLine({ sale }: { readonly sale: Sale }) {
   if (isUndone(sale.status)) return <span className="sales-quiet-line">No profit</span>;
   if (sale.profit === undefined) {
-    return <span className="sales-quiet-line">Add cost for profit</span>;
+    // A client's item has no cost of hers to add: its shares are on the sale's page.
+    return hasClientItem(sale) ? null : (
+      <span className="sales-quiet-line">Add cost for profit</span>
+    );
   }
   // A client's sale shows the whole sale's profit: her share is on the sale's page.
   const estimated = sale.feesEstimated === true;
