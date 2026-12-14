@@ -30,5 +30,16 @@ public enum BrandAppearance {
             .font: font,
             .foregroundColor: Palette.textPrimary.uiColor,
         ]
+        // A bar's large title and search field start at the bar's side margin, which UIKit
+        // measures from the window's edge: beside the sidebar (an iPad's wide window) the bar
+        // starts 280 points in, so that margin was nothing and "Today" sat flush against the
+        // sidebar while the cards under it were set in. The screen margin is the least a bar
+        // keeps on each side; where the system's is wider (a large iPhone), the system's stands.
+        UINavigationBar.appearance().layoutMargins = UIEdgeInsets(
+            top: 0,
+            left: Spacing.md,
+            bottom: 0,
+            right: Spacing.md,
+        )
     }
 }
