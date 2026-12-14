@@ -8865,7 +8865,9 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/SaleItem/salePrice`.
             public var salePrice: Components.Schemas.Money
-            /// What the item cost the seller. Absent when they never entered it.
+            /// What the item cost the seller. Absent when they never entered it, and for an item sold
+            /// for a client, which cost the seller nothing: its `profit` counts a cost of zero.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/SaleItem/cost`.
             public var cost: Components.Schemas.Money?
@@ -8898,7 +8900,7 @@ extension Components {
             ///   - storageLocation: The bin the item is kept in, shown as "Find it, bin B-12"; absent when it is in none.
             ///   - listingId: The listing the item sold through, when known. Absent for a sale recorded without one.
             ///   - salePrice: This item's part of the order's sale price (for a bundle, its share of the bundle price).
-            ///   - cost: What the item cost the seller. Absent when they never entered it.
+            ///   - cost: What the item cost the seller. Absent when they never entered it, and for an item sold
             ///   - fees: This item's share of the sale's fees. Absent until the sale has fee lines.
             ///   - netProceeds: This item's share of the payout.
             ///   - profit: This item's share of the payout minus its share of `shippingCost` minus its `cost`.
@@ -9465,12 +9467,16 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/Sale/netProceeds`.
             public var netProceeds: Components.Schemas.Money?
             /// `netProceeds` minus `shippingCost` minus the items' `cost`. Absent until
-            /// `netProceeds` is known and every item has a cost.
+            /// `netProceeds` is known and every item of the seller's own has a cost. An item sold for
+            /// a client cost the seller nothing, so it counts a cost of zero and never keeps the profit
+            /// waiting.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/Sale/profit`.
             public var profit: Components.Schemas.Money?
-            /// The items' total cost. Absent when an item has none.
+            /// The total cost of the seller's own items in the sale. Absent when one of them has none,
+            /// and when every item was sold for a client.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/Sale/cost`.
             public var cost: Components.Schemas.Money?
@@ -9527,7 +9533,7 @@ extension Components {
             ///   - shippingCost: What the seller paid to ship outside the payout, for example a label bought
             ///   - netProceeds: The payout, `salePrice` plus `shippingCharged` minus `fees`. Absent until the fees are known.
             ///   - profit: `netProceeds` minus `shippingCost` minus the items' `cost`. Absent until
-            ///   - cost: The items' total cost. Absent when an item has none.
+            ///   - cost: The total cost of the seller's own items in the sale. Absent when one of them has none,
             ///   - roiBasisPoints: `profit` over `cost` in basis points. Absent without a profit or for a zero cost.
             ///   - detectionSource:
             ///   - status:
@@ -12883,9 +12889,10 @@ extension Components {
         }
         /// Sales in a 7-day period. Canceled and returned sales count for nothing. `profit` is the sum
         /// over the sales whose profit is known (price plus shipping charged, minus fees and the items'
-        /// costs); a sale without recorded fees or with an item without a cost is counted in
-        /// `profitPendingSales` instead. `profit` is absent when no sale's profit is known. For an
-        /// account with clients, `keep` is the seller's own figure, and the one to lead with.
+        /// costs, an item sold for a client at a cost of zero); a sale without recorded fees or with
+        /// an item of the seller's own without a cost is counted in `profitPendingSales` instead.
+        /// `profit` is absent when no sale's profit is known. For an account with clients, `keep` is
+        /// the seller's own figure, and the one to lead with.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/TodayMoneyPeriod`.

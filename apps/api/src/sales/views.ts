@@ -172,7 +172,8 @@ export function saleView(
             }),
         ...(item.listing_id === null ? {} : { listingId: item.listing_id }),
         salePrice: { amountCents: item.sale_price_cents, currency: item.currency },
-        ...optional('cost', item.cost_cents),
+        // An item sold for a client has no cost to show: it cost the seller nothing.
+        ...optional('cost', item.sale_client_id === null ? item.cost_cents : null),
         ...(fees.length === 0 || share === undefined ? {} : { fees: usd(share.feesCents) }),
         ...optional('netProceeds', share?.netProceedsCents ?? null),
         ...optional('profit', share?.profitCents ?? null),
@@ -210,7 +211,10 @@ export function saleView(
     ...optional('shippingCost', sale.shipping_cost_cents),
     ...optional('netProceeds', money.netProceedsCents),
     ...optional('profit', money.profitCents),
-    ...optional('cost', money.costCents),
+    ...optional(
+      'cost',
+      items.every((item) => item.sale_client_id !== null) ? null : money.costCents,
+    ),
     ...(money.roiBasisPoints === null ? {} : { roiBasisPoints: money.roiBasisPoints }),
     detectionSource: sale.detection_source,
     status: sale.status,

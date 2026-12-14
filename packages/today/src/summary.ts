@@ -4,7 +4,7 @@
  * call, so the app can ask for it every time it opens.
  */
 import { loadDelistRuns } from '@listora/auto-delist';
-import { saleMoney } from '@listora/sales';
+import { saleMoney, SOLD_ITEM_COST } from '@listora/sales';
 import type { DbExecutor } from '@listora/db';
 import { sql } from 'kysely';
 
@@ -241,17 +241,28 @@ async function saleMoneyFacts(
   const [items, fees] = await Promise.all([
     executor
       .selectFrom('sale_item')
+      .innerJoin('sale', (join) =>
+        join
+          .onRef('sale.account_id', '=', 'sale_item.account_id')
+          .onRef('sale.id', '=', 'sale_item.sale_id'),
+      )
       .innerJoin('inventory_item as item', (join) =>
         join
           .onRef('item.account_id', '=', 'sale_item.account_id')
           .onRef('item.id', '=', 'sale_item.item_id'),
+      )
+      .leftJoin('client', (join) =>
+        join
+          .onRef('client.account_id', '=', 'item.account_id')
+          .onRef('client.id', '=', 'item.client_id'),
       )
       .select([
         'sale_item.id',
         'sale_item.sale_id',
         'sale_item.item_id',
         'sale_item.sale_price_cents',
-        'item.cost_cents',
+        // An item sold for a client is sold at a cost of zero, so its sale has a profit.
+        SOLD_ITEM_COST.as('cost_cents'),
       ])
       .where('sale_item.account_id', '=', accountId)
       .where('sale_item.sale_id', 'in', saleIds)

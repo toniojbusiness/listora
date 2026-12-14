@@ -4,10 +4,10 @@
  * into instants by Postgres (`<day>::timestamp at time zone <zone>`), so the range scan uses
  * `sale_sold_at_idx` on (account_id, sold_at).
  */
-import { SALE_CLIENT_ID, SOLD_FOR_CLIENT } from '@listora/consignment';
+import { SALE_CLIENT_ID } from '@listora/consignment';
 import type { DbExecutor, ItemStatus } from '@listora/db';
 import type { ProfitFeeRow, ProfitItemRow, ProfitPeriodDays } from '@listora/sales';
-import { STANDING_SALE_STATUSES } from '@listora/sales';
+import { SOLD_ITEM_COST, STANDING_SALE_STATUSES } from '@listora/sales';
 import { sql, type RawBuilder } from 'kysely';
 
 import { hasStatus, isStock } from '../pickups/stock.ts';
@@ -51,15 +51,7 @@ export function instantWindow(start: Date, end: Date, timeZone: string): SaleWin
   return { start: sql<Date>`${start}`, end: sql<Date>`${end}`, timeZone };
 }
 
-/**
- * An item sold for a client cost the seller nothing (docs/features/consignment.md), so it is
- * sold at a cost of zero, never at a missing one, whatever its row holds. A sale from before
- * the item's client was added is the seller's own and keeps its cost (`SOLD_FOR_CLIENT`). For a
- * query that names the sale `sale`, the item `item`, and its client (left joined) `client`.
- */
-export const SOLD_ITEM_COST = sql<
-  number | null
->`case when ${SOLD_FOR_CLIENT} then 0 else item.cost_cents end`;
+export { SOLD_ITEM_COST };
 
 /** A sold item with whose it is: what the seller keeps of it depends on that (keep.ts). */
 export interface SoldItemRow extends ProfitItemRow {

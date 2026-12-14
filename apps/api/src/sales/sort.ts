@@ -4,7 +4,7 @@
  * order.
  */
 import type { SaleSort } from '@listora/api-contract';
-import { STANDING_SALE_STATUSES } from '@listora/sales';
+import { SOLD_FOR_CLIENT, STANDING_SALE_STATUSES } from '@listora/sales';
 import { assertNever } from '@listora/shared';
 import { sql } from 'kysely';
 
@@ -26,9 +26,15 @@ const SALE_PRICE = sql`(
   where item.account_id = sale.account_id and item.sale_id = sale.id
 )::bigint`;
 
+/** The sold item's client, so `SOLD_FOR_CLIENT` can say whether the sale is that client's. */
+const ITEM_CLIENT = sql`left join client on client.account_id = inventory_item.account_id
+      and client.id = inventory_item.client_id`;
+
 /**
  * Whether the sale has a profit, as `saleMoney` in @listora/sales gives one: it still stands, its
- * fees are known (estimated or reported), and so is the cost of every item in it.
+ * fees are known (estimated or reported), and so is the cost of every item in it. An item sold
+ * for a client cost the seller nothing (`SOLD_ITEM_COST`), so it never keeps a sale waiting for
+ * a cost.
  */
 const HAS_PROFIT = sql`(
   sale.status in (${sql.join(STANDING_SALE_STATUSES)})
@@ -39,12 +45,16 @@ const HAS_PROFIT = sql`(
     select 1 from sale_item as item
     join inventory_item on inventory_item.account_id = item.account_id
       and inventory_item.id = item.item_id
+    ${ITEM_CLIENT}
     where item.account_id = sale.account_id and item.sale_id = sale.id
-      and inventory_item.cost_cents is null
+      and inventory_item.cost_cents is null and (${SOLD_FOR_CLIENT}) is not true
   )
 )`;
 
-/** The order's profit (`saleMoney`'s): what it brought in, less fees, shipping, and cost. */
+/**
+ * The order's profit (`saleMoney`'s): what it brought in, less fees, shipping, and the cost of
+ * the seller's own items in it.
+ */
 const PROFIT = sql`(
   ${SALE_PRICE} + sale.shipping_charged_cents - coalesce(sale.shipping_cost_cents, 0)
   - (
@@ -55,7 +65,9 @@ const PROFIT = sql`(
     select coalesce(sum(inventory_item.cost_cents), 0) from sale_item as item
     join inventory_item on inventory_item.account_id = item.account_id
       and inventory_item.id = item.item_id
+    ${ITEM_CLIENT}
     where item.account_id = sale.account_id and item.sale_id = sale.id
+      and (${SOLD_FOR_CLIENT}) is not true
   )
 )::bigint`;
 

@@ -21,6 +21,7 @@ export {
 } from './lifecycle.ts';
 export type { SaleAction, SaleChange, SaleChangeResult } from './lifecycle.ts';
 export { saleMoney, splitByWeight } from './money.ts';
+export { SALE_CLIENT_ID, SOLD_FOR_CLIENT, SOLD_ITEM_COST } from './sold-item-cost.ts';
 export type { MoneyBreakdown, SaleMoney, SaleMoneyInput } from './money.ts';
 export { recordSale } from './sales.ts';
 export type {

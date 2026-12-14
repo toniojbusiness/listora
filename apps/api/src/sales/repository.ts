@@ -4,7 +4,7 @@
  */
 import type { DelistRunStatus as ContractDelistRunStatus, SaleSort } from '@listora/api-contract';
 import type { DbExecutor, DelistRunStatus, Marketplace, SaleStatus } from '@listora/db';
-import { STANDING_SALE_STATUSES } from '@listora/sales';
+import { SALE_CLIENT_ID, SOLD_ITEM_COST, STANDING_SALE_STATUSES } from '@listora/sales';
 import type { Selectable } from 'kysely';
 
 import type { FeeLineTable, SaleItemTable, SaleTable, UserTaskTable } from '@listora/db';
@@ -21,6 +21,12 @@ export type SaleItemDetailRow = SaleItemRow & {
   /** The code the seller sees, when the item has one. */
   client_code: string | null;
   title: string | null;
+  /**
+   * The client the sale of it is for; null for the seller's own and unsorted items, and for a
+   * sale from before the item's client was added (`SALE_CLIENT_ID`).
+   */
+  sale_client_id: string | null;
+  /** What it cost the seller: zero when sold for a client, null while their own has none. */
   cost_cents: number | null;
   /** The bin the item is kept in, when it is in one. */
   location_id: string | null;
@@ -126,10 +132,21 @@ export async function saleItemRows(
   if (saleIds.length === 0) return bySale;
   const rows = await db
     .selectFrom('sale_item')
+    .innerJoin('sale', (join) =>
+      join
+        .onRef('sale.account_id', '=', 'sale_item.account_id')
+        .onRef('sale.id', '=', 'sale_item.sale_id'),
+    )
     .innerJoin('inventory_item as item', (join) =>
       join
         .onRef('item.account_id', '=', 'sale_item.account_id')
         .onRef('item.id', '=', 'sale_item.item_id'),
+    )
+    // Whose the sale is, and so what the item cost (`SALE_CLIENT_ID`, `SOLD_ITEM_COST`).
+    .leftJoin('client', (join) =>
+      join
+        .onRef('client.account_id', '=', 'item.account_id')
+        .onRef('client.id', '=', 'item.client_id'),
     )
     .leftJoin('storage_location as location', (join) =>
       join
@@ -141,7 +158,8 @@ export async function saleItemRows(
       'item.sku',
       'item.client_code',
       'item.title',
-      'item.cost_cents',
+      SALE_CLIENT_ID.as('sale_client_id'),
+      SOLD_ITEM_COST.as('cost_cents'),
       'location.id as location_id',
       'location.code as location_code',
       'location.label as location_label',

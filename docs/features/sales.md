@@ -174,7 +174,13 @@ tax, other), each `estimated` or `actual`:
 
 - **Payout** (`netProceeds`): the sale price plus the shipping the buyer paid, minus every fee.
 - **Profit**: the payout minus the label cost the seller paid outside the payout (zero until
-  known) minus the items' cost; absent until every item has a cost.
+  known) minus the items' cost; absent until every item of the seller's own has a cost. An
+  item sold for a client cost the seller nothing ([consignment.md](consignment.md)), so it is
+  sold at a cost of zero, never a missing one (`SOLD_ITEM_COST` in `@listora/sales`, read by
+  the sale, the Sales list and its order by profit, Today's money, the profit dashboard, and
+  Reports alike): its sale has a profit with no cost to enter, shows no cost, and is the profit
+  before the split. A sale from before the item's client was added is the seller's own
+  (`SOLD_FOR_CLIENT`, in the same file) and keeps the item's cost.
 - **ROI** (`roiBasisPoints`): the profit over the cost, in basis points; absent for a zero cost.
 - **Estimates.** `feesEstimated` is true while any line is estimated, and the app labels the
   payout and profit "(estimated)".

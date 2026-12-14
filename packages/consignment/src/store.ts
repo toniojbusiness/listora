@@ -19,6 +19,8 @@ import type {
 import {
   recordEstimatedFees,
   replaceWithActualFees,
+  SALE_CLIENT_ID,
+  SOLD_FOR_CLIENT,
   STANDING_SALE_STATUSES,
   type ProfitFeeRow,
 } from '@listora/sales';
@@ -109,23 +111,9 @@ export type SaleScope =
 
 export type LoadedSaleRow = ConsignmentSaleRow & { status: SaleStatus };
 
-/**
- * Whether a sale of a client's item is that client's: only when it sold on or after the client
- * was added. An item that sold before, sorted to a client since, stays the seller's own sale:
- * its money was hers when it sold, so sorting old stock never makes a past sale owed to anyone.
- * For a query that names the sale `sale` and the item's client (left joined) `client`; it is
- * not true for an item with no client.
- */
-export const SOLD_FOR_CLIENT = sql<boolean>`client.created_at <= sale.sold_at`;
-
-/**
- * The client a sold item's sale is for, or null for the seller's own sale (`SOLD_FOR_CLIENT`).
- * Every query that says whose a sale is selects this, never the item's `client_id` alone, so
- * statements and the dashboards agree. It also needs the item named `item`.
- */
-export const SALE_CLIENT_ID = sql<
-  string | null
->`case when ${SOLD_FOR_CLIENT} then item.client_id end`;
+// Whose a sale is (`@listora/sales`, where every read of a sale's money shares it), for the
+// statements here and for the callers that already take it from this package.
+export { SALE_CLIENT_ID, SOLD_FOR_CLIENT };
 
 /** One row per sold item of the scope's sales, oldest sale first, a bundle's items together. */
 export async function loadSaleRows(
