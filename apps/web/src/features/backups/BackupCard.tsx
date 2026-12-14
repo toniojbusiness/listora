@@ -85,9 +85,11 @@ export function BackupCard({
       detail = WHAT_IT_HOLDS[kind];
       action =
         unavailable === undefined ? (
-          <Button onClick={onMake} aria-label={`Make it: ${title}`}>
-            Make it
-          </Button>
+          <Row>
+            <Button onClick={onMake} aria-label={`Make it: ${title}`}>
+              Make it
+            </Button>
+          </Row>
         ) : null;
       break;
     case 'working':
@@ -128,17 +130,21 @@ export function BackupCard({
     case 'ready':
       detail = readyText(phase.built);
       action = (
-        <Button variant="tertiary" onClick={onMake} aria-label={`Make again: ${title}`}>
-          Make again
-        </Button>
+        <Row>
+          <Button variant="tertiary" onClick={onMake} aria-label={`Make again: ${title}`}>
+            Make again
+          </Button>
+        </Row>
       );
       break;
     case 'failed':
       detail = phase.message;
       action = (
-        <Button onClick={onMake} aria-label={`Try again: ${title}`}>
-          Try again
-        </Button>
+        <Row>
+          <Button onClick={onMake} aria-label={`Try again: ${title}`}>
+            Try again
+          </Button>
+        </Row>
       );
       break;
   }
