@@ -103,6 +103,8 @@ tags:
     description: Bins where items are kept, such as B-12, and the items in each (docs/features/storage-bins.md).
   - name: clients
     description: The people whose items the seller sells for them, their pickups, and whose each item is (docs/features/clients.md).
+  - name: consignment
+    description: Consignment money, the deal's terms, each sale's split, monthly statements, payouts, supplies, and the seller's take-home (docs/features/consignment.md).
 paths:
   /health/live:
     get:
@@ -5232,6 +5234,342 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/DefaultError'
+  /v1/consignment/terms:
+    get:
+      tags:
+        - consignment
+      operationId: listConsignmentTerms
+      summary: List the consignment deal's versions
+      description: |
+        The standard deal, then each version the account recorded, by the day it took effect.
+        `inEffect` marks the one an item sold today in `timeZone` falls under.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The deal's versions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsignmentTermsList'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - consignment
+      operationId: createConsignmentTerms
+      summary: Record a new version of the deal
+      description: |
+        Items sold from `effectiveFrom` on fall under it; items sold before keep the terms they
+        sold under, and a line already paid never changes. A day that already has a version is
+        `409 already_exists`. `422` for a day outside 2000 to 2100, a threshold not in dollars, or
+        an unknown `timeZone` (which only says whether the new version is `inEffect` today).
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/SellerTimeZone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsignmentTermsCreate'
+      responses:
+        '201':
+          description: Recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsignmentTerms'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/terms/{termsId}:
+    parameters:
+      - $ref: '#/components/parameters/ConsignmentTermsId'
+    delete:
+      tags:
+        - consignment
+      operationId: deleteConsignmentTerms
+      summary: Delete a version of the deal
+      description: |
+        Items not paid yet go back to the version before it. Lines already paid stay as they
+        were paid.
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/sales/{saleId}/split:
+    parameters:
+      - $ref: '#/components/parameters/SaleId'
+    get:
+      tags:
+        - consignment
+      operationId: getSaleSplit
+      summary: Get a sale's split
+      description: |
+        Each client's item of the sale: what the buyer paid, the fees and shipping taken off
+        first, then the client's share and the seller's. Each item is tested by itself for the
+        high-value share, never the order's total. A line on a paid statement is as it was paid.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The sale's split.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleSplit'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/sales/{saleId}/site-payout:
+    parameters:
+      - $ref: '#/components/parameters/SaleId'
+    put:
+      tags:
+        - consignment
+      operationId: setSaleSitePayout
+      summary: Type the payout the marketplace showed for a sale
+      description: |
+        For a sale whose fees Listora only estimates: the payout the marketplace showed for the
+        whole order stands in for them, shared across the order's items by sale price, so the
+        lines are final and their statement can be marked paid. Typing it again replaces it.
+        `409 invalid_state_transition` for a sale with no client's item, one that no longer
+        stands, one whose fees the marketplace reported itself, or one already on a paid
+        statement (undo that payout first). `422` for a payout below 0, above the order's sale
+        prices plus the shipping the buyer paid, or not in dollars.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SitePayoutWrite'
+      responses:
+        '200':
+          description: The sale's split with the payout applied.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SaleSplit'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - consignment
+      operationId: clearSaleSitePayout
+      summary: Clear the payout typed for a sale
+      description: |
+        The sale's lines go back to the estimate. `409 invalid_state_transition` once the sale is
+        on a paid statement.
+      responses:
+        '204':
+          description: Cleared, or none was typed.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/clients/{clientId}/statements:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      tags:
+        - consignment
+      operationId: listClientStatements
+      summary: List a client's statements
+      description: |
+        The client's open statements, from the first month with an unpaid line through the
+        current month in `timeZone`, and every statement marked paid; the newest month first.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The client's statements.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientStatementList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/clients/{clientId}/statements/{month}:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+      - $ref: '#/components/parameters/StatementMonthPath'
+    get:
+      tags:
+        - consignment
+      operationId: getClientStatement
+      summary: Get a client's statement for a month
+      description: |
+        Each item sold, its split, any return of a paid sale taken off, and the total owed. An
+        open statement is computed from the sales as they are now; a paid one is as it was paid.
+        `422 validation_failed` for a month after the current one in `timeZone`.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The statement.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientStatement'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/clients/{clientId}/statements/{month}/payout:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+      - $ref: '#/components/parameters/StatementMonthPath'
+    post:
+      tags:
+        - consignment
+      operationId: payClientStatement
+      summary: Mark a client's statement paid
+      description: |
+        Freezes the statement's lines as shown and records the payout of their total, with the
+        client's payout method as it is now. Listora moves no money: the seller pays the client
+        by hand. `409 invalid_state_transition` while a line is from estimated fees, when
+        nothing is owed, or for a month on or before the client's latest paid one;
+        `409 version_conflict` when the total is no longer `expectedTotal`; `422` for a month or
+        a `paidOn` after today.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatementPayment'
+      responses:
+        '201':
+          description: Marked paid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientStatement'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - consignment
+      operationId: undoClientStatementPayout
+      summary: Undo a statement's payout
+      description: |
+        For a payout marked by mistake: the statement is open again and its lines are computed
+        from the sales as they are now. Only the client's latest paid statement can be undone
+        (`409 invalid_state_transition` for an earlier one).
+      responses:
+        '204':
+          description: Undone.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/payday:
+    get:
+      tags:
+        - consignment
+      operationId: getPayday
+      summary: Get what every client is owed for a month
+      description: |
+        Each client's statement for the month, by client number, and the totals owed and already
+        paid. `422 validation_failed` for a month after the current one in `timeZone`.
+      parameters:
+        - $ref: '#/components/parameters/StatementMonthQuery'
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The month's payday.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payday'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/take-home:
+    get:
+      tags:
+        - consignment
+      operationId: getTakeHome
+      summary: Get the seller's take-home for a month
+      description: |
+        What the seller keeps of the clients' items sold in the month, plus the profit of the
+        seller's own items, minus the month's supplies. `422 validation_failed` for a month after
+        the current one in `timeZone`.
+      parameters:
+        - $ref: '#/components/parameters/StatementMonthQuery'
+        - $ref: '#/components/parameters/SellerTimeZone'
+      responses:
+        '200':
+          description: The month's take-home.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TakeHome'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/consignment/supplies:
+    get:
+      tags:
+        - consignment
+      operationId: getSuppliesLog
+      summary: Get a month's supplies log
+      description: |
+        The month's supplies expenses, their total, and how often the seller restocks. A
+        purchase is added with `createExpense` under the log's `category` and removed with
+        `deleteExpense`.
+      parameters:
+        - $ref: '#/components/parameters/StatementMonthQuery'
+      responses:
+        '200':
+          description: The month's supplies.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuppliesLog'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
 components:
   securitySchemes:
     bearerAuth:
@@ -5445,6 +5783,35 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Id'
+    ConsignmentTermsId:
+      name: termsId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    StatementMonthPath:
+      name: month
+      in: path
+      required: true
+      description: The statement's calendar month, `YYYY-MM`.
+      schema:
+        $ref: '#/components/schemas/StatementMonth'
+    StatementMonthQuery:
+      name: month
+      in: query
+      required: true
+      description: The calendar month, `YYYY-MM`.
+      schema:
+        $ref: '#/components/schemas/StatementMonth'
+    SellerTimeZone:
+      name: timeZone
+      in: query
+      required: true
+      description: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
   responses:
     DefaultError:
       description: Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
@@ -15406,6 +15773,614 @@ components:
             to 999999. Small letters, a space or dash before the number, and missing or extra
             leading zeros are accepted and stored the one way (`jr 44` is `JR044`). Left out: the
             item takes its client's next code, unless it already has one, which it keeps.
+    ConsignmentReturnPolicy:
+      description: |
+        A `KnownConsignmentReturnPolicy`, or a policy added after this client was built. Clients
+        show an unknown policy generically.
+      anyOf:
+        - $ref: '#/components/schemas/KnownConsignmentReturnPolicy'
+        - type: string
+          maxLength: 64
+    KnownConsignmentReturnPolicy:
+      type: string
+      description: |
+        What a return does once its sale was paid out to the client: `deduct_from_next` takes the
+        client's share off their next statement; with `seller_covers` the client keeps it and the
+        seller bears the whole return.
+      enum:
+        - deduct_from_next
+        - seller_covers
+    ConsignmentTerms:
+      type: object
+      description: |
+        One version of the account's consignment deal (docs/features/consignment.md). The same deal
+        covers every client. Fees and shipping come off a sold item first; the client then gets
+        `clientShareBasisPoints` of what is left and the seller keeps the rest, or
+        `highValueClientShareBasisPoints` when the item's own sale price is strictly over
+        `highValueThreshold`. An item keeps the terms of the day it sold.
+      required:
+        - standard
+        - inEffect
+        - clientShareBasisPoints
+        - highValueThreshold
+        - highValueClientShareBasisPoints
+        - returnAfterPayout
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+          description: Absent for the standard deal, which cannot be deleted.
+        effectiveFrom:
+          type: string
+          format: date
+          description: The first day items sold fall under these terms; absent for the standard deal.
+        standard:
+          type: boolean
+          description: |
+            True for the deal every account starts with (40% to the client, 50% over $150.00, a
+            return after payout taken off the next statement), in effect until a version of the
+            account's own takes over.
+        inEffect:
+          type: boolean
+          description: True for the one version an item sold today falls under.
+        clientShareBasisPoints:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 10000
+          description: The client's part of what is left after fees and shipping; `4000` is 40%.
+        highValueThreshold:
+          $ref: '#/components/schemas/Money'
+          description: An item sold for more than this takes the high-value share.
+        highValueClientShareBasisPoints:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 10000
+        returnAfterPayout:
+          $ref: '#/components/schemas/ConsignmentReturnPolicy'
+    ConsignmentTermsList:
+      type: object
+      description: The standard deal, then the account's own versions by the day each took effect.
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          maxItems: 101
+          items:
+            $ref: '#/components/schemas/ConsignmentTerms'
+    ConsignmentTermsCreate:
+      type: object
+      additionalProperties: false
+      description: A new version of the deal, for items sold from `effectiveFrom` on.
+      required:
+        - effectiveFrom
+        - clientShareBasisPoints
+        - highValueThreshold
+        - highValueClientShareBasisPoints
+      properties:
+        effectiveFrom:
+          type: string
+          format: date
+        clientShareBasisPoints:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 10000
+        highValueThreshold:
+          $ref: '#/components/schemas/Money'
+          description: In dollars, 0 or more.
+        highValueClientShareBasisPoints:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 10000
+        returnAfterPayout:
+          $ref: '#/components/schemas/KnownConsignmentReturnPolicy'
+          description: '`deduct_from_next` when left out.'
+    ConsignmentLineKind:
+      description: |
+        A `KnownConsignmentLineKind`, or a kind added after this client was built. Clients show an
+        unknown kind with its amounts as given.
+      anyOf:
+        - $ref: '#/components/schemas/KnownConsignmentLineKind'
+        - type: string
+          maxLength: 64
+    KnownConsignmentLineKind:
+      type: string
+      description: |
+        `sale`: a client's item that sold. `return`: the return of a sale that was paid out on an
+        earlier statement; its amounts are negative.
+      enum:
+        - sale
+        - return
+    ConsignmentLineBasis:
+      description: |
+        A `KnownConsignmentLineBasis`, or a basis added after this client was built. Clients treat
+        an unknown basis as not final.
+      anyOf:
+        - $ref: '#/components/schemas/KnownConsignmentLineBasis'
+        - type: string
+          maxLength: 64
+    KnownConsignmentLineBasis:
+      type: string
+      description: |
+        Where a line's fees come from. `marketplace`: the marketplace's own figures. `entered`: the
+        payout the marketplace showed for the order, typed by the seller (`setSaleSitePayout`).
+        `estimated`: only Listora's estimate, so the line is not final: the app labels it
+        "estimated" and its statement cannot be marked paid until the payout is typed.
+      enum:
+        - marketplace
+        - entered
+        - estimated
+    ConsignmentLine:
+      type: object
+      description: |
+        One line of the split: a client's sold item with its fees and shipping taken off and what
+        is left shared, or the return of a paid sale. `net` is `salePrice` plus `shippingCharged`
+        minus `fees` and `shipping`, and `clientShare` plus `sellerShare` is always `net`. A loss
+        (`net` of zero or less) gives the client nothing.
+      required:
+        - kind
+        - clientId
+        - occurredOn
+        - marketplace
+        - salePrice
+        - shippingCharged
+        - fees
+        - shipping
+        - net
+        - clientShareBasisPoints
+        - clientShare
+        - sellerShare
+        - basis
+      properties:
+        kind:
+          $ref: '#/components/schemas/ConsignmentLineKind'
+        clientId:
+          $ref: '#/components/schemas/Id'
+        saleId:
+          $ref: '#/components/schemas/Id'
+          description: Absent on a paid line whose sale went with its marketplace's unlinking.
+        itemId:
+          $ref: '#/components/schemas/Id'
+          description: Absent on a paid line whose item is gone.
+        occurredOn:
+          type: string
+          format: date
+          description: The seller's day it sold or, for a return, the day it was returned.
+        marketplace:
+          $ref: '#/components/schemas/Marketplace'
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+        title:
+          type: string
+          maxLength: 500
+        salePrice:
+          $ref: '#/components/schemas/Money'
+          description: The item's own sale price, which the high-value rule tests.
+        shippingCharged:
+          $ref: '#/components/schemas/Money'
+          description: The item's share of the shipping the buyer paid.
+        fees:
+          $ref: '#/components/schemas/Money'
+          description: The item's share of the order's fees, labels left out.
+        shipping:
+          $ref: '#/components/schemas/Money'
+          description: The item's share of the labels the marketplace deducted and of those bought outside.
+        net:
+          $ref: '#/components/schemas/Money'
+          description: What is left to share.
+        clientShareBasisPoints:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 10000
+          description: The rate applied; `4000` is 40% to the client.
+        clientShare:
+          $ref: '#/components/schemas/Money'
+          description: Rounded half up to the cent.
+        sellerShare:
+          $ref: '#/components/schemas/Money'
+          description: The rest of `net`.
+        basis:
+          $ref: '#/components/schemas/ConsignmentLineBasis'
+        carriedOver:
+          type: boolean
+          description: |
+            On a statement's line: true when it fell before the statement's month and was not paid
+            then.
+        paidWith:
+          $ref: '#/components/schemas/ConsignmentLinePayout'
+    ConsignmentLinePayout:
+      type: object
+      description: The paid statement a line is on. A line with one is frozen as it was paid.
+      required:
+        - month
+        - paidOn
+      properties:
+        month:
+          $ref: '#/components/schemas/StatementMonth'
+        paidOn:
+          type: string
+          format: date
+    StatementMonth:
+      type: string
+      description: A calendar month in the seller's time zone, `YYYY-MM`.
+      pattern: ^[0-9]{4}-(0[1-9]|1[0-2])$
+      minLength: 7
+      maxLength: 7
+    SaleSplit:
+      type: object
+      description: |
+        The split of a sale's items that are clients' (docs/features/consignment.md). `lines` is
+        empty for a sale with no client's item, and for one canceled or returned before it was paid
+        out. A sale paid out and then returned has its paid line and the return's.
+      required:
+        - saleId
+        - lines
+        - sitePayoutNeeded
+        - sitePayoutAllowed
+      properties:
+        saleId:
+          $ref: '#/components/schemas/Id'
+        lines:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ConsignmentLine'
+        sitePayout:
+          $ref: '#/components/schemas/Money'
+          description: The payout the seller typed for the order, when they did.
+        sitePayoutNeeded:
+          type: boolean
+          description: True while a line is from estimated fees; the app asks for the payout the site showed.
+        sitePayoutAllowed:
+          type: boolean
+          description: |
+            Whether `setSaleSitePayout` is open now: the sale stands, has a client's item, its fees
+            are not the marketplace's own, and none of it is on a paid statement.
+    SitePayoutWrite:
+      type: object
+      additionalProperties: false
+      description: The payout the marketplace showed the seller for the whole order.
+      required:
+        - payout
+      properties:
+        payout:
+          $ref: '#/components/schemas/Money'
+          description: In dollars, from 0 to the order's sale prices plus the shipping the buyer paid.
+    StatementStatus:
+      description: |
+        A `KnownStatementStatus`, or a status added after this client was built. Clients show an
+        unknown status as closed and offer no payout.
+      anyOf:
+        - $ref: '#/components/schemas/KnownStatementStatus'
+        - type: string
+          maxLength: 64
+    KnownStatementStatus:
+      type: string
+      description: |
+        `open`: not paid; its lines are computed from the sales each time. `paid`: marked paid; its
+        lines are frozen. `settled`: a later month's payout covered everything through this month
+        (`settledByMonth`), so it has nothing left.
+      enum:
+        - open
+        - paid
+        - settled
+    StatementPayBlocker:
+      description: |
+        A `KnownStatementPayBlocker`, or a reason added after this client was built. Clients show
+        `payBlockerMessage` for any reason.
+      anyOf:
+        - $ref: '#/components/schemas/KnownStatementPayBlocker'
+        - type: string
+          maxLength: 64
+    KnownStatementPayBlocker:
+      type: string
+      description: |
+        Why an open statement cannot be marked paid now. `no_lines`: nothing is on it.
+        `estimated_lines`: a line is still from estimated fees. `nothing_owed`: the total is zero
+        or less, so it carries to the next statement.
+      enum:
+        - no_lines
+        - estimated_lines
+        - nothing_owed
+    StatementTotals:
+      type: object
+      description: A statement's lines added up.
+      required:
+        - lineCount
+        - estimatedCount
+        - salePrice
+        - deductions
+        - net
+        - clientTotal
+        - sellerTotal
+        - carriedClientTotal
+      properties:
+        lineCount:
+          type: integer
+          format: int32
+          minimum: 0
+        estimatedCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Lines still from estimated fees.
+        salePrice:
+          $ref: '#/components/schemas/Money'
+        deductions:
+          $ref: '#/components/schemas/Money'
+          description: Fees and shipping taken off before the split, less the shipping buyers paid.
+        net:
+          $ref: '#/components/schemas/Money'
+        clientTotal:
+          $ref: '#/components/schemas/Money'
+          description: What the client is owed; negative when returns outweigh the sales.
+        sellerTotal:
+          $ref: '#/components/schemas/Money'
+        carriedClientTotal:
+          $ref: '#/components/schemas/Money'
+          description: The part of `clientTotal` from lines before the month began.
+    StatementPayout:
+      type: object
+      description: How and when a statement was paid.
+      required:
+        - paidOn
+        - amount
+        - markedAt
+      properties:
+        paidOn:
+          type: string
+          format: date
+          description: The day the seller paid the client.
+        amount:
+          $ref: '#/components/schemas/Money'
+        method:
+          $ref: '#/components/schemas/ClientPayoutMethod'
+          description: How the client was paid, as their profile said that day.
+        note:
+          type: string
+          maxLength: 500
+        markedAt:
+          $ref: '#/components/schemas/Timestamp'
+    ClientStatementSummary:
+      type: object
+      description: |
+        A client's statement for a month, without its lines. An open statement holds every line
+        not paid yet that fell on or before the month's last day, so what an earlier month left
+        unpaid is carried onto it.
+      required:
+        - clientId
+        - month
+        - status
+        - totals
+      properties:
+        clientId:
+          $ref: '#/components/schemas/Id'
+        month:
+          $ref: '#/components/schemas/StatementMonth'
+        status:
+          $ref: '#/components/schemas/StatementStatus'
+        totals:
+          $ref: '#/components/schemas/StatementTotals'
+        payBlocker:
+          $ref: '#/components/schemas/StatementPayBlocker'
+          description: Present on an open statement that cannot be marked paid now.
+        payBlockerMessage:
+          type: string
+          maxLength: 300
+          description: The reason in a sentence the app shows as given; present with `payBlocker`.
+        settledByMonth:
+          $ref: '#/components/schemas/StatementMonth'
+          description: Present on a `settled` statement.
+        payout:
+          $ref: '#/components/schemas/StatementPayout'
+          description: Present on a `paid` statement.
+    ClientStatementList:
+      type: object
+      description: A client's statements, the newest month first.
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          maxItems: 1300
+          items:
+            $ref: '#/components/schemas/ClientStatementSummary'
+    ClientStatement:
+      type: object
+      description: |
+        A client's statement for a month with its lines, oldest first. The lines of a `paid`
+        statement are as they were paid; those of an `open` one are today's.
+      required:
+        - client
+        - month
+        - status
+        - totals
+        - lines
+      properties:
+        client:
+          $ref: '#/components/schemas/ItemClient'
+        month:
+          $ref: '#/components/schemas/StatementMonth'
+        status:
+          $ref: '#/components/schemas/StatementStatus'
+        totals:
+          $ref: '#/components/schemas/StatementTotals'
+        lines:
+          type: array
+          maxItems: 5000
+          items:
+            $ref: '#/components/schemas/ConsignmentLine'
+        payBlocker:
+          $ref: '#/components/schemas/StatementPayBlocker'
+          description: Present on an open statement that cannot be marked paid now.
+        payBlockerMessage:
+          type: string
+          maxLength: 300
+          description: The reason in a sentence the app shows as given; present with `payBlocker`.
+        settledByMonth:
+          $ref: '#/components/schemas/StatementMonth'
+          description: Present on a `settled` statement.
+        payout:
+          $ref: '#/components/schemas/StatementPayout'
+          description: Present on a `paid` statement.
+    StatementPayment:
+      type: object
+      additionalProperties: false
+      description: Marks a statement paid.
+      required:
+        - paidOn
+        - timeZone
+        - expectedTotal
+      properties:
+        paidOn:
+          type: string
+          format: date
+          description: The day the seller paid the client; never after today.
+        timeZone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The seller's IANA time zone, in which the statement's days are counted.
+        expectedTotal:
+          $ref: '#/components/schemas/Money'
+          description: |
+            The `totals.clientTotal` the seller saw. The payout is refused when the statement has
+            changed since, so the amount paid is always the amount shown.
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+    Payday:
+      type: object
+      description: What every client is owed for a month, by client number.
+      required:
+        - month
+        - clients
+        - owedTotal
+        - paidTotal
+        - estimatedCount
+      properties:
+        month:
+          $ref: '#/components/schemas/StatementMonth'
+        clients:
+          type: array
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/PaydayClient'
+        owedTotal:
+          $ref: '#/components/schemas/Money'
+          description: The open statements' totals that are owed (more than zero), added up.
+        paidTotal:
+          $ref: '#/components/schemas/Money'
+          description: The month's payouts already made.
+        estimatedCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Lines across the open statements still from estimated fees.
+    PaydayClient:
+      type: object
+      required:
+        - client
+        - statement
+      properties:
+        client:
+          $ref: '#/components/schemas/ItemClient'
+        payoutMethod:
+          $ref: '#/components/schemas/ClientPayoutMethod'
+          description: How the client is paid now, when their profile says.
+        statement:
+          $ref: '#/components/schemas/ClientStatementSummary'
+    TakeHome:
+      type: object
+      description: |
+        The seller's take-home for a month: what the seller keeps of the clients' items sold in it
+        (returns of paid sales taken off in the month of the return), plus the profit of the
+        seller's own and unsorted items, minus the month's supplies.
+      required:
+        - month
+        - clientItemsSold
+        - sellerShare
+        - clientShare
+        - ownItemsSold
+        - ownProfit
+        - supplies
+        - takeHome
+        - estimated
+      properties:
+        month:
+          $ref: '#/components/schemas/StatementMonth'
+        clientItemsSold:
+          type: integer
+          format: int32
+          minimum: 0
+        sellerShare:
+          $ref: '#/components/schemas/Money'
+          description: What the seller keeps of the clients' items.
+        clientShare:
+          $ref: '#/components/schemas/Money'
+          description: What the clients earned on them.
+        ownItemsSold:
+          type: integer
+          format: int32
+          minimum: 0
+        ownProfit:
+          $ref: '#/components/schemas/Money'
+          description: The own items' sale prices and shipping charged, minus fees, shipping, and their cost.
+        supplies:
+          $ref: '#/components/schemas/Money'
+        takeHome:
+          $ref: '#/components/schemas/Money'
+          description: '`sellerShare` plus `ownProfit`, minus `supplies`.'
+        estimated:
+          type: boolean
+          description: True while any sale it counts has estimated fees.
+    SuppliesLog:
+      type: object
+      description: |
+        The month's shipping supplies: the expenses recorded under `category` (`createExpense`),
+        their total, and how often the seller restocks.
+      required:
+        - month
+        - category
+        - entries
+        - total
+        - restockDays
+      properties:
+        month:
+          $ref: '#/components/schemas/StatementMonth'
+        category:
+          type: string
+          maxLength: 100
+          description: The expense category supplies are recorded under; the app sends it to `createExpense`.
+        entries:
+          type: array
+          maxItems: 1000
+          description: Oldest day first.
+          items:
+            $ref: '#/components/schemas/Expense'
+        total:
+          $ref: '#/components/schemas/Money'
+        restockDays:
+          type: integer
+          format: int32
+          minimum: 0
+          description: The days in the month supplies were bought on.
+        lastRestockedOn:
+          type: string
+          format: date
+          description: The last day supplies were bought, in the year up to the month's end.
+        averageDaysBetweenRestocks:
+          type: integer
+          format: int32
+          minimum: 0
+          description: |
+            The average gap between restock days in the year up to the month's end; absent with
+            fewer than two.
     ScanPrices:
       type: object
       description: |

@@ -263,7 +263,13 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
         const before = ownerColumnsOf(row);
         const after = await movedOwnerColumns(trx, tenant, before, owner, body.assignCodes);
         if (sameOwner(before, after)) continue;
-        await setItemOwner(trx, tenant, row.id, after).catch(translateCodeWriteError);
+        await setItemOwner(trx, tenant, row.id, after).catch((error: unknown) =>
+          translateMoveError(
+            error,
+            row,
+            before.client_id === null ? undefined : formerClients.get(before.client_id),
+          ),
+        );
         changed.push(row.id);
         await writeAudit(trx, tenant, {
           itemId: row.id,
@@ -441,6 +447,27 @@ function translateCodeWriteError(error: unknown): never {
     );
   }
   throw error;
+}
+
+/**
+ * A move the database refused: an item with a sale already paid out to its client stays that
+ * client's (`inventory_item_paid_out_stays`, docs/features/consignment.md).
+ */
+function translateMoveError(
+  error: unknown,
+  item: InventoryItem,
+  former: ClientRow | undefined,
+): never {
+  if (isPgError(error, PG_ERROR.checkViolation, 'inventory_item_paid_out_stays')) {
+    const whose = former === undefined ? 'its client' : `Client ${String(former.number)}`;
+    throw new ApiError(
+      'invalid_state_transition',
+      `${item.client_code ?? 'This item'} has a sale that was already paid out to ${whose}, so it stays theirs. ` +
+        'To move it, undo that payout first.',
+      { cause: error },
+    );
+  }
+  return translateCodeWriteError(error);
 }
 
 function ownerColumnsOf(row: InventoryItem): OwnerColumns {

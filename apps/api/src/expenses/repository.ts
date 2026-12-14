@@ -4,7 +4,7 @@
  */
 import type { DbExecutor, ExpenseTable } from '@listora/db';
 import { mileageRate, type MileageRateChoice } from '@listora/sales';
-import type { Insertable, Selectable } from 'kysely';
+import { sql, type Insertable, type Selectable } from 'kysely';
 
 import type { Tenant } from '../tenancy.ts';
 
@@ -97,6 +97,29 @@ export async function yearExpenseRows(
     .where('expense.incurred_on', '<=', `${String(year)}-12-31`)
     .orderBy('expense.incurred_on')
     .orderBy('expense.id')
+    .limit(5000)
+    .execute();
+}
+
+/**
+ * The money spent in one category from `from` to `to` (both days included), oldest day first.
+ * The category matches whatever its case, as Reports groups categories. Miles are left out.
+ */
+export async function categorySpendRows(
+  db: DbExecutor,
+  tenant: Tenant,
+  filter: { category: string; from: string; to: string },
+): Promise<ExpenseRow[]> {
+  return db
+    .selectFrom('expense')
+    .selectAll()
+    .where('account_id', '=', tenant.accountId)
+    .where('kind', '=', 'spend')
+    .where(sql<boolean>`lower(category) = lower(${filter.category})`)
+    .where('incurred_on', '>=', filter.from)
+    .where('incurred_on', '<=', filter.to)
+    .orderBy('incurred_on')
+    .orderBy('id')
     .limit(5000)
     .execute();
 }

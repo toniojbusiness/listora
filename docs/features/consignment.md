@@ -3,8 +3,218 @@
 When a client's item sells, fees and shipping come off first, then the seller and the client
 share what is left under the account's deal. This feature holds the deal's terms, the split of
 each sale, the monthly statement per client, payouts marked paid, the supplies log, and the
-seller's take-home.
+seller's take-home. Listora moves no money: the seller pays each client by hand and marks the
+statement paid. Clients and whose each item is are in [clients.md](clients.md).
 
-Not built yet: pieces P5a (rules and API, in `packages/consignment` and
-`apps/api/src/consignment`) and P5b (screens) of the consignment build fill this doc in. The
-clients and whose each item is already exist; see [clients.md](clients.md).
+Code: `packages/consignment` (the rules, pure: `terms.ts`, `split.ts`, `lines.ts`,
+`statement.ts`, `take-home.ts`, `supplies.ts`, `month.ts`; and `store.ts`, which reads the sales
+they are computed from and keeps what was paid), `apps/api/src/consignment` (the routes, the
+checks and sentences, the views), the category filter in `apps/api/src/expenses`
+(`categorySpendRows`, `SUPPLIES_CATEGORY`), and the refused move in
+`apps/api/src/clients/routes.ts` (`translateMoveError`). The screens are piece P5b of the
+consignment build (not built yet). No AI and no marketplace call is involved.
+
+## The split
+
+One sold item of a client, in integer cents (`splitNet`, `itemNets`, `saleLines`):
+
+- **Fees and shipping come off first.** The item's net is its sale price plus its share of the
+  shipping the buyer paid, minus its share of the fees and of the shipping cost (the labels the
+  marketplace deducted and the ones bought outside the payout). The shares are
+  `soldItemMoney`'s, the same the sale screen, the profit dashboard, and Reports use
+  ([sales.md](sales.md#payout-profit-and-roi)), so every screen agrees to the cent. The item's
+  cost plays no part: a client's item cost the seller nothing.
+- **Then the deal.** The client gets 40% of the net and the seller keeps 60%. When the item's
+  own sale price is strictly over $150.00, the net is shared 50/50: $150.00 is 60/40, $150.01 is
+  50/50. The test is on the sale price, not on the net.
+- **A bundle is split item by item.** Each item is tested by itself, never the order's total:
+  $90 and $80 in one $170 order both stay 60/40. Each takes its own share of the order's fees.
+- **Rounding.** The client's share is rounded half up to the cent, in whole-number arithmetic;
+  the seller's share is the rest, so the two always add up to the net.
+- **A loss is the seller's.** A net of zero or less gives the client $0.
+
+The examples the seller approved: a $100 sale with $10 of fees is $36 to the client and $54 to
+the seller; a $200 sale with $20 of fees is $90 each.
+
+## The terms
+
+The deal is one for the whole account, and it is data: `consignment_terms` holds a row per
+version with the day it took effect. An item falls under the latest version that took effect on
+or before the day it sold (`termsOn`), so a new agreement adds a row and items sold before it
+keep the terms they sold under. Until an account records a version, every sale is under the
+standard deal (`STANDARD_TERMS`: 40% to the client, 50% over $150.00, a return after payout
+taken off the next statement), which is no row and cannot be deleted.
+
+A version also says what a return does once its sale was paid out (`return_after_payout`):
+`deduct_from_next`, or `seller_covers`. The seller was not sure of this rule, so it is a field
+of the terms rather than code: changing it is one new version. The policy is the one in effect
+on the day of the return, not the day of the sale.
+
+`listConsignmentTerms` lists the standard deal and the versions, marking the one in effect
+today; `createConsignmentTerms` adds a version (a day that already has one is `409`);
+`deleteConsignmentTerms` removes one. Neither changes a line already paid.
+
+## Statements
+
+A statement is one client's month (`YYYY-MM`, in the seller's time zone, sent as `timeZone`
+like Reports' year).
+
+- **Computed on read.** An open statement has no row. Its lines are computed from `sale`,
+  `sale_item`, and `fee_line` each time (`loadOpenLines`), so the sales code has no hook and an
+  open statement always shows today's fees. Only sales that stand count (detected, confirmed,
+  or shipped); a sale canceled or returned before it was paid simply has no line.
+- **What a month holds.** Every line not paid yet that fell on or before the month's last day
+  (`linesThrough`). What an earlier month left unpaid is carried onto it and marked
+  `carriedOver`: a sale recorded late, a return after payout, a month whose total was nothing
+  to pay. So nothing is left behind, and marking a month paid settles everything through it.
+- **Frozen when paid.** `payClientStatement` writes the statement, its lines as they were shown
+  (`consignment_statement_line`), and the payout of their total with the client's payout method
+  as it was that day (`consignment_payout`). A paid statement never changes: later fees, a
+  changed profile, or new terms leave it as it was paid. The request carries the total the
+  seller saw (`expectedTotal`); if the statement changed since, the answer is
+  `409 version_conflict` and nothing is paid, so the amount paid is always the amount shown.
+- **What stops a payout** (`payBlocker`, with a sentence the app shows as given): no line; a
+  line still from estimated fees; a total of zero or less, which carries to the next statement.
+- **Paid in order.** A month on or before the client's latest paid month is closed: `paid`
+  when it was marked itself, `settled` when a later month's payout covered it. A sale recorded
+  for such a month goes onto the next open statement.
+- **Undo.** `undoClientStatementPayout` deletes a payout marked by mistake; the statement is
+  open again and computed from the sales as they are now. Only the client's latest paid
+  statement can be undone, because a later one may hold the return of a sale it paid.
+- **Lists.** `listClientStatements` gives a client's open months (from the first month with an
+  unpaid line through the current one) and the paid ones; `getPayday` gives every client's
+  statement for a month, by client number, with the totals owed and already paid.
+
+### Estimated fees
+
+Fees are the marketplace's own only where its API reports them; elsewhere `fee_line` holds the
+fee table's estimate, or nothing ([sales.md](sales.md#fee-lines)). A line says where its fees
+come from (`basis`):
+
+- `marketplace`: the marketplace's own fee lines.
+- `estimated`: only the estimate, or no fee line at all. The app shows the line as estimated,
+  and its statement cannot be marked paid.
+- `entered`: the seller typed the payout the marketplace showed for the order
+  (`setSaleSitePayout`, kept in `consignment_site_payout`). It stands in for the fees: each
+  item's share of it, by sale price, is its price and shipping charged less its fees, and the
+  label bought outside the payout still comes off. The line is then final.
+
+The payout is the whole order's, as the marketplace shows it, from $0 to what the buyer paid.
+It is refused for a sale with no client's item, one that no longer stands, one whose fees the
+marketplace reported itself (they win, and a typed payout is then ignored), and one already on
+a paid statement. It changes only consignment's lines: the sale's own fee lines, and so the
+sale screen and Reports, still show the estimate (see Open items).
+
+### A return after payout
+
+When a sale on a paid statement is returned or canceled, the next open statement carries a
+`return` line dated the day of the return (`returnLine`): the paid line's amounts, negated. It
+takes the client's share back and the seller's too, so the seller's take-home loses the sale.
+Under `seller_covers` the client's share of the line is $0 and the seller bears the whole net.
+The line is frozen with the statement it is paid on, so a return is taken off once. A return
+larger than the month's sales leaves nothing to pay and carries on until later sales cover it.
+
+### An item with a paid-out sale stays its client's
+
+The rule the clients groundwork left open: an item with a sale already paid out to its client
+cannot be moved to another client or to the seller's own. The payout was made to that client,
+and a later return has to come off that client's statement; moving the item would leave money
+paid to someone the item no longer belongs to. `setItemsOwner` answers
+`409 invalid_state_transition` with "JR044 has a sale that was already paid out to Client 1,
+so it stays theirs. To move it, undo that payout first.", and moves none of the request's
+items. The database holds the rule whatever writes the row (the trigger
+`inventory_item_paid_out_stays`). What still moves: an item whose sale is not paid yet (its line
+follows it to the new client's statement), a move within the client (to another pickup), and
+any item once its payout is undone.
+
+### Locks
+
+Marking a statement paid takes the client's row, then that client's sold items in id order
+(`lockClientSoldItems`), the same order every change of an item's owner takes them
+([clients.md](clients.md#codes)). Typing a sale's payout takes the sale's items. So a line is
+never frozen while its item changes hands or its payout is being typed, and two payouts of one
+statement cannot both land (`consignment_statement_account_id_client_id_month_key`, and one
+line per sold item, `consignment_statement_line_sale_item_key`).
+
+## Supplies and take-home
+
+- **Supplies.** A supplies purchase is an expense ([expenses.md](expenses.md)) recorded with
+  `createExpense` under the category `Supplies`. `getSuppliesLog` reads a month's expenses of
+  that category, whatever its case (`categorySpendRows`): the entries, their total, the days
+  supplies were bought on, and, over the year up to the month's end, the last restock day and
+  the average gap between restock days.
+- **Take-home** (`getTakeHome`, `takeHome`): what the seller keeps of the clients' items sold
+  in the month, plus the profit of the seller's own and unsorted items (their net less their
+  cost), minus the month's supplies. A sale counts in the month it sold, paid out or not; the
+  return of a paid sale counts against the month it came back in. It is marked `estimated` while
+  any sale it counts has estimated fees. Other expenses (miles, parking) are not taken off: the
+  seller's only cost of the consignment business is supplies.
+
+## The API
+
+Tag `consignment` (`packages/api-contract/paths/consignment.yaml`): `listConsignmentTerms`,
+`createConsignmentTerms`, `deleteConsignmentTerms`, `getSaleSplit`, `setSaleSitePayout`,
+`clearSaleSitePayout`, `listClientStatements`, `getClientStatement`, `payClientStatement`,
+`undoClientStatementPayout`, `getPayday`, `getTakeHome`, `getSuppliesLog`. Sentences and math
+are the server's, so the iPad, the iPhone, and the later web app show the same words and
+numbers. Another account's client, sale, or terms are `404`. Nothing here writes to a
+marketplace, so read-only connections ([read-only.md](read-only.md)) need no check.
+
+Other backend code reads the same money from `@listora/consignment`: `loadOpenLines` (what is
+not paid yet), `loadMonthLines` (what a month earned, for a client or all), `loadPaidStatements`,
+and `loadPaidLines`.
+
+## Local development
+
+Nothing to switch on and no credential.
+
+- `packages/consignment/src/*.test.ts`: the golden cases. The $100 and $200 examples, exactly
+  $150.00 and $150.01, a bundle, rounding that always adds up (every net and rate), a negative
+  net, estimated fees flagged and a typed payout standing in for them, a return after payout
+  under both policies, the terms of the day, what a month's statement holds, what stops a
+  payout, the open months, take-home, and the restock pace.
+- `apps/api/src/consignment/consignment.int.test.ts`: the API on a real Postgres. A sale's
+  split, a statement with a carried line and a sale at 10 pm on the month's last day, the
+  payout refused on a stale total, the paid statement frozen, a return after payout on the next
+  statement and taken off once, undo in order, the item that stays its client's (by the API and
+  by the database), a payout and a move racing, two payouts racing, the terms' versions, payday,
+  supplies, take-home, an unlinked marketplace's paid line kept, and other accounts kept out.
+
+## Data
+
+Migration `20261214022756_consignment`.
+
+- `consignment_terms`: `effective_from` (one version per day), `client_share_basis_points`,
+  `high_value_threshold_cents`, `high_value_client_share_basis_points`, and
+  `return_after_payout` (`CONSIGNMENT_RETURN_POLICIES`).
+- `consignment_site_payout`: `sale_id` and the `payout_cents` the seller typed; it goes with
+  its sale.
+- `consignment_statement`: a statement marked paid, one per client and `month` (`YYYY-MM`),
+  with the `time_zone` its days were counted in. A client with one cannot be deleted.
+- `consignment_statement_line`: a paid statement's line, `kind` (`CONSIGNMENT_LINE_KINDS`) with
+  the day, the item's code and title as they were, each amount, the rate, both shares, and
+  `basis` (`CONSIGNMENT_PAID_LINE_BASES`; never estimated). The shares add up to the net and the
+  net to its parts (two CHECKs). Its sale and item references go null when the marketplace is
+  unlinked ([privacy.md](privacy.md#unlinking-a-marketplace)); the line stays.
+- `consignment_payout`: the statement's `paid_on`, `amount_cents` (more than zero), the client's
+  `method_label` and `method_handle` that day, and a `note`.
+- The trigger `inventory_item_paid_out_stays` on `inventory_item.client_id`.
+
+Everything goes with the account when it is deleted (foreign-key cascade). A payout's method is
+a label and a handle, never an account or card number, as on the client's profile.
+
+## Open items
+
+- **The screens** (P5b): the split on a sale, the statement, payday, the supplies log, and
+  take-home; a seed of a client's sale for their UI tests in the e2e stack's slot.
+- **A typed payout and the sale's own fees.** The payout stands in for the fees on the
+  statement only. Writing it to the sale as its fees would make the sale screen and Reports
+  final too.
+- **A client who owes and has nothing left to sell.** A return after payout with no later sale
+  stays on the open statement; there is no way to mark it settled by hand.
+- **An old item sorted to a client** brings its unpaid sales onto that client's statement. The
+  seller marks that statement paid if the client was paid outside Listora.
+- **Supplies in the expenses list.** `listExpenses` takes no category yet; the supplies log has
+  its own endpoint.
+- **Legal and tax** (sales tax, year-end forms for clients) are out of scope: Listora keeps
+  records only.

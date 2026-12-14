@@ -1868,6 +1868,139 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /v1/items/{itemId}/client-code`.
     /// - Remark: Generated from `#/paths//v1/items/{itemId}/client-code/put(setItemClientCode)`.
     func setItemClientCode(_ input: Operations.SetItemClientCode.Input) async throws -> Operations.SetItemClientCode.Output
+    /// List the consignment deal's versions
+    ///
+    /// The standard deal, then each version the account recorded, by the day it took effect.
+    /// `inEffect` marks the one an item sold today in `timeZone` falls under.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/terms`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/get(listConsignmentTerms)`.
+    func listConsignmentTerms(_ input: Operations.ListConsignmentTerms.Input) async throws -> Operations.ListConsignmentTerms.Output
+    /// Record a new version of the deal
+    ///
+    /// Items sold from `effectiveFrom` on fall under it; items sold before keep the terms they
+    /// sold under, and a line already paid never changes. A day that already has a version is
+    /// `409 already_exists`. `422` for a day outside 2000 to 2100, a threshold not in dollars, or
+    /// an unknown `timeZone` (which only says whether the new version is `inEffect` today).
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/consignment/terms`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/post(createConsignmentTerms)`.
+    func createConsignmentTerms(_ input: Operations.CreateConsignmentTerms.Input) async throws -> Operations.CreateConsignmentTerms.Output
+    /// Delete a version of the deal
+    ///
+    /// Items not paid yet go back to the version before it. Lines already paid stay as they
+    /// were paid.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/terms/{termsId}`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/{termsId}/delete(deleteConsignmentTerms)`.
+    func deleteConsignmentTerms(_ input: Operations.DeleteConsignmentTerms.Input) async throws -> Operations.DeleteConsignmentTerms.Output
+    /// Get a sale's split
+    ///
+    /// Each client's item of the sale: what the buyer paid, the fees and shipping taken off
+    /// first, then the client's share and the seller's. Each item is tested by itself for the
+    /// high-value share, never the order's total. A line on a paid statement is as it was paid.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/sales/{saleId}/split`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/split/get(getSaleSplit)`.
+    func getSaleSplit(_ input: Operations.GetSaleSplit.Input) async throws -> Operations.GetSaleSplit.Output
+    /// Type the payout the marketplace showed for a sale
+    ///
+    /// For a sale whose fees Listora only estimates: the payout the marketplace showed for the
+    /// whole order stands in for them, shared across the order's items by sale price, so the
+    /// lines are final and their statement can be marked paid. Typing it again replaces it.
+    /// `409 invalid_state_transition` for a sale with no client's item, one that no longer
+    /// stands, one whose fees the marketplace reported itself, or one already on a paid
+    /// statement (undo that payout first). `422` for a payout below 0, above the order's sale
+    /// prices plus the shipping the buyer paid, or not in dollars.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/consignment/sales/{saleId}/site-payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)`.
+    func setSaleSitePayout(_ input: Operations.SetSaleSitePayout.Input) async throws -> Operations.SetSaleSitePayout.Output
+    /// Clear the payout typed for a sale
+    ///
+    /// The sale's lines go back to the estimate. `409 invalid_state_transition` once the sale is
+    /// on a paid statement.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/sales/{saleId}/site-payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)`.
+    func clearSaleSitePayout(_ input: Operations.ClearSaleSitePayout.Input) async throws -> Operations.ClearSaleSitePayout.Output
+    /// List a client's statements
+    ///
+    /// The client's open statements, from the first month with an unpaid line through the
+    /// current month in `timeZone`, and every statement marked paid; the newest month first.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/clients/{clientId}/statements`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/get(listClientStatements)`.
+    func listClientStatements(_ input: Operations.ListClientStatements.Input) async throws -> Operations.ListClientStatements.Output
+    /// Get a client's statement for a month
+    ///
+    /// Each item sold, its split, any return of a paid sale taken off, and the total owed. An
+    /// open statement is computed from the sales as they are now; a paid one is as it was paid.
+    /// `422 validation_failed` for a month after the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/clients/{clientId}/statements/{month}`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/get(getClientStatement)`.
+    func getClientStatement(_ input: Operations.GetClientStatement.Input) async throws -> Operations.GetClientStatement.Output
+    /// Mark a client's statement paid
+    ///
+    /// Freezes the statement's lines as shown and records the payout of their total, with the
+    /// client's payout method as it is now. Listora moves no money: the seller pays the client
+    /// by hand. `409 invalid_state_transition` while a line is from estimated fees, when
+    /// nothing is owed, or for a month on or before the client's latest paid one;
+    /// `409 version_conflict` when the total is no longer `expectedTotal`; `422` for a month or
+    /// a `paidOn` after today.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)`.
+    func payClientStatement(_ input: Operations.PayClientStatement.Input) async throws -> Operations.PayClientStatement.Output
+    /// Undo a statement's payout
+    ///
+    /// For a payout marked by mistake: the statement is open again and its lines are computed
+    /// from the sales as they are now. Only the client's latest paid statement can be undone
+    /// (`409 invalid_state_transition` for an earlier one).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)`.
+    func undoClientStatementPayout(_ input: Operations.UndoClientStatementPayout.Input) async throws -> Operations.UndoClientStatementPayout.Output
+    /// Get what every client is owed for a month
+    ///
+    /// Each client's statement for the month, by client number, and the totals owed and already
+    /// paid. `422 validation_failed` for a month after the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/payday`.
+    /// - Remark: Generated from `#/paths//v1/consignment/payday/get(getPayday)`.
+    func getPayday(_ input: Operations.GetPayday.Input) async throws -> Operations.GetPayday.Output
+    /// Get the seller's take-home for a month
+    ///
+    /// What the seller keeps of the clients' items sold in the month, plus the profit of the
+    /// seller's own items, minus the month's supplies. `422 validation_failed` for a month after
+    /// the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/take-home`.
+    /// - Remark: Generated from `#/paths//v1/consignment/take-home/get(getTakeHome)`.
+    func getTakeHome(_ input: Operations.GetTakeHome.Input) async throws -> Operations.GetTakeHome.Output
+    /// Get a month's supplies log
+    ///
+    /// The month's supplies expenses, their total, and how often the seller restocks. A
+    /// purchase is added with `createExpense` under the log's `category` and removed with
+    /// `deleteExpense`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/supplies`.
+    /// - Remark: Generated from `#/paths//v1/consignment/supplies/get(getSuppliesLog)`.
+    func getSuppliesLog(_ input: Operations.GetSuppliesLog.Input) async throws -> Operations.GetSuppliesLog.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -5093,6 +5226,257 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// List the consignment deal's versions
+    ///
+    /// The standard deal, then each version the account recorded, by the day it took effect.
+    /// `inEffect` marks the one an item sold today in `timeZone` falls under.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/terms`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/get(listConsignmentTerms)`.
+    public func listConsignmentTerms(
+        query: Operations.ListConsignmentTerms.Input.Query,
+        headers: Operations.ListConsignmentTerms.Input.Headers = .init()
+    ) async throws -> Operations.ListConsignmentTerms.Output {
+        try await listConsignmentTerms(Operations.ListConsignmentTerms.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Record a new version of the deal
+    ///
+    /// Items sold from `effectiveFrom` on fall under it; items sold before keep the terms they
+    /// sold under, and a line already paid never changes. A day that already has a version is
+    /// `409 already_exists`. `422` for a day outside 2000 to 2100, a threshold not in dollars, or
+    /// an unknown `timeZone` (which only says whether the new version is `inEffect` today).
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/consignment/terms`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/post(createConsignmentTerms)`.
+    public func createConsignmentTerms(
+        query: Operations.CreateConsignmentTerms.Input.Query,
+        headers: Operations.CreateConsignmentTerms.Input.Headers,
+        body: Operations.CreateConsignmentTerms.Input.Body
+    ) async throws -> Operations.CreateConsignmentTerms.Output {
+        try await createConsignmentTerms(Operations.CreateConsignmentTerms.Input(
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Delete a version of the deal
+    ///
+    /// Items not paid yet go back to the version before it. Lines already paid stay as they
+    /// were paid.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/terms/{termsId}`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/{termsId}/delete(deleteConsignmentTerms)`.
+    public func deleteConsignmentTerms(
+        path: Operations.DeleteConsignmentTerms.Input.Path,
+        headers: Operations.DeleteConsignmentTerms.Input.Headers = .init()
+    ) async throws -> Operations.DeleteConsignmentTerms.Output {
+        try await deleteConsignmentTerms(Operations.DeleteConsignmentTerms.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Get a sale's split
+    ///
+    /// Each client's item of the sale: what the buyer paid, the fees and shipping taken off
+    /// first, then the client's share and the seller's. Each item is tested by itself for the
+    /// high-value share, never the order's total. A line on a paid statement is as it was paid.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/sales/{saleId}/split`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/split/get(getSaleSplit)`.
+    public func getSaleSplit(
+        path: Operations.GetSaleSplit.Input.Path,
+        query: Operations.GetSaleSplit.Input.Query,
+        headers: Operations.GetSaleSplit.Input.Headers = .init()
+    ) async throws -> Operations.GetSaleSplit.Output {
+        try await getSaleSplit(Operations.GetSaleSplit.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Type the payout the marketplace showed for a sale
+    ///
+    /// For a sale whose fees Listora only estimates: the payout the marketplace showed for the
+    /// whole order stands in for them, shared across the order's items by sale price, so the
+    /// lines are final and their statement can be marked paid. Typing it again replaces it.
+    /// `409 invalid_state_transition` for a sale with no client's item, one that no longer
+    /// stands, one whose fees the marketplace reported itself, or one already on a paid
+    /// statement (undo that payout first). `422` for a payout below 0, above the order's sale
+    /// prices plus the shipping the buyer paid, or not in dollars.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/consignment/sales/{saleId}/site-payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)`.
+    public func setSaleSitePayout(
+        path: Operations.SetSaleSitePayout.Input.Path,
+        query: Operations.SetSaleSitePayout.Input.Query,
+        headers: Operations.SetSaleSitePayout.Input.Headers = .init(),
+        body: Operations.SetSaleSitePayout.Input.Body
+    ) async throws -> Operations.SetSaleSitePayout.Output {
+        try await setSaleSitePayout(Operations.SetSaleSitePayout.Input(
+            path: path,
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Clear the payout typed for a sale
+    ///
+    /// The sale's lines go back to the estimate. `409 invalid_state_transition` once the sale is
+    /// on a paid statement.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/sales/{saleId}/site-payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)`.
+    public func clearSaleSitePayout(
+        path: Operations.ClearSaleSitePayout.Input.Path,
+        headers: Operations.ClearSaleSitePayout.Input.Headers = .init()
+    ) async throws -> Operations.ClearSaleSitePayout.Output {
+        try await clearSaleSitePayout(Operations.ClearSaleSitePayout.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// List a client's statements
+    ///
+    /// The client's open statements, from the first month with an unpaid line through the
+    /// current month in `timeZone`, and every statement marked paid; the newest month first.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/clients/{clientId}/statements`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/get(listClientStatements)`.
+    public func listClientStatements(
+        path: Operations.ListClientStatements.Input.Path,
+        query: Operations.ListClientStatements.Input.Query,
+        headers: Operations.ListClientStatements.Input.Headers = .init()
+    ) async throws -> Operations.ListClientStatements.Output {
+        try await listClientStatements(Operations.ListClientStatements.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get a client's statement for a month
+    ///
+    /// Each item sold, its split, any return of a paid sale taken off, and the total owed. An
+    /// open statement is computed from the sales as they are now; a paid one is as it was paid.
+    /// `422 validation_failed` for a month after the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/clients/{clientId}/statements/{month}`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/get(getClientStatement)`.
+    public func getClientStatement(
+        path: Operations.GetClientStatement.Input.Path,
+        query: Operations.GetClientStatement.Input.Query,
+        headers: Operations.GetClientStatement.Input.Headers = .init()
+    ) async throws -> Operations.GetClientStatement.Output {
+        try await getClientStatement(Operations.GetClientStatement.Input(
+            path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Mark a client's statement paid
+    ///
+    /// Freezes the statement's lines as shown and records the payout of their total, with the
+    /// client's payout method as it is now. Listora moves no money: the seller pays the client
+    /// by hand. `409 invalid_state_transition` while a line is from estimated fees, when
+    /// nothing is owed, or for a month on or before the client's latest paid one;
+    /// `409 version_conflict` when the total is no longer `expectedTotal`; `422` for a month or
+    /// a `paidOn` after today.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)`.
+    public func payClientStatement(
+        path: Operations.PayClientStatement.Input.Path,
+        headers: Operations.PayClientStatement.Input.Headers,
+        body: Operations.PayClientStatement.Input.Body
+    ) async throws -> Operations.PayClientStatement.Output {
+        try await payClientStatement(Operations.PayClientStatement.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Undo a statement's payout
+    ///
+    /// For a payout marked by mistake: the statement is open again and its lines are computed
+    /// from the sales as they are now. Only the client's latest paid statement can be undone
+    /// (`409 invalid_state_transition` for an earlier one).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)`.
+    public func undoClientStatementPayout(
+        path: Operations.UndoClientStatementPayout.Input.Path,
+        headers: Operations.UndoClientStatementPayout.Input.Headers = .init()
+    ) async throws -> Operations.UndoClientStatementPayout.Output {
+        try await undoClientStatementPayout(Operations.UndoClientStatementPayout.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Get what every client is owed for a month
+    ///
+    /// Each client's statement for the month, by client number, and the totals owed and already
+    /// paid. `422 validation_failed` for a month after the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/payday`.
+    /// - Remark: Generated from `#/paths//v1/consignment/payday/get(getPayday)`.
+    public func getPayday(
+        query: Operations.GetPayday.Input.Query,
+        headers: Operations.GetPayday.Input.Headers = .init()
+    ) async throws -> Operations.GetPayday.Output {
+        try await getPayday(Operations.GetPayday.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get the seller's take-home for a month
+    ///
+    /// What the seller keeps of the clients' items sold in the month, plus the profit of the
+    /// seller's own items, minus the month's supplies. `422 validation_failed` for a month after
+    /// the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/take-home`.
+    /// - Remark: Generated from `#/paths//v1/consignment/take-home/get(getTakeHome)`.
+    public func getTakeHome(
+        query: Operations.GetTakeHome.Input.Query,
+        headers: Operations.GetTakeHome.Input.Headers = .init()
+    ) async throws -> Operations.GetTakeHome.Output {
+        try await getTakeHome(Operations.GetTakeHome.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Get a month's supplies log
+    ///
+    /// The month's supplies expenses, their total, and how often the seller restocks. A
+    /// purchase is added with `createExpense` under the log's `category` and removed with
+    /// `deleteExpense`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/supplies`.
+    /// - Remark: Generated from `#/paths//v1/consignment/supplies/get(getSuppliesLog)`.
+    public func getSuppliesLog(
+        query: Operations.GetSuppliesLog.Input.Query,
+        headers: Operations.GetSuppliesLog.Input.Headers = .init()
+    ) async throws -> Operations.GetSuppliesLog.Output {
+        try await getSuppliesLog(Operations.GetSuppliesLog.Input(
+            query: query,
+            headers: headers
         ))
     }
 }

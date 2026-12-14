@@ -207,6 +207,35 @@ PickupId:
 #
 #
 # Slot: money, the split and statements (piece P5a)
+ConsignmentTermsId:
+  name: termsId
+  in: path
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+StatementMonthPath:
+  name: month
+  in: path
+  required: true
+  description: The statement's calendar month, `YYYY-MM`.
+  schema:
+    $ref: './schemas/consignment.yaml#/StatementMonth'
+StatementMonthQuery:
+  name: month
+  in: query
+  required: true
+  description: The calendar month, `YYYY-MM`.
+  schema:
+    $ref: './schemas/consignment.yaml#/StatementMonth'
+SellerTimeZone:
+  name: timeZone
+  in: query
+  required: true
+  description: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 64
 # (end of the consignment slot)
 #
 #

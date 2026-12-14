@@ -1,0 +1,556 @@
+ConsignmentReturnPolicy:
+  description: |
+    A `KnownConsignmentReturnPolicy`, or a policy added after this client was built. Clients
+    show an unknown policy generically.
+  anyOf:
+    - $ref: '#/KnownConsignmentReturnPolicy'
+    - type: string
+      maxLength: 64
+KnownConsignmentReturnPolicy:
+  type: string
+  description: |
+    What a return does once its sale was paid out to the client: `deduct_from_next` takes the
+    client's share off their next statement; with `seller_covers` the client keeps it and the
+    seller bears the whole return.
+  enum: [deduct_from_next, seller_covers]
+ConsignmentTerms:
+  type: object
+  description: |
+    One version of the account's consignment deal (docs/features/consignment.md). The same deal
+    covers every client. Fees and shipping come off a sold item first; the client then gets
+    `clientShareBasisPoints` of what is left and the seller keeps the rest, or
+    `highValueClientShareBasisPoints` when the item's own sale price is strictly over
+    `highValueThreshold`. An item keeps the terms of the day it sold.
+  required:
+    - standard
+    - inEffect
+    - clientShareBasisPoints
+    - highValueThreshold
+    - highValueClientShareBasisPoints
+    - returnAfterPayout
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+      description: Absent for the standard deal, which cannot be deleted.
+    effectiveFrom:
+      type: string
+      format: date
+      description: The first day items sold fall under these terms; absent for the standard deal.
+    standard:
+      type: boolean
+      description: |
+        True for the deal every account starts with (40% to the client, 50% over $150.00, a
+        return after payout taken off the next statement), in effect until a version of the
+        account's own takes over.
+    inEffect:
+      type: boolean
+      description: True for the one version an item sold today falls under.
+    clientShareBasisPoints:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 10000
+      description: The client's part of what is left after fees and shipping; `4000` is 40%.
+    highValueThreshold:
+      $ref: './common.yaml#/Money'
+      description: An item sold for more than this takes the high-value share.
+    highValueClientShareBasisPoints:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 10000
+    returnAfterPayout:
+      $ref: '#/ConsignmentReturnPolicy'
+ConsignmentTermsList:
+  type: object
+  description: The standard deal, then the account's own versions by the day each took effect.
+  required: [data]
+  properties:
+    data:
+      type: array
+      maxItems: 101
+      items:
+        $ref: '#/ConsignmentTerms'
+ConsignmentTermsCreate:
+  type: object
+  additionalProperties: false
+  description: A new version of the deal, for items sold from `effectiveFrom` on.
+  required:
+    [effectiveFrom, clientShareBasisPoints, highValueThreshold, highValueClientShareBasisPoints]
+  properties:
+    effectiveFrom:
+      type: string
+      format: date
+    clientShareBasisPoints:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 10000
+    highValueThreshold:
+      $ref: './common.yaml#/Money'
+      description: In dollars, 0 or more.
+    highValueClientShareBasisPoints:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 10000
+    returnAfterPayout:
+      $ref: '#/KnownConsignmentReturnPolicy'
+      description: '`deduct_from_next` when left out.'
+ConsignmentLineKind:
+  description: |
+    A `KnownConsignmentLineKind`, or a kind added after this client was built. Clients show an
+    unknown kind with its amounts as given.
+  anyOf:
+    - $ref: '#/KnownConsignmentLineKind'
+    - type: string
+      maxLength: 64
+KnownConsignmentLineKind:
+  type: string
+  description: |
+    `sale`: a client's item that sold. `return`: the return of a sale that was paid out on an
+    earlier statement; its amounts are negative.
+  enum: [sale, return]
+ConsignmentLineBasis:
+  description: |
+    A `KnownConsignmentLineBasis`, or a basis added after this client was built. Clients treat
+    an unknown basis as not final.
+  anyOf:
+    - $ref: '#/KnownConsignmentLineBasis'
+    - type: string
+      maxLength: 64
+KnownConsignmentLineBasis:
+  type: string
+  description: |
+    Where a line's fees come from. `marketplace`: the marketplace's own figures. `entered`: the
+    payout the marketplace showed for the order, typed by the seller (`setSaleSitePayout`).
+    `estimated`: only Listora's estimate, so the line is not final: the app labels it
+    "estimated" and its statement cannot be marked paid until the payout is typed.
+  enum: [marketplace, entered, estimated]
+ConsignmentLine:
+  type: object
+  description: |
+    One line of the split: a client's sold item with its fees and shipping taken off and what
+    is left shared, or the return of a paid sale. `net` is `salePrice` plus `shippingCharged`
+    minus `fees` and `shipping`, and `clientShare` plus `sellerShare` is always `net`. A loss
+    (`net` of zero or less) gives the client nothing.
+  required:
+    - kind
+    - clientId
+    - occurredOn
+    - marketplace
+    - salePrice
+    - shippingCharged
+    - fees
+    - shipping
+    - net
+    - clientShareBasisPoints
+    - clientShare
+    - sellerShare
+    - basis
+  properties:
+    kind:
+      $ref: '#/ConsignmentLineKind'
+    clientId:
+      $ref: './common.yaml#/Id'
+    saleId:
+      $ref: './common.yaml#/Id'
+      description: Absent on a paid line whose sale went with its marketplace's unlinking.
+    itemId:
+      $ref: './common.yaml#/Id'
+      description: Absent on a paid line whose item is gone.
+    occurredOn:
+      type: string
+      format: date
+      description: The seller's day it sold or, for a return, the day it was returned.
+    marketplace:
+      $ref: './common.yaml#/Marketplace'
+    clientCode:
+      $ref: './items.yaml#/ClientCode'
+    title:
+      type: string
+      maxLength: 500
+    salePrice:
+      $ref: './common.yaml#/Money'
+      description: The item's own sale price, which the high-value rule tests.
+    shippingCharged:
+      $ref: './common.yaml#/Money'
+      description: The item's share of the shipping the buyer paid.
+    fees:
+      $ref: './common.yaml#/Money'
+      description: The item's share of the order's fees, labels left out.
+    shipping:
+      $ref: './common.yaml#/Money'
+      description: The item's share of the labels the marketplace deducted and of those bought outside.
+    net:
+      $ref: './common.yaml#/Money'
+      description: What is left to share.
+    clientShareBasisPoints:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 10000
+      description: The rate applied; `4000` is 40% to the client.
+    clientShare:
+      $ref: './common.yaml#/Money'
+      description: Rounded half up to the cent.
+    sellerShare:
+      $ref: './common.yaml#/Money'
+      description: The rest of `net`.
+    basis:
+      $ref: '#/ConsignmentLineBasis'
+    carriedOver:
+      type: boolean
+      description: |
+        On a statement's line: true when it fell before the statement's month and was not paid
+        then.
+    paidWith:
+      $ref: '#/ConsignmentLinePayout'
+ConsignmentLinePayout:
+  type: object
+  description: The paid statement a line is on. A line with one is frozen as it was paid.
+  required: [month, paidOn]
+  properties:
+    month:
+      $ref: '#/StatementMonth'
+    paidOn:
+      type: string
+      format: date
+StatementMonth:
+  type: string
+  description: A calendar month in the seller's time zone, `YYYY-MM`.
+  pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+  minLength: 7
+  maxLength: 7
+SaleSplit:
+  type: object
+  description: |
+    The split of a sale's items that are clients' (docs/features/consignment.md). `lines` is
+    empty for a sale with no client's item, and for one canceled or returned before it was paid
+    out. A sale paid out and then returned has its paid line and the return's.
+  required: [saleId, lines, sitePayoutNeeded, sitePayoutAllowed]
+  properties:
+    saleId:
+      $ref: './common.yaml#/Id'
+    lines:
+      type: array
+      maxItems: 200
+      items:
+        $ref: '#/ConsignmentLine'
+    sitePayout:
+      $ref: './common.yaml#/Money'
+      description: The payout the seller typed for the order, when they did.
+    sitePayoutNeeded:
+      type: boolean
+      description: True while a line is from estimated fees; the app asks for the payout the site showed.
+    sitePayoutAllowed:
+      type: boolean
+      description: |
+        Whether `setSaleSitePayout` is open now: the sale stands, has a client's item, its fees
+        are not the marketplace's own, and none of it is on a paid statement.
+SitePayoutWrite:
+  type: object
+  additionalProperties: false
+  description: The payout the marketplace showed the seller for the whole order.
+  required: [payout]
+  properties:
+    payout:
+      $ref: './common.yaml#/Money'
+      description: In dollars, from 0 to the order's sale prices plus the shipping the buyer paid.
+StatementStatus:
+  description: |
+    A `KnownStatementStatus`, or a status added after this client was built. Clients show an
+    unknown status as closed and offer no payout.
+  anyOf:
+    - $ref: '#/KnownStatementStatus'
+    - type: string
+      maxLength: 64
+KnownStatementStatus:
+  type: string
+  description: |
+    `open`: not paid; its lines are computed from the sales each time. `paid`: marked paid; its
+    lines are frozen. `settled`: a later month's payout covered everything through this month
+    (`settledByMonth`), so it has nothing left.
+  enum: [open, paid, settled]
+StatementPayBlocker:
+  description: |
+    A `KnownStatementPayBlocker`, or a reason added after this client was built. Clients show
+    `payBlockerMessage` for any reason.
+  anyOf:
+    - $ref: '#/KnownStatementPayBlocker'
+    - type: string
+      maxLength: 64
+KnownStatementPayBlocker:
+  type: string
+  description: |
+    Why an open statement cannot be marked paid now. `no_lines`: nothing is on it.
+    `estimated_lines`: a line is still from estimated fees. `nothing_owed`: the total is zero
+    or less, so it carries to the next statement.
+  enum: [no_lines, estimated_lines, nothing_owed]
+StatementTotals:
+  type: object
+  description: A statement's lines added up.
+  required:
+    - lineCount
+    - estimatedCount
+    - salePrice
+    - deductions
+    - net
+    - clientTotal
+    - sellerTotal
+    - carriedClientTotal
+  properties:
+    lineCount:
+      type: integer
+      format: int32
+      minimum: 0
+    estimatedCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Lines still from estimated fees.
+    salePrice:
+      $ref: './common.yaml#/Money'
+    deductions:
+      $ref: './common.yaml#/Money'
+      description: Fees and shipping taken off before the split, less the shipping buyers paid.
+    net:
+      $ref: './common.yaml#/Money'
+    clientTotal:
+      $ref: './common.yaml#/Money'
+      description: What the client is owed; negative when returns outweigh the sales.
+    sellerTotal:
+      $ref: './common.yaml#/Money'
+    carriedClientTotal:
+      $ref: './common.yaml#/Money'
+      description: The part of `clientTotal` from lines before the month began.
+StatementPayout:
+  type: object
+  description: How and when a statement was paid.
+  required: [paidOn, amount, markedAt]
+  properties:
+    paidOn:
+      type: string
+      format: date
+      description: The day the seller paid the client.
+    amount:
+      $ref: './common.yaml#/Money'
+    method:
+      $ref: './clients.yaml#/ClientPayoutMethod'
+      description: How the client was paid, as their profile said that day.
+    note:
+      type: string
+      maxLength: 500
+    markedAt:
+      $ref: './common.yaml#/Timestamp'
+ClientStatementSummary:
+  type: object
+  description: |
+    A client's statement for a month, without its lines. An open statement holds every line
+    not paid yet that fell on or before the month's last day, so what an earlier month left
+    unpaid is carried onto it.
+  required: [clientId, month, status, totals]
+  properties:
+    clientId:
+      $ref: './common.yaml#/Id'
+    month:
+      $ref: '#/StatementMonth'
+    status:
+      $ref: '#/StatementStatus'
+    totals:
+      $ref: '#/StatementTotals'
+    payBlocker:
+      $ref: '#/StatementPayBlocker'
+      description: Present on an open statement that cannot be marked paid now.
+    payBlockerMessage:
+      type: string
+      maxLength: 300
+      description: The reason in a sentence the app shows as given; present with `payBlocker`.
+    settledByMonth:
+      $ref: '#/StatementMonth'
+      description: Present on a `settled` statement.
+    payout:
+      $ref: '#/StatementPayout'
+      description: Present on a `paid` statement.
+ClientStatementList:
+  type: object
+  description: A client's statements, the newest month first.
+  required: [data]
+  properties:
+    data:
+      type: array
+      maxItems: 1300
+      items:
+        $ref: '#/ClientStatementSummary'
+ClientStatement:
+  type: object
+  description: |
+    A client's statement for a month with its lines, oldest first. The lines of a `paid`
+    statement are as they were paid; those of an `open` one are today's.
+  required: [client, month, status, totals, lines]
+  properties:
+    client:
+      $ref: './items.yaml#/ItemClient'
+    month:
+      $ref: '#/StatementMonth'
+    status:
+      $ref: '#/StatementStatus'
+    totals:
+      $ref: '#/StatementTotals'
+    lines:
+      type: array
+      maxItems: 5000
+      items:
+        $ref: '#/ConsignmentLine'
+    payBlocker:
+      $ref: '#/StatementPayBlocker'
+      description: Present on an open statement that cannot be marked paid now.
+    payBlockerMessage:
+      type: string
+      maxLength: 300
+      description: The reason in a sentence the app shows as given; present with `payBlocker`.
+    settledByMonth:
+      $ref: '#/StatementMonth'
+      description: Present on a `settled` statement.
+    payout:
+      $ref: '#/StatementPayout'
+      description: Present on a `paid` statement.
+StatementPayment:
+  type: object
+  additionalProperties: false
+  description: Marks a statement paid.
+  required: [paidOn, timeZone, expectedTotal]
+  properties:
+    paidOn:
+      type: string
+      format: date
+      description: The day the seller paid the client; never after today.
+    timeZone:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: The seller's IANA time zone, in which the statement's days are counted.
+    expectedTotal:
+      $ref: './common.yaml#/Money'
+      description: |
+        The `totals.clientTotal` the seller saw. The payout is refused when the statement has
+        changed since, so the amount paid is always the amount shown.
+    note:
+      type: string
+      minLength: 1
+      maxLength: 500
+Payday:
+  type: object
+  description: What every client is owed for a month, by client number.
+  required: [month, clients, owedTotal, paidTotal, estimatedCount]
+  properties:
+    month:
+      $ref: '#/StatementMonth'
+    clients:
+      type: array
+      maxItems: 200
+      items:
+        $ref: '#/PaydayClient'
+    owedTotal:
+      $ref: './common.yaml#/Money'
+      description: The open statements' totals that are owed (more than zero), added up.
+    paidTotal:
+      $ref: './common.yaml#/Money'
+      description: The month's payouts already made.
+    estimatedCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Lines across the open statements still from estimated fees.
+PaydayClient:
+  type: object
+  required: [client, statement]
+  properties:
+    client:
+      $ref: './items.yaml#/ItemClient'
+    payoutMethod:
+      $ref: './clients.yaml#/ClientPayoutMethod'
+      description: How the client is paid now, when their profile says.
+    statement:
+      $ref: '#/ClientStatementSummary'
+TakeHome:
+  type: object
+  description: |
+    The seller's take-home for a month: what the seller keeps of the clients' items sold in it
+    (returns of paid sales taken off in the month of the return), plus the profit of the
+    seller's own and unsorted items, minus the month's supplies.
+  required:
+    - month
+    - clientItemsSold
+    - sellerShare
+    - clientShare
+    - ownItemsSold
+    - ownProfit
+    - supplies
+    - takeHome
+    - estimated
+  properties:
+    month:
+      $ref: '#/StatementMonth'
+    clientItemsSold:
+      type: integer
+      format: int32
+      minimum: 0
+    sellerShare:
+      $ref: './common.yaml#/Money'
+      description: What the seller keeps of the clients' items.
+    clientShare:
+      $ref: './common.yaml#/Money'
+      description: What the clients earned on them.
+    ownItemsSold:
+      type: integer
+      format: int32
+      minimum: 0
+    ownProfit:
+      $ref: './common.yaml#/Money'
+      description: The own items' sale prices and shipping charged, minus fees, shipping, and their cost.
+    supplies:
+      $ref: './common.yaml#/Money'
+    takeHome:
+      $ref: './common.yaml#/Money'
+      description: '`sellerShare` plus `ownProfit`, minus `supplies`.'
+    estimated:
+      type: boolean
+      description: True while any sale it counts has estimated fees.
+SuppliesLog:
+  type: object
+  description: |
+    The month's shipping supplies: the expenses recorded under `category` (`createExpense`),
+    their total, and how often the seller restocks.
+  required: [month, category, entries, total, restockDays]
+  properties:
+    month:
+      $ref: '#/StatementMonth'
+    category:
+      type: string
+      maxLength: 100
+      description: The expense category supplies are recorded under; the app sends it to `createExpense`.
+    entries:
+      type: array
+      maxItems: 1000
+      description: Oldest day first.
+      items:
+        $ref: './expenses.yaml#/Expense'
+    total:
+      $ref: './common.yaml#/Money'
+    restockDays:
+      type: integer
+      format: int32
+      minimum: 0
+      description: The days in the month supplies were bought on.
+    lastRestockedOn:
+      type: string
+      format: date
+      description: The last day supplies were bought, in the year up to the month's end.
+    averageDaysBetweenRestocks:
+      type: integer
+      format: int32
+      minimum: 0
+      description: |
+        The average gap between restock days in the year up to the month's end; absent with
+        fewer than two.

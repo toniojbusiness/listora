@@ -34962,4 +34962,2660 @@ public enum Operations {
             }
         }
     }
+    /// List the consignment deal's versions
+    ///
+    /// The standard deal, then each version the account recorded, by the day it took effect.
+    /// `inEffect` marks the one an item sold today in `timeZone` falls under.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/terms`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/get(listConsignmentTerms)`.
+    public enum ListConsignmentTerms {
+        public static let id: Swift.String = "listConsignmentTerms"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/terms/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/terms/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.ListConsignmentTerms.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/terms/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListConsignmentTerms.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListConsignmentTerms.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListConsignmentTerms.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.ListConsignmentTerms.Input.Query,
+                headers: Operations.ListConsignmentTerms.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/terms/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/terms/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ConsignmentTermsList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ConsignmentTermsList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListConsignmentTerms.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListConsignmentTerms.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The deal's versions.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/get(listConsignmentTerms)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListConsignmentTerms.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListConsignmentTerms.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/get(listConsignmentTerms)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/get(listConsignmentTerms)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Record a new version of the deal
+    ///
+    /// Items sold from `effectiveFrom` on fall under it; items sold before keep the terms they
+    /// sold under, and a line already paid never changes. A day that already has a version is
+    /// `409 already_exists`. `422` for a day outside 2000 to 2100, a threshold not in dollars, or
+    /// an unknown `timeZone` (which only says whether the new version is `inEffect` today).
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/consignment/terms`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/post(createConsignmentTerms)`.
+    public enum CreateConsignmentTerms {
+        public static let id: Swift.String = "createConsignmentTerms"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.CreateConsignmentTerms.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                /// every retry of that action. The server stores the first successful response for at
+                /// least 24 hours: a retry with the same key and body gets that response again without
+                /// repeating the action; the same key with a different body gets
+                /// `422 idempotency_key_reused`; a retry while the first request is still running gets
+                /// `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                /// stored, so retrying it with the same key runs it again.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.CreateConsignmentTerms.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - idempotencyKey: A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                ///   - accept:
+                public init(
+                    idempotencyKey: Components.Parameters.IdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.CreateConsignmentTerms.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.CreateConsignmentTerms.Input.Headers
+            /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.ConsignmentTermsCreate)
+            }
+            public var body: Operations.CreateConsignmentTerms.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            ///   - body:
+            public init(
+                query: Operations.CreateConsignmentTerms.Input.Query,
+                headers: Operations.CreateConsignmentTerms.Input.Headers,
+                body: Operations.CreateConsignmentTerms.Input.Body
+            ) {
+                self.query = query
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Created: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/responses/201/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/terms/POST/responses/201/content/application\/json`.
+                    case json(Components.Schemas.ConsignmentTerms)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ConsignmentTerms {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.CreateConsignmentTerms.Output.Created.Body
+                /// Creates a new `Created`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.CreateConsignmentTerms.Output.Created.Body) {
+                    self.body = body
+                }
+            }
+            /// Recorded.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/post(createConsignmentTerms)/responses/201`.
+            ///
+            /// HTTP response code: `201 created`.
+            case created(Operations.CreateConsignmentTerms.Output.Created)
+            /// The associated value of the enum case if `self` is `.created`.
+            ///
+            /// - Throws: An error if `self` is not `.created`.
+            /// - SeeAlso: `.created`.
+            public var created: Operations.CreateConsignmentTerms.Output.Created {
+                get throws {
+                    switch self {
+                    case let .created(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "created",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The request conflicts with the current state, for example `version_conflict`,
+            /// `invalid_state_transition`, `already_exists`, or a marketplace that is not connected.
+            ///
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/post(createConsignmentTerms)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Components.Responses.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Components.Responses.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/post(createConsignmentTerms)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/post(createConsignmentTerms)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Delete a version of the deal
+    ///
+    /// Items not paid yet go back to the version before it. Lines already paid stay as they
+    /// were paid.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/terms/{termsId}`.
+    /// - Remark: Generated from `#/paths//v1/consignment/terms/{termsId}/delete(deleteConsignmentTerms)`.
+    public enum DeleteConsignmentTerms {
+        public static let id: Swift.String = "deleteConsignmentTerms"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/terms/{termsId}/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/terms/{termsId}/DELETE/path/termsId`.
+                public var termsId: Components.Parameters.ConsignmentTermsId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - termsId:
+                public init(termsId: Components.Parameters.ConsignmentTermsId) {
+                    self.termsId = termsId
+                }
+            }
+            public var path: Operations.DeleteConsignmentTerms.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/terms/{termsId}/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteConsignmentTerms.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.DeleteConsignmentTerms.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.DeleteConsignmentTerms.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.DeleteConsignmentTerms.Input.Path,
+                headers: Operations.DeleteConsignmentTerms.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Deleted.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/{termsId}/delete(deleteConsignmentTerms)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.DeleteConsignmentTerms.Output.NoContent)
+            /// Deleted.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/{termsId}/delete(deleteConsignmentTerms)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.DeleteConsignmentTerms.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/{termsId}/delete(deleteConsignmentTerms)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/terms/{termsId}/delete(deleteConsignmentTerms)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Get a sale's split
+    ///
+    /// Each client's item of the sale: what the buyer paid, the fees and shipping taken off
+    /// first, then the client's share and the seller's. Each item is tested by itself for the
+    /// high-value share, never the order's total. A line on a paid statement is as it was paid.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/sales/{saleId}/split`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/split/get(getSaleSplit)`.
+    public enum GetSaleSplit {
+        public static let id: Swift.String = "getSaleSplit"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/split/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/split/GET/path/saleId`.
+                public var saleId: Components.Parameters.SaleId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - saleId:
+                public init(saleId: Components.Parameters.SaleId) {
+                    self.saleId = saleId
+                }
+            }
+            public var path: Operations.GetSaleSplit.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/split/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/split/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetSaleSplit.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/split/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetSaleSplit.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetSaleSplit.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetSaleSplit.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.GetSaleSplit.Input.Path,
+                query: Operations.GetSaleSplit.Input.Query,
+                headers: Operations.GetSaleSplit.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/split/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/split/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.SaleSplit)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.SaleSplit {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetSaleSplit.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetSaleSplit.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The sale's split.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/split/get(getSaleSplit)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetSaleSplit.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetSaleSplit.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/split/get(getSaleSplit)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/split/get(getSaleSplit)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/split/get(getSaleSplit)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Type the payout the marketplace showed for a sale
+    ///
+    /// For a sale whose fees Listora only estimates: the payout the marketplace showed for the
+    /// whole order stands in for them, shared across the order's items by sale price, so the
+    /// lines are final and their statement can be marked paid. Typing it again replaces it.
+    /// `409 invalid_state_transition` for a sale with no client's item, one that no longer
+    /// stands, one whose fees the marketplace reported itself, or one already on a paid
+    /// statement (undo that payout first). `422` for a payout below 0, above the order's sale
+    /// prices plus the shipping the buyer paid, or not in dollars.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/consignment/sales/{saleId}/site-payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)`.
+    public enum SetSaleSitePayout {
+        public static let id: Swift.String = "setSaleSitePayout"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/path/saleId`.
+                public var saleId: Components.Parameters.SaleId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - saleId:
+                public init(saleId: Components.Parameters.SaleId) {
+                    self.saleId = saleId
+                }
+            }
+            public var path: Operations.SetSaleSitePayout.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.SetSaleSitePayout.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.SetSaleSitePayout.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.SetSaleSitePayout.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.SetSaleSitePayout.Input.Headers
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/requestBody/content/application\/json`.
+                case json(Components.Schemas.SitePayoutWrite)
+            }
+            public var body: Operations.SetSaleSitePayout.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.SetSaleSitePayout.Input.Path,
+                query: Operations.SetSaleSitePayout.Input.Query,
+                headers: Operations.SetSaleSitePayout.Input.Headers = .init(),
+                body: Operations.SetSaleSitePayout.Input.Body
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/PUT/responses/200/content/application\/json`.
+                    case json(Components.Schemas.SaleSplit)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.SaleSplit {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.SetSaleSitePayout.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.SetSaleSitePayout.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The sale's split with the payout applied.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.SetSaleSitePayout.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.SetSaleSitePayout.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The request conflicts with the current state, for example `version_conflict`,
+            /// `invalid_state_transition`, `already_exists`, or a marketplace that is not connected.
+            ///
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Components.Responses.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Components.Responses.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/put(setSaleSitePayout)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Clear the payout typed for a sale
+    ///
+    /// The sale's lines go back to the estimate. `409 invalid_state_transition` once the sale is
+    /// on a paid statement.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/sales/{saleId}/site-payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)`.
+    public enum ClearSaleSitePayout {
+        public static let id: Swift.String = "clearSaleSitePayout"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/DELETE/path/saleId`.
+                public var saleId: Components.Parameters.SaleId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - saleId:
+                public init(saleId: Components.Parameters.SaleId) {
+                    self.saleId = saleId
+                }
+            }
+            public var path: Operations.ClearSaleSitePayout.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/sales/{saleId}/site-payout/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ClearSaleSitePayout.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ClearSaleSitePayout.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ClearSaleSitePayout.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.ClearSaleSitePayout.Input.Path,
+                headers: Operations.ClearSaleSitePayout.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Cleared, or none was typed.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.ClearSaleSitePayout.Output.NoContent)
+            /// Cleared, or none was typed.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.ClearSaleSitePayout.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The request conflicts with the current state, for example `version_conflict`,
+            /// `invalid_state_transition`, `already_exists`, or a marketplace that is not connected.
+            ///
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Components.Responses.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Components.Responses.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/sales/{saleId}/site-payout/delete(clearSaleSitePayout)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// List a client's statements
+    ///
+    /// The client's open statements, from the first month with an unpaid line through the
+    /// current month in `timeZone`, and every statement marked paid; the newest month first.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/clients/{clientId}/statements`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/get(listClientStatements)`.
+    public enum ListClientStatements {
+        public static let id: Swift.String = "listClientStatements"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/GET/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                public init(clientId: Components.Parameters.ClientId) {
+                    self.clientId = clientId
+                }
+            }
+            public var path: Operations.ListClientStatements.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.ListClientStatements.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListClientStatements.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListClientStatements.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListClientStatements.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.ListClientStatements.Input.Path,
+                query: Operations.ListClientStatements.Input.Query,
+                headers: Operations.ListClientStatements.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ClientStatementList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ClientStatementList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListClientStatements.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListClientStatements.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The client's statements.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/get(listClientStatements)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListClientStatements.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListClientStatements.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/get(listClientStatements)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/get(listClientStatements)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/get(listClientStatements)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Get a client's statement for a month
+    ///
+    /// Each item sold, its split, any return of a paid sale taken off, and the total owed. An
+    /// open statement is computed from the sales as they are now; a paid one is as it was paid.
+    /// `422 validation_failed` for a month after the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/clients/{clientId}/statements/{month}`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/get(getClientStatement)`.
+    public enum GetClientStatement {
+        public static let id: Swift.String = "getClientStatement"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// The statement's calendar month, `YYYY-MM`.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/path/month`.
+                public var month: Components.Parameters.StatementMonthPath
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                ///   - month: The statement's calendar month, `YYYY-MM`.
+                public init(
+                    clientId: Components.Parameters.ClientId,
+                    month: Components.Parameters.StatementMonthPath
+                ) {
+                    self.clientId = clientId
+                    self.month = month
+                }
+            }
+            public var path: Operations.GetClientStatement.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(timeZone: Components.Parameters.SellerTimeZone) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetClientStatement.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetClientStatement.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetClientStatement.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetClientStatement.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.GetClientStatement.Input.Path,
+                query: Operations.GetClientStatement.Input.Query,
+                headers: Operations.GetClientStatement.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.ClientStatement)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ClientStatement {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetClientStatement.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetClientStatement.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The statement.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/get(getClientStatement)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetClientStatement.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetClientStatement.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/get(getClientStatement)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/get(getClientStatement)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/get(getClientStatement)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Mark a client's statement paid
+    ///
+    /// Freezes the statement's lines as shown and records the payout of their total, with the
+    /// client's payout method as it is now. Listora moves no money: the seller pays the client
+    /// by hand. `409 invalid_state_transition` while a line is from estimated fees, when
+    /// nothing is owed, or for a month on or before the client's latest paid one;
+    /// `409 version_conflict` when the total is no longer `expectedTotal`; `422` for a month or
+    /// a `paidOn` after today.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)`.
+    public enum PayClientStatement {
+        public static let id: Swift.String = "payClientStatement"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// The statement's calendar month, `YYYY-MM`.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/path/month`.
+                public var month: Components.Parameters.StatementMonthPath
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                ///   - month: The statement's calendar month, `YYYY-MM`.
+                public init(
+                    clientId: Components.Parameters.ClientId,
+                    month: Components.Parameters.StatementMonthPath
+                ) {
+                    self.clientId = clientId
+                    self.month = month
+                }
+            }
+            public var path: Operations.PayClientStatement.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                /// every retry of that action. The server stores the first successful response for at
+                /// least 24 hours: a retry with the same key and body gets that response again without
+                /// repeating the action; the same key with a different body gets
+                /// `422 idempotency_key_reused`; a retry while the first request is still running gets
+                /// `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                /// stored, so retrying it with the same key runs it again.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PayClientStatement.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - idempotencyKey: A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                ///   - accept:
+                public init(
+                    idempotencyKey: Components.Parameters.IdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PayClientStatement.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.PayClientStatement.Input.Headers
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.StatementPayment)
+            }
+            public var body: Operations.PayClientStatement.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            ///   - body:
+            public init(
+                path: Operations.PayClientStatement.Input.Path,
+                headers: Operations.PayClientStatement.Input.Headers,
+                body: Operations.PayClientStatement.Input.Body
+            ) {
+                self.path = path
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Created: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/responses/201/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/POST/responses/201/content/application\/json`.
+                    case json(Components.Schemas.ClientStatement)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.ClientStatement {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.PayClientStatement.Output.Created.Body
+                /// Creates a new `Created`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.PayClientStatement.Output.Created.Body) {
+                    self.body = body
+                }
+            }
+            /// Marked paid.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)/responses/201`.
+            ///
+            /// HTTP response code: `201 created`.
+            case created(Operations.PayClientStatement.Output.Created)
+            /// The associated value of the enum case if `self` is `.created`.
+            ///
+            /// - Throws: An error if `self` is not `.created`.
+            /// - SeeAlso: `.created`.
+            public var created: Operations.PayClientStatement.Output.Created {
+                get throws {
+                    switch self {
+                    case let .created(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "created",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The request conflicts with the current state, for example `version_conflict`,
+            /// `invalid_state_transition`, `already_exists`, or a marketplace that is not connected.
+            ///
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Components.Responses.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Components.Responses.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Undo a statement's payout
+    ///
+    /// For a payout marked by mistake: the statement is open again and its lines are computed
+    /// from the sales as they are now. Only the client's latest paid statement can be undone
+    /// (`409 invalid_state_transition` for an earlier one).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)`.
+    public enum UndoClientStatementPayout {
+        public static let id: Swift.String = "undoClientStatementPayout"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/DELETE/path/clientId`.
+                public var clientId: Components.Parameters.ClientId
+                /// The statement's calendar month, `YYYY-MM`.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/DELETE/path/month`.
+                public var month: Components.Parameters.StatementMonthPath
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - clientId:
+                ///   - month: The statement's calendar month, `YYYY-MM`.
+                public init(
+                    clientId: Components.Parameters.ClientId,
+                    month: Components.Parameters.StatementMonthPath
+                ) {
+                    self.clientId = clientId
+                    self.month = month
+                }
+            }
+            public var path: Operations.UndoClientStatementPayout.Input.Path
+            /// - Remark: Generated from `#/paths/v1/consignment/clients/{clientId}/statements/{month}/payout/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UndoClientStatementPayout.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.UndoClientStatementPayout.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.UndoClientStatementPayout.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - headers:
+            public init(
+                path: Operations.UndoClientStatementPayout.Input.Path,
+                headers: Operations.UndoClientStatementPayout.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct NoContent: Sendable, Hashable {
+                /// Creates a new `NoContent`.
+                public init() {}
+            }
+            /// Undone.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            case noContent(Operations.UndoClientStatementPayout.Output.NoContent)
+            /// Undone.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)/responses/204`.
+            ///
+            /// HTTP response code: `204 noContent`.
+            public static var noContent: Self {
+                .noContent(.init())
+            }
+            /// The associated value of the enum case if `self` is `.noContent`.
+            ///
+            /// - Throws: An error if `self` is not `.noContent`.
+            /// - SeeAlso: `.noContent`.
+            public var noContent: Operations.UndoClientStatementPayout.Output.NoContent {
+                get throws {
+                    switch self {
+                    case let .noContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "noContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The request conflicts with the current state, for example `version_conflict`,
+            /// `invalid_state_transition`, `already_exists`, or a marketplace that is not connected.
+            ///
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Components.Responses.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Components.Responses.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/delete(undoClientStatementPayout)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Get what every client is owed for a month
+    ///
+    /// Each client's statement for the month, by client number, and the totals owed and already
+    /// paid. `422 validation_failed` for a month after the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/payday`.
+    /// - Remark: Generated from `#/paths//v1/consignment/payday/get(getPayday)`.
+    public enum GetPayday {
+        public static let id: Swift.String = "getPayday"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/payday/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The calendar month, `YYYY-MM`.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/payday/GET/query/month`.
+                public var month: Components.Parameters.StatementMonthQuery
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/payday/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - month: The calendar month, `YYYY-MM`.
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(
+                    month: Components.Parameters.StatementMonthQuery,
+                    timeZone: Components.Parameters.SellerTimeZone
+                ) {
+                    self.month = month
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetPayday.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/payday/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetPayday.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetPayday.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetPayday.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.GetPayday.Input.Query,
+                headers: Operations.GetPayday.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/payday/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/payday/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.Payday)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.Payday {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetPayday.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetPayday.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The month's payday.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/payday/get(getPayday)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetPayday.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetPayday.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/payday/get(getPayday)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/payday/get(getPayday)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Get the seller's take-home for a month
+    ///
+    /// What the seller keeps of the clients' items sold in the month, plus the profit of the
+    /// seller's own items, minus the month's supplies. `422 validation_failed` for a month after
+    /// the current one in `timeZone`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/take-home`.
+    /// - Remark: Generated from `#/paths//v1/consignment/take-home/get(getTakeHome)`.
+    public enum GetTakeHome {
+        public static let id: Swift.String = "getTakeHome"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/take-home/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The calendar month, `YYYY-MM`.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/take-home/GET/query/month`.
+                public var month: Components.Parameters.StatementMonthQuery
+                /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/take-home/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.SellerTimeZone
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - month: The calendar month, `YYYY-MM`.
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+                public init(
+                    month: Components.Parameters.StatementMonthQuery,
+                    timeZone: Components.Parameters.SellerTimeZone
+                ) {
+                    self.month = month
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.GetTakeHome.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/take-home/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetTakeHome.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetTakeHome.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetTakeHome.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.GetTakeHome.Input.Query,
+                headers: Operations.GetTakeHome.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/take-home/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/take-home/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.TakeHome)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.TakeHome {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetTakeHome.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetTakeHome.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The month's take-home.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/take-home/get(getTakeHome)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetTakeHome.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetTakeHome.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/take-home/get(getTakeHome)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/take-home/get(getTakeHome)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Get a month's supplies log
+    ///
+    /// The month's supplies expenses, their total, and how often the seller restocks. A
+    /// purchase is added with `createExpense` under the log's `category` and removed with
+    /// `deleteExpense`.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/consignment/supplies`.
+    /// - Remark: Generated from `#/paths//v1/consignment/supplies/get(getSuppliesLog)`.
+    public enum GetSuppliesLog {
+        public static let id: Swift.String = "getSuppliesLog"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/consignment/supplies/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The calendar month, `YYYY-MM`.
+                ///
+                /// - Remark: Generated from `#/paths/v1/consignment/supplies/GET/query/month`.
+                public var month: Components.Parameters.StatementMonthQuery
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - month: The calendar month, `YYYY-MM`.
+                public init(month: Components.Parameters.StatementMonthQuery) {
+                    self.month = month
+                }
+            }
+            public var query: Operations.GetSuppliesLog.Input.Query
+            /// - Remark: Generated from `#/paths/v1/consignment/supplies/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetSuppliesLog.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.GetSuppliesLog.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.GetSuppliesLog.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.GetSuppliesLog.Input.Query,
+                headers: Operations.GetSuppliesLog.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/consignment/supplies/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/consignment/supplies/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.SuppliesLog)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.SuppliesLog {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.GetSuppliesLog.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.GetSuppliesLog.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The month's supplies.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/supplies/get(getSuppliesLog)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.GetSuppliesLog.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.GetSuppliesLog.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/supplies/get(getSuppliesLog)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/consignment/supplies/get(getSuppliesLog)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
 }

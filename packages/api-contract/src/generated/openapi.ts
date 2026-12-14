@@ -3671,6 +3671,263 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/consignment/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the consignment deal's versions
+         * @description The standard deal, then each version the account recorded, by the day it took effect.
+         *     `inEffect` marks the one an item sold today in `timeZone` falls under.
+         */
+        get: operations["listConsignmentTerms"];
+        put?: never;
+        /**
+         * Record a new version of the deal
+         * @description Items sold from `effectiveFrom` on fall under it; items sold before keep the terms they
+         *     sold under, and a line already paid never changes. A day that already has a version is
+         *     `409 already_exists`. `422` for a day outside 2000 to 2100, a threshold not in dollars, or
+         *     an unknown `timeZone` (which only says whether the new version is `inEffect` today).
+         */
+        post: operations["createConsignmentTerms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/terms/{termsId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                termsId: components["parameters"]["ConsignmentTermsId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a version of the deal
+         * @description Items not paid yet go back to the version before it. Lines already paid stay as they
+         *     were paid.
+         */
+        delete: operations["deleteConsignmentTerms"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/sales/{saleId}/split": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a sale's split
+         * @description Each client's item of the sale: what the buyer paid, the fees and shipping taken off
+         *     first, then the client's share and the seller's. Each item is tested by itself for the
+         *     high-value share, never the order's total. A line on a paid statement is as it was paid.
+         */
+        get: operations["getSaleSplit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/sales/{saleId}/site-payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Type the payout the marketplace showed for a sale
+         * @description For a sale whose fees Listora only estimates: the payout the marketplace showed for the
+         *     whole order stands in for them, shared across the order's items by sale price, so the
+         *     lines are final and their statement can be marked paid. Typing it again replaces it.
+         *     `409 invalid_state_transition` for a sale with no client's item, one that no longer
+         *     stands, one whose fees the marketplace reported itself, or one already on a paid
+         *     statement (undo that payout first). `422` for a payout below 0, above the order's sale
+         *     prices plus the shipping the buyer paid, or not in dollars.
+         */
+        put: operations["setSaleSitePayout"];
+        post?: never;
+        /**
+         * Clear the payout typed for a sale
+         * @description The sale's lines go back to the estimate. `409 invalid_state_transition` once the sale is
+         *     on a paid statement.
+         */
+        delete: operations["clearSaleSitePayout"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/clients/{clientId}/statements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List a client's statements
+         * @description The client's open statements, from the first month with an unpaid line through the
+         *     current month in `timeZone`, and every statement marked paid; the newest month first.
+         */
+        get: operations["listClientStatements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/clients/{clientId}/statements/{month}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                /** @description The statement's calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthPath"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a client's statement for a month
+         * @description Each item sold, its split, any return of a paid sale taken off, and the total owed. An
+         *     open statement is computed from the sales as they are now; a paid one is as it was paid.
+         *     `422 validation_failed` for a month after the current one in `timeZone`.
+         */
+        get: operations["getClientStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/clients/{clientId}/statements/{month}/payout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                /** @description The statement's calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a client's statement paid
+         * @description Freezes the statement's lines as shown and records the payout of their total, with the
+         *     client's payout method as it is now. Listora moves no money: the seller pays the client
+         *     by hand. `409 invalid_state_transition` while a line is from estimated fees, when
+         *     nothing is owed, or for a month on or before the client's latest paid one;
+         *     `409 version_conflict` when the total is no longer `expectedTotal`; `422` for a month or
+         *     a `paidOn` after today.
+         */
+        post: operations["payClientStatement"];
+        /**
+         * Undo a statement's payout
+         * @description For a payout marked by mistake: the statement is open again and its lines are computed
+         *     from the sales as they are now. Only the client's latest paid statement can be undone
+         *     (`409 invalid_state_transition` for an earlier one).
+         */
+        delete: operations["undoClientStatementPayout"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/payday": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get what every client is owed for a month
+         * @description Each client's statement for the month, by client number, and the totals owed and already
+         *     paid. `422 validation_failed` for a month after the current one in `timeZone`.
+         */
+        get: operations["getPayday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/take-home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the seller's take-home for a month
+         * @description What the seller keeps of the clients' items sold in the month, plus the profit of the
+         *     seller's own items, minus the month's supplies. `422 validation_failed` for a month after
+         *     the current one in `timeZone`.
+         */
+        get: operations["getTakeHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/consignment/supplies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a month's supplies log
+         * @description The month's supplies expenses, their total, and how often the seller restocks. A
+         *     purchase is added with `createExpense` under the log's `category` and removed with
+         *     `deleteExpense`.
+         */
+        get: operations["getSuppliesLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -8965,6 +9222,357 @@ export interface components {
             code?: string;
         };
         /**
+         * @description A `KnownConsignmentReturnPolicy`, or a policy added after this client was built. Clients
+         *     show an unknown policy generically.
+         */
+        ConsignmentReturnPolicy: components["schemas"]["KnownConsignmentReturnPolicy"];
+        /**
+         * @description What a return does once its sale was paid out to the client: `deduct_from_next` takes the
+         *     client's share off their next statement; with `seller_covers` the client keeps it and the
+         *     seller bears the whole return.
+         * @enum {string}
+         */
+        KnownConsignmentReturnPolicy: "deduct_from_next" | "seller_covers";
+        /**
+         * @description One version of the account's consignment deal (docs/features/consignment.md). The same deal
+         *     covers every client. Fees and shipping come off a sold item first; the client then gets
+         *     `clientShareBasisPoints` of what is left and the seller keeps the rest, or
+         *     `highValueClientShareBasisPoints` when the item's own sale price is strictly over
+         *     `highValueThreshold`. An item keeps the terms of the day it sold.
+         */
+        ConsignmentTerms: {
+            /** @description Absent for the standard deal, which cannot be deleted. */
+            id?: components["schemas"]["Id"];
+            /**
+             * Format: date
+             * @description The first day items sold fall under these terms; absent for the standard deal.
+             */
+            effectiveFrom?: string;
+            /**
+             * @description True for the deal every account starts with (40% to the client, 50% over $150.00, a
+             *     return after payout taken off the next statement), in effect until a version of the
+             *     account's own takes over.
+             */
+            standard: boolean;
+            /** @description True for the one version an item sold today falls under. */
+            inEffect: boolean;
+            /**
+             * Format: int32
+             * @description The client's part of what is left after fees and shipping; `4000` is 40%.
+             */
+            clientShareBasisPoints: number;
+            /** @description An item sold for more than this takes the high-value share. */
+            highValueThreshold: components["schemas"]["Money"];
+            /** Format: int32 */
+            highValueClientShareBasisPoints: number;
+            returnAfterPayout: components["schemas"]["ConsignmentReturnPolicy"];
+        };
+        /** @description The standard deal, then the account's own versions by the day each took effect. */
+        ConsignmentTermsList: {
+            data: components["schemas"]["ConsignmentTerms"][];
+        };
+        /** @description A new version of the deal, for items sold from `effectiveFrom` on. */
+        ConsignmentTermsCreate: {
+            /** Format: date */
+            effectiveFrom: string;
+            /** Format: int32 */
+            clientShareBasisPoints: number;
+            /** @description In dollars, 0 or more. */
+            highValueThreshold: components["schemas"]["Money"];
+            /** Format: int32 */
+            highValueClientShareBasisPoints: number;
+            /** @description `deduct_from_next` when left out. */
+            returnAfterPayout?: components["schemas"]["KnownConsignmentReturnPolicy"];
+        };
+        /**
+         * @description A `KnownConsignmentLineKind`, or a kind added after this client was built. Clients show an
+         *     unknown kind with its amounts as given.
+         */
+        ConsignmentLineKind: components["schemas"]["KnownConsignmentLineKind"];
+        /**
+         * @description `sale`: a client's item that sold. `return`: the return of a sale that was paid out on an
+         *     earlier statement; its amounts are negative.
+         * @enum {string}
+         */
+        KnownConsignmentLineKind: "sale" | "return";
+        /**
+         * @description A `KnownConsignmentLineBasis`, or a basis added after this client was built. Clients treat
+         *     an unknown basis as not final.
+         */
+        ConsignmentLineBasis: components["schemas"]["KnownConsignmentLineBasis"];
+        /**
+         * @description Where a line's fees come from. `marketplace`: the marketplace's own figures. `entered`: the
+         *     payout the marketplace showed for the order, typed by the seller (`setSaleSitePayout`).
+         *     `estimated`: only Listora's estimate, so the line is not final: the app labels it
+         *     "estimated" and its statement cannot be marked paid until the payout is typed.
+         * @enum {string}
+         */
+        KnownConsignmentLineBasis: "marketplace" | "entered" | "estimated";
+        /**
+         * @description One line of the split: a client's sold item with its fees and shipping taken off and what
+         *     is left shared, or the return of a paid sale. `net` is `salePrice` plus `shippingCharged`
+         *     minus `fees` and `shipping`, and `clientShare` plus `sellerShare` is always `net`. A loss
+         *     (`net` of zero or less) gives the client nothing.
+         */
+        ConsignmentLine: {
+            kind: components["schemas"]["ConsignmentLineKind"];
+            clientId: components["schemas"]["Id"];
+            /** @description Absent on a paid line whose sale went with its marketplace's unlinking. */
+            saleId?: components["schemas"]["Id"];
+            /** @description Absent on a paid line whose item is gone. */
+            itemId?: components["schemas"]["Id"];
+            /**
+             * Format: date
+             * @description The seller's day it sold or, for a return, the day it was returned.
+             */
+            occurredOn: string;
+            marketplace: components["schemas"]["Marketplace"];
+            clientCode?: components["schemas"]["ClientCode"];
+            title?: string;
+            /** @description The item's own sale price, which the high-value rule tests. */
+            salePrice: components["schemas"]["Money"];
+            /** @description The item's share of the shipping the buyer paid. */
+            shippingCharged: components["schemas"]["Money"];
+            /** @description The item's share of the order's fees, labels left out. */
+            fees: components["schemas"]["Money"];
+            /** @description The item's share of the labels the marketplace deducted and of those bought outside. */
+            shipping: components["schemas"]["Money"];
+            /** @description What is left to share. */
+            net: components["schemas"]["Money"];
+            /**
+             * Format: int32
+             * @description The rate applied; `4000` is 40% to the client.
+             */
+            clientShareBasisPoints: number;
+            /** @description Rounded half up to the cent. */
+            clientShare: components["schemas"]["Money"];
+            /** @description The rest of `net`. */
+            sellerShare: components["schemas"]["Money"];
+            basis: components["schemas"]["ConsignmentLineBasis"];
+            /**
+             * @description On a statement's line: true when it fell before the statement's month and was not paid
+             *     then.
+             */
+            carriedOver?: boolean;
+            paidWith?: components["schemas"]["ConsignmentLinePayout"];
+        };
+        /** @description The paid statement a line is on. A line with one is frozen as it was paid. */
+        ConsignmentLinePayout: {
+            month: components["schemas"]["StatementMonth"];
+            /** Format: date */
+            paidOn: string;
+        };
+        /** @description A calendar month in the seller's time zone, `YYYY-MM`. */
+        StatementMonth: string;
+        /**
+         * @description The split of a sale's items that are clients' (docs/features/consignment.md). `lines` is
+         *     empty for a sale with no client's item, and for one canceled or returned before it was paid
+         *     out. A sale paid out and then returned has its paid line and the return's.
+         */
+        SaleSplit: {
+            saleId: components["schemas"]["Id"];
+            lines: components["schemas"]["ConsignmentLine"][];
+            /** @description The payout the seller typed for the order, when they did. */
+            sitePayout?: components["schemas"]["Money"];
+            /** @description True while a line is from estimated fees; the app asks for the payout the site showed. */
+            sitePayoutNeeded: boolean;
+            /**
+             * @description Whether `setSaleSitePayout` is open now: the sale stands, has a client's item, its fees
+             *     are not the marketplace's own, and none of it is on a paid statement.
+             */
+            sitePayoutAllowed: boolean;
+        };
+        /** @description The payout the marketplace showed the seller for the whole order. */
+        SitePayoutWrite: {
+            /** @description In dollars, from 0 to the order's sale prices plus the shipping the buyer paid. */
+            payout: components["schemas"]["Money"];
+        };
+        /**
+         * @description A `KnownStatementStatus`, or a status added after this client was built. Clients show an
+         *     unknown status as closed and offer no payout.
+         */
+        StatementStatus: components["schemas"]["KnownStatementStatus"];
+        /**
+         * @description `open`: not paid; its lines are computed from the sales each time. `paid`: marked paid; its
+         *     lines are frozen. `settled`: a later month's payout covered everything through this month
+         *     (`settledByMonth`), so it has nothing left.
+         * @enum {string}
+         */
+        KnownStatementStatus: "open" | "paid" | "settled";
+        /**
+         * @description A `KnownStatementPayBlocker`, or a reason added after this client was built. Clients show
+         *     `payBlockerMessage` for any reason.
+         */
+        StatementPayBlocker: components["schemas"]["KnownStatementPayBlocker"];
+        /**
+         * @description Why an open statement cannot be marked paid now. `no_lines`: nothing is on it.
+         *     `estimated_lines`: a line is still from estimated fees. `nothing_owed`: the total is zero
+         *     or less, so it carries to the next statement.
+         * @enum {string}
+         */
+        KnownStatementPayBlocker: "no_lines" | "estimated_lines" | "nothing_owed";
+        /** @description A statement's lines added up. */
+        StatementTotals: {
+            /** Format: int32 */
+            lineCount: number;
+            /**
+             * Format: int32
+             * @description Lines still from estimated fees.
+             */
+            estimatedCount: number;
+            salePrice: components["schemas"]["Money"];
+            /** @description Fees and shipping taken off before the split, less the shipping buyers paid. */
+            deductions: components["schemas"]["Money"];
+            net: components["schemas"]["Money"];
+            /** @description What the client is owed; negative when returns outweigh the sales. */
+            clientTotal: components["schemas"]["Money"];
+            sellerTotal: components["schemas"]["Money"];
+            /** @description The part of `clientTotal` from lines before the month began. */
+            carriedClientTotal: components["schemas"]["Money"];
+        };
+        /** @description How and when a statement was paid. */
+        StatementPayout: {
+            /**
+             * Format: date
+             * @description The day the seller paid the client.
+             */
+            paidOn: string;
+            amount: components["schemas"]["Money"];
+            /** @description How the client was paid, as their profile said that day. */
+            method?: components["schemas"]["ClientPayoutMethod"];
+            note?: string;
+            markedAt: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description A client's statement for a month, without its lines. An open statement holds every line
+         *     not paid yet that fell on or before the month's last day, so what an earlier month left
+         *     unpaid is carried onto it.
+         */
+        ClientStatementSummary: {
+            clientId: components["schemas"]["Id"];
+            month: components["schemas"]["StatementMonth"];
+            status: components["schemas"]["StatementStatus"];
+            totals: components["schemas"]["StatementTotals"];
+            /** @description Present on an open statement that cannot be marked paid now. */
+            payBlocker?: components["schemas"]["StatementPayBlocker"];
+            /** @description The reason in a sentence the app shows as given; present with `payBlocker`. */
+            payBlockerMessage?: string;
+            /** @description Present on a `settled` statement. */
+            settledByMonth?: components["schemas"]["StatementMonth"];
+            /** @description Present on a `paid` statement. */
+            payout?: components["schemas"]["StatementPayout"];
+        };
+        /** @description A client's statements, the newest month first. */
+        ClientStatementList: {
+            data: components["schemas"]["ClientStatementSummary"][];
+        };
+        /**
+         * @description A client's statement for a month with its lines, oldest first. The lines of a `paid`
+         *     statement are as they were paid; those of an `open` one are today's.
+         */
+        ClientStatement: {
+            client: components["schemas"]["ItemClient"];
+            month: components["schemas"]["StatementMonth"];
+            status: components["schemas"]["StatementStatus"];
+            totals: components["schemas"]["StatementTotals"];
+            lines: components["schemas"]["ConsignmentLine"][];
+            /** @description Present on an open statement that cannot be marked paid now. */
+            payBlocker?: components["schemas"]["StatementPayBlocker"];
+            /** @description The reason in a sentence the app shows as given; present with `payBlocker`. */
+            payBlockerMessage?: string;
+            /** @description Present on a `settled` statement. */
+            settledByMonth?: components["schemas"]["StatementMonth"];
+            /** @description Present on a `paid` statement. */
+            payout?: components["schemas"]["StatementPayout"];
+        };
+        /** @description Marks a statement paid. */
+        StatementPayment: {
+            /**
+             * Format: date
+             * @description The day the seller paid the client; never after today.
+             */
+            paidOn: string;
+            /** @description The seller's IANA time zone, in which the statement's days are counted. */
+            timeZone: string;
+            /**
+             * @description The `totals.clientTotal` the seller saw. The payout is refused when the statement has
+             *     changed since, so the amount paid is always the amount shown.
+             */
+            expectedTotal: components["schemas"]["Money"];
+            note?: string;
+        };
+        /** @description What every client is owed for a month, by client number. */
+        Payday: {
+            month: components["schemas"]["StatementMonth"];
+            clients: components["schemas"]["PaydayClient"][];
+            /** @description The open statements' totals that are owed (more than zero), added up. */
+            owedTotal: components["schemas"]["Money"];
+            /** @description The month's payouts already made. */
+            paidTotal: components["schemas"]["Money"];
+            /**
+             * Format: int32
+             * @description Lines across the open statements still from estimated fees.
+             */
+            estimatedCount: number;
+        };
+        PaydayClient: {
+            client: components["schemas"]["ItemClient"];
+            /** @description How the client is paid now, when their profile says. */
+            payoutMethod?: components["schemas"]["ClientPayoutMethod"];
+            statement: components["schemas"]["ClientStatementSummary"];
+        };
+        /**
+         * @description The seller's take-home for a month: what the seller keeps of the clients' items sold in it
+         *     (returns of paid sales taken off in the month of the return), plus the profit of the
+         *     seller's own and unsorted items, minus the month's supplies.
+         */
+        TakeHome: {
+            month: components["schemas"]["StatementMonth"];
+            /** Format: int32 */
+            clientItemsSold: number;
+            /** @description What the seller keeps of the clients' items. */
+            sellerShare: components["schemas"]["Money"];
+            /** @description What the clients earned on them. */
+            clientShare: components["schemas"]["Money"];
+            /** Format: int32 */
+            ownItemsSold: number;
+            /** @description The own items' sale prices and shipping charged, minus fees, shipping, and their cost. */
+            ownProfit: components["schemas"]["Money"];
+            supplies: components["schemas"]["Money"];
+            /** @description `sellerShare` plus `ownProfit`, minus `supplies`. */
+            takeHome: components["schemas"]["Money"];
+            /** @description True while any sale it counts has estimated fees. */
+            estimated: boolean;
+        };
+        /**
+         * @description The month's shipping supplies: the expenses recorded under `category` (`createExpense`),
+         *     their total, and how often the seller restocks.
+         */
+        SuppliesLog: {
+            month: components["schemas"]["StatementMonth"];
+            /** @description The expense category supplies are recorded under; the app sends it to `createExpense`. */
+            category: string;
+            /** @description Oldest day first. */
+            entries: components["schemas"]["Expense"][];
+            total: components["schemas"]["Money"];
+            /**
+             * Format: int32
+             * @description The days in the month supplies were bought on.
+             */
+            restockDays: number;
+            /**
+             * Format: date
+             * @description The last day supplies were bought, in the year up to the month's end.
+             */
+            lastRestockedOn?: string;
+            /**
+             * Format: int32
+             * @description The average gap between restock days in the year up to the month's end; absent with
+             *     fewer than two.
+             */
+            averageDaysBetweenRestocks?: number;
+        };
+        /**
          * @description The card's three prices, from the range the call rests on (no further lookup): what to list
          *     at, leaving room for offers (the realistic sale over what the household's items go for
          *     against what they ask); the realistic sale, the middle of the range; and the fast sale, its
@@ -9119,6 +9727,13 @@ export interface components {
         StorageLocationId: components["schemas"]["Id"];
         ClientId: components["schemas"]["Id"];
         PickupId: components["schemas"]["Id"];
+        ConsignmentTermsId: components["schemas"]["Id"];
+        /** @description The statement's calendar month, `YYYY-MM`. */
+        StatementMonthPath: components["schemas"]["StatementMonth"];
+        /** @description The calendar month, `YYYY-MM`. */
+        StatementMonthQuery: components["schemas"]["StatementMonth"];
+        /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+        SellerTimeZone: string;
     };
     requestBodies: never;
     headers: never;
@@ -9669,6 +10284,34 @@ export type ClientPickupReplace = components['schemas']['ClientPickupReplace'];
 export type ItemsOwnerSet = components['schemas']['ItemsOwnerSet'];
 export type ItemsOwnerResult = components['schemas']['ItemsOwnerResult'];
 export type ItemClientCodeSet = components['schemas']['ItemClientCodeSet'];
+export type ConsignmentReturnPolicy = components['schemas']['ConsignmentReturnPolicy'];
+export type KnownConsignmentReturnPolicy = components['schemas']['KnownConsignmentReturnPolicy'];
+export type ConsignmentTerms = components['schemas']['ConsignmentTerms'];
+export type ConsignmentTermsList = components['schemas']['ConsignmentTermsList'];
+export type ConsignmentTermsCreate = components['schemas']['ConsignmentTermsCreate'];
+export type ConsignmentLineKind = components['schemas']['ConsignmentLineKind'];
+export type KnownConsignmentLineKind = components['schemas']['KnownConsignmentLineKind'];
+export type ConsignmentLineBasis = components['schemas']['ConsignmentLineBasis'];
+export type KnownConsignmentLineBasis = components['schemas']['KnownConsignmentLineBasis'];
+export type ConsignmentLine = components['schemas']['ConsignmentLine'];
+export type ConsignmentLinePayout = components['schemas']['ConsignmentLinePayout'];
+export type StatementMonth = components['schemas']['StatementMonth'];
+export type SaleSplit = components['schemas']['SaleSplit'];
+export type SitePayoutWrite = components['schemas']['SitePayoutWrite'];
+export type StatementStatus = components['schemas']['StatementStatus'];
+export type KnownStatementStatus = components['schemas']['KnownStatementStatus'];
+export type StatementPayBlocker = components['schemas']['StatementPayBlocker'];
+export type KnownStatementPayBlocker = components['schemas']['KnownStatementPayBlocker'];
+export type StatementTotals = components['schemas']['StatementTotals'];
+export type StatementPayout = components['schemas']['StatementPayout'];
+export type ClientStatementSummary = components['schemas']['ClientStatementSummary'];
+export type ClientStatementList = components['schemas']['ClientStatementList'];
+export type ClientStatement = components['schemas']['ClientStatement'];
+export type StatementPayment = components['schemas']['StatementPayment'];
+export type Payday = components['schemas']['Payday'];
+export type PaydayClient = components['schemas']['PaydayClient'];
+export type TakeHome = components['schemas']['TakeHome'];
+export type SuppliesLog = components['schemas']['SuppliesLog'];
 export type ScanPrices = components['schemas']['ScanPrices'];
 export type ResponseDefaultError = components['responses']['DefaultError'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
@@ -9710,6 +10353,10 @@ export type ParameterPriceDropRuleId = components['parameters']['PriceDropRuleId
 export type ParameterStorageLocationId = components['parameters']['StorageLocationId'];
 export type ParameterClientId = components['parameters']['ClientId'];
 export type ParameterPickupId = components['parameters']['PickupId'];
+export type ParameterConsignmentTermsId = components['parameters']['ConsignmentTermsId'];
+export type ParameterStatementMonthPath = components['parameters']['StatementMonthPath'];
+export type ParameterStatementMonthQuery = components['parameters']['StatementMonthQuery'];
+export type ParameterSellerTimeZone = components['parameters']['SellerTimeZone'];
 export type $defs = Record<string, never>;
 export interface operations {
     getLiveness: {
@@ -15115,6 +15762,383 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    listConsignmentTerms: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The deal's versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsignmentTermsList"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createConsignmentTerms: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsignmentTermsCreate"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsignmentTerms"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteConsignmentTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                termsId: components["parameters"]["ConsignmentTermsId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getSaleSplit: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sale's split. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleSplit"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    setSaleSitePayout: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SitePayoutWrite"];
+            };
+        };
+        responses: {
+            /** @description The sale's split with the payout applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaleSplit"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    clearSaleSitePayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cleared, or none was typed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listClientStatements: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client's statements. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientStatementList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getClientStatement: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                /** @description The statement's calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The statement. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientStatement"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    payClientStatement: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                /** @description The statement's calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementPayment"];
+            };
+        };
+        responses: {
+            /** @description Marked paid. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientStatement"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    undoClientStatementPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                /** @description The statement's calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Undone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getPayday: {
+        parameters: {
+            query: {
+                /** @description The calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthQuery"];
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's payday. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Payday"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getTakeHome: {
+        parameters: {
+            query: {
+                /** @description The calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthQuery"];
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's take-home. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeHome"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getSuppliesLog: {
+        parameters: {
+            query: {
+                /** @description The calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthQuery"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The month's supplies. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuppliesLog"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -15246,3 +16270,8 @@ export const knownScanResearchStatusValues: ReadonlyArray<FlattenedDeepRequired<
 export const knownScanResearchReputationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownScanResearchReputation"]> = ["strong", "average", "weak", "unknown"];
 export const knownClientColorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientColor"]> = ["coral", "tangerine", "sunflower", "lime", "emerald", "teal", "sky", "cobalt", "violet", "magenta"];
 export const knownClientUpdateCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientUpdateCadence"]> = ["weekly", "before_payday"];
+export const knownConsignmentReturnPolicyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownConsignmentReturnPolicy"]> = ["deduct_from_next", "seller_covers"];
+export const knownConsignmentLineKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownConsignmentLineKind"]> = ["sale", "return"];
+export const knownConsignmentLineBasisValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownConsignmentLineBasis"]> = ["marketplace", "entered", "estimated"];
+export const knownStatementStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownStatementStatus"]> = ["open", "paid", "settled"];
+export const knownStatementPayBlockerValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownStatementPayBlocker"]> = ["no_lines", "estimated_lines", "nothing_owed"];

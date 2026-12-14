@@ -1,0 +1,323 @@
+/v1/consignment/terms:
+  get:
+    tags: [consignment]
+    operationId: listConsignmentTerms
+    summary: List the consignment deal's versions
+    description: |
+      The standard deal, then each version the account recorded, by the day it took effect.
+      `inEffect` marks the one an item sold today in `timeZone` falls under.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The deal's versions.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/ConsignmentTermsList'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  post:
+    tags: [consignment]
+    operationId: createConsignmentTerms
+    summary: Record a new version of the deal
+    description: |
+      Items sold from `effectiveFrom` on fall under it; items sold before keep the terms they
+      sold under, and a line already paid never changes. A day that already has a version is
+      `409 already_exists`. `422` for a day outside 2000 to 2100, a threshold not in dollars, or
+      an unknown `timeZone` (which only says whether the new version is `inEffect` today).
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/consignment.yaml#/ConsignmentTermsCreate'
+    responses:
+      '201':
+        description: Recorded.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/ConsignmentTerms'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/terms/{termsId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ConsignmentTermsId'
+  delete:
+    tags: [consignment]
+    operationId: deleteConsignmentTerms
+    summary: Delete a version of the deal
+    description: |
+      Items not paid yet go back to the version before it. Lines already paid stay as they
+      were paid.
+    responses:
+      '204':
+        description: Deleted.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/sales/{saleId}/split:
+  parameters:
+    - $ref: '../components/parameters.yaml#/SaleId'
+  get:
+    tags: [consignment]
+    operationId: getSaleSplit
+    summary: Get a sale's split
+    description: |
+      Each client's item of the sale: what the buyer paid, the fees and shipping taken off
+      first, then the client's share and the seller's. Each item is tested by itself for the
+      high-value share, never the order's total. A line on a paid statement is as it was paid.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The sale's split.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/SaleSplit'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/sales/{saleId}/site-payout:
+  parameters:
+    - $ref: '../components/parameters.yaml#/SaleId'
+  put:
+    tags: [consignment]
+    operationId: setSaleSitePayout
+    summary: Type the payout the marketplace showed for a sale
+    description: |
+      For a sale whose fees Listora only estimates: the payout the marketplace showed for the
+      whole order stands in for them, shared across the order's items by sale price, so the
+      lines are final and their statement can be marked paid. Typing it again replaces it.
+      `409 invalid_state_transition` for a sale with no client's item, one that no longer
+      stands, one whose fees the marketplace reported itself, or one already on a paid
+      statement (undo that payout first). `422` for a payout below 0, above the order's sale
+      prices plus the shipping the buyer paid, or not in dollars.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/consignment.yaml#/SitePayoutWrite'
+    responses:
+      '200':
+        description: The sale's split with the payout applied.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/SaleSplit'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  delete:
+    tags: [consignment]
+    operationId: clearSaleSitePayout
+    summary: Clear the payout typed for a sale
+    description: |
+      The sale's lines go back to the estimate. `409 invalid_state_transition` once the sale is
+      on a paid statement.
+    responses:
+      '204':
+        description: Cleared, or none was typed.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/clients/{clientId}/statements:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  get:
+    tags: [consignment]
+    operationId: listClientStatements
+    summary: List a client's statements
+    description: |
+      The client's open statements, from the first month with an unpaid line through the
+      current month in `timeZone`, and every statement marked paid; the newest month first.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The client's statements.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/ClientStatementList'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/clients/{clientId}/statements/{month}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+    - $ref: '../components/parameters.yaml#/StatementMonthPath'
+  get:
+    tags: [consignment]
+    operationId: getClientStatement
+    summary: Get a client's statement for a month
+    description: |
+      Each item sold, its split, any return of a paid sale taken off, and the total owed. An
+      open statement is computed from the sales as they are now; a paid one is as it was paid.
+      `422 validation_failed` for a month after the current one in `timeZone`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The statement.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/ClientStatement'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/clients/{clientId}/statements/{month}/payout:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+    - $ref: '../components/parameters.yaml#/StatementMonthPath'
+  post:
+    tags: [consignment]
+    operationId: payClientStatement
+    summary: Mark a client's statement paid
+    description: |
+      Freezes the statement's lines as shown and records the payout of their total, with the
+      client's payout method as it is now. Listora moves no money: the seller pays the client
+      by hand. `409 invalid_state_transition` while a line is from estimated fees, when
+      nothing is owed, or for a month on or before the client's latest paid one;
+      `409 version_conflict` when the total is no longer `expectedTotal`; `422` for a month or
+      a `paidOn` after today.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/consignment.yaml#/StatementPayment'
+    responses:
+      '201':
+        description: Marked paid.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/ClientStatement'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  delete:
+    tags: [consignment]
+    operationId: undoClientStatementPayout
+    summary: Undo a statement's payout
+    description: |
+      For a payout marked by mistake: the statement is open again and its lines are computed
+      from the sales as they are now. Only the client's latest paid statement can be undone
+      (`409 invalid_state_transition` for an earlier one).
+    responses:
+      '204':
+        description: Undone.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/payday:
+  get:
+    tags: [consignment]
+    operationId: getPayday
+    summary: Get what every client is owed for a month
+    description: |
+      Each client's statement for the month, by client number, and the totals owed and already
+      paid. `422 validation_failed` for a month after the current one in `timeZone`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/StatementMonthQuery'
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The month's payday.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/Payday'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/take-home:
+  get:
+    tags: [consignment]
+    operationId: getTakeHome
+    summary: Get the seller's take-home for a month
+    description: |
+      What the seller keeps of the clients' items sold in the month, plus the profit of the
+      seller's own items, minus the month's supplies. `422 validation_failed` for a month after
+      the current one in `timeZone`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/StatementMonthQuery'
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    responses:
+      '200':
+        description: The month's take-home.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/TakeHome'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/consignment/supplies:
+  get:
+    tags: [consignment]
+    operationId: getSuppliesLog
+    summary: Get a month's supplies log
+    description: |
+      The month's supplies expenses, their total, and how often the seller restocks. A
+      purchase is added with `createExpense` under the log's `category` and removed with
+      `deleteExpense`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/StatementMonthQuery'
+    responses:
+      '200':
+        description: The month's supplies.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/SuppliesLog'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'

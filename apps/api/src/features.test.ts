@@ -40,6 +40,7 @@ describe('API feature discovery', () => {
       'clients',
       'connections',
       // Slot (money, piece P5a): 'consignment' goes on the line below this one.
+      'consignment',
       'description-style',
       'expenses',
       'hauls',

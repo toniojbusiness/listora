@@ -1017,6 +1017,73 @@ const COLUMNS = {
   //
   //
   // Slot: money, the split and statements (piece P5a) ----------------------------------------
+  consignment_terms: [
+    'id',
+    'account_id',
+    'effective_from',
+    'client_share_basis_points',
+    'high_value_threshold_cents',
+    'high_value_client_share_basis_points',
+    'currency',
+    'return_after_payout',
+    'created_at',
+    'updated_at',
+  ],
+  consignment_site_payout: [
+    'account_id',
+    'sale_id',
+    'currency',
+    'payout_cents',
+    'created_at',
+    'updated_at',
+  ],
+  consignment_statement: [
+    'id',
+    'account_id',
+    'client_id',
+    'month',
+    'time_zone',
+    'created_at',
+    'updated_at',
+  ],
+  consignment_statement_line: [
+    'id',
+    'account_id',
+    'statement_id',
+    'client_id',
+    'kind',
+    'sale_id',
+    'sale_item_id',
+    'item_id',
+    'occurred_on',
+    'marketplace',
+    'client_code',
+    'title',
+    'currency',
+    'sale_price_cents',
+    'shipping_charged_cents',
+    'fees_cents',
+    'shipping_cents',
+    'net_cents',
+    'client_share_basis_points',
+    'client_share_cents',
+    'seller_share_cents',
+    'basis',
+    'created_at',
+  ],
+  consignment_payout: [
+    'id',
+    'account_id',
+    'statement_id',
+    'paid_on',
+    'currency',
+    'amount_cents',
+    'method_label',
+    'method_handle',
+    'note',
+    'created_at',
+    'updated_at',
+  ],
   // (end of the consignment slot)
   //
   //
@@ -1137,6 +1204,9 @@ const CHECKED_VALUES: readonly [table: string, column: string, allowed: readonly
   //
   //
   // Slot: money, the split and statements (piece P5a) ----------------------------------------
+  ['consignment_terms', 'return_after_payout', values.CONSIGNMENT_RETURN_POLICIES],
+  ['consignment_statement_line', 'kind', values.CONSIGNMENT_LINE_KINDS],
+  ['consignment_statement_line', 'basis', values.CONSIGNMENT_PAID_LINE_BASES],
   // (end of the consignment slot)
   //
   //

@@ -546,6 +546,29 @@ export type ClientUpdateCadence = (typeof CLIENT_UPDATE_CADENCES)[number];
 //
 
 // Slot: money, the split and statements (piece P5a, docs/features/consignment.md) ---------------
+
+/**
+ * `consignment_terms.return_after_payout`: what a return does once its sale was paid out to the
+ * client. `deduct_from_next` takes the client's share off their next statement; with
+ * `seller_covers` the client keeps it and the seller bears the whole return.
+ */
+export const CONSIGNMENT_RETURN_POLICIES = ['deduct_from_next', 'seller_covers'] as const;
+export type ConsignmentReturnPolicy = (typeof CONSIGNMENT_RETURN_POLICIES)[number];
+
+/**
+ * `consignment_statement_line.kind`: a sold item's split, or the return of a sale that was
+ * paid on an earlier statement (its amounts are negative).
+ */
+export const CONSIGNMENT_LINE_KINDS = ['sale', 'return'] as const;
+export type ConsignmentLineKind = (typeof CONSIGNMENT_LINE_KINDS)[number];
+
+/**
+ * `consignment_statement_line.basis`: where a paid line's fees came from, the marketplace's own
+ * fee lines or the payout the seller typed. A line from estimated fees is never paid.
+ */
+export const CONSIGNMENT_PAID_LINE_BASES = ['marketplace', 'entered'] as const;
+export type ConsignmentPaidLineBasis = (typeof CONSIGNMENT_PAID_LINE_BASES)[number];
+
 // (end of the consignment slot)
 
 //

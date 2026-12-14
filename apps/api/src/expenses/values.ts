@@ -3,6 +3,12 @@ import type { ExpenseWrite, FieldError, SourcingSpend } from '@listora/api-contr
 import { validationFailed } from '../errors.ts';
 import type { ExpenseValues } from './repository.ts';
 
+/**
+ * The category shipping supplies are recorded under. The supplies log and the seller's
+ * take-home read the expenses of this category (docs/features/consignment.md).
+ */
+export const SUPPLIES_CATEGORY = 'Supplies';
+
 /** Text as the seller typed it, spaces tidied; null for nothing. */
 export function cleanText(text: string | undefined): string | null {
   const cleaned = text?.trim().replace(/\s+/g, ' ');

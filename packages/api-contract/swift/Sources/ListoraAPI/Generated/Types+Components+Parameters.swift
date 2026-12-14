@@ -87,5 +87,19 @@ extension Components {
         public typealias ClientId = Components.Schemas.Id
         /// - Remark: Generated from `#/components/parameters/PickupId`.
         public typealias PickupId = Components.Schemas.Id
+        /// - Remark: Generated from `#/components/parameters/ConsignmentTermsId`.
+        public typealias ConsignmentTermsId = Components.Schemas.Id
+        /// The statement's calendar month, `YYYY-MM`.
+        ///
+        /// - Remark: Generated from `#/components/parameters/StatementMonthPath`.
+        public typealias StatementMonthPath = Components.Schemas.StatementMonth
+        /// The calendar month, `YYYY-MM`.
+        ///
+        /// - Remark: Generated from `#/components/parameters/StatementMonthQuery`.
+        public typealias StatementMonthQuery = Components.Schemas.StatementMonth
+        /// The seller's IANA time zone, for example `America/New_York`; days and months are counted in it.
+        ///
+        /// - Remark: Generated from `#/components/parameters/SellerTimeZone`.
+        public typealias SellerTimeZone = Swift.String
     }
 }

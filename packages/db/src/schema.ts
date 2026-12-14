@@ -111,6 +111,11 @@ import type {
 //
 //
 // Slot: money, the split and statements (piece P5a) ---------------------------------------------
+import type {
+  ConsignmentLineKind,
+  ConsignmentPaidLineBasis,
+  ConsignmentReturnPolicy,
+} from './values.ts';
 // (end of the consignment slot)
 //
 //
@@ -1692,6 +1697,90 @@ export interface ClientPickupTable {
 //
 
 // Slot: money, the split and statements (piece P5a, docs/features/consignment.md) ---------------
+
+/** A version of the account's consignment deal, from the day it took effect. */
+export interface ConsignmentTermsTable {
+  id: Id;
+  account_id: string;
+  effective_from: DateString;
+  /** The client's part of what is left after fees and shipping; 4000 is 40%. */
+  client_share_basis_points: number;
+  /** An item sold for more than this takes `high_value_client_share_basis_points`. */
+  high_value_threshold_cents: number;
+  high_value_client_share_basis_points: number;
+  currency: Generated<CurrencyCode>;
+  return_after_payout: Generated<ConsignmentReturnPolicy>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/** The payout a marketplace showed for an order, typed by the seller while its fees are estimates. */
+export interface ConsignmentSitePayoutTable {
+  account_id: string;
+  sale_id: string;
+  currency: Generated<CurrencyCode>;
+  payout_cents: number;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/** A client's statement the seller marked paid; an unpaid one has no row. */
+export interface ConsignmentStatementTable {
+  id: Id;
+  account_id: string;
+  client_id: string;
+  /** The month it closes, `YYYY-MM`. */
+  month: string;
+  /** The seller's time zone its days were counted in. */
+  time_zone: string;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/** A line of a paid statement, frozen as it was paid. */
+export interface ConsignmentStatementLineTable {
+  id: Id;
+  account_id: string;
+  statement_id: string;
+  client_id: string;
+  kind: ConsignmentLineKind;
+  /** Null once the sale went with its marketplace's unlinking. */
+  sale_id: Nullable<string>;
+  sale_item_id: Nullable<string>;
+  item_id: Nullable<string>;
+  occurred_on: DateString;
+  marketplace: Marketplace;
+  client_code: Nullable<string>;
+  title: Nullable<string>;
+  currency: Generated<CurrencyCode>;
+  sale_price_cents: number;
+  shipping_charged_cents: number;
+  fees_cents: number;
+  shipping_cents: number;
+  net_cents: number;
+  client_share_basis_points: number;
+  client_share_cents: number;
+  seller_share_cents: number;
+  basis: ConsignmentPaidLineBasis;
+  created_at: CreatedAt;
+}
+
+/** How and when a statement was paid. */
+export interface ConsignmentPayoutTable {
+  id: Id;
+  account_id: string;
+  statement_id: string;
+  paid_on: DateString;
+  currency: Generated<CurrencyCode>;
+  amount_cents: number;
+  /** The client's payout method as it was that day. */
+  method_label: Nullable<string>;
+  method_handle: Nullable<string>;
+  note: Nullable<string>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
 // (end of the consignment slot)
 
 //
@@ -1794,6 +1883,11 @@ export interface Database {
   //
   //
   // Slot: money, the split and statements (piece P5a) ------------------------------------------
+  consignment_terms: ConsignmentTermsTable;
+  consignment_site_payout: ConsignmentSitePayoutTable;
+  consignment_statement: ConsignmentStatementTable;
+  consignment_statement_line: ConsignmentStatementLineTable;
+  consignment_payout: ConsignmentPayoutTable;
   // (end of the consignment slot)
   //
   //

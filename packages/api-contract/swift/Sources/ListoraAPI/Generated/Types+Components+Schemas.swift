@@ -21590,6 +21590,1339 @@ extension Components {
                 case code
             }
         }
+        /// A `KnownConsignmentReturnPolicy`, or a policy added after this client was built. Clients
+        /// show an unknown policy generically.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentReturnPolicy`.
+        public struct ConsignmentReturnPolicy: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ConsignmentReturnPolicy/value1`.
+            public var value1: Components.Schemas.KnownConsignmentReturnPolicy?
+            /// - Remark: Generated from `#/components/schemas/ConsignmentReturnPolicy/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ConsignmentReturnPolicy`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownConsignmentReturnPolicy? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// What a return does once its sale was paid out to the client: `deduct_from_next` takes the
+        /// client's share off their next statement; with `seller_covers` the client keeps it and the
+        /// seller bears the whole return.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownConsignmentReturnPolicy`.
+        @frozen public enum KnownConsignmentReturnPolicy: String, Codable, Hashable, Sendable, CaseIterable {
+            case deductFromNext = "deduct_from_next"
+            case sellerCovers = "seller_covers"
+        }
+        /// One version of the account's consignment deal (docs/features/consignment.md). The same deal
+        /// covers every client. Fees and shipping come off a sold item first; the client then gets
+        /// `clientShareBasisPoints` of what is left and the seller keeps the rest, or
+        /// `highValueClientShareBasisPoints` when the item's own sale price is strictly over
+        /// `highValueThreshold`. An item keeps the terms of the day it sold.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentTerms`.
+        public struct ConsignmentTerms: Codable, Hashable, Sendable {
+            /// Absent for the standard deal, which cannot be deleted.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/id`.
+            public var id: Components.Schemas.Id?
+            /// The first day items sold fall under these terms; absent for the standard deal.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/effectiveFrom`.
+            public var effectiveFrom: Swift.String?
+            /// True for the deal every account starts with (40% to the client, 50% over $150.00, a
+            /// return after payout taken off the next statement), in effect until a version of the
+            /// account's own takes over.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/standard`.
+            public var standard: Swift.Bool
+            /// True for the one version an item sold today falls under.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/inEffect`.
+            public var inEffect: Swift.Bool
+            /// The client's part of what is left after fees and shipping; `4000` is 40%.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/clientShareBasisPoints`.
+            public var clientShareBasisPoints: Swift.Int32
+            /// An item sold for more than this takes the high-value share.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/highValueThreshold`.
+            public var highValueThreshold: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/highValueClientShareBasisPoints`.
+            public var highValueClientShareBasisPoints: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTerms/returnAfterPayout`.
+            public var returnAfterPayout: Components.Schemas.ConsignmentReturnPolicy
+            /// Creates a new `ConsignmentTerms`.
+            ///
+            /// - Parameters:
+            ///   - id: Absent for the standard deal, which cannot be deleted.
+            ///   - effectiveFrom: The first day items sold fall under these terms; absent for the standard deal.
+            ///   - standard: True for the deal every account starts with (40% to the client, 50% over $150.00, a
+            ///   - inEffect: True for the one version an item sold today falls under.
+            ///   - clientShareBasisPoints: The client's part of what is left after fees and shipping; `4000` is 40%.
+            ///   - highValueThreshold: An item sold for more than this takes the high-value share.
+            ///   - highValueClientShareBasisPoints:
+            ///   - returnAfterPayout:
+            public init(
+                id: Components.Schemas.Id? = nil,
+                effectiveFrom: Swift.String? = nil,
+                standard: Swift.Bool,
+                inEffect: Swift.Bool,
+                clientShareBasisPoints: Swift.Int32,
+                highValueThreshold: Components.Schemas.Money,
+                highValueClientShareBasisPoints: Swift.Int32,
+                returnAfterPayout: Components.Schemas.ConsignmentReturnPolicy
+            ) {
+                self.id = id
+                self.effectiveFrom = effectiveFrom
+                self.standard = standard
+                self.inEffect = inEffect
+                self.clientShareBasisPoints = clientShareBasisPoints
+                self.highValueThreshold = highValueThreshold
+                self.highValueClientShareBasisPoints = highValueClientShareBasisPoints
+                self.returnAfterPayout = returnAfterPayout
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case effectiveFrom
+                case standard
+                case inEffect
+                case clientShareBasisPoints
+                case highValueThreshold
+                case highValueClientShareBasisPoints
+                case returnAfterPayout
+            }
+        }
+        /// The standard deal, then the account's own versions by the day each took effect.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentTermsList`.
+        public struct ConsignmentTermsList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTermsList/data`.
+            public var data: [Components.Schemas.ConsignmentTerms]
+            /// Creates a new `ConsignmentTermsList`.
+            ///
+            /// - Parameters:
+            ///   - data:
+            public init(data: [Components.Schemas.ConsignmentTerms]) {
+                self.data = data
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+            }
+        }
+        /// A new version of the deal, for items sold from `effectiveFrom` on.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentTermsCreate`.
+        public struct ConsignmentTermsCreate: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTermsCreate/effectiveFrom`.
+            public var effectiveFrom: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTermsCreate/clientShareBasisPoints`.
+            public var clientShareBasisPoints: Swift.Int32
+            /// In dollars, 0 or more.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTermsCreate/highValueThreshold`.
+            public var highValueThreshold: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTermsCreate/highValueClientShareBasisPoints`.
+            public var highValueClientShareBasisPoints: Swift.Int32
+            /// `deduct_from_next` when left out.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentTermsCreate/returnAfterPayout`.
+            public var returnAfterPayout: Components.Schemas.KnownConsignmentReturnPolicy?
+            /// Creates a new `ConsignmentTermsCreate`.
+            ///
+            /// - Parameters:
+            ///   - effectiveFrom:
+            ///   - clientShareBasisPoints:
+            ///   - highValueThreshold: In dollars, 0 or more.
+            ///   - highValueClientShareBasisPoints:
+            ///   - returnAfterPayout: `deduct_from_next` when left out.
+            public init(
+                effectiveFrom: Swift.String,
+                clientShareBasisPoints: Swift.Int32,
+                highValueThreshold: Components.Schemas.Money,
+                highValueClientShareBasisPoints: Swift.Int32,
+                returnAfterPayout: Components.Schemas.KnownConsignmentReturnPolicy? = nil
+            ) {
+                self.effectiveFrom = effectiveFrom
+                self.clientShareBasisPoints = clientShareBasisPoints
+                self.highValueThreshold = highValueThreshold
+                self.highValueClientShareBasisPoints = highValueClientShareBasisPoints
+                self.returnAfterPayout = returnAfterPayout
+            }
+            public enum CodingKeys: String, CodingKey {
+                case effectiveFrom
+                case clientShareBasisPoints
+                case highValueThreshold
+                case highValueClientShareBasisPoints
+                case returnAfterPayout
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.effectiveFrom = try container.decode(
+                    Swift.String.self,
+                    forKey: .effectiveFrom
+                )
+                self.clientShareBasisPoints = try container.decode(
+                    Swift.Int32.self,
+                    forKey: .clientShareBasisPoints
+                )
+                self.highValueThreshold = try container.decode(
+                    Components.Schemas.Money.self,
+                    forKey: .highValueThreshold
+                )
+                self.highValueClientShareBasisPoints = try container.decode(
+                    Swift.Int32.self,
+                    forKey: .highValueClientShareBasisPoints
+                )
+                self.returnAfterPayout = try container.decodeIfPresent(
+                    Components.Schemas.KnownConsignmentReturnPolicy.self,
+                    forKey: .returnAfterPayout
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "effectiveFrom",
+                    "clientShareBasisPoints",
+                    "highValueThreshold",
+                    "highValueClientShareBasisPoints",
+                    "returnAfterPayout"
+                ])
+            }
+        }
+        /// A `KnownConsignmentLineKind`, or a kind added after this client was built. Clients show an
+        /// unknown kind with its amounts as given.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentLineKind`.
+        public struct ConsignmentLineKind: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLineKind/value1`.
+            public var value1: Components.Schemas.KnownConsignmentLineKind?
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLineKind/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ConsignmentLineKind`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownConsignmentLineKind? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `sale`: a client's item that sold. `return`: the return of a sale that was paid out on an
+        /// earlier statement; its amounts are negative.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownConsignmentLineKind`.
+        @frozen public enum KnownConsignmentLineKind: String, Codable, Hashable, Sendable, CaseIterable {
+            case sale = "sale"
+            case _return = "return"
+        }
+        /// A `KnownConsignmentLineBasis`, or a basis added after this client was built. Clients treat
+        /// an unknown basis as not final.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentLineBasis`.
+        public struct ConsignmentLineBasis: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLineBasis/value1`.
+            public var value1: Components.Schemas.KnownConsignmentLineBasis?
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLineBasis/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ConsignmentLineBasis`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownConsignmentLineBasis? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// Where a line's fees come from. `marketplace`: the marketplace's own figures. `entered`: the
+        /// payout the marketplace showed for the order, typed by the seller (`setSaleSitePayout`).
+        /// `estimated`: only Listora's estimate, so the line is not final: the app labels it
+        /// "estimated" and its statement cannot be marked paid until the payout is typed.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownConsignmentLineBasis`.
+        @frozen public enum KnownConsignmentLineBasis: String, Codable, Hashable, Sendable, CaseIterable {
+            case marketplace = "marketplace"
+            case entered = "entered"
+            case estimated = "estimated"
+        }
+        /// One line of the split: a client's sold item with its fees and shipping taken off and what
+        /// is left shared, or the return of a paid sale. `net` is `salePrice` plus `shippingCharged`
+        /// minus `fees` and `shipping`, and `clientShare` plus `sellerShare` is always `net`. A loss
+        /// (`net` of zero or less) gives the client nothing.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentLine`.
+        public struct ConsignmentLine: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/kind`.
+            public var kind: Components.Schemas.ConsignmentLineKind
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/clientId`.
+            public var clientId: Components.Schemas.Id
+            /// Absent on a paid line whose sale went with its marketplace's unlinking.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/saleId`.
+            public var saleId: Components.Schemas.Id?
+            /// Absent on a paid line whose item is gone.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/itemId`.
+            public var itemId: Components.Schemas.Id?
+            /// The seller's day it sold or, for a return, the day it was returned.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/occurredOn`.
+            public var occurredOn: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/title`.
+            public var title: Swift.String?
+            /// The item's own sale price, which the high-value rule tests.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/salePrice`.
+            public var salePrice: Components.Schemas.Money
+            /// The item's share of the shipping the buyer paid.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/shippingCharged`.
+            public var shippingCharged: Components.Schemas.Money
+            /// The item's share of the order's fees, labels left out.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/fees`.
+            public var fees: Components.Schemas.Money
+            /// The item's share of the labels the marketplace deducted and of those bought outside.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/shipping`.
+            public var shipping: Components.Schemas.Money
+            /// What is left to share.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/net`.
+            public var net: Components.Schemas.Money
+            /// The rate applied; `4000` is 40% to the client.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/clientShareBasisPoints`.
+            public var clientShareBasisPoints: Swift.Int32
+            /// Rounded half up to the cent.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/clientShare`.
+            public var clientShare: Components.Schemas.Money
+            /// The rest of `net`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/sellerShare`.
+            public var sellerShare: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/basis`.
+            public var basis: Components.Schemas.ConsignmentLineBasis
+            /// On a statement's line: true when it fell before the statement's month and was not paid
+            /// then.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/carriedOver`.
+            public var carriedOver: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLine/paidWith`.
+            public var paidWith: Components.Schemas.ConsignmentLinePayout?
+            /// Creates a new `ConsignmentLine`.
+            ///
+            /// - Parameters:
+            ///   - kind:
+            ///   - clientId:
+            ///   - saleId: Absent on a paid line whose sale went with its marketplace's unlinking.
+            ///   - itemId: Absent on a paid line whose item is gone.
+            ///   - occurredOn: The seller's day it sold or, for a return, the day it was returned.
+            ///   - marketplace:
+            ///   - clientCode:
+            ///   - title:
+            ///   - salePrice: The item's own sale price, which the high-value rule tests.
+            ///   - shippingCharged: The item's share of the shipping the buyer paid.
+            ///   - fees: The item's share of the order's fees, labels left out.
+            ///   - shipping: The item's share of the labels the marketplace deducted and of those bought outside.
+            ///   - net: What is left to share.
+            ///   - clientShareBasisPoints: The rate applied; `4000` is 40% to the client.
+            ///   - clientShare: Rounded half up to the cent.
+            ///   - sellerShare: The rest of `net`.
+            ///   - basis:
+            ///   - carriedOver: On a statement's line: true when it fell before the statement's month and was not paid
+            ///   - paidWith:
+            public init(
+                kind: Components.Schemas.ConsignmentLineKind,
+                clientId: Components.Schemas.Id,
+                saleId: Components.Schemas.Id? = nil,
+                itemId: Components.Schemas.Id? = nil,
+                occurredOn: Swift.String,
+                marketplace: Components.Schemas.Marketplace,
+                clientCode: Components.Schemas.ClientCode? = nil,
+                title: Swift.String? = nil,
+                salePrice: Components.Schemas.Money,
+                shippingCharged: Components.Schemas.Money,
+                fees: Components.Schemas.Money,
+                shipping: Components.Schemas.Money,
+                net: Components.Schemas.Money,
+                clientShareBasisPoints: Swift.Int32,
+                clientShare: Components.Schemas.Money,
+                sellerShare: Components.Schemas.Money,
+                basis: Components.Schemas.ConsignmentLineBasis,
+                carriedOver: Swift.Bool? = nil,
+                paidWith: Components.Schemas.ConsignmentLinePayout? = nil
+            ) {
+                self.kind = kind
+                self.clientId = clientId
+                self.saleId = saleId
+                self.itemId = itemId
+                self.occurredOn = occurredOn
+                self.marketplace = marketplace
+                self.clientCode = clientCode
+                self.title = title
+                self.salePrice = salePrice
+                self.shippingCharged = shippingCharged
+                self.fees = fees
+                self.shipping = shipping
+                self.net = net
+                self.clientShareBasisPoints = clientShareBasisPoints
+                self.clientShare = clientShare
+                self.sellerShare = sellerShare
+                self.basis = basis
+                self.carriedOver = carriedOver
+                self.paidWith = paidWith
+            }
+            public enum CodingKeys: String, CodingKey {
+                case kind
+                case clientId
+                case saleId
+                case itemId
+                case occurredOn
+                case marketplace
+                case clientCode
+                case title
+                case salePrice
+                case shippingCharged
+                case fees
+                case shipping
+                case net
+                case clientShareBasisPoints
+                case clientShare
+                case sellerShare
+                case basis
+                case carriedOver
+                case paidWith
+            }
+        }
+        /// The paid statement a line is on. A line with one is frozen as it was paid.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ConsignmentLinePayout`.
+        public struct ConsignmentLinePayout: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLinePayout/month`.
+            public var month: Components.Schemas.StatementMonth
+            /// - Remark: Generated from `#/components/schemas/ConsignmentLinePayout/paidOn`.
+            public var paidOn: Swift.String
+            /// Creates a new `ConsignmentLinePayout`.
+            ///
+            /// - Parameters:
+            ///   - month:
+            ///   - paidOn:
+            public init(
+                month: Components.Schemas.StatementMonth,
+                paidOn: Swift.String
+            ) {
+                self.month = month
+                self.paidOn = paidOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case month
+                case paidOn
+            }
+        }
+        /// A calendar month in the seller's time zone, `YYYY-MM`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementMonth`.
+        public typealias StatementMonth = Swift.String
+        /// The split of a sale's items that are clients' (docs/features/consignment.md). `lines` is
+        /// empty for a sale with no client's item, and for one canceled or returned before it was paid
+        /// out. A sale paid out and then returned has its paid line and the return's.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SaleSplit`.
+        public struct SaleSplit: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SaleSplit/saleId`.
+            public var saleId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/SaleSplit/lines`.
+            public var lines: [Components.Schemas.ConsignmentLine]
+            /// The payout the seller typed for the order, when they did.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayout`.
+            public var sitePayout: Components.Schemas.Money?
+            /// True while a line is from estimated fees; the app asks for the payout the site showed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayoutNeeded`.
+            public var sitePayoutNeeded: Swift.Bool
+            /// Whether `setSaleSitePayout` is open now: the sale stands, has a client's item, its fees
+            /// are not the marketplace's own, and none of it is on a paid statement.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayoutAllowed`.
+            public var sitePayoutAllowed: Swift.Bool
+            /// Creates a new `SaleSplit`.
+            ///
+            /// - Parameters:
+            ///   - saleId:
+            ///   - lines:
+            ///   - sitePayout: The payout the seller typed for the order, when they did.
+            ///   - sitePayoutNeeded: True while a line is from estimated fees; the app asks for the payout the site showed.
+            ///   - sitePayoutAllowed: Whether `setSaleSitePayout` is open now: the sale stands, has a client's item, its fees
+            public init(
+                saleId: Components.Schemas.Id,
+                lines: [Components.Schemas.ConsignmentLine],
+                sitePayout: Components.Schemas.Money? = nil,
+                sitePayoutNeeded: Swift.Bool,
+                sitePayoutAllowed: Swift.Bool
+            ) {
+                self.saleId = saleId
+                self.lines = lines
+                self.sitePayout = sitePayout
+                self.sitePayoutNeeded = sitePayoutNeeded
+                self.sitePayoutAllowed = sitePayoutAllowed
+            }
+            public enum CodingKeys: String, CodingKey {
+                case saleId
+                case lines
+                case sitePayout
+                case sitePayoutNeeded
+                case sitePayoutAllowed
+            }
+        }
+        /// The payout the marketplace showed the seller for the whole order.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SitePayoutWrite`.
+        public struct SitePayoutWrite: Codable, Hashable, Sendable {
+            /// In dollars, from 0 to the order's sale prices plus the shipping the buyer paid.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SitePayoutWrite/payout`.
+            public var payout: Components.Schemas.Money
+            /// Creates a new `SitePayoutWrite`.
+            ///
+            /// - Parameters:
+            ///   - payout: In dollars, from 0 to the order's sale prices plus the shipping the buyer paid.
+            public init(payout: Components.Schemas.Money) {
+                self.payout = payout
+            }
+            public enum CodingKeys: String, CodingKey {
+                case payout
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.payout = try container.decode(
+                    Components.Schemas.Money.self,
+                    forKey: .payout
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "payout"
+                ])
+            }
+        }
+        /// A `KnownStatementStatus`, or a status added after this client was built. Clients show an
+        /// unknown status as closed and offer no payout.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementStatus`.
+        public struct StatementStatus: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StatementStatus/value1`.
+            public var value1: Components.Schemas.KnownStatementStatus?
+            /// - Remark: Generated from `#/components/schemas/StatementStatus/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `StatementStatus`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownStatementStatus? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `open`: not paid; its lines are computed from the sales each time. `paid`: marked paid; its
+        /// lines are frozen. `settled`: a later month's payout covered everything through this month
+        /// (`settledByMonth`), so it has nothing left.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownStatementStatus`.
+        @frozen public enum KnownStatementStatus: String, Codable, Hashable, Sendable, CaseIterable {
+            case open = "open"
+            case paid = "paid"
+            case settled = "settled"
+        }
+        /// A `KnownStatementPayBlocker`, or a reason added after this client was built. Clients show
+        /// `payBlockerMessage` for any reason.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementPayBlocker`.
+        public struct StatementPayBlocker: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StatementPayBlocker/value1`.
+            public var value1: Components.Schemas.KnownStatementPayBlocker?
+            /// - Remark: Generated from `#/components/schemas/StatementPayBlocker/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `StatementPayBlocker`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownStatementPayBlocker? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// Why an open statement cannot be marked paid now. `no_lines`: nothing is on it.
+        /// `estimated_lines`: a line is still from estimated fees. `nothing_owed`: the total is zero
+        /// or less, so it carries to the next statement.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownStatementPayBlocker`.
+        @frozen public enum KnownStatementPayBlocker: String, Codable, Hashable, Sendable, CaseIterable {
+            case noLines = "no_lines"
+            case estimatedLines = "estimated_lines"
+            case nothingOwed = "nothing_owed"
+        }
+        /// A statement's lines added up.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementTotals`.
+        public struct StatementTotals: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/lineCount`.
+            public var lineCount: Swift.Int32
+            /// Lines still from estimated fees.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/estimatedCount`.
+            public var estimatedCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/salePrice`.
+            public var salePrice: Components.Schemas.Money
+            /// Fees and shipping taken off before the split, less the shipping buyers paid.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/deductions`.
+            public var deductions: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/net`.
+            public var net: Components.Schemas.Money
+            /// What the client is owed; negative when returns outweigh the sales.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/clientTotal`.
+            public var clientTotal: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/sellerTotal`.
+            public var sellerTotal: Components.Schemas.Money
+            /// The part of `clientTotal` from lines before the month began.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementTotals/carriedClientTotal`.
+            public var carriedClientTotal: Components.Schemas.Money
+            /// Creates a new `StatementTotals`.
+            ///
+            /// - Parameters:
+            ///   - lineCount:
+            ///   - estimatedCount: Lines still from estimated fees.
+            ///   - salePrice:
+            ///   - deductions: Fees and shipping taken off before the split, less the shipping buyers paid.
+            ///   - net:
+            ///   - clientTotal: What the client is owed; negative when returns outweigh the sales.
+            ///   - sellerTotal:
+            ///   - carriedClientTotal: The part of `clientTotal` from lines before the month began.
+            public init(
+                lineCount: Swift.Int32,
+                estimatedCount: Swift.Int32,
+                salePrice: Components.Schemas.Money,
+                deductions: Components.Schemas.Money,
+                net: Components.Schemas.Money,
+                clientTotal: Components.Schemas.Money,
+                sellerTotal: Components.Schemas.Money,
+                carriedClientTotal: Components.Schemas.Money
+            ) {
+                self.lineCount = lineCount
+                self.estimatedCount = estimatedCount
+                self.salePrice = salePrice
+                self.deductions = deductions
+                self.net = net
+                self.clientTotal = clientTotal
+                self.sellerTotal = sellerTotal
+                self.carriedClientTotal = carriedClientTotal
+            }
+            public enum CodingKeys: String, CodingKey {
+                case lineCount
+                case estimatedCount
+                case salePrice
+                case deductions
+                case net
+                case clientTotal
+                case sellerTotal
+                case carriedClientTotal
+            }
+        }
+        /// How and when a statement was paid.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementPayout`.
+        public struct StatementPayout: Codable, Hashable, Sendable {
+            /// The day the seller paid the client.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayout/paidOn`.
+            public var paidOn: Swift.String
+            /// - Remark: Generated from `#/components/schemas/StatementPayout/amount`.
+            public var amount: Components.Schemas.Money
+            /// How the client was paid, as their profile said that day.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayout/method`.
+            public var method: Components.Schemas.ClientPayoutMethod?
+            /// - Remark: Generated from `#/components/schemas/StatementPayout/note`.
+            public var note: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/StatementPayout/markedAt`.
+            public var markedAt: Components.Schemas.Timestamp
+            /// Creates a new `StatementPayout`.
+            ///
+            /// - Parameters:
+            ///   - paidOn: The day the seller paid the client.
+            ///   - amount:
+            ///   - method: How the client was paid, as their profile said that day.
+            ///   - note:
+            ///   - markedAt:
+            public init(
+                paidOn: Swift.String,
+                amount: Components.Schemas.Money,
+                method: Components.Schemas.ClientPayoutMethod? = nil,
+                note: Swift.String? = nil,
+                markedAt: Components.Schemas.Timestamp
+            ) {
+                self.paidOn = paidOn
+                self.amount = amount
+                self.method = method
+                self.note = note
+                self.markedAt = markedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case paidOn
+                case amount
+                case method
+                case note
+                case markedAt
+            }
+        }
+        /// A client's statement for a month, without its lines. An open statement holds every line
+        /// not paid yet that fell on or before the month's last day, so what an earlier month left
+        /// unpaid is carried onto it.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientStatementSummary`.
+        public struct ClientStatementSummary: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/clientId`.
+            public var clientId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/month`.
+            public var month: Components.Schemas.StatementMonth
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/status`.
+            public var status: Components.Schemas.StatementStatus
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/totals`.
+            public var totals: Components.Schemas.StatementTotals
+            /// Present on an open statement that cannot be marked paid now.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/payBlocker`.
+            public var payBlocker: Components.Schemas.StatementPayBlocker?
+            /// The reason in a sentence the app shows as given; present with `payBlocker`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/payBlockerMessage`.
+            public var payBlockerMessage: Swift.String?
+            /// Present on a `settled` statement.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/settledByMonth`.
+            public var settledByMonth: Components.Schemas.StatementMonth?
+            /// Present on a `paid` statement.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatementSummary/payout`.
+            public var payout: Components.Schemas.StatementPayout?
+            /// Creates a new `ClientStatementSummary`.
+            ///
+            /// - Parameters:
+            ///   - clientId:
+            ///   - month:
+            ///   - status:
+            ///   - totals:
+            ///   - payBlocker: Present on an open statement that cannot be marked paid now.
+            ///   - payBlockerMessage: The reason in a sentence the app shows as given; present with `payBlocker`.
+            ///   - settledByMonth: Present on a `settled` statement.
+            ///   - payout: Present on a `paid` statement.
+            public init(
+                clientId: Components.Schemas.Id,
+                month: Components.Schemas.StatementMonth,
+                status: Components.Schemas.StatementStatus,
+                totals: Components.Schemas.StatementTotals,
+                payBlocker: Components.Schemas.StatementPayBlocker? = nil,
+                payBlockerMessage: Swift.String? = nil,
+                settledByMonth: Components.Schemas.StatementMonth? = nil,
+                payout: Components.Schemas.StatementPayout? = nil
+            ) {
+                self.clientId = clientId
+                self.month = month
+                self.status = status
+                self.totals = totals
+                self.payBlocker = payBlocker
+                self.payBlockerMessage = payBlockerMessage
+                self.settledByMonth = settledByMonth
+                self.payout = payout
+            }
+            public enum CodingKeys: String, CodingKey {
+                case clientId
+                case month
+                case status
+                case totals
+                case payBlocker
+                case payBlockerMessage
+                case settledByMonth
+                case payout
+            }
+        }
+        /// A client's statements, the newest month first.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientStatementList`.
+        public struct ClientStatementList: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientStatementList/data`.
+            public var data: [Components.Schemas.ClientStatementSummary]
+            /// Creates a new `ClientStatementList`.
+            ///
+            /// - Parameters:
+            ///   - data:
+            public init(data: [Components.Schemas.ClientStatementSummary]) {
+                self.data = data
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+            }
+        }
+        /// A client's statement for a month with its lines, oldest first. The lines of a `paid`
+        /// statement are as they were paid; those of an `open` one are today's.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientStatement`.
+        public struct ClientStatement: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/client`.
+            public var client: Components.Schemas.ItemClient
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/month`.
+            public var month: Components.Schemas.StatementMonth
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/status`.
+            public var status: Components.Schemas.StatementStatus
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/totals`.
+            public var totals: Components.Schemas.StatementTotals
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/lines`.
+            public var lines: [Components.Schemas.ConsignmentLine]
+            /// Present on an open statement that cannot be marked paid now.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/payBlocker`.
+            public var payBlocker: Components.Schemas.StatementPayBlocker?
+            /// The reason in a sentence the app shows as given; present with `payBlocker`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/payBlockerMessage`.
+            public var payBlockerMessage: Swift.String?
+            /// Present on a `settled` statement.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/settledByMonth`.
+            public var settledByMonth: Components.Schemas.StatementMonth?
+            /// Present on a `paid` statement.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientStatement/payout`.
+            public var payout: Components.Schemas.StatementPayout?
+            /// Creates a new `ClientStatement`.
+            ///
+            /// - Parameters:
+            ///   - client:
+            ///   - month:
+            ///   - status:
+            ///   - totals:
+            ///   - lines:
+            ///   - payBlocker: Present on an open statement that cannot be marked paid now.
+            ///   - payBlockerMessage: The reason in a sentence the app shows as given; present with `payBlocker`.
+            ///   - settledByMonth: Present on a `settled` statement.
+            ///   - payout: Present on a `paid` statement.
+            public init(
+                client: Components.Schemas.ItemClient,
+                month: Components.Schemas.StatementMonth,
+                status: Components.Schemas.StatementStatus,
+                totals: Components.Schemas.StatementTotals,
+                lines: [Components.Schemas.ConsignmentLine],
+                payBlocker: Components.Schemas.StatementPayBlocker? = nil,
+                payBlockerMessage: Swift.String? = nil,
+                settledByMonth: Components.Schemas.StatementMonth? = nil,
+                payout: Components.Schemas.StatementPayout? = nil
+            ) {
+                self.client = client
+                self.month = month
+                self.status = status
+                self.totals = totals
+                self.lines = lines
+                self.payBlocker = payBlocker
+                self.payBlockerMessage = payBlockerMessage
+                self.settledByMonth = settledByMonth
+                self.payout = payout
+            }
+            public enum CodingKeys: String, CodingKey {
+                case client
+                case month
+                case status
+                case totals
+                case lines
+                case payBlocker
+                case payBlockerMessage
+                case settledByMonth
+                case payout
+            }
+        }
+        /// Marks a statement paid.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementPayment`.
+        public struct StatementPayment: Codable, Hashable, Sendable {
+            /// The day the seller paid the client; never after today.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayment/paidOn`.
+            public var paidOn: Swift.String
+            /// The seller's IANA time zone, in which the statement's days are counted.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayment/timeZone`.
+            public var timeZone: Swift.String
+            /// The `totals.clientTotal` the seller saw. The payout is refused when the statement has
+            /// changed since, so the amount paid is always the amount shown.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayment/expectedTotal`.
+            public var expectedTotal: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/StatementPayment/note`.
+            public var note: Swift.String?
+            /// Creates a new `StatementPayment`.
+            ///
+            /// - Parameters:
+            ///   - paidOn: The day the seller paid the client; never after today.
+            ///   - timeZone: The seller's IANA time zone, in which the statement's days are counted.
+            ///   - expectedTotal: The `totals.clientTotal` the seller saw. The payout is refused when the statement has
+            ///   - note:
+            public init(
+                paidOn: Swift.String,
+                timeZone: Swift.String,
+                expectedTotal: Components.Schemas.Money,
+                note: Swift.String? = nil
+            ) {
+                self.paidOn = paidOn
+                self.timeZone = timeZone
+                self.expectedTotal = expectedTotal
+                self.note = note
+            }
+            public enum CodingKeys: String, CodingKey {
+                case paidOn
+                case timeZone
+                case expectedTotal
+                case note
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.paidOn = try container.decode(
+                    Swift.String.self,
+                    forKey: .paidOn
+                )
+                self.timeZone = try container.decode(
+                    Swift.String.self,
+                    forKey: .timeZone
+                )
+                self.expectedTotal = try container.decode(
+                    Components.Schemas.Money.self,
+                    forKey: .expectedTotal
+                )
+                self.note = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .note
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "paidOn",
+                    "timeZone",
+                    "expectedTotal",
+                    "note"
+                ])
+            }
+        }
+        /// What every client is owed for a month, by client number.
+        ///
+        /// - Remark: Generated from `#/components/schemas/Payday`.
+        public struct Payday: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Payday/month`.
+            public var month: Components.Schemas.StatementMonth
+            /// - Remark: Generated from `#/components/schemas/Payday/clients`.
+            public var clients: [Components.Schemas.PaydayClient]
+            /// The open statements' totals that are owed (more than zero), added up.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Payday/owedTotal`.
+            public var owedTotal: Components.Schemas.Money
+            /// The month's payouts already made.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Payday/paidTotal`.
+            public var paidTotal: Components.Schemas.Money
+            /// Lines across the open statements still from estimated fees.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Payday/estimatedCount`.
+            public var estimatedCount: Swift.Int32
+            /// Creates a new `Payday`.
+            ///
+            /// - Parameters:
+            ///   - month:
+            ///   - clients:
+            ///   - owedTotal: The open statements' totals that are owed (more than zero), added up.
+            ///   - paidTotal: The month's payouts already made.
+            ///   - estimatedCount: Lines across the open statements still from estimated fees.
+            public init(
+                month: Components.Schemas.StatementMonth,
+                clients: [Components.Schemas.PaydayClient],
+                owedTotal: Components.Schemas.Money,
+                paidTotal: Components.Schemas.Money,
+                estimatedCount: Swift.Int32
+            ) {
+                self.month = month
+                self.clients = clients
+                self.owedTotal = owedTotal
+                self.paidTotal = paidTotal
+                self.estimatedCount = estimatedCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case month
+                case clients
+                case owedTotal
+                case paidTotal
+                case estimatedCount
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PaydayClient`.
+        public struct PaydayClient: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PaydayClient/client`.
+            public var client: Components.Schemas.ItemClient
+            /// How the client is paid now, when their profile says.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PaydayClient/payoutMethod`.
+            public var payoutMethod: Components.Schemas.ClientPayoutMethod?
+            /// - Remark: Generated from `#/components/schemas/PaydayClient/statement`.
+            public var statement: Components.Schemas.ClientStatementSummary
+            /// Creates a new `PaydayClient`.
+            ///
+            /// - Parameters:
+            ///   - client:
+            ///   - payoutMethod: How the client is paid now, when their profile says.
+            ///   - statement:
+            public init(
+                client: Components.Schemas.ItemClient,
+                payoutMethod: Components.Schemas.ClientPayoutMethod? = nil,
+                statement: Components.Schemas.ClientStatementSummary
+            ) {
+                self.client = client
+                self.payoutMethod = payoutMethod
+                self.statement = statement
+            }
+            public enum CodingKeys: String, CodingKey {
+                case client
+                case payoutMethod
+                case statement
+            }
+        }
+        /// The seller's take-home for a month: what the seller keeps of the clients' items sold in it
+        /// (returns of paid sales taken off in the month of the return), plus the profit of the
+        /// seller's own and unsorted items, minus the month's supplies.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TakeHome`.
+        public struct TakeHome: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TakeHome/month`.
+            public var month: Components.Schemas.StatementMonth
+            /// - Remark: Generated from `#/components/schemas/TakeHome/clientItemsSold`.
+            public var clientItemsSold: Swift.Int32
+            /// What the seller keeps of the clients' items.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TakeHome/sellerShare`.
+            public var sellerShare: Components.Schemas.Money
+            /// What the clients earned on them.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TakeHome/clientShare`.
+            public var clientShare: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/TakeHome/ownItemsSold`.
+            public var ownItemsSold: Swift.Int32
+            /// The own items' sale prices and shipping charged, minus fees, shipping, and their cost.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TakeHome/ownProfit`.
+            public var ownProfit: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/TakeHome/supplies`.
+            public var supplies: Components.Schemas.Money
+            /// `sellerShare` plus `ownProfit`, minus `supplies`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TakeHome/takeHome`.
+            public var takeHome: Components.Schemas.Money
+            /// True while any sale it counts has estimated fees.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TakeHome/estimated`.
+            public var estimated: Swift.Bool
+            /// Creates a new `TakeHome`.
+            ///
+            /// - Parameters:
+            ///   - month:
+            ///   - clientItemsSold:
+            ///   - sellerShare: What the seller keeps of the clients' items.
+            ///   - clientShare: What the clients earned on them.
+            ///   - ownItemsSold:
+            ///   - ownProfit: The own items' sale prices and shipping charged, minus fees, shipping, and their cost.
+            ///   - supplies:
+            ///   - takeHome: `sellerShare` plus `ownProfit`, minus `supplies`.
+            ///   - estimated: True while any sale it counts has estimated fees.
+            public init(
+                month: Components.Schemas.StatementMonth,
+                clientItemsSold: Swift.Int32,
+                sellerShare: Components.Schemas.Money,
+                clientShare: Components.Schemas.Money,
+                ownItemsSold: Swift.Int32,
+                ownProfit: Components.Schemas.Money,
+                supplies: Components.Schemas.Money,
+                takeHome: Components.Schemas.Money,
+                estimated: Swift.Bool
+            ) {
+                self.month = month
+                self.clientItemsSold = clientItemsSold
+                self.sellerShare = sellerShare
+                self.clientShare = clientShare
+                self.ownItemsSold = ownItemsSold
+                self.ownProfit = ownProfit
+                self.supplies = supplies
+                self.takeHome = takeHome
+                self.estimated = estimated
+            }
+            public enum CodingKeys: String, CodingKey {
+                case month
+                case clientItemsSold
+                case sellerShare
+                case clientShare
+                case ownItemsSold
+                case ownProfit
+                case supplies
+                case takeHome
+                case estimated
+            }
+        }
+        /// The month's shipping supplies: the expenses recorded under `category` (`createExpense`),
+        /// their total, and how often the seller restocks.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SuppliesLog`.
+        public struct SuppliesLog: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SuppliesLog/month`.
+            public var month: Components.Schemas.StatementMonth
+            /// The expense category supplies are recorded under; the app sends it to `createExpense`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SuppliesLog/category`.
+            public var category: Swift.String
+            /// Oldest day first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SuppliesLog/entries`.
+            public var entries: [Components.Schemas.Expense]
+            /// - Remark: Generated from `#/components/schemas/SuppliesLog/total`.
+            public var total: Components.Schemas.Money
+            /// The days in the month supplies were bought on.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SuppliesLog/restockDays`.
+            public var restockDays: Swift.Int32
+            /// The last day supplies were bought, in the year up to the month's end.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SuppliesLog/lastRestockedOn`.
+            public var lastRestockedOn: Swift.String?
+            /// The average gap between restock days in the year up to the month's end; absent with
+            /// fewer than two.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SuppliesLog/averageDaysBetweenRestocks`.
+            public var averageDaysBetweenRestocks: Swift.Int32?
+            /// Creates a new `SuppliesLog`.
+            ///
+            /// - Parameters:
+            ///   - month:
+            ///   - category: The expense category supplies are recorded under; the app sends it to `createExpense`.
+            ///   - entries: Oldest day first.
+            ///   - total:
+            ///   - restockDays: The days in the month supplies were bought on.
+            ///   - lastRestockedOn: The last day supplies were bought, in the year up to the month's end.
+            ///   - averageDaysBetweenRestocks: The average gap between restock days in the year up to the month's end; absent with
+            public init(
+                month: Components.Schemas.StatementMonth,
+                category: Swift.String,
+                entries: [Components.Schemas.Expense],
+                total: Components.Schemas.Money,
+                restockDays: Swift.Int32,
+                lastRestockedOn: Swift.String? = nil,
+                averageDaysBetweenRestocks: Swift.Int32? = nil
+            ) {
+                self.month = month
+                self.category = category
+                self.entries = entries
+                self.total = total
+                self.restockDays = restockDays
+                self.lastRestockedOn = lastRestockedOn
+                self.averageDaysBetweenRestocks = averageDaysBetweenRestocks
+            }
+            public enum CodingKeys: String, CodingKey {
+                case month
+                case category
+                case entries
+                case total
+                case restockDays
+                case lastRestockedOn
+                case averageDaysBetweenRestocks
+            }
+        }
         /// The card's three prices, from the range the call rests on (no further lookup): what to list
         /// at, leaving room for offers (the realistic sale over what the household's items go for
         /// against what they ask); the realistic sale, the middle of the range; and the fast sale, its

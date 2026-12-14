@@ -110,6 +110,8 @@ tags:
   #
   #
   # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+  - name: consignment
+    description: Consignment money, the deal's terms, each sale's split, monthly statements, payouts, supplies, and the seller's take-home (docs/features/consignment.md).
   # (end of the consignment slot)
   #
   #
@@ -416,6 +418,26 @@ paths:
   #
   #
   # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+  /v1/consignment/terms:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1terms'
+  /v1/consignment/terms/{termsId}:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1terms~1{termsId}'
+  /v1/consignment/sales/{saleId}/split:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1sales~1{saleId}~1split'
+  /v1/consignment/sales/{saleId}/site-payout:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1sales~1{saleId}~1site-payout'
+  /v1/consignment/clients/{clientId}/statements:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1clients~1{clientId}~1statements'
+  /v1/consignment/clients/{clientId}/statements/{month}:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1clients~1{clientId}~1statements~1{month}'
+  /v1/consignment/clients/{clientId}/statements/{month}/payout:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1clients~1{clientId}~1statements~1{month}~1payout'
+  /v1/consignment/payday:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1payday'
+  /v1/consignment/take-home:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1take-home'
+  /v1/consignment/supplies:
+    $ref: './paths/consignment.yaml#/~1v1~1consignment~1supplies'
   # (end of the consignment slot)
   #
   #
@@ -505,6 +527,14 @@ components:
     #
     #
     # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+    ConsignmentTermsId:
+      $ref: './components/parameters.yaml#/ConsignmentTermsId'
+    StatementMonthPath:
+      $ref: './components/parameters.yaml#/StatementMonthPath'
+    StatementMonthQuery:
+      $ref: './components/parameters.yaml#/StatementMonthQuery'
+    SellerTimeZone:
+      $ref: './components/parameters.yaml#/SellerTimeZone'
     # (end of the consignment slot)
     #
     #
@@ -1671,6 +1701,62 @@ components:
     #
     #
     # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+    ConsignmentReturnPolicy:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentReturnPolicy'
+    KnownConsignmentReturnPolicy:
+      $ref: './components/schemas/consignment.yaml#/KnownConsignmentReturnPolicy'
+    ConsignmentTerms:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentTerms'
+    ConsignmentTermsList:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentTermsList'
+    ConsignmentTermsCreate:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentTermsCreate'
+    ConsignmentLineKind:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentLineKind'
+    KnownConsignmentLineKind:
+      $ref: './components/schemas/consignment.yaml#/KnownConsignmentLineKind'
+    ConsignmentLineBasis:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentLineBasis'
+    KnownConsignmentLineBasis:
+      $ref: './components/schemas/consignment.yaml#/KnownConsignmentLineBasis'
+    ConsignmentLine:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentLine'
+    ConsignmentLinePayout:
+      $ref: './components/schemas/consignment.yaml#/ConsignmentLinePayout'
+    StatementMonth:
+      $ref: './components/schemas/consignment.yaml#/StatementMonth'
+    SaleSplit:
+      $ref: './components/schemas/consignment.yaml#/SaleSplit'
+    SitePayoutWrite:
+      $ref: './components/schemas/consignment.yaml#/SitePayoutWrite'
+    StatementStatus:
+      $ref: './components/schemas/consignment.yaml#/StatementStatus'
+    KnownStatementStatus:
+      $ref: './components/schemas/consignment.yaml#/KnownStatementStatus'
+    StatementPayBlocker:
+      $ref: './components/schemas/consignment.yaml#/StatementPayBlocker'
+    KnownStatementPayBlocker:
+      $ref: './components/schemas/consignment.yaml#/KnownStatementPayBlocker'
+    StatementTotals:
+      $ref: './components/schemas/consignment.yaml#/StatementTotals'
+    StatementPayout:
+      $ref: './components/schemas/consignment.yaml#/StatementPayout'
+    ClientStatementSummary:
+      $ref: './components/schemas/consignment.yaml#/ClientStatementSummary'
+    ClientStatementList:
+      $ref: './components/schemas/consignment.yaml#/ClientStatementList'
+    ClientStatement:
+      $ref: './components/schemas/consignment.yaml#/ClientStatement'
+    StatementPayment:
+      $ref: './components/schemas/consignment.yaml#/StatementPayment'
+    Payday:
+      $ref: './components/schemas/consignment.yaml#/Payday'
+    PaydayClient:
+      $ref: './components/schemas/consignment.yaml#/PaydayClient'
+    TakeHome:
+      $ref: './components/schemas/consignment.yaml#/TakeHome'
+    SuppliesLog:
+      $ref: './components/schemas/consignment.yaml#/SuppliesLog'
     # (end of the consignment slot)
     #
     #
