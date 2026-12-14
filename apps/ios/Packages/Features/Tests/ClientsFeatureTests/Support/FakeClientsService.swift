@@ -1,0 +1,288 @@
+import APIClient
+import Core
+import Foundation
+@testable import ClientsFeature
+
+/// The clients API as the models see it, kept in memory and behaving as the server does
+/// (docs/features/clients.md): numbers never reused, letters unique, a client's codes handed out
+/// in order, a typed code another item has refused, and an item that changes hands losing its
+/// code. Every client and item here is invented.
+final class FakeClientsService: ClientsService, @unchecked Sendable {
+    private(set) var clients: [Client] = []
+    private(set) var items: [ClientItem] = []
+    private var nextClientNumber = 1
+    private var nextCodeNumbers: [String: Int] = [:]
+
+    /// Items a page of `items` holds.
+    var pageSize = ClientsLimits.pageSize
+    var directoryFailure: APIFailure?
+    var itemsFailure: APIFailure?
+    var saveFailure: APIFailure?
+    var codeFailure: APIFailure?
+    /// The move call (1 for the first) that fails, with what it fails with.
+    var moveFailure: (call: Int, failure: APIFailure)?
+    /// Runs inside `directory`, before it answers: a test changes the world mid-read with it.
+    var duringDirectory: (@Sendable () async -> Void)?
+    /// Runs inside `suggestedLetters`, before it answers.
+    var duringSuggestion: (@Sendable () async -> Void)?
+
+    private(set) var directoryCalls = 0
+    private(set) var itemsCalls = 0
+    private(set) var createKeys: [String] = []
+    private(set) var replaced: [ClientDetails] = []
+    private(set) var moves: [Move] = []
+    private(set) var codesSet: [(itemID: String, code: String?)] = []
+    private(set) var suggestionsAsked: [String] = []
+
+    /// One call of `move`.
+    struct Move {
+        let ids: [String]
+        let destination: ItemDestination
+        let assignCodes: Bool
+    }
+
+    static func failure(_ status: Int, _ code: String, _ message: String) -> APIFailure {
+        APIFailure(statusCode: status, code: code, message: message, retryable: false)
+    }
+
+    static let offline = APIFailure.networkUnavailable
+
+    // MARK: Seeding
+
+    @discardableResult
+    func seedClient(_ name: String, letters: String, color: String = "magenta") -> Client {
+        let client = Client(
+            id: "client-\(nextClientNumber)",
+            number: nextClientNumber,
+            name: name,
+            codeLetters: letters,
+            colorName: color,
+            nextCode: ClientRules.formatCode(letters: letters, number: 1),
+        )
+        nextClientNumber += 1
+        clients.append(client)
+        return client
+    }
+
+    /// Adds an item, the newest first as the server lists them. A client's item with `coded`
+    /// takes that client's next code.
+    @discardableResult
+    func seedItem(_ title: String, owner: ItemDestination? = nil, coded: Bool = true) -> ClientItem {
+        var item = ClientItem(id: "item-\(items.count + 1)", title: title, priceCents: 1200)
+        switch owner {
+        case let .client(id):
+            item = owned(item, by: id, code: coded ? takeNextCode(of: id) : nil)
+        case .own:
+            item = ClientItem(id: item.id, title: title, priceCents: 1200, ownership: .own)
+        case nil:
+            break
+        }
+        items.insert(item, at: 0)
+        return item
+    }
+
+    func item(_ id: String) -> ClientItem? {
+        items.first { $0.id == id }
+    }
+
+    // MARK: ClientsService
+
+    func directory() async throws(APIFailure) -> ClientDirectory {
+        directoryCalls += 1
+        await duringDirectory?()
+        if let directoryFailure {
+            throw directoryFailure
+        }
+        return ClientDirectory(
+            clients: clients.map(current),
+            unsortedItemCount: items.count { $0.ownership == .unsorted },
+            ownItemCount: items.count { $0.ownership == .own },
+        )
+    }
+
+    func create(_ details: ClientDetails, idempotencyKey: String) async throws(APIFailure) -> Client {
+        createKeys.append(idempotencyKey)
+        try checkSave(details, except: nil)
+        let client = seedClient(details.name, letters: details.codeLetters)
+        return store(details, as: client)
+    }
+
+    func replace(clientID: String, with details: ClientDetails) async throws(APIFailure) -> Client {
+        replaced.append(details)
+        guard let client = clients.first(where: { $0.id == clientID }) else {
+            throw Self.failure(404, "not_found", "Client was not found.")
+        }
+        try checkSave(details, except: clientID)
+        return store(details, as: client)
+    }
+
+    func delete(clientID: String) async throws(APIFailure) {
+        guard let client = clients.first(where: { $0.id == clientID }) else {
+            throw Self.failure(404, "not_found", "Client was not found.")
+        }
+        let count = items.count { $0.client?.id == clientID }
+        guard count == 0 else {
+            throw Self.failure(
+                409,
+                "invalid_state_transition",
+                "Client \(client.number) still has \(count) items. Move them to another client or to your own first.",
+            )
+        }
+        clients.removeAll { $0.id == clientID }
+    }
+
+    func suggestedLetters(forName name: String) async throws(APIFailure) -> ClientLettersSuggestion {
+        suggestionsAsked.append(name)
+        await duringSuggestion?()
+        let words = name.uppercased().split(separator: " ").map { $0.filter(\.isLetter) }.filter { !$0.isEmpty }
+        guard let first = words.first, let last = words.last else {
+            return ClientLettersSuggestion(initials: nil, letters: "CL")
+        }
+        let initials = words.count == 1 ? String(first.prefix(2)) : "\(first.prefix(1))\(last.prefix(1))"
+        let taken = Set(clients.map(\.codeLetters))
+        guard taken.contains(initials) else {
+            return ClientLettersSuggestion(initials: initials, letters: initials)
+        }
+        let extra = (last.dropFirst().map(String.init) + ["X", "Y", "Z"]).first { !taken.contains(initials + $0) }
+        return ClientLettersSuggestion(initials: initials, letters: initials + (extra ?? "Q"))
+    }
+
+    func items(_ filter: ClientItemsFilter, cursor: String?) async throws(APIFailure) -> ClientItemPage {
+        itemsCalls += 1
+        if let itemsFailure {
+            throw itemsFailure
+        }
+        let matching = items.filter { ClientItemsModel.belongs($0, to: filter) }
+        let start = cursor.flatMap(Int.init) ?? 0
+        let end = min(start + pageSize, matching.count)
+        return ClientItemPage(items: Array(matching[start ..< end]), nextCursor: end < matching.count ? "\(end)" : nil)
+    }
+
+    func move(
+        itemIDs: [String],
+        to destination: ItemDestination,
+        assignCodes: Bool,
+        idempotencyKey _: String,
+    ) async throws(APIFailure) -> [ClientItem] {
+        moves.append(Move(ids: itemIDs, destination: destination, assignCodes: assignCodes))
+        if let moveFailure, moveFailure.call == moves.count {
+            throw moveFailure.failure
+        }
+        return itemIDs.compactMap { id in
+            guard let index = items.firstIndex(where: { $0.id == id }) else { return nil }
+            let item = items[index]
+            switch destination {
+            case .own:
+                items[index] = ClientItem(
+                    id: item.id, title: item.title, status: item.status, priceCents: item.priceCents, ownership: .own,
+                )
+            case let .client(clientID):
+                // An item that stays with its client keeps its code; one that changes hands loses it.
+                var code = item.client?.id == clientID ? item.code : nil
+                if code == nil, assignCodes {
+                    code = takeNextCode(of: clientID)
+                }
+                items[index] = owned(item, by: clientID, code: code)
+            }
+            return items[index]
+        }
+    }
+
+    func setCode(itemID: String, code: String?) async throws(APIFailure) -> String {
+        codesSet.append((itemID, code))
+        if let codeFailure {
+            throw codeFailure
+        }
+        guard let index = items.firstIndex(where: { $0.id == itemID }), let client = items[index].client else {
+            throw Self.failure(409, "invalid_state_transition", "This item is not a client's.")
+        }
+        let saved: String
+        if let code {
+            guard !items.contains(where: { $0.id != itemID && $0.code == code }) else {
+                throw Self.failure(
+                    409,
+                    "already_exists",
+                    "Another item already has the code \(code). Type a different one, or take the next code.",
+                )
+            }
+            saved = code
+            let number = Int(code.dropFirst(client.codeLetters.count)) ?? 0
+            nextCodeNumbers[client.id] = max(nextCodeNumbers[client.id] ?? 1, number + 1)
+        } else {
+            saved = items[index].code ?? takeNextCode(of: client.id) ?? ""
+        }
+        items[index] = items[index].withCode(saved)
+        return saved
+    }
+
+    // MARK: The server's rules
+
+    private func checkSave(_ details: ClientDetails, except clientID: String?) throws(APIFailure) {
+        if let saveFailure {
+            throw saveFailure
+        }
+        if let holder = clients.first(where: { $0.id != clientID && $0.codeLetters == details.codeLetters }) {
+            throw Self.failure(
+                409,
+                "already_exists",
+                "Client \(holder.number) already has the letters \(holder.codeLetters). "
+                    + "Add a letter to tell them apart.",
+            )
+        }
+    }
+
+    private func store(_ details: ClientDetails, as client: Client) -> Client {
+        let saved = Client(
+            id: client.id,
+            number: client.number,
+            name: details.name,
+            codeLetters: details.codeLetters,
+            colorName: details.color.rawValue,
+            phone: details.phone,
+            email: details.email,
+            updateCadence: details.updateCadence,
+            payout: details.payout,
+            nextCode: client.nextCode,
+        )
+        clients.removeAll { $0.id == client.id }
+        clients.append(saved)
+        clients.sort { $0.number < $1.number }
+        return current(saved)
+    }
+
+    /// The client with their item count and next code as they are now.
+    private func current(_ client: Client) -> Client {
+        Client(
+            id: client.id,
+            number: client.number,
+            name: client.name,
+            codeLetters: client.codeLetters,
+            colorName: client.colorName,
+            phone: client.phone,
+            email: client.email,
+            updateCadence: client.updateCadence,
+            payout: client.payout,
+            itemCount: items.count { $0.client?.id == client.id },
+            nextCode: ClientRules.formatCode(letters: client.codeLetters, number: nextCodeNumbers[client.id] ?? 1),
+        )
+    }
+
+    private func takeNextCode(of clientID: String) -> String? {
+        guard let client = clients.first(where: { $0.id == clientID }) else { return nil }
+        let number = nextCodeNumbers[clientID] ?? 1
+        nextCodeNumbers[clientID] = number + 1
+        return ClientRules.formatCode(letters: client.codeLetters, number: number)
+    }
+
+    private func owned(_ item: ClientItem, by clientID: String, code: String?) -> ClientItem {
+        ClientItem(
+            id: item.id,
+            title: item.title,
+            status: item.status,
+            priceCents: item.priceCents,
+            ownership: .client,
+            client: clients.first { $0.id == clientID }?.reference,
+            code: code,
+        )
+    }
+}
