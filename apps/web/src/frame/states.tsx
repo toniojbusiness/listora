@@ -17,19 +17,24 @@ export function LoadingState({ label = 'Loading' }: { readonly label?: string })
   );
 }
 
-/** Nothing here yet, and what would put something here. */
+/**
+ * Nothing here yet, and what would put something here. A page that is only this state passes
+ * `heading="h1"`, so every page has its one main heading.
+ */
 export function EmptyState({
   title,
   detail,
   action,
+  heading: Heading = 'h2',
 }: {
   readonly title: string;
   readonly detail?: string;
   readonly action?: ReactNode;
+  readonly heading?: 'h1' | 'h2';
 }) {
   return (
     <div className="state state-empty">
-      <h2>{title}</h2>
+      <Heading>{title}</Heading>
       {detail === undefined ? null : <p>{detail}</p>}
       {action}
     </div>

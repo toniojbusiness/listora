@@ -6,9 +6,10 @@
   "description": "Listora on a computer: a static single-page app that talks to the API. Every dependency is a devDependency, because the app ships as bundled files: the server image installs none of them.",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node tools/bundle-guard.ts dist",
+    "build": "LISTORA_WEB_DEV_SIGN_IN= vite build && node tools/bundle-guard.ts dist",
+    "build:e2e": "LISTORA_WEB_DEV_SIGN_IN=1 vite build --outDir ../../.local/web/e2e-dist && node tools/bundle-guard.ts ../../.local/web/e2e-dist --allow-dev-sign-in",
     "preview": "vite preview",
-    "e2e": "playwright test",
+    "e2e": "node tools/e2e.ts",
     "e2e:browsers": "PLAYWRIGHT_BROWSERS_PATH=../../.local/playwright playwright install --only-shell --no-progress chromium webkit"
   },
   "devDependencies": {

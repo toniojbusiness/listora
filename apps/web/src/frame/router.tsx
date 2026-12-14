@@ -8,6 +8,7 @@ import { EmptyState, ErrorState } from './states.tsx';
 function NotFound() {
   return (
     <EmptyState
+      heading="h1"
       title="This page does not exist"
       detail="The address may be mistyped, or the page may have moved."
       action={

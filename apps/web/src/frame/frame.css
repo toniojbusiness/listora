@@ -80,6 +80,7 @@ body {
   padding: 1.5rem;
 }
 
+.state h1,
 .state h2,
 .state p {
   margin: 0;
@@ -202,12 +203,12 @@ body {
   margin: 0.5rem 0.75rem 0;
   font-size: 0.8125rem;
   font-weight: 600;
-  color: var(--textSecondary, GrayText);
+  color: var(--textSecondary, CanvasText);
 }
 
 .side-note {
   margin: 0 0.75rem;
-  color: var(--textSecondary, GrayText);
+  color: var(--textSecondary, CanvasText);
 }
 
 .side-row {
@@ -240,7 +241,7 @@ body {
 .side-row-end {
   margin-left: auto;
   font-size: 0.8125rem;
-  color: var(--textSecondary, GrayText);
+  color: var(--textSecondary, CanvasText);
 }
 
 .client-mark {
@@ -262,7 +263,7 @@ body {
 .side-email {
   overflow-wrap: anywhere;
   font-size: 0.875rem;
-  color: var(--textSecondary, GrayText);
+  color: var(--textSecondary, CanvasText);
 }
 
 .page {
@@ -278,6 +279,8 @@ body {
 @media (width < 48rem) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
+    /* The list is as tall as its rows; the page takes the rest. */
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .side {

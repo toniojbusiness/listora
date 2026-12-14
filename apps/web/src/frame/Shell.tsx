@@ -122,6 +122,6 @@ export function Shell({ nav }: { readonly nav: readonly NavRow[] }) {
 /** The home page until a feature claims it. */
 export function Welcome() {
   return (
-    <EmptyState title="Listora" detail="Choose a client or an area from the list on the left." />
+    <EmptyState heading="h1" title="Listora" detail="Choose a client or an area from the list." />
   );
 }
