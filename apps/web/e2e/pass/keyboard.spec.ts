@@ -27,9 +27,7 @@ const nextKey = (browserName: string): string => (browserName === 'webkit' ? 'Al
 async function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
     const element = document.activeElement;
-    if (
-      !element?.matches('a[href], button, input, select, textarea, summary, main')
-    ) {
+    if (!element?.matches('a[href], button, input, select, textarea, summary, main')) {
       return '';
     }
     const labelledBy = element.getAttribute('aria-labelledby');
