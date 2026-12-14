@@ -251,6 +251,9 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
     }
   });
 
+  // Its own name each run, so a purchase another run left behind is never mistaken for it.
+  const what = `Invented poly mailers ${String(Date.now())}`;
+
   await signIn(page, request, '/money');
   const main = page.getByRole('main');
   const takeHome = main.getByRole('region', { name: 'Your take-home' });
@@ -272,12 +275,12 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
   // Nothing to add until there is an amount; the day is today.
   await expect(add.getByRole('button', { name: 'Add supplies' })).toBeDisabled();
   await expect(add.getByLabel('Bought on')).not.toHaveValue('');
-  await add.getByLabel('What you bought').fill('Invented poly mailers');
+  await add.getByLabel('What you bought').fill(what);
   await add.getByLabel('Amount').fill('12.50');
   await add.getByRole('button', { name: 'Add supplies' }).click();
   await expect(add).toBeHidden();
 
-  const bought = main.getByRole('listitem').filter({ hasText: 'Invented poly mailers' });
+  const bought = main.getByRole('listitem').filter({ hasText: what });
   await expect(bought).toContainText('$12.50');
   // Recorded once, with its key; it shows in the log, which reads only the supplies category.
   expect(expenseKeys).toHaveLength(1);
@@ -306,7 +309,7 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
 
   // One recorded by mistake is deleted, after asking.
   await main.getByRole('link', { name: 'Supplies log' }).click();
-  await bought.getByRole('button', { name: /^Delete Invented poly mailers/ }).click();
+  await bought.getByRole('button', { name: `Delete ${what}`, exact: false }).click();
   await page
     .getByRole('alertdialog', { name: 'Delete this purchase?' })
     .getByRole('button', { name: 'Delete purchase' })

@@ -103,8 +103,13 @@ export function useSaleSplit(saleId: string) {
   });
 }
 
-/** Every read of the app is stale after a change of money: each is asked again when shown. */
+/**
+ * Every read of the app is out of date after a change of money. The reads on screen are asked
+ * again at once; the others are dropped, so a screen opened next waits for today's figures
+ * instead of showing the ones from before the change for a moment.
+ */
 async function readAgain(queryClient: QueryClient): Promise<void> {
+  queryClient.removeQueries({ type: 'inactive' });
   await queryClient.invalidateQueries();
 }
 
