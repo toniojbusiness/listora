@@ -37,7 +37,13 @@ export class DevDriver implements SignInDriver {
   }
 
   async signIn(challenge: Challenge, code: string): Promise<Grant> {
-    const reply = await this.#post('/dev/auth/sessions', { email: challenge.email, code });
+    // `client: 'web'` makes the token the web app's, as its own app client does in a deployed
+    // environment: the API then refuses it what only a device may do.
+    const reply = await this.#post('/dev/auth/sessions', {
+      email: challenge.email,
+      code,
+      client: 'web',
+    });
     const token = reply['accessToken'];
     const expiresIn = reply['expiresInSeconds'];
     if (typeof token !== 'string' || typeof expiresIn !== 'number') {

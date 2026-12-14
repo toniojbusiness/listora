@@ -200,7 +200,8 @@ test('the dev driver signs in through the API and keeps the session token for a 
     'http://127.0.0.1:3000/dev/auth/codes',
     'http://127.0.0.1:3000/dev/auth/sessions',
   ]);
-  expect(calls[1]?.body).toEqual({ email: 'e2e@listora.test', code: '123456' });
+  // The session is the web app's, not the iPad's: the API refuses it device-only work.
+  expect(calls[1]?.body).toEqual({ email: 'e2e@listora.test', code: '123456', client: 'web' });
   expect(grant).toEqual({
     bearer: session,
     refreshToken: session,

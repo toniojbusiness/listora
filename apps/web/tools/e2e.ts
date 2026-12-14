@@ -8,6 +8,7 @@
 //
 // Arguments go to Playwright: `npm run e2e:web -- e2e/anonymous.spec.ts --project chromium`.
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { constants } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -15,8 +16,14 @@ const web = fileURLToPath(new URL('..', import.meta.url));
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const at = (path: string): string => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
 
+// The checkout's own settings (its Postgres port, its web port), as every workspace reads them.
+if (existsSync(at('.env'))) process.loadEnvFile(at('.env'));
+
 const env = {
   ...process.env,
+  // The stack lets this origin's pages read the API's answers, and no other origin's. It is the
+  // stack site's address (e2e/support/sites.ts).
+  LISTORA_E2E_WEB_ORIGIN: `http://127.0.0.1:${process.env['LISTORA_WEB_PORT'] ?? '5173'}`,
   // The browsers `npm run e2e:browsers` installed, next to the browser runner's Chromium.
   PLAYWRIGHT_BROWSERS_PATH: process.env['PLAYWRIGHT_BROWSERS_PATH'] ?? at('.local/playwright'),
 };
@@ -39,7 +46,6 @@ async function main(args: readonly string[]): Promise<number> {
   return run(
     process.execPath,
     [
-      `--env-file-if-exists=${at('.env')}`,
       at('packages/e2e/src/cli.ts'),
       // The web's tests run no item analysis; the stack only needs a fixtures folder to exist.
       '--fake-ai-fixtures',
