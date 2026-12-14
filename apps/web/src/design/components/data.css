@@ -278,3 +278,67 @@
   position: relative;
   z-index: 1;
 }
+
+/* A row that can be ticked. The tick box is round, as the iPad's; the whole row is its target. */
+
+.ds-check-row-target {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  cursor: pointer;
+}
+
+/* The row is the target: the label reaches over all of it. */
+.ds-check-row-target::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: var(--radiusSmall);
+}
+
+/* The tick box itself sits over its drawing, unseen, so the keyboard and a click reach it. */
+.ds-check-row-input {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+  opacity: 0;
+}
+
+.ds-check-row-tick {
+  display: grid;
+  grid-area: 1 / 1;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  color: transparent;
+  pointer-events: none;
+  border: 2px solid var(--textSecondary);
+  border-radius: 50%;
+}
+
+.ds-check-row-input:checked + .ds-check-row-tick {
+  color: var(--onBrand);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.ds-check-row-input:focus-visible + .ds-check-row-tick {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.ds-check-row:hover {
+  background: color-mix(in srgb, var(--surfaceSecondary) 50%, transparent);
+}
+
+.ds-check-row:has(.ds-check-row-input:disabled) {
+  opacity: 0.55;
+}
+
+.ds-check-row:has(.ds-check-row-input:disabled) .ds-check-row-target {
+  cursor: default;
+}

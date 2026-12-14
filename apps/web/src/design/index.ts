@@ -38,6 +38,7 @@ export {
   type IconButtonProps,
 } from './components/Button.tsx';
 export {
+  CheckRow,
   DataTable,
   Fact,
   Facts,
@@ -45,6 +46,7 @@ export {
   ListRow,
   Money,
   Thumbnail,
+  type CheckRowProps,
   type DataTableProps,
   type FactProps,
   type FactsProps,
@@ -62,6 +64,7 @@ export {
 export {
   Checkbox,
   ChoiceChips,
+  ChoiceList,
   ClientColorPicker,
   MoneyField,
   SelectField,
@@ -69,7 +72,9 @@ export {
   TextField,
   type CheckboxProps,
   type ChoiceChipsProps,
+  type ChoiceListProps,
   type ChoiceOption,
+  type ChoiceRowOption,
   type ClientColorPickerProps,
   type FieldProps,
   type MoneyFieldProps,
@@ -90,6 +95,15 @@ export {
   type SectionProps,
   type StackProps,
 } from './components/layout.tsx';
+export {
+  Avatar,
+  Chip,
+  StampMark,
+  avatarInitials,
+  type AvatarProps,
+  type ChipProps,
+  type StampMarkProps,
+} from './components/marks.tsx';
 export {
   PhotoCard,
   PhotoWall,
@@ -119,6 +133,7 @@ export {
   type StatusBadgeProps,
   type StatusDisplay,
 } from './components/status.tsx';
+export { TagCard, type TagCardProps } from './components/TagCard.tsx';
 export { dismissToasts, toast, type ToastOptions } from './components/toast.tsx';
 export { Icon, icons, type IconName } from './icons.tsx';
 export { formatMoney, formatMoneyInput, parseMoneyInput, type MoneyAmount } from './money.ts';

@@ -126,10 +126,20 @@ describe('ClientMark', () => {
     expect(mark?.querySelector('svg')).not.toBeNull();
   });
 
-  it('makes four code letters smaller, so they fit', () => {
-    const { container, rerender } = render(<ClientMark color="sky" letters="ABCD" size="row" />);
-    expect(container.querySelector('.ds-client-mark')?.hasAttribute('data-long')).toBe(true);
+  it('draws three code letters smaller and four two over two, so every one fits', () => {
+    const { container, rerender } = render(<ClientMark color="sky" letters="AB" size="row" />);
+    const mark = (): Element | null => container.querySelector('.ds-client-mark');
+    expect(mark()?.hasAttribute('data-letters')).toBe(false);
     rerender(<ClientMark color="sky" letters="ABC" size="row" />);
-    expect(container.querySelector('.ds-client-mark')?.hasAttribute('data-long')).toBe(false);
+    expect(mark()?.getAttribute('data-letters')).toBe('3');
+    expect(mark()?.textContent).toBe('ABC');
+    expect(mark()?.querySelector('.ds-monogram-pair')).toBeNull();
+    rerender(<ClientMark color="sky" letters="ABCD" size="large" />);
+    expect(mark()?.getAttribute('data-letters')).toBe('4');
+    // The letters keep their order: the first two over the last two.
+    expect(mark()?.textContent).toBe('ABCD');
+    expect(
+      [...(mark()?.querySelectorAll('.ds-monogram-pair') ?? [])].map((pair) => pair.textContent),
+    ).toEqual(['AB', 'CD']);
   });
 });

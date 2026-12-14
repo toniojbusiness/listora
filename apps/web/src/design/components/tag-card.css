@@ -1,0 +1,47 @@
+/* A card shaped like a price tag lying on its side. */
+
+.ds-tag-card {
+  position: relative;
+  min-width: 0;
+  /* The same height as its pointed end needs: twice the cut, so the two cuts never meet. */
+  min-height: 2.75rem;
+}
+
+/* The tag itself, drawn to the card's size behind its content. The shadow follows the outline. */
+.ds-tag-card-shape {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 4px 14px color-mix(in srgb, var(--shadow) var(--shadowLow), transparent));
+}
+
+.ds-tag-card-stock {
+  fill: var(--surface);
+  stroke: var(--cardBorder);
+  stroke-width: 1;
+}
+
+.ds-tag-card-stitch {
+  fill: none;
+  stroke: var(--stitch);
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-width: 1;
+}
+
+.ds-tag-card-eyelet {
+  fill: none;
+  stroke: var(--eyelet);
+}
+
+/* The content keeps clear of the pointed end: the cut's depth and a step more. */
+.ds-tag-card-content {
+  position: relative;
+  padding: var(--spacingMd) var(--spacingMd) var(--spacingMd) calc(22px + var(--spacingSm));
+}
+
+.ds-tag-card-pad-lg > .ds-tag-card-content {
+  padding: var(--spacingLg) var(--spacingLg) var(--spacingLg) calc(22px + var(--spacingMd));
+}

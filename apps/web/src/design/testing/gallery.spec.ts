@@ -366,6 +366,111 @@ test('nothing turns or pulses for someone who asked for less motion', async ({ p
   expect(await animation('.ds-spinner')).toBe('ds-pulse');
 });
 
+test('a tag card is drawn to its own size, and redrawn when the window changes', async ({
+  page,
+}) => {
+  await openGallery(page, 'light', DESKTOP);
+  const card = page.locator('.ds-tag-card').first();
+  const drawn = async (): Promise<{ box: number[]; view: string | null; cut: boolean }> => {
+    const box = await card.boundingBox();
+    const shape = card.locator('.ds-tag-card-shape');
+    return {
+      box: [Math.round(box?.width ?? 0), Math.round(box?.height ?? 0)],
+      view: await shape.getAttribute('viewBox'),
+      // The far corners are rounded and the eyelet is punched through.
+      cut:
+        ((await shape.locator('.ds-tag-card-stock').getAttribute('d')) ?? '').includes(
+          'A4.5 4.5 0 1 0',
+        ) && (await shape.locator('.ds-tag-card-stock').getAttribute('fill-rule')) === 'evenodd',
+    };
+  };
+  const wide = await drawn();
+  expect(wide.cut).toBe(true);
+  expect(
+    wide.view
+      ?.split(' ')
+      .slice(2)
+      .map((side) => Math.round(Number(side))),
+  ).toEqual(wide.box);
+  // The words keep clear of the pointed end.
+  const words = await card
+    .getByText('Ship J.Crew Cream Navy Striped Breton Top Size S')
+    .boundingBox();
+  const edge = await card.boundingBox();
+  expect((words?.x ?? 0) - (edge?.x ?? 0)).toBeGreaterThanOrEqual(34);
+  await page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+  await expect.poll(async () => (await drawn()).box[0]).toBeLessThan(wide.box[0] ?? 0);
+  const narrow = await drawn();
+  expect(
+    narrow.view
+      ?.split(' ')
+      .slice(2)
+      .map((side) => Math.round(Number(side))),
+  ).toEqual(narrow.box);
+  expect(await overflows(page)).toBe(false);
+});
+
+test('rows are ticked by a click anywhere on them, and one of several rows is chosen', async ({
+  page,
+}) => {
+  await openGallery(page, 'light', DESKTOP);
+  const list = page.getByRole('list', { name: 'Items to sort' });
+  const jeans = list.getByRole('checkbox', {
+    name: 'Levi’s Dark Wash 501 Straight Jeans Size 28x30',
+  });
+  const sweater = list.getByRole('checkbox', {
+    name: 'Aritzia Sage Green Crew Neck Sweater Size S',
+  });
+  await expect(jeans).toBeChecked();
+  await expect(sweater).not.toBeChecked();
+  // Anywhere on the row: the whole of it is the tick box's target.
+  const row = (words: string) => list.getByRole('listitem').filter({ hasText: words });
+  await row('Aritzia Sage Green').click();
+  await expect(sweater).toBeChecked();
+  await row('Levi’s Dark Wash').click({ position: { x: 400, y: 20 } });
+  await expect(jeans).not.toBeChecked();
+  await expect(page.getByText('1 selected')).toBeVisible();
+  // The keyboard too.
+  await jeans.focus();
+  await page.keyboard.press('Space');
+  await expect(jeans).toBeChecked();
+
+  const moveTo = page.getByRole('group', { name: 'Move to' });
+  await expect(moveTo.getByRole('radio', { checked: true })).toHaveCount(0);
+  // A click anywhere on a row lands on its radio button, which covers the row.
+  const second = await moveTo.getByText('Sam Poe').boundingBox();
+  await page.mouse.click((second?.x ?? 0) + 4, (second?.y ?? 0) + 4);
+  await expect(moveTo.getByRole('radio', { name: 'Client 2 Sam Poe' })).toBeChecked();
+  // Safari does not focus a radio button that is clicked; from the keyboard it is focused.
+  await moveTo.getByRole('radio', { name: 'Client 2 Sam Poe' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(moveTo.getByRole('radio', { name: 'My own' })).toBeChecked();
+  expect(await scan(page)).toEqual([]);
+});
+
+test('a client’s mark fits two, three, and four code letters, never clipping one', async ({
+  page,
+}) => {
+  await openGallery(page, 'light', DESKTOP);
+  // The widest letters there are: if these fit, any code letters do.
+  const marks = page.locator('.ds-client-mark[data-letters], .ds-avatar[data-letters]');
+  expect(await marks.count()).toBeGreaterThanOrEqual(6);
+  for (const mark of await marks.all()) {
+    const fit = await mark.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return {
+        letters: element.textContent,
+        text: range.getBoundingClientRect().width,
+        room: element.getBoundingClientRect().width,
+      };
+    });
+    expect(fit.text, `${fit.letters} in a mark ${String(fit.room)} wide`).toBeLessThanOrEqual(
+      fit.room - 2,
+    );
+  }
+});
+
 test('a select field is the browser’s own menu, and takes a choice', async ({ page }) => {
   const problems = await openGallery(page, 'light', DESKTOP);
   const paidBy = page.getByRole('combobox', { name: 'Paid by' });

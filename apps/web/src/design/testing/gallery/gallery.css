@@ -1,0 +1,15 @@
+/*
+ * The gallery's own layout, as a screen would write its own: a mark or a photo, then the words
+ * beside it, which take the room that is left.
+ */
+
+.gallery-media {
+  display: flex;
+  gap: var(--spacingMd);
+  align-items: flex-start;
+}
+
+.gallery-media > :last-child {
+  flex: 1;
+  min-width: 0;
+}

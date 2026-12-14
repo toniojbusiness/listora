@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { Icon, type IconName } from '../icons.tsx';
@@ -295,6 +295,69 @@ export function ListRow({ title, to, leading, above, subtitle, trailing }: ListR
             {title}
           </Link>
         )}
+        {subtitle === undefined ? null : <div className="ds-list-row-subtitle">{subtitle}</div>}
+      </div>
+      {trailing === undefined ? null : <div className="ds-list-row-trailing">{trailing}</div>}
+    </li>
+  );
+}
+
+export interface CheckRowProps {
+  /** The row's main line, which also names its tick box. */
+  readonly title: string;
+  readonly checked: boolean;
+  /** The row was ticked or unticked. The caller keeps which rows are. */
+  readonly onChange: (checked: boolean) => void;
+  /** What stands before the words: a `Thumbnail`. */
+  readonly leading?: ReactNode;
+  /** A line above the title: an item's `CodeChip`. */
+  readonly above?: ReactNode;
+  /** A quieter line under the title. */
+  readonly subtitle?: ReactNode;
+  /** What ends the row: a `Money` over a `StatusBadge`. A button there keeps its own click. */
+  readonly trailing?: ReactNode;
+  readonly disabled?: boolean;
+}
+
+/**
+ * A row of a `List` that can be ticked: a round tick box, a photo, a title, and what ends the
+ * row, for choosing several of many (the items to move to a client). The whole row is the tick
+ * box's target, and the tick box is named by the row's title.
+ */
+export function CheckRow({
+  title,
+  checked,
+  onChange,
+  leading,
+  above,
+  subtitle,
+  trailing,
+  disabled = false,
+}: CheckRowProps) {
+  const titleId = useId();
+  return (
+    <li className="ds-list-row ds-check-row" data-checked={checked ? '' : undefined}>
+      <label className="ds-check-row-target">
+        <input
+          type="checkbox"
+          className="ds-check-row-input"
+          checked={checked}
+          disabled={disabled}
+          aria-labelledby={titleId}
+          onChange={(event) => {
+            onChange(event.target.checked);
+          }}
+        />
+        <span className="ds-check-row-tick" aria-hidden="true">
+          <Icon name="check" size={16} />
+        </span>
+      </label>
+      {leading}
+      <div className="ds-list-row-body">
+        {above === undefined ? null : <div className="ds-list-row-above">{above}</div>}
+        <span className="ds-list-row-title" id={titleId}>
+          {title}
+        </span>
         {subtitle === undefined ? null : <div className="ds-list-row-subtitle">{subtitle}</div>}
       </div>
       {trailing === undefined ? null : <div className="ds-list-row-trailing">{trailing}</div>}

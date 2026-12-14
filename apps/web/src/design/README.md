@@ -67,6 +67,7 @@ One line each. Every property is documented where the component is defined.
 | `Page`                                                    | A screen: `<Page title="Money" subtitle="This month" actions={...} back={{ to, label }}>`; it draws the one `h1` and names the tab.                        |
 | `Section`                                                 | A part of a page under a small-capitals heading: `<Section title="Items" detail="..." action={...}>`.                                                      |
 | `Card`                                                    | A surface that groups: `<Card>` (elevated), `variant="flat"` inside another card, `variant="ruled"` for dense places, `tone` to tint it.                   |
+| `TagCard`                                                 | A card shaped like a price tag lying on its side, as the iPad's day cards: `<TagCard>...</TagCard>`; for a screen's few most important things.             |
 | `Stack`, `Row`                                            | Children in a column or a wrapping row, a spacing step apart: `<Stack gap="lg">`, `<Row justify="between">`.                                               |
 | `AppFrame`, `SideNavList`, `SideNavSection`, `SideNavRow` | The signed-in frame as the iPad's sidebar, which `src/frame/Shell.tsx` draws: `<AppFrame brand nav foot>`; rows take an `icon` or a `mark`, and a `badge`. |
 
@@ -82,25 +83,29 @@ One line each. Every property is documented where the component is defined.
 
 ### Forms
 
-| Component           | Use                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `TextField`         | One line with its label: `<TextField label="Name" hint="..." error={problem} value onChange />`; takes every `<input>` property.     |
-| `TextArea`          | Several lines with their label.                                                                                                      |
-| `SelectField`       | The browser's own menu with its label; its children are `<option>`s.                                                                 |
-| `MoneyField`        | An amount typed as dollars and handed back as whole cents: `<MoneyField label="Payout" value={cents} onChange={setCents} />`.        |
-| `Checkbox`          | A tick box with its words: `<Checkbox label="Include sold items" checked onChange />`.                                               |
-| `ChoiceChips`       | One choice of a few, as chips: `<ChoiceChips label="Updates" options={[{ value, label }]} value onChange />`; `hideLabel` for a bar. |
-| `ClientColorPicker` | The ten client colors as named swatches: `<ClientColorPicker label="Color" value={color} onChange={setColor} />`.                    |
+| Component           | Use                                                                                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TextField`         | One line with its label: `<TextField label="Name" hint="..." error={problem} value onChange />`; takes every `<input>` property.                                        |
+| `TextArea`          | Several lines with their label.                                                                                                                                         |
+| `SelectField`       | The browser's own menu with its label; its children are `<option>`s.                                                                                                    |
+| `MoneyField`        | An amount typed as dollars and handed back as whole cents: `<MoneyField label="Payout" value={cents} onChange={setCents} />`.                                           |
+| `Checkbox`          | A tick box with its words: `<Checkbox label="Include sold items" checked onChange />`.                                                                                  |
+| `ChoiceChips`       | One choice of a few, as chips: `<ChoiceChips label="Updates" options={[{ value, label }]} value onChange />`; `hideLabel` for a bar.                                    |
+| `ClientColorPicker` | The ten client colors as named swatches: `<ClientColorPicker label="Color" value={color} onChange={setColor} />`.                                                       |
+| `ChoiceList`        | One choice of several, as rows with a mark and a line under the title: `<ChoiceList label="Move to" options={[{ value, title, subtitle, leading }]} value onChange />`. |
 
 ### Status, tags, and marks
 
-| Component     | Use                                                                                                                                      |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `StatusBadge` | The server's `statusDisplay`, in full: `<StatusBadge status={listing.statusDisplay} />`; `variant="inline"` at the end of a row.         |
-| `BrightTag`   | One short fact on a solid pill: `<BrightTag client="coral">JR001</BrightTag>`, `ink` for a price, `tone="success"` for a confirmed Sold. |
-| `CodeChip`    | An item's code in its client's color: `<CodeChip code="JR044" color={color} />`; `color={null}` for an item that is no client's.         |
-| `Stamp`       | A rubber-stamp word for a mark that is not a status: `<Stamp>Soon</Stamp>`, `tone="danger"` for Urgent.                                  |
-| `ClientMark`  | A client's color as a dot or a monogram: `<ClientMark color={color} letters="JR" size="row" />`; `color={null}` with an `icon`.          |
+| Component     | Use                                                                                                                                                        |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `StatusBadge` | The server's `statusDisplay`, in full: `<StatusBadge status={listing.statusDisplay} />`; `variant="inline"` at the end of a row.                           |
+| `BrightTag`   | One short fact on a solid pill: `<BrightTag client="coral">JR001</BrightTag>`, `ink` for a price, `tone="success"` for a confirmed Sold.                   |
+| `CodeChip`    | An item's code in its client's color: `<CodeChip code="JR044" color={color} />`; `color={null}` for an item that is no client's.                           |
+| `Stamp`       | A rubber-stamp word for a mark that is not a status: `<Stamp>Soon</Stamp>`, `tone="danger"` for Urgent.                                                    |
+| `ClientMark`  | A client's color as a dot or a monogram: `<ClientMark color={color} letters="JR" size="row" />`; `color={null}` with an `icon`.                            |
+| `Avatar`      | A person's round picture: `<Avatar initials={avatarInitials([name, email])} imageUrl size="row" />`; with `color` it is a client's, on their shade.        |
+| `Chip`        | A small label that is not a control: `<Chip>Front</Chip>`, `emphasis="prominent"` for the one that matters, `"muted"` beside a card's title.               |
+| `StampMark`   | A symbol or a letter or two stamped in a ruled square, for a card with no photo: `<StampMark icon="link" tone="warning" />`, `<StampMark letters="eB" />`. |
 
 `clientColorNamed(client.color, client.number)` gives the color to draw for a client: the one
 their record names, or the iPad's fallback for a name this build does not know.
@@ -113,6 +118,7 @@ their record names, or the iPad's fallback for a name this build does not know.
 | `Facts`, `Fact`   | Labeled facts: `<Facts><Fact icon="mail" label="Email">...</Fact></Facts>`; `layout="split"` for fees and totals, `rule` above a total.       |
 | `DataTable`       | Rows and columns: `<DataTable caption columns={[{ id, header, cell, align, rowHeader, sortable }]} rows rowKey totals />`; the caller sorts.  |
 | `List`, `ListRow` | A ruled list: `<ListRow title to leading={<Thumbnail src />} above={<CodeChip />} subtitle trailing={...} />`; with `to` the row is one link. |
+| `CheckRow`        | A row of a `List` that can be ticked, for choosing several: `<CheckRow title checked onChange leading={<Thumbnail src />} trailing={...} />`. |
 | `Thumbnail`       | A small square photo for a row, with a quiet mark when there is none.                                                                         |
 | `PhotoWall`       | The pinboard of photo cards, dealt as on the iPad: `<PhotoWall label items itemKey heightRatio>{(item) => <PhotoCard ... />}</PhotoWall>`.    |
 | `PhotoCard`       | A large photo card: `<PhotoCard title to photoUrl aspectRatio clientColor tags={<><CodeChip /><BrightTag ink>$48.00</BrightTag></>} />`.      |
@@ -157,6 +163,7 @@ client-color.ts    The ten names, the suggestion order, the fallback. money.ts: 
 photo-wall.ts      reading amounts. The wall's columns and dealing.
 icons.tsx          The icons by name.
 brand/             The Looptag mark and the wordmark.
+tag-shape.ts       A price tag's outline, as the iPad's TagShape.
 components/        The components, each with its CSS and its test.
 testing/           What the tests read (the iPad's Swift sources, the CSS), the contrast math,
                    and the gallery with its browser tests.
@@ -175,6 +182,7 @@ public/fonts/      Fraunces (WOFF2) and its license. public/favicon.*, apple-tou
 | or loads anything the content security policy refuses; everything that moves respects reduced motion        |                         |
 | The client colors, their suggestion order, and the fallback are the iPad's                                  | `client-color.test.ts`  |
 | A wall is dealt as the iPad deals it                                                                        | `photo-wall.test.ts`    |
+| A tag's outline, cut, eyelet, and stitched line are the iPad's                                              | `tag-shape.test.ts`     |
 | Amounts are written and read exactly, with no floating-point number                                         | `money.test.ts`         |
 | The mark and the wordmark are the geometry of `apps/ios/Brand/looptag-mark.svg` and `Wordmark.swift`        | `brand/brand.test.tsx`  |
 | Each component's behavior, names, and roles                                                                 | `components/*.test.tsx` |

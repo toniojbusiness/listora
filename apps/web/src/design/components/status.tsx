@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { ClientColorName } from '../client-color.ts';
 import { Icon, type IconName } from '../icons.tsx';
 import { statusLook, type Tone } from '../tone.ts';
+import { monogram, monogramSize } from './monogram.tsx';
 import './status.css';
 
 /** A status as the server sends it (`StatusDisplay`): its words, in full, and one of six tones. */
@@ -136,13 +137,14 @@ export function ClientMark({ color, letters, icon, size = 'dot' }: ClientMarkPro
     <span
       className={`ds-client-mark ds-client-mark-${size}`}
       data-client-color={color ?? undefined}
-      data-long={letters !== undefined && letters.length > 3 ? '' : undefined}
+      // Code letters are two to four: three and four are drawn smaller, so every one fits.
+      data-letters={size === 'dot' ? undefined : monogramSize(letters)}
       aria-hidden="true"
     >
       {size === 'dot' ? null : icon !== undefined ? (
         <Icon name={icon} size={size === 'large' ? 22 : 15} />
       ) : (
-        letters
+        monogram(letters)
       )}
     </span>
   );

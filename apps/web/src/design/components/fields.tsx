@@ -367,3 +367,85 @@ export function ClientColorPicker({
     </fieldset>
   );
 }
+
+export interface ChoiceRowOption<Value extends string> {
+  readonly value: Value;
+  /** The row's main line: "Client 1". */
+  readonly title: string;
+  /** A quieter line under the title: the client's name. */
+  readonly subtitle?: string | undefined;
+  /** What stands before the words: a `ClientMark`. */
+  readonly leading?: ReactNode;
+}
+
+export interface ChoiceListProps<Value extends string> {
+  /** What is being chosen: the group's name for a screen reader, shown unless `hideLabel`. */
+  readonly label: string;
+  readonly hideLabel?: boolean;
+  /** A line under the label that says what the choice is for. */
+  readonly hint?: string;
+  readonly options: readonly ChoiceRowOption<Value>[];
+  readonly value: Value | null;
+  readonly onChange: (value: Value) => void;
+  readonly disabled?: boolean;
+}
+
+/**
+ * One choice of several, as rows: each a mark, a title, and a line under it, the chosen one
+ * tinted and ticked. For a choice with more to say than a chip holds (which client to move
+ * items to). Arrow keys move the choice, as with any group of radio buttons.
+ */
+export function ChoiceList<Value extends string>({
+  label,
+  hideLabel = false,
+  hint,
+  options,
+  value,
+  onChange,
+  disabled = false,
+}: ChoiceListProps<Value>) {
+  const name = useId();
+  const hintId = `${name}-hint`;
+  return (
+    <fieldset
+      className="ds-choices"
+      disabled={disabled}
+      aria-describedby={hint === undefined ? undefined : hintId}
+    >
+      <legend className={hideLabel ? 'ds-visually-hidden' : 'ds-choices-label'}>{label}</legend>
+      {hint === undefined ? null : (
+        <p className="ds-field-hint" id={hintId}>
+          {hint}
+        </p>
+      )}
+      <div className="ds-choice-rows">
+        {options.map((option) => (
+          <label key={option.value} className="ds-choice ds-choice-row">
+            <input
+              type="radio"
+              className="ds-choice-input"
+              name={name}
+              value={option.value}
+              checked={option.value === value}
+              onChange={() => {
+                onChange(option.value);
+              }}
+            />
+            <span className="ds-choice-row-box">
+              {option.leading}
+              <span className="ds-choice-row-words">
+                <span className="ds-choice-row-title">{option.title}</span>
+                {/* The space keeps the two apart when the row is read out. */}
+                {option.subtitle === undefined ? null : ' '}
+                {option.subtitle === undefined ? null : (
+                  <span className="ds-choice-row-subtitle">{option.subtitle}</span>
+                )}
+              </span>
+              <Icon name="check" size={20} className="ds-choice-check" />
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}

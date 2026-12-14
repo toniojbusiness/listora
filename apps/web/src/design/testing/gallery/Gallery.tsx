@@ -7,14 +7,18 @@ import { Link } from 'react-router';
 
 import {
   AppFrame,
+  Avatar,
   Banner,
   BrightTag,
   Button,
   ButtonLink,
   CLIENT_COLORS,
   Card,
+  CheckRow,
   Checkbox,
+  Chip,
   ChoiceChips,
+  ChoiceList,
   ClientColorPicker,
   ClientMark,
   CodeChip,
@@ -44,16 +48,20 @@ import {
   Spinner,
   Stack,
   Stamp,
+  StampMark,
   StatusBadge,
+  TagCard,
   TextArea,
   TextField,
   Thumbnail,
   Wordmark,
+  avatarInitials,
   clientColorTitle,
   toast,
   type ClientColorName,
   type TableColumn,
 } from '../../index.ts';
+import './gallery.css';
 import dress from './photos/dress.svg';
 import jacket from './photos/jacket.svg';
 import jeans from './photos/jeans.svg';
@@ -634,7 +642,10 @@ function Statuses() {
               />
             ))}
             <ClientMark color={null} icon="everyone" size="row" />
-            <ClientMark color="emerald" letters="ABCD" size="row" />
+            <ClientMark color="emerald" letters="MWM" size="row" />
+            <ClientMark color="cobalt" letters="WMWM" size="row" />
+            <ClientMark color="violet" letters="MWM" size="large" />
+            <ClientMark color="magenta" letters="WMWM" size="large" />
             <ClientMark color="lime" letters="QZ" size="large" />
             <ClientMark color={null} icon="own" size="large" />
             <ClientMark color="sky" />
@@ -722,6 +733,152 @@ function TypeScale() {
           <span className="ds-type-price">$48.00</span>
         </Stack>
       </Card>
+    </Section>
+  );
+}
+
+function DayCards() {
+  return (
+    <Section
+      title="The day’s cards"
+      detail="A tag lying on its side, for a screen’s few most important things."
+    >
+      <Stack>
+        <TagCard>
+          <div className="gallery-media">
+            <Thumbnail src={top} />
+            <Stack gap="xs">
+              <Row gap="xs">
+                <Stamp>Soon</Stamp>
+                <Chip emphasis="muted" icon="calendar">
+                  Sold Nov 8
+                </Chip>
+              </Row>
+              <span className="ds-type-headline">
+                Ship J.Crew Cream Navy Striped Breton Top Size S
+              </span>
+              <span className="ds-type-subheadline ds-text-secondary">Sold on Depop</span>
+              <ButtonLink to="/sales/s1" fullWidth>
+                Open the sale
+              </ButtonLink>
+            </Stack>
+          </div>
+        </TagCard>
+        <TagCard>
+          <div className="gallery-media">
+            <StampMark icon="link" tone="warning" />
+            <Stack gap="xs">
+              <Row gap="xs">
+                <Stamp tone="danger">Urgent</Stamp>
+              </Row>
+              <span className="ds-type-headline">Link Poshmark again</span>
+              <span className="ds-type-subheadline ds-text-secondary">
+                Its sign-in ran out on the iPad, so nothing can be posted or ended there.
+              </span>
+            </Stack>
+          </div>
+        </TagCard>
+      </Stack>
+    </Section>
+  );
+}
+
+function Marks() {
+  return (
+    <Section title="Chips, pictures, and stamped marks">
+      <Card padding="lg">
+        <Stack gap="lg">
+          <Row gap="xs">
+            <Chip>Front</Chip>
+            <Chip emphasis="prominent">Cover</Chip>
+            <Chip emphasis="muted" icon="store">
+              You finish each step on Vinted
+            </Chip>
+          </Row>
+          <Row>
+            <Avatar initials={avatarInitials(['Practice Seller'])} size="toolbar" />
+            <Avatar initials={avatarInitials([null, 'seller@listora.test'])} />
+            <Avatar initials="" />
+            <Avatar initials="JR" color="coral" />
+            <Avatar initials="SP" color="teal" size="toolbar" />
+            <Avatar initials="PS" size="large" />
+            <Avatar initials="MV" color="violet" size="large" />
+            <Avatar initials="WMWM" color="sky" />
+            <Avatar initials="MWM" color="lime" size="toolbar" />
+          </Row>
+          <Row gap="md">
+            <StampMark icon="link" />
+            <StampMark letters="eB" tone="info" />
+            <StampMark icon="document" tone="neutral" />
+            <StampMark icon="success" tone="success" />
+            <StampMark letters="P" tone="danger" size="hero" />
+          </Row>
+        </Stack>
+      </Card>
+    </Section>
+  );
+}
+
+function Choosing() {
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set(['JR004']));
+  const [target, setTarget] = useState<string | null>(null);
+  const loose = ITEMS.slice(3, 6);
+  return (
+    <Section title="Choosing" detail="Several of many, then one of several.">
+      <Card>
+        <Row justify="between">
+          <span className="ds-type-emphasis">{`${String(ticked.size)} selected`}</span>
+          <Button
+            variant="tertiary"
+            onClick={() => {
+              setTicked(new Set(loose.map((item) => item.code)));
+            }}
+          >
+            Select all
+          </Button>
+        </Row>
+        <List label="Items to sort">
+          {loose.map((item) => (
+            <CheckRow
+              key={item.code}
+              title={item.title}
+              checked={ticked.has(item.code)}
+              onChange={(checked) => {
+                const next = new Set(ticked);
+                if (checked) next.add(item.code);
+                else next.delete(item.code);
+                setTicked(next);
+              }}
+              leading={<Thumbnail src={item.photo} />}
+              trailing={
+                <>
+                  <Money amount={usd(item.price)} />
+                  <StatusBadge variant="inline" status={item.status} />
+                </>
+              }
+            />
+          ))}
+        </List>
+      </Card>
+      <ChoiceList
+        label="Move to"
+        hint="The items take that client’s next codes."
+        options={[
+          ...CLIENTS.slice(0, 2).map((client) => ({
+            value: client.id,
+            title: `Client ${String(client.number)}`,
+            subtitle: client.name,
+            leading: <ClientMark color={client.color} letters={client.letters} size="large" />,
+          })),
+          {
+            value: 'own',
+            title: 'My own',
+            leading: <ClientMark color={null} icon="own" size="large" />,
+          },
+        ]}
+        value={target}
+        onChange={setTarget}
+      />
     </Section>
   );
 }
@@ -817,11 +974,14 @@ export function Gallery() {
           }}
         />
         <Items />
+        <DayCards />
         <ItemList />
+        <Choosing />
         <MoneySection />
         <Buttons />
         <Fields />
         <Statuses />
+        <Marks />
         <States />
         <TypeScale />
       </Page>

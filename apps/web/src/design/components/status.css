@@ -121,13 +121,25 @@
   height: 1.75rem;
 }
 
-/* Two or three code letters fit; a fourth makes them smaller, as on the iPad. */
-.ds-client-mark-row[data-long] {
+/*
+ * Code letters are two to four. Two stand at the mark's own size; three are drawn smaller, and
+ * four stand two over two, so that even the widest letters fit without one being clipped.
+ */
+.ds-client-mark-row[data-letters] {
   font-size: 0.5625rem;
+}
+
+.ds-monogram-pair {
+  display: block;
+  line-height: 1;
 }
 
 .ds-client-mark-large {
   width: 2.75rem;
   height: 2.75rem;
   font: var(--typeHeadline);
+}
+
+.ds-client-mark-large[data-letters] {
+  font-size: 0.875rem;
 }

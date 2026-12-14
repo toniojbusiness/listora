@@ -1,0 +1,126 @@
+/* A chip, a person's round picture, and a stamped mark. */
+
+/* A small label, nearly square like a printed tag's sticker. One line: a long one is cut. */
+.ds-chip {
+  display: inline-flex;
+  gap: var(--spacingXxs);
+  align-items: center;
+  max-width: 100%;
+  padding: var(--spacingXxs) var(--spacingXs);
+  font: var(--typeLabel);
+  border-radius: var(--radiusTight);
+}
+
+.ds-chip > .ds-icon {
+  flex: none;
+}
+
+.ds-chip-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ds-chip-surface {
+  color: var(--textPrimary);
+  background: var(--surface);
+}
+
+.ds-chip-prominent {
+  color: var(--onBrand);
+  background: var(--brand);
+}
+
+.ds-chip-muted {
+  color: var(--textSecondary);
+  background: var(--surfaceSecondary);
+}
+
+/* A person's round picture: a photo, initials, or a person symbol. */
+.ds-avatar {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  color: var(--ds-client-on-fill, var(--brand));
+  white-space: nowrap;
+  background: var(--ds-client-fill, var(--brandSoft));
+  border-radius: 50%;
+}
+
+.ds-avatar-toolbar {
+  width: 2rem;
+  height: 2rem;
+  font: var(--typeSmallEmphasis);
+}
+
+.ds-avatar-row {
+  width: 2.75rem;
+  height: 2.75rem;
+  font: var(--typeHeadline);
+}
+
+.ds-avatar-large {
+  width: 5.5rem;
+  height: 5.5rem;
+  font: var(--typeLargeTitle);
+}
+
+/* More than two letters (a client's code letters) are drawn smaller; four stand two over two. */
+.ds-avatar-toolbar[data-letters] {
+  font-size: 0.625rem;
+}
+
+.ds-avatar-row[data-letters] {
+  font-size: 0.875rem;
+}
+
+.ds-avatar-large[data-letters] {
+  font-size: 1.5rem;
+}
+
+.ds-avatar > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A photo has no fill of its own color to end at: a hairline closes the circle. */
+.ds-avatar[data-photo] {
+  box-shadow: inset 0 0 0 1px var(--separator);
+}
+
+/* A mark stamped in ink in a ruled square, a little crooked, like a hand-pressed stamp. */
+.ds-stamp-mark {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  font: 800 1.625rem/1 var(--fontBody);
+  color: var(--ds-tone, var(--textPrimary));
+  rotate: -4deg;
+}
+
+/* The rule, just inside the square's edge. */
+.ds-stamp-mark::after {
+  position: absolute;
+  inset: 3px;
+  content: '';
+  border: 2px solid currentcolor;
+  border-radius: var(--radiusTight);
+}
+
+.ds-stamp-mark-hero {
+  width: 6rem;
+  height: 6rem;
+  font-size: 2.75rem;
+}
+
+.ds-stamp-mark-hero::after {
+  inset: 5px;
+  border-width: 3px;
+}

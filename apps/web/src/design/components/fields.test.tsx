@@ -7,12 +7,14 @@ import { CLIENT_COLORS, type ClientColorName } from '../client-color.ts';
 import {
   Checkbox,
   ChoiceChips,
+  ChoiceList,
   ClientColorPicker,
   MoneyField,
   SelectField,
   TextArea,
   TextField,
 } from './fields.tsx';
+import { ClientMark } from './status.tsx';
 
 describe('TextField', () => {
   it('ties its label and its hint to the field', async () => {
@@ -251,5 +253,78 @@ describe('ClientColorPicker', () => {
     await userEvent.click(within(group).getByRole('radio', { name: 'Teal' }));
     expect(onChange).toHaveBeenCalledWith('teal');
     expect(within(group).getByRole<HTMLInputElement>('radio', { name: 'Teal' }).checked).toBe(true);
+  });
+});
+
+describe('ChoiceList', () => {
+  const options = [
+    {
+      value: 'c1',
+      title: 'Client 1',
+      subtitle: 'Jane Roe',
+      leading: <ClientMark color="coral" letters="JR" size="large" />,
+    },
+    {
+      value: 'c2',
+      title: 'Client 2',
+      subtitle: 'Sam Poe',
+      leading: <ClientMark color="teal" letters="SP" size="large" />,
+    },
+    { value: 'own', title: 'My own', leading: <ClientMark color={null} icon="own" size="large" /> },
+  ] as const;
+
+  function MoveTo({ onChange }: { readonly onChange: (value: string) => void }) {
+    const [value, setValue] = useState<'c1' | 'c2' | 'own' | null>(null);
+    return (
+      <ChoiceList
+        label="Move to"
+        hint="The items take this client’s next codes."
+        options={options}
+        value={value}
+        onChange={(next) => {
+          setValue(next);
+          onChange(next);
+        }}
+      />
+    );
+  }
+
+  it('is one choice of several, each row named by its title and the line under it', async () => {
+    const onChange = vi.fn();
+    render(<MoveTo onChange={onChange} />);
+    const group = screen.getByRole('group', { name: 'Move to' });
+    const hint = document.getElementById(group.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe('The items take this client’s next codes.');
+    const radios = within(group).getAllByRole<HTMLInputElement>('radio');
+    // Nothing is chosen until she chooses. The mark is decoration: the words name the row.
+    expect(radios.map((radio) => radio.checked)).toEqual([false, false, false]);
+    expect(within(group).getByRole('radio', { name: 'Client 1 Jane Roe' })).toBe(radios[0]);
+    expect(within(group).getByRole('radio', { name: 'My own' })).toBe(radios[2]);
+    await userEvent.click(screen.getByText('Sam Poe'));
+    expect(onChange).toHaveBeenLastCalledWith('c2');
+    expect(radios[1]?.checked).toBe(true);
+    radios[1]?.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    expect(onChange).toHaveBeenLastCalledWith('own');
+    expect(radios.map((radio) => radio.checked)).toEqual([false, false, true]);
+  });
+
+  it('can hide its label and be switched off as a whole', () => {
+    render(
+      <ChoiceList
+        label="Move to"
+        hideLabel
+        options={options}
+        value="c1"
+        onChange={vi.fn()}
+        disabled
+      />,
+    );
+    const group = screen.getByRole<HTMLFieldSetElement>('group', { name: 'Move to' });
+    expect(screen.getByText('Move to').className).toBe('ds-visually-hidden');
+    expect(group.disabled).toBe(true);
+    expect(
+      within(group).getByRole<HTMLInputElement>('radio', { name: 'Client 1 Jane Roe' }).checked,
+    ).toBe(true);
   });
 });
