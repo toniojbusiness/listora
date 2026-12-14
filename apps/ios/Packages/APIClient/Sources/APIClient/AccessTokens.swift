@@ -8,6 +8,22 @@ public protocol AccessTokenProvider: Sendable {
     func accessToken() async -> String?
     /// The server answered `401` to a request carrying `token`: it is no longer valid.
     func reject(_ token: String) async
+    /// The account the session belongs to, by its sign-in identity (``AccessGrant/identity``):
+    /// what the device keeps for one account only is kept under it (the saved answers,
+    /// docs/features/offline.md). Nil when nobody is signed in, and for a provider whose session
+    /// names no account, so nothing is kept for it.
+    var account: String? { get }
+    /// Calls `handler` at once, before the change returns to whoever made it, each time
+    /// ``account`` changes: a sign-out (nil) or another account's sign-in.
+    func onAccountChange(_ handler: @escaping @Sendable (_ account: String?) -> Void)
+}
+
+extension AccessTokenProvider {
+    public var account: String? {
+        nil
+    }
+
+    public func onAccountChange(_: @escaping @Sendable (_ account: String?) -> Void) {}
 }
 
 /// A signed-in session: the API's bearer token and when it stops working.
@@ -72,6 +88,8 @@ public final class AccessTokenStore: AccessTokenProvider {
     private struct State {
         var grant: AccessGrant?
         var observers: [UUID: AsyncStream<AccessGrant?>.Continuation] = [:]
+        /// Told of each change of account before the change returns (``onAccountChange(_:)``).
+        var accountObservers: [@Sendable (String?) -> Void] = []
         /// The refresh in flight, which every caller of ``accessToken()`` meanwhile awaits.
         var refreshing: Task<String?, Never>?
     }
@@ -103,6 +121,16 @@ public final class AccessTokenStore: AccessTokenProvider {
             guard let grant = state.grant, grant.expiresAt > now || canRefresh(grant) else { return nil }
             return grant
         }
+    }
+
+    /// A session whose token expired stays its account's while it can be renewed, so what the
+    /// device keeps for the account is still theirs with no connection to renew it over.
+    public var account: String? {
+        grant?.identity
+    }
+
+    public func onAccountChange(_ handler: @escaping @Sendable (_ account: String?) -> Void) {
+        state.withLock { $0.accountObservers.append(handler) }
     }
 
     public func accessToken() async -> String? {
@@ -178,14 +206,19 @@ public final class AccessTokenStore: AccessTokenProvider {
     }
 
     private func update(_ change: (AccessGrant?) -> AccessGrant?) {
-        let (changed, grant, observers) = state.withLock { state in
+        let (changed, grant, observers, accountObservers) = state.withLock { state in
             let next = change(state.grant)
             let changed = next != state.grant
+            // A renewed token is the same account; a sign-out or another person's sign-in is not.
+            let accountChanged = next?.identity != state.grant?.identity
             state.grant = next
-            return (changed, next, Array(state.observers.values))
+            return (changed, next, Array(state.observers.values), accountChanged ? state.accountObservers : [])
         }
         guard changed else { return }
         storage.save(grant)
+        for observer in accountObservers {
+            observer(grant?.identity)
+        }
         for observer in observers {
             observer.yield(grant)
         }
