@@ -84,8 +84,11 @@ export interface DestinationWindow {
   };
 }
 
+/** A thrown thing's name. A browser's own exception is not always an `Error` of this page. */
 function errorName(error: unknown): string {
-  return error instanceof Error ? error.name : '';
+  if (typeof error !== 'object' || error === null) return '';
+  const { name } = error as { readonly name?: unknown };
+  return typeof name === 'string' ? name : '';
 }
 
 /** A file handle's stream as a sink this module can close or throw away. */
