@@ -1,0 +1,397 @@
+// An item's page: its photos, where it stands, each marketplace listing's status in the
+// server's own words, its cost and profit as the server sends them, its details (which Edit
+// changes), and everything that happened to it. Listing, ending, and repricing stay in the app:
+// this page changes the item's details and nothing on a marketplace.
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+
+import { unwrap } from '../../api/problem.ts';
+import { useApi } from '../../app-context.tsx';
+import {
+  BrightTag,
+  Button,
+  ButtonLink,
+  Card,
+  ClientMark,
+  CodeChip,
+  EmptyState,
+  ErrorState,
+  Fact,
+  Facts,
+  Icon,
+  List,
+  ListRow,
+  LoadingState,
+  Money,
+  Page,
+  Section,
+  Stack,
+  StatusBadge,
+  clientColorNamed,
+  formatMoney,
+  statusLook,
+} from '../../design/index.ts';
+import { ExternalLink } from '../../frame/ExternalLink.tsx';
+import { ItemEditDialog } from './ItemEditDialog.tsx';
+import { ItemPhotos } from './ItemPhotos.tsx';
+import {
+  RETURNED_REASON,
+  activitySource,
+  activityTone,
+  binLabel,
+  conditionLabel,
+  dayInWords,
+  humanize,
+  isSold,
+  itemTitle,
+  lastChangeLine,
+  marketplaceName,
+  modeLabel,
+  noListingsNote,
+  standingLabel,
+  timestampInWords,
+  type ActivityEntry,
+  type Item,
+  type Listing,
+} from './words.ts';
+import './items.css';
+
+/** How many lines of activity one answer holds. */
+const ACTIVITY_PAGE_SIZE = 10;
+
+/** One marketplace the item is on: how Listora works with it, and its status as the server words it. */
+function ListingCard({ listing }: { readonly listing: Listing }) {
+  const name = marketplaceName(listing.marketplace);
+  const lastChange = lastChangeLine(listing);
+  return (
+    <li className="items-marketplace">
+      <Card variant="flat">
+        <Stack gap="xs">
+          <div className="items-marketplace-head">
+            <h3 className="ds-type-headline">{name}</h3>
+            {listing.variant === undefined ? null : (
+              <Money amount={listing.variant.price} tone="secondary" />
+            )}
+          </div>
+          <p className="items-note">{modeLabel(listing)}</p>
+          <StatusBadge status={listing.statusDisplay} showDetail />
+          {lastChange === null ? null : <p className="items-note">{lastChange}</p>}
+          {listing.externalUrl === undefined ? null : (
+            <p>
+              <ExternalLink href={listing.externalUrl} className="items-link">
+                See it on {name}
+              </ExternalLink>
+            </p>
+          )}
+        </Stack>
+      </Card>
+    </li>
+  );
+}
+
+function Marketplaces({ item }: { readonly item: Item }) {
+  const note = item.returnedOn === undefined ? noListingsNote(item) : RETURNED_REASON;
+  return (
+    <Section
+      title="Marketplaces"
+      detail="A change shows as done only once the marketplace confirms it, or you do."
+    >
+      {item.listings.length === 0 ? (
+        <Card variant="flat">
+          <Stack gap="xxs">
+            <p className="ds-type-emphasis">Not listed</p>
+            {note === null ? null : <p className="items-note">{note}</p>}
+            <p className="items-note">Listing and ending are done in the Listora app.</p>
+          </Stack>
+        </Card>
+      ) : (
+        <ul className="items-marketplaces" aria-label="Marketplaces">
+          {item.listings.map((listing) => (
+            <ListingCard key={listing.id} listing={listing} />
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+/** List price, cost, and the sale's profit: each an amount the server sent, none worked out here. */
+function CostAndProfit({ item }: { readonly item: Item }) {
+  const { details, haul, saleSummary } = item;
+  return (
+    <Section title="Cost and profit">
+      <Card>
+        <Facts layout="split">
+          <Fact label="List price">
+            {details.listPrice === undefined ? 'Not set' : <Money amount={details.listPrice} />}
+          </Fact>
+          <Fact
+            label="Cost"
+            {...(haul === undefined
+              ? {}
+              : {
+                  note: `Its share of a ${formatMoney(haul.total)} haul of ${String(haul.itemCount)}`,
+                })}
+          >
+            {details.cost === undefined ? 'Not set' : <Money amount={details.cost} />}
+          </Fact>
+          {saleSummary === undefined ? null : (
+            <Fact label="Sold for">
+              <Money amount={saleSummary.salePrice} />
+            </Fact>
+          )}
+          {saleSummary?.profit === undefined ? null : (
+            <Fact
+              label="Profit"
+              rule
+              {...(saleSummary.feesEstimated === true ? { note: 'With estimated fees' } : {})}
+            >
+              <Money amount={saleSummary.profit} />
+            </Fact>
+          )}
+          {details.purchaseSource === undefined ? null : (
+            <Fact label="Bought at">{details.purchaseSource}</Fact>
+          )}
+        </Facts>
+      </Card>
+    </Section>
+  );
+}
+
+function Details({ item }: { readonly item: Item }) {
+  const { details, client, pickup } = item;
+  return (
+    <Section title="Details">
+      <Card>
+        <Stack gap="md">
+          <Facts layout="split">
+            {client === undefined ? null : (
+              <Fact label="Client">
+                <Link to={`/clients/${client.id}`} className="items-client">
+                  <ClientMark
+                    color={clientColorNamed(client.color, client.number)}
+                    letters={client.codeLetters}
+                    size="row"
+                  />
+                  <span>Client {client.number}</span>
+                </Link>
+              </Fact>
+            )}
+            {pickup === undefined ? null : (
+              <Fact label="Picked up">{dayInWords(pickup.pickedUpOn)}</Fact>
+            )}
+            <Fact label="Bin">
+              {item.storageLocation === undefined ? 'None' : binLabel(item.storageLocation)}
+            </Fact>
+            {details.brand === undefined ? null : <Fact label="Brand">{details.brand}</Fact>}
+            <Fact label="Size">{details.sizeLabel ?? 'Not set'}</Fact>
+            {details.condition === undefined ? null : (
+              <Fact label="Condition">{conditionLabel(details.condition)}</Fact>
+            )}
+            {details.colors === undefined || details.colors.length === 0 ? null : (
+              <Fact label="Colors">{details.colors.map(humanize).join(', ')}</Fact>
+            )}
+            {details.materials === undefined || details.materials.length === 0 ? null : (
+              <Fact label="Materials">{details.materials.map(humanize).join(', ')}</Fact>
+            )}
+          </Facts>
+          {details.description === undefined || details.description === '' ? null : (
+            <p className="items-description">{details.description}</p>
+          )}
+        </Stack>
+      </Card>
+    </Section>
+  );
+}
+
+/**
+ * One line: an icon in the outcome's tone, the server's words, then who did it and when. The
+ * words carry what happened; the icon only repeats how it went, so it is decoration.
+ */
+function ActivityLine({ entry }: { readonly entry: ActivityEntry }) {
+  const look = statusLook(activityTone(entry.outcome));
+  return (
+    <ListRow
+      title={entry.title}
+      leading={
+        <span className="items-activity-icon" data-tone={look.tone}>
+          <Icon name={look.icon} size={20} />
+        </span>
+      }
+      subtitle={
+        <>
+          {entry.detail === undefined ? null : <span className="items-line">{entry.detail}</span>}
+          <span className="items-line ds-type-metadata">
+            {activitySource(entry)} · {timestampInWords(entry.at)}
+          </span>
+        </>
+      }
+    />
+  );
+}
+
+function Activity({ itemId }: { readonly itemId: string }) {
+  const api = useApi();
+  const activity = useInfiniteQuery({
+    queryKey: ['items', 'activity', itemId],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
+      unwrap(
+        await api.GET('/v1/items/{itemId}/activity', {
+          params: {
+            path: { itemId },
+            query: {
+              limit: ACTIVITY_PAGE_SIZE,
+              ...(pageParam === undefined ? {} : { cursor: pageParam }),
+            },
+          },
+          signal,
+        }),
+      ),
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const entries = new Map<string, ActivityEntry>();
+  for (const page of activity.data?.pages ?? []) {
+    for (const entry of page.data) {
+      if (!entries.has(entry.id)) entries.set(entry.id, entry);
+    }
+  }
+  return (
+    <Section title="Activity" detail="Every step Listora took with this item, and when">
+      {activity.isPending ? (
+        <LoadingState label="Loading activity" />
+      ) : activity.isError && entries.size === 0 ? (
+        <ErrorState
+          problem={activity.error}
+          onRetry={() => {
+            void activity.refetch();
+          }}
+        />
+      ) : entries.size === 0 ? (
+        <EmptyState
+          icon="clock"
+          title="Nothing yet"
+          detail="What Listora does with this item shows here."
+        />
+      ) : (
+        <Stack gap="md">
+          <List label="Activity">
+            {[...entries.values()].map((entry) => (
+              <ActivityLine key={entry.id} entry={entry} />
+            ))}
+          </List>
+          {activity.hasNextPage ? (
+            <div className="items-more">
+              <Button
+                loading={activity.isFetchingNextPage}
+                onClick={() => {
+                  void activity.fetchNextPage();
+                }}
+              >
+                Show older activity
+              </Button>
+            </div>
+          ) : null}
+        </Stack>
+      )}
+    </Section>
+  );
+}
+
+const BACK = { to: '/items', label: 'Inventory' } as const;
+
+export function ItemPage() {
+  const api = useApi();
+  const { itemId = '' } = useParams();
+  const item = useQuery({
+    queryKey: ['items', 'item', itemId],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/v1/items/{itemId}', { params: { path: { itemId } }, signal })),
+  });
+  // Each opening of the form starts from the item as it is then.
+  const [editing, setEditing] = useState({ open: false, opened: 0 });
+
+  if (item.isPending) {
+    return (
+      <Page title="Item" back={BACK}>
+        <LoadingState label="Loading the item" shape="cards" />
+      </Page>
+    );
+  }
+  if (item.isError) {
+    return (
+      <Page title="Item" back={BACK}>
+        <Stack gap="md">
+          <ErrorState
+            problem={item.error}
+            onRetry={() => {
+              void item.refetch();
+            }}
+          />
+          <div>
+            <ButtonLink to={BACK.to}>Back to the inventory</ButtonLink>
+          </div>
+        </Stack>
+      </Page>
+    );
+  }
+
+  const shown = item.data;
+  const color =
+    shown.client === undefined ? null : clientColorNamed(shown.client.color, shown.client.number);
+  return (
+    <Page
+      title={itemTitle(shown.details.title)}
+      back={BACK}
+      actions={
+        <Button
+          icon="edit"
+          onClick={() => {
+            setEditing((current) => ({ open: true, opened: current.opened + 1 }));
+          }}
+        >
+          Edit
+        </Button>
+      }
+    >
+      <div className="items-item">
+        <div className="items-item-photos">
+          <ItemPhotos photos={shown.photos} />
+        </div>
+        <Stack gap="lg">
+          <div className="items-item-head">
+            <div className="items-row-tags">
+              {shown.clientCode === undefined ? null : (
+                <CodeChip code={shown.clientCode} color={color} />
+              )}
+              {isSold(shown) ? (
+                <BrightTag tone="success" icon="check">
+                  {standingLabel(shown)}
+                </BrightTag>
+              ) : (
+                <BrightTag>{standingLabel(shown)}</BrightTag>
+              )}
+            </div>
+            {shown.details.listPrice === undefined ? null : (
+              <Money amount={shown.details.listPrice} size="priceLarge" />
+            )}
+          </div>
+          <Marketplaces item={shown} />
+          <CostAndProfit item={shown} />
+          <Details item={shown} />
+        </Stack>
+      </div>
+      <Activity itemId={shown.id} />
+      <ItemEditDialog
+        key={editing.opened}
+        item={shown}
+        refreshing={item.isFetching}
+        open={editing.open}
+        onClose={() => {
+          setEditing((current) => ({ ...current, open: false }));
+        }}
+      />
+    </Page>
+  );
+}

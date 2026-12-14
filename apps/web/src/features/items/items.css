@@ -1,0 +1,270 @@
+/* The items feature's own styles: only layout and the few parts the design language does not
+   have yet (the photo gallery, a listing's line). Every color, size, and radius is a design
+   token; no `ds-` class is styled here. */
+
+/* The inventory's controls: the search takes the room, the menus sit beside it and wrap. */
+.items-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--spacingSm);
+  align-items: start;
+}
+
+.items-search {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+@media (max-width: 40rem) {
+  .items-search {
+    grid-column: 1 / -1;
+  }
+}
+
+.items-results {
+  display: grid;
+  gap: var(--spacingLg);
+}
+
+.items-results[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.items-more {
+  display: flex;
+  justify-content: center;
+}
+
+/* A quiet line: what an item on no marketplace says, how Listora works with a marketplace. */
+.items-note {
+  margin: 0;
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+/* "eBay: Active (confirmed by eBay)", one marketplace to a line, never cut short. */
+.items-listings {
+  display: grid;
+  gap: var(--spacingXxs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--typeFootnote);
+}
+
+.items-listing-name {
+  color: var(--textSecondary);
+}
+
+/* Under a card's tags, on a line of its own. */
+.items-card-listings {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.items-row-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+  align-items: center;
+}
+
+/* An item's page: the photos beside everything about the item, under each other when narrow. */
+.items-item {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: var(--spacingXl);
+  align-items: start;
+  margin-bottom: var(--spacingXl);
+}
+
+@media (max-width: 56rem) {
+  .items-item {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--spacingLg);
+  }
+}
+
+.items-item-photos {
+  position: sticky;
+  top: var(--spacingMd);
+  min-width: 0;
+}
+
+@media (max-width: 56rem) {
+  .items-item-photos {
+    position: static;
+  }
+}
+
+.items-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingSm);
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* The photo gallery. */
+.items-photos {
+  display: grid;
+  gap: var(--spacingSm);
+}
+
+.items-photo-main,
+.items-photos-empty {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  min-height: 16rem;
+  border: 1px solid var(--cardBorder);
+  border-radius: var(--radiusLarge);
+  background: var(--surfaceSecondary);
+  color: var(--textSecondary);
+}
+
+.items-photo-main img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 44rem;
+  object-fit: contain;
+}
+
+.items-photo-missing,
+.items-photos-empty {
+  gap: var(--spacingXs);
+  padding: var(--spacingLg);
+  font: var(--typeFootnote);
+  text-align: center;
+}
+
+.items-photo-missing {
+  display: grid;
+  place-items: center;
+}
+
+.items-photo-missing p,
+.items-photos-empty p {
+  margin: 0;
+}
+
+.items-photo-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items-photo-pick {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0;
+  border: 2px solid var(--fieldBorder);
+  border-radius: var(--radiusMedium);
+  background: var(--surfaceSecondary);
+  color: var(--textSecondary);
+  cursor: pointer;
+}
+
+.items-photo-pick[aria-pressed='true'] {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 2px var(--brandSoft);
+}
+
+.items-photo-pick:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.items-photo-pick img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The marketplaces an item is on. */
+.items-marketplaces {
+  display: grid;
+  gap: var(--spacingSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items-marketplace-head {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.items-marketplace-head h3 {
+  margin: 0;
+}
+
+.items-marketplace p {
+  margin: 0;
+}
+
+.items-link {
+  font: var(--typeEmphasis);
+  color: var(--brand);
+}
+
+/* A client's mark and number, as one link. */
+.items-client {
+  display: inline-flex;
+  gap: var(--spacingXs);
+  align-items: center;
+  color: inherit;
+}
+
+/* The description, with the line breaks it was typed with. */
+.items-description {
+  margin: 0;
+  font: var(--typeSubheadline);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Activity: a line under a line, and the outcome's icon in its tone. */
+.items-line {
+  display: block;
+}
+
+.items-activity-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radiusSmall);
+  background: var(--surfaceSecondary);
+  color: var(--textSecondary);
+}
+
+.items-activity-icon[data-tone='success'] {
+  background: var(--successSoft);
+  color: var(--success);
+}
+
+.items-activity-icon[data-tone='info'] {
+  background: var(--infoSoft);
+  color: var(--info);
+}
+
+.items-activity-icon[data-tone='warning'] {
+  background: var(--warningSoft);
+  color: var(--warning);
+}
+
+.items-activity-icon[data-tone='danger'] {
+  background: var(--dangerSoft);
+  color: var(--danger);
+}
