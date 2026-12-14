@@ -64,7 +64,8 @@ afterAll(() => {
  * the call. `git diff` exits `gitDiff` (1: the paths changed), or `imageDiff` for the image
  * inputs (default 1, so the images build). `curl` answers healthy unless
  * `curlScript`, bash run first with the call's words in `$*`, exits. `sleep` returns at once.
- * `env` adds to the script's environment.
+ * With `smokeOk` the smoke test, which cannot reach the fake API, only records its call and
+ * passes. `env` adds to the script's environment.
  */
 function deploy(
   args: string[],
@@ -78,6 +79,7 @@ function deploy(
     imageDiff = 1,
     deployOk = false,
     curlScript = '',
+    smokeOk = false,
     env = {},
   } = {},
 ) {
@@ -123,6 +125,13 @@ echo "unexpected aws call: \${args[*]}" >&2; exit 99`,
     `echo "curl $*" >>"${calls}"\n${curlScript}\necho '{"status":"ok","checks":{"database":"ok"}}'`,
   );
   stub('sleep', 'exit 0');
+  if (smokeOk) {
+    stub(
+      'node',
+      `if [[ "$1" == infra/src/deploy/smoke.ts ]]; then echo "node $*" >>"${calls}"; exit 0; fi
+exec "${process.execPath}" "$@"`,
+    );
+  }
   const npx = spawnSync('bash', ['-c', 'command -v npx'], { encoding: 'utf8' }).stdout.trim();
   stub(
     'npx',
@@ -404,9 +413,7 @@ describe('scripts/deploy-personal.sh', () => {
     // npx is the fake here, so synthesis fails, after the checks that need no AWS at all.
     expect(run.calls).toEqual([
       expect.stringMatching(
-        new RegExp(
-          `^npx cdk synth --quiet .*--context env=personal --context account=${ACCOUNT}`,
-        ),
+        new RegExp(`^npx cdk synth --quiet .*--context env=personal --context account=${ACCOUNT}`),
       ),
     ]);
     expect(run.output).toContain('would run: aws sts get-caller-identity --profile p');
@@ -916,6 +923,60 @@ esac`;
       expect(run.status).toBe(1);
       expect(run.output).toContain('there is nothing to roll back to');
       expect(run.output).toContain('::error::deploy-personal: the smoke test failed');
+    }, 120_000);
+
+    it("ends by printing the command that signs the app's settings file, with the stacks' outputs", () => {
+      const outputs = String.raw`
+case "$all" in
+  *"--stack-name listora-personal-auth "*"--query"*UserPoolId*) echo us-east-1_AbCdEf123; exit 0 ;;
+  *"--stack-name listora-personal-auth "*"--query"*AppClientId*) echo 1example23456789; exit 0 ;;
+  *"--stack-name listora-personal-storage "*"--query"*PhotoCdnDomain*) echo d111111abcdef8.cloudfront.net; exit 0 ;;
+esac`;
+      const run = deploy(
+        ['--ci'],
+        { ...deployed, 'sesv2 get-email-identity': { stdout: 'True\n' } },
+        { realSynth: true, deployOk: true, smokeOk: true, awsScript: outputs + environment() },
+      );
+      expect(run.status).toBe(0);
+      expect(run.calls).toContain(
+        'node infra/src/deploy/smoke.ts --api-url https://api.example.test --auth cognito',
+      );
+      expect(run.output).toContain(`deploy-personal: deployed ${HEAD} in `);
+      // Ready to run as printed: every value the settings file carries, and no xcconfig to edit.
+      expect(run.output).toContain(
+        [
+          '  node scripts/app-config/app-config.ts sign \\',
+          '    --api https://api.example.test \\',
+          '    --region us-east-1 --pool-id us-east-1_AbCdEf123 --client-id 1example23456789 \\',
+          '    --media https://d111111abcdef8.cloudfront.net',
+          '',
+        ].join('\n'),
+      );
+      expect(run.output).toContain('node scripts/app-config/app-config.ts verify --published');
+      expect(run.output).not.toContain('xcconfig');
+      expect(run.output).toContain(`Sign in with ${OWNER}`);
+    }, 120_000);
+
+    it('fails a deploy whose stacks lack an output the settings file needs, naming them', () => {
+      const run = deploy(
+        ['--ci'],
+        { ...deployed, 'sesv2 get-email-identity': { stdout: 'True\n' } },
+        {
+          realSynth: true,
+          deployOk: true,
+          smokeOk: true,
+          awsScript:
+            String.raw`
+case "$all" in
+  *"--query"*UserPoolId* | *"--query"*AppClientId* | *"--query"*PhotoCdnDomain*) echo None; exit 0 ;;
+esac` + environment(),
+        },
+      );
+      expect(run.status).toBe(1);
+      expect(run.output).toContain(
+        "deployed, but a stack output the app's settings file needs is missing (UserPoolId and AppClientId of listora-personal-auth, PhotoCdnDomain of listora-personal-storage)",
+      );
+      expect(run.output).not.toContain('app-config.ts sign');
     }, 120_000);
 
     it('refuses an execution policy that differs from the committed one, changing nothing', () => {
