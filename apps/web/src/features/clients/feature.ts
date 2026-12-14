@@ -9,12 +9,7 @@ export const feature: WebFeature = {
   name: 'clients',
   routes: [
     {
-      // The bare address is Everyone's.
       path: 'clients',
-      lazy: async () => ({ Component: (await import('./ClientsIndex.tsx')).ClientsIndex }),
-    },
-    {
-      path: 'clients/everyone',
       lazy: async () => ({ Component: (await import('./EveryonePage.tsx')).EveryonePage }),
     },
     {
