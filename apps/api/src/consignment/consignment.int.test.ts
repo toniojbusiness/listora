@@ -8,6 +8,7 @@
  */
 import type { Marketplace, SaleStatus } from '@listora/db';
 import { replaceWithActualFees } from '@listora/sales';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createTestApi, fieldsOf, type TestApi } from '../test-support.ts';
@@ -46,7 +47,17 @@ describe('consignment money (real Postgres)', () => {
     await api.close();
   });
 
-  /** A client with letters of its own: AA, AB, AC, and so on. */
+  /**
+   * Makes a client one added on `day`. A sale counts for a client only when it sold on or after
+   * the client was added, and the sales here are dated in the past.
+   */
+  async function addedOn(clientId: string, day = '2026-01-01'): Promise<void> {
+    await sql`update client set created_at = ${`${day}T00:00:00Z`}::timestamptz where id = ${clientId}`.execute(
+      api.db,
+    );
+  }
+
+  /** A client with letters of its own (AA, AB, AC, and so on), added before every sale here. */
   async function client(name: string, as = token) {
     const codeLetters = `${String.fromCharCode(65 + Math.floor(letters / 26))}${String.fromCharCode(65 + (letters % 26))}`;
     letters += 1;
@@ -55,6 +66,7 @@ describe('consignment money (real Postgres)', () => {
       body: { name, codeLetters, payoutMethod: { label: 'Venmo', handle: '@invented' } },
     });
     expect(created.status).toBe(201);
+    await addedOn(created.body.id);
     return created.body;
   }
 
@@ -343,6 +355,192 @@ describe('consignment money (real Postgres)', () => {
       });
       expect(badZone.status).toBe(422);
       expect(fieldsOf(badZone)).toEqual(['timeZone']);
+    });
+  });
+
+  describe('an item that sold before its client was added', () => {
+    const OLD_STOCK = 'consignment.old-stock@example.com';
+    let oldToken: string;
+    let oldAccountId: string;
+    let jane: Awaited<ReturnType<typeof client>>;
+    let coatSaleId: string;
+
+    beforeAll(async () => {
+      oldToken = await api.signIn(OLD_STOCK);
+      oldAccountId = (await api.tenantOf(OLD_STOCK)).accountId;
+      // A coat not sorted yet, bought for $5.00, sold for $100.00 with $10.00 of fees on
+      // November 10.
+      const coat = await item('Invented coat', undefined, oldToken);
+      await api.db
+        .updateTable('inventory_item')
+        .set({ cost_cents: 5_00 })
+        .where('id', '=', coat.id)
+        .execute();
+      coatSaleId = await sale({
+        account: oldAccountId,
+        soldAt: '2026-11-10T15:00:00Z',
+        lines: [{ itemId: coat.id, priceCents: 100_00 }],
+        fees: [{ amountCents: 10_00 }],
+      });
+      // The client is added on November 15, and the sold coat is sorted to them.
+      jane = await client('Jane Roe', oldToken);
+      await addedOn(jane.id, '2026-11-15');
+      const sorted = await api.call('setItemsOwner', {
+        token: oldToken,
+        body: { itemIds: [coat.id], owner: { ownership: 'client', clientId: jane.id } },
+      });
+      expect(sorted.status).toBe(200);
+    });
+
+    it("stays the seller's own sale: no split, nothing owed, the whole net is hers", async () => {
+      expect((await split(coatSaleId, oldToken)).body.lines).toEqual([]);
+      const november = await statement(jane.id, '2026-11', oldToken);
+      expect(november.body.lines).toEqual([]);
+      expect(november.body.totals).toMatchObject({ lineCount: 0, clientTotal: usd(0) });
+      const payday = await api.call('getPayday', {
+        token: oldToken,
+        query: { month: '2026-11', ...ZONE },
+      });
+      expect(payday.body).toMatchObject({ owedTotal: usd(0), paidTotal: usd(0) });
+      const takeHome = await api.call('getTakeHome', {
+        token: oldToken,
+        query: { month: '2026-11', ...ZONE },
+      });
+      // $100.00 less $10.00 of fees and the $5.00 it cost her, all of it hers, as it was the
+      // day it sold.
+      expect(takeHome.body).toMatchObject({
+        clientItemsSold: 0,
+        clientShare: usd(0),
+        sellerShare: usd(0),
+        ownItemsSold: 1,
+        ownProfit: usd(85_00),
+        takeHome: usd(85_00),
+      });
+    });
+
+    it('is her own on the profit dashboard, in Reports, and in Today too, at its own cost', async () => {
+      const profit = await api.call('getProfit', {
+        token: oldToken,
+        query: { from: '2026-11-01', to: '2026-11-30', ...ZONE },
+      });
+      expect(profit.status).toBe(200);
+      expect(profit.body.summary).toMatchObject({
+        revenue: usd(100_00),
+        fees: usd(10_00),
+        // Its cost counts: an item sold for a client would cost her nothing.
+        costOfGoods: usd(5_00),
+        missingCostCount: 0,
+        netProfit: usd(85_00),
+        keep: { amount: usd(85_00) },
+      });
+      const year = await api.call('getYearReport', {
+        token: oldToken,
+        query: { year: 2026, ...ZONE },
+      });
+      expect(year.status).toBe(200);
+      expect(year.body.total).toMatchObject({
+        netProfit: usd(85_00),
+        keep: { amount: usd(85_00) },
+      });
+      const file = await api.call('exportSales', {
+        token: oldToken,
+        query: { year: 2026, ...ZONE },
+      });
+      expect(file.status).toBe(200);
+      expect(file.body.rowCount).toBe(1);
+      const today = await api.call('getToday', { token: oldToken, query: ZONE });
+      expect(today.status).toBe(200);
+    });
+
+    it('a sale on or after the day the client was added is theirs, split as usual', async () => {
+      const scarf = await clientItem(jane.id, 'Invented scarf', oldToken);
+      const scarfSaleId = await sale({
+        account: oldAccountId,
+        soldAt: '2026-11-20T15:00:00Z',
+        lines: [{ itemId: scarf.id, priceCents: 100_00 }],
+        fees: [{ amountCents: 10_00 }],
+      });
+      expect((await split(scarfSaleId, oldToken)).body.lines).toMatchObject([
+        { clientId: jane.id, net: usd(90_00), clientShare: usd(36_00), sellerShare: usd(54_00) },
+      ]);
+      const november = await statement(jane.id, '2026-11', oldToken);
+      // The scarf's line alone: the coat's sale is still not on the statement.
+      expect(november.body.lines.map((line) => line.itemId)).toEqual([scarf.id]);
+      expect(november.body.totals).toMatchObject({ lineCount: 1, clientTotal: usd(36_00) });
+      const takeHome = await api.call('getTakeHome', {
+        token: oldToken,
+        query: { month: '2026-11', ...ZONE },
+      });
+      expect(takeHome.body).toMatchObject({
+        clientItemsSold: 1,
+        clientShare: usd(36_00),
+        sellerShare: usd(54_00),
+        ownItemsSold: 1,
+        ownProfit: usd(85_00),
+        takeHome: usd(139_00),
+      });
+      // The dashboard agrees: her $85.00 and her $54.00 of the scarf.
+      const profit = await api.call('getProfit', {
+        token: oldToken,
+        query: { from: '2026-11-01', to: '2026-11-30', ...ZONE },
+      });
+      expect(profit.body.summary).toMatchObject({
+        netProfit: usd(175_00),
+        keep: { amount: usd(139_00) },
+      });
+    });
+
+    it("counts from the moment the client was added: a sale a second earlier is the seller's", async () => {
+      const sam = await client('Sam Poe', oldToken);
+      await sql`
+        update client set created_at = '2026-11-25T12:00:00Z'::timestamptz where id = ${sam.id}
+      `.execute(api.db);
+      const early = await clientItem(sam.id, 'Invented hat', oldToken);
+      const onTime = await clientItem(sam.id, 'Invented gloves', oldToken);
+      const earlySaleId = await sale({
+        account: oldAccountId,
+        soldAt: '2026-11-25T11:59:59Z',
+        lines: [{ itemId: early.id, priceCents: 40_00 }],
+      });
+      const onTimeSaleId = await sale({
+        account: oldAccountId,
+        soldAt: '2026-11-25T12:00:00Z',
+        lines: [{ itemId: onTime.id, priceCents: 40_00 }],
+      });
+      expect((await split(earlySaleId, oldToken)).body.lines).toEqual([]);
+      expect((await split(onTimeSaleId, oldToken)).body.lines.map((line) => line.itemId)).toEqual([
+        onTime.id,
+      ]);
+      const november = await statement(sam.id, '2026-11', oldToken);
+      expect(november.body.lines.map((line) => line.itemId)).toEqual([onTime.id]);
+    });
+
+    it('splits a bundle by item: the one that sold before its client was added is left out', async () => {
+      // Two clients' items in one order on November 18: Jane was added on the 15th, Sam on the 25th.
+      const sam = await client('Sam Poe', oldToken);
+      await addedOn(sam.id, '2026-11-25');
+      const skirt = await clientItem(jane.id, 'Invented skirt', oldToken);
+      const vest = await clientItem(sam.id, 'Invented vest', oldToken);
+      const saleId = await sale({
+        account: oldAccountId,
+        soldAt: '2026-11-18T15:00:00Z',
+        lines: [
+          { itemId: skirt.id, priceCents: 60_00 },
+          { itemId: vest.id, priceCents: 40_00 },
+        ],
+        fees: [{ amountCents: 10_00 }],
+      });
+      // Each item still takes its own share of the order's fees: $6.00 and $4.00.
+      expect((await split(saleId, oldToken)).body.lines).toMatchObject([
+        {
+          clientId: jane.id,
+          itemId: skirt.id,
+          fees: usd(6_00),
+          net: usd(54_00),
+          clientShare: usd(21_60),
+        },
+      ]);
+      expect((await statement(sam.id, '2026-11', oldToken)).body.lines).toEqual([]);
     });
   });
 

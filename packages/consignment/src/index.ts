@@ -49,6 +49,8 @@ export {
   loadSaleLines,
   loadSaleMoney,
   loadSaleRows,
+  SALE_CLIENT_ID,
+  SOLD_FOR_CLIENT,
   loadTerms,
   lockClientSoldItems,
   lockSaleItems,

@@ -419,8 +419,10 @@ commit the result; never merge generated files by hand.
   item was deleted, where a system code is never reused. Before that adapter goes live, name its
   listings after the system code.
 - **Moving a sold item** changes whose sale it is: its unpaid line follows it to the new
-  client's statement. An item with a sale already paid out stays its client's until that payout
-  is undone ([consignment.md](consignment.md#an-item-with-a-paid-out-sale-stays-its-clients)).
+  client's statement when that client was added before it sold, and otherwise the sale becomes
+  the seller's own ([consignment.md](consignment.md#statements)). An item with a sale already
+  paid out stays its client's until that payout is undone
+  ([consignment.md](consignment.md#an-item-with-a-paid-out-sale-stays-its-clients)).
 - **A client who leaves.** There is no archived state; a client with items stays in the list.
 - **Privacy docs.** [privacy.md](privacy.md) and the legal drafts do not mention clients'
   contact details or their signed agreements yet.

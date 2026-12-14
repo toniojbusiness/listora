@@ -67,6 +67,16 @@ like Reports' year).
   `sale_item`, and `fee_line` each time (`loadOpenLines`), so the sales code has no hook and an
   open statement always shows today's fees. Only sales that stand count (detected, confirmed,
   or shipped); a sale canceled or returned before it was paid simply has no line.
+- **A sale from before the client was added is the seller's own.** A sale counts for a client
+  only when it sold on or after the moment the client was added (`SOLD_FOR_CLIENT` in
+  `store.ts`: the client's `created_at` is not after the sale's `sold_at`). Every query that
+  says whose a sale is selects `SALE_CLIENT_ID`, never the item's `client_id` alone:
+  `loadSaleRows` here (the split on a sale, statements, payday, take-home, the backup's money
+  columns, the client update) and the sold items of the profit dashboard, Today's money, and
+  Reports (`soldItemRows`, `salesExportRows`), where such a sale also keeps the item's own
+  cost. So sorting old stock to a client (the items an [account import](account-import.md)
+  leaves in To sort) never turns a past sale into money owed: that sale has no line and stays
+  in the seller's own profit, as it was the day it sold.
 - **What a month holds.** Every line not paid yet that fell on or before the month's last day
   (`linesThrough`). What an earlier month left unpaid is carried onto it and marked
   `carriedOver`: a sale recorded late, a return after payout, a month whose total was nothing
@@ -139,7 +149,8 @@ paid to someone the item no longer belongs to. `setItemsOwner` answers
 so it stays theirs. To move it, undo that payout first.", and moves none of the request's
 items. The database holds the rule whatever writes the row (the trigger
 `inventory_item_paid_out_stays`). What still moves: an item whose sale is not paid yet (its line
-follows it to the new client's statement), a move within the client (to another pickup), and
+follows it to the new client's statement when that client was added before it sold, and
+otherwise the sale becomes the seller's own), a move within the client (to another pickup), and
 any item once its payout is undone.
 
 ### Locks
@@ -282,8 +293,8 @@ a label and a handle, never an account or card number, as on the client's profil
   yet seen at the largest text size or on an iPad simulator.
 - **A client who owes and has nothing left to sell.** A return after payout with no later sale
   stays on the open statement; there is no way to mark it settled by hand.
-- **An old item sorted to a client** brings its unpaid sales onto that client's statement. The
-  seller marks that statement paid if the client was paid outside Listora.
+- **A sale from before its client was added** has no line, and there is no way to give it
+  one: a seller who owes a client for such a sale settles it outside Listora.
 - **Supplies in the expenses list.** `listExpenses` takes no category yet; the supplies log has
   its own endpoint.
 - **Legal and tax** (sales tax, year-end forms for clients) are out of scope: Listora keeps

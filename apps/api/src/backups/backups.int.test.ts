@@ -6,6 +6,7 @@
  */
 import { sha256Hex } from '@listora/shared';
 import sharp from 'sharp';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import type { Tenant } from '../tenancy.ts';
@@ -170,6 +171,10 @@ describe('backups (real Postgres)', () => {
       },
     });
     expect(otto.status).toBe(201);
+    // Added before every sale here: a sale counts for a client only from the day they were added.
+    await sql`update client set created_at = '2026-01-01T00:00:00Z' where account_id = ${tenant.accountId}`.execute(
+      api.db,
+    );
     const pickup = await api.call('createClientPickup', {
       token,
       params: { clientId: zeldaId },

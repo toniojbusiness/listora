@@ -5,6 +5,7 @@
  * row needs (whose the item is and its code, the order number, the haul behind a cost). An item is
  * named by the code the seller sees (docs/features/clients.md); the system code is not in a file.
  */
+import { SALE_CLIENT_ID } from '@listora/consignment';
 import type { DbExecutor, ItemOwnership, ItemStatus } from '@listora/db';
 import type { ProfitItemRow } from '@listora/sales';
 import { STANDING_SALE_STATUSES } from '@listora/sales';
@@ -79,7 +80,8 @@ export async function salesExportRows(
       'sale_item.id as saleItemId',
       'sale_item.sale_price_cents as salePriceCents',
       'item.ownership',
-      'item.client_id as clientId',
+      // Whose the sale is, which a sale from before the item's client was added is not.
+      SALE_CLIENT_ID.as('clientId'),
       'client.number as clientNumber',
       'item.client_code as clientCode',
       'item.title',

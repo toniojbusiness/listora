@@ -134,6 +134,39 @@ describe('a sold item of a client', () => {
   });
 });
 
+describe('an item that sold before its client was added', () => {
+  // The store reads such a sale as the seller's own: the row names no client, though the item
+  // has a client's code by now (`SOLD_FOR_CLIENT` in store.ts).
+  const before = { clientId: null, clientCode: 'JR001' };
+
+  it("has no line: the $100 example stays the seller's whole $90", () => {
+    const rows = [row('s1', 'a', 100_00, before)];
+    expect(lines(rows, [fee('s1', 10_00)])).toEqual([]);
+    expect(itemNets(rows, [fee('s1', 10_00)], new Set())).toMatchObject([
+      { feesCents: 10_00, netCents: 90_00 },
+    ]);
+  });
+
+  it('is left out of a bundle that is split, and still takes its own share of the fees', () => {
+    // $60 sold for a client added by then and $40 sold before its client was: $10 of fees.
+    const rows = [row('s1', 'a', 60_00), row('s1', 'b', 40_00, before)];
+    const split = lines(rows, [fee('s1', 10_00)]);
+    expect(split).toMatchObject([
+      {
+        clientId: JANE,
+        salePriceCents: 60_00,
+        feesCents: 6_00,
+        netCents: 54_00,
+        clientShareCents: 21_60,
+        sellerShareCents: 32_40,
+      },
+    ]);
+    expect(itemNets(rows, [fee('s1', 10_00)], new Set()).map((net) => net.netCents)).toEqual([
+      54_00, 36_00,
+    ]);
+  });
+});
+
 describe('a bundle', () => {
   it('tests each item by itself: $90 and $80 in one $170 order both stay 60/40', () => {
     const split = lines(

@@ -109,6 +109,24 @@ export type SaleScope =
 
 export type LoadedSaleRow = ConsignmentSaleRow & { status: SaleStatus };
 
+/**
+ * Whether a sale of a client's item is that client's: only when it sold on or after the client
+ * was added. An item that sold before, sorted to a client since, stays the seller's own sale:
+ * its money was hers when it sold, so sorting old stock never makes a past sale owed to anyone.
+ * For a query that names the sale `sale` and the item's client (left joined) `client`; it is
+ * not true for an item with no client.
+ */
+export const SOLD_FOR_CLIENT = sql<boolean>`client.created_at <= sale.sold_at`;
+
+/**
+ * The client a sold item's sale is for, or null for the seller's own sale (`SOLD_FOR_CLIENT`).
+ * Every query that says whose a sale is selects this, never the item's `client_id` alone, so
+ * statements and the dashboards agree. It also needs the item named `item`.
+ */
+export const SALE_CLIENT_ID = sql<
+  string | null
+>`case when ${SOLD_FOR_CLIENT} then item.client_id end`;
+
 /** One row per sold item of the scope's sales, oldest sale first, a bundle's items together. */
 export async function loadSaleRows(
   db: DbExecutor,
@@ -128,6 +146,11 @@ export async function loadSaleRows(
         .onRef('item.account_id', '=', 'sale_item.account_id')
         .onRef('item.id', '=', 'sale_item.item_id'),
     )
+    .leftJoin('client', (join) =>
+      join
+        .onRef('client.account_id', '=', 'item.account_id')
+        .onRef('client.id', '=', 'item.client_id'),
+    )
     .select([
       'sale.id as saleId',
       'sale.marketplace',
@@ -137,7 +160,8 @@ export async function loadSaleRows(
       'sale_item.id as saleItemId',
       'sale_item.sale_price_cents as salePriceCents',
       'item.id as itemId',
-      'item.client_id as clientId',
+      // A sale from before its item's client was added is the seller's own.
+      SALE_CLIENT_ID.as('clientId'),
       'item.client_code as clientCode',
       'item.title',
       'item.cost_cents as costCents',
@@ -163,9 +187,12 @@ export async function loadSaleRows(
           from sale_item own
           join inventory_item own_item
             on own_item.account_id = own.account_id and own_item.id = own.item_id
+          join client
+            on client.account_id = own_item.account_id and client.id = own_item.client_id
           where own.account_id = sale.account_id
             and own.sale_id = sale.id
             and own_item.client_id ${whose}
+            and ${SOLD_FOR_CLIENT}
             and not exists (
               select 1 from consignment_statement_line line
               where line.account_id = own.account_id

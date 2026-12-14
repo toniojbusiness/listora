@@ -4,6 +4,7 @@
  * through the API; sales are written as the intake leaves them.
  */
 import type { Marketplace } from '@listora/db';
+import { sql } from 'kysely';
 import { expect } from 'vitest';
 
 import type { TestApi } from '../test-support.ts';
@@ -32,6 +33,10 @@ export function consignmentShop(api: TestApi, token: string, accountId: string, 
       body: { name, codeLetters, payoutMethod: { label: 'Venmo', handle: '@invented' } },
     });
     expect(created.status).toBe(201);
+    // Added before every sale here: a sale counts for a client only from the day they were added.
+    await sql`update client set created_at = '2026-01-01T00:00:00Z' where id = ${created.body.id}`.execute(
+      api.db,
+    );
     return created.body;
   }
 

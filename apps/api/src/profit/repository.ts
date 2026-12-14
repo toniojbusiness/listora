@@ -4,6 +4,7 @@
  * into instants by Postgres (`<day>::timestamp at time zone <zone>`), so the range scan uses
  * `sale_sold_at_idx` on (account_id, sold_at).
  */
+import { SALE_CLIENT_ID, SOLD_FOR_CLIENT } from '@listora/consignment';
 import type { DbExecutor, ItemStatus } from '@listora/db';
 import type { ProfitFeeRow, ProfitItemRow, ProfitPeriodDays } from '@listora/sales';
 import { STANDING_SALE_STATUSES } from '@listora/sales';
@@ -51,16 +52,21 @@ export function instantWindow(start: Date, end: Date, timeZone: string): SaleWin
 }
 
 /**
- * A client's item cost the seller nothing (docs/features/consignment.md), so it is sold at a
- * cost of zero, never at a missing one, whatever its row holds.
+ * An item sold for a client cost the seller nothing (docs/features/consignment.md), so it is
+ * sold at a cost of zero, never at a missing one, whatever its row holds. A sale from before
+ * the item's client was added is the seller's own and keeps its cost (`SOLD_FOR_CLIENT`). For a
+ * query that names the sale `sale`, the item `item`, and its client (left joined) `client`.
  */
 export const SOLD_ITEM_COST = sql<
   number | null
->`case when item.client_id is null then item.cost_cents else 0 end`;
+>`case when ${SOLD_FOR_CLIENT} then 0 else item.cost_cents end`;
 
 /** A sold item with whose it is: what the seller keeps of it depends on that (keep.ts). */
 export interface SoldItemRow extends ProfitItemRow {
-  /** The client it was sold for; null for the seller's own and for unsorted items. */
+  /**
+   * The client it was sold for; null for the seller's own and unsorted items, and for a sale
+   * from before the item's client was added.
+   */
   clientId: string | null;
   soldAt: Date;
 }
@@ -87,6 +93,11 @@ export async function soldItemRows(
         .onRef('item.account_id', '=', 'sale_item.account_id')
         .onRef('item.id', '=', 'sale_item.item_id'),
     )
+    .leftJoin('client', (join) =>
+      join
+        .onRef('client.account_id', '=', 'item.account_id')
+        .onRef('client.id', '=', 'item.client_id'),
+    )
     .select((eb) => [
       'sale.id as saleId',
       'sale.marketplace',
@@ -95,7 +106,7 @@ export async function soldItemRows(
       'sale.shipping_cost_cents as shippingCostCents',
       'sale_item.id as saleItemId',
       'sale_item.sale_price_cents as salePriceCents',
-      'item.client_id as clientId',
+      SALE_CLIENT_ID.as('clientId'),
       SOLD_ITEM_COST.as('costCents'),
       'item.brand',
       'item.category',
