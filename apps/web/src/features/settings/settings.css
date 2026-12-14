@@ -1,7 +1,6 @@
 /*
  * Settings' own layout. Colors, sizes, and type are the design tokens; nothing here names a raw
- * color or styles a `ds-` class. The round initials mark is private to this feature until the
- * design language has the iPad's `Avatar`.
+ * color or styles a `ds-` class.
  */
 
 .settings-profile {

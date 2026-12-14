@@ -47,7 +47,8 @@ test('sign in with the emailed code, see the clients, reload, and sign out', asy
 
   const side = page.getByRole('navigation', { name: 'Listora' });
   for (const client of clients) {
-    const row = side.getByRole('link', { name: `Client ${String(client.number)}` });
+    // By its whole name: the stack may hold a Client 1 and a Client 10.
+    const row = side.getByRole('link', { name: `Client ${String(client.number)}`, exact: true });
     await expect(row).toContainText(client.codeLetters);
     await expect(row).toHaveAttribute('href', `/clients/${client.id}`);
   }

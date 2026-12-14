@@ -19,11 +19,19 @@ test.use({ timezoneId: 'UTC' });
  */
 const nextKey = (browserName: string): string => (browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
 
-/** What the keyboard is on: its role's tag and its name, as a screen reader would say it. */
+/**
+ * The control the keyboard is on, by its name as a screen reader would say it; empty when it is
+ * on no control. (Firefox also stops on an area that scrolls, so that the arrow keys can scroll
+ * it: the side list, when the clients are many. That is the browser's own stop, not a control.)
+ */
 async function focused(page: Page): Promise<string> {
   return page.evaluate(() => {
     const element = document.activeElement;
-    if (element === null || element === document.body) return '';
+    if (
+      !element?.matches('a[href], button, input, select, textarea, summary, main')
+    ) {
+      return '';
+    }
     const labelledBy = element.getAttribute('aria-labelledby');
     const named =
       element.getAttribute('aria-label') ??
@@ -36,6 +44,14 @@ async function focused(page: Page): Promise<string> {
       element.textContent;
     return named.replace(/\s+/g, ' ').trim();
   });
+}
+
+/**
+ * How often the next-control key may be pressed before a control counts as out of reach: once
+ * for every row of the side list, which grows with the clients, and some more for the page.
+ */
+async function reach(page: Page): Promise<number> {
+  return (await side(page).getByRole('link').count()) + 40;
 }
 
 /** Signs in with the keyboard only: the email, Enter, the code, Enter. */
@@ -61,7 +77,8 @@ async function signInByKeyboard(
 
 /** Presses the next-control key until the keyboard is on the control named, and says how often. */
 async function tabTo(page: Page, browserName: string, name: string | RegExp): Promise<number> {
-  for (let presses = 1; presses <= 80; presses += 1) {
+  const limit = await reach(page);
+  for (let presses = 1; presses <= limit; presses += 1) {
     await page.keyboard.press(nextKey(browserName));
     const on = await focused(page);
     if (typeof name === 'string' ? on === name : name.test(on)) return presses;
@@ -85,10 +102,11 @@ test('signing in, the side list, and opening a screen, by keyboard', async ({
     (document.activeElement as HTMLElement | null)?.blur();
   });
   const stops: string[] = [];
-  for (let presses = 0; presses < 60; presses += 1) {
+  const limit = await reach(page);
+  for (let presses = 0; presses < limit; presses += 1) {
     await page.keyboard.press(nextKey(browserName));
     const on = await focused(page);
-    stops.push(on);
+    if (on !== '') stops.push(on);
     if (on === 'Sign out') break;
   }
   // A client's row is said with the letters on their mark first: "JRClient 1".

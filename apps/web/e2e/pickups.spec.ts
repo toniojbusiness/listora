@@ -39,6 +39,8 @@ interface ClockAnswer {
   today: string;
   pickups: { id: string; daysLeftLabel: string }[];
   giveBack: { id: string; daysLeftLabel: string }[];
+  stillListed: { id: string; daysLeftLabel: string }[];
+  headsUp: { id: string; daysLeftLabel: string }[];
 }
 
 /** Jane Roe's pickup, 91 days back, with one item live on the fake eBay and one never listed. */
@@ -294,7 +296,9 @@ test('no day is counted in the browser: the page shows whatever days the server 
     clock.pickups.forEach((pickup, index) => {
       pickup.daysLeftLabel = `The server says pickup ${String(index + 1)}`;
     });
-    clock.giveBack.forEach((item, index) => {
+    // Every item the clock lists, whichever list it is in: the stack is shared, so other
+    // tests' clients have items going back soon too.
+    [...clock.giveBack, ...clock.stillListed, ...clock.headsUp].forEach((item, index) => {
       item.daysLeftLabel = `The server says item ${String(index + 1)}`;
     });
     await route.fulfill({ response, json: clock });
