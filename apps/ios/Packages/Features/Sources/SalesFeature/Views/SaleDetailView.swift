@@ -105,6 +105,21 @@ struct SaleDetailView: View {
         }
     }
 
+    /// The sale's money and, under it, its split with a client. The split sets its own space
+    /// above itself and takes none for a sale with no client's item, so the two share a stack
+    /// with no spacing of its own.
+    private func money(of sale: Sale) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MoneySection(sale: sale, isSplitWithClient: saleSplit != nil && sale.hasClientItem)
+            if let saleSplit {
+                // Typing the site's payout there changes the sale's own fees, shown above.
+                saleSplit.section(SaleSplitRequest(sale: sale)) {
+                    Task { await model.load() }
+                }
+            }
+        }
+    }
+
     private func details(of sale: Sale) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
@@ -132,13 +147,7 @@ struct SaleDetailView: View {
                 if !sale.delistRuns.isEmpty {
                     DelistSection(sale: sale, phoneProgress: phoneProgress?.progress ?? [])
                 }
-                MoneySection(sale: sale, isSplitWithClient: saleSplit != nil && sale.hasClientItem)
-                if let saleSplit {
-                    // Typing the site's payout there changes the sale's own fees, shown above.
-                    saleSplit.section(SaleSplitRequest(sale: sale)) {
-                        Task { await model.load() }
-                    }
-                }
+                money(of: sale)
                 if sale.items.count > 1 {
                     ItemsSection(sale: sale)
                 }
@@ -318,9 +327,12 @@ public struct SaleSplitRequest: Hashable, Sendable {
     public let saleID: String
     /// Changes whenever the sale does (its status, its last change), so the split is read again.
     public let revision: String
+    /// One of the sale's items carries a client's code, so a split is expected.
+    public let hasClientItem: Bool
 
     init(sale: Sale) {
         saleID = sale.id
+        hasClientItem = sale.hasClientItem
         revision = "\(sale.status.value1?.rawValue ?? sale.status.value2 ?? "")@\(sale.updatedAt.timeIntervalSince1970)"
     }
 }
@@ -345,5 +357,17 @@ extension Sale {
     /// One of the sale's items is a client's: it carries the client's code.
     var hasClientItem: Bool {
         items.contains { $0.clientCode != nil }
+    }
+
+    /// What a Sales row calls the sale's profit: "Profit", or "Before split" for a sale with a
+    /// client's item, whose profit is the whole sale's and not yet what the seller keeps; each
+    /// with "Est." while the fees are an estimate.
+    var profitWord: String {
+        switch (hasClientItem, feesEstimated == true) {
+        case (false, false): "Profit"
+        case (false, true): "Est. profit"
+        case (true, false): "Before split"
+        case (true, true): "Est. before split"
+        }
     }
 }

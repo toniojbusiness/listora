@@ -203,8 +203,13 @@ iPhone, and later the web.
   so and "Type the payout" takes the payout the site showed (`SitePayoutSheet`); once typed,
   the split is final, the sale's own fees and payout above follow, and "Change" or "Go back to
   the estimate" stay until the line is on a paid statement, which it then names. A return after
-  payout shows as its own line. A sale with no client's item shows no split. For a client's
-  sale the sale's profit reads "Profit before the split", since it is the whole sale's.
+  payout shows as its own line. A sale with no client's item shows no split and the section
+  takes no room. For a sale that has one, its place is held while the split is read, and a
+  read that failed says so with Try again. The section is a stack that is always there, even
+  empty, because the read hangs on it: around content that is not there yet a `Group` gives the
+  read no view to start from, and the split never loaded. For a client's sale the sale's profit
+  reads "Profit before the split", since it is the whole sale's, and its row in Sales reads
+  "Before split".
 - **Money** (Settings > Business > Money, `MoneyView`), one month at a time with a step to the
   months before, never past this month; two columns in a wide window:
   - **Your take-home**: the seller's share of the clients' items, the profit of their own,

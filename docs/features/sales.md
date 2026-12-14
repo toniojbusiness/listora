@@ -210,9 +210,10 @@ of its latest sale that stands.
   yet hangs on a loose string, "No sales yet"). Then the sales, newest sold first or in the order
   the Sort pill above them picks ([sorting.md](sorting.md)), each with
   its sold item's photo (the item's thumbnail, `SaleItem.thumbnailUrl`; the marketplace's initial
-  until it has one), price and profit ("Est. profit" while fees are estimated), and the way to
-  the profit dashboard ([profit.md](profit.md)) and to the year's reports and CSV exports
-  ([reports.md](reports.md)).
+  until it has one), price and profit ("Est. profit" while fees are estimated; "Before split"
+  for a sale with a client's item, whose profit is the whole sale's and not yet what the seller
+  keeps), and the way to the profit dashboard ([profit.md](profit.md)) and to the year's reports
+  and CSV exports ([reports.md](reports.md)).
 
 ## Local development
 

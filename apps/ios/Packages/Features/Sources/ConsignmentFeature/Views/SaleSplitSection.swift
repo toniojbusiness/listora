@@ -5,25 +5,37 @@ import SwiftUI
 /// The split on a sale's screen: each client's item of the sale with what was left after fees and
 /// shipping, the client's share, and the seller's. While the fees are an estimate it says so and
 /// takes the payout the site showed; once a line is on a paid statement it shows as it was paid.
-/// A sale with no client's item draws nothing.
+/// A sale with no client's item draws nothing and takes no room. For a sale that has one, it
+/// holds the split's place while it is read and says so when it could not be, with a way to try
+/// again. It sets its own space above itself, so the sale's screen puts none around it.
 struct SaleSplitSection: View {
     @State private var model: SaleSplitModel
     /// Changes when the sale does, so the split is read again.
     let revision: AnyHashable
+    /// The sale has a client's item, as far as the sale's screen can tell, so a split is on its
+    /// way: its place is held while it is read, and a failed read is said.
+    let expectsSplit: Bool
     let onChanged: @MainActor () -> Void
     @State private var typingPayout = false
 
-    init(model: SaleSplitModel, revision: AnyHashable, onChanged: @escaping @MainActor () -> Void) {
+    init(
+        model: SaleSplitModel,
+        revision: AnyHashable,
+        expectsSplit: Bool,
+        onChanged: @escaping @MainActor () -> Void,
+    ) {
         _model = State(initialValue: model)
         self.revision = revision
+        self.expectsSplit = expectsSplit
         self.onChanged = onChanged
     }
 
     var body: some View {
-        Group {
-            if let split = model.split, !split.lines.isEmpty {
-                section(split)
-            }
+        // A stack that is there even while it holds nothing: the read hangs on it. On a `Group`
+        // around content that was not there yet, the read had no view to start from, so the
+        // split never loaded and never showed.
+        VStack(alignment: .leading, spacing: 0) {
+            content
         }
         .task(id: revision) { await model.load() }
         .sheet(isPresented: $typingPayout) {
@@ -45,6 +57,33 @@ struct SaleSplitSection: View {
                     return refusal
                 },
             )
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let split = model.split, !split.lines.isEmpty {
+            section(split)
+                .padding(.top, Spacing.lg)
+        } else if expectsSplit, model.split == nil {
+            switch model.phase {
+            case let .failed(message):
+                Banner(
+                    "The split with your client didn't load",
+                    message: message,
+                    tone: .failed,
+                    action: .init("Try again", identifier: "saleSplit.retry") { Task { await model.load() } },
+                    identifier: "saleSplit.failed",
+                )
+                .padding(.top, Spacing.lg)
+            case .loading:
+                SkeletonRow()
+                    .cardStyle()
+                    .padding(.top, Spacing.lg)
+                    .accessibilityLabel("Loading the split with your client")
+            default:
+                EmptyView()
+            }
         }
     }
 

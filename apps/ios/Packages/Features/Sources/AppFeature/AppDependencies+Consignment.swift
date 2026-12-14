@@ -24,6 +24,7 @@ extension AppDependencies {
             AnyView(consignment.saleSplitSection(
                 saleID: request.saleID,
                 revision: request.revision,
+                expectsSplit: request.hasClientItem,
                 onChanged: onChanged,
             ))
         }

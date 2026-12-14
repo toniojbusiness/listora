@@ -266,7 +266,7 @@ private struct SaleRow: View {
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
         } else if let profit = sale.profit {
-            Text("\(sale.feesEstimated == true ? "Est. profit" : "Profit") \(SaleFormatting.money(profit))")
+            Text("\(sale.profitWord) \(SaleFormatting.money(profit))")
                 .font(Typography.smallEmphasis)
                 .foregroundStyle(profit.amountCents < 0 ? Palette.danger : Palette.success)
         } else {

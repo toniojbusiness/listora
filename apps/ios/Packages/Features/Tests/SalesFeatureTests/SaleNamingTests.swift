@@ -41,4 +41,17 @@ struct SaleNamingTests {
         sold.items.append(sold.items[0])
         #expect(sold.title == "JR044 + 1 more")
     }
+
+    @Test
+    func `a row calls a client's sale's profit what it is, the profit before the split`() {
+        var sold = sale()
+        #expect(sold.profitWord == "Profit")
+        sold.feesEstimated = true
+        #expect(sold.profitWord == "Est. profit")
+        // A client's item: the profit is the whole sale's, not yet what the seller keeps.
+        sold.items[0].clientCode = "JR044"
+        #expect(sold.profitWord == "Est. before split")
+        sold.feesEstimated = false
+        #expect(sold.profitWord == "Before split")
+    }
 }

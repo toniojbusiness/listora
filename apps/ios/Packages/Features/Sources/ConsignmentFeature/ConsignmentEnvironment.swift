@@ -73,11 +73,14 @@ public final class ConsignmentEnvironment {
 
     /// The split of a sale's client items, for the sale's screen; it draws nothing for a sale
     /// with no client's item. `revision` is anything that changes when the sale does (its status,
-    /// its last change), so the split is read again; `onChanged` runs after the seller typed or
-    /// cleared the site's payout, which changes the sale's own fees.
+    /// its last change), so the split is read again; `expectsSplit` says the sale's screen knows
+    /// of a client's item in it, so the split's place is held while it is read and a failed read
+    /// is said; `onChanged` runs after the seller typed or cleared the site's payout, which
+    /// changes the sale's own fees.
     public func saleSplitSection(
         saleID: String,
         revision: some Hashable & Sendable,
+        expectsSplit: Bool,
         onChanged: @escaping @MainActor () -> Void,
     ) -> some View {
         SaleSplitSection(
@@ -88,6 +91,7 @@ public final class ConsignmentEnvironment {
                 isSignedIn: isSignedIn,
             ),
             revision: AnyHashable(revision),
+            expectsSplit: expectsSplit,
             onChanged: onChanged,
         )
         // A new sale is a new section, with its own model.
