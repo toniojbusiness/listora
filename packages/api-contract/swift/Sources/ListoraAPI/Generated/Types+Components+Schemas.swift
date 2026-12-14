@@ -894,6 +894,10 @@ extension Components {
         /// added; sold and archived items come after them. `profit_high`: by profit at list price (list
         /// price minus cost, a haul's share included), before fees and shipping; items without a price
         /// or cost come last. `name_az`: by title, A to Z, ignoring case; untitled items come last.
+        /// `client`: every client's items by the client's number ("Client 1" first), each client's by
+        /// client code; then the seller's own items, then the ones not sorted yet. `client_code`: by
+        /// client code, its letters A to Z and then its number (`JR999` before `JR1000`); items without
+        /// a code come last.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/ItemSort`.
@@ -906,6 +910,8 @@ extension Components {
             case staleFirst = "stale_first"
             case profitHigh = "profit_high"
             case nameAz = "name_az"
+            case client = "client"
+            case clientCode = "client_code"
         }
         /// Canonical condition; each marketplace adapter maps it to that marketplace's values.
         ///

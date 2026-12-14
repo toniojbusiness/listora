@@ -22,6 +22,31 @@ const FIRST_LISTED_AT = sql`(
 /** Still for sale: what the profit dashboard counts as stock (docs/features/profit.md). */
 const FOR_SALE = sql`inventory_item.status in ('draft', 'ready', 'listed')`;
 
+/** The number of the item's client ("Client 1"); null for an item that is no client's. */
+const CLIENT_NUMBER = sql`(
+  select client.number from client
+  where client.account_id = inventory_item.account_id and client.id = inventory_item.client_id
+)`;
+
+/**
+ * A client code in its own order: the letters A to Z, then the number as a number, so `JR999`
+ * comes before `JR1000`; items without a code last. A code is letters then digits
+ * (`CLIENT_CODE_PATTERN` in `@listora/db`), which the database holds every stored code to.
+ */
+const CLIENT_CODE: SortTerm[] = [
+  { value: sql`(inventory_item.client_code is null)`, direction: 'asc', type: 'boolean' },
+  {
+    value: sql`coalesce(substring(inventory_item.client_code from '^[A-Z]+'), '')`,
+    direction: 'asc',
+    type: 'text',
+  },
+  {
+    value: sql`coalesce(substring(inventory_item.client_code from '[0-9]+$')::bigint, 0)`,
+    direction: 'asc',
+    type: 'bigint',
+  },
+];
+
 /** A nullable value's terms: rows without one last, then the value in `direction`. */
 function nullsLast(
   value: RawBuilder<unknown>,
@@ -90,6 +115,20 @@ export function itemSortTerms(sort: ItemSort): SortTerm[] {
         ...nullsLast(sql`lower(nullif(btrim(inventory_item.title), ''))`, 'asc', 'text', ''),
         NEWEST_ADDED,
       ];
+    case 'client':
+      // Clients' items, then the seller's own, then the unsorted; a client's by number.
+      return [
+        {
+          value: sql`(case inventory_item.ownership when 'client' then 0 when 'own' then 1 else 2 end)::bigint`,
+          direction: 'asc',
+          type: 'bigint',
+        },
+        { value: sql`coalesce(${CLIENT_NUMBER}, 0)::bigint`, direction: 'asc', type: 'bigint' },
+        ...CLIENT_CODE,
+        NEWEST_ADDED,
+      ];
+    case 'client_code':
+      return [...CLIENT_CODE, NEWEST_ADDED];
     default:
       return assertNever(sort);
   }

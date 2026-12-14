@@ -244,8 +244,6 @@ commit the result; never merge generated files by hand.
 
 ## Open items
 
-- **Sorting Inventory by client or code.** "Everyone" lines items up by client number and code;
-  `ItemSort` has no such order yet.
 - **The Depop API adapter** (dormant until Depop grants access) names a listing after the code in
   its content, and Depop never takes a name twice. A client code can be typed again after its
   item was deleted, where a system code is never reused. Before that adapter goes live, name its

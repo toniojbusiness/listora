@@ -21,6 +21,8 @@ extension ItemSort {
         case .staleFirst: "Stale first"
         case .profitHigh: "Profit: high to low"
         case .nameAz: "Name: A to Z"
+        case .client: "Client"
+        case .clientCode: "Code"
         }
     }
 }

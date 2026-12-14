@@ -29,6 +29,10 @@ private struct EmptyInventoryService: InventoryService {
         []
     }
 
+    func clients() async throws(APIFailure) -> [ClientReference] {
+        []
+    }
+
     func analysisVariants(analysisID _: String) async throws(APIFailure) -> [Components.Schemas.VariantSuggestion] {
         []
     }

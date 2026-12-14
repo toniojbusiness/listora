@@ -78,6 +78,9 @@ public final class InventoryEnvironment {
     /// What shows of each marketplace (docs/features/verified-features.md): refresh only where
     /// it passed live; without it, nothing of refresh shows.
     public var features: MarketplaceFeatures?
+    /// Facts another feature adds to an item's photo card on a client's page (the pickup clock's
+    /// days left, docs/features/pickups.md); without it a card shows only Inventory's own tags.
+    public var cardTags: (@MainActor (ItemCardFacts) -> [ItemCardTag])?
     /// A filter for the list to apply when it next appears (the Today card for drafts).
     private var requestedFilter: InventoryFilter?
     /// An item to open, with List everywhere, when the list next appears (List it now).
@@ -151,16 +154,24 @@ public final class InventoryEnvironment {
         }
     }
 
+    /// The inventory section of a client's page (`ClientPageSection.inventory`, Core): the
+    /// scope's items as a photo wall or a plain list, and for one client, posting their ready
+    /// items in bulk. It goes in the page's scroll view, inside the page's navigation stack.
+    public func clientSection(for scope: ClientScope) -> some View {
+        ClientInventorySection(environment: self, scope: scope)
+    }
+
     /// The item screen, for another tab's navigation stack (a Today card opens it).
     public func itemDetail(itemID: String) -> some View {
         ItemDetailView(environment: self, itemID: itemID)
     }
 
-    /// Forgets the seller's inventory layout and order, back to the photo grid, newest added first
-    /// (`LISTORA_RESET_LOCAL_DATA`).
+    /// Forgets the seller's inventory layout and order, back to the photo grid, newest added first,
+    /// and a client page's layout, back to the photo wall (`LISTORA_RESET_LOCAL_DATA`).
     public static func resetLocalData(defaults: UserDefaults) {
         defaults.removeObject(forKey: InventoryLayout.storageKey)
         defaults.removeObject(forKey: ItemSort.storageKey)
+        defaults.removeObject(forKey: ClientInventoryLayout.storageKey)
     }
 
     /// Shows the drafts the next time the inventory appears.
@@ -185,8 +196,15 @@ public final class InventoryEnvironment {
         return requestedFilter
     }
 
-    func makeListModel() -> InventoryListModel {
-        InventoryListModel(service: service, isSignedIn: isSignedIn)
+    /// The Inventory tab's list, or with a `scope` the items of a client's page.
+    func makeListModel(scope: ClientScope? = nil) -> InventoryListModel {
+        InventoryListModel(service: service, isSignedIn: isSignedIn, scope: scope)
+    }
+
+    /// "Post all of Client 1's ready items to...": the choice of one marketplace, then List all
+    /// over that client's items that are not on it yet.
+    func makeClientPosting(client: ClientReference) -> ClientPostingModel {
+        ClientPostingModel(client: client, service: service) { [self] items in makeBulkAction(items: items) }
     }
 
     /// One change for these items (Inventory's selection, or one item's List everywhere).

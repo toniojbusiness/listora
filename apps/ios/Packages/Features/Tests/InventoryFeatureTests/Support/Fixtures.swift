@@ -140,8 +140,10 @@ enum Fixtures {
         _ known: Schemas.KnownMarketplace,
         mode: String,
         status: String = "connected",
+        readOnly: Bool = false,
     ) -> Schemas.Connection {
         let object: [String: Any] = [
+            "readOnly": readOnly,
             "marketplace": known.rawValue,
             "mode": mode,
             "status": status,

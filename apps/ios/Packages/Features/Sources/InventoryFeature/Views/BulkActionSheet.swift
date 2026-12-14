@@ -37,7 +37,8 @@ struct BulkActionSheet: View {
             }
         }
         .task {
-            if kind == .list {
+            // A run already started chose where before the sheet opened (a client's posting preset).
+            if kind == .list, model.phase == .choosing {
                 await model.prepare()
             }
         }

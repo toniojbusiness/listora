@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -133,16 +134,39 @@ struct ActiveFilters: View {
         if let brand = model.query.brand {
             chips.append(brand)
         }
+        if let owner = model.query.owner {
+            chips.append(owner.title)
+        }
         return chips
     }
 }
 
-/// Marketplace and brand filters (the status is in the quick filters above the list).
+/// Marketplace, brand, and owner filters (the status is in the quick filters above the list).
 struct InventoryFilterMenu: View {
     @Bindable var model: InventoryListModel
 
+    /// Whose items: each client by number, every client's together, the seller's own, and the
+    /// ones not sorted yet. The chosen client stays offered while the clients are read again.
+    private var owners: [InventoryOwner] {
+        var clients = model.clients
+        if let chosen = model.query.owner?.client, !clients.contains(where: { $0.id == chosen.id }) {
+            clients.append(chosen)
+        }
+        return clients.map(InventoryOwner.client) + [.anyClient, .own, .unsorted]
+    }
+
+    private var isFiltering: Bool {
+        model.query.marketplace != nil || model.query.brand != nil || model.query.owner != nil
+    }
+
     var body: some View {
         Menu {
+            Picker("Whose", selection: $model.query.owner) {
+                Text("Everyone's").tag(InventoryOwner?.none)
+                ForEach(owners, id: \.self) { owner in
+                    Text(owner.title).tag(Optional(owner))
+                }
+            }
             Picker("Marketplace", selection: $model.query.marketplace) {
                 Text("Any marketplace").tag(KnownMarketplace?.none)
                 ForEach(KnownMarketplace.allCases, id: \.self) { marketplace in
@@ -160,7 +184,7 @@ struct InventoryFilterMenu: View {
         } label: {
             Label(
                 "Filter",
-                systemImage: model.query.marketplace != nil || model.query.brand != nil
+                systemImage: isFiltering
                     ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle",
             )
         }

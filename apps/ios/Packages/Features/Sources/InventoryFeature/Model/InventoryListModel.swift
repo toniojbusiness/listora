@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import ListoraAPI
 import Observation
@@ -18,14 +19,21 @@ final class InventoryListModel {
         case failed(message: String)
     }
 
-    /// Changing it reloads the list (the view's `task(id:)`); a new order is remembered.
+    /// Changing it reloads the list (the view's `task(id:)`); a new order is remembered, except
+    /// on a client's page, whose order is its scope's.
     var query = InventoryQuery() {
         didSet {
-            if query.sort != oldValue.sort {
+            if query.sort != oldValue.sort, scope == nil {
                 defaults.set(query.sort.rawValue, forKey: ItemSort.storageKey)
             }
         }
     }
+
+    /// The scope whose items the list is held to (a client's page); nil for the Inventory tab,
+    /// which shows everyone's until the seller filters.
+    let scope: ClientScope?
+    /// The account's clients, by number, for the filter menu; empty until read, or with none.
+    private(set) var clients: [ClientReference] = []
 
     private(set) var items: [ItemSummary] = []
     private(set) var phase: Phase = .loading
@@ -41,15 +49,23 @@ final class InventoryListModel {
     private let isSignedIn: @MainActor () -> Bool
     private let defaults: UserDefaults
 
+    /// `scope` holds the list to one scope's items, in that scope's order (a client's page).
     init(
         service: any InventoryService,
         isSignedIn: @escaping @MainActor () -> Bool = { true },
         defaults: UserDefaults = .standard,
+        scope: ClientScope? = nil,
     ) {
         self.service = service
         self.isSignedIn = isSignedIn
         self.defaults = defaults
-        query.sort = defaults.string(forKey: ItemSort.storageKey).flatMap(ItemSort.init(rawValue:)) ?? .standard
+        self.scope = scope
+        if let scope {
+            query.owner = InventoryOwner(scope)
+            query.sort = scope.itemSort
+        } else {
+            query.sort = defaults.string(forKey: ItemSort.storageKey).flatMap(ItemSort.init(rawValue:)) ?? .standard
+        }
     }
 
     /// A filter or search narrows the list (the order is not a filter).
@@ -57,9 +73,9 @@ final class InventoryListModel {
         query != query.unfiltered
     }
 
-    /// A search, marketplace, or brand narrows the list (shown as chips with Clear).
+    /// A search, marketplace, brand, or owner narrows the list (shown as chips with Clear).
     var hasMenuFilters: Bool {
-        !query.search.isEmpty || query.marketplace != nil || query.brand != nil
+        !query.search.isEmpty || query.marketplace != nil || query.brand != nil || query.owner != nil
     }
 
     var hasMore: Bool {
@@ -114,6 +130,20 @@ final class InventoryListModel {
     /// Every filter and the search, keeping the order.
     func clearFilters() {
         query = query.unfiltered
+    }
+
+    /// Reads the clients the filter menu offers, each time the list appears. A failed read keeps
+    /// the last ones: the filter is a convenience. A client's page needs none, and signed out
+    /// nothing is asked.
+    func loadClients() async {
+        guard scope == nil, isSignedIn(), let read = try? await service.clients() else { return }
+        clients = read
+        // A filter on a client whose number, letters, or color changed since shows the new ones.
+        if let chosen = query.owner?.client, let current = read.first(where: { $0.id == chosen.id }),
+           current != chosen
+        {
+            query.owner = .client(current)
+        }
     }
 
     /// The chosen items, in the list's order.

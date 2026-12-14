@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import ListoraAPI
 @testable import InventoryFeature
@@ -18,6 +19,9 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     private var _variantsSent: [Schemas.ListingVariant] = []
     private var _requests: [(ListingRequest, String)] = []
     private var _createdOn: [String] = []
+    private var _createdFor: [String] = []
+    private var _clients: [ClientReference] = []
+    private var _cursors: [String?] = []
     private var _replaced: [Schemas.ItemReplace] = []
     private var _floors: [Schemas.MarketplaceFloor] = []
     private var _activityPages: [ActivityPage] = []
@@ -70,6 +74,22 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         locked { _createdOn }
     }
 
+    /// The item of every draft created, in order.
+    var createdFor: [String] {
+        locked { _createdFor }
+    }
+
+    /// The account's clients, as `listClients` gives them.
+    var clientList: [ClientReference] {
+        get { locked { _clients } }
+        set { locked { _clients = newValue } }
+    }
+
+    /// The cursor of every page asked for, in order.
+    var cursors: [String?] {
+        locked { _cursors }
+    }
+
     var calls: [String] {
         locked { _calls }
     }
@@ -101,7 +121,10 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     }
 
     func items(_ query: InventoryQuery, cursor: String?) async throws(APIFailure) -> ItemPage {
-        locked { _queries.append(query) }
+        locked {
+            _queries.append(query)
+            _cursors.append(cursor)
+        }
         try record("items\(cursor.map { ":\($0)" } ?? "")")
         return locked { _pages.isEmpty ? ItemPage(items: [], nextCursor: nil) : _pages.removeFirst() }
     }
@@ -163,6 +186,10 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         connectionList
     }
 
+    func clients() async throws(APIFailure) -> [ClientReference] {
+        clientList
+    }
+
     func analysisVariants(analysisID _: String) async throws(APIFailure) -> [Schemas.VariantSuggestion] {
         locked { _calls.append("analysis") }
         return variants
@@ -208,7 +235,7 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     }
 
     func createListing(
-        itemID _: String,
+        itemID: String,
         marketplace: Schemas.KnownMarketplace,
         variant: Schemas.ListingVariant,
         idempotencyKey _: String,
@@ -216,6 +243,7 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         locked {
             _variantsSent.append(variant)
             _createdOn.append(marketplace.rawValue)
+            _createdFor.append(itemID)
         }
         try record("create")
         return Fixtures.listing(status: .draft, label: "Draft", tone: .neutral, actions: [.publish], variant: variant)

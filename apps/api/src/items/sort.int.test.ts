@@ -126,6 +126,9 @@ describe('listItems sorted (real Postgres)', () => {
     profit_high: ['tote', 'tee', 'hoodie', 'belt', 'jeans', 'twin'],
     // Ignoring case and leading spaces; untitled last.
     name_az: ['belt', 'hoodie', 'tee', 'tote', 'jeans', 'twin'],
+    // No clients and no codes here (sort-clients.int.test.ts has them): newest added first.
+    client: ['tote', 'belt', 'jeans', 'twin', 'hoodie', 'tee'],
+    client_code: ['tote', 'belt', 'jeans', 'twin', 'hoodie', 'tee'],
   };
 
   it('defaults to newest added first', async () => {

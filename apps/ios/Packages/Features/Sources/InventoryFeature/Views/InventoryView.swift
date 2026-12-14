@@ -17,6 +17,7 @@ public struct InventoryView<Header: View>: View {
     @State private var model: InventoryListModel
     @State private var path: [ItemRoute] = []
     @State private var bulk: BulkSheet?
+    @State private var posting: ClientPostingModel?
     @AppStorage(InventoryLayout.storageKey) private var layout = InventoryLayout.standard
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -72,6 +73,14 @@ public struct InventoryView<Header: View>: View {
                 }, content: { sheet in
                     BulkActionSheet(model: sheet.model, kind: sheet.kind) { bulk = nil }
                 })
+                .sheet(item: $posting, onDismiss: {
+                    Task {
+                        await model.load()
+                        await environment.attention.refresh()
+                    }
+                }, content: { posting in
+                    ClientPostingSheet(model: posting) { self.posting = nil }
+                })
                 .navigationDestination(for: ItemRoute.self) { route in
                     // A standard push: a zoom transition would close the item on the pull-down
                     // that refreshes it.
@@ -94,6 +103,7 @@ public struct InventoryView<Header: View>: View {
                         model.query.filter = filter
                     }
                 }
+                .task { await model.loadClients() }
                 .task(id: model.query) {
                     if !model.query.search.isEmpty {
                         try? await Task.sleep(for: .milliseconds(300))
@@ -145,87 +155,6 @@ public struct InventoryView<Header: View>: View {
         model.phase != .signedOut && !model.items.isEmpty
     }
 
-    @ViewBuilder
-    private var phaseContent: some View {
-        switch model.phase {
-        case .loading where model.items.isEmpty:
-            loading
-        case .signedOut:
-            EmptyStateView(
-                systemImage: "person.crop.circle.badge.questionmark",
-                title: "Sign in to see your inventory",
-                message: "Your items and their status on every marketplace show up here once you sign in.",
-                action: .init("Sign in", systemImage: "person.crop.circle", handler: environment.onSignIn),
-            )
-            .accessibilityIdentifier("inventory.signedOut")
-        case let .failed(message) where model.items.isEmpty:
-            EmptyStateView(
-                systemImage: "exclamationmark.triangle",
-                tone: .failed,
-                title: "Inventory unavailable",
-                message: message,
-                action: .init("Try again", systemImage: "arrow.clockwise") { Task { await model.load() } },
-            )
-        default:
-            empty
-        }
-    }
-
-    @ViewBuilder
-    private var loading: some View {
-        switch layout {
-        case .grid:
-            ScrollView {
-                LazyVGrid(columns: gridColumns, spacing: Spacing.lg) {
-                    ForEach(0 ..< 6, id: \.self) { _ in
-                        SkeletonPhotoTile()
-                    }
-                }
-                .padding(Spacing.md)
-            }
-            .scrollDisabled(true)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading inventory")
-        case .list:
-            SkeletonList(label: "Loading inventory")
-        }
-    }
-
-    @ViewBuilder
-    private var empty: some View {
-        if model.query == InventoryQuery(filter: .needsYou, sort: model.query.sort) {
-            EmptyStateView(
-                systemImage: "checkmark.circle",
-                tone: .success,
-                title: "Nothing needs you",
-                message: "Every listing is going fine. An item shows up here when a change fails or waits for you.",
-                action: .init("Show all items", systemImage: "square.grid.2x2") { model.clearFilters() },
-            )
-            .accessibilityIdentifier("inventory.nothingNeedsYou")
-        } else if model.isFiltered {
-            EmptyStateView(
-                systemImage: "line.3.horizontal.decrease.circle",
-                title: "No matching items",
-                message: "No item matches this search or these filters.",
-                action: .init("Clear filters", systemImage: "xmark.circle") { model.clearFilters() },
-            )
-            .accessibilityIdentifier("inventory.noMatches")
-        } else {
-            EmptyStateView(
-                systemImage: "hanger",
-                title: "No items yet",
-                message: "Create an item once, and see where it's listed and what sold on every marketplace.",
-                steps: [
-                    "Take photos of the item",
-                    "Check the details Listora suggests",
-                    "List it on your marketplaces",
-                ],
-                action: .init("Add item", systemImage: "camera.fill", handler: onAddItem),
-            )
-            .accessibilityIdentifier("inventory.empty")
-        }
-    }
-
     private var list: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -248,6 +177,10 @@ public struct InventoryView<Header: View>: View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             if model.hasMenuFilters {
                 ActiveFilters(model: model)
+            }
+            // Filtered to one client: the shortcut that posts their ready items to one marketplace.
+            if let client = model.query.owner?.client, !model.isSelecting {
+                PostAllButton(client: client) { posting = environment.makeClientPosting(client: client) }
             }
             switch layout {
             case .grid:
@@ -337,6 +270,90 @@ extension InventoryView {
             if item.id == model.items.last?.id {
                 await model.loadMore()
             }
+        }
+    }
+}
+
+/// What the screen shows without items: loading, signed out, failed, or empty.
+extension InventoryView {
+    @ViewBuilder
+    private var phaseContent: some View {
+        switch model.phase {
+        case .loading where model.items.isEmpty:
+            loading
+        case .signedOut:
+            EmptyStateView(
+                systemImage: "person.crop.circle.badge.questionmark",
+                title: "Sign in to see your inventory",
+                message: "Your items and their status on every marketplace show up here once you sign in.",
+                action: .init("Sign in", systemImage: "person.crop.circle", handler: environment.onSignIn),
+            )
+            .accessibilityIdentifier("inventory.signedOut")
+        case let .failed(message) where model.items.isEmpty:
+            EmptyStateView(
+                systemImage: "exclamationmark.triangle",
+                tone: .failed,
+                title: "Inventory unavailable",
+                message: message,
+                action: .init("Try again", systemImage: "arrow.clockwise") { Task { await model.load() } },
+            )
+        default:
+            empty
+        }
+    }
+
+    @ViewBuilder
+    private var loading: some View {
+        switch layout {
+        case .grid:
+            ScrollView {
+                LazyVGrid(columns: gridColumns, spacing: Spacing.lg) {
+                    ForEach(0 ..< 6, id: \.self) { _ in
+                        SkeletonPhotoTile()
+                    }
+                }
+                .padding(Spacing.md)
+            }
+            .scrollDisabled(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Loading inventory")
+        case .list:
+            SkeletonList(label: "Loading inventory")
+        }
+    }
+
+    @ViewBuilder
+    private var empty: some View {
+        if model.query == InventoryQuery(filter: .needsYou, sort: model.query.sort) {
+            EmptyStateView(
+                systemImage: "checkmark.circle",
+                tone: .success,
+                title: "Nothing needs you",
+                message: "Every listing is going fine. An item shows up here when a change fails or waits for you.",
+                action: .init("Show all items", systemImage: "square.grid.2x2") { model.clearFilters() },
+            )
+            .accessibilityIdentifier("inventory.nothingNeedsYou")
+        } else if model.isFiltered {
+            EmptyStateView(
+                systemImage: "line.3.horizontal.decrease.circle",
+                title: "No matching items",
+                message: "No item matches this search or these filters.",
+                action: .init("Clear filters", systemImage: "xmark.circle") { model.clearFilters() },
+            )
+            .accessibilityIdentifier("inventory.noMatches")
+        } else {
+            EmptyStateView(
+                systemImage: "hanger",
+                title: "No items yet",
+                message: "Create an item once, and see where it's listed and what sold on every marketplace.",
+                steps: [
+                    "Take photos of the item",
+                    "Check the details Listora suggests",
+                    "List it on your marketplaces",
+                ],
+                action: .init("Add item", systemImage: "camera.fill", handler: onAddItem),
+            )
+            .accessibilityIdentifier("inventory.empty")
         }
     }
 }

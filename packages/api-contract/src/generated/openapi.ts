@@ -4163,9 +4163,13 @@ export interface components {
          *     added; sold and archived items come after them. `profit_high`: by profit at list price (list
          *     price minus cost, a haul's share included), before fees and shipping; items without a price
          *     or cost come last. `name_az`: by title, A to Z, ignoring case; untitled items come last.
+         *     `client`: every client's items by the client's number ("Client 1" first), each client's by
+         *     client code; then the seller's own items, then the ones not sorted yet. `client_code`: by
+         *     client code, its letters A to Z and then its number (`JR999` before `JR1000`); items without
+         *     a code come last.
          * @enum {string}
          */
-        ItemSort: "added_newest" | "listed_newest" | "listed_oldest" | "price_high" | "price_low" | "stale_first" | "profit_high" | "name_az";
+        ItemSort: "added_newest" | "listed_newest" | "listed_oldest" | "price_high" | "price_low" | "stale_first" | "profit_high" | "name_az" | "client" | "client_code";
         /**
          * @description Canonical condition; each marketplace adapter maps it to that marketplace's values.
          * @enum {string}
@@ -16193,7 +16197,7 @@ export const knownErrorCodeValues: ReadonlyArray<FlattenedDeepRequired<component
 export const healthCheckStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["HealthCheckStatus"]> = ["ok", "unavailable"];
 export const knownItemStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownItemStatus"]> = ["draft", "ready", "listed", "sold_pending_delist", "sold", "shipped", "archived"];
 export const userSettableItemStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserSettableItemStatus"]> = ["draft", "ready", "archived"];
-export const itemSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ItemSort"]> = ["added_newest", "listed_newest", "listed_oldest", "price_high", "price_low", "stale_first", "profit_high", "name_az"];
+export const itemSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ItemSort"]> = ["added_newest", "listed_newest", "listed_oldest", "price_high", "price_low", "stale_first", "profit_high", "name_az", "client", "client_code"];
 export const itemConditionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ItemCondition"]> = ["new_with_tags", "new_without_tags", "new_with_defects", "pre_owned_excellent", "pre_owned_good", "pre_owned_fair"];
 export const measurementUnitValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MeasurementUnit"]> = ["in", "cm"];
 export const knownItemOwnershipValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownItemOwnership"]> = ["unsorted", "own", "client"];

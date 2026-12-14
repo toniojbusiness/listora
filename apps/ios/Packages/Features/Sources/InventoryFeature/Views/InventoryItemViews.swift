@@ -38,10 +38,16 @@ struct InventoryRow: View {
                         .lineLimit(isAccessibilitySize ? nil : 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     meta {
-                        Text(ItemName.line(item.clientCode, item.status.label))
-                            .font(Typography.sku)
-                            .foregroundStyle(Palette.textSecondary)
-                            .frame(maxWidth: isAccessibilitySize ? nil : .infinity, alignment: .leading)
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                            // The client's code on their color, as on a client's page.
+                            if let code = item.clientCode, let color = item.clientColor {
+                                BrightTag(code, style: .client(color))
+                            }
+                            Text(item.status.label)
+                                .font(Typography.footnote)
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                        .frame(maxWidth: isAccessibilitySize ? nil : .infinity, alignment: .leading)
                         if let price = item.listPrice {
                             Text(Formatting.money(price))
                                 .font(Typography.price)
@@ -114,11 +120,9 @@ struct InventoryGridCell: View {
                         .foregroundStyle(Palette.brand)
                         .fixedSize()
                 }
-                if let code = item.clientCode {
-                    Text(code)
-                        .font(Typography.sku)
-                        .foregroundStyle(Palette.textSecondary)
-                        .lineLimit(1)
+                // The client's code on their color, as on a client's page.
+                if let code = item.clientCode, let color = item.clientColor {
+                    BrightTag(code, style: .client(color))
                 }
             }
             if !item.listings.isEmpty {

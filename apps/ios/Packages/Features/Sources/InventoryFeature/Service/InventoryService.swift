@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import ListoraAPI
 
@@ -32,6 +33,8 @@ struct InventoryQuery: Equatable, Sendable {
     var filter = InventoryFilter.all
     var marketplace: KnownMarketplace?
     var brand: String?
+    /// Whose items: nil for everyone's.
+    var owner: InventoryOwner?
     var sort = ItemSort.standard
 
     /// The same order with no filter or search.
@@ -53,6 +56,8 @@ protocol InventoryService: Sendable {
     /// is kept (`409` with the reason); with it, those listings stay up, no longer tracked.
     func deleteItem(id: String, leavingListings: Bool) async throws(APIFailure)
     func connections() async throws(APIFailure) -> [Connection]
+    /// The account's clients, by number (`listClients`), for the list's client filter.
+    func clients() async throws(APIFailure) -> [ClientReference]
     /// The item's "Don't sell below" price on each marketplace (none without a cost).
     func floors(itemID: String) async throws(APIFailure) -> [Components.Schemas.MarketplaceFloor]
     /// The marketplace copy the item's accepted analysis wrote.
@@ -114,6 +119,8 @@ struct APIInventoryService: InventoryService {
                 marketplace: query.marketplace,
                 brand: query.brand,
                 attention: query.filter.needsAttention ? true : nil,
+                ownership: query.owner?.ownership,
+                clientId: query.owner?.clientID,
                 sort: query.sort,
                 cursor: cursor,
                 limit: 50,
@@ -161,6 +168,13 @@ struct APIInventoryService: InventoryService {
     func connections() async throws(APIFailure) -> [Connection] {
         switch try await call({ try await client.listConnections() }) {
         case let .ok(response): try body { try response.body.json }.data
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
+    func clients() async throws(APIFailure) -> [ClientReference] {
+        switch try await call({ try await client.listClients() }) {
+        case let .ok(response): try body { try response.body.json }.data.map(ClientReference.init)
         case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
         }
     }

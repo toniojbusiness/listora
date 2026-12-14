@@ -12,11 +12,8 @@ extension BulkActionModel {
         let name = Formatting.marketplaceName(id)
         let connection = connections.first { $0.marketplace.value1 == marketplace }
         let existing = item.listings.first { $0.marketplace.value1 == marketplace }
-        if let existing, existing.isWorking {
-            return outcome(
-                item, id, .skipped,
-                "Still working on the last change on \(name). Try again once it's done.",
-            )
+        if let refusal = refusal(of: item, on: id, existing: existing, connection: connection) {
+            return refusal
         }
         if let existing, let failed = existing.failedListing {
             return await retryListing(item, on: id, failed)
@@ -55,6 +52,34 @@ extension BulkActionModel {
         )
     }
 
+    /// Why nothing at all is sent for the item on the marketplace, before anything else is
+    /// looked at; nil when it may go on.
+    private func refusal(
+        of item: Item,
+        on id: String,
+        existing: Listing?,
+        connection: Connection?,
+    ) -> BulkOutcome? {
+        let name = Formatting.marketplaceName(id)
+        // Nothing changes a read-only account: said here, before anything is sent, a failed
+        // listing's Retry included. The server refuses it too (`409 connection_read_only`).
+        if connection?.readOnly == true {
+            return outcome(item, id, .skipped, Self.readOnlyReason(name))
+        }
+        // An item given back to its client is no longer the seller's to sell
+        // (docs/features/pickups.md): skipped with the reason, as the server would refuse it.
+        if item.returnedOn != nil {
+            return outcome(item, id, .skipped, Self.givenBackReason)
+        }
+        if let existing, existing.isWorking {
+            return outcome(
+                item, id, .skipped,
+                "Still working on the last change on \(name). Try again once it's done.",
+            )
+        }
+        return nil
+    }
+
     /// The failed listing's Retry, as the item screen's: it may have reached the marketplace, so
     /// the server takes no new draft for it and sends the same listing again
     /// (`docs/features/operations.md`).
@@ -75,6 +100,9 @@ extension BulkActionModel {
             "Listing on \(name) started again. It shows as listed once \(name) confirms.",
         )
     }
+
+    /// Why an item that went back to its client is not listed.
+    static let givenBackReason = "Given back to its client, so it isn't listed."
 
     /// Why Listora lists nothing on a marketplace, in words that say what to do.
     struct Skip: Error {

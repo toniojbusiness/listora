@@ -121,6 +121,7 @@ extension ItemSummary {
             client: item.client,
             clientCode: item.clientCode,
             pickup: item.pickup,
+            returnedOn: item.returnedOn,
             createdAt: item.createdAt,
             updatedAt: item.updatedAt,
         )

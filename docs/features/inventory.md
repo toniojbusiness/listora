@@ -18,8 +18,11 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   system code, title, brand, and keywords. The quick filters above the list (`InventoryFilter`, kept under the search field
   on the screen's background, so items scroll out of sight beneath them) are one tap each: All, Needs
   you, Drafts, Ready to list, Listed, Sold (sold, delisting, or shipped), and Archived; the filter
-  menu narrows by marketplace (items with a listing there that is not ended or sold) and brand
-  (exact, ignoring case). The list reads the server every time it appears and on pull to refresh,
+  menu narrows by marketplace (items with a listing there that is not ended or sold), brand
+  (exact, ignoring case), and whose the items are (`InventoryOwner`: one client by number, every
+  client's, the seller's own, or the ones not sorted yet; `listItems`' `ownership` and
+  `clientId`, so the server filters). A client's code shows as a tag in the client's color
+  (`BrightTag`). The list reads the server every time it appears and on pull to refresh,
   so an item saved in the review flow is there when the seller opens the tab. With no items the
   empty state points to Add Item; with filters that match nothing it offers to clear them, and an
   empty Needs you says nothing needs the seller.
@@ -46,6 +49,10 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
     characters, or no category Listora can map (each says to list it from the item). A draft
     whose earlier listing failed is sent again by that try's Retry, since it may have reached the
     marketplace and the server takes no new draft for it; one still working is left alone.
+    A marketplace whose account the seller made read only ([read-only.md](read-only.md)) is not
+    offered, with the reason and where to turn it off, and an item is never sent to one (a failed
+    listing's Retry included); an item given back to its client ([pickups.md](pickups.md)) is
+    skipped with that reason. The server refuses both as well.
   - **Change price** lowers or raises by a percentage (5 to 30%) or an amount, with an example from
     the first item. Every live listing changes, and the item's own list price too (`replaceItem`,
     applied once more on the newest version after a `409`); a listing price below the item's floor
@@ -64,6 +71,29 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
     [items.md](items.md#deleting-an-item).
   - A listing whose last change is still running takes no other (one change at a time), and is
     reported as such, with when to try again.
+- **Post all of a client's ready items** (`ClientPostingModel`, `ClientPostingSheet`): "Post all
+  of Client 1's ready items to..." on a client's page, and on Inventory while it is filtered to
+  one client. A shortcut into List all for one client and one marketplace, with no marketplace
+  call of its own. It reads every item of that client that is for sale and reviewed (`ready` or
+  `listed`, every page, never a draft, a sold, an archived, or a given-back item, and never
+  another client's), and shows each marketplace with how many of them are not there yet ("5 to
+  post, 7 already there"). "Ready" is per marketplace, since she posts on one site, then the
+  next: an item is there already once it has a listing that is not a draft. The seller picks one
+  marketplace (one at a time; a read-only or unconnected one, or one with nothing to post, cannot
+  be picked), and exactly those items go to `BulkActionModel` as `list` on that marketplace:
+  the same calls, pace, skips, and per-item outcomes as List all, and its sheet takes over.
+- **A client's page: the inventory section** (`ClientInventorySection`, wired in
+  `AppDependencies+ClientInventory.swift` as the page's `inventory` section,
+  [clients.md](clients.md); the Clients page shows it for a client and for My own, and lines
+  Everyone and To sort up itself): the scope's items as a wall of large photo cards (`PhotoCardWall`,
+  each photo in its own shape), or, with the toggle, a plain list for cross-checking (kept on the
+  device, `ClientInventoryLayout`). Each card carries bright tags (`ItemCardTags`): the client
+  code on the client's color (or, without a code, the client where clients are mixed), the
+  price, and Sold, Given back, or the item's status; another feature adds its own facts through
+  `InventoryEnvironment.cardTags` (the pickup clock's days left). The server sorts: Everyone's
+  by client then code, a client's by code, the rest newest first ([sorting.md](sorting.md)), a
+  page at a time as the wall scrolls. A card opens the item. The section sits in the page's
+  scroll view and uses the page's navigation stack.
 - **List everywhere**: on the item screen, once two or more marketplaces can take the item, the
   same List sheet for that item alone; for an item already live on a marketplace (an imported
   listing, [imports.md](imports.md)) it is **List on the others**, from one marketplace it is not
@@ -187,3 +217,13 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   (confirmed by eBay)", and search by SKU. `ReviewFlowUITests` ends in the Inventory tab, where the
   item it saved is listed. `apps/api/src/listings/actions.int.test.ts` runs the same flow against
   the API with a real operation worker and the fake eBay.
+- `ClientPostingModelTests` (one client and one marketplace: only that client's items for sale
+  are read, a draft left on the site is posted and an item already there is not, a read-only
+  account cannot be picked and nothing is sent to one, a given-back item is skipped),
+  `ClientInventoryTests` (the owner filter, a client page's scope and order), and
+  `ItemCardTagsTests`. `ClientPostingUITests` filters Inventory to a client of its own on the
+  local stack, posts their two ready items to the fake eBay, checks another client's item got no
+  listing, then makes eBay read only and finds it refused; on an iPad it also opens the
+  client's own page for the wall, the shortcut, and a card opening the item. `ClientInventoryUITests` opens a
+  client's page from an iPad's sidebar (the debug sample's clients, `StubAPIServer`'s items) and
+  flips the wall to the list.

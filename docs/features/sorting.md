@@ -12,14 +12,16 @@ paging in `apps/api/src/sorting.ts`, each list's orders in `apps/api/src/items/s
 
 `listItems` takes `sort` (the contract's `ItemSort`):
 
-| `sort`                           | On the iPhone                   | Order                                                                                                                                                                                                 |
-| -------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `added_newest` (default)         | Recently added                  | Newest added first                                                                                                                                                                                    |
-| `listed_newest`, `listed_oldest` | Date listed: newest, oldest     | When the item was first listed on any marketplace (the earliest `listed_at` of its listings); oldest is the longest listed. Never listed last                                                         |
-| `price_high`, `price_low`        | Price: high to low, low to high | The item's list price; no price last                                                                                                                                                                  |
-| `stale_first`                    | Stale first                     | Items still for sale (draft, ready, listed) that waited longest, aged like the profit dashboard's dead stock: from the purchase date, else from when it was added. Sold and archived items after them |
-| `profit_high`                    | Profit: high to low             | Profit at list price: list price minus cost (a haul's share is the item's cost, [hauls.md](hauls.md)), before fees and shipping, as the item screen words it. No price or cost last                   |
-| `name_az`                        | Name: A to Z                    | The title, ignoring case and surrounding spaces; untitled last                                                                                                                                        |
+| `sort`                           | On the iPhone                   | Order                                                                                                                                                                                                       |
+| -------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `added_newest` (default)         | Recently added                  | Newest added first                                                                                                                                                                                          |
+| `listed_newest`, `listed_oldest` | Date listed: newest, oldest     | When the item was first listed on any marketplace (the earliest `listed_at` of its listings); oldest is the longest listed. Never listed last                                                               |
+| `price_high`, `price_low`        | Price: high to low, low to high | The item's list price; no price last                                                                                                                                                                        |
+| `stale_first`                    | Stale first                     | Items still for sale (draft, ready, listed) that waited longest, aged like the profit dashboard's dead stock: from the purchase date, else from when it was added. Sold and archived items after them       |
+| `profit_high`                    | Profit: high to low             | Profit at list price: list price minus cost (a haul's share is the item's cost, [hauls.md](hauls.md)), before fees and shipping, as the item screen words it. No price or cost last                         |
+| `name_az`                        | Name: A to Z                    | The title, ignoring case and surrounding spaces; untitled last                                                                                                                                              |
+| `client`                         | Client                          | Every client's items by the client's number ("Client 1" first), each client's by client code; then the seller's own, then the ones not sorted yet. How "Everyone" lines items up ([clients.md](clients.md)) |
+| `client_code`                    | Code                            | The client code: its letters A to Z, then its number as a number (`JR999` before `JR1000`); items without a code last                                                                                       |
 
 `listSales` takes `sort` (`SaleSort`):
 
@@ -67,7 +69,9 @@ only in the newest-first order, where the first row is the newest sale.
 
 ## Local development and tests
 
-Nothing needs a credential. `items/sort.int.test.ts` and `sales/sort.int.test.ts` check every
+Nothing needs a credential. `items/sort.int.test.ts`, `items/sort-clients.int.test.ts` (the two
+client orders: two clients whose letters and numbers disagree, a typed code, an item without one,
+letters changed later), and `sales/sort.int.test.ts` check every
 order on a real Postgres, page by page two rows at a time (the same order as one page), with ties,
 the haul share, fees and costs, the filters, and refused cursors. `InventoryModelsTests` and
 `SalesModelsTests` check that the choice is sent, remembered across launches, and kept when the

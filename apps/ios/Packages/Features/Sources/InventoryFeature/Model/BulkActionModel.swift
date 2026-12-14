@@ -65,11 +65,28 @@ final class BulkActionModel: Identifiable {
     /// Listora lists on itself is chosen at first; assisted ones are offered, not chosen.
     func prepare() async {
         connections = await (try? service.connections()) ?? []
-        destinations = KnownMarketplace.allCases.map { marketplace in
+        destinations = Self.destinations(for: connections)
+        chosen = Set(destinations.filter { $0.isAvailable && !$0.isAssisted }.map(\.id))
+    }
+
+    /// Where items can be listed, marketplace by marketplace, with how Listora lists there or
+    /// why it can't: no usable connection yet, or an account the seller made read only, which
+    /// nothing may change (docs/features/read-only.md).
+    static func destinations(for connections: [Connection]) -> [Destination] {
+        KnownMarketplace.allCases.map { marketplace in
             let id = marketplace.rawValue
             let name = Formatting.marketplaceName(id)
             let connection = connections.first { $0.marketplace.value1 == marketplace }
             let assisted = MarketplaceRowState.isAssisted(marketplace: marketplace, connection: connection)
+            if connection?.readOnly == true {
+                return Destination(
+                    id: id,
+                    name: name,
+                    detail: readOnlyReason(name),
+                    isAvailable: false,
+                    isAssisted: assisted,
+                )
+            }
             guard MarketplaceRowState.canList(marketplace: marketplace, connection: connection) else {
                 return Destination(
                     id: id,
@@ -89,7 +106,12 @@ final class BulkActionModel: Identifiable {
                 isAssisted: assisted,
             )
         }
-        chosen = Set(destinations.filter { $0.isAvailable && !$0.isAssisted }.map(\.id))
+    }
+
+    /// Why nothing is listed on a read-only account, and how to change that.
+    static func readOnlyReason(_ name: String) -> String {
+        "Your \(name) account is read only, so Listora won't post there. "
+            + "To post, turn off Read only for \(name) in Link accounts."
     }
 
     var total: Int {
