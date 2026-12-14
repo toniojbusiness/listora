@@ -15,7 +15,7 @@ extension ScreenshotTourUITests {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.waitForShell())
         tab("Inventory")
         let row = app.buttons["inventory.row.\(item.sku)"]
         // At the largest text sizes the grid is one column of tall tags, and the item can be below

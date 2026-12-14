@@ -5,7 +5,9 @@ import XCTest
 /// `LISTORA_SCREENSHOT_DIR` (from `TEST_RUNNER_LISTORA_SCREENSHOT_DIR`), so `make ios-test` skips it.
 ///
 /// The screenshots land in `<dir>/<LISTORA_SCREENSHOT_VARIANT>/NN-screen.png`. The API is
-/// `StubAPIServer`; the first pass starts signed out, as on a fresh install.
+/// `StubAPIServer`; the first pass starts signed out, as on a fresh install. On an iPad the tour
+/// goes through the sidebar, and `LISTORA_SCREENSHOT_ORIENTATION=landscape` turns the iPad on its
+/// side first (an iPhone stays upright).
 @MainActor
 final class ScreenshotTourUITests: XCTestCase {
     let app = XCUIApplication()
@@ -25,9 +27,13 @@ final class ScreenshotTourUITests: XCTestCase {
         let server = try StubAPIServer()
         try server.start()
         self.server = server
+        XCUIDevice.shared.orientation = environment["LISTORA_SCREENSHOT_ORIENTATION"] == "landscape"
+            ? .landscapeLeft
+            : .portrait
     }
 
     override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
         server?.stop()
     }
 
@@ -57,7 +63,7 @@ final class ScreenshotTourUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.waitForShell())
         tab("Add")
         app.buttons["addItem.importPhotos"].tap()
         let tagPhoto = app.buttons["photo.tile.2"]
@@ -163,7 +169,7 @@ final class ScreenshotTourUITests: XCTestCase {
         ]
         app.signInWithoutServer()
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.waitForShell())
         try shot("00-today-offline")
 
         tab("Inventory")
@@ -203,7 +209,7 @@ final class ScreenshotTourUITests: XCTestCase {
             "LISTORA_DEV_API_BASE_URL": server.baseURL,
         ]
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.waitForShell())
         // The count heads the loaded list; at the largest text sizes the money summary is several
         // screens down.
         XCTAssertTrue(app.staticTexts["today.count"].waitForExistence(timeout: 10))
@@ -287,8 +293,10 @@ final class ScreenshotTourUITests: XCTestCase {
         try shot("08-drafts-offline")
     }
 
+    /// Opens one of the five areas: the rail's tab in a narrow window, the sidebar's row in a wide
+    /// one.
     func tab(_ title: String) {
-        app.tabRail.buttons[title].tap()
+        app.areaButton(title).tap()
     }
 
     /// Waits for animations and images to settle, then saves the screen.
