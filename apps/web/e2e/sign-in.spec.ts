@@ -57,7 +57,7 @@ test('sign in with the emailed code, see the clients, reload, and sign out', asy
   expect(answered).toContainEqual({ path: '/v1/clients', status: 200 });
 
   await page.reload();
-  await expect(side.getByRole('link', { name: 'Client 1' })).toBeVisible();
+  await expect(side.getByRole('link', { name: 'Client 1', exact: true })).toBeVisible();
 
   await side.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Email')).toBeVisible();

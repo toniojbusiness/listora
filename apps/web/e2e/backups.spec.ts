@@ -150,11 +150,17 @@ function privateFiles(page: Page): Promise<string[]> {
       const entries = (
         folder as unknown as { entries(): AsyncIterable<[string, FileSystemHandle]> }
       ).entries();
-      for await (const [name, handle] of entries) {
-        names.push(prefix + name);
-        if (handle.kind === 'directory') {
-          await walk(handle as FileSystemDirectoryHandle, `${prefix}${name}/`);
+      try {
+        for await (const [name, handle] of entries) {
+          names.push(prefix + name);
+          if (handle.kind === 'directory') {
+            await walk(handle as FileSystemDirectoryHandle, `${prefix}${name}/`);
+          }
         }
+      } catch (error) {
+        // A folder the app removed while it was being listed: what was named so far stands,
+        // and the test looks again.
+        if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error;
       }
     };
     await walk(await navigator.storage.getDirectory(), '');

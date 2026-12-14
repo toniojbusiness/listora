@@ -162,14 +162,17 @@ test('add a client with the letters warning, change the color, and delete the cl
   // Change the color: the editor shows the new one again, and so does a reload.
   await main(page).getByRole('button', { name: 'Edit client' }).click();
   const edit = page.getByRole('dialog', { name: `Client ${number}` });
-  const sky = edit.getByRole('radio', { name: 'Sky' });
-  await expect(sky).not.toBeChecked();
-  await sky.check();
+  // A new client starts with the color the fewest clients have, which on a stack other tests
+  // share may be any of the ten: she picks one that is not theirs yet.
+  const other = (await edit.getByRole('radio', { name: 'Sky' }).isChecked()) ? 'Lime' : 'Sky';
+  const color = edit.getByRole('radio', { name: other });
+  await expect(color).not.toBeChecked();
+  await color.check();
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(edit).toBeHidden();
   await page.reload();
   await main(page).getByRole('button', { name: 'Edit client' }).click();
-  await expect(edit.getByRole('radio', { name: 'Sky' })).toBeChecked();
+  await expect(edit.getByRole('radio', { name: other })).toBeChecked();
 
   // A client with no items can be deleted, after a question; Everyone opens without them.
   await edit.getByRole('button', { name: 'Delete client' }).click();

@@ -46,10 +46,11 @@ async function focused(page: Page): Promise<string> {
 
 /**
  * How often the next-control key may be pressed before a control counts as out of reach: once
- * for every row of the side list, which grows with the clients, and some more for the page.
+ * round the whole page, which grows with the clients in the side list and the cards on the
+ * page, and a little more for the browser's own bar on the way round.
  */
 async function reach(page: Page): Promise<number> {
-  return (await side(page).getByRole('link').count()) + 40;
+  return (await page.locator('a[href], button, input, select, textarea').count()) + 20;
 }
 
 /** Signs in with the keyboard only: the email, Enter, the code, Enter. */
