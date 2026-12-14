@@ -96,10 +96,16 @@ final class ShareExtensionUITests: XCTestCase {
         let item = safari.buttons["share.item.AJ-000184"]
         XCTAssertTrue(item.waitForExistence(timeout: 10), "no search result\n\(safari.debugDescription)")
         snapshot("1-choose")
-        item.tap()
-
+        // A tap while the extension's sheet is still settling over Safari is dropped: tap the
+        // result until the confirmation has opened.
         let confirm = safari.buttons["share.confirm"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        for _ in 0 ..< 3 where !confirm.exists {
+            if item.exists, item.isHittable {
+                item.tap()
+            }
+            _ = confirm.waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(confirm.exists, "the confirmation did not open\n\(safari.debugDescription)")
         // The seller's own item has no client code to name it by, and the system code is not shown.
         XCTAssertTrue(safari.staticTexts["Link to this item?"].exists)
         // Nothing is recorded until the user confirms. Only the link counts: the app also posts
