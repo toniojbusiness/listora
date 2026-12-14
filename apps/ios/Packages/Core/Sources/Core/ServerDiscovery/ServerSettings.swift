@@ -67,7 +67,9 @@ public struct ServerSettings: Equatable, Sendable {
 extension ServerSettings {
     /// Reads a settings file's payload. Anything missing or out of form refuses the whole file.
     init(payload: Data) throws(ServerSettingsError) {
-        guard let payload = try? JSONDecoder().decode(Payload.self, from: payload) else { throw .unreadable }
+        guard let payload = try? JSONDecoder().decode(SettingsPayload.self, from: payload) else {
+            throw .unreadable
+        }
         guard let apiBaseURL = URL(string: payload.apiBaseURL) else { throw .invalid("apiBaseURL") }
         var mediaBaseURL: URL?
         if let media = payload.mediaBaseURL {
@@ -89,21 +91,21 @@ extension ServerSettings {
             notice: payload.notice,
         )
     }
+}
 
-    /// The payload as the tool writes it (scripts/app-config/settings.ts).
-    private struct Payload: Decodable {
-        struct SignIn: Decodable {
-            let region: String
-            let userPoolId: String
-            let clientId: String
-        }
-
-        let sequence: Int
-        let apiBaseURL: String
-        let mediaBaseURL: String?
-        let signIn: SignIn
-        let notice: String?
+/// A settings file's payload as the tool writes it (scripts/app-config/settings.ts).
+private struct SettingsPayload: Decodable {
+    struct SignIn: Decodable {
+        let region: String
+        let userPoolId: String
+        let clientId: String
     }
+
+    let sequence: Int
+    let apiBaseURL: String
+    let mediaBaseURL: String?
+    let signIn: SignIn
+    let notice: String?
 }
 
 /// Why a settings file was refused. It names the field at fault, never its value.

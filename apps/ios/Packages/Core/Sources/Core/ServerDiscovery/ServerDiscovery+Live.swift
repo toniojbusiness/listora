@@ -18,18 +18,19 @@ extension ServerDiscovery {
         return ServerDiscovery(configuration: source.configuration, store: store)
     }
 
-    private typealias Source = (configuration: ServerDiscoveryConfiguration, service: String, startsEmpty: Bool)
-
+    /// What the build finds its server with, and where it keeps the file.
     private static func source(for configuration: AppConfiguration, _ environment: [String: String]) -> Source? {
         #if DEBUG
             // A UI test turns discovery on in a Dev build, with its own address, key, and kept
             // file. Compiled into Debug builds only and honored only in Dev, so a release build
             // trusts nothing but what it was built with.
-            if configuration.environment == .dev, let test = TestOverride(environment) {
-                return (test.configuration, KeychainServerSettingsStore.defaultService + ".ui-test", test.startsEmpty)
+            if configuration.environment == .dev, let test = Source(testEnvironment: environment) {
+                return test
             }
         #endif
-        return configuration.serverDiscovery.map { ($0, KeychainServerSettingsStore.defaultService, false) }
+        return configuration.serverDiscovery.map {
+            Source(configuration: $0, service: KeychainServerSettingsStore.defaultService, startsEmpty: false)
+        }
     }
 
     /// Fetches a settings file: https (App Transport Security refuses anything else in a release
@@ -84,15 +85,20 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
     }
 }
 
-#if DEBUG
-    /// `LISTORA_SERVER_DISCOVERY_URL=<address>` with `LISTORA_SERVER_DISCOVERY_KEY=<public key>`:
-    /// a Dev build finds its server like a release build, from the test's address and key.
-    /// `LISTORA_SERVER_DISCOVERY_RESET=1` starts with no kept file.
-    private struct TestOverride {
-        let configuration: ServerDiscoveryConfiguration
-        let startsEmpty: Bool
+private struct Source {
+    let configuration: ServerDiscoveryConfiguration
+    /// The Keychain service the kept file is under.
+    let service: String
+    let startsEmpty: Bool
+}
 
-        init?(_ environment: [String: String]) {
+#if DEBUG
+    extension Source {
+        /// `LISTORA_SERVER_DISCOVERY_URL=<address>` with `LISTORA_SERVER_DISCOVERY_KEY=<public key>`:
+        /// a Dev build finds its server like a release build, from the test's address and key,
+        /// and keeps the file apart from a release build's. `LISTORA_SERVER_DISCOVERY_RESET=1`
+        /// starts with no kept file.
+        init?(testEnvironment environment: [String: String]) {
             guard let url = environment["LISTORA_SERVER_DISCOVERY_URL"].flatMap(URL.init(string:)),
                   let key = environment["LISTORA_SERVER_DISCOVERY_KEY"].flatMap({ Data(base64Encoded: $0) }),
                   let configuration = try? ServerDiscoveryConfiguration(
@@ -104,6 +110,7 @@ private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
                 return nil
             }
             self.configuration = configuration
+            service = KeychainServerSettingsStore.defaultService + ".ui-test"
             startsEmpty = environment["LISTORA_SERVER_DISCOVERY_RESET"] == "1"
         }
     }

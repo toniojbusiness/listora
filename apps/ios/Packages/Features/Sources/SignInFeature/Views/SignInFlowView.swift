@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The app's root while nobody is signed in: the welcome screen with the email, then the code
 /// screen pushed over it. Signing up with an invite pushes its screen first, and the code screen
-/// over that. Going back from the code screen starts over with the email (or the invite).
+/// over that. Going back from the code screen starts over with the email (or the invite). A build
+/// that finds its server shows the setup screen instead until it has found one.
 public struct SignInFlowView: View {
     @Bindable private var model: SignInModel
 
@@ -17,6 +18,14 @@ public struct SignInFlowView: View {
     }
 
     public var body: some View {
+        if model.stage == .settingUp {
+            SetupView(model: model)
+        } else {
+            signIn
+        }
+    }
+
+    private var signIn: some View {
         NavigationStack(path: path) {
             WelcomeView(model: model)
                 .navigationDestination(for: Step.self) { step in

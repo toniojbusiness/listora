@@ -20,7 +20,8 @@ options:
 
 # One configuration per environment. The build type is part of the name because Xcode builds
 # Swift packages with debug settings (testability, no optimization, active arch only) only for
-# configurations whose name contains "Debug".
+# configurations whose name contains "Debug". Prod-Release is the release build: it carries no
+# server address and finds its server from a signed settings file (Config/Prod.xcconfig).
 configs:
   Dev-Debug: debug
   Staging-Release: release
@@ -97,6 +98,10 @@ targets:
         ListoraSupportEmail: $(SUPPORT_EMAIL)
         ListoraMediaBaseURL: $(MEDIA_BASE_URL)
         ListoraPhoneKeychainGroup: $(PHONE_KEYCHAIN_GROUP)
+        # A build that finds its server (Prod): where its signed settings file is, and the keys
+        # it trusts (docs/features/server-discovery.md). Empty in Dev and Staging.
+        ListoraServerDiscoveryURLs: $(SERVER_DISCOVERY_URLS)
+        ListoraServerDiscoveryPublicKeys: $(SERVER_DISCOVERY_PUBLIC_KEYS)
         ITSAppUsesNonExemptEncryption: false
         # Invite links (`listora://invite/<code>`, docs/features/invites.md) open the sign-up with
         # the code filled in.
@@ -175,6 +180,9 @@ targets:
         ListoraSessionKeychainGroup: $(SESSION_KEYCHAIN_GROUP)
         ListoraCognitoRegion: $(COGNITO_REGION)
         ListoraCognitoClientID: $(COGNITO_CLIENT_ID)
+        # The extension reads the settings file the app kept, and checks it with the same keys.
+        ListoraServerDiscoveryURLs: $(SERVER_DISCOVERY_URLS)
+        ListoraServerDiscoveryPublicKeys: $(SERVER_DISCOVERY_PUBLIC_KEYS)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.share-services
           NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController

@@ -1,9 +1,9 @@
-// Prod: the App Store build, served by the personal environment for now (its first deploy,
-// scripts/deploy-personal.sh, printed these values; apps/ios/README.md, Environments). The API
-// is the compute stack's ApiUrl output, and sign-in is the personal user pool: COGNITO_CLIENT_ID
-// is its app client (the auth stack's AppClientId output), and MEDIA_BASE_URL its photo CDN (the
-// storage stack's PhotoCdnDomain output). Update them if the deploy prints new ones (a domain
-// changes the URL; replacing the auth stack changes the client id).
+// Prod: the App Store build, and the one to install on a seller's iPad or iPhone
+// (`make ios-install-device`). It finds its server (docs/features/server-discovery.md): no API
+// address, sign-in pool, or photo host is baked in, so moving the backend needs no new build. It
+// learns them from the signed settings file at SERVER_DISCOVERY_URLS, published with
+// scripts/app-config (apps/ios/README.md, Environments), and shows "Listora is being set up"
+// until a file is there.
 
 #include "Base.xcconfig"
 
@@ -12,8 +12,11 @@ APS_ENVIRONMENT = production
 LISTORA_ENVIRONMENT = prod
 APP_DISPLAY_NAME = Listora
 BUNDLE_ID_SUFFIX =
-API_BASE_URL = https:/$()/7c7l91oldf.execute-api.us-east-1.amazonaws.com
-COGNITO_REGION = us-east-1
-COGNITO_CLIENT_ID = 7sstt4lhe4qu7of40nkahc8ddh
-// The personal storage stack's PhotoCdnDomain output, where the listing photos are served.
-MEDIA_BASE_URL = https:/$()/dyrx7kuvssxv3.cloudfront.net
+
+// The file on this repository's app-config branch. A custom domain can be added after it, in a
+// later build. "$()" stops xcconfig from reading "//" as a comment.
+SERVER_DISCOVERY_URLS = https:/$()/raw.githubusercontent.com/toniojbusiness/listora/app-config/prod.json
+// The public half of the signing key in ~/.config/listora/app-config-signing/ on the owner's Mac
+// (`node scripts/app-config/app-config.ts public-key` prints it). Installed apps trust only the
+// keys they were built with, so a new key reaches them only with a new build.
+SERVER_DISCOVERY_PUBLIC_KEYS = oEhL4s2uqRv/t9UjSvkHrZCHzejmXDL6nKY6OClhzbs=

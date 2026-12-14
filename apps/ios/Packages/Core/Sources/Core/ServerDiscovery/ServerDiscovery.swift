@@ -11,9 +11,7 @@ import Synchronization
 public final class ServerDiscovery: Sendable {
     /// Why the app looks for a newer file, which sets how soon it may look again.
     public enum Reason: Sendable {
-        /// The app started.
-        case launch
-        /// The app came forward.
+        /// The app started or came forward.
         case foreground
         /// A request could not reach the server.
         case unreachable
@@ -23,7 +21,7 @@ public final class ServerDiscovery: Sendable {
         /// Looks again no sooner than this after the last look; nil always looks.
         var minimumInterval: TimeInterval? {
             switch self {
-            case .launch, .manual: nil
+            case .manual: nil
             case .foreground: 10 * 60
             case .unreachable: 30
             }
@@ -115,6 +113,16 @@ public final class ServerDiscovery: Sendable {
                 self?.state.withLock { $0.watchers[id] = nil }
             }
         }
+    }
+
+    /// Names the server in force (``ServerSettings/identity``); nil before any file.
+    public var serverID: String? {
+        current?.identity
+    }
+
+    /// The server the signed-in session was started with; nil when none was started here.
+    public var sessionServer: String? {
+        state.withLock { $0.kept?.sessionServer }
     }
 
     /// True when the signed-in session was started with the server now in force. False for a

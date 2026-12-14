@@ -81,10 +81,7 @@ public struct AppDependencies {
         accessGrantStorage: (any AccessGrantStorage)? = nil,
         launchOptions: DebugLaunchOptions = .none,
     ) {
-        #if DEBUG
-            DevOverrides.storeAPIBaseURL(launchOptions.apiBaseURL, for: configuration)
-            let configuration = DevOverrides.applied(to: configuration)
-        #endif
+        let (configuration, server) = Self.server(for: configuration, launchOptions)
         self.configuration = configuration
         self.version = version
         let accessGrantStorage = accessGrantStorage
@@ -93,12 +90,12 @@ public struct AppDependencies {
         if launchOptions.resetLocalData {
             Self.resetLocalData([dataDirectory, listingCopyDirectory], interactionStorage, defaults, accessGrantStorage)
         }
-        let (accessTokens, signIn) = Self.session(configuration, accessGrantStorage, launchOptions)
+        let (accessTokens, signIn) = Self.session(configuration, server, accessGrantStorage, launchOptions)
         self.accessTokens = accessTokens
         self.signIn = signIn
         // A screen that finds itself signed out (its server answered 401) opens the sign-in.
         let showSignIn: @MainActor () -> Void = { signIn.showSignIn() }
-        apiClient = APIClient(baseURL: configuration.apiBaseURL, accessTokens: accessTokens)
+        apiClient = Self.apiClient(configuration, server, accessTokens)
         interactionMeter = InteractionMeter(storage: interactionStorage)
         let listingCopy = ListingCopyStore(directory: listingCopyDirectory)
         let review = ReviewEnvironment(
@@ -201,46 +198,6 @@ public struct AppDependencies {
             marketplacesDestination: { AnyView(MarketplacesView(model: marketplaces)) },
             onSignIn: showSignIn,
         )
-    }
-
-    /// The session, and the sign-in that starts and follows it. In Dev, UI tests can start signed
-    /// in (`LISTORA_DEV_ACCESS_TOKEN`).
-    private static func session(
-        _ configuration: AppConfiguration,
-        _ storage: any AccessGrantStorage,
-        _ launchOptions: DebugLaunchOptions,
-    ) -> (AccessTokenStore, SignInModel) {
-        let cognito = cognitoClient(configuration)
-        let accessTokens = AccessTokenStore(storage: storage, refresher: cognito)
-        if let grant = launchOptions.accessGrant, configuration.environment == .dev {
-            accessTokens.signIn(grant)
-        }
-        // Redeeming an invite needs no session, so the client sends no token before sign-in.
-        let invites = APIInviteRedeemer(
-            client: APIClient(baseURL: configuration.apiBaseURL, accessTokens: accessTokens).client,
-        )
-        return (
-            accessTokens,
-            SignInModel(method: signInMethod(configuration, cognito), tokens: accessTokens, inviteRedeemer: invites),
-        )
-    }
-
-    /// The Cognito client of a build with a user pool app client. The Share Extension builds the
-    /// same one (ShareViewController), so either can renew the session they share.
-    private static func cognitoClient(_ configuration: AppConfiguration) -> CognitoSignInClient? {
-        configuration.cognito.map { CognitoSignInClient(region: $0.region, clientID: $0.clientID) }
-    }
-
-    /// Dev signs in with the local API's dev driver; Staging and Prod with their user pool, when
-    /// the build has its app client, and otherwise not at all.
-    private static func signInMethod(
-        _ configuration: AppConfiguration,
-        _ cognito: CognitoSignInClient?,
-    ) -> (any SignInMethod)? {
-        if configuration.environment == .dev {
-            return DevSignIn(client: DevSignInClient(baseURL: configuration.apiBaseURL))
-        }
-        return cognito.map(EmailCodeSignIn.init(client:))
     }
 
     /// The sales screens the item screen opens, from the sales feature.

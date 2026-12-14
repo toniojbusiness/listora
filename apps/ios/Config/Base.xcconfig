@@ -31,11 +31,23 @@ SESSION_KEYCHAIN_GROUP = $(APP_GROUP_IDENTIFIER)
 // development builds; Staging and Prod override it with production.
 APS_ENVIRONMENT = development
 
+// Where the API is. Dev and Staging name theirs. A build that finds its server (below) names none.
+API_BASE_URL =
+
 // The Cognito user pool client the app signs in with outside Dev (docs/features/auth.md): the
 // pool's region and the app client id, neither a secret. An empty client id means the build has
-// no sign-in (Settings says so); Dev signs in with the local API's dev driver instead.
+// no sign-in (Settings says so); Dev signs in with the local API's dev driver instead. A build
+// that finds its server leaves both empty and learns its pool with its server.
 COGNITO_REGION =
 COGNITO_CLIENT_ID =
+
+// A build that finds its server (docs/features/server-discovery.md) carries no server address. It
+// fetches a small signed settings file from SERVER_DISCOVERY_URLS (https addresses, tried in
+// order, separated by spaces) and accepts it only when one of SERVER_DISCOVERY_PUBLIC_KEYS
+// (Ed25519 public keys in base64, separated by spaces) signed it. These two lists are the only
+// trust roots, and neither is a secret. Both empty: the build has a server of its own.
+SERVER_DISCOVERY_URLS =
+SERVER_DISCOVERY_PUBLIC_KEYS =
 
 // The address Settings > Help and contact emails (docs/features/profile.md). Empty means the build
 // names none, and Help says that contact isn't set up yet.

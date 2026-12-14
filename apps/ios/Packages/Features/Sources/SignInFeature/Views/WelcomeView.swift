@@ -19,6 +19,9 @@ struct WelcomeView: View {
                         identifier: "signIn.notice",
                     )
                 }
+                if let serverNotice = model.serverNotice {
+                    Banner(serverNotice, tone: .neutral, systemImage: "megaphone", identifier: "signIn.serverNotice")
+                }
                 if model.stage == .unavailable {
                     Banner(
                         "This build can't sign in",

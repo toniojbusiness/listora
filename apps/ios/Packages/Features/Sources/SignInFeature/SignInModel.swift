@@ -2,43 +2,20 @@ import APIClient
 import Foundation
 import Observation
 
-/// Why the last step did not work, in words the person can act on.
-public struct SignInProblem: Equatable, Sendable {
-    public enum Kind: Equatable, Sendable {
-        /// The code does not match; another try may work.
-        case wrongCode
-        /// The code (or the sign-in it belongs to) has ended: only a new code works.
-        case codeExpired
-        /// This address cannot sign in to Listora.
-        case emailNotAllowed
-        /// No connection to Listora (or to the user pool).
-        case offline
-        /// Too many tries for now.
-        case rateLimited
-        /// Anything else, in the server's words.
-        case other
-    }
-
-    public let kind: Kind
-    public let message: String
-
-    public init(kind: Kind, message: String) {
-        self.kind = kind
-        self.message = message
-    }
-}
-
 /// The session and the way into it: enter the email, request a code, and enter it. The app shows
 /// the sign-in screens as its root while ``stage`` is not ``Stage/signedIn(email:)``, so it
 /// follows the session (``follow()``) and returns to them when it ends: signing out, the API
 /// rejecting the token, a refresh Cognito refuses, or a session that simply expires. Without a
-/// method, the build cannot sign in at all (a Staging or Prod build whose xcconfig has no Cognito
-/// app client).
+/// method, the build cannot sign in at all (a Staging build whose xcconfig has no Cognito app
+/// client). A build that finds its server (``ServerFinder``) shows the setup screen until it has
+/// found one, and signs the seller out when the server or its sign-in pool changes.
 @MainActor
 @Observable
 public final class SignInModel {
     public enum Stage: Equatable {
         case unavailable
+        /// A build that finds its server has not found one yet: the setup screen.
+        case settingUp
         case enterEmail
         case enterCode
         case signedIn(email: String)
@@ -54,6 +31,10 @@ public final class SignInModel {
     public private(set) var notice: String?
     /// When the last code was sent, which starts the resend cooldown.
     public private(set) var codeSentAt: Date?
+    /// Plain words for the seller from the server's settings file.
+    public private(set) var serverNotice: String?
+    /// The seller tapped Check again on the setup screen and Listora is still not ready.
+    public private(set) var stillSettingUp = false
 
     public let kind: SignInKind?
     /// Signing up with an invite; nil when this build cannot (it has no way to sign in).
@@ -66,7 +47,12 @@ public final class SignInModel {
     @ObservationIgnored public var onSignOut: (@MainActor () -> Void)?
     private let method: (any SignInMethod)?
     private let tokens: AccessTokenStore
+    private let server: (any ServerFinder)?
     private let now: @Sendable () -> Date
+    /// The server the screens were last shown for (``ServerFinder/serverID``).
+    private var serverID: String?
+    /// A session of another server was ended at launch, before ``onSignOut`` was set.
+    private var owesSignOutHook = false
     private var pending: (any PendingSignIn)?
     private var expiry: Task<Void, Never>?
     /// The session has ended, but the screen that ended it stays until ``finishSignOut()``.
@@ -75,18 +61,31 @@ public final class SignInModel {
     /// A new code can be requested this long after the last one.
     public static let resendCooldown: TimeInterval = 30
     public static let sessionEnded = "Your session has ended. Sign in again to pick up where you left off."
+    public static let serverMoved = "Listora has moved to a new server. Sign in again to carry on. "
+        + "Your drafts and photos are still here."
 
     public init(
         method: (any SignInMethod)?,
         tokens: AccessTokenStore,
         inviteRedeemer: (any InviteRedeemer)? = nil,
+        server: (any ServerFinder)? = nil,
         now: @escaping @Sendable () -> Date = Date.init,
     ) {
         self.method = method
         self.tokens = tokens
+        self.server = server
         self.now = now
         kind = method?.kind
-        stage = Self.stage(method: method, grant: tokens.grant)
+        serverID = server?.serverID
+        serverNotice = server?.notice
+        if let server, tokens.grant != nil, server.sessionServerID != serverID || serverID == nil {
+            // A session of another server (the one before a move, or an earlier build's) is no
+            // use to this one. It goes before any screen shows it as signed in.
+            tokens.signOut()
+            owesSignOutHook = true
+            notice = serverID == nil ? nil : Self.serverMoved
+        }
+        stage = Self.stage(method: method, grant: tokens.grant, server: server)
         if let inviteRedeemer, method != nil {
             invite = InviteSignUpModel(redeemer: inviteRedeemer) { [weak self] email in
                 await self?.signUp(email: email)
@@ -162,6 +161,7 @@ public final class SignInModel {
             self.codeSentAt = nil
             self.showsInvite = false
             self.stage = .signedIn(email: grant.email)
+            self.server?.sessionStarted()
             self.tokens.signIn(grant)
         }
     }
@@ -173,7 +173,7 @@ public final class SignInModel {
         problem = nil
         codeSentAt = nil
         if method != nil {
-            stage = .enterEmail
+            stage = Self.stage(method: method, grant: nil, server: server)
         }
     }
 
@@ -182,7 +182,7 @@ public final class SignInModel {
             Task { await method.signOut(grant) }
         }
         notice = nil
-        stage = Self.stage(method: method, grant: nil)
+        stage = Self.stage(method: method, grant: nil, server: server)
         tokens.signOut()
         onSignOut?()
         startOver()
@@ -206,7 +206,7 @@ public final class SignInModel {
         email = ""
         notice = nil
         startOver()
-        stage = Self.stage(method: method, grant: nil)
+        stage = Self.stage(method: method, grant: nil, server: server)
     }
 
     /// A screen that found itself signed out (its server answered `401`) sends the person here:
@@ -225,15 +225,30 @@ public final class SignInModel {
     /// `401`, a refresh the user pool refuses) shows the sign-in screens, and one that starts
     /// elsewhere shows the app.
     public func follow() async {
-        for await grant in tokens.changes() {
-            apply(grant)
+        if owesSignOutHook {
+            owesSignOutHook = false
+            onSignOut?()
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.followSession() }
+            group.addTask { await self.followServer() }
         }
         expiry?.cancel()
     }
 
-    /// Checks the session again, for an expiry no change announced (on returning to the app).
+    private func followSession() async {
+        for await grant in tokens.changes() {
+            apply(grant)
+        }
+    }
+
+    /// Checks the session again, for an expiry no change announced (on returning to the app), and
+    /// whether the server has moved.
     public func refresh() {
         apply(tokens.grant)
+        if let server {
+            Task { await server.look(byHand: false) }
+        }
     }
 
     private func apply(_ grant: AccessGrant?) {
@@ -271,25 +286,21 @@ public final class SignInModel {
         }
         notice = Self.sessionEnded
         startOver()
-        stage = Self.stage(method: method, grant: nil)
+        stage = Self.stage(method: method, grant: nil, server: server)
     }
 
-    private static func stage(method: (any SignInMethod)?, grant: AccessGrant?) -> Stage {
+    private static func stage(
+        method: (any SignInMethod)?,
+        grant: AccessGrant?,
+        server: (any ServerFinder)?,
+    ) -> Stage {
+        if let server, server.serverID == nil {
+            return .settingUp
+        }
         if let grant {
             return .signedIn(email: grant.email)
         }
         return method == nil ? .unavailable : .enterEmail
-    }
-
-    /// One `@` with something on both sides and a dot in the domain; the server has the last word.
-    static func isPlausibleEmail(_ text: String) -> Bool {
-        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(
-            separator: "@",
-            omittingEmptySubsequences: false,
-        )
-        guard parts.count == 2, !parts[0].isEmpty, !parts[0].contains(" ") else { return false }
-        let domain = parts[1]
-        return domain.contains(".") && !domain.hasPrefix(".") && !domain.hasSuffix(".") && !domain.contains(" ")
     }
 
     private func run(codeStep: Bool, _ work: @escaping @MainActor () async throws(APIFailure) -> Void) async {
@@ -306,40 +317,68 @@ public final class SignInModel {
             }
         }
     }
+}
 
-    /// The failure in words the person can act on. The API's dev driver and the user pool name the
-    /// same problems differently (docs/features/auth.md), so this goes by the code and status.
-    static func problem(for failure: APIFailure, codeStep: Bool) -> SignInProblem {
-        switch failure.code {
-        case "network_unavailable":
-            return SignInProblem(kind: .offline, message: "Can't reach Listora. Check your connection, then try again.")
-        case "rate_limited":
-            return SignInProblem(kind: .rateLimited, message: failure.message)
-        case "invalid_code":
-            return SignInProblem(kind: .wrongCode, message: "That code isn't right. Check the email and try again.")
-        case "code_expired":
-            return SignInProblem(kind: .codeExpired, message: "That code has expired. Send a new code.")
-        case "sign_in_unavailable":
-            return SignInProblem(kind: .emailNotAllowed, message: notAllowed)
-        default:
-            break
-        }
-        if failure.statusCode == 403 || (!codeStep && failure.isUnauthenticated) {
-            return SignInProblem(kind: .emailNotAllowed, message: notAllowed)
-        }
-        if codeStep, failure.isUnauthenticated {
-            // The dev driver's wrong or expired code, or a user pool sign-in that has ended: its
-            // own words say which, and either way the code field starts empty.
-            return SignInProblem(kind: .wrongCode, message: failure.message)
-        }
-        if failure.statusCode == 400 || failure.statusCode == 422, !codeStep {
-            return SignInProblem(kind: .other, message: "Enter your whole email address, like you@example.com.")
-        }
-        return SignInProblem(kind: .other, message: failure.message)
+// MARK: - A build that finds its server
+
+extension SignInModel {
+    /// Check again, on the setup screen: looks for the server's settings now.
+    public func checkAgain() async {
+        guard let server, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        await server.look(byHand: true)
+        serverChanged()
+        stillSettingUp = stage == .settingUp
     }
 
-    static let notAllowed = "This email can't sign in to Listora. Check the address, or if you're new, "
-        + "sign up with the invite code you were sent."
+    /// The setup screen looks by itself now and then, so the seller need not keep tapping.
+    public func checkQuietly() async {
+        guard let server, stage == .settingUp else { return }
+        await server.look(byHand: true)
+        serverChanged()
+    }
+
+    /// Looks for newer settings as the app starts, then follows every change.
+    private func followServer() async {
+        guard let server else { return }
+        // Listening first: a change during the look below waits here until it is read.
+        let changes = server.changes()
+        await server.look(byHand: false)
+        serverChanged()
+        for await _ in changes {
+            serverChanged()
+        }
+    }
+
+    /// Newer settings may have been accepted. The first ones open the sign-in. A new server or
+    /// sign-in pool ends the session, which belonged to the old one, and asks the seller to sign
+    /// in again; drafts and photos stay on the device, as at any sign-out. A code asked of the
+    /// old pool is dropped. A new notice or photo host changes nothing else.
+    private func serverChanged() {
+        guard let server else { return }
+        let current = server.serverID
+        let moved = current != serverID
+        serverID = current
+        serverNotice = server.notice
+        if tokens.grant != nil, server.sessionServerID != current {
+            if case let .signedIn(email) = stage {
+                self.email = email
+            }
+            // Not revoked at the old pool, which is gone or out of reach: the session just ends.
+            tokens.signOut()
+            onSignOut?()
+            notice = Self.serverMoved
+            startOver()
+            stage = Self.stage(method: method, grant: nil, server: server)
+        } else if moved, !isSignedIn {
+            startOver()
+            stage = Self.stage(method: method, grant: nil, server: server)
+        }
+        if stage != .settingUp {
+            stillSettingUp = false
+        }
+    }
 }
 
 extension Character {

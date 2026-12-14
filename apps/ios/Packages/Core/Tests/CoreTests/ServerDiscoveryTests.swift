@@ -46,7 +46,7 @@ struct ServerDiscoveryTests {
     }
 
     @Test
-    func `a kept file changed on the device is ignored`() async throws {
+    func `a kept file changed on the device is ignored`() throws {
         let file = try SettingsFile.signed()
         try store.save(KeptServerSettings(
             file: SettingsFile.tampered(file) { $0["apiBaseURL"] = "https://elsewhere.example" },
@@ -112,8 +112,8 @@ struct ServerDiscoveryTests {
     @Test
     func `coming forward looks again after ten minutes, an unreachable server after half a minute`() async throws {
         let discovery = try launch()
-        await discovery.refresh(.launch)
-        #expect(host.fetches.count == 1)
+        await discovery.refresh(.foreground)
+        #expect(host.fetches.count == 1, "the first look, as the app starts")
 
         await discovery.refresh(.foreground)
         await discovery.refresh(.unreachable)
@@ -158,7 +158,8 @@ struct ServerDiscoveryTests {
 
     @Test
     func `a session belongs to the server it was started with, across launches, until the server changes`()
-        async throws {
+        async throws
+    {
         let discovery = try launch()
         discovery.sessionStarted()
         #expect(!discovery.sessionBelongsToServer, "no server yet, so no session of it")

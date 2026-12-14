@@ -58,7 +58,8 @@ final class ShareViewController: UIViewController {
         #if DEBUG
             configuration = DevOverrides.applied(to: configuration)
         #endif
-        return configuration
+        // In a build that finds its server: the one of the settings file the app kept.
+        return configuration.withKeptServer()
     }
 
     private func makeModel(_ configuration: AppConfiguration, content: SharedContent) -> ShareLinkModel {
