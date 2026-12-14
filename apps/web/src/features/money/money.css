@@ -1,0 +1,122 @@
+/* The money screens' own layout. Colors, type, and space are the design tokens'; every component
+   is the design language's, and nothing here styles a `ds-` class. */
+
+/* Take-home and supplies beside payday where the window has room for two readable columns (the
+   iPad's wide layout), one under the other elsewhere: take-home, payday, then supplies. */
+.money-columns {
+  display: grid;
+  gap: var(--spacingLg);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 70rem) {
+  .money-columns {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'take-home payday'
+      'supplies payday';
+    grid-template-rows: auto 1fr;
+  }
+
+  .money-take-home {
+    grid-area: take-home;
+  }
+
+  .money-payday {
+    grid-area: payday;
+  }
+
+  .money-supplies {
+    grid-area: supplies;
+  }
+}
+
+/* "< November 2026 >": the month a screen shows, between the steps to the months around it. */
+.money-stepper {
+  display: flex;
+  align-items: center;
+  gap: var(--spacingSm);
+}
+
+.money-stepper-month {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font: var(--typeTitle3);
+  color: var(--textPrimary);
+}
+
+/* An amount over the few words that say where its statement stands, at a row's end. */
+.money-standing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacingXxs);
+}
+
+.money-note {
+  margin: 0;
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+.money-words {
+  margin: 0;
+  font: var(--typeSubheadline);
+  color: var(--textSecondary);
+}
+
+/* One line of a statement or a split; a hairline parts it from the line before. */
+.money-line {
+  display: grid;
+  gap: var(--spacingXs);
+}
+
+.money-line + .money-line {
+  border-top: 1px solid var(--separator);
+  padding-top: var(--spacingSm);
+  margin-top: var(--spacingSm);
+}
+
+.money-line-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacingSm);
+}
+
+.money-line-name {
+  margin: 0;
+  font: var(--typeHeadline);
+  color: var(--textPrimary);
+  overflow-wrap: anywhere;
+}
+
+.money-line-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacingXs);
+  font: var(--typeMetadata);
+  color: var(--textSecondary);
+}
+
+.money-line-marks,
+.money-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacingXs);
+}
+
+.money-form {
+  display: grid;
+  gap: var(--spacingMd);
+}
+
+.money-lines {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
