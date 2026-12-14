@@ -7,11 +7,14 @@ import {
   MAX_DESCRIPTION_STYLE_LENGTH,
 } from './description-style.ts';
 import {
+  CODE_LINE_RESERVE,
   DEPOP_DRAFT_LENGTH,
   depopDescription,
   EMAIL_ADDRESS,
+  fitVintedCopy,
   HASHTAG,
   MARKETPLACE_COPY_LIMITS,
+  POSHMARK_DRAFT_LENGTH,
   VINTED_COPY_LIMITS,
   VINTED_DRAFT_LENGTH,
 } from './marketplace-copy.ts';
@@ -36,6 +39,14 @@ describe('description style layouts', () => {
     expect(DESCRIPTION_STYLE_LAYOUTS[0]?.depop).toBe(DEFAULT_DEPOP_DESCRIPTION_STYLE);
     expect(DESCRIPTION_STYLE_LAYOUTS[1]?.depop).toBe(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE);
     expect(new Set(DESCRIPTION_STYLE_LAYOUTS.map((layout) => layout.depop)).size).toBe(2);
+  });
+
+  it('says where each layout is used: the default on Depop, the details list on all three', () => {
+    const [byDefault, detailsList] = DESCRIPTION_STYLE_LAYOUTS;
+    // Listora's default shapes the Depop draft only; a layout saved as the seller's own is
+    // used on every site that takes one.
+    expect(byDefault?.summary).toMatch(/Used on Depop only\.$/);
+    expect(detailsList?.summary).toMatch(/Used on Depop, Poshmark, and Vinted\.$/);
   });
 
   it('keeps every layout a style a seller can save: trimmed, and within the limit', () => {
@@ -134,6 +145,17 @@ function onEachSite(styled: { description: string; hashtags: readonly string[] }
 /** Five measurement lines of the longest kind, as Listora adds them to a details list. */
 const MEASUREMENT_LINES = 5 * '\n• Pit to pit: 21.25"'.length;
 
+/**
+ * `description` with the measurement lines where the app writes them (`MeasurementCopy` in the
+ * iPhone app's Core): after the last bulleted line.
+ */
+function withMeasurements(description: string, measurements: readonly string[]): string {
+  const lines = description.split('\n');
+  const last = lines.findLastIndex((line) => line.startsWith('• '));
+  lines.splice(last + 1, 0, ...measurements);
+  return lines.join('\n');
+}
+
 /** Invented items written in the details-list layout, none of them a real listing's text. */
 const INVENTED_ITEMS = [
   exampleOf(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE),
@@ -207,15 +229,40 @@ describe('the details-list layout on Poshmark and Vinted', () => {
     for (const item of INVENTED_ITEMS) {
       const { depop, poshmark, vinted } = onEachSite(item);
       expect(depop.length + MEASUREMENT_LINES).toBeLessThanOrEqual(DEPOP_DRAFT_LENGTH);
-      // Poshmark keeps the item's code in its private SKU field, so the description has it all.
-      expect(poshmark.description.length + MEASUREMENT_LINES).toBeLessThanOrEqual(
+      // Poshmark keeps the item's code in its private SKU field, so only the measurements
+      // come off its limit.
+      expect(poshmark.description.length).toBeLessThanOrEqual(POSHMARK_DRAFT_LENGTH);
+      // Vinted's description ends with the code line the scripts add.
+      expect(vinted.description.length).toBeLessThanOrEqual(VINTED_DRAFT_LENGTH);
+      // Within Vinted's form already, so the fit after the AI answers changes nothing.
+      expect(fitVintedCopy(vinted)).toEqual(vinted);
+    }
+  });
+
+  it('takes the measurements at the end of the details list on all three sites', () => {
+    const measurements = ['• Pit to pit: 21.25"', '• Length: 27.5"', '• Waist: 40 cm'];
+    for (const item of INVENTED_ITEMS) {
+      const { depop, poshmark, vinted } = onEachSite(item);
+      const hashtags = item.hashtags.map((tag) => `#${tag}`).join(' ');
+      for (const description of [depop, poshmark.description, vinted.description]) {
+        const written = withMeasurements(description, measurements);
+        // After the list's own last line, before the hashtags, which still end the copy.
+        const parts = written.split('\n\n');
+        expect(parts.at(-1)).toBe(hashtags);
+        expect(parts.at(-2)?.split('\n').slice(-3)).toEqual(measurements);
+        expect(parts.at(-2)?.split('\n')[0]).toMatch(/^• (Brand|Size): /);
+      }
+      // Each stays inside its site's limit, Vinted's with the longest code line after it.
+      const most = Array.from({ length: 5 }, () => '• Pit to pit: 999.99 cm');
+      expect(withMeasurements(depop, most).length).toBeLessThanOrEqual(
+        MARKETPLACE_COPY_LIMITS.depop.description - CODE_LINE_RESERVE,
+      );
+      expect(withMeasurements(poshmark.description, most).length).toBeLessThanOrEqual(
         MARKETPLACE_COPY_LIMITS.poshmark.description,
       );
-      // Vinted's description ends with the code line the scripts add.
-      expect(vinted.description.length + MEASUREMENT_LINES).toBeLessThanOrEqual(
-        VINTED_DRAFT_LENGTH,
-      );
-      expect(VINTED_DRAFT_LENGTH).toBeLessThan(VINTED_COPY_LIMITS.description);
+      expect(
+        withMeasurements(vinted.description, most).length + CODE_LINE_RESERVE,
+      ).toBeLessThanOrEqual(VINTED_COPY_LIMITS.description);
     }
   });
 

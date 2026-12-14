@@ -24,7 +24,7 @@ extension SettingsView {
         }
     }
 
-    /// The screens of the account's own settings: its invites and its description style.
+    /// The screens of the account's own settings: its invites and its listing layout.
     @ViewBuilder
     func accountScreen(for destination: SettingsDestination) -> some View {
         switch destination {
@@ -41,14 +41,15 @@ extension SettingsView {
         }
     }
 
-    /// Selling > Description style: how Listora's AI writes the seller's Depop drafts.
+    /// Selling > Listing layout: how Listora's AI writes the seller's listings on Depop, Poshmark,
+    /// and Vinted.
     @ViewBuilder
     var descriptionStyleRow: some View {
         if descriptionStyle != nil {
             NavigationLink(value: SettingsDestination.descriptionStyle) {
                 ListRow(
-                    "Description style",
-                    subtitle: "How Listora writes your Depop listings",
+                    "Listing layout",
+                    subtitle: "How Listora writes your listings on Depop, Poshmark, and Vinted",
                     systemImage: "text.quote",
                 )
             }

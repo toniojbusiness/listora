@@ -3,7 +3,7 @@ import DesignSystem
 import SwiftUI
 
 /// The review's measurements: only those that fit the item's category, each typed on the in-app
-/// keypad (or spoken: "pit to pit 21"). They go into the Depop description too.
+/// keypad (or spoken: "pit to pit 21"). They go into the Depop, Poshmark, and Vinted descriptions too.
 struct MeasurementsSection: View {
     let rows: [MeasurementRow]
     let onSet: (MeasurementKind, Double?) -> Void
@@ -14,7 +14,8 @@ struct MeasurementsSection: View {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 SectionHeader(
                     "Measurements",
-                    subtitle: "Laid flat, in inches. Say \"pit to pit 21\" or tap one. Depop's description lists them.",
+                    subtitle: "Laid flat, in inches. Say \"pit to pit 21\" or tap one. "
+                        + "Your Depop, Poshmark, and Vinted descriptions list them.",
                 )
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in

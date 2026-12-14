@@ -1,21 +1,24 @@
 /**
- * The seller's description style (docs/features/description-style.md): instructions for how the
- * item analysis writes their listing copy. Listora's default style for Depop is the structure
- * measured on a working Depop shop's listings; a seller who sells differently saves their own
- * in Settings, and it replaces the default for their account. The default goes in the cached
- * system prompt, so only a seller's own style adds tokens to a call. Settings also offers
- * Listora's layouts (`DESCRIPTION_STYLE_LAYOUTS`) as starting points: picking one other than the
- * default saves its instructions as the seller's own style, theirs to edit from then on.
+ * The seller's listing layout (docs/features/description-style.md; "description style" in the
+ * code and the stored data, from when it shaped the Depop draft only): instructions for how the
+ * item analysis writes their listing copy. Listora's default is the structure measured on a
+ * working Depop shop's listings; a seller who sells differently saves their own in Settings,
+ * and it replaces the default for their account. The default goes in the cached system prompt,
+ * so only a seller's own layout adds tokens to a call. Settings also offers Listora's layouts
+ * (`DESCRIPTION_STYLE_LAYOUTS`) as starting points: picking one other than the default saves
+ * its instructions as the seller's own layout, theirs to edit from then on.
  *
- * The default shapes the Depop draft only. A seller's own style is their layout on every site
- * that takes one: the Depop draft, the Poshmark draft, and the item's own title and description,
- * which a Vinted listing starts from. A style is written once, in Depop's terms (the title line
- * inside the description, hashtags named apart), and the system prompt says how each of the
- * other sites takes it (`ITEM_ANALYSIS_SYSTEM`, "Description style").
+ * The default shapes the Depop draft only. A seller's own layout is used on every site that
+ * takes one: the Depop draft, the Poshmark draft, and the item's own title and description,
+ * which a Vinted listing starts from. A layout is written once, in Depop's terms (the title
+ * line inside the description, hashtags named apart), and the system prompt says how each of
+ * the other sites takes it (`ITEM_ANALYSIS_SYSTEM`, "Description style"). The field that holds
+ * it is still named `depop`, in the table, the contract, and here: renaming it would break the
+ * rows and the apps that have it.
  */
 import type { DbExecutor } from '@listora/db';
 
-/** Characters a seller's own style may have (the column's check). */
+/** Characters a seller's own layout may have (the column's check). */
 export const MAX_DESCRIPTION_STYLE_LENGTH = 4_000;
 
 /**
@@ -97,15 +100,15 @@ A relaxed utility shirt in a soft olive green cotton. It has a point collar, a f
 
 Hashtags for it: madewell, utilityshirt, casual`;
 
-/** A layout Listora offers in Settings as a starting point for the seller's style. */
+/** A layout Listora offers in Settings as a starting point for the seller's own. */
 export interface DescriptionStyleLayout {
   /** Stable name of the layout, for the apps (`default`, `details_list`). */
   readonly id: string;
   /** What the seller reads on the choice. */
   readonly name: string;
-  /** One sentence on what a description in this layout holds. */
+  /** What a listing in this layout holds, and the sites it is used on. */
   readonly summary: string;
-  /** The layout's instructions, which become the seller's style once saved. */
+  /** The layout's instructions, which become the seller's own layout once saved. */
   readonly depop: string;
 }
 
@@ -116,7 +119,7 @@ export const DESCRIPTION_STYLE_LAYOUTS: readonly DescriptionStyleLayout[] = [
     name: "Listora's default",
     summary:
       'A title line with the size and a color emoji, an upbeat paragraph, a styling note, a ' +
-      'spec list, a condition sentence, and 4 or 5 hashtags.',
+      'spec list, a condition sentence, and 4 or 5 hashtags. Used on Depop only.',
     depop: DEFAULT_DEPOP_DESCRIPTION_STYLE,
   },
   {
@@ -124,21 +127,22 @@ export const DESCRIPTION_STYLE_LAYOUTS: readonly DescriptionStyleLayout[] = [
     name: 'Details list',
     summary:
       'A title line with the size, 2 or 3 plain sentences, a list of brand, size, material, ' +
-      'condition, and your measurements, and 3 hashtags.',
+      'condition, and your measurements, and 3 hashtags. Used on Depop, Poshmark, and Vinted.',
     depop: DETAILS_LIST_DEPOP_DESCRIPTION_STYLE,
   },
 ];
 
-/** How the analysis writes one account's copy: the seller's own style, else none. */
+/** How the analysis writes one account's copy: the seller's own layout, else none. */
 export interface DescriptionStyle {
   /**
-   * The seller's own style, written in Depop's terms; it shapes the Poshmark draft and the
-   * item's own copy (Vinted's) as well. `null` means Listora's default, on Depop only.
+   * The seller's own listing layout, written in Depop's terms and used on Depop, Poshmark, and
+   * Vinted (the item's own copy). `null` means Listora's default, on Depop only. The name is
+   * the stored field's.
    */
   readonly depop: string | null;
 }
 
-/** The account's description style; an account that never saved one has Listora's default. */
+/** The account's listing layout; an account that never saved one has Listora's default. */
 export async function loadDescriptionStyle(
   executor: DbExecutor,
   accountId: string,
@@ -152,7 +156,7 @@ export async function loadDescriptionStyle(
 }
 
 /**
- * Saves the account's description style: a text replaces the default, `null` goes back to
+ * Saves the account's listing layout: a text replaces the default, `null` goes back to
  * Listora's default. The caller trims the text and checks its length.
  */
 export async function saveDescriptionStyle(

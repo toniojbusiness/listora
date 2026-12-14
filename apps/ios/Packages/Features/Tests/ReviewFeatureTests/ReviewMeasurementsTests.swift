@@ -6,7 +6,7 @@ import Testing
 @testable import ReviewFeature
 
 /// Measurements on the review: spoken or typed, saved in the item's `measurements`, and written
-/// into the Depop description.
+/// into the descriptions that carry them (Depop's here; `MeasurementCopyTests` has the others).
 @MainActor
 struct ReviewMeasurementsTests {
     let harness = ReviewFlowHarness()
@@ -103,7 +103,7 @@ struct ReviewMeasurementsTests {
     }
 
     @Test
-    func `a typed measurement is saved with Continue and written into the Depop description only`() async throws {
+    func `a typed measurement is saved with Continue and written into Depop's description, not eBay's`() async throws {
         await harness.scriptHappyPath()
         let model = harness.model()
         await model.start()

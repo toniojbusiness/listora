@@ -95,7 +95,10 @@ final class SettingsUITests: XCTestCase {
         let server = try XCTUnwrap(server)
         openSettings()
         reveal(app.buttons["settings.descriptionStyle"]).tap()
-        XCTAssertTrue(app.navigationBars["Description style"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Listing layout"].waitForExistence(timeout: 5))
+        // The screen says where a layout of the seller's own is used.
+        let everySite = NSPredicate(format: "label CONTAINS %@", "on Depop, Poshmark, and Vinted")
+        XCTAssertTrue(app.staticTexts.containing(everySite).firstMatch.waitForExistence(timeout: 5))
         // Listora's default fills the editor and is the layout chosen, with nothing to save yet.
         let defaultLayout = app.buttons["descriptionStyle.layout.default"]
         let detailsLayout = app.buttons["descriptionStyle.layout.details_list"]

@@ -1,11 +1,16 @@
-# Description style
+# Listing layout (description style)
 
-How Listora's AI writes a seller's listing copy. Each account has a description style: the
-instructions the item analysis follows when it writes the Depop draft. It starts as Listora's
-default, and a seller who sells differently picks another of Listora's layouts or writes their
-own in Settings. A seller's own style also shapes the Poshmark draft and the copy a Vinted
-listing starts from ("On Poshmark and Vinted" below). The titles also learn from the seller's
-own sold items ("Title words" below).
+How Listora's AI writes a seller's listing copy. Each account has a listing layout: the
+instructions the item analysis follows when it writes the listing. It starts as Listora's
+default, which shapes the Depop draft, and a seller who sells differently picks another of
+Listora's layouts or writes their own in Settings. A seller's own layout is used on Depop, on
+Poshmark, and on Vinted ("On Poshmark and Vinted" below). The titles also learn from the
+seller's own sold items ("Title words" below).
+
+The seller reads "Listing layout" everywhere. The code, the API, and the table still say
+"description style", and the field that holds the layout is still `depop`: both names date from
+when it shaped the Depop draft only, and renaming them would break the stored rows and the apps
+that have the contract ("Settings and the API" below).
 The code is `packages/analysis/src/description-style.ts` (the default, the layouts, and the
 setting), `own-title-words.ts` beside it, the prompt in `packages/analysis/src/prompt.ts`, each
 site's limits in `packages/analysis/src/marketplace-copy.ts`, the API in
@@ -84,9 +89,9 @@ Where a site forces a difference:
 | Title line                 | The description's first line (Depop has no title)    | The title, at most 80 characters; not repeated in the description                | The title, 3 to 100 characters; not repeated in the description       |
 | Paragraph and details list | In the description                                   | The same                                                                         | The same                                                              |
 | Hashtags                   | Their own field, at most 5, never in the description | No field: the description's last line, each with its `#`                         | The same as Poshmark                                                  |
-| Description length         | 1,000 with the hashtags; the draft aims at 929       | 1,500                                                                            | 2,000; the draft aims at 1,929                                        |
+| Description length         | 1,000 with the hashtags; the draft aims at 929       | 1,500; the draft aims at 1,380                                                   | 2,000; the item's own description is held to 1,809                    |
 | The item's code            | A line above the hashtags, added by the scripts      | Poshmark's private SKU field, never the description ([poshmark.md](poshmark.md)) | The description's last line, after the hashtags, added by the scripts |
-| Measurements               | Added by the app at the end of the details list      | Not written yet (see "Open items")                                               | Not written yet                                                       |
+| Measurements               | Added by the app at the end of the details list      | The same, above the hashtags                                                     | The same as Poshmark                                                  |
 
 - **A title too long for the title field** drops its least telling words; the brand, the item
   type, and the size stay.
@@ -103,10 +108,16 @@ Where a site forces a difference:
   Poshmark's own word list (replicas, "inspired by") is checked before a listing is sent
   ([poshmark.md](poshmark.md)).
 - **The limits.** The output schema refuses a Poshmark title over 80 characters or description
-  over 1,500, as before. Vinted's are aims in the prompt (`VINTED_COPY_LIMITS`,
-  `VINTED_DRAFT_LENGTH`: 2,000 less the 71 its code line takes), since the item's own copy may be
-  longer for other uses; copy over them is refused with the reason when the listing is sent to
-  Vinted, never a failed analysis.
+  over 1,500, as before; the prompt aims the description at 1,380 (`POSHMARK_DRAFT_LENGTH`), so
+  the seller's measurements fit in it. Vinted's are enforced in code after the AI answers: the
+  schema allows the item's own copy more than Vinted takes, so `fitVintedCopy` holds the title
+  to 100 characters and the description to 1,809 (`VINTED_COPY_LIMITS`, `VINTED_DRAFT_LENGTH`:
+  2,000 less the 71 its code line takes and the 120 five measurement lines take). It shortens
+  between words, keeps the hashtags and the details list, and never fails an analysis
+  ([ai.md](ai.md), "The item's own copy is held to Vinted's form"). Copy the seller made longer
+  afterwards is still refused with the reason when the listing is sent to Vinted.
+- **The measurements.** The app writes them into all three: after the details list's last
+  line, which on Poshmark and Vinted is above the hashtags ([measurements.md](measurements.md)).
 - **The same facts.** The three state one brand, size, material, and condition, and every flaw.
 - **Listora's lines.** A part the style leaves to Listora (the measurements, the item's code)
   is left out of all three.
@@ -170,58 +181,66 @@ marketplace's own search in the browser, on its sold listings where it has them
 
 ## Settings and the API
 
-Settings > Selling > Description style shows Listora's layouts, the one in use checked, above
-an editor filled with the account's style. Tapping a layout fills the editor with its
-instructions; nothing is saved until Save, so the seller reads them first and can make them
-theirs. Once the text is no layout's, word for word, the screen says "Your own words". Save
-keeps the text on the server (it is off until something changed, and while the text is blank or
-over 4,000 characters); a failed save keeps the text and says why. Picking "Listora's default"
-and saving goes back to the default.
+Settings > Selling > Listing layout ("How Listora writes your listings on Depop, Poshmark, and
+Vinted") shows Listora's layouts under "Start from", the one in use checked, above an editor
+filled with the account's layout. The screen says where a layout is used: one of the seller's
+own on Depop, Poshmark, and Vinted, Listora's default on the Depop drafts only; each layout's
+summary ends with the same ("Used on Depop only.", "Used on Depop, Poshmark, and Vinted.").
+Tapping a layout fills the editor with its instructions; nothing is saved until Save, so the
+seller reads them first and can make them theirs. Once the text is no layout's, word for word,
+the screen says "Your own words". Save keeps the text on the server (it is off until something
+changed, and while the text is blank or over 4,000 characters); a failed save keeps the text and
+says why. Picking "Listora's default" and saving goes back to the default.
 
 `getDescriptionStyle` and `replaceDescriptionStyle` (`GET` and `PUT
-/v1/account/description-style`, tag `account`):
+/v1/account/description-style`, tag `account`; summaries "Get my listing layout" and "Replace my
+listing layout"). The path, the operations, the schemas, and the `depop` fields keep their
+names, so stored rows and the apps that have the contract are untouched; only the words changed:
 
-- `DescriptionStyle` has `depop`, the style the Depop draft is written in, `depopIsDefault`,
-  true when it is Listora's default (an account that never saved its own gets the default's text,
-  so the app can show it as the starting point), and `layouts`, the layouts Listora offers, its
-  default first: each a `DescriptionStyleLayout` with an `id` (`default`, `details_list`), a
-  `name` and a `summary` for the seller, and its instructions in `depop`. The names and words
-  live on the server, so every app shows the same ones. The style is a layout while its `depop`
-  equals that layout's.
+- `DescriptionStyle` has `depop`, the layout in use, written in Depop's terms (the seller's own,
+  which Depop, Poshmark, and Vinted listings follow, or Listora's default, which the Depop draft
+  follows), `depopIsDefault`, true when it is Listora's default (an account that never saved its
+  own gets the default's text, so the app can show it as the starting point), and `layouts`, the
+  layouts Listora offers, its default first: each a `DescriptionStyleLayout` with an `id`
+  (`default`, `details_list`), a `name` and a `summary` for the seller, and its instructions in
+  `depop`. The names and words live on the server, so every app shows the same ones. The layout
+  in use is one of them while its `depop` equals that layout's.
 - `PUT` saves `depop`, trimmed; one blank after trimming is `422 validation_failed` with the
-  field, and one over 4,000 characters breaks the contract's schema (also `422`). A body without
-  `depop` goes back to the default, and so does saving the default's own text unchanged, so the
-  account keeps getting the default's updates.
-- The style is the account's (the shop's voice), so a member who is not its owner or an admin
-  changing it gets `403 forbidden`.
+  field ("Enter a layout, or leave it out to use Listora's default."), and one over 4,000
+  characters breaks the contract's schema (also `422`). A body without `depop` goes back to the
+  default, and so does saving the default's own text unchanged, so the account keeps getting the
+  default's updates.
+- The layout is the account's (the shop's voice), so a member who is not its owner or an admin
+  changing it gets `403 forbidden` ("Only the account's owner can change the listing layout.").
 
 ## Local development
 
-Nothing extra: the fake AI answers from fixtures whatever the style and the title words
+Nothing extra: the fake AI answers from fixtures whatever the layout and the title words
 ([ai.md](ai.md), "Providers"), so a layout's wording is only seen with the real provider.
 `description-style.test.ts` holds each layout's example to its own rules, and invented items in
-the details-list layout to Poshmark's and Vinted's limits as each site takes them;
-`prompt.test.ts` holds the system prompt to the rules above;
-`own-title-words.test.ts` has the golden cases on invented sales, and
-`own-title-words.int.test.ts` reads them from Postgres. `StubAPIServer+DescriptionStyle.swift`
-answers the endpoints for the UI tests, and `SettingsUITests` covers picking a layout, editing
-it, and going back to the default.
+the details-list layout, with their measurements, to Poshmark's and Vinted's limits as each
+site takes them; `marketplace-copy.test.ts` holds the fit of the item's own copy to Vinted's
+form (at the limit, one over, the hashtags and the details list kept, room for the code line),
+through the analysis with the fake AI too; `prompt.test.ts` holds the system prompt to the rules
+above; `own-title-words.test.ts` has the golden cases on invented sales, and
+`own-title-words.int.test.ts` reads them from Postgres. `description-style.int.test.ts` covers
+the API. `StubAPIServer+DescriptionStyle.swift` answers the endpoints for the UI tests, and
+`SettingsUITests` covers the screen's name and words, picking a layout, editing it, and going
+back to the default.
 
 ## Open items
 
-- The measurements are written into the Depop description only
-  ([measurements.md](measurements.md)): the app adds them when it fills a draft
-  (`MeasurementCopy.marketplaces` in `Core`). The Poshmark and Vinted copy is ready for them, the
-  details list being its last bulleted part and each site's limit leaving room for five lines,
-  but the app does not write them there yet.
-- Settings and the API still call the style Depop's (`depop`, "the style the Depop draft is
-  written in"), though a seller's own style now shapes Poshmark and Vinted too.
+- The stored field and the API still name the layout `depop` and "description style", kept so
+  that existing rows and clients keep working; only the words a seller or a developer reads
+  were renamed.
 - A Vinted listing has no draft of its own from the analysis, so the item's own description
   carries the hashtags a Vinted listing needs.
-- How closely the model keeps a style on the other two sites is only seen with the real
+- How closely the model keeps a layout on the other two sites is only seen with the real
   provider; the fake AI answers from fixtures.
-- The measurements are one line each inside the details list, as on every Depop description,
-  rather than one "Measurements:" line.
+- The measurements are one line each inside the details list, on every site, rather than one
+  "Measurements:" line.
+- The fit of the item's own copy runs when the AI answers. Copy the seller edits afterwards is
+  checked, not shortened, when the listing is sent to Vinted.
 
 ## Data
 

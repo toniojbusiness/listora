@@ -15,6 +15,7 @@ import { DEFAULT_DEPOP_DESCRIPTION_STYLE } from './description-style.ts';
 import {
   DEPOP_DRAFT_LENGTH,
   MARKETPLACE_COPY_LIMITS as LIMITS,
+  POSHMARK_DRAFT_LENGTH,
   VINTED_COPY_LIMITS,
   VINTED_DRAFT_LENGTH,
 } from './marketplace-copy.ts';
@@ -82,7 +83,7 @@ Listing copy
     in hashtags and never in the description); no email addresses. The title is a short
     headline.
   - poshmark: fashion copy (brand, style, fit, how to wear it); title at most
-    ${String(LIMITS.poshmark.title)} characters, description at most ${String(LIMITS.poshmark.description)}.
+    ${String(LIMITS.poshmark.title)} characters, description at most ${String(POSHMARK_DRAFT_LENGTH)}.
   - mercari: plain, factual copy; title at most ${String(LIMITS.mercari.title)} characters,
     description at most ${String(LIMITS.mercari.description)}.
 

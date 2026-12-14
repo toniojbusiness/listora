@@ -61,8 +61,8 @@ reopened item whose photos changed since its analysis was applied is analyzed ag
 - **Save** stores the price, the highest floor, and status `ready`, and shows the item's
   client code when it has one ([clients.md](clients.md#where-the-seller-sees-a-code)).
 - **Measurements.** Pit to pit, length, waist, inseam, and rise, only those that fit the item's
-  category, on the in-app keypad or spoken; they go into the Depop description
-  ([measurements.md](measurements.md)).
+  category, on the in-app keypad or spoken; they go into the Depop, Poshmark, and Vinted
+  descriptions ([measurements.md](measurements.md)).
 - **Voice and fast corrections.** Hold the mic and say what to change, touch and hold a detail
   for common values, or swipe to the next detail to check: [voice.md](voice.md).
 

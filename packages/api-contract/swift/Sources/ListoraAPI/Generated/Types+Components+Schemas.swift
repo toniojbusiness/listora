@@ -687,15 +687,20 @@ extension Components {
                 case businessName
             }
         }
-        /// How the item analysis writes the account's listing copy: instructions for the model, in the
-        /// seller's words. Listora's default is the structure that works on Depop (a title line with the
-        /// size and a color emoji, an enthusiastic paragraph, a bulleted spec list, a hedged condition
-        /// sentence, and 4-5 hashtags with the brand first).
+        /// The seller's listing layout: how the item analysis writes the account's listing copy, as
+        /// instructions for the model in the seller's words. A seller's own layout is used on Depop, on
+        /// Poshmark, and on Vinted, each as far as its form allows. Listora's default is the structure
+        /// that works on Depop (a title line with the size and a color emoji, an enthusiastic paragraph,
+        /// a bulleted spec list, a hedged condition sentence, and 4-5 hashtags with the brand first) and
+        /// shapes the Depop draft only. The schema and its `depop` fields keep the names they had when
+        /// the layout shaped the Depop draft only.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/DescriptionStyle`.
         public struct DescriptionStyle: Codable, Hashable, Sendable {
-            /// The style the Depop draft is written in, the seller's own or Listora's default.
+            /// The layout in use, written in Depop's terms: the seller's own, which Depop, Poshmark, and
+            /// Vinted listings follow, or Listora's default, which the Depop draft follows.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/DescriptionStyle/depop`.
             public var depop: Swift.String
@@ -704,9 +709,9 @@ extension Components {
             /// - Remark: Generated from `#/components/schemas/DescriptionStyle/depopIsDefault`.
             public var depopIsDefault: Swift.Bool
             /// The layouts Listora offers as a starting point, its default first. Saving a layout's
-            /// `depop` makes it the seller's style (the default's goes back to Listora's default), and
-            /// the seller can edit it from there. The style is a layout while its `depop` equals that
-            /// layout's, word for word.
+            /// `depop` makes it the seller's own layout (the default's goes back to Listora's default),
+            /// and the seller can edit it from there. The layout in use is one of these while its
+            /// `depop` equals that layout's, word for word.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/DescriptionStyle/layouts`.
@@ -714,7 +719,7 @@ extension Components {
             /// Creates a new `DescriptionStyle`.
             ///
             /// - Parameters:
-            ///   - depop: The style the Depop draft is written in, the seller's own or Listora's default.
+            ///   - depop: The layout in use, written in Depop's terms: the seller's own, which Depop, Poshmark, and
             ///   - depopIsDefault: True when `depop` is Listora's default, because the seller never saved their own.
             ///   - layouts: The layouts Listora offers as a starting point, its default first. Saving a layout's
             public init(
@@ -732,7 +737,9 @@ extension Components {
                 case layouts
             }
         }
-        /// The seller's own style; one left out goes back to Listora's default.
+        /// The seller's own listing layout, used on Depop, Poshmark, and Vinted; one left out goes back
+        /// to Listora's default.
+        ///
         ///
         /// - Remark: Generated from `#/components/schemas/DescriptionStyleReplace`.
         public struct DescriptionStyleReplace: Codable, Hashable, Sendable {
@@ -24761,7 +24768,7 @@ extension Components {
                 ])
             }
         }
-        /// A layout for descriptions that Listora offers, with the instructions it stands for.
+        /// A listing layout that Listora offers, with the instructions it stands for.
         ///
         /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout`.
         public struct DescriptionStyleLayout: Codable, Hashable, Sendable {
@@ -24773,11 +24780,11 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout/name`.
             public var name: Swift.String
-            /// One sentence on what a description in this layout holds.
+            /// What a listing in this layout holds and the sites it is used on, for the seller.
             ///
             /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout/summary`.
             public var summary: Swift.String
-            /// The layout's instructions, to save as the account's `depop` style.
+            /// The layout's instructions, to save as the account's `depop`.
             ///
             /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout/depop`.
             public var depop: Swift.String
@@ -24786,8 +24793,8 @@ extension Components {
             /// - Parameters:
             ///   - id: The layout's stable name (`default`, `details_list`); more may be added.
             ///   - name: What the seller reads on the choice.
-            ///   - summary: One sentence on what a description in this layout holds.
-            ///   - depop: The layout's instructions, to save as the account's `depop` style.
+            ///   - summary: What a listing in this layout holds and the sites it is used on, for the seller.
+            ///   - depop: The layout's instructions, to save as the account's `depop`.
             public init(
                 id: Swift.String,
                 name: Swift.String,

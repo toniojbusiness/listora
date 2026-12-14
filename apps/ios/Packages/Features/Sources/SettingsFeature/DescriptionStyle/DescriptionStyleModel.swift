@@ -2,10 +2,11 @@ import APIClient
 import Foundation
 import Observation
 
-/// Settings > Description style: the instructions Listora's AI follows when it writes the
-/// seller's Depop drafts. It starts as Listora's default; the seller picks another of Listora's
-/// layouts or edits the instructions into their own, and saves them on the server. Picking
-/// Listora's default and saving goes back to it. Analyses made after a save follow the style.
+/// Settings > Listing layout: the instructions Listora's AI follows when it writes the seller's
+/// listings. It starts as Listora's default, which shapes the Depop drafts only; the seller picks
+/// another of Listora's layouts or edits the instructions into their own, used on Depop, Poshmark,
+/// and Vinted, and saves them on the server. Picking Listora's default and saving goes back to it.
+/// Analyses made after a save follow the layout.
 @MainActor
 @Observable
 public final class DescriptionStyleModel {
@@ -13,16 +14,16 @@ public final class DescriptionStyleModel {
         /// Nothing read yet.
         case loading
         case loaded
-        /// The style could not be read; `message` is safe to show.
+        /// The layout could not be read; `message` is safe to show.
         case failed(message: String)
     }
 
-    /// Characters a style may have (the contract's limit).
+    /// Characters a layout may have (the contract's limit).
     public static let maxLength = 4000
 
     public private(set) var phase: Phase = .loading
     public private(set) var style: DescriptionStyle?
-    /// The editor's text, filled from the style once it is read.
+    /// The editor's text, filled from the layout once it is read.
     public var draft = ""
     public private(set) var isSaving = false
     /// Why the last save failed, safe to show; nothing was saved then.
@@ -34,7 +35,7 @@ public final class DescriptionStyleModel {
         self.service = service
     }
 
-    /// Reads the style and fills the editor with it.
+    /// Reads the layout and fills the editor with it.
     public func load() async {
         if style == nil {
             phase = .loading
@@ -46,7 +47,7 @@ public final class DescriptionStyleModel {
             saveError = nil
             phase = .loaded
         } catch {
-            // A style already shown stays; the next load tries again.
+            // A layout already shown stays; the next load tries again.
             if style == nil {
                 phase = .failed(message: error.message)
             }
@@ -88,7 +89,7 @@ public final class DescriptionStyleModel {
         hasChanges && !trimmedDraft.isEmpty && length <= Self.maxLength && !isSaving
     }
 
-    /// Saves the editor's text as the account's style; true once the server has it. The server
+    /// Saves the editor's text as the account's layout; true once the server has it. The server
     /// reads Listora's default layout, unedited, as going back to the default, so the account
     /// keeps getting the default's updates.
     public func save() async -> Bool {

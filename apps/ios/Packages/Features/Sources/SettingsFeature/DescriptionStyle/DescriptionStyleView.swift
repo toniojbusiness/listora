@@ -1,10 +1,12 @@
 import DesignSystem
 import SwiftUI
 
-/// Settings > Description style: the instructions Listora's AI follows when it writes the
-/// seller's Depop drafts. The seller picks one of Listora's layouts to start from, which fills
-/// the editor, and makes the instructions theirs there. Save keeps them on the server; picking
-/// Listora's default and saving goes back to the default style.
+/// Settings > Listing layout: the instructions Listora's AI follows when it writes the seller's
+/// listings. The seller picks one of Listora's layouts to start from, which fills the editor, and
+/// makes the instructions theirs there. Their own layout is used on Depop, Poshmark, and Vinted;
+/// Listora's default shapes the Depop drafts only. Save keeps the layout on the server; picking
+/// Listora's default and saving goes back to it. (The type and its identifiers keep the name
+/// "description style", as the API does.)
 struct DescriptionStyleView: View {
     @Bindable var model: DescriptionStyleModel
     @Environment(\.dismiss) private var dismiss
@@ -14,12 +16,12 @@ struct DescriptionStyleView: View {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 switch model.phase {
                 case .loading:
-                    ProgressView("Loading your style…")
+                    ProgressView("Loading your layout…")
                         .frame(maxWidth: .infinity)
                         .padding(.top, Spacing.xl)
                 case let .failed(message):
                     Banner(
-                        "Your style couldn't load",
+                        "Your layout couldn't load",
                         message: message,
                         tone: .failed,
                         identifier: "descriptionStyle.loadError",
@@ -37,7 +39,7 @@ struct DescriptionStyleView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Palette.background)
-        .navigationTitle("Description style")
+        .navigationTitle("Listing layout")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -58,9 +60,10 @@ struct DescriptionStyleView: View {
     @ViewBuilder
     private var editor: some View {
         Text(
-            "How Listora writes your Depop drafts: the layout, the tone, the hashtags. New drafts follow it; "
-                + "items already analyzed keep their copy. Listora always names every flaw, keeps to Depop's "
-                + "limits, and adds your measurements and the item's code itself.",
+            "How Listora writes your listings: the layout, the tone, the hashtags. A layout of your own is used "
+                + "on Depop, Poshmark, and Vinted; Listora's default shapes your Depop drafts only. New drafts "
+                + "follow it; items already analyzed keep their copy. Listora always names every flaw, keeps to "
+                + "each site's limits, and adds your measurements and the item's code itself.",
         )
         .font(Typography.subheadline)
         .foregroundStyle(Palette.textSecondary)
@@ -73,7 +76,7 @@ struct DescriptionStyleView: View {
                 .accessibilityIdentifier("descriptionStyle.depop")
         }
         if let error = model.saveError {
-            Banner("Your style wasn't saved", message: error, tone: .failed, identifier: "descriptionStyle.saveError")
+            Banner("Your layout wasn't saved", message: error, tone: .failed, identifier: "descriptionStyle.saveError")
         }
     }
 
@@ -81,7 +84,7 @@ struct DescriptionStyleView: View {
     /// instructions; Save keeps them.
     private var layoutPicker: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            SectionHeader("Layout", subtitle: "Pick one to start from, then make it yours below.")
+            SectionHeader("Start from", subtitle: "Pick a layout, then make it yours below.")
             VStack(spacing: 0) {
                 ForEach(Array(model.layouts.enumerated()), id: \.element.id) { index, layout in
                     if index > 0 {

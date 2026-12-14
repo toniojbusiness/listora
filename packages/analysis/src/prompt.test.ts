@@ -4,6 +4,8 @@ import { DEFAULT_DEPOP_DESCRIPTION_STYLE } from './description-style.ts';
 import { MAX_ANALYSIS_PHOTOS, scanReadHint, selectAnalysisPhotos } from './input.ts';
 import {
   MARKETPLACE_COPY_LIMITS,
+  MEASUREMENT_LINES_RESERVE,
+  POSHMARK_DRAFT_LENGTH,
   VINTED_COPY_LIMITS,
   VINTED_DRAFT_LENGTH,
 } from './marketplace-copy.ts';
@@ -103,14 +105,19 @@ describe('buildAnalysisRequest', () => {
 
   it("holds each site's copy to that site's limits and rules", () => {
     const { poshmark } = MARKETPLACE_COPY_LIMITS;
+    // Poshmark's description aims under its limit, so the seller's measurements fit in it.
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      `title at most\n    ${String(poshmark.title)} characters, description at most ${String(poshmark.description)}`,
+      `title at most\n    ${String(poshmark.title)} characters, description at most ${String(POSHMARK_DRAFT_LENGTH)}`,
     );
-    // A Vinted listing starts from the item's own copy, less the room its code line takes.
+    expect(POSHMARK_DRAFT_LENGTH).toBe(poshmark.description - MEASUREMENT_LINES_RESERVE);
+    // A Vinted listing starts from the item's own copy, less the room its code line and the
+    // seller's measurements take.
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
       `the title has at most ${String(VINTED_COPY_LIMITS.title)} characters and the description\n  at most ${String(VINTED_DRAFT_LENGTH)}`,
     );
-    expect(VINTED_DRAFT_LENGTH).toBe(VINTED_COPY_LIMITS.description - '\n\nSKU: '.length - 64);
+    expect(VINTED_DRAFT_LENGTH).toBe(
+      VINTED_COPY_LIMITS.description - '\n\nSKU: '.length - 64 - MEASUREMENT_LINES_RESERVE,
+    );
     // Vinted refuses another brand's name as a hashtag; Poshmark and Vinted refuse links.
     expect(ITEM_ANALYSIS_SYSTEM).toContain("Never another brand's name.");
     expect(ITEM_ANALYSIS_SYSTEM).toContain('no contact details or links');

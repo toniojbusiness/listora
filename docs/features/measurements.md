@@ -1,9 +1,10 @@
 # Measurements (iPhone review)
 
 The seller adds an item's garment measurements on the review: pit to pit, length, waist, inseam,
-and rise, laid flat. Depop buyers ask for them before buying vintage and denim, so they also go
-into the Depop description. They are saved in the item's existing `measurements` detail
-([items.md](items.md)); this feature adds no endpoint or table.
+and rise, laid flat. Buyers ask for them before buying vintage and denim, so they also go into
+the item's Depop, Poshmark, and Vinted descriptions, the three sites a seller's own listing
+layout is used on ([description-style.md](description-style.md)). They are saved in the item's
+existing `measurements` detail ([items.md](items.md)); this feature adds no endpoint or table.
 
 Where the code lives:
 
@@ -35,31 +36,59 @@ Where the code lives:
 - **Saved with Continue.** Measurements are the seller's edits to the details, sent with the
   others in Continue's `replaceItem` (provenance "You"). A failed save keeps them on the review
   and shows the error, so Continue tries again.
-- **Into the Depop description.** Listora writes one spec line per measurement in the order a
-  buyer reads them for the category, in the description's own style
+- **Into the description, on Depop, Poshmark, and Vinted.** Listora writes one spec line per
+  measurement in the order a buyer reads them for the category, in the description's own style
   ([description-style.md](description-style.md)): after its last bulleted line with the same
-  bullet (`• Pit to pit: 21"`), or as their own lines at the end when it has no bullets. The
-  review's Depop copy shows them at once, the seller's own edited Depop copy gets them too, and
-  the List flow writes them into the Depop draft. Writing again replaces the lines Listora wrote
+  bullet (`• Pit to pit: 21"`), so they end the details list of a seller's layout, or as their
+  own lines at the end when it has no bullets. Writing again replaces the lines Listora wrote
   (and any line the seller typed for a measurement being written), so a changed or removed
   measurement changes the copy and nothing is listed twice. A draft listing that already exists
-  keeps its copy. The other marketplaces' copy is unchanged. The lines count toward Depop's
-  limit like any copy; going over shows the review's usual warning.
+  keeps its copy. eBay's and Mercari's copy is unchanged (`MeasurementCopy.marketplaces`).
+- **Where each site takes them.**
+
+  | Site     | Which copy                                                                                              | Where the lines land                                                                                                     | The limit they count toward                               |
+  | -------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+  | Depop    | The Depop draft, on the review and when the List flow fills it                                          | After the last bulleted line; the hashtags are a field of their own                                                      | 1,000 with the hashtags and the code line                 |
+  | Poshmark | The Poshmark draft, on the review and when the List flow fills it                                       | After the last bulleted line, above the hashtags that end the description                                                | 1,500; the item's code is in Poshmark's private SKU field |
+  | Vinted   | The item's own description, which a Vinted listing starts from, when the List flow or List all fills it | The same as Poshmark; the scripts add the code line after the hashtags when the listing is sent ([vinted.md](vinted.md)) | 2,000 with the code line                                  |
+
+  A description with no bullets that ends with a line of hashtags (Poshmark and Vinted have no
+  hashtag field, so a seller's layout ends the description with them) gets the measurements
+  above that line, so the hashtags stay last.
+
+- **Room is kept for them.** Five lines of the longest kind take 120 characters
+  (`MEASUREMENT_LINES_RESERVE` in `packages/analysis/src/marketplace-copy.ts`). The analysis
+  writes the Poshmark description within 1,500 less that room, and the item's own description
+  within 2,000 less that room and the 71 characters of the code line; the item's own copy is also
+  held to it in code after the AI answers ([ai.md](ai.md)), so a Vinted listing with every
+  measurement and its code line fits Vinted's 2,000. The lines still count toward each site's
+  limit like any copy: a description the seller made longer shows the review's usual warning
+  (Depop, Poshmark), or is refused with the reason when the listing is sent (Vinted).
+- **On the review.** The Depop and Poshmark copy show the lines at once, and the seller's own
+  edited copy gets them too. Vinted has no copy of its own on the review; its listing gets them
+  when it is filled.
 
 ## Local development
 
-Nothing extra: no credential, no server change. `MeasurementCopyTests` (Core) covers the copy
-and the categories; `ReviewMeasurementsTests` (ReviewFeature) covers the spoken rule, the keypad
-entry, the section's rows, the save, the copy on the review, undo, and a failed save. Fixtures
-are invented.
+Nothing extra: no credential, no server change. `MeasurementCopyTests` (Core) covers the copy on
+each site (a seller's layout with its hashtags, a description without bullets, the room the
+lines take) and the categories; `ReviewMeasurementsTests` (ReviewFeature) covers the spoken rule,
+the keypad entry, the section's rows, the save, the copy on the review, undo, and a failed save.
+On the server side, `description-style.test.ts` holds invented items in the details-list layout,
+with five measurement lines, to each site's limit, and `marketplace-copy.test.ts` holds the room
+kept for them. Fixtures are invented.
 
 ## Open items
 
 - The server's text model (`interpretVoiceCorrection`) does not return measurements; the phone's
   parser reads them.
 - The batch rapid review has no measurements section yet.
-- Measurements are written into Depop's description only; eBay item specifics and the other
-  marketplaces' copy could carry them later.
+- eBay item specifics and Mercari's copy do not carry the measurements; they could later.
+- The lines are written by the app (`MeasurementCopy` in Core), not the server, so the web
+  version will need the same rule on the server or in its own code.
+- Depop's draft keeps no room for the lines beyond what a layout's own length aim leaves (the
+  details-list layout aims at 350 to 600 characters); a long Depop draft with every measurement
+  shows the review's warning.
 
 ## Data
 

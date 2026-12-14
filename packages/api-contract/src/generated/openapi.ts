@@ -124,19 +124,20 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get my description style
-         * @description How the item analysis writes the account's listing copy. An account that never saved its
-         *     own style gets Listora's default, with `depopIsDefault` true, so Settings can show it as the
-         *     starting point.
+         * Get my listing layout
+         * @description The seller's listing layout: how the item analysis writes the account's listing copy on
+         *     Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
+         *     default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
+         *     it as the starting point.
          */
         get: operations["getDescriptionStyle"];
         /**
-         * Replace my description style
-         * @description Saves the seller's own style, which the item analyses requested from then on follow
-         *     (analyses already made keep their copy). A style left out goes back to Listora's default.
-         *     The server trims the text; one that is blank after trimming is `422 validation_failed`.
-         *     The style belongs to the account, so a member who is not its owner or an admin gets
-         *     `403 forbidden`.
+         * Replace my listing layout
+         * @description Saves the seller's own layout, which the item analyses requested from then on follow on
+         *     Depop, Poshmark, and Vinted (analyses already made keep their copy). A layout left out goes
+         *     back to Listora's default. The server trims the text; one that is blank after trimming is
+         *     `422 validation_failed`. The layout belongs to the account, so a member who is not its
+         *     owner or an admin gets `403 forbidden`.
          */
         put: operations["replaceDescriptionStyle"];
         post?: never;
@@ -4357,25 +4358,34 @@ export interface components {
             businessName?: string;
         };
         /**
-         * @description How the item analysis writes the account's listing copy: instructions for the model, in the
-         *     seller's words. Listora's default is the structure that works on Depop (a title line with the
-         *     size and a color emoji, an enthusiastic paragraph, a bulleted spec list, a hedged condition
-         *     sentence, and 4-5 hashtags with the brand first).
+         * @description The seller's listing layout: how the item analysis writes the account's listing copy, as
+         *     instructions for the model in the seller's words. A seller's own layout is used on Depop, on
+         *     Poshmark, and on Vinted, each as far as its form allows. Listora's default is the structure
+         *     that works on Depop (a title line with the size and a color emoji, an enthusiastic paragraph,
+         *     a bulleted spec list, a hedged condition sentence, and 4-5 hashtags with the brand first) and
+         *     shapes the Depop draft only. The schema and its `depop` fields keep the names they had when
+         *     the layout shaped the Depop draft only.
          */
         DescriptionStyle: {
-            /** @description The style the Depop draft is written in, the seller's own or Listora's default. */
+            /**
+             * @description The layout in use, written in Depop's terms: the seller's own, which Depop, Poshmark, and
+             *     Vinted listings follow, or Listora's default, which the Depop draft follows.
+             */
             depop: string;
             /** @description True when `depop` is Listora's default, because the seller never saved their own. */
             depopIsDefault: boolean;
             /**
              * @description The layouts Listora offers as a starting point, its default first. Saving a layout's
-             *     `depop` makes it the seller's style (the default's goes back to Listora's default), and
-             *     the seller can edit it from there. The style is a layout while its `depop` equals that
-             *     layout's, word for word.
+             *     `depop` makes it the seller's own layout (the default's goes back to Listora's default),
+             *     and the seller can edit it from there. The layout in use is one of these while its
+             *     `depop` equals that layout's, word for word.
              */
             layouts: components["schemas"]["DescriptionStyleLayout"][];
         };
-        /** @description The seller's own style; one left out goes back to Listora's default. */
+        /**
+         * @description The seller's own listing layout, used on Depop, Poshmark, and Vinted; one left out goes back
+         *     to Listora's default.
+         */
         DescriptionStyleReplace: {
             depop?: string;
         };
@@ -10454,15 +10464,15 @@ export interface components {
         ClientUpdateSentCreate: {
             via: components["schemas"]["KnownClientUpdateSentVia"];
         };
-        /** @description A layout for descriptions that Listora offers, with the instructions it stands for. */
+        /** @description A listing layout that Listora offers, with the instructions it stands for. */
         DescriptionStyleLayout: {
             /** @description The layout's stable name (`default`, `details_list`); more may be added. */
             id: string;
             /** @description What the seller reads on the choice. */
             name: string;
-            /** @description One sentence on what a description in this layout holds. */
+            /** @description What a listing in this layout holds and the sites it is used on, for the seller. */
             summary: string;
-            /** @description The layout's instructions, to save as the account's `depop` style. */
+            /** @description The layout's instructions, to save as the account's `depop`. */
             depop: string;
         };
         /**
@@ -11448,7 +11458,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The description style. */
+            /** @description The listing layout. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11473,7 +11483,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The saved description style. */
+            /** @description The saved listing layout. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -11482,7 +11492,7 @@ export interface operations {
                     "application/json": components["schemas"]["DescriptionStyle"];
                 };
             };
-            /** @description The person may not change the account's description style (`forbidden`). */
+            /** @description The person may not change the account's listing layout (`forbidden`). */
             403: {
                 headers: {
                     [name: string]: unknown;

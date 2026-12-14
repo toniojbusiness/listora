@@ -2,9 +2,11 @@ import APIClient
 import Foundation
 import ListoraAPI
 
-/// How Listora's AI writes the account's listing copy (docs/features/description-style.md): the
-/// Depop style in the seller's words, or Listora's default when they never saved their own.
+/// The account's listing layout: how Listora's AI writes its listing copy
+/// (docs/features/description-style.md). The seller's own layout is used on Depop, Poshmark, and
+/// Vinted; Listora's default, when they never saved their own, shapes the Depop drafts only.
 public struct DescriptionStyle: Equatable, Sendable {
+    /// The layout's instructions, written in Depop's terms; the name is the contract's.
     public let depop: String
     /// True when `depop` is Listora's default.
     public let depopIsDefault: Bool
@@ -18,8 +20,8 @@ public struct DescriptionStyle: Equatable, Sendable {
     }
 }
 
-/// A layout for descriptions that Listora offers: its name and summary for the seller, and the
-/// instructions it stands for, which become the seller's style once saved.
+/// A listing layout that Listora offers: its name and summary for the seller, and the
+/// instructions it stands for, which become the seller's own layout once saved.
 public struct DescriptionStyleLayout: Equatable, Identifiable, Sendable {
     public let id: String
     public let name: String
@@ -34,10 +36,10 @@ public struct DescriptionStyleLayout: Equatable, Identifiable, Sendable {
     }
 }
 
-/// The description style calls, a protocol so the model's tests run against a fake.
+/// The listing layout's calls, a protocol so the model's tests run against a fake.
 public protocol DescriptionStyleService: Sendable {
     func style() async throws(APIFailure) -> DescriptionStyle
-    /// Saves `depop` as the account's Depop style; Listora's default layout, word for word, goes
+    /// Saves `depop` as the account's own layout; Listora's default layout, word for word, goes
     /// back to the default.
     func save(depop: String) async throws(APIFailure) -> DescriptionStyle
 }

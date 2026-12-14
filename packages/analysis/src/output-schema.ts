@@ -23,6 +23,7 @@ import {
 import {
   depopDescription,
   EMAIL_ADDRESS,
+  fitVintedCopy,
   HASHTAG,
   MARKETPLACE_COPY_LIMITS as LIMITS,
 } from './marketplace-copy.ts';
@@ -294,10 +295,12 @@ export function decodeAnalysisAnswer(answer: ItemAnalysisAnswer): ItemAnalysisOu
     }),
   ) as AnalyzedAttributes;
   const price = answer.priceEstimate;
+  // A Vinted listing starts from the item's own copy, so it is held to Vinted's form here.
+  const own = fitVintedCopy({ title: answer.title, description: answer.description });
   return {
     attributes,
-    title: { value: answer.title, confidence: answer.confidence.title },
-    description: { value: answer.description, confidence: answer.confidence.description },
+    title: { value: own.title, confidence: answer.confidence.title },
+    description: { value: own.description, confidence: answer.confidence.description },
     variants: answer.variants,
     priceEstimate:
       price.lowCents === 0 && price.midCents === 0 && price.highCents === 0 ? null : price,

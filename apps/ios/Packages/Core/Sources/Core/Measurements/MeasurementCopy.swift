@@ -1,15 +1,21 @@
 import Foundation
 
-/// Writes an item's measurements into its Depop description, in the description's own style: one
+/// Writes an item's measurements into a listing's description, in the description's own style: one
 /// spec line per measurement ("• Pit to pit: 21\""), after the description's last bulleted line
-/// with the same bullet (Listora's default style keeps its specs there), or as their own lines at
-/// the end when the description has no bullets. Writing again replaces the lines it wrote before,
-/// so changing or clearing a measurement on the review changes the copy too, and it never adds a
-/// line twice. Depop buyers ask for measurements before buying vintage and denim; the other
-/// marketplaces' copy is left as the analysis wrote it.
+/// with the same bullet (the details list of a seller's layout, and the specs of Listora's default
+/// style), or as their own lines at the end when the description has no bullets, above the
+/// hashtags a description ends with. Writing again replaces the lines it wrote before, so changing
+/// or clearing a measurement on the review changes the copy too, and it never adds a line twice.
+///
+/// Depop, Poshmark, and Vinted listings carry them: the sites a seller's own layout is used on.
+/// They are plain lines of the description like any other, so they count toward each site's
+/// length limit, which the analysis leaves room for (`MEASUREMENT_LINES_RESERVE` in
+/// @listora/analysis). The other marketplaces' copy is left as the analysis wrote it.
 public enum MeasurementCopy {
-    /// The marketplaces whose description carries the measurements.
-    public static let marketplaces: Set<String> = ["depop"]
+    /// The marketplaces whose description carries the measurements. A Vinted listing has no draft
+    /// of its own from the analysis: it starts from the item's own description, which gets them
+    /// when the listing is filled.
+    public static let marketplaces: Set<String> = ["depop", "poshmark", "vinted"]
 
     /// `copy` for `marketplace` with `measurements` written in; unchanged for another marketplace.
     public static func applying(
@@ -44,9 +50,24 @@ public enum MeasurementCopy {
             while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true {
                 lines.removeLast()
             }
-            lines += (lines.isEmpty ? [] : [""]) + written
+            // The hashtags a description ends with (Poshmark's and Vinted's, which have no field
+            // for them) stay its last line: the measurements go above them.
+            var ending: [String] = []
+            if let last = lines.last, isHashtagLine(last) {
+                ending = ["", last]
+                lines.removeLast()
+                while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true {
+                    lines.removeLast()
+                }
+            }
+            lines += (lines.isEmpty ? [] : [""]) + written + ending
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// A line of hashtags and nothing else ("#levis #denimjacket #90s").
+    static func isHashtagLine(_ line: String) -> Bool {
+        line.wholeMatch(of: /\s*#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*\s*/) != nil
     }
 
     /// The bullet a spec line starts with, with the spacing after it ("• ", "- "); nil for a line

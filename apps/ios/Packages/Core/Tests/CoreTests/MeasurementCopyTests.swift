@@ -68,13 +68,86 @@ struct MeasurementCopyTests {
     }
 
     @Test
-    func `writes only Depop's copy, in centimeters when measured in them`() {
+    func `writes Depop's, Poshmark's, and Vinted's copy, in centimeters when measured in them`() {
         let copy = ListingCopy(title: "Flannel", description: "Cozy.", hashtags: ["flannel"])
         let centimeters = ItemMeasurement(name: "pit_to_pit", value: 53, unit: .centimeters)
-        let depop = MeasurementCopy.applying([centimeters], to: copy, marketplace: "depop")
-        #expect(depop.description == "Cozy.\n\nPit to pit: 53 cm")
-        #expect(depop.hashtags == ["flannel"])
-        #expect(MeasurementCopy.applying([centimeters], to: copy, marketplace: "ebay") == copy)
+        #expect(MeasurementCopy.marketplaces == ["depop", "poshmark", "vinted"])
+        for marketplace in ["depop", "poshmark", "vinted"] {
+            let written = MeasurementCopy.applying([centimeters], to: copy, marketplace: marketplace)
+            #expect(written.description == "Cozy.\n\nPit to pit: 53 cm", "\(marketplace)")
+            #expect(written.title == "Flannel")
+            #expect(written.hashtags == ["flannel"])
+        }
+        for marketplace in ["ebay", "mercari"] {
+            #expect(MeasurementCopy.applying([centimeters], to: copy, marketplace: marketplace) == copy)
+        }
+    }
+
+    /// A seller's layout as Poshmark and Vinted take it: the paragraph, the details list, and the
+    /// three hashtags on the description's last line (neither site has a field for them).
+    private static let layoutWithHashtags = """
+    A relaxed flannel in a soft red plaid. It has a point collar and two chest pockets.
+
+    • Brand: Acme Outfitters
+    • Size: Medium
+    • Material: 100% cotton
+    • Condition: Preowned, with light fading at the cuffs
+
+    #acmeoutfitters #flannel #casual
+    """
+
+    @Test
+    func `ends a layout's details list with the measurements, above the hashtags`() {
+        let written = MeasurementCopy.written([Self.pitToPit, Self.length], into: Self.layoutWithHashtags)
+        #expect(written == """
+        A relaxed flannel in a soft red plaid. It has a point collar and two chest pockets.
+
+        • Brand: Acme Outfitters
+        • Size: Medium
+        • Material: 100% cotton
+        • Condition: Preowned, with light fading at the cuffs
+        • Pit to pit: 21"
+        • Length: 27.5"
+
+        #acmeoutfitters #flannel #casual
+        """)
+        // Changing one rewrites its line, and clearing them all gives the layout back.
+        let changed = ItemMeasurement(name: "length", value: 28, unit: .inches)
+        let again = MeasurementCopy.written([Self.pitToPit, changed], into: written)
+        #expect(again == written.replacingOccurrences(of: "27.5\"", with: "28\""))
+        #expect(MeasurementCopy.written([], into: again) == Self.layoutWithHashtags)
+    }
+
+    @Test
+    func `keeps the hashtags a description without bullets ends with as its last line`() {
+        let plain = "A relaxed flannel in a soft red plaid.\n\n#acmeoutfitters #flannel #casual"
+        let written = MeasurementCopy.written([Self.pitToPit, Self.length], into: plain)
+        #expect(written == """
+        A relaxed flannel in a soft red plaid.
+
+        Pit to pit: 21"
+        Length: 27.5"
+
+        #acmeoutfitters #flannel #casual
+        """)
+        #expect(MeasurementCopy.written([Self.pitToPit, Self.length], into: written) == written, "written once")
+        #expect(MeasurementCopy.written([], into: written) == plain)
+        // Hashtags alone, and a word with a # in a sentence, are told apart.
+        let line = "Pit to pit: 21\""
+        #expect(MeasurementCopy.written([Self.pitToPit], into: "#flannel #plaid") == "\(line)\n\n#flannel #plaid")
+        #expect(MeasurementCopy.written([Self.pitToPit], into: "Our #1 flannel.") == "Our #1 flannel.\n\n\(line)")
+    }
+
+    @Test
+    func `the longest measurement lines take no more room than the analysis leaves for them`() {
+        // `MEASUREMENT_LINES_RESERVE` in @listora/analysis: five lines of "\n• Pit to pit: 999.99 cm".
+        let reserve = 5 * "\n• Pit to pit: 999.99 cm".count
+        let all = MeasurementKind.allCases.map {
+            ItemMeasurement(name: $0.rawValue, value: 999.99, unit: .centimeters)
+        }
+        let written = MeasurementCopy.written(all, into: Self.layoutWithHashtags)
+        #expect(all.count == 5)
+        #expect(written.utf16.count - Self.layoutWithHashtags.utf16.count <= reserve)
     }
 
     @Test

@@ -63,13 +63,33 @@ AI cost is a product constraint, so each item is analyzed once, as cheaply as po
   (`answer-repair.ts`). Live answers on both tiers failed on exactly these, a color, the
   category, and a Depop hashtag (2026-11-05 to 11-07, 4 of 25 analyses), and the retry often
   failed the same way. A contradiction between fields or copy over its limit is not repaired.
+- **The item's own copy is held to Vinted's form.** A Vinted listing starts from the item's own
+  title and description ([vinted.md](vinted.md)), and the schema allows them more than Vinted
+  takes (120 and 4,000 characters), so the prompt's lengths for them were only aims. When the
+  answer is decoded (`decodeAnalysisAnswer`), `fitVintedCopy` (`marketplace-copy.ts`) holds them
+  to Vinted's: the title to 100 characters, and the description to 1,809, which is Vinted's 2,000
+  less the 71 the scripts' code line takes and the 120 the seller's measurements take
+  ([measurements.md](measurements.md)). Copy within the lengths is left exactly as written, and
+  copy over them is never a failed analysis or a retry. A title is cut between words: one that
+  ends with its size, as a seller's layout writes it, keeps the brand it starts with, the two
+  words before the size (the item type), and the size, and loses the words in between, the last
+  first; any other title loses its last words. A description is re-fitted, not cut at its end:
+  the line of hashtags a seller's layout ends with always stays, the bulleted lists stay (the
+  details list holds the brand, size, material, and condition with every flaw, and takes the
+  measurements at its end), and the prose gives way in whole sentences from its end, those
+  about the item's condition last and never the first sentence. Only if that is not enough does
+  the first sentence lose its last words, never part of a word, and only a description whose
+  lists alone are over the limit loses list lines. The code line is the scripts' to add; the fit
+  keeps its room, and keeps a code line a description already carries.
 - **Refused answers in the logs.** The `AI call failed` warning of an `invalid_output` call
   carries `invalidOutput`: each refused value's path, rule, and what the model wrote there,
   cut to 60 characters with emails, phone numbers, and links masked (`invalid-output.ts` in
   `@listora/ai`), or, for text that is not JSON, its length and start. The rest of the answer,
   the item's listing copy, is never logged.
-  The Depop variant follows the account's description style: Listora's default in the system
-  prompt, or the seller's own in the request ([description-style.md](description-style.md)).
+  The copy follows the account's listing layout ([description-style.md](description-style.md)):
+  Listora's default, in the system prompt, shapes the Depop variant only; a seller's own, in the
+  request, shapes the Depop and Poshmark variants and the item's own title and description,
+  which a Vinted listing starts from, each as far as the site's form allows.
   The answer is flat (details as plain values, empty when not found, with their confidences
   in a parallel object; decoded before use), and its schema travels in the system prompt
   (`enforcement: 'prompt'`).

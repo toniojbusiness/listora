@@ -1,7 +1,8 @@
 /**
- * The description style in Settings through the API (real Postgres): Listora's default until the
- * seller saves their own, the layouts it offers, saving and trimming, going back to the default,
- * refusing a blank style, and who may change it.
+ * The seller's listing layout in Settings through the API (real Postgres; "description style" in
+ * the operations and the table): Listora's default until the seller saves their own, the layouts
+ * it offers and the sites each is used on, saving and trimming, going back to the default,
+ * refusing a blank layout, and who may change it.
  */
 import {
   DEFAULT_DEPOP_DESCRIPTION_STYLE,
@@ -45,7 +46,7 @@ describe('description style (real Postgres)', () => {
     await api.close();
   });
 
-  it("starts with Listora's default Depop style", async () => {
+  it("starts with Listora's default layout", async () => {
     const result = await api.call('getDescriptionStyle', { token });
     expect(result.status).toBe(200);
     expect(result.body).toEqual(DEFAULT_STYLE);
@@ -59,6 +60,10 @@ describe('description style (real Postgres)', () => {
       'Details list',
     ]);
     expect(result.body.layouts[1]?.depop).toBe(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE);
+    // Each says where it is used: the default on Depop, a layout saved as the seller's own on
+    // every site that takes one.
+    expect(result.body.layouts[0]?.summary).toMatch(/Used on Depop only\.$/);
+    expect(result.body.layouts[1]?.summary).toMatch(/Used on Depop, Poshmark, and Vinted\.$/);
   });
 
   it("saves a layout as the seller's own style, theirs to edit", async () => {
@@ -95,6 +100,10 @@ describe('description style (real Postgres)', () => {
     const blank = await api.call('replaceDescriptionStyle', { token, body: { depop: ' \n ' } });
     expect(blank.status).toBe(422);
     expect(fieldsOf(blank)).toEqual(['depop']);
+    // The stored field keeps its name; the words name the layout, not Depop.
+    expect(blank.error.fieldErrors?.[0]?.message).toBe(
+      "Enter a layout, or leave it out to use Listora's default.",
+    );
     const long = await api.call('replaceDescriptionStyle', {
       token,
       body: { depop: 'x'.repeat(4001) },
@@ -151,6 +160,7 @@ describe('description style (real Postgres)', () => {
     });
     expect(refused.status).toBe(403);
     expect(refused.error.code).toBe('forbidden');
+    expect(refused.error.message).toBe("Only the account's owner can change the listing layout.");
     const after = await api.call('getDescriptionStyle', { token });
     expect(after.body).toEqual(OWN);
   });
