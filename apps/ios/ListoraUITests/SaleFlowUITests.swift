@@ -66,7 +66,7 @@ final class SaleFlowUITests: XCTestCase {
         keepScreenshot("Relisted")
 
         // The Sales tab lists the sale.
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         let saleRow = app.buttons["sales.row.\(item.sku)"]
         XCTAssertTrue(saleRow.waitForExistence(timeout: 15), "the sale is not in the Sales tab")
         XCTAssertTrue(saleRow.label.contains("Canceled"), saleRow.label)
@@ -115,7 +115,7 @@ final class SaleFlowUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        let inventory = app.tabRail.buttons["Inventory"]
+        let inventory = app.areaButton("Inventory")
         XCTAssertTrue(inventory.waitForExistence(timeout: 10))
         inventory.tap()
     }

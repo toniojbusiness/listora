@@ -142,7 +142,7 @@ final class ClientPostingUITests: XCTestCase {
         ]
         app.launchQuietly()
         // The tab rail in a narrow window (iPhone), the sidebar in a wide one (iPad).
-        let rail = app.tabRail.buttons["Inventory"]
+        let rail = app.areaButton("Inventory")
         let sidebar = app.otherElements["sidebar"].buttons["Inventory"]
         if rail.waitForExistence(timeout: 10) {
             rail.tap()
@@ -157,7 +157,10 @@ final class ClientPostingUITests: XCTestCase {
     private func filter(toClient number: Int) throws {
         let menu = app.buttons["inventory.filter"]
         try require(menu.waitForExistence(timeout: 15), "no filter menu")
-        let choice = app.buttons["Client \(number)"]
+        // Not the sidebar's row of the same name, which a wide window (an iPad's) also has.
+        let choice = app.buttons.matching(
+            NSPredicate(format: "label == %@ AND NOT (identifier BEGINSWITH %@)", "Client \(number)", "sidebar."),
+        ).firstMatch
         for _ in 0 ..< 5 {
             menu.tap()
             if choice.waitForExistence(timeout: 3) {

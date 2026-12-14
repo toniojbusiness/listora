@@ -74,7 +74,7 @@ final class ServerSetupUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["setup.title"].label, "Listora is being set up.")
         XCTAssertEqual(setupMessage.label, "Check again soon.")
         XCTAssertFalse(app.textFields["signIn.email"].exists)
-        XCTAssertFalse(app.tabRail.exists)
+        XCTAssertFalse(app.shell.exists)
         XCTAssertEqual(app.alerts.count, 0)
 
         checkAgain()

@@ -116,7 +116,7 @@ final class ListingFlowUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        let inventory = app.tabRail.buttons["Inventory"]
+        let inventory = app.areaButton("Inventory")
         XCTAssertTrue(inventory.waitForExistence(timeout: 10))
         inventory.tap()
     }

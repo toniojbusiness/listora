@@ -72,7 +72,7 @@ final class AccessibilityAuditUITests: XCTestCase {
         XCTAssertTrue(skipGuide.waitForExistence(timeout: 10))
         try audit("Getting started")
         skipGuide.tap()
-        XCTAssertTrue(app.tabRail.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.shell.waitForExistence(timeout: 10))
     }
 
     /// The tab screens and Settings.
@@ -81,17 +81,17 @@ final class AccessibilityAuditUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["today.count"].waitForExistence(timeout: 10))
         try audit("Today")
 
-        app.tabRail.buttons["Inventory"].tap()
+        app.areaButton("Inventory").tap()
         try audit("Inventory")
 
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         XCTAssertTrue(app.navigationBars["Sales"].waitForExistence(timeout: 5))
         try audit("Sales")
 
-        app.tabRail.buttons["Tasks"].tap()
+        app.areaButton("Tasks").tap()
         try audit("Tasks")
 
-        app.tabRail.buttons["Today"].tap()
+        app.areaButton("Today").tap()
         app.buttons["settings.open"].tap()
         XCTAssertTrue(app.buttons["settings.marketplaces"].waitForExistence(timeout: 5))
         try audit("Settings")
@@ -100,7 +100,7 @@ final class AccessibilityAuditUITests: XCTestCase {
     /// Add Item, a draft of imported photos, and one photo.
     func testAddItemScreensPassTheAudit() throws {
         try launchSignedIn()
-        app.tabRail.buttons["Add"].tap()
+        app.areaButton("Add").tap()
         XCTAssertTrue(app.buttons["addItem.importPhotos"].waitForExistence(timeout: 5))
         try audit("Add Item")
 
@@ -139,7 +139,7 @@ final class AccessibilityAuditUITests: XCTestCase {
         let skipGuide = app.buttons["gettingStarted.skip"]
         XCTAssertTrue(skipGuide.waitForExistence(timeout: 10))
         skipGuide.tap()
-        XCTAssertTrue(app.tabRail.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.shell.waitForExistence(timeout: 10))
     }
 
     private func enterEmail(_ email: XCUIElement) -> XCUIElement {

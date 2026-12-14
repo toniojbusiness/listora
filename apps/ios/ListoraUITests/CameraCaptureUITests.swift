@@ -16,7 +16,7 @@ final class CameraCaptureUITests: XCTestCase {
         ]
         app.signInWithoutServer()
         app.launchQuietly()
-        let tab = app.tabRail.buttons["Add"]
+        let tab = app.areaButton("Add")
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
     }

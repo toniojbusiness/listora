@@ -26,7 +26,7 @@ final class ProfitDashboardUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(expected.salesCount, 1)
         launch(signedInTo: stack)
 
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         let entry = app.buttons["sales.profit"]
         XCTAssertTrue(entry.waitForExistence(timeout: 15))
         entry.tap()
@@ -104,7 +104,7 @@ final class ProfitDashboardUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.buttons["Inventory"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.areaButton("Inventory").waitForExistence(timeout: 10))
     }
 
     /// Keeps a screenshot in the result bundle, passing or not, for reviewing the screens.

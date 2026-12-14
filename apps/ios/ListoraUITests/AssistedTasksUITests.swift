@@ -32,7 +32,7 @@ final class AssistedTasksUITests: XCTestCase {
         try require(app.buttons["marketplace.poshmark.action.openTask"].waitForExistence(timeout: 5))
         // The tab rail reads the badge out, as VoiceOver does. Any count: a task of another test
         // in this stack, or of this test's own earlier try, may still be open.
-        let tasksTab = app.tabRail.buttons["Tasks"]
+        let tasksTab = app.areaButton("Tasks")
         let badged = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value MATCHES %@", "[0-9]+ open tasks?"),
             object: tasksTab,
@@ -40,7 +40,7 @@ final class AssistedTasksUITests: XCTestCase {
         await fulfillment(of: [badged], timeout: 30)
         keepScreenshot("Action needed, Tasks badged")
 
-        app.tabRail.buttons["Tasks"].tap()
+        app.areaButton("Tasks").tap()
         let row = app.buttons["tasks.row.list_manually.poshmark.\(item.sku)"]
         try require(row.waitForExistence(timeout: 30), "the list task is not in the inbox")
         keepScreenshot("Task inbox")
@@ -99,7 +99,7 @@ final class AssistedTasksUITests: XCTestCase {
     /// tabs while the done task's confirmation was still on screen, so the tab is tapped until it
     /// is selected, and the item opened from the list if the tab is back at its list.
     private func showItem(sku: String, status: XCUIElement) throws {
-        let inventory = app.tabRail.buttons["Inventory"]
+        let inventory = app.areaButton("Inventory")
         for _ in 0 ..< 3 where !inventory.isSelected {
             inventory.tap()
             _ = status.waitForExistence(timeout: 2)
@@ -235,7 +235,7 @@ final class AssistedTasksUITests: XCTestCase {
         // always asks. Resetting makes every run take the asking path, the one that can break.
         app.resetAuthorizationStatus(for: .photos)
         app.launchQuietly()
-        let inventory = app.tabRail.buttons["Inventory"]
+        let inventory = app.areaButton("Inventory")
         try require(inventory.waitForExistence(timeout: 10))
         inventory.tap()
     }

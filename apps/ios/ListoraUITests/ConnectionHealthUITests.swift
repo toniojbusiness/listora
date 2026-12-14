@@ -60,7 +60,7 @@ final class ConnectionHealthUITests: XCTestCase {
         // Back on Inventory the banner is gone.
         app.navigationBars["Marketplaces"].buttons.element(boundBy: 0).tap()
         app.buttons["settings.done"].tap()
-        XCTAssertTrue(app.tabRail.buttons["Inventory"].isSelected)
+        XCTAssertTrue(app.areaButton("Inventory").isSelected)
         XCTAssertTrue(waitForAbsence(of: banner), "the banner stayed after eBay was fixed")
     }
 
@@ -72,7 +72,7 @@ final class ConnectionHealthUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        let inventory = app.tabRail.buttons["Inventory"]
+        let inventory = app.areaButton("Inventory")
         XCTAssertTrue(inventory.waitForExistence(timeout: 10))
         inventory.tap()
     }

@@ -21,7 +21,7 @@ final class SalesSummaryUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(expected.total.salesCount, 2)
         launch(signedInTo: stack)
 
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         let total = app.descendants(matching: .any)["sales.summary.total"]
         XCTAssertTrue(total.waitForExistence(timeout: 15))
         XCTAssertTrue(total.label.contains(Self.money(expected.total.revenue.amountCents)), total.label)
@@ -49,7 +49,7 @@ final class SalesSummaryUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.buttons["Inventory"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.areaButton("Inventory").waitForExistence(timeout: 10))
     }
 
     /// Keeps a screenshot in the result bundle, passing or not, for reviewing the screens.

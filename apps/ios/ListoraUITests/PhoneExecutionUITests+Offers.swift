@@ -23,7 +23,7 @@ extension PhoneExecutionUITests {
         // Opening Tasks reads the offers on this iPhone; the offer becomes a task.
         app.terminate()
         launch(stack, reset: false)
-        let tasks = app.tabRail.buttons["Tasks"]
+        let tasks = app.areaButton("Tasks")
         XCTAssertTrue(tasks.waitForExistence(timeout: 30), "no Tasks tab\n\(app.debugDescription)")
         tasks.tap()
         let row = app.buttons["tasks.row.answer_offer.depop.\(seeded.sku)"]

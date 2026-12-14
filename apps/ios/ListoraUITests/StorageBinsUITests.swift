@@ -26,7 +26,7 @@ final class StorageBinsUITests: XCTestCase {
             "LISTORA_SCANNED_CODES": "LISTORA-BIN:\(code)",
         ]
         app.launchQuietly()
-        let inventory = app.tabRail.buttons["Inventory"]
+        let inventory = app.areaButton("Inventory")
         XCTAssertTrue(inventory.waitForExistence(timeout: 10))
         inventory.tap()
         let row = app.buttons["inventory.row.\(item.sku)"]
@@ -63,7 +63,7 @@ final class StorageBinsUITests: XCTestCase {
 
         // Once it sells, its sale says where to find it.
         try await stack.recordSale(itemID: item.id, marketplace: "depop", priceCents: 2500)
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         let saleRow = app.buttons["sales.row.\(item.sku)"]
         XCTAssertTrue(saleRow.waitForExistence(timeout: 20), "the sale is not in the Sales tab")
         saleRow.tap()

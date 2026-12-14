@@ -277,7 +277,7 @@ final class ThriftScanUITests: XCTestCase {
             app.launchEnvironment["LISTORA_SCAN_NO_SIGNAL"] = "1"
         }
         app.launchQuietly()
-        let tab = app.tabRail.buttons["Add"]
+        let tab = app.areaButton("Add")
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
     }

@@ -21,7 +21,7 @@ final class ReportsUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(expected, 4500)
         launch(signedInTo: stack)
 
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         let entry = app.buttons["sales.reports"]
         scrollTo(entry)
         let shownYear = app.staticTexts["reports.year"]
@@ -92,7 +92,7 @@ final class ReportsUITests: XCTestCase {
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.buttons["Inventory"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.areaButton("Inventory").waitForExistence(timeout: 10))
     }
 
     /// Keeps a screenshot in the result bundle, passing or not, for reviewing the screens.

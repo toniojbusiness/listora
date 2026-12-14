@@ -110,7 +110,7 @@ final class ClientBagUITests: XCTestCase {
     /// window. The test may ask what it drives; the app never does.
     private func openAdd() throws {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        let add = isPad ? app.otherElements["sidebar"].buttons["Add"] : app.tabRail.buttons["Add"]
+        let add = isPad ? app.otherElements["sidebar"].buttons["Add"] : app.areaButton("Add")
         try require(add.waitForExistence(timeout: 15), "the app never showed Add")
         add.tap()
     }

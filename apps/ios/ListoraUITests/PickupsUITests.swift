@@ -170,7 +170,7 @@ final class PickupsUITests: XCTestCase {
 
     /// The tab rail in a narrow window (iPhone), the sidebar in a wide one (iPad).
     private func openTab(_ title: String) throws {
-        let rail = app.tabRail.buttons[title]
+        let rail = app.areaButton(title)
         if rail.waitForExistence(timeout: 5) {
             rail.tap()
             return

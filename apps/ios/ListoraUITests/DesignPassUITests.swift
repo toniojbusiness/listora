@@ -39,14 +39,14 @@ final class DesignPassUITests: XCTestCase {
         app.buttons["gettingStarted.addItem"].tap()
         XCTAssertTrue(waitForAbsence(of: guide))
         XCTAssertTrue(app.navigationBars["Add Item"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.tabRail.buttons["Add"].isSelected)
+        XCTAssertTrue(app.areaButton("Add").isSelected)
 
         // Done is done: a relaunch, even signed in, does not show it again.
         app.terminate()
         app.launchEnvironment = [:]
         app.signInWithoutServer()
         app.launchQuietly()
-        XCTAssertTrue(app.tabRail.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.shell.waitForExistence(timeout: 10))
         XCTAssertFalse(guide.waitForExistence(timeout: 2))
     }
 
@@ -65,7 +65,7 @@ final class DesignPassUITests: XCTestCase {
         XCTAssertTrue(guide.waitForExistence(timeout: 10))
         guide.tap()
         XCTAssertTrue(waitForAbsence(of: guide))
-        XCTAssertTrue(app.tabRail.buttons["Today"].isSelected)
+        XCTAssertTrue(app.areaButton("Today").isSelected)
     }
 
     // MARK: Background cleanup
@@ -77,7 +77,7 @@ final class DesignPassUITests: XCTestCase {
         ]
         app.signInWithoutServer()
         app.launchQuietly()
-        let tab = app.tabRail.buttons["Add"]
+        let tab = app.areaButton("Add")
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
         let cover = app.buttons["photo.tile.0"]
@@ -145,7 +145,7 @@ final class DesignPassUITests: XCTestCase {
             app.launchEnvironment["LISTORA_RESET_LOCAL_DATA"] = "1"
         }
         app.launchQuietly()
-        let inventory = app.tabRail.buttons["Inventory"]
+        let inventory = app.areaButton("Inventory")
         XCTAssertTrue(inventory.waitForExistence(timeout: 10))
         inventory.tap()
     }

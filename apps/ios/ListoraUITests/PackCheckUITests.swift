@@ -61,7 +61,7 @@ final class PackCheckUITests: XCTestCase {
             "LISTORA_SCRIPTED_PRINTING": "1",
         ]
         app.launchQuietly()
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         let packOrders = app.buttons["sales.packOrders"]
         XCTAssertTrue(packOrders.waitForExistence(timeout: 15), "no Pack orders entry")
         packOrders.tap()
@@ -101,7 +101,7 @@ final class PackCheckUITests: XCTestCase {
         app.buttons["labelPrint.done"].tap()
 
         // The item screen: Print sticker without scrolling, while Pack check is on.
-        app.tabRail.buttons["Inventory"].tap()
+        app.areaButton("Inventory").tap()
         let row = app.buttons["inventory.row.\(tee.sku)"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()
@@ -127,7 +127,7 @@ final class PackCheckUITests: XCTestCase {
             "LISTORA_SCRIPTED_PRINTING": "1",
         ]
         app.launchQuietly()
-        app.tabRail.buttons["Sales"].tap()
+        app.areaButton("Sales").tap()
         let row = app.buttons["sales.row.\(tee.sku)"]
         XCTAssertTrue(row.waitForExistence(timeout: 15), "no sale for the tee")
         row.tap()
@@ -171,7 +171,7 @@ final class PackCheckUITests: XCTestCase {
     /// Sales > Pack orders, then the tee: the dress's label is a red stop, its own label packs.
     private func packTheTeeAfterStoppingTheDressLabel(_ tee: PackOrderSeed) throws {
         // Sales shows the way in while Pack check is on.
-        let sales = app.tabRail.buttons["Sales"]
+        let sales = app.areaButton("Sales")
         XCTAssertTrue(sales.waitForExistence(timeout: 10))
         sales.tap()
         let packOrders = app.buttons["sales.packOrders"]

@@ -45,7 +45,7 @@ final class PhoneExecutionUITests: XCTestCase {
         // sale check waits for the phone too, until the phone has run it.
         let runsOn = element("linkAccounts.runsOn.depop")
         let ranEverything = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label == %@", "Runs on this iPhone"),
+            predicate: NSPredicate(format: "label == %@", "Runs on this \(XCUIApplication.deviceName)"),
             object: runsOn,
         )
         await fulfillment(of: [ranEverything], timeout: 60)
@@ -136,7 +136,8 @@ final class PhoneExecutionUITests: XCTestCase {
 
         await waitForLinked()
         XCTAssertFalse(banner.exists)
-        XCTAssertTrue(element("linkAccounts.runsOn.depop").label.hasPrefix("Runs on this iPhone"))
+        XCTAssertTrue(element("linkAccounts.runsOn.depop").label
+            .hasPrefix("Runs on this \(XCUIApplication.deviceName)"))
         snapshot("2-linked-after-the-check")
     }
 

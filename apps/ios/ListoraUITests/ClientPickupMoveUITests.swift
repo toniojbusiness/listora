@@ -109,7 +109,7 @@ final class ClientPickupMoveUITests: XCTestCase {
         app.launchQuietly()
         // Add Item: the tab rail's button on an iPhone, the sidebar's row in an iPad's wide window.
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
-        let add = isPad ? app.otherElements["sidebar"].buttons["Add"] : app.tabRail.buttons["Add"]
+        let add = isPad ? app.otherElements["sidebar"].buttons["Add"] : app.areaButton("Add")
         try require(add.waitForExistence(timeout: 15), "the app never showed Add")
         add.tap()
     }

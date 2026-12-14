@@ -158,18 +158,18 @@ final class BackupUITests: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 40))
     }
 
-    /// Waits for the element, scrolling down to it; `timeout` is how long it may take to appear.
+    /// Scrolls down to the element, for as long as `timeout` when it takes time to appear (a
+    /// backup being made). Settings builds its rows as they scroll in, so the Backup row does
+    /// not exist until it is near (an iPad's Settings sheet is shorter than an iPhone's): the
+    /// swipes go on whether or not the element exists yet.
     private func scroll(to element: XCUIElement, timeout: TimeInterval = 10) -> Bool {
         let deadline = Date(timeIntervalSinceNow: timeout)
-        while Date() < deadline {
-            if element.waitForExistence(timeout: 2), element.isHittable {
+        repeat {
+            if app.scroll(to: element, swipes: 6) {
                 return true
             }
-            if element.exists {
-                app.swipeUp()
-            }
-        }
-        return element.exists && element.isHittable
+        } while Date() < deadline
+        return false
     }
 
     private func shot(_ name: String, settle: TimeInterval = 1.5) throws {

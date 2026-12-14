@@ -24,7 +24,7 @@ final class SourcingInsightsUITests: XCTestCase {
             "LISTORA_RESET_LOCAL_DATA": "1",
         ]
         app.launchQuietly()
-        let tab = app.tabRail.buttons["Add"]
+        let tab = app.areaButton("Add")
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         tab.tap()
         let scanMode = app.segmentedControls["addItem.mode"].buttons["Scan"]

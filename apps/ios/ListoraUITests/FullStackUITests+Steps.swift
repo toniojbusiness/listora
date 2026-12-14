@@ -27,7 +27,7 @@ extension FullStackUITests {
         }
         app.launchQuietly()
         skipGettingStartedIfShown()
-        XCTAssertTrue(app.tabRail.buttons["Inventory"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.areaButton("Inventory").waitForExistence(timeout: 15))
     }
 
     /// From a signed-out launch: the welcome screen, the seller's email, and the code the dev
@@ -40,7 +40,7 @@ extension FullStackUITests {
         ]
         app.launchQuietly()
         XCTAssertTrue(element("signIn.welcome").waitForExistence(timeout: 15), "no welcome screen")
-        XCTAssertFalse(app.tabRail.exists, "the tabs show only once signed in")
+        XCTAssertFalse(app.shell.exists, "the tabs show only once signed in")
         let email = app.textFields["signIn.email"]
         XCTAssertTrue(email.waitForExistence(timeout: 5))
         email.tap()
@@ -52,7 +52,7 @@ extension FullStackUITests {
         try await code.typeText(full.signInCode(for: full.stack.email))
         app.buttons["signIn.signIn"].tap()
         skipGettingStartedIfShown()
-        XCTAssertTrue(app.tabRail.buttons["Today"].waitForExistence(timeout: 15), "signing in shows the tabs")
+        XCTAssertTrue(app.areaButton("Today").waitForExistence(timeout: 15), "signing in shows the tabs")
         keepScreenshot("Signed in")
     }
 
@@ -66,7 +66,7 @@ extension FullStackUITests {
 
     /// Settings opens from the avatar on Today.
     func openSettings() {
-        app.tabRail.buttons["Today"].tap()
+        app.areaButton("Today").tap()
         let settings = app.buttons["settings.open"]
         XCTAssertTrue(settings.waitForExistence(timeout: 15), "no Settings\n\(app.debugDescription)")
         settings.tap()
@@ -89,7 +89,8 @@ extension FullStackUITests {
                 waitForLabel(of: status, "Linked", timeout: 120),
                 "\(marketplace): \(status.label) \(element("linkAccounts.detail.\(marketplace)").label)",
             )
-            XCTAssertTrue(element("linkAccounts.runsOn.\(marketplace)").label.hasPrefix("Runs on this iPhone"))
+            XCTAssertTrue(element("linkAccounts.runsOn.\(marketplace)").label
+                .hasPrefix("Runs on this \(XCUIApplication.deviceName)"))
         }
         keepScreenshot("Linked on this iPhone")
         app.navigationBars.buttons.element(boundBy: 0).tap()
@@ -116,7 +117,7 @@ extension FullStackUITests {
     /// Imports the fixture photos, waits for the AI draft, and saves it at the recommended price
     /// with its cost. Returns the new item's SKU.
     func createItemFromPhotos() -> String {
-        app.tabRail.buttons["Add"].tap()
+        app.areaButton("Add").tap()
         let importPhotos = app.buttons["addItem.importPhotos"]
         XCTAssertTrue(importPhotos.waitForExistence(timeout: 10))
         importPhotos.tap()
@@ -155,7 +156,7 @@ extension FullStackUITests {
     }
 
     func openItem(sku: String) {
-        app.tabRail.buttons["Inventory"].tap()
+        app.areaButton("Inventory").tap()
         let row = app.buttons["inventory.row.\(sku)"]
         XCTAssertTrue(row.waitForExistence(timeout: 20), "\(sku) is not in the inventory")
         row.tap()

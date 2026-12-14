@@ -145,7 +145,8 @@ final class ClientUpdatesUITests: XCTestCase {
         email.tap()
         try requireLabel(of: "clientUpdate.to", contains: seed.email)
         try requireLabel(of: "clientUpdate.subject", contains: "Update on your items, ")
-        try requireLabel(of: "clientUpdate.words", contains: "Thanks,")
+        // "Thanks!" from a seller with no name on their profile, "Thanks," and the name otherwise.
+        try requireLabel(of: "clientUpdate.words", contains: "Thanks")
         try shot("update-email")
         let saved = try await stack.clientUpdate(clientID: seed.client.id)
         try require(saved.channel == "email", "the server kept \(saved.channel ?? "no way") as the client's way")
@@ -193,8 +194,9 @@ final class ClientUpdatesUITests: XCTestCase {
     private func openPage(ofClient number: Int) throws {
         let row = "Client \(number)"
         if isPad {
-            let button = app.otherElements["sidebar"].buttons[row]
-            try require(scroll(to: button), "no \(row) in the sidebar")
+            let sidebar = app.otherElements["sidebar"]
+            let button = sidebar.buttons[row]
+            try require(app.scroll(to: button, in: sidebar), "no \(row) in the sidebar")
             button.tap()
             return
         }
@@ -213,15 +215,7 @@ final class ClientUpdatesUITests: XCTestCase {
     /// Scrolls until `target` can be tapped, down the screen or with `backUp` towards its top;
     /// false when it never can.
     private func scroll(to target: XCUIElement, backUp: Bool = false) -> Bool {
-        guard target.waitForExistence(timeout: 15) else { return false }
-        for _ in 0 ..< 8 where !target.isHittable {
-            if backUp {
-                app.swipeDown()
-            } else {
-                app.swipeUp()
-            }
-        }
-        return target.isHittable
+        app.scroll(to: target, down: backUp)
     }
 
     private func element(_ identifier: String) -> XCUIElement {

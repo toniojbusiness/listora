@@ -46,7 +46,7 @@ final class ThriftScanCardFitUITests: XCTestCase {
         ]
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityM"]
         app.launchQuietly()
-        let tab = app.tabRail.buttons["Add"]
+        let tab = app.areaButton("Add")
         XCTAssertTrue(tab.waitForExistence(timeout: 10))
         // A tap during the first launch's settling can leave Today on screen: tapped again.
         let scanMode = app.segmentedControls["addItem.mode"].buttons["Scan"]
