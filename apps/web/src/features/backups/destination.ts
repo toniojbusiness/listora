@@ -78,9 +78,10 @@ interface SaveFilePickerOptions {
 }
 type RemovableFileHandle = FileSystemFileHandle & { remove?: () => Promise<void> };
 export interface DestinationWindow {
-  readonly showSaveFilePicker?: (options: SaveFilePickerOptions) => Promise<FileSystemFileHandle>;
+  readonly showSaveFilePicker?:
+    ((options: SaveFilePickerOptions) => Promise<FileSystemFileHandle>) | undefined;
   readonly navigator: {
-    readonly storage?: Partial<Pick<StorageManager, 'getDirectory' | 'estimate'>>;
+    readonly storage?: Partial<Pick<StorageManager, 'getDirectory' | 'estimate'>> | undefined;
   };
 }
 

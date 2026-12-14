@@ -137,7 +137,8 @@ async function lockAndBackUp(page: Page, password = PASSWORD): Promise<void> {
   const dialog = page.getByRole('dialog', { name: 'Lock the backup' });
   await dialog.getByLabel('Password', { exact: true }).fill(password);
   await dialog.getByLabel('Password again').fill(password);
-  await dialog.getByRole('button', { name: 'Back up' }).click();
+  // Enter in a field is the Back up button.
+  await dialog.getByLabel('Password again').press('Enter');
 }
 
 /** What the browser's private file area for this site holds, by name. */
