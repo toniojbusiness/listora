@@ -1,5 +1,5 @@
 // Sales and Reports in a real browser, against the local stack's real API (web piece W5): the
-// sales list, a sale with the place for Money's split, the profit dashboard, the year, and each
+// sales list, a sale with its split (Money's section), the profit dashboard, the year, and each
 // spreadsheet downloaded under the server's file name. Every amount on a page is compared with
 // the amount the API answered: the page draws the server's numbers and works none out.
 import { readFile } from 'node:fs/promises';
@@ -174,12 +174,13 @@ test('the sales list: her totals, each sale in the server’s numbers, and the o
   await expect(row).toBeVisible();
 });
 
-test('a client’s sale: every amount the server’s own, and the place for Money’s split', async ({
+test('a client’s sale with its split: every amount the server’s own, the split Money’s section', async ({
   page,
   request,
 }) => {
   const seeded = await seedClientSale(request);
   const saleAnswer = answerTo(page, `/v1/sales/${seeded.saleId}`);
+  const splitAnswer = answerTo(page, `/v1/consignment/sales/${seeded.saleId}/split`);
   await signIn(page, request, `/sales/${seeded.saleId}`);
 
   const sale = (await (await saleAnswer).json()) as Schemas['Sale'];
@@ -214,8 +215,17 @@ test('a client’s sale: every amount the server’s own, and the place for Mone
   );
 
   // The split is Money's, handed over through the frame's `saleSections` and drawn last
-  // (src/features/sales/SaleSections.tsx). Whatever sections this build registers, none is a
-  // bare heading: one that draws nothing for this sale is not shown at all.
+  // (src/features/sales/SaleSections.tsx), with the sale's id: each side's share is the API's.
+  const split = (await (await splitAnswer).json()) as Schemas['SaleSplit'];
+  const [line] = split.lines;
+  if (line === undefined) throw new Error('the seeded sale has no split line');
+  const shares = page.getByRole('region', { name: 'Split with your client' });
+  await expect(shares).toBeVisible();
+  await expect(shares).toContainText(written(line.clientShare));
+  await expect(shares).toContainText(written(line.sellerShare));
+  await expect(shares).toContainText(seeded.item.clientCode);
+  await expect(page.getByRole('heading', { level: 2 }).last()).toHaveText('Split with your client');
+  // No section another feature hands over is a bare heading.
   for (const handed of await page.locator('.sales-handed').all()) {
     const drawn = await handed.locator('.sales-handed-body > *').count();
     if (drawn === 0) await expect(handed).toBeHidden();
