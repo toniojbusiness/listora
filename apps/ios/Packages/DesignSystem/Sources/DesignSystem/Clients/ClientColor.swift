@@ -64,7 +64,8 @@ public struct ClientMark: View {
     public enum Size: Sendable {
         /// 12 points: beside a line of text.
         case dot
-        /// 28 points: a row's leading mark, with room for two or three code letters.
+        /// 28 points: a row's leading mark, with room for two or three code letters; four are
+        /// drawn smaller to fit.
         case row
         /// 44 points: the head of a client's page.
         case large
@@ -110,7 +111,10 @@ public struct ClientMark: View {
                     label
                         .font(size.font)
                         .foregroundStyle(color?.tokens.onFill ?? Palette.textSecondary)
-                        .minimumScaleFactor(0.6)
+                        // Code letters are two to four: four wide ones ("WNOB") shrink to fit
+                        // rather than being cut short ("WN...").
+                        .minimumScaleFactor(0.4)
+                        .allowsTightening(true)
                         .lineLimit(1)
                         .padding(.horizontal, 2)
                 }

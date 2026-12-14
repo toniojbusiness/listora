@@ -113,16 +113,16 @@ struct InventoryGridCell: View {
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                if let price = item.listPrice {
-                    Text(Formatting.money(price))
-                        .font(Typography.price)
-                        .foregroundStyle(Palette.brand)
-                        .fixedSize()
+            // The price with the code beside it, or under it where the two do not fit on one line
+            // (a three-column grid, a long price): a code is one word and never breaks in two.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
+                    price
+                    codeTag
                 }
-                // The client's code on their color, as on a client's page.
-                if let code = item.clientCode, let color = item.clientColor {
-                    BrightTag(code, style: .client(color))
+                VStack(alignment: .leading, spacing: Spacing.xxs) {
+                    price
+                    codeTag
                 }
             }
             if !item.listings.isEmpty {
@@ -140,6 +140,25 @@ struct InventoryGridCell: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var price: some View {
+        if let price = item.listPrice {
+            Text(Formatting.money(price))
+                .font(Typography.price)
+                .foregroundStyle(Palette.brand)
+                .fixedSize()
+        }
+    }
+
+    /// The client's code on their color, as on a client's page, on one line.
+    @ViewBuilder
+    private var codeTag: some View {
+        if let code = item.clientCode, let color = item.clientColor {
+            BrightTag(code, style: .client(color))
+                .fixedSize()
+        }
     }
 
     private var photo: some View {
