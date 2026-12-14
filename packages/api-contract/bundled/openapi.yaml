@@ -6196,6 +6196,7 @@ components:
       required:
         - depop
         - depopIsDefault
+        - layouts
       properties:
         depop:
           type: string
@@ -6205,6 +6206,15 @@ components:
         depopIsDefault:
           type: boolean
           description: True when `depop` is Listora's default, because the seller never saved their own.
+        layouts:
+          type: array
+          description: |
+            The layouts Listora offers as a starting point, its default first. Saving a layout's
+            `depop` makes it the seller's style (the default's goes back to Listora's default), and
+            the seller can edit it from there. The style is a layout while its `depop` equals that
+            layout's, word for word.
+          items:
+            $ref: '#/components/schemas/DescriptionStyleLayout'
     DescriptionStyleReplace:
       type: object
       description: The seller's own style; one left out goes back to Listora's default.
@@ -16381,6 +16391,29 @@ components:
           description: |
             The average gap between restock days in the year up to the month's end; absent with
             fewer than two.
+    DescriptionStyleLayout:
+      type: object
+      description: A layout for descriptions that Listora offers, with the instructions it stands for.
+      required:
+        - id
+        - name
+        - summary
+        - depop
+      properties:
+        id:
+          type: string
+          description: The layout's stable name (`default`, `details_list`); more may be added.
+        name:
+          type: string
+          description: What the seller reads on the choice.
+        summary:
+          type: string
+          description: One sentence on what a description in this layout holds.
+        depop:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: The layout's instructions, to save as the account's `depop` style.
     ScanPrices:
       type: object
       description: |

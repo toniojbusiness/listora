@@ -3,8 +3,9 @@ import Foundation
 import Observation
 
 /// Settings > Description style: the instructions Listora's AI follows when it writes the
-/// seller's Depop drafts. It starts as Listora's default; the seller edits it into their own and
-/// saves it on the server, or goes back to the default. Analyses made after a save follow it.
+/// seller's Depop drafts. It starts as Listora's default; the seller picks another of Listora's
+/// layouts or edits the instructions into their own, and saves them on the server. Picking
+/// Listora's default and saving goes back to it. Analyses made after a save follow the style.
 @MainActor
 @Observable
 public final class DescriptionStyleModel {
@@ -52,6 +53,24 @@ public final class DescriptionStyleModel {
         }
     }
 
+    /// The layouts Listora offers as a starting point, its default first.
+    public var layouts: [DescriptionStyleLayout] {
+        style?.layouts ?? []
+    }
+
+    /// The layout the editor holds word for word; nil once the text is the seller's own.
+    public var chosenLayout: DescriptionStyleLayout? {
+        layouts.first { $0.depop == trimmedDraft }
+    }
+
+    /// Fills the editor with `layout`'s instructions. Nothing is saved until Save, so the seller
+    /// reads them first and can make them theirs.
+    public func choose(_ layout: DescriptionStyleLayout) {
+        guard !isSaving else { return }
+        draft = layout.depop
+        saveError = nil
+    }
+
     /// True when the editor differs from what the server has.
     public var hasChanges: Bool {
         guard let style else { return false }
@@ -69,24 +88,16 @@ public final class DescriptionStyleModel {
         hasChanges && !trimmedDraft.isEmpty && length <= Self.maxLength && !isSaving
     }
 
-    /// Saves the editor's text as the seller's own style; true once the server has it.
+    /// Saves the editor's text as the account's style; true once the server has it. The server
+    /// reads Listora's default layout, unedited, as going back to the default, so the account
+    /// keeps getting the default's updates.
     public func save() async -> Bool {
         guard canSave else { return false }
-        return await send(trimmedDraft)
-    }
-
-    /// Goes back to Listora's default style; true once the server has it.
-    public func useDefault() async -> Bool {
-        guard !isSaving else { return false }
-        return await send(nil)
-    }
-
-    private func send(_ depop: String?) async -> Bool {
         isSaving = true
         saveError = nil
         defer { isSaving = false }
         do {
-            let saved = try await service.save(depop: depop)
+            let saved = try await service.save(depop: trimmedDraft)
             style = saved
             draft = saved.depop
             phase = .loaded

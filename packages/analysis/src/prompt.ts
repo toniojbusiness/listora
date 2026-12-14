@@ -2,8 +2,8 @@
  * Prompt assembly. The system prompt is stable (providers cache it with the schema), so it
  * holds every rule and vocabulary and nothing about one item; the per-request prompt carries
  * the item's evidence: which image is which photo, the on-device reads, the deterministic tag
- * facts, the seller's own description style when they saved one, and, for an escalation, the
- * first analysis.
+ * facts, the seller's own description style when they saved one, the title words of their own
+ * sold items, and, for an escalation, the first analysis.
  */
 import type { AiImage } from '@listora/ai';
 import type { AnalysisResult } from '@listora/api-contract';
@@ -61,7 +61,8 @@ ${categoryLines}
 
 Listing copy
 - Be accurate: describe only what the photos and tags show. Name every flaw. No claims of
-  authenticity, rarity, or value you cannot see, and no contact details.
+  authenticity, rarity, or value you cannot see, and no contact details. Never write an item
+  code or SKU in any copy: Listora adds the item's code to a listing itself.
 - title and description: Listora's own neutral title and description of the item.
 - variants, one per marketplace:
   - ebay: a keyword title of at most ${String(LIMITS.ebay.title)} characters (brand, item type, key
@@ -81,6 +82,16 @@ Depop description style
   rules above still hold (accuracy, every flaw named, the limits, hashtags in their own field).
 - The default style:
 ${DEFAULT_DEPOP_DESCRIPTION_STYLE}
+
+Title words
+- The request's "ownTitleWords", when it has them, are words from the titles of this seller's
+  own items that sold: "sold" is how many sold with the word in their title, and
+  "medianDaysToSell" how fast (null when unknown). They are this seller's own records, not
+  market data.
+- In every title you write (title, each variant's title, and the title line of the depop
+  description), prefer one of these words over a synonym wherever it truthfully describes this
+  item, the ones that sold most and fastest first. Never use a word the photos and tags do not
+  support, never bend a fact to fit one, and never mention sales or how fast anything sold.
 
 Price
 - priceEstimate is your guess of a fair US resale price in cents (low, mid, high), from the
@@ -173,6 +184,9 @@ export function buildAnalysisRequest(
     })),
     parsedTagFacts: parsedFactsForPrompt(tagFacts),
     ...(input.depopStyle === undefined ? {} : { depopStyle: input.depopStyle }),
+    ...(input.ownTitleWords === undefined || input.ownTitleWords.length === 0
+      ? {}
+      : { ownTitleWords: input.ownTitleWords }),
     ...(input.scanRead === undefined ? {} : { scanRead: input.scanRead }),
     ...(options.firstAnalysis === undefined ? {} : { firstAnalysis: options.firstAnalysis }),
   };

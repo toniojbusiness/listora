@@ -26,12 +26,15 @@ export {
   EBAY_SOLD_SEARCH_LABEL,
   MAX_RESEARCH_QUERY_LENGTH,
   MERCARI_SEARCH_LABEL,
+  opensSoldListings,
   POSHMARK_SEARCH_LABEL,
+  POSHMARK_SOLD_SEARCH_LABEL,
   RESEARCH_LINK_LABELS,
   researchLinks,
   researchQuery,
   scanResearchLinks,
   TERAPEAK_LABEL,
+  VINTED_SEARCH_LABEL,
 } from './research-links.ts';
 export type { ResearchItem } from './research-links.ts';
 export {

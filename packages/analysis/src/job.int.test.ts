@@ -222,6 +222,49 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
     expect(unstyled).not.toHaveProperty('depopStyle');
   });
 
+  it("sends the title words of the account's own sold items with the item", async () => {
+    const first = await queuedAnalysis(['front']);
+    expect(await runItemAnalysis(deps(), { accountId, analysisId: first.analysisId })).toBe(
+      'succeeded',
+    );
+    // Nothing sold yet: nothing to learn from, and nothing sent.
+    expect(JSON.parse(provider.requests[0]?.prompt ?? '{}')).not.toHaveProperty('ownTitleWords');
+
+    for (const title of ['Vintage Plaid Wool Skirt', 'Vintage Plaid Flannel Shirt']) {
+      const item = await createInventoryItem(db, accountId, { title });
+      const sale = await db
+        .insertInto('sale')
+        .values({
+          account_id: accountId,
+          marketplace: 'depop',
+          sold_at: new Date(),
+          detection_source: 'manual',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await db
+        .insertInto('sale_item')
+        .values({
+          account_id: accountId,
+          sale_id: sale.id,
+          marketplace: 'depop',
+          item_id: item.id,
+          sale_price_cents: 2800,
+        })
+        .execute();
+    }
+    const second = await queuedAnalysis(['tag']);
+    expect(await runItemAnalysis(deps(), { accountId, analysisId: second.analysisId })).toBe(
+      'succeeded',
+    );
+    const sent = JSON.parse(provider.requests[1]?.prompt ?? '{}') as Record<string, unknown>;
+    expect(sent['ownTitleWords']).toEqual([
+      { word: 'plaid', sold: 2, medianDaysToSell: null },
+      { word: 'vintage', sold: 2, medianDaysToSell: null },
+    ]);
+    expect(provider.requests[1]?.system).toBe(ITEM_ANALYSIS_SYSTEM);
+  });
+
   /** A sourcing run and a scan of it, kept as `itemId` when given. */
   async function scanOf(account: string, itemId: string | null, read: JsonObject) {
     const run = await db

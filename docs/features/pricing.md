@@ -47,6 +47,30 @@ appear only next to real sold data, and a test enforces this (T-14).
   and throws instead of returning one that breaks the rules, so the API answers `500` rather
   than mislabeling a price.
 
+## Research links
+
+The price screen's research links are searches the seller opens in their own browser, one tap
+each (`researchLinks` in `research-links.ts`). Listora builds the URL and nothing else: it never
+loads the page. They show what sold and under which titles, which is how a seller checks a
+title against the market ([description-style.md](description-style.md#title-words)). The search
+words are the item's title, else its brand, product name, style number, and category, cut at
+100 characters. In order:
+
+| Link                                   | Opens                                                                    |
+| -------------------------------------- | ------------------------------------------------------------------------ |
+| Search eBay sold listings              | eBay's search with its "Sold items" filter (`LH_Sold=1&LH_Complete=1`)   |
+| Search Poshmark sold listings          | Poshmark's search with its "Sold items" filter (`availability=sold_out`) |
+| Search Depop                           | Depop's search; it shows a visitor no sold listings                      |
+| Search Vinted                          | Vinted's search; it shows a visitor no sold listings                     |
+| Search Mercari                         | Mercari's search; its sold filter is not proven live yet                 |
+| Research on Terapeak (eBay Seller Hub) | Terapeak's "Sold" tab                                                    |
+
+A link's label says "sold" only when its URL carries a marketplace's own sold filter that was
+read live (`opensSoldListings`, [thrift-scan.md](thrift-scan.md) has the reads). The label guard
+checks both: a label is one of the builder's, and one that says "sold" is on such a URL, so a
+plain search can never be shown as sold listings. The thrift scan's links
+(`scanResearchLinks`) are the plain searches, with eBay's on its sold listings.
+
 ## Data
 
 - **Pricing:** `pricing_snapshot` (source-labeled; payloads per source in

@@ -2,10 +2,12 @@
 
 How Listora's AI writes a seller's listing copy. Each account has a description style: the
 instructions the item analysis follows when it writes the Depop draft. It starts as Listora's
-default, and a seller who sells differently replaces it with their own in Settings. The code is
-`packages/analysis/src/description-style.ts` (the default and the setting), the prompt in
-`packages/analysis/src/prompt.ts`, the API in `apps/api/src/description-style/`, and the iPhone
-screen in `SettingsFeature/DescriptionStyle/`. The analysis itself is in [ai.md](ai.md).
+default, and a seller who sells differently picks another of Listora's layouts or writes their
+own in Settings. The titles also learn from the seller's own sold items ("Title words" below).
+The code is `packages/analysis/src/description-style.ts` (the default, the layouts, and the
+setting), `own-title-words.ts` beside it, the prompt in `packages/analysis/src/prompt.ts`, the
+API in `apps/api/src/description-style/`, and the screen in `SettingsFeature/DescriptionStyle/`.
+The analysis itself is in [ai.md](ai.md).
 
 ## Listora's default style
 
@@ -27,6 +29,68 @@ invented example, never a real listing's text. In order:
 
 The tone is warm and upbeat and never mentions shipping, bundles, or offers. The style aims at
 500 to 800 characters before the hashtags.
+
+## The details-list layout
+
+A second layout Listora offers (`DETAILS_LIST_DEPOP_DESCRIPTION_STYLE`), for a seller who wants
+the facts in a list a buyer can scan. Like the default, the repository holds only its rules and
+an invented example. In order:
+
+1. A title line: brand, main color, key details, and item type in title case, then the size
+   ("Size M"). No emoji and no hashtags on it.
+2. One short paragraph of 2 or 3 sentences: what the item is, its features, and the style or
+   occasion it suits.
+3. A details list of "• " lines: `Brand:`, `Size:` (spelled out), `Material:`, `Condition:` (with
+   each flaw and where it is). A line is left out when the photos and tags do not show its value.
+4. Exactly 3 lowercase hashtags: the brand, the item type, and the style or era.
+
+Two lines are Listora's, so the layout tells the model never to write them:
+
+- **The measurements.** The seller says or types them on the review
+  ([measurements.md](measurements.md)), and Listora writes one line each after the list's last
+  bulleted line, so they end the details list. The model never guesses a measurement.
+- **The item's code.** The automation scripts add the code line just above the hashtags
+  ([depop-automation.md](depop-automation.md#finding-a-listing-again)); it carries the item's
+  client code when it has one ([clients.md](clients.md)). The system prompt keeps a code out of
+  every copy, whatever the style.
+
+The layout aims at 350 to 600 characters, which leaves room for five measurement lines and the
+code line inside Depop's limit (a unit test holds its example to that).
+
+A layout other than the default is saved as the seller's own style, word for word, so it is
+theirs to edit and a later change to Listora's layout does not rewrite it.
+
+## Title words
+
+"On trend" titles come from the seller's own record: the words in the titles of the items the
+account sold, with how many sold and how fast (`own-title-words.ts`).
+
+- **Which sales.** Sales that stand (not canceled or returned) in the last 365 days, the newest
+  2,000 sold items, a bundle's items each counted. eBay sales stay out, as they stay out of
+  every computed price until the eBay API License review clears them
+  ([pricing.md](pricing.md)). Nothing here reads another seller's listing.
+- **Which title.** The title the item sold under: the sold listing's, else the item's.
+- **Which words.** Lowercase words of letters and digits. Grammar words, sizes, and plain numbers
+  are dropped; an era ("90s", "y2k") is a word. The item's own brand is not counted for that
+  item, since it names the item rather than describing it. A word counts once per item, and only
+  once it is in two sold items' titles.
+- **How fast.** The median whole days from the item's first listing that Listora itself created
+  to the sale. An imported listing's day is when Listora read it, so it gives no speed; a word
+  whose items have no known day has none (`medianDaysToSell: null`).
+- **Which ones are sent.** The 40 most sold, then the fastest, then by the alphabet, so the same
+  sales always give the same list.
+
+`loadAnalysisInput` reads them when an analysis starts, and the request carries them as
+`ownTitleWords`. The system prompt tells the model to prefer one of these words over a synonym
+in every title it writes (the item's, each marketplace's, and the Depop description's title
+line) wherever it truthfully describes the item, and never to use a word the photos and tags do
+not support or to mention sales. An account with no sales sends none, and its titles are the
+model's own. The words are the seller's own records, never market data, so they are no price
+source and carry no "sold" label ([pricing.md](pricing.md)).
+
+To see what sold elsewhere and under which titles, the price screen's research links open each
+marketplace's own search in the browser, on its sold listings where it has them
+([pricing.md](pricing.md#research-links)).
 
 ## How the analysis uses it
 
@@ -52,18 +116,24 @@ The tone is warm and upbeat and never mentions shipping, bundles, or offers. The
 
 ## Settings and the API
 
-Settings > Selling > Description style opens an editor filled with the account's style, marked
-"Listora's default" while it is the default. Save keeps the edited text on the server (it is off
-until something changed, and while the text is blank or over 4,000 characters); a failed save
-keeps the text and says why. "Use Listora's default" shows once the seller has their own and goes
-back to the default.
+Settings > Selling > Description style shows Listora's layouts, the one in use checked, above
+an editor filled with the account's style. Tapping a layout fills the editor with its
+instructions; nothing is saved until Save, so the seller reads them first and can make them
+theirs. Once the text is no layout's, word for word, the screen says "Your own words". Save
+keeps the text on the server (it is off until something changed, and while the text is blank or
+over 4,000 characters); a failed save keeps the text and says why. Picking "Listora's default"
+and saving goes back to the default.
 
 `getDescriptionStyle` and `replaceDescriptionStyle` (`GET` and `PUT
 /v1/account/description-style`, tag `account`):
 
-- `DescriptionStyle` has `depop`, the style the Depop draft is written in, and `depopIsDefault`,
+- `DescriptionStyle` has `depop`, the style the Depop draft is written in, `depopIsDefault`,
   true when it is Listora's default (an account that never saved its own gets the default's text,
-  so the app can show it as the starting point).
+  so the app can show it as the starting point), and `layouts`, the layouts Listora offers, its
+  default first: each a `DescriptionStyleLayout` with an `id` (`default`, `details_list`), a
+  `name` and a `summary` for the seller, and its instructions in `depop`. The names and words
+  live on the server, so every app shows the same ones. The style is a layout while its `depop`
+  equals that layout's.
 - `PUT` saves `depop`, trimmed; one blank after trimming is `422 validation_failed` with the
   field, and one over 4,000 characters breaks the contract's schema (also `422`). A body without
   `depop` goes back to the default, and so does saving the default's own text unchanged, so the
@@ -73,9 +143,20 @@ back to the default.
 
 ## Local development
 
-Nothing extra: the fake AI answers from fixtures whatever the style
-([ai.md](ai.md), "Providers"). `StubAPIServer+DescriptionStyle.swift` answers the endpoints for
-the UI tests, and `SettingsUITests` covers editing and going back to the default.
+Nothing extra: the fake AI answers from fixtures whatever the style and the title words
+([ai.md](ai.md), "Providers"), so a layout's wording is only seen with the real provider.
+`description-style.test.ts` holds each layout's example to its own rules,
+`own-title-words.test.ts` has the golden cases on invented sales, and
+`own-title-words.int.test.ts` reads them from Postgres. `StubAPIServer+DescriptionStyle.swift`
+answers the endpoints for the UI tests, and `SettingsUITests` covers picking a layout, editing
+it, and going back to the default.
+
+## Open items
+
+- The style shapes the Depop draft only. Poshmark's copy and the item's own title and
+  description (which a Vinted listing starts from) keep Listora's wording.
+- The measurements are one line each inside the details list, as on every Depop description,
+  rather than one "Measurements:" line.
 
 ## Data
 

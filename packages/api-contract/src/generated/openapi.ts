@@ -4109,6 +4109,13 @@ export interface components {
             depop: string;
             /** @description True when `depop` is Listora's default, because the seller never saved their own. */
             depopIsDefault: boolean;
+            /**
+             * @description The layouts Listora offers as a starting point, its default first. Saving a layout's
+             *     `depop` makes it the seller's style (the default's goes back to Listora's default), and
+             *     the seller can edit it from there. The style is a layout while its `depop` equals that
+             *     layout's, word for word.
+             */
+            layouts: components["schemas"]["DescriptionStyleLayout"][];
         };
         /** @description The seller's own style; one left out goes back to Listora's default. */
         DescriptionStyleReplace: {
@@ -9572,6 +9579,17 @@ export interface components {
              */
             averageDaysBetweenRestocks?: number;
         };
+        /** @description A layout for descriptions that Listora offers, with the instructions it stands for. */
+        DescriptionStyleLayout: {
+            /** @description The layout's stable name (`default`, `details_list`); more may be added. */
+            id: string;
+            /** @description What the seller reads on the choice. */
+            name: string;
+            /** @description One sentence on what a description in this layout holds. */
+            summary: string;
+            /** @description The layout's instructions, to save as the account's `depop` style. */
+            depop: string;
+        };
         /**
          * @description The card's three prices, from the range the call rests on (no further lookup): what to list
          *     at, leaving room for offers (the realistic sale over what the household's items go for
@@ -10312,6 +10330,7 @@ export type Payday = components['schemas']['Payday'];
 export type PaydayClient = components['schemas']['PaydayClient'];
 export type TakeHome = components['schemas']['TakeHome'];
 export type SuppliesLog = components['schemas']['SuppliesLog'];
+export type DescriptionStyleLayout = components['schemas']['DescriptionStyleLayout'];
 export type ScanPrices = components['schemas']['ScanPrices'];
 export type ResponseDefaultError = components['responses']['DefaultError'];
 export type ResponseBadRequest = components['responses']['BadRequest'];

@@ -2,8 +2,9 @@ import DesignSystem
 import SwiftUI
 
 /// Settings > Description style: the instructions Listora's AI follows when it writes the
-/// seller's Depop drafts, editable in their own words. Save keeps them on the server; "Use
-/// Listora's default" goes back to the default style.
+/// seller's Depop drafts. The seller picks one of Listora's layouts to start from, which fills
+/// the editor, and makes the instructions theirs there. Save keeps them on the server; picking
+/// Listora's default and saving goes back to the default style.
 struct DescriptionStyleView: View {
     @Bindable var model: DescriptionStyleModel
     @Environment(\.dismiss) private var dismiss
@@ -58,31 +59,65 @@ struct DescriptionStyleView: View {
     private var editor: some View {
         Text(
             "How Listora writes your Depop drafts: the layout, the tone, the hashtags. New drafts follow it; "
-                +
-                "items already analyzed keep their copy. Listora always names every flaw and keeps to Depop's limits.",
+                + "items already analyzed keep their copy. Listora always names every flaw, keeps to Depop's "
+                + "limits, and adds your measurements and the item's code itself.",
         )
         .font(Typography.subheadline)
         .foregroundStyle(Palette.textSecondary)
-        if model.style?.depopIsDefault == true {
-            StatusBadge("Listora's default", tone: .neutral)
-                .accessibilityIdentifier("descriptionStyle.default")
+        if !model.layouts.isEmpty {
+            layoutPicker
         }
-        ListoraTextField("Depop", hint: counterHint) {
-            TextField("Depop", text: $model.draft, axis: .vertical)
+        ListoraTextField("Instructions", hint: counterHint) {
+            TextField("Instructions", text: $model.draft, axis: .vertical)
                 .lineLimit(10 ... 30)
                 .accessibilityIdentifier("descriptionStyle.depop")
         }
         if let error = model.saveError {
             Banner("Your style wasn't saved", message: error, tone: .failed, identifier: "descriptionStyle.saveError")
         }
-        if model.style?.depopIsDefault == false {
-            Button("Use Listora's default") {
-                Task { await model.useDefault() }
+    }
+
+    /// Listora's layouts, the one the editor holds checked. A tap fills the editor with a layout's
+    /// instructions; Save keeps them.
+    private var layoutPicker: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            SectionHeader("Layout", subtitle: "Pick one to start from, then make it yours below.")
+            VStack(spacing: 0) {
+                ForEach(Array(model.layouts.enumerated()), id: \.element.id) { index, layout in
+                    if index > 0 {
+                        Divider().overlay(Palette.separator.color)
+                    }
+                    layoutRow(layout)
+                }
             }
-            .buttonStyle(.listora(.secondary, size: .compact))
-            .disabled(model.isSaving)
-            .accessibilityIdentifier("descriptionStyle.useDefault")
+            .cardStyle(.flat, padding: 0)
+            if model.chosenLayout == nil {
+                StatusBadge("Your own words", tone: .neutral)
+                    .accessibilityIdentifier("descriptionStyle.custom")
+            }
         }
+    }
+
+    private func layoutRow(_ layout: DescriptionStyleLayout) -> some View {
+        let isChosen = model.chosenLayout?.id == layout.id
+        return Button { model.choose(layout) } label: {
+            ListRow(layout.name, subtitle: layout.summary) {
+                EmptyView()
+            } trailing: {
+                Image(systemName: "checkmark")
+                    .font(Typography.emphasis)
+                    .foregroundStyle(Palette.brand.color)
+                    .opacity(isChosen ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Spacing.md)
+            .padding(.vertical, Spacing.xs)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.isSaving)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .accessibilityIdentifier("descriptionStyle.layout.\(layout.id)")
     }
 
     private var counterHint: String {

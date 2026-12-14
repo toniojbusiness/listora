@@ -1,5 +1,6 @@
 import {
   DEFAULT_DEPOP_DESCRIPTION_STYLE,
+  DESCRIPTION_STYLE_LAYOUTS,
   loadDescriptionStyle,
   saveDescriptionStyle,
   type DescriptionStyle as StoredStyle,
@@ -12,8 +13,9 @@ import { ApiError, validationFailed } from '../errors.ts';
 
 /**
  * The description style Settings shows (docs/features/description-style.md):
- * `getDescriptionStyle` (the account's own Depop style, else Listora's default) and
- * `replaceDescriptionStyle`, which saves it or goes back to the default.
+ * `getDescriptionStyle` (the account's own Depop style, else Listora's default, with the
+ * layouts Listora offers as a starting point) and `replaceDescriptionStyle`, which saves it or
+ * goes back to the default.
  */
 export function registerDescriptionStyleRoutes(
   app: FastifyInstance,
@@ -46,7 +48,14 @@ export function registerDescriptionStyleRoutes(
 }
 
 function styleView(style: StoredStyle): DescriptionStyle {
-  return style.depop === null
-    ? { depop: DEFAULT_DEPOP_DESCRIPTION_STYLE, depopIsDefault: true }
-    : { depop: style.depop, depopIsDefault: false };
+  return {
+    depop: style.depop ?? DEFAULT_DEPOP_DESCRIPTION_STYLE,
+    depopIsDefault: style.depop === null,
+    layouts: DESCRIPTION_STYLE_LAYOUTS.map(({ id, name, summary, depop }) => ({
+      id,
+      name,
+      summary,
+      depop,
+    })),
+  };
 }

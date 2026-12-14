@@ -8,18 +8,38 @@ public struct DescriptionStyle: Equatable, Sendable {
     public let depop: String
     /// True when `depop` is Listora's default.
     public let depopIsDefault: Bool
+    /// The layouts Listora offers as a starting point, its default first.
+    public let layouts: [DescriptionStyleLayout]
 
-    public init(depop: String, depopIsDefault: Bool) {
+    public init(depop: String, depopIsDefault: Bool, layouts: [DescriptionStyleLayout] = []) {
         self.depop = depop
         self.depopIsDefault = depopIsDefault
+        self.layouts = layouts
+    }
+}
+
+/// A layout for descriptions that Listora offers: its name and summary for the seller, and the
+/// instructions it stands for, which become the seller's style once saved.
+public struct DescriptionStyleLayout: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let name: String
+    public let summary: String
+    public let depop: String
+
+    public init(id: String, name: String, summary: String, depop: String) {
+        self.id = id
+        self.name = name
+        self.summary = summary
+        self.depop = depop
     }
 }
 
 /// The description style calls, a protocol so the model's tests run against a fake.
 public protocol DescriptionStyleService: Sendable {
     func style() async throws(APIFailure) -> DescriptionStyle
-    /// Saves the seller's own Depop style; nil goes back to Listora's default.
-    func save(depop: String?) async throws(APIFailure) -> DescriptionStyle
+    /// Saves `depop` as the account's Depop style; Listora's default layout, word for word, goes
+    /// back to the default.
+    func save(depop: String) async throws(APIFailure) -> DescriptionStyle
 }
 
 /// ``DescriptionStyleService`` over the generated client (`getDescriptionStyle`,
@@ -41,7 +61,7 @@ public struct APIDescriptionStyleService: DescriptionStyleService {
         }
     }
 
-    public func save(depop: String?) async throws(APIFailure) -> DescriptionStyle {
+    public func save(depop: String) async throws(APIFailure) -> DescriptionStyle {
         let output = try await call {
             try await client.replaceDescriptionStyle(body: .json(.init(depop: depop)))
         }
@@ -76,6 +96,12 @@ public struct APIDescriptionStyleService: DescriptionStyleService {
 
 extension DescriptionStyle {
     init(_ style: Components.Schemas.DescriptionStyle) {
-        self.init(depop: style.depop, depopIsDefault: style.depopIsDefault)
+        self.init(
+            depop: style.depop,
+            depopIsDefault: style.depopIsDefault,
+            layouts: style.layouts.map {
+                DescriptionStyleLayout(id: $0.id, name: $0.name, summary: $0.summary, depop: $0.depop)
+            },
+        )
     }
 }

@@ -703,21 +703,33 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/DescriptionStyle/depopIsDefault`.
             public var depopIsDefault: Swift.Bool
+            /// The layouts Listora offers as a starting point, its default first. Saving a layout's
+            /// `depop` makes it the seller's style (the default's goes back to Listora's default), and
+            /// the seller can edit it from there. The style is a layout while its `depop` equals that
+            /// layout's, word for word.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/DescriptionStyle/layouts`.
+            public var layouts: [Components.Schemas.DescriptionStyleLayout]
             /// Creates a new `DescriptionStyle`.
             ///
             /// - Parameters:
             ///   - depop: The style the Depop draft is written in, the seller's own or Listora's default.
             ///   - depopIsDefault: True when `depop` is Listora's default, because the seller never saved their own.
+            ///   - layouts: The layouts Listora offers as a starting point, its default first. Saving a layout's
             public init(
                 depop: Swift.String,
-                depopIsDefault: Swift.Bool
+                depopIsDefault: Swift.Bool,
+                layouts: [Components.Schemas.DescriptionStyleLayout]
             ) {
                 self.depop = depop
                 self.depopIsDefault = depopIsDefault
+                self.layouts = layouts
             }
             public enum CodingKeys: String, CodingKey {
                 case depop
                 case depopIsDefault
+                case layouts
             }
         }
         /// The seller's own style; one left out goes back to Listora's default.
@@ -22921,6 +22933,51 @@ extension Components {
                 case restockDays
                 case lastRestockedOn
                 case averageDaysBetweenRestocks
+            }
+        }
+        /// A layout for descriptions that Listora offers, with the instructions it stands for.
+        ///
+        /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout`.
+        public struct DescriptionStyleLayout: Codable, Hashable, Sendable {
+            /// The layout's stable name (`default`, `details_list`); more may be added.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout/id`.
+            public var id: Swift.String
+            /// What the seller reads on the choice.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout/name`.
+            public var name: Swift.String
+            /// One sentence on what a description in this layout holds.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout/summary`.
+            public var summary: Swift.String
+            /// The layout's instructions, to save as the account's `depop` style.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DescriptionStyleLayout/depop`.
+            public var depop: Swift.String
+            /// Creates a new `DescriptionStyleLayout`.
+            ///
+            /// - Parameters:
+            ///   - id: The layout's stable name (`default`, `details_list`); more may be added.
+            ///   - name: What the seller reads on the choice.
+            ///   - summary: One sentence on what a description in this layout holds.
+            ///   - depop: The layout's instructions, to save as the account's `depop` style.
+            public init(
+                id: Swift.String,
+                name: Swift.String,
+                summary: Swift.String,
+                depop: Swift.String
+            ) {
+                self.id = id
+                self.name = name
+                self.summary = summary
+                self.depop = depop
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case name
+                case summary
+                case depop
             }
         }
         /// The card's three prices, from the range the call rests on (no further lookup): what to list

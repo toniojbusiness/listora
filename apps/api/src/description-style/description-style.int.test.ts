@@ -1,9 +1,13 @@
 /**
  * The description style in Settings through the API (real Postgres): Listora's default until the
- * seller saves their own, saving and trimming, going back to the default, refusing a blank style,
- * and who may change it.
+ * seller saves their own, the layouts it offers, saving and trimming, going back to the default,
+ * refusing a blank style, and who may change it.
  */
-import { DEFAULT_DEPOP_DESCRIPTION_STYLE } from '@listora/analysis';
+import {
+  DEFAULT_DEPOP_DESCRIPTION_STYLE,
+  DESCRIPTION_STYLE_LAYOUTS,
+  DETAILS_LIST_DEPOP_DESCRIPTION_STYLE,
+} from '@listora/analysis';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createTestApi, fieldsOf, type TestApi } from '../test-support.ts';
@@ -13,6 +17,20 @@ const OTHER = 'style.other@example.com';
 const MEMBER = 'style.member@example.com';
 
 const OWN_STYLE = 'One calm sentence about the piece, then the size and every flaw. No emoji.';
+
+/** The layouts every answer offers, Listora's default first. */
+const layouts = DESCRIPTION_STYLE_LAYOUTS.map(({ id, name, summary, depop }) => ({
+  id,
+  name,
+  summary,
+  depop,
+}));
+const DEFAULT_STYLE = {
+  depop: DEFAULT_DEPOP_DESCRIPTION_STYLE,
+  depopIsDefault: true,
+  layouts,
+};
+const OWN = { depop: OWN_STYLE, depopIsDefault: false, layouts };
 
 describe('description style (real Postgres)', () => {
   let api: TestApi;
@@ -30,7 +48,36 @@ describe('description style (real Postgres)', () => {
   it("starts with Listora's default Depop style", async () => {
     const result = await api.call('getDescriptionStyle', { token });
     expect(result.status).toBe(200);
-    expect(result.body).toEqual({ depop: DEFAULT_DEPOP_DESCRIPTION_STYLE, depopIsDefault: true });
+    expect(result.body).toEqual(DEFAULT_STYLE);
+  });
+
+  it('offers its layouts, the default first, each a style the contract takes', async () => {
+    const result = await api.call('getDescriptionStyle', { token });
+    expect(result.body.layouts.map((layout) => layout.id)).toEqual(['default', 'details_list']);
+    expect(result.body.layouts.map((layout) => layout.name)).toEqual([
+      "Listora's default",
+      'Details list',
+    ]);
+    expect(result.body.layouts[1]?.depop).toBe(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE);
+  });
+
+  it("saves a layout as the seller's own style, theirs to edit", async () => {
+    const picked = await api.call('replaceDescriptionStyle', {
+      token,
+      body: { depop: DETAILS_LIST_DEPOP_DESCRIPTION_STYLE },
+    });
+    expect(picked.status).toBe(200);
+    expect(picked.body).toEqual({
+      depop: DETAILS_LIST_DEPOP_DESCRIPTION_STYLE,
+      depopIsDefault: false,
+      layouts,
+    });
+    // It is theirs now: an edit is saved as it is.
+    const edited = `${DETAILS_LIST_DEPOP_DESCRIPTION_STYLE}\nNo exclamation marks.`;
+    const saved = await api.call('replaceDescriptionStyle', { token, body: { depop: edited } });
+    expect(saved.body).toEqual({ depop: edited, depopIsDefault: false, layouts });
+    const reset = await api.call('replaceDescriptionStyle', { token, body: {} });
+    expect(reset.body).toEqual(DEFAULT_STYLE);
   });
 
   it("saves the seller's own style, trimmed, and reads it back", async () => {
@@ -39,7 +86,7 @@ describe('description style (real Postgres)', () => {
       body: { depop: `  ${OWN_STYLE}\n` },
     });
     expect(saved.status).toBe(200);
-    expect(saved.body).toEqual({ depop: OWN_STYLE, depopIsDefault: false });
+    expect(saved.body).toEqual(OWN);
     const read = await api.call('getDescriptionStyle', { token });
     expect(read.body).toEqual(saved.body);
   });
@@ -54,23 +101,20 @@ describe('description style (real Postgres)', () => {
     });
     expect(long.status).toBe(422);
     const read = await api.call('getDescriptionStyle', { token });
-    expect(read.body).toEqual({ depop: OWN_STYLE, depopIsDefault: false });
+    expect(read.body).toEqual(OWN);
   });
 
   it('goes back to the default when the style is left out, or saved as the default', async () => {
     const reset = await api.call('replaceDescriptionStyle', { token, body: {} });
     expect(reset.status).toBe(200);
-    expect(reset.body).toEqual({ depop: DEFAULT_DEPOP_DESCRIPTION_STYLE, depopIsDefault: true });
+    expect(reset.body).toEqual(DEFAULT_STYLE);
 
     await api.call('replaceDescriptionStyle', { token, body: { depop: OWN_STYLE } });
     const asDefault = await api.call('replaceDescriptionStyle', {
       token,
       body: { depop: DEFAULT_DEPOP_DESCRIPTION_STYLE },
     });
-    expect(asDefault.body).toEqual({
-      depop: DEFAULT_DEPOP_DESCRIPTION_STYLE,
-      depopIsDefault: true,
-    });
+    expect(asDefault.body).toEqual(DEFAULT_STYLE);
     const tenant = await api.tenantOf(OWNER);
     const rows = await api.db
       .selectFrom('description_style')
@@ -84,7 +128,7 @@ describe('description style (real Postgres)', () => {
     await api.call('replaceDescriptionStyle', { token, body: { depop: OWN_STYLE } });
     const other = await api.signIn(OTHER);
     const theirs = await api.call('getDescriptionStyle', { token: other });
-    expect(theirs.body).toEqual({ depop: DEFAULT_DEPOP_DESCRIPTION_STYLE, depopIsDefault: true });
+    expect(theirs.body).toEqual(DEFAULT_STYLE);
   });
 
   it('lets a member read the style but not change it', async () => {
@@ -100,7 +144,7 @@ describe('description style (real Postgres)', () => {
       .execute();
 
     const read = await api.call('getDescriptionStyle', { token: memberToken });
-    expect(read.body).toEqual({ depop: OWN_STYLE, depopIsDefault: false });
+    expect(read.body).toEqual(OWN);
     const refused = await api.call('replaceDescriptionStyle', {
       token: memberToken,
       body: {},
@@ -108,6 +152,6 @@ describe('description style (real Postgres)', () => {
     expect(refused.status).toBe(403);
     expect(refused.error.code).toBe('forbidden');
     const after = await api.call('getDescriptionStyle', { token });
-    expect(after.body).toEqual({ depop: OWN_STYLE, depopIsDefault: false });
+    expect(after.body).toEqual(OWN);
   });
 });

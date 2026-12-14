@@ -10,17 +10,29 @@ export type { AnalysisOutcome, AnalyzeOptions } from './analyze.ts';
 export { AnalysisConfigError, loadAnalysisConfig } from './config.ts';
 export {
   DEFAULT_DEPOP_DESCRIPTION_STYLE,
+  DESCRIPTION_STYLE_LAYOUTS,
+  DETAILS_LIST_DEPOP_DESCRIPTION_STYLE,
   loadDescriptionStyle,
   MAX_DESCRIPTION_STYLE_LENGTH,
   saveDescriptionStyle,
 } from './description-style.ts';
-export type { DescriptionStyle } from './description-style.ts';
+export type { DescriptionStyle, DescriptionStyleLayout } from './description-style.ts';
 export type { AnalysisConfig } from './config.ts';
 export { MAX_ANALYSIS_PHOTOS, MAX_TAG_CROPS, scanReadHint, selectAnalysisPhotos } from './input.ts';
 export type { AnalysisInput, AnalysisPhoto, ScanReadHint } from './input.ts';
 export { runItemAnalysis } from './job.ts';
 export type { AnalysisJobDependencies, AnalysisJobOutcome } from './job.ts';
 export { loadAnalysisInput } from './load-input.ts';
+export {
+  loadOwnTitleWords,
+  loadSoldTitles,
+  MAX_OWN_TITLE_WORDS,
+  MIN_SOLD_PER_TITLE_WORD,
+  OWN_TITLE_WORDS_WINDOW_DAYS,
+  ownTitleWords,
+  titleWords,
+} from './own-title-words.ts';
+export type { OwnTitleWord, SoldTitle } from './own-title-words.ts';
 export {
   DEPOP_DRAFT_LENGTH,
   depopDescription,

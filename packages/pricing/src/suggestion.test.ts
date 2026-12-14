@@ -156,7 +156,14 @@ describe('buildPricingSuggestion without sold data', () => {
   });
 
   it('links to eBay sold listings and Terapeak, and to nothing without search words', () => {
-    expect(suggestion.researchLinks).toHaveLength(2);
+    expect(suggestion.researchLinks.map((link) => new URL(link.url).hostname)).toEqual([
+      'www.ebay.com',
+      'poshmark.com',
+      'www.depop.com',
+      'www.vinted.com',
+      'www.mercari.com',
+      'www.ebay.com',
+    ]);
     expect(buildPricingSuggestion({ ...base, researchQuery: undefined }).researchLinks).toEqual([]);
   });
 
@@ -321,7 +328,18 @@ describe('label guard', () => {
   it('rejects research links it did not build', () => {
     const link = clone(honest);
     link.researchLinks.push({ label: 'Sold comps: $40', url: 'https://example.com' });
-    expect(labelGuardViolations(link)).toContain('researchLinks[2] is labeled "Sold comps: $40"');
+    expect(labelGuardViolations(link)).toContain('researchLinks[6] is labeled "Sold comps: $40"');
+  });
+
+  it('rejects a link that says "sold" on a page that is only a search', () => {
+    const link = clone(honest);
+    link.researchLinks.push({
+      label: 'Search Poshmark sold listings',
+      url: 'https://poshmark.com/search?query=fleece',
+    });
+    expect(labelGuardViolations(link)).toEqual([
+      'researchLinks[6] is labeled "Search Poshmark sold listings" but does not open sold listings',
+    ]);
   });
 
   it('rejects a sold claim in any other text, including fields added later', () => {

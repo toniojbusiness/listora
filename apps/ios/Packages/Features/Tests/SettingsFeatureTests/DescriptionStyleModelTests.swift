@@ -2,17 +2,27 @@ import APIClient
 import Testing
 @testable import SettingsFeature
 
-/// The description style: Listora's default until the seller saves their own, saving trimmed
-/// text, going back to the default, and a failed save that keeps the seller's typing.
+/// The description style: Listora's default until the seller saves their own, picking one of
+/// Listora's layouts, saving trimmed text, going back to the default, and a failed save that
+/// keeps the seller's typing. The layouts' words are invented.
 private let defaultStyle = "Write a title line with the size and one emoji."
+private let detailsStyle = "Write a title line, two sentences, then a details list. Three hashtags."
+private let layouts = [
+    DescriptionStyleLayout(id: "default", name: "Listora's default", summary: "Upbeat.", depop: defaultStyle),
+    DescriptionStyleLayout(id: "details_list", name: "Details list", summary: "Plain.", depop: detailsStyle),
+]
+
+private func saved(_ depop: String) -> DescriptionStyle {
+    DescriptionStyle(depop: depop, depopIsDefault: depop == defaultStyle, layouts: layouts)
+}
 
 @MainActor
 struct DescriptionStyleModelTests {
     private final class FakeService: DescriptionStyleService, @unchecked Sendable {
-        var stored = DescriptionStyle(depop: defaultStyle, depopIsDefault: true)
+        var stored = saved(defaultStyle)
         var loadFailure: APIFailure?
         var saveFailure: APIFailure?
-        private(set) var saves: [String?] = []
+        private(set) var saves: [String] = []
 
         func style() async throws(APIFailure) -> DescriptionStyle {
             if let loadFailure {
@@ -21,13 +31,13 @@ struct DescriptionStyleModelTests {
             return stored
         }
 
-        func save(depop: String?) async throws(APIFailure) -> DescriptionStyle {
+        func save(depop: String) async throws(APIFailure) -> DescriptionStyle {
             saves.append(depop)
             if let saveFailure {
                 throw saveFailure
             }
-            stored = depop.map { DescriptionStyle(depop: $0, depopIsDefault: false) }
-                ?? DescriptionStyle(depop: defaultStyle, depopIsDefault: true)
+            // Like the server: the default's own words are the default again.
+            stored = saved(depop)
             return stored
         }
     }
@@ -54,8 +64,49 @@ struct DescriptionStyleModelTests {
         #expect(model.length == "Plain and short, no emoji.".count)
         #expect(await model.save())
         #expect(service.saves == ["Plain and short, no emoji."])
-        #expect(model.style == DescriptionStyle(depop: "Plain and short, no emoji.", depopIsDefault: false))
+        #expect(model.style == saved("Plain and short, no emoji."))
         #expect(!model.hasChanges)
+        // The seller's own words are none of Listora's layouts.
+        #expect(model.chosenLayout == nil)
+    }
+
+    @Test
+    func `offers Listora's layouts, the one the editor holds chosen`() async {
+        let model = DescriptionStyleModel(service: FakeService())
+        #expect(model.layouts.isEmpty)
+        await model.load()
+        #expect(model.layouts.map(\.id) == ["default", "details_list"])
+        #expect(model.chosenLayout?.id == "default")
+    }
+
+    @Test
+    func `picking a layout fills the editor, and Save makes it the seller's style`() async throws {
+        let service = FakeService()
+        let model = DescriptionStyleModel(service: service)
+        await model.load()
+        try model.choose(#require(model.layouts.last))
+        // Nothing is saved yet: the seller reads the instructions first.
+        #expect(model.draft == detailsStyle)
+        #expect(model.chosenLayout?.id == "details_list")
+        #expect(service.saves.isEmpty)
+        #expect(model.canSave)
+        #expect(await model.save())
+        #expect(service.saves == [detailsStyle])
+        #expect(model.style?.depopIsDefault == false)
+        #expect(model.chosenLayout?.id == "details_list")
+        #expect(!model.hasChanges)
+    }
+
+    @Test
+    func `editing a layout's instructions makes them the seller's own words`() async throws {
+        let model = DescriptionStyleModel(service: FakeService())
+        await model.load()
+        try model.choose(#require(model.layouts.last))
+        model.draft += " No exclamation marks."
+        #expect(model.chosenLayout == nil)
+        // Trailing space typed after a layout's words is still that layout.
+        model.draft = detailsStyle + "\n"
+        #expect(model.chosenLayout?.id == "details_list")
     }
 
     @Test
@@ -73,15 +124,38 @@ struct DescriptionStyleModelTests {
     }
 
     @Test
-    func `goes back to Listora's default`() async {
+    func `goes back to Listora's default by picking it and saving`() async throws {
         let service = FakeService()
-        service.stored = DescriptionStyle(depop: "My own style.", depopIsDefault: false)
+        service.stored = saved("My own style.")
         let model = DescriptionStyleModel(service: service)
         await model.load()
-        #expect(await model.useDefault())
-        #expect(service.saves == [nil])
+        #expect(model.chosenLayout == nil)
+        try model.choose(#require(model.layouts.first))
+        #expect(model.canSave)
+        #expect(await model.save())
+        #expect(service.saves == [defaultStyle])
         #expect(model.style?.depopIsDefault == true)
         #expect(model.draft == defaultStyle)
+    }
+
+    @Test
+    func `picking a layout clears the last save's error and keeps what the server has`() async throws {
+        let service = FakeService()
+        service.stored = saved("My own style.")
+        let model = DescriptionStyleModel(service: service)
+        await model.load()
+        service.saveFailure = APIFailure(
+            statusCode: 500,
+            code: "internal_error",
+            message: "Try again.",
+            retryable: true,
+        )
+        model.draft = "Another style."
+        #expect(await !(model.save()))
+        #expect(model.saveError == "Try again.")
+        try model.choose(#require(model.layouts.last))
+        #expect(model.saveError == nil)
+        #expect(model.style?.depop == "My own style.")
     }
 
     @Test

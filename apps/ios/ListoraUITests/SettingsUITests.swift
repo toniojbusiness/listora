@@ -91,44 +91,69 @@ final class SettingsUITests: XCTestCase {
         XCTAssertEqual(sent, ["displayName": "Sam Rivera", "businessName": "Second Spin Vintage"])
     }
 
-    func testEditsTheDescriptionStyleAndGoesBackToTheDefault() throws {
+    func testPicksALayoutEditsTheDescriptionStyleAndGoesBackToTheDefault() throws {
         let server = try XCTUnwrap(server)
         openSettings()
         reveal(app.buttons["settings.descriptionStyle"]).tap()
         XCTAssertTrue(app.navigationBars["Description style"].waitForExistence(timeout: 5))
-        // Listora's default fills the editor, with nothing to save yet.
-        XCTAssertTrue(element("descriptionStyle.default").waitForExistence(timeout: 5))
+        // Listora's default fills the editor and is the layout chosen, with nothing to save yet.
+        let defaultLayout = app.buttons["descriptionStyle.layout.default"]
+        let detailsLayout = app.buttons["descriptionStyle.layout.details_list"]
+        XCTAssertTrue(defaultLayout.waitForExistence(timeout: 5))
+        XCTAssertTrue(defaultLayout.isSelected)
+        XCTAssertFalse(detailsLayout.isSelected)
         let editor = app.textViews["descriptionStyle.depop"].exists
             ? app.textViews["descriptionStyle.depop"]
             : app.textFields["descriptionStyle.depop"]
         XCTAssertEqual(editor.value as? String, StubAPIServer.defaultDepopStyle)
         XCTAssertFalse(app.buttons["descriptionStyle.save"].isEnabled, "nothing changed yet")
 
-        editor.tap()
-        editor.typeText(" Keep it short.")
+        // One tap fills the editor with the details list's instructions; Save keeps them.
+        detailsLayout.tap()
+        XCTAssertEqual(editor.value as? String, StubAPIServer.detailsListDepopStyle)
+        XCTAssertTrue(detailsLayout.isSelected)
+        XCTAssertFalse(defaultLayout.isSelected)
         app.buttons["descriptionStyle.save"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        XCTAssertEqual(try lastSavedStyle(server), ["depop": StubAPIServer.detailsListDepopStyle])
+
+        // The layout shows chosen next time; typing makes the style the seller's own words.
+        reveal(app.buttons["settings.descriptionStyle"]).tap()
+        XCTAssertTrue(detailsLayout.waitForExistence(timeout: 5))
+        XCTAssertTrue(detailsLayout.isSelected)
+        XCTAssertFalse(element("descriptionStyle.custom").exists)
+        editor.tap()
+        editor.typeText(" Keep it short.")
+        XCTAssertTrue(element("descriptionStyle.custom").waitForExistence(timeout: 5))
+        XCTAssertFalse(detailsLayout.isSelected)
+        app.buttons["descriptionStyle.save"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        // The edited text, trimmed (where the cursor lands decides where the typing goes).
+        let depop = try XCTUnwrap(lastSavedStyle(server)["depop"])
+        XCTAssertTrue(depop.contains("Keep it short."), depop)
+        XCTAssertNotEqual(depop, StubAPIServer.detailsListDepopStyle)
+
+        // Picking Listora's default and saving goes back to it.
+        reveal(app.buttons["settings.descriptionStyle"]).tap()
+        XCTAssertTrue(element("descriptionStyle.custom").waitForExistence(timeout: 5))
+        defaultLayout.tap()
+        XCTAssertTrue(defaultLayout.isSelected)
+        XCTAssertEqual(editor.value as? String, StubAPIServer.defaultDepopStyle)
+        app.buttons["descriptionStyle.save"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 10))
+        XCTAssertEqual(try lastSavedStyle(server), ["depop": StubAPIServer.defaultDepopStyle])
+        reveal(app.buttons["settings.descriptionStyle"]).tap()
+        XCTAssertTrue(defaultLayout.waitForExistence(timeout: 5))
+        XCTAssertTrue(defaultLayout.isSelected)
+        XCTAssertFalse(app.buttons["descriptionStyle.save"].isEnabled, "the default is what the server has")
+    }
+
+    /// The body of the last description style save.
+    private func lastSavedStyle(_ server: StubAPIServer) throws -> [String: String] {
         let put = try XCTUnwrap(server.requests.last {
             $0.method == "PUT" && $0.path == "/v1/account/description-style"
         })
-        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(put.body.utf8)) as? [String: String])
-        // The edited text, trimmed (where the cursor lands decides where the typing goes).
-        let depop = try XCTUnwrap(sent["depop"])
-        XCTAssertTrue(depop.contains("Keep it short."), depop)
-        XCTAssertNotEqual(depop, StubAPIServer.defaultDepopStyle)
-
-        // The seller's own style shows next time, with the way back to the default.
-        reveal(app.buttons["settings.descriptionStyle"]).tap()
-        let useDefault = app.buttons["descriptionStyle.useDefault"]
-        XCTAssertTrue(useDefault.waitForExistence(timeout: 5))
-        XCTAssertFalse(element("descriptionStyle.default").exists)
-        useDefault.tap()
-        XCTAssertTrue(element("descriptionStyle.default").waitForExistence(timeout: 5))
-        let reset = try XCTUnwrap(server.requests.last {
-            $0.method == "PUT" && $0.path == "/v1/account/description-style"
-        })
-        let cleared = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(reset.body.utf8)) as? [String: String])
-        XCTAssertEqual(cleared, [:], "a style left out goes back to the default")
+        return try XCTUnwrap(JSONSerialization.jsonObject(with: Data(put.body.utf8)) as? [String: String])
     }
 
     func testShowsOnlyWhatASellerNeedsAndHidesTheBuildsDetails() {

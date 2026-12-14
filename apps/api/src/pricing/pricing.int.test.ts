@@ -209,9 +209,13 @@ describe('pricing (real Postgres)', () => {
         expect(tier.label).toMatch(/\((AI estimate|cost floor)\)$/);
       }
 
-      expect(body.researchLinks.map((link) => new URL(link.url).hostname)).toEqual([
-        'www.ebay.com',
-        'www.ebay.com',
+      expect(body.researchLinks.map((link) => link.label)).toEqual([
+        'Search eBay sold listings',
+        'Search Poshmark sold listings',
+        'Search Depop',
+        'Search Vinted',
+        'Search Mercari',
+        'Research on Terapeak (eBay Seller Hub)',
       ]);
       expect(new URL(body.researchLinks[0]?.url ?? '').searchParams.get('_nkw')).toBe(
         'Patagonia Retro-X fleece jacket',
@@ -229,7 +233,12 @@ describe('pricing (real Postgres)', () => {
         'researchLinks.0.label',
         // The item's own title in the research URL.
         'researchLinks.0.url',
+        'researchLinks.1.label',
         'researchLinks.1.url',
+        'researchLinks.2.url',
+        'researchLinks.3.url',
+        'researchLinks.4.url',
+        'researchLinks.5.url',
       ]);
     });
 

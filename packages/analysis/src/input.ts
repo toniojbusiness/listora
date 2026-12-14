@@ -1,6 +1,8 @@
 import type { AiImage } from '@listora/ai';
 import type { Barcode, OcrLine, PhotoRole } from '@listora/api-contract';
 
+import type { OwnTitleWord } from './own-title-words.ts';
+
 /** One photo of the analyzed set, ready to send. */
 export interface AnalysisPhoto {
   readonly photoId: string;
@@ -31,6 +33,11 @@ export interface AnalysisInput {
    * Listora's default, which the system prompt holds.
    */
   readonly depopStyle?: string;
+  /**
+   * The words of the titles the account's own sold items had, the most proven first
+   * (`ownTitleWords`); absent while it has no sales to learn from.
+   */
+  readonly ownTitleWords?: readonly OwnTitleWord[];
   /**
    * What the thrift scan read from its one shot at the store, when the item was kept from a scan
    * (docs/features/thrift-scan.md, "Upgrading drafts"): a hint the analysis checks against the

@@ -100,6 +100,21 @@ describe('scanLabelViolations', () => {
         scan({ researchLinks: [{ label: 'Sold comps', url: 'https://x.test/' }] }),
       ),
     ).toEqual(['researchLinks[0] is labeled "Sold comps"']);
+    // One of the builder's own labels, on a link that is only a plain search.
+    expect(
+      scanLabelViolations(
+        scan({
+          researchLinks: [
+            {
+              label: 'Search Poshmark sold listings',
+              url: 'https://poshmark.com/search?query=band+tee',
+            },
+          ],
+        }),
+      ),
+    ).toEqual([
+      'researchLinks[0] is labeled "Search Poshmark sold listings" but does not open sold listings',
+    ]);
     expect(
       scanLabelViolations(
         scan({

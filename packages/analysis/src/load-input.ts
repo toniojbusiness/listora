@@ -14,13 +14,15 @@ import {
   type AnalysisInput,
   type AnalysisPhoto,
 } from './input.ts';
+import { loadOwnTitleWords } from './own-title-words.ts';
 import type { AnalysisRow } from './repository.ts';
 
 /**
  * Loads what an analysis sends from the database and storage: the selected photos' `ai`
  * derivatives, a crop of the first `MAX_TAG_CROPS` tag photos from their `original`, the reads
- * the phone uploaded with each photo, the seller's own description style, and the read of the
- * thrift scan the item was kept from, if it was (a hint to check). The item's photos
+ * the phone uploaded with each photo, the seller's own description style, the title words of
+ * the account's own sold items, and the read of the thrift scan the item was kept from, if it
+ * was (a hint to check). The item's photos
  * must still be the analyzed photo set; anything else fails the analysis with a reason the user
  * can act on.
  */
@@ -89,6 +91,7 @@ export async function loadAnalysisInput(
     }),
   );
   const style = await loadDescriptionStyle(db, analysis.account_id);
+  const titleWords = await loadOwnTitleWords(db, analysis.account_id);
   const scanRead = await loadScanRead(db, analysis);
   return {
     accountId: analysis.account_id,
@@ -97,6 +100,7 @@ export async function loadAnalysisInput(
     photoSetHash: analysis.photo_set_hash,
     photos,
     ...(style.depop === null ? {} : { depopStyle: style.depop }),
+    ...(titleWords.length === 0 ? {} : { ownTitleWords: titleWords }),
     ...(scanRead === undefined ? {} : { scanRead }),
   };
 }

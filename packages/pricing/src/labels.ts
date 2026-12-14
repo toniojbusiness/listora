@@ -6,7 +6,7 @@
  */
 import type { ItemScan, PricingSuggestion } from '@listora/api-contract';
 
-import { RESEARCH_LINK_LABELS } from './research-links.ts';
+import { opensSoldListings, RESEARCH_LINK_LABELS } from './research-links.ts';
 import { isRealSoldDataSource, SOLD_DATA_LISTING_CONTEXT } from './sources.ts';
 
 export const AI_ESTIMATE_LABEL = 'AI estimate - not based on sold listings';
@@ -48,7 +48,8 @@ export function claimsSoldData(text: string): boolean {
  *   may mention it;
  * - every other text in the suggestion, present or added later, never mentions sold data.
  *   The fixed messages above say there is none, and research links (only the builder's) name
- *   the outside page the user opens, so those are exempt.
+ *   the outside page the user opens, so those are exempt; a link that says "sold" opens a
+ *   marketplace's own sold listings (`researchLinkViolations`).
  */
 export function labelGuardViolations(suggestion: PricingSuggestion): string[] {
   const violations: string[] = [];
@@ -89,11 +90,7 @@ export function labelGuardViolations(suggestion: PricingSuggestion): string[] {
     }
   }
 
-  for (const [index, link] of suggestion.researchLinks.entries()) {
-    if (!RESEARCH_LINK_LABELS.has(link.label)) {
-      violations.push(`researchLinks[${String(index)}] is labeled "${link.label}"`);
-    }
-  }
+  violations.push(...researchLinkViolations(suggestion.researchLinks));
 
   const exempt = new Set<unknown>([
     ...comparables,
@@ -122,11 +119,7 @@ export function scanLabelViolations(scan: ItemScan): string[] {
   if (scan.aiEstimate && scan.aiEstimate.label !== AI_ESTIMATE_LABEL) {
     violations.push(`aiEstimate.label is "${scan.aiEstimate.label}"`);
   }
-  for (const [index, link] of scan.researchLinks.entries()) {
-    if (!RESEARCH_LINK_LABELS.has(link.label)) {
-      violations.push(`researchLinks[${String(index)}] is labeled "${link.label}"`);
-    }
-  }
+  violations.push(...researchLinkViolations(scan.researchLinks));
   if (scan.call.basis === 'ai_estimate' && scan.call.basedOn !== AI_ESTIMATE_LABEL) {
     violations.push(`call.basedOn is "${scan.call.basedOn}" for an AI estimate`);
   }
@@ -192,6 +185,27 @@ export function scanLabelViolations(scan: ItemScan): string[] {
       continue;
     }
     if (claimsSoldData(text)) violations.push(`${path} mentions sold data: "${text}"`);
+  }
+  return violations;
+}
+
+/**
+ * Every way research links break the label rules: a label is one of the builder's
+ * (`RESEARCH_LINK_LABELS`), and one that says "sold" is on a link that opens a marketplace's
+ * own sold listings (`opensSoldListings`), never its plain search.
+ */
+function researchLinkViolations(
+  links: readonly { readonly label: string; readonly url: string }[],
+): string[] {
+  const violations: string[] = [];
+  for (const [index, link] of links.entries()) {
+    if (!RESEARCH_LINK_LABELS.has(link.label)) {
+      violations.push(`researchLinks[${String(index)}] is labeled "${link.label}"`);
+    } else if (claimsSoldData(link.label) && !opensSoldListings(link.url)) {
+      violations.push(
+        `researchLinks[${String(index)}] is labeled "${link.label}" but does not open sold listings`,
+      );
+    }
   }
   return violations;
 }

@@ -64,6 +64,33 @@ describe('buildAnalysisRequest', () => {
     expect(prompt['depopStyle']).toBe(depopStyle);
   });
 
+  it("sends the seller's own title words with the item, and none without sales to learn from", () => {
+    const plain = JSON.parse(buildAnalysisRequest(tagInput()).prompt) as Record<string, unknown>;
+    expect(plain).not.toHaveProperty('ownTitleWords');
+    const none = buildAnalysisRequest(tagInput({ ownTitleWords: [] }));
+    expect(JSON.parse(none.prompt)).not.toHaveProperty('ownTitleWords');
+
+    const ownTitleWords = [
+      { word: 'vintage', sold: 14, medianDaysToSell: 6 },
+      { word: 'cropped', sold: 5, medianDaysToSell: null },
+    ];
+    const request = buildAnalysisRequest(tagInput({ ownTitleWords }));
+    // They travel in the request, so the cached system prompt stays the same.
+    expect(request.system).toBe(ITEM_ANALYSIS_SYSTEM);
+    const prompt = JSON.parse(request.prompt) as Record<string, unknown>;
+    expect(prompt['ownTitleWords']).toEqual(ownTitleWords);
+  });
+
+  it('holds the title words to the truth, and keeps the item code out of the copy', () => {
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('"ownTitleWords"');
+    expect(ITEM_ANALYSIS_SYSTEM).toContain("this seller's own records, not\n  market data");
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'Never use a word the photos and tags do not\n  support',
+    );
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('never mention sales or how fast anything sold');
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('Never write an item\n  code or SKU in any copy');
+  });
+
   it('includes the first analysis when escalating', () => {
     const firstAnalysis = { details: {}, variants: [], needsEscalation: true };
     const prompt = JSON.parse(buildAnalysisRequest(tagInput(), { firstAnalysis }).prompt) as Record<
