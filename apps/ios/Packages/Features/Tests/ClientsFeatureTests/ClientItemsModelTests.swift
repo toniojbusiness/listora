@@ -132,6 +132,29 @@ struct ClientItemsModelTests {
     }
 
     @Test
+    func `the Everyone view brings a client's items without a code first, as their own list does`() async {
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        let sam = service.seedClient("Sam Poe", letters: "SP", color: "teal")
+        service.seedItem("Jane's jacket", owner: .client(jane.id))
+        service.seedItem("Jane's scarf", owner: .client(jane.id), coded: false)
+        service.seedItem("Jane's bag", owner: .client(jane.id))
+        service.seedItem("Sam's coat", owner: .client(sam.id))
+        let directory = ClientDirectoryModel(service: service)
+        await directory.refresh()
+        let everyone = EveryoneModel(directory: directory, service: service)
+        await everyone.load()
+        let own = ClientItemsModel(filter: .client(jane.id), service: service)
+        await own.load()
+        // One order everywhere: the one that needs a code leads, then the codes in order.
+        #expect(everyone.groups.map { $0.items.map(\.title) } == [
+            ["Jane's scarf", "Jane's jacket", "Jane's bag"],
+            ["Sam's coat"],
+            [],
+        ])
+        #expect(everyone.groups[0].items.map(\.id) == own.items.map(\.id))
+    }
+
+    @Test
     func `the Everyone view is two lists the server sorts, however many clients there are`() async {
         let jane = service.seedClient("Jane Roe", letters: "JR")
         let sam = service.seedClient("Sam Poe", letters: "SP")
@@ -214,9 +237,12 @@ struct ClientItemsModelTests {
     }
 
     @Test
-    func `an item names itself by its title, then its code, and never by a system code`() {
+    func `an item names itself by its title, its code beside it, and never by a system code`() {
         let jane = ClientReference(id: "c", number: 1, name: "Jane Roe", codeLetters: "JR", colorName: "lime")
-        #expect(ClientItem(id: "1", ownership: .client, client: jane, code: "JR044").displayTitle == "JR044")
+        // The code is the item's tag on every card and row here, so it is not its name as well.
+        let untitled = ClientItem(id: "1", ownership: .client, client: jane, code: "JR044")
+        #expect(untitled.displayTitle == "Untitled item")
+        #expect(untitled.spokenSummary == "Client 1, Jane Roe, JR044, Untitled item, No price, Ready to list")
         #expect(ClientItem(id: "1").displayTitle == "Untitled item")
         let waiting = ClientItem(id: "1", title: "Coat", ownership: .client, client: jane)
         #expect(waiting.needsCode)

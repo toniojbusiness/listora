@@ -15,6 +15,13 @@ struct ItemNameTests {
     }
 
     @Test
+    func `beside its code an item without a title is an untitled item, not its code again`() {
+        #expect(ItemName.besideCode(title: " Silk scarf ") == "Silk scarf")
+        #expect(ItemName.besideCode(title: nil) == "Untitled item")
+        #expect(ItemName.besideCode(title: "  ") == "Untitled item")
+    }
+
+    @Test
     func `an item with neither is an untitled item, never its system code`() {
         #expect(ItemName.display(title: nil, clientCode: nil) == "Untitled item")
     }

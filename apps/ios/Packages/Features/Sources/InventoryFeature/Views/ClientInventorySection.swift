@@ -164,7 +164,8 @@ struct ClientInventorySection: View {
     private func card(_ entry: WallItem) -> some View {
         let item = entry.item
         return PhotoCard(
-            title: ItemName.display(title: item.title, clientCode: item.clientCode),
+            // The code is one of the card's tags, so an untitled item is not named by it again.
+            title: ItemName.besideCode(title: item.title),
             aspectRatio: entry.aspectRatio,
             clientColor: item.clientColor,
         ) {
@@ -285,7 +286,8 @@ struct ClientItemRow: View {
     }
 
     private var title: some View {
-        Text(ItemName.display(title: item.title, clientCode: item.clientCode))
+        // The code is the row's tag, so an untitled item is not named by it again.
+        Text(ItemName.besideCode(title: item.title))
             .font(Typography.headline)
             .foregroundStyle(Palette.textPrimary)
     }

@@ -55,11 +55,13 @@ money, and the updates, in that order. A section nobody draws for a page is left
   count, so every list on the page follows). The other sections read when the page appears.
 - **Everyone** (`EveryoneView`, `EveryoneModel`) lines up every client's items and the seller's
   own for cross-checking: a group per client by number, headed "Client 1 - Jane Roe" with the
-  client's mark and item count, each client's items in the order of their codes (`JR999` before
-  `JR1000`), the ones still without a code after them; then My own, newest first. Each row
+  client's mark and item count, each client's items with the ones still without a code first
+  (they need her, and lead the client's own list and Check codes too), then in the order of
+  their codes (`JR999` before `JR1000`); then My own, newest first. Each row
   shows the photo, code, title, price, and status. The server sorts: all the clients' items are
   one `listItems` read with `ownership=client` and `sort=client`
-  ([sorting.md](sorting.md)), cut into the clients' groups in the app, and the seller's own are
+  ([sorting.md](sorting.md), which puts a client's uncoded items at their end), cut into the
+  clients' groups in the app, where the uncoded ones are brought up, and the seller's own are
   a second read; so the page costs two lists however many clients there are. A client with no
   items has a group that says so. The lists are read whole, a page of 100 at a time, up to 2,000
   items, and say so when they stop there. Tapping a row opens the item sheet. Everyone's
@@ -185,7 +187,9 @@ or shows no code when the item has none. The system code is on none of them.
   drops, sales, Mark as sold, dead stock, Pack check (orders, the packing session, bins, the
   label job), tasks, the import questions, the Share Extension, and the review and its saved
   screen show `clientCode` where they showed the SKU, and nothing for an item without one. An
-  item with no title is called by its client code, then "Untitled item" (`ItemName` in `Core`).
+  item with no title is called by its client code, then "Untitled item" (`ItemName` in `Core`);
+  where the code already shows beside the title as the item's tag (a client's page, Everyone,
+  To sort, the item sheet, Check codes), it is "Untitled item", so the code is not read twice.
   Search fields ask for "Code, title, or brand"; a search still finds an item by its system
   code, for a seller who scans an old sticker.
 - **Stickers and slips.** An item's sticker prints its client code in words, when it has one,

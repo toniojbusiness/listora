@@ -53,9 +53,11 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         self.returnedOn = returnedOn
     }
 
-    /// The item's title; without one its code, the way every screen names an item (`ItemName`).
+    /// The item's title; without one, "Untitled item" (`ItemName`). Not its code: every screen
+    /// that names an item here shows the code beside the title, as its tag, and a bag item not
+    /// reviewed yet read "DW001" twice.
     public var displayTitle: String {
-        ItemName.display(title: title, clientCode: code)
+        ItemName.besideCode(title: title)
     }
 
     /// "$48.00"; nil for an item with no price yet.

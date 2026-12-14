@@ -3,9 +3,12 @@ import Foundation
 import Observation
 
 /// "Everyone": every client's items and the seller's own, lined up together for cross-checking.
-/// One group per client, by number, each client's items by code, then the seller's own. The
-/// server sorts: every client's items are one list in that order (`listItems` sorted by
-/// `client`), cut into the clients' groups here, and the seller's own are a second list.
+/// One group per client, by number, each client's items by code with the ones still without a
+/// code first (they need the seller, and lead the client's own list and Check codes too), then
+/// the seller's own. The server sorts: every client's items are one list by client and code
+/// (`listItems` sorted by `client`, the uncoded ones at each client's end), cut into the
+/// clients' groups here, where the uncoded ones are brought up; the seller's own are a second
+/// list.
 @MainActor
 @Observable
 public final class EveryoneModel {
@@ -13,7 +16,8 @@ public final class EveryoneModel {
     public struct Group: Identifiable {
         /// `.client` or `.own`.
         public let scope: ClientScope
-        /// The group's items, in the server's order.
+        /// The group's items: a client's without a code first, then by code; the seller's own
+        /// in the server's order.
         public let items: [ClientItem]
         /// Where the list the group is cut from stands.
         public let phase: ClientItemsModel.Phase
@@ -49,7 +53,10 @@ public final class EveryoneModel {
             clients[client.id] = client.reference
         }
         return clients.values.sorted { $0.number < $1.number }.map { client in
-            Group(scope: .client(client), items: items[client.id] ?? [], phase: clientItems.phase)
+            // The same order as the client's own list and Check codes: the ones still without a
+            // code first, since those need the seller, then by code.
+            let lined = ClientItemsModel.linedUp(items[client.id] ?? [], filter: .client(client.id))
+            return Group(scope: .client(client), items: lined, phase: clientItems.phase)
         } + [Group(scope: .own, items: ownItems.items, phase: ownItems.phase)]
     }
 

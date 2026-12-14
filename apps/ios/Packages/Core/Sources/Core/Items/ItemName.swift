@@ -16,6 +16,12 @@ public enum ItemName {
         return clientCode ?? untitled
     }
 
+    /// The item's title where its client code is shown beside it, as a tag on its card or its
+    /// row; without a title, "Untitled item", so the code is not said twice.
+    public static func besideCode(title: String?) -> String {
+        display(title: title, clientCode: nil)
+    }
+
     /// A line's parts joined with a middle dot, leaving out the ones the item does not have:
     /// `JR044 · Listed`, or `Listed` for an item without a client code.
     public static func line(_ parts: String?...) -> String {
