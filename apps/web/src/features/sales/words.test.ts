@@ -10,6 +10,7 @@ import {
 } from './period.ts';
 import {
   calendarDay,
+  categoryName,
   day,
   feeLabel,
   hasClientItem,
@@ -178,4 +179,13 @@ test('stepping a period crosses the year, and nothing comes after the current on
   expect(isLatest({ range: 'year', year: 2026, month: 1 }, now)).toBe(true);
   expect(isLatest({ range: 'year', year: 2025, month: 12 }, now)).toBe(false);
   expect(isLatest({ range: 'month', year: 2027, month: 1 }, now)).toBe(true);
+});
+
+test('a category reads in words, as on the iPad', () => {
+  expect(categoryName('clothing/tops/t_shirts')).toBe('Clothing › Tops › T-shirts');
+  expect(categoryName('clothing/outerwear/denim_jackets')).toBe(
+    'Clothing › Outerwear › Denim jackets',
+  );
+  expect(categoryName('bags')).toBe('Bags');
+  expect(categoryName('')).toBe('');
 });

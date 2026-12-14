@@ -77,7 +77,7 @@ export function ExportSection({
   const timeZone = sellerTimeZone();
   return (
     <Section title="Export for taxes" detail="CSV files for a spreadsheet or your accountant">
-      <Card variant="flat" padding="none">
+      <Card variant="flat">
         {/* A year's rows are their own: a download's line never outlives the year it was for. */}
         <List label="Spreadsheets to download" key={year}>
           <ExportRow

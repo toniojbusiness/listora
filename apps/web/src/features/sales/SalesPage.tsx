@@ -205,7 +205,7 @@ export function SalesPage() {
           ) : summary.data.total.salesCount > 0 ? (
             <SummaryCard summary={summary.data} />
           ) : null}
-          <Card variant="flat" padding="none">
+          <Card variant="flat">
             <List label="More about your sales">
               <ListRow
                 title="Profit dashboard"

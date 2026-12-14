@@ -147,6 +147,30 @@ export function feeLabel(fee: FeeLine): string {
   return (Object.hasOwn(FEE_TYPES, fee.type) ? FEE_TYPES[fee.type] : undefined) ?? 'Other fee';
 }
 
+const CATEGORY_WORDS: Readonly<Record<string, string>> = {
+  t_shirts: 'T-shirts',
+  hoodies_sweatshirts: 'Hoodies & sweatshirts',
+  jumpsuits_rompers: 'Jumpsuits & rompers',
+  sleep_lounge: 'Sleep & lounge',
+  suits_sets: 'Suits & sets',
+  one_pieces: 'One-pieces',
+  cover_ups: 'Cover-ups',
+};
+
+/** "Clothing › Tops › T-shirts" for `clothing/tops/t_shirts`, as the iPad's `VocabularyName`. */
+export function categoryName(path: string): string {
+  return path
+    .split('/')
+    .filter((part) => part !== '')
+    .map((part) => {
+      const known = Object.hasOwn(CATEGORY_WORDS, part) ? CATEGORY_WORDS[part] : undefined;
+      if (known !== undefined) return known;
+      const words = part.replaceAll('_', ' ');
+      return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+    })
+    .join(' › ');
+}
+
 /** The orders the list can be in, with the iPad's names, in its menu's order. */
 export const SALE_SORTS: readonly { readonly value: SaleSort; readonly label: string }[] = [
   { value: 'sold_newest', label: 'Recently sold' },

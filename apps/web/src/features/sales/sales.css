@@ -12,7 +12,8 @@
   color: var(--danger);
 }
 
-.sales-figure {
+.sales-figure,
+.sales-plain {
   margin: 0;
 }
 

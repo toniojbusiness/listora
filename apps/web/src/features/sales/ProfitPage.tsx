@@ -36,6 +36,7 @@ import {
 } from './period.ts';
 import {
   calendarDay,
+  categoryName,
   itemName,
   marketplaceName,
   monthName,
@@ -266,12 +267,14 @@ function groupDetails(group: ProfitGroup): string {
 function GroupTable({
   caption,
   groups,
+  name,
 }: {
   readonly caption: string;
   readonly groups: readonly ProfitGroup[];
+  readonly name: (key: string) => string;
 }) {
   const columns: TableColumn<ProfitGroup>[] = [
-    { id: 'key', header: caption, rowHeader: true, cell: (group) => group.key },
+    { id: 'key', header: caption, rowHeader: true, cell: (group) => name(group.key) },
     { id: 'details', header: 'Sold', cell: groupDetails },
     {
       id: 'profit',
@@ -290,10 +293,13 @@ function Ranking({
   title,
   ranking,
   empty,
+  name = (key) => key,
 }: {
   readonly title: string;
   readonly ranking: ProfitRanking;
   readonly empty: string;
+  /** How a group's key reads; a brand reads as sent. */
+  readonly name?: (key: string) => string;
 }) {
   return (
     <Section title={title} detail="Ranked by net profit.">
@@ -302,10 +308,14 @@ function Ranking({
       ) : (
         <Stack gap="md">
           {ranking.best.length === 0 ? null : (
-            <GroupTable caption={`Best ${title.toLowerCase()}`} groups={ranking.best} />
+            <GroupTable caption={`Best ${title.toLowerCase()}`} groups={ranking.best} name={name} />
           )}
           {ranking.worst.length === 0 ? null : (
-            <GroupTable caption={`Worst ${title.toLowerCase()}`} groups={ranking.worst} />
+            <GroupTable
+              caption={`Worst ${title.toLowerCase()}`}
+              groups={ranking.worst}
+              name={name}
+            />
           )}
         </Stack>
       )}
@@ -342,13 +352,15 @@ function DeadStockSection({ deadStock }: { readonly deadStock: DeadStock }) {
           <div className="sales-stats">
             {tiles.map(([label, bucket]) => (
               <Card key={label} variant="flat">
-                <p className="ds-type-subheadline ds-text-secondary">{label}</p>
-                <p className="ds-type-number">{plural(bucket.itemCount, 'item', 'items')}</p>
-                <p className="sales-quiet-line">
+                <p className="sales-plain ds-type-subheadline ds-text-secondary">{label}</p>
+                <p className="sales-plain ds-type-number">
+                  {plural(bucket.itemCount, 'item', 'items')}
+                </p>
+                <p className="sales-plain sales-quiet-line">
                   <Money amount={bucket.cost} size="inherit" /> tied up
                 </p>
                 {bucket.missingCostCount === 0 ? null : (
-                  <p className="sales-quiet-line">{`${String(bucket.missingCostCount)} without a cost`}</p>
+                  <p className="sales-plain sales-quiet-line">{`${String(bucket.missingCostCount)} without a cost`}</p>
                 )}
               </Card>
             ))}
@@ -404,6 +416,7 @@ function Report({ report }: { readonly report: ProfitReport }) {
         title="Categories"
         ranking={report.categories}
         empty="Add categories to your items to see which ones earn the most."
+        name={categoryName}
       />
       <DeadStockSection deadStock={report.deadStock} />
     </Stack>

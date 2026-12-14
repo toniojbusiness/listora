@@ -59,7 +59,7 @@ export function KeepFigure({ keep }: { readonly keep: SellerKeep }) {
           <Money amount={keep.amount} size="priceLarge" />
         )}
       </p>
-      {keep.note === undefined ? null : <p className="ds-text-secondary">{keep.note}</p>}
+      {keep.note === undefined ? null : <p className="sales-note">{keep.note}</p>}
     </>
   );
 }
@@ -88,8 +88,8 @@ export function Stat({
 }) {
   return (
     <Card variant="flat">
-      <p className="ds-type-subheadline ds-text-secondary">{label}</p>
-      <p className="ds-type-number">{children}</p>
+      <p className="sales-plain ds-type-subheadline ds-text-secondary">{label}</p>
+      <p className="sales-plain ds-type-number">{children}</p>
     </Card>
   );
 }

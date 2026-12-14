@@ -27,7 +27,7 @@ import {
 } from '../../design/index.ts';
 import { ExternalLink } from '../../frame/ExternalLink.tsx';
 import { Deducted, Result } from './amounts.tsx';
-import { SaleSplitSection } from './SaleSplit.tsx';
+import { SaleSections } from './SaleSections.tsx';
 import {
   day,
   feeLabel,
@@ -52,7 +52,7 @@ function DelistSection({ sale }: { readonly sale: Sale }) {
         <Section key={run.id} title="Other marketplaces" detail={run.statusDisplay.label}>
           <Card>
             {run.results.length === 0 ? (
-              <p className="ds-type-body">It wasn&apos;t listed anywhere else.</p>
+              <p className="sales-plain ds-type-body">It wasn&apos;t listed anywhere else.</p>
             ) : (
               <Facts layout="split">
                 {run.results.map((result) => (
@@ -152,7 +152,7 @@ function MoneySection({ sale }: { readonly sale: Sale }) {
 function ItemsSection({ sale }: { readonly sale: Sale }) {
   return (
     <Section title="Items" detail="Shipping and order fees are split by each item's price.">
-      <Card variant="flat" padding="none">
+      <Card variant="flat">
         <List label="Items of this sale">
           {sale.items.map((item) => (
             <ListRow
@@ -287,8 +287,9 @@ export function SalePage() {
       {found.items.length > 1 ? <ItemsSection sale={found} /> : null}
       <DelistSection sale={found} />
       <MoneySection sale={found} />
-      {hasClientItem(found) ? <SaleSplitSection sale={found} /> : null}
       <DatesSection sale={found} />
+      {/* What other features hand over for a sale (the split, from Money): SaleSections.tsx. */}
+      <SaleSections sale={found} />
     </Page>
   );
 }
