@@ -1,0 +1,280 @@
+// One sale, as the iPad's sale screen: what sold, where, and for how much; each fee (estimated
+// until the marketplace reports it); the payout and the profit; for a client's item, the split;
+// and the delist on every other marketplace, exactly as the server words it. This page reads:
+// confirming, shipping, canceling, a return, and relisting stay on the iPad.
+import { useQuery } from '@tanstack/react-query';
+import { useParams } from 'react-router';
+
+import { unwrap } from '../../api/problem.ts';
+import { useApi } from '../../app-context.tsx';
+import {
+  Banner,
+  Card,
+  ErrorState,
+  Fact,
+  Facts,
+  List,
+  ListRow,
+  LoadingState,
+  Money,
+  Page,
+  Row,
+  Section,
+  Stack,
+  StatusBadge,
+  Thumbnail,
+} from '../../design/index.ts';
+import { ExternalLink } from '../../frame/ExternalLink.tsx';
+import { Deducted, Result } from './amounts.tsx';
+import { SaleSplitSection } from './SaleSplit.tsx';
+import {
+  day,
+  feeLabel,
+  hasClientItem,
+  isUndone,
+  itemName,
+  marketplaceName,
+  roi,
+  saleStatus,
+  saleTitle,
+  timestamp,
+  type Sale,
+} from './words.ts';
+
+const BACK = { to: '/sales', label: 'Sales' } as const;
+
+/** The other marketplaces' delists, each in the server's own words. */
+function DelistSection({ sale }: { readonly sale: Sale }) {
+  return (
+    <>
+      {sale.delistRuns.map((run) => (
+        <Section key={run.id} title="Other marketplaces" detail={run.statusDisplay.label}>
+          <Card>
+            {run.results.length === 0 ? (
+              <p className="ds-type-body">It wasn&apos;t listed anywhere else.</p>
+            ) : (
+              <Facts layout="split">
+                {run.results.map((result) => (
+                  <Fact key={result.listingId} label={marketplaceName(result.marketplace)}>
+                    <StatusBadge status={result.statusDisplay} showDetail />
+                  </Fact>
+                ))}
+              </Facts>
+            )}
+          </Card>
+        </Section>
+      ))}
+    </>
+  );
+}
+
+function ProfitRow({ sale, split }: { readonly sale: Sale; readonly split: boolean }) {
+  if (isUndone(sale.status)) {
+    return (
+      <p className="sales-note">{`No profit: the sale was ${saleStatus(sale.status).label.toLowerCase()}.`}</p>
+    );
+  }
+  if (sale.profit === undefined) {
+    return <p className="sales-note">Add the item&apos;s cost to see the profit.</p>;
+  }
+  const label = split ? 'Profit before the split' : 'Profit';
+  return (
+    <Facts layout="split">
+      <Fact
+        label={sale.feesEstimated === true ? `${label} (estimated)` : label}
+        rule
+        {...(sale.roiBasisPoints === undefined ? {} : { note: `${roi(sale.roiBasisPoints)} ROI` })}
+      >
+        <Result amount={sale.profit} size="price" />
+      </Fact>
+    </Facts>
+  );
+}
+
+/** Each fee, the payout, and the profit, in the order the money moves. */
+function MoneySection({ sale }: { readonly sale: Sale }) {
+  const site = marketplaceName(sale.marketplace);
+  const estimated = sale.feesEstimated === true;
+  return (
+    <Section
+      title="Fees and profit"
+      {...(estimated
+        ? {
+            detail: `Fees are estimated from ${site}'s published fees until it reports them.`,
+          }
+        : {})}
+    >
+      <Card>
+        <Stack gap="sm">
+          <Facts layout="split">
+            <Fact label="Sale price">
+              <Money amount={sale.salePrice} />
+            </Fact>
+            {sale.shippingCharged === undefined || sale.shippingCharged.amountCents === 0 ? null : (
+              <Fact label="Shipping paid by buyer">
+                <Money amount={sale.shippingCharged} />
+              </Fact>
+            )}
+            {(sale.fees ?? []).map((fee, index) => (
+              <Fact
+                key={`${String(index)} ${fee.type}`}
+                label={feeLabel(fee)}
+                note={fee.source === 'estimated' ? 'Estimated' : `From ${site}`}
+              >
+                <Deducted amount={fee.amount} />
+              </Fact>
+            ))}
+            {sale.netProceeds === undefined ? null : (
+              <Fact label={estimated ? 'Payout (estimated)' : 'Payout'} rule>
+                <Money amount={sale.netProceeds} />
+              </Fact>
+            )}
+            {sale.shippingCost === undefined ? null : (
+              <Fact label="Shipping label">
+                <Deducted amount={sale.shippingCost} />
+              </Fact>
+            )}
+            {sale.cost === undefined ? null : (
+              <Fact label="Cost">
+                <Deducted amount={sale.cost} />
+              </Fact>
+            )}
+          </Facts>
+          <ProfitRow sale={sale} split={hasClientItem(sale)} />
+        </Stack>
+      </Card>
+    </Section>
+  );
+}
+
+/** A bundle's items, each with its price and its own profit. */
+function ItemsSection({ sale }: { readonly sale: Sale }) {
+  return (
+    <Section title="Items" detail="Shipping and order fees are split by each item's price.">
+      <Card variant="flat" padding="none">
+        <List label="Items of this sale">
+          {sale.items.map((item) => (
+            <ListRow
+              key={item.itemId}
+              title={itemName(item)}
+              leading={<Thumbnail src={item.thumbnailUrl} size="small" />}
+              {...(item.clientCode === undefined ? {} : { subtitle: item.clientCode })}
+              trailing={
+                <>
+                  <Money amount={item.salePrice} />
+                  {item.profit === undefined || isUndone(sale.status) ? null : (
+                    <span className="sales-quiet-line">
+                      Profit <Money amount={item.profit} size="inherit" />
+                    </span>
+                  )}
+                </>
+              }
+            />
+          ))}
+        </List>
+      </Card>
+    </Section>
+  );
+}
+
+/** An item of the order had already sold: the steps to cancel one of the two, as the server wrote them. */
+function DoubleSaleBanners({ sale }: { readonly sale: Sale }) {
+  return (
+    <>
+      {sale.doubleSales.map((double) => (
+        <Banner
+          key={double.taskId}
+          tone="warning"
+          title={double.title}
+          action={
+            <ExternalLink href={double.cancelUrl}>
+              {`Open ${marketplaceName(double.marketplace)}`}
+            </ExternalLink>
+          }
+        >
+          <ol className="sales-steps">
+            {double.steps.map((step, index) => (
+              <li key={`${String(index)} ${step}`}>{step}</li>
+            ))}
+          </ol>
+        </Banner>
+      ))}
+    </>
+  );
+}
+
+/** When each thing happened to the sale. */
+function DatesSection({ sale }: { readonly sale: Sale }) {
+  const moments: readonly (readonly [string, string | undefined])[] = [
+    ['Sold', sale.soldAt],
+    ['Ship by', sale.shipBy],
+    ['Confirmed', sale.confirmedAt],
+    ['Shipped', sale.shippedAt],
+    ['Canceled', sale.canceledAt],
+    ['Returned', sale.returnedAt],
+  ];
+  return (
+    <Section title="Dates">
+      <Card>
+        <Facts layout="split">
+          {sale.externalOrderId === undefined ? null : (
+            <Fact label="Order number">{sale.externalOrderId}</Fact>
+          )}
+          {moments.map(([label, moment]) =>
+            moment === undefined ? null : (
+              <Fact key={label} label={label}>
+                {timestamp(moment)}
+              </Fact>
+            ),
+          )}
+        </Facts>
+      </Card>
+    </Section>
+  );
+}
+
+export function SalePage() {
+  const api = useApi();
+  const { saleId = '' } = useParams();
+  const sale = useQuery({
+    queryKey: ['sales', 'sale', saleId],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/v1/sales/{saleId}', { params: { path: { saleId } }, signal })),
+  });
+
+  if (sale.isPending) {
+    return (
+      <Page title="Sale" back={BACK}>
+        <LoadingState label="Loading sale" shape="cards" />
+      </Page>
+    );
+  }
+  if (sale.isError) {
+    return (
+      <Page title="Sale" back={BACK}>
+        <ErrorState problem={sale.error} onRetry={() => void sale.refetch()} />
+      </Page>
+    );
+  }
+  const found = sale.data;
+  return (
+    <Page
+      title={saleTitle(found)}
+      back={BACK}
+      subtitle={
+        <Row gap="xs">
+          <span>{`Sold on ${marketplaceName(found.marketplace)} · ${day(found.soldAt)}`}</span>
+          <StatusBadge status={saleStatus(found.status)} />
+        </Row>
+      }
+      actions={<Money amount={found.salePrice} size="priceLarge" tone="brand" />}
+    >
+      <DoubleSaleBanners sale={found} />
+      {found.items.length > 1 ? <ItemsSection sale={found} /> : null}
+      <DelistSection sale={found} />
+      <MoneySection sale={found} />
+      {hasClientItem(found) ? <SaleSplitSection sale={found} /> : null}
+      <DatesSection sale={found} />
+    </Page>
+  );
+}

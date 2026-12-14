@@ -1,0 +1,78 @@
+/* The sales and reports screens' own layout. Colors, sizes, and type are the design tokens. */
+
+.sales-amount {
+  white-space: nowrap;
+}
+
+.sales-gain {
+  color: var(--success);
+}
+
+.sales-loss {
+  color: var(--danger);
+}
+
+.sales-figure {
+  margin: 0;
+}
+
+.sales-eyebrow {
+  margin: 0;
+  font: var(--typeEyebrow);
+  color: var(--textSecondary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.sales-note {
+  margin: 0;
+  font: var(--typeSubheadline);
+  color: var(--textSecondary);
+}
+
+.sales-profit-line {
+  font: var(--typeSmallEmphasis);
+}
+
+.sales-quiet-line {
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+/* A wide window puts the totals beside the list; a narrow one stacks them, as on the iPad. */
+.sales-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacingLg);
+  align-items: start;
+}
+
+@media (min-width: 70rem) {
+  .sales-columns {
+    grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr);
+  }
+}
+
+.sales-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: var(--spacingSm);
+}
+
+.sales-steps {
+  margin: 0;
+  padding-inline-start: var(--spacingLg);
+}
+
+.sales-stepper {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sales-stepper-label {
+  margin: 0;
+  font: var(--typeHeadline);
+  text-align: center;
+}
