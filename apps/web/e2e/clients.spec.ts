@@ -102,7 +102,7 @@ test('add a client with the letters warning, change the color, and delete the cl
   await expect(main(page).getByRole('heading', { level: 1, name: 'Everyone' })).toBeVisible();
   await main(page).getByRole('button', { name: 'Add client' }).click();
   const editor = page.getByRole('dialog', { name: 'New client' });
-  await editor.getByLabel('Name').fill(name);
+  await editor.getByLabel('Name', { exact: true }).fill(name);
   await expect(editor.getByLabel('Code letters')).toHaveValue(/^JR[A-Z]{1,2}$/u);
   await expect(
     editor.getByText(/^Another client has JR, so JR[A-Z]{1,2} is suggested\./u),
@@ -125,7 +125,7 @@ test('add a client with the letters warning, change the color, and delete the cl
   await expect(
     editor.getByText(`Codes will read ${letters}001, ${letters}002, and so on.`),
   ).toBeVisible();
-  await editor.getByText('Every week', { exact: true }).click();
+  await editor.getByRole('radio', { name: 'Every week' }).check();
   await editor.getByLabel('Email').fill(`${letters.toLowerCase()}@example.com`);
   await editor.getByLabel('Paid by').fill('Venmo');
   await editor.getByLabel('Their name there').fill('@invented');
@@ -154,7 +154,7 @@ test('add a client with the letters warning, change the color, and delete the cl
   const edit = page.getByRole('dialog', { name: `Client ${number}` });
   const sky = edit.getByRole('radio', { name: 'Sky' });
   await expect(sky).not.toBeChecked();
-  await edit.getByText('Sky', { exact: true }).click();
+  await sky.check();
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(edit).toBeHidden();
   await page.reload();
@@ -235,7 +235,7 @@ test('To sort: ticked items take the next codes in order, and a typed code that 
   await main(page).getByRole('button', { name: 'Move 1 item' }).click();
   const one = page.getByRole('dialog', { name: 'Move 1 item' });
   await one.getByText(`Client ${String(jane.number)}`, { exact: true }).click();
-  await one.getByText("I'll type the codes I wrote down").click();
+  await one.getByRole('radio', { name: "I'll type the codes I wrote down" }).check();
   await expect(
     one.getByText('The items move without a code. You type each one next.'),
   ).toBeVisible();
