@@ -55,7 +55,7 @@
 set -euo pipefail
 
 # The captain's personal AWS account, its 12 digits. Deploying anywhere else is refused.
-readonly EXPECTED_ACCOUNT=000000000000
+readonly EXPECTED_ACCOUNT=078827808566
 # Twelve zeros are no account: they hold the place until the account exists, and until the line
 # above names it every deploy is refused.
 readonly UNPINNED_ACCOUNT=000000000000
