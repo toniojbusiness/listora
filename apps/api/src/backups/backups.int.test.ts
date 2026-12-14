@@ -459,9 +459,33 @@ describe('backups (real Postgres)', () => {
         ['2026-12-01', 'My own', '', '50.00'],
         ['2026-12-05', 'Client 2', 'OM001', '200.00'],
       ]);
-      expect(sales[1]).toMatchObject({ Fees: '5.00', 'Cost of goods': '10.00', Profit: '35.00' });
-      // Estimated fees are never shown as the marketplace's own.
-      expect(sales[2]).toMatchObject({ Fees: '', 'Fees from': 'Estimate, not final', Profit: '' });
+      // A client's coat has no cost of hers: $90.00 left after fees, $36.00 of it the client's,
+      // as her paid statement and the sales export say.
+      expect(sales[0]).toMatchObject({
+        Fees: '10.00',
+        'Cost of goods': '',
+        'Profit before the split': '90.00',
+        'Client share': '36.00',
+        'You keep': '54.00',
+      });
+      expect(sales[0]).not.toHaveProperty('Profit');
+      // Her own: all of the profit is hers.
+      expect(sales[1]).toMatchObject({
+        Fees: '5.00',
+        'Cost of goods': '10.00',
+        'Profit before the split': '35.00',
+        'Client share': '',
+        'You keep': '35.00',
+      });
+      // Estimated fees are never shown as the marketplace's own, and nothing is split on them.
+      expect(sales[2]).toMatchObject({
+        Fees: '',
+        'Fees from': 'Estimate, not final',
+        'Cost of goods': '',
+        'Profit before the split': '',
+        'Client share': '',
+        'You keep': '',
+      });
 
       expect(readSheet(fileNamed(files, 'Expenses.csv'))).toEqual([
         {

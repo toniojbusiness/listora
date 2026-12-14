@@ -150,6 +150,19 @@ function fullOnly<Row>(title: string, cell: (row: Row) => CsvCell): ColumnSpec<R
   return { title, cell, personal: true };
 }
 
+/** The sale line of each sold item, a paid statement's before one still open. */
+function saleLines(
+  paid: readonly ConsignmentLine[],
+  open: readonly ConsignmentLine[],
+): Map<string, ConsignmentLine> {
+  const bySaleItem = new Map<string, ConsignmentLine>();
+  for (const line of [...paid, ...open]) {
+    if (line.kind !== 'sale' || line.saleItemId === null) continue;
+    if (!bySaleItem.has(line.saleItemId)) bySaleItem.set(line.saleItemId, line);
+  }
+  return bySaleItem;
+}
+
 /** A client line with the statement it was paid on, if any. */
 interface MoneyRow {
   line: ConsignmentLine;
@@ -233,11 +246,36 @@ class Book {
     );
   }
 
+  /**
+   * Every sold item. A seller with clients gets the sales export's last columns: the profit
+   * before the split, the client's share, and what she keeps. A client's item has no cost of
+   * hers, so its cost is left empty, and its three amounts are its statement line's (the paid
+   * statement's once it is paid), which `Client money.csv` lists too.
+   */
   #sales(): Sheet {
-    const feesKnown = (sale: SoldItemMoney<SalesExportRow>) => sale.feeSource === 'actual';
+    type Sold = SoldItemMoney<SalesExportRow>;
+    const feesKnown = (sale: Sold) => sale.feeSource === 'actual';
+    const lineOf = saleLines(this.#data.paidLines, this.#data.openLines);
+    const line = (sale: Sold) => lineOf.get(sale.row.saleItemId);
+    /** The seller's own item's profit, or a client line's amount; empty while not final. */
+    const amount =
+      (
+        ofLine: (line: ConsignmentLine) => number | null,
+        own: (profitCents: number) => number | null,
+      ) =>
+      (sale: Sold) => {
+        const split = line(sale);
+        if (split !== undefined) return split.basis === 'estimated' ? null : dollars(ofLine(split));
+        return feesKnown(sale) && sale.row.costCents !== null
+          ? dollars(own(sale.netProfitCents))
+          : null;
+      };
+    const hasClients = this.#data.clients.length > 0;
     return this.#sheet(
       'Sales.csv',
-      'every item sold, with its price, fees, shipping, and profit',
+      hasClients
+        ? "every item sold, with its price, fees, shipping, the profit before the split, the client's share, and what you keep"
+        : 'every item sold, with its price, fees, shipping, and profit',
       this.#data.sales,
       [
         column('Sold on', ({ row }) => row.soldOn),
@@ -257,10 +295,42 @@ class Book {
         column('Fees', (sale) => (feesKnown(sale) ? dollars(sale.feesCents) : null)),
         column('Fees from', saleFeesFrom),
         column('Shipping cost', (sale) => dollars(sale.shippingCents)),
-        column('Cost of goods', ({ row }) => dollars(row.costCents)),
-        column('Profit', (sale) =>
-          feesKnown(sale) && sale.row.costCents !== null ? dollars(sale.netProfitCents) : null,
+        column('Cost of goods', (sale) =>
+          line(sale) === undefined ? dollars(sale.row.costCents) : null,
         ),
+        ...(hasClients
+          ? [
+              column(
+                'Profit before the split',
+                amount(
+                  (split) => split.netCents,
+                  (profit) => profit,
+                ),
+              ),
+              column(
+                'Client share',
+                amount(
+                  (split) => split.clientShareCents,
+                  () => null,
+                ),
+              ),
+              column(
+                'You keep',
+                amount(
+                  (split) => split.sellerShareCents,
+                  (profit) => profit,
+                ),
+              ),
+            ]
+          : [
+              column(
+                'Profit',
+                amount(
+                  (split) => split.netCents,
+                  (profit) => profit,
+                ),
+              ),
+            ]),
       ],
     );
   }
