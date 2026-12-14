@@ -261,6 +261,7 @@ final class ItemDetailModel {
                 marketplace: marketplace,
                 listing: loaded.listings.first { $0.marketplace.value1 == marketplace },
                 connection: connections.first { $0.marketplace.value1 == marketplace },
+                isReturned: loaded.isReturned,
             )
         }
         for row in rows {

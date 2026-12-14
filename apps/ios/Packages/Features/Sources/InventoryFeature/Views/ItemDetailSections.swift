@@ -60,7 +60,7 @@ struct ItemHeader: View {
                         .textSelection(.enabled)
                         .accessibilityIdentifier("item.code")
                 }
-                Chip(item.status.label)
+                Chip(item.standingLabel)
                     .accessibilityIdentifier("item.status")
             }
         }

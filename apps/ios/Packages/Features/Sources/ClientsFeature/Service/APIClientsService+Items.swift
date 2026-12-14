@@ -144,6 +144,7 @@ extension ClientItem {
             ownership: ownership,
             client: ownership == .client ? item.client.map(ClientReference.init) : nil,
             code: item.clientCode,
+            returnedOn: item.returnedOn,
         )
     }
 }

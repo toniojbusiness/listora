@@ -3,7 +3,8 @@ import XCTest
 /// Pickups and the 90-day clock against the local stack (docs/features/pickups.md): a pickup
 /// past its 90 days is a Today card that opens the client's Give back list; "Returned" on a
 /// listed item records the day and its eBay listing comes down on the fake eBay; a new pickup
-/// starts with 90 days left; and Settings > Business > Pickups says what is due back. Every
+/// starts with 90 days left; Settings > Business > Pickups says what is due back; and a returned
+/// item leaves Inventory's Ready to list and says "Returned" until the return is undone. Every
 /// client and item is invented and made for the test (the control endpoint's
 /// `POST /pickups/give-back`), so it holds whatever the stack's account already has.
 ///
@@ -34,7 +35,11 @@ final class PickupsUITests: XCTestCase {
         let cardID = "give_back:\(seed.client.pickupId)"
         let card = app.descendants(matching: .any)["today.card.\(cardID)"]
         try require(scroll(to: card), "no Give back card on Today")
-        try require(card.label.contains("to Client \(seed.client.number)"), card.label)
+        // The card is a container: its words are its children's.
+        let whose = card.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@", "to Client \(seed.client.number)"),
+        ).firstMatch
+        try require(whose.exists, "the Give back card does not say whose items go back")
         try shot("today-card")
         let open = app.buttons["today.action.\(cardID)"]
         try require(scroll(to: open), "the Give back card has no action")
@@ -55,7 +60,8 @@ final class PickupsUITests: XCTestCase {
         let returned = app.buttons["pickups.returned.\(seed.listed.sku)"]
         try require(scroll(to: returned), "no Returned button on the listed item")
         returned.tap()
-        let confirm = app.buttons["pickups.confirmReturn"]
+        // The confirmation is a dialog: its button is found once for each of its layers.
+        let confirm = app.buttons["pickups.confirmReturn"].firstMatch
         try require(confirm.waitForExistence(timeout: 5), "no confirmation before giving the item back")
         confirm.tap()
         let outcome = app.descendants(matching: .any)["pickups.outcome"]
@@ -106,7 +112,100 @@ final class PickupsUITests: XCTestCase {
         try shot("pickup")
     }
 
+    /// A returned item is not stock (docs/features/pickups.md): it leaves Inventory's Ready to
+    /// list, reads "Returned" and its day where it still shows, and Undo puts it back.
+    func testAReturnedItemLeavesReadyToListAndSaysReturnedUntilUndone() async throws {
+        let stack = try E2EStack.fromEnvironment()
+        let seed = try await PickupsStack(stack: stack).seedGiveBack()
+        try launch(signedInTo: stack)
+        let row = app.buttons["inventory.row.\(seed.unlisted.sku)"]
+
+        // Reviewed and never listed: it is ready to list.
+        try openTab("Inventory")
+        try filterInventory("ready")
+        try require(row.waitForExistence(timeout: 15), "the seeded item is not under Ready to list")
+        try require(row.label.contains("Ready to list"), row.label)
+
+        // Returned, from the client's Give back list.
+        try openTab("Today")
+        let cardID = "give_back:\(seed.client.pickupId)"
+        let open = app.buttons["today.action.\(cardID)"]
+        try require(scroll(to: open), "no Give back card on Today")
+        open.tap()
+        let title = "Client \(seed.client.number)'s pickups"
+        try require(app.navigationBars[title].waitForExistence(timeout: 15), "the client's pickups did not open")
+        let returned = app.buttons["pickups.returned.\(seed.unlisted.sku)"]
+        try require(scroll(to: returned), "no Returned button on the never-listed item")
+        returned.tap()
+        // The confirmation is a dialog: its button is found once for each of its layers.
+        let confirm = app.buttons["pickups.confirmReturn"].firstMatch
+        try require(confirm.waitForExistence(timeout: 5), "no confirmation before giving the item back")
+        confirm.tap()
+        let undo = app.buttons["pickups.undo"]
+        try require(scroll(to: undo, down: true), "nothing said what the return did")
+
+        // It is not stock any more: gone from Ready to list, and "Returned" with its day in All.
+        try openTab("Inventory")
+        try filterInventory("ready")
+        try require(waitForAbsence(of: row), "the returned item is still under Ready to list")
+        try shot("returned-not-ready")
+        try filterInventory("all")
+        try require(row.waitForExistence(timeout: 15), "the returned item is not in All")
+        try require(waitForLabel(of: row, containing: "Returned "), row.label)
+        try require(!row.label.contains("Ready to list"), row.label)
+        try shot("returned-in-inventory")
+
+        // Undone, it is back exactly as it was.
+        try openTab("Today")
+        try require(scroll(to: undo, down: true), "the return's Undo is gone")
+        undo.tap()
+        try require(scroll(to: returned), "the item did not come back to the Give back list")
+        try openTab("Inventory")
+        try filterInventory("ready")
+        try require(row.waitForExistence(timeout: 15), "the item is not back under Ready to list")
+        try require(waitForLabel(of: row, containing: "Ready to list"), row.label)
+    }
+
     // MARK: Helpers
+
+    /// The tab rail in a narrow window (iPhone), the sidebar in a wide one (iPad).
+    private func openTab(_ title: String) throws {
+        let rail = app.tabRail.buttons[title]
+        if rail.waitForExistence(timeout: 5) {
+            rail.tap()
+            return
+        }
+        let sidebar = app.otherElements["sidebar"].buttons[title]
+        try require(sidebar.waitForExistence(timeout: 5), "no way to \(title)")
+        sidebar.tap()
+    }
+
+    /// One of Inventory's quick filters, by its name in `InventoryFilter`. The filters scroll
+    /// sideways, so the row is dragged until the filter is on the screen.
+    private func filterInventory(_ filter: String) throws {
+        let chip = app.buttons["inventory.filter.\(filter)"]
+        try require(chip.waitForExistence(timeout: 15), "no \(filter) filter in Inventory")
+        let window = app.windows.firstMatch.frame
+        // Whether the whole chip is in the window: a chip scrolled out has no point to tap, and
+        // asking whether it can be tapped fails the test.
+        let isOnScreen = { chip.frame.minX >= window.minX && chip.frame.maxX <= window.maxX }
+        for _ in 0 ..< 6 where !isOnScreen() {
+            // Dragged in the right half of the window, which is the list's in a wide window too.
+            let toTheRight = chip.frame.midX > window.midX
+            let near = CGVector(dx: window.width * 0.55, dy: chip.frame.midY)
+            let far = CGVector(dx: window.width * 0.85, dy: chip.frame.midY)
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(toTheRight ? far : near)
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(toTheRight ? near : far))
+        }
+        try require(isOnScreen(), "the \(filter) filter cannot be reached")
+        chip.tap()
+    }
+
+    private func waitForAbsence(of element: XCUIElement, timeout: TimeInterval = 15) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+    }
 
     /// A new pickup, made today: its clock starts with 90 days left.
     private func addAPickupToday() throws {

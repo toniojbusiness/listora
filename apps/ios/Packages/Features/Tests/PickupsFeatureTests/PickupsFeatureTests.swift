@@ -112,13 +112,21 @@ struct PickupContentTests {
 
     @Test
     func `a returned item whose listing is still up says where, and a sold one cannot go back`() throws {
-        let returned = try PickupItemContent(decode(ClockItem.self, itemObject(overrides: [
+        let object = itemObject(overrides: [
             "state": "returned", "stage": "done", "daysLeftLabel": "Returned", "returnedOn": "2027-03-01",
             "liveOn": ["poshmark", "depop", "ebay"],
-        ])))
+        ])
+        let english = Locale(identifier: "en_US")
+        let march = try #require(PickupDay.date("2027-03-05"))
+        let returned = try PickupItemContent(decode(ClockItem.self, object), now: march, locale: english)
         #expect(returned.isReturned)
         #expect(!returned.canReturn)
-        #expect(returned.state == "Returned")
+        // The day it went back, as Inventory's cards say it.
+        #expect(returned.state == "Returned Mar 1")
+        #expect(returned.subtitle.contains("Returned Mar 1"))
+        let later = try #require(PickupDay.date("2028-01-05"))
+        #expect(try PickupItemContent(decode(ClockItem.self, object), now: later, locale: english).state
+            == "Returned Mar 1, 2027")
         #expect(returned.stillUp == "Still up on Poshmark, Depop, and eBay")
         #expect(returned.daysLeft.label == "Returned")
 

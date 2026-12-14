@@ -93,15 +93,17 @@ enum ItemCardTags {
         }
     }
 
-    /// Sold (confirmed, so in the success tone), given back, or the item's status in words.
+    /// Sold (confirmed, so in the success tone), returned on its day, or the item's status in
+    /// words.
     private static func standing(of item: ItemSummary) -> CardTag {
         if item.isSold {
             return CardTag(text: "Sold", systemImage: "checkmark", style: .tone(.success))
         }
-        if item.returnedOn != nil {
-            return CardTag(text: "Given back", systemImage: "arrow.uturn.backward", style: .plain)
-        }
-        return CardTag(text: item.status.label, style: .plain)
+        return CardTag(
+            text: item.standingLabel,
+            systemImage: item.isReturned ? "arrow.uturn.backward" : nil,
+            style: .plain,
+        )
     }
 }
 
@@ -112,6 +114,18 @@ extension ItemSummary {
         case .sold, .shipped, .soldPendingDelist: true
         case .draft, .ready, .listed, .archived, nil: false
         }
+    }
+
+    /// Given back to its client: no longer stock, whatever its status (docs/features/pickups.md).
+    var isReturned: Bool {
+        returnedOn != nil
+    }
+
+    /// Where the item stands, in the words every list and card shows: "Returned Dec 3" for one
+    /// given back, which is not "Ready to list" however its status reads; else its status.
+    var standingLabel: String {
+        guard !isSold, let returnedOn else { return status.label }
+        return Formatting.returned(on: returnedOn)
     }
 
     /// What a feature that tags cards is told about the item.

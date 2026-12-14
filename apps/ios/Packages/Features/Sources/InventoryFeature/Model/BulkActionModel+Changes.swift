@@ -68,8 +68,8 @@ extension BulkActionModel {
         }
         // An item given back to its client is no longer the seller's to sell
         // (docs/features/pickups.md): skipped with the reason, as the server would refuse it.
-        if item.returnedOn != nil {
-            return outcome(item, id, .skipped, Self.givenBackReason)
+        if item.isReturned {
+            return outcome(item, id, .skipped, Formatting.returnedReason)
         }
         if let existing, existing.isWorking {
             return outcome(
@@ -100,9 +100,6 @@ extension BulkActionModel {
             "Listing on \(name) started again. It shows as listed once \(name) confirms.",
         )
     }
-
-    /// Why an item that went back to its client is not listed.
-    static let givenBackReason = "Given back to its client, so it isn't listed."
 
     /// Why Listora lists nothing on a marketplace, in words that say what to do.
     struct Skip: Error {

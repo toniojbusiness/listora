@@ -138,6 +138,7 @@ extension ClientItem {
             ownership: ownership,
             client: client,
             code: code,
+            returnedOn: returnedOn,
         )
     }
 }

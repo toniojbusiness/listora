@@ -19,6 +19,17 @@ extension Item {
         }
     }
 
+    /// Given back to its client: no longer stock, whatever its status (docs/features/pickups.md).
+    var isReturned: Bool {
+        returnedOn != nil
+    }
+
+    /// "Returned Dec 3" for an item given back, as its cards say; else its status in words.
+    var standingLabel: String {
+        guard !isSold, let returnedOn else { return status.label }
+        return Formatting.returned(on: returnedOn)
+    }
+
     /// Not sold or archived: a sale Listora did not see can be recorded.
     var canBeMarkedSold: Bool {
         switch status.value1 {

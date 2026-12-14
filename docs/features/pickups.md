@@ -146,8 +146,9 @@ What is not about stock still shows it: Inventory's All, a search, a client's pa
 `marketplace` filter (a listing a buyer could still buy from is never out of sight; it is also
 on `stillListed`), and Needs you when its take-down failed. `Item` and `ItemSummary` carry
 `returnedOn`, and the apps show "Returned Mar 1" in place of the status on the item's card, its
-row, a client's page, a pickup's items, and the item screen. The item screen offers no List or
-Relist for it, and the bulk List and Relist skip it with the reason; End listing stays.
+row, a client's page and the item sheet a card opens there, the To sort and Everyone lists, a
+pickup's items, and the item screen. The item screen offers no List or Relist for it, and the
+bulk List and Relist skip it with the reason; End listing stays.
 
 ## Today's cards
 
@@ -216,9 +217,13 @@ that it ended.
   and a row whatever the status (`ClientInventoryTests`), no List or Relist on the item screen
   (`MarketplaceRowStateTests`), and the bulk List and Relist skipping it (`BulkActionModelTests`,
   `ClientPostingModelTests`).
+- `apps/ios/Packages/Features/Tests/ClientsFeatureTests/ClientMappingTests.swift`: the same
+  words on the clients' screens, kept when the item takes a new code.
 - `apps/ios/ListoraUITests/PickupsUITests.swift`: against the local stack, a Give back card
   opens the client's pickups, "Returned" ends the listing on the fake eBay, a new pickup
-  starts with 90 days left, and Settings says what is due back.
+  starts with 90 days left, Settings says what is due back, and a returned item leaves
+  Inventory's Ready to list, reads "Returned" with its day under All, and is back once the
+  return is undone.
 
 ## Data
 

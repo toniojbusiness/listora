@@ -28,6 +28,36 @@ enum Formatting {
     static func timestamp(_ date: Date) -> String {
         date.formatted(date: .abbreviated, time: .shortened)
     }
+
+    /// A calendar day as the server sends it (`YYYY-MM-DD`), in words: "Dec 3", or "Dec 3, 2026"
+    /// for a day in another year than `now`'s. It is a day on the seller's own calendar and no
+    /// moment in time, so it is shown as written, never shifted by a time zone; anything that is
+    /// not a real day shows as sent.
+    static func day(_ day: String, now: Date = Date(), locale: Locale = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let parts = day.split(separator: "-").map { Int($0) }
+        guard parts.count == 3, let year = parts[0], let month = parts[1], let date = parts[2],
+              let noon = calendar.date(from: DateComponents(year: year, month: month, day: date, hour: 12))
+        else { return day }
+        // The calendar rolls February 30 over into March; a real day reads back as written.
+        let back = calendar.dateComponents([.year, .month, .day], from: noon)
+        guard back.year == year, back.month == month, back.day == date else { return day }
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: .gmt).month(.abbreviated).day()
+        if year != Calendar.current.component(.year, from: now) {
+            style = style.year()
+        }
+        return noon.formatted(style)
+    }
+
+    /// "Returned Dec 3": what an item given back to its client says in place of its status
+    /// (docs/features/pickups.md). It is no longer stock, whatever its status.
+    static func returned(on day: String, now: Date = Date(), locale: Locale = .current) -> String {
+        "Returned \(Self.day(day, now: now, locale: locale))"
+    }
+
+    /// Why an item that went back to its client is not listed, or listed again.
+    static let returnedReason = "Returned to its client, so it isn't listed."
 }
 
 extension Components.Schemas.Marketplace {

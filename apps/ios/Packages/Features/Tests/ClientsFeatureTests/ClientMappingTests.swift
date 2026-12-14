@@ -111,6 +111,39 @@ struct ClientMappingTests {
     }
 
     @Test
+    func `an item given back to its client says Returned and its day, whatever its status, until undone`() throws {
+        let summary = { (status: String, returnedOn: String?) in
+            try ClientItem(decode("""
+            {
+              "id": "i1", "sku": "AJ-000184", "status": "\(status)", "title": "Wool blend coat",
+              "listings": [], "ownership": "client",
+              "client": { "id": "c1", "number": 1, "name": "Jane Roe", "codeLetters": "JR", "color": "magenta" },
+              "clientCode": "JR044"\(returnedOn.map { ", \"returnedOn\": \"\($0)\"" } ?? ""),
+              "createdAt": "2026-12-01T10:00:00Z", "updatedAt": "2026-12-01T10:00:00Z"
+            }
+            """, as: Schemas.ItemSummary.self))
+        }
+        let english = Locale(identifier: "en_US")
+        let march = try #require(ISO8601DateFormatter().date(from: "2027-03-05T12:00:00Z"))
+        let nextYear = try #require(ISO8601DateFormatter().date(from: "2028-01-05T12:00:00Z"))
+        // Once its listing ended its status reads `ready`, and it is not ready to list.
+        for status in ["ready", "listed", "draft", "archived"] {
+            let back = try summary(status, "2027-03-01")
+            #expect(back.returnedOn == "2027-03-01")
+            #expect(back.returnedLabel(now: march, locale: english) == "Returned Mar 1")
+            #expect(back.statusLabel == back.returnedLabel())
+            #expect(back.spokenSummary.hasSuffix(back.statusLabel))
+        }
+        let back = try summary("ready", "2027-03-01")
+        #expect(back.returnedLabel(now: nextYear, locale: english) == "Returned Mar 1, 2027")
+        #expect(back.withCode("JR045").returnedOn == "2027-03-01", "a new code keeps the day")
+        // Undone, it is back exactly as it was; and one that sold all the same says Sold.
+        #expect(try summary("ready", nil).statusLabel == "Ready to list")
+        #expect(try summary("sold", "2027-03-01").statusLabel == "Sold")
+        #expect(try summary("ready", "soon").statusLabel == "Returned soon")
+    }
+
+    @Test
     func `an item from before clients, or of a kind this build does not know, waits with the unsorted ones`() throws {
         let json = """
         { "id": "i1", "sku": "AJ-000184", "status": "ready", "listings": [], %@

@@ -204,6 +204,10 @@ final class BulkActionModel: Identifiable {
                 .end(listingID: $0.id, reason: reason.contract)
             }
         case .relist:
+            // Not the seller's to sell any more: nothing is sent, as for List.
+            if item.isReturned {
+                return [outcome(item, nil, .skipped, Formatting.returnedReason)]
+            }
             return await perform(on: item, allowing: .relist, nothing: "No ended listing to relist.") {
                 .relist(listingID: $0.id)
             }

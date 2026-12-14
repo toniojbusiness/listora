@@ -21,6 +21,9 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
     public let client: ClientReference?
     /// The code the seller sees ("JR044"); only a client's item has one, and not always yet.
     public let code: String?
+    /// The day the item went back to its client (`YYYY-MM-DD`), when it did: from then on it is
+    /// not stock, whatever its status (docs/features/pickups.md).
+    public let returnedOn: String?
 
     public init(
         id: String,
@@ -34,6 +37,7 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         ownership: ItemOwnership = .unsorted,
         client: ClientReference? = nil,
         code: String? = nil,
+        returnedOn: String? = nil,
     ) {
         self.id = id
         self.title = title
@@ -46,6 +50,7 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         self.ownership = ownership
         self.client = client
         self.code = code
+        self.returnedOn = returnedOn
     }
 
     /// The item's title; without one its code, the way every screen names an item (`ItemName`).
@@ -58,9 +63,13 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         priceCents.map { (Decimal($0) / 100).formatted(.currency(code: currency)) }
     }
 
-    /// "Ready to list", "Sold"; a status this build does not know shows as sent.
+    /// "Ready to list", "Sold"; a status this build does not know shows as sent. An unsold item
+    /// given back to its client says so instead, with the day: "Returned Mar 1".
     public var statusLabel: String {
-        switch status {
+        if let returned = returnedLabel() {
+            return returned
+        }
+        return switch status {
         case "draft": "Draft"
         case "ready": "Ready to list"
         case "listed": "Listed"
@@ -70,6 +79,26 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         case "archived": "Archived"
         default: status
         }
+    }
+
+    /// "Returned Mar 1", or "Returned Mar 1, 2026" for a day in another year than `now`'s; nil for
+    /// an item that was not given back, or that sold. The day is the seller's own calendar day,
+    /// shown as written; one that is not a real day shows as sent.
+    func returnedLabel(now: Date = Date(), locale: Locale = .current) -> String? {
+        guard !isSold, let returnedOn else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let parts = returnedOn.split(separator: "-").map { Int($0) }
+        guard parts.count == 3, let year = parts[0], let month = parts[1], let day = parts[2],
+              let noon = calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)),
+              calendar.dateComponents([.year, .month, .day], from: noon)
+              == DateComponents(year: year, month: month, day: day)
+        else { return "Returned \(returnedOn)" }
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: .gmt).month(.abbreviated).day()
+        if year != Calendar.current.component(.year, from: now) {
+            style = style.year()
+        }
+        return "Returned \(noon.formatted(style))"
     }
 
     /// The item has sold (it may still be coming down elsewhere, or already shipped).

@@ -217,7 +217,7 @@ struct ClientPostingModelTests {
         let bulk = try #require(model.bulk)
         #expect(bulk.outcomes.map { "\($0.clientCode ?? "") \($0.result): \($0.message)" } == [
             "JR001 started: Listing on Depop started. It shows as listed once Depop confirms.",
-            "JR003 skipped: Given back to its client, so it isn't listed.",
+            "JR003 skipped: Returned to its client, so it isn't listed.",
         ])
         #expect(bulk.failedOutcomes.isEmpty)
         #expect(service.createdFor == ["a"])

@@ -141,6 +141,46 @@ struct MarketplaceRowStateTests {
     }
 
     @Test
+    func `offers no List or Relist for an item returned to its client, and still ends a listing left up`() {
+        let connection = Fixtures.connection(.ebay, mode: "api")
+        let never = MarketplaceRowState(marketplace: .ebay, listing: nil, connection: connection, isReturned: true)
+        #expect(never.statusLabel == "Not listed")
+        #expect(never.actions.isEmpty)
+        #expect(never.statusDetail == "Returned to its client, so it isn't listed.")
+
+        let ended = MarketplaceRowState(
+            marketplace: .ebay,
+            listing: Fixtures.listing(status: .ended, label: "Ended", tone: .neutral, actions: [.relist]),
+            connection: connection,
+            isReturned: true,
+        )
+        #expect(ended.actions.isEmpty)
+        let draft = MarketplaceRowState(
+            marketplace: .ebay,
+            listing: Fixtures.listing(status: .draft, label: "Not sent", tone: .neutral, actions: [.publish]),
+            connection: connection,
+            isReturned: true,
+        )
+        #expect(draft.actions.isEmpty)
+        // A listing a buyer could still buy from can be taken down from here.
+        let live = MarketplaceRowState(
+            marketplace: .ebay,
+            listing: Fixtures.listing(actions: [.changePrice, .end, .verify]),
+            connection: connection,
+            isReturned: true,
+        )
+        #expect(live.actions == [.changePrice, .end, .check])
+
+        // Undone, it lists and relists as before.
+        let again = MarketplaceRowState(
+            marketplace: .ebay,
+            listing: Fixtures.listing(status: .ended, label: "Ended", tone: .neutral, actions: [.relist]),
+            connection: connection,
+        )
+        #expect(again.actions == [.relist])
+    }
+
+    @Test
     func `lists eBay through its API, the others assisted, and never claims a listing that is not there`() {
         let connected = MarketplaceRowState(
             marketplace: .ebay,

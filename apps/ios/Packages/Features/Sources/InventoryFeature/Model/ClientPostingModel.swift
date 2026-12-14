@@ -70,8 +70,9 @@ final class ClientPostingModel: Identifiable {
     }
 
     /// The item statuses that are for sale and reviewed: a draft is not ready, and a sold or
-    /// archived item is not posted anywhere. An item given back to its client is left out too,
-    /// whatever its status (docs/features/pickups.md).
+    /// archived item is not posted anywhere. An item given back to its client is not stock, so
+    /// the server answers it under neither status (docs/features/pickups.md); one given back
+    /// since is left out here too.
     static let forSale: [InventoryFilter] = [.ready, .listed]
 
     /// Reads the client's items for sale, every page, and where they can go.
@@ -113,7 +114,7 @@ final class ClientPostingModel: Identifiable {
         var cursor: String?
         repeat {
             let page = try await service.items(query, cursor: cursor)
-            read += page.items.filter { $0.returnedOn == nil && seen.insert($0.id).inserted }
+            read += page.items.filter { !$0.isReturned && seen.insert($0.id).inserted }
             // A cursor answered twice would never end; the server never does, so stop if it did.
             cursor = page.nextCursor == cursor ? nil : page.nextCursor
         } while cursor != nil

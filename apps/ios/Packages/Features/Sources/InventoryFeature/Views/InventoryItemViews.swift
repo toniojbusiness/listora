@@ -43,7 +43,7 @@ struct InventoryRow: View {
                             if let code = item.clientCode, let color = item.clientColor {
                                 BrightTag(code, style: .client(color))
                             }
-                            Text(item.status.label)
+                            Text(item.standingLabel)
                                 .font(Typography.footnote)
                                 .foregroundStyle(Palette.textSecondary)
                         }
@@ -151,7 +151,7 @@ struct InventoryGridCell: View {
                 PhotoView(url: item.coverPhoto?.urls?.thumbnail, cornerRadius: Radius.small)
             }
             .overlay(alignment: .topLeading) {
-                Chip(item.status.label)
+                Chip(item.standingLabel)
                     .padding(Spacing.xs)
             }
             .overlay(alignment: .topTrailing) {
@@ -233,9 +233,11 @@ extension ItemSummary {
         }
     }
 
-    /// What an item on no marketplace says instead of its listings.
+    /// What an item on no marketplace says instead of its listings; nothing for one given back,
+    /// which is not waiting to be listed.
     var noListingsNote: String? {
-        switch status.value1 {
+        guard !isReturned else { return nil }
+        return switch status.value1 {
         case .ready: "Not listed anywhere yet"
         case .draft: "Review it, then list it"
         default: nil

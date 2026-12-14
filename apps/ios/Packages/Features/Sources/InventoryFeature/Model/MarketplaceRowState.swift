@@ -84,7 +84,15 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
     let refreshLine: String?
     let actions: [Action]
 
-    init(marketplace: KnownMarketplace, listing: Listing?, connection: Connection?, now: Date = Date()) {
+    /// `isReturned`: the item went back to its client, so it is not listed here, or listed again
+    /// (the server refuses both, docs/features/pickups.md); a listing still up can be ended.
+    init(
+        marketplace: KnownMarketplace,
+        listing: Listing?,
+        connection: Connection?,
+        isReturned: Bool = false,
+        now: Date = Date(),
+    ) {
         id = marketplace.rawValue
         name = Formatting.marketplaceName(marketplace.rawValue)
         self.listing = listing
@@ -114,7 +122,13 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
             statusLabel = listing.statusDisplay.label
             statusDetail = listing.statusDisplay.detail
             tone = Self.tone(of: listing.statusDisplay.tone)
-            actions = Self.actions(of: listing, waiting: waiting?.operation)
+            let allowed = Self.actions(of: listing, waiting: waiting?.operation)
+            actions = isReturned ? allowed.filter { $0 != .list && $0 != .relist } : allowed
+        } else if isReturned {
+            statusLabel = "Not listed"
+            tone = .neutral
+            actions = []
+            statusDetail = Formatting.returnedReason
         } else {
             statusLabel = "Not listed"
             tone = .neutral

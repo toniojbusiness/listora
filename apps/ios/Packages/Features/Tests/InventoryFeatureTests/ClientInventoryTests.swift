@@ -192,14 +192,50 @@ struct ItemCardTagsTests {
     }
 
     @Test
-    func `sold is the one success tag, and an item given back says so`() throws {
+    func `sold is the one success tag, and an item given back says the day it was returned`() throws {
         for status in [Schemas.KnownItemStatus.sold, .shipped, .soldPendingDelist] {
             let sold = try #require(ItemCardTags.tags(for: summary(status: status), in: .everyone).last)
             #expect(sold.text == "Sold")
             #expect(sold.style == .tone(.success))
         }
-        let back = try ItemCardTags.tags(for: summary(status: .archived, returnedOn: "2026-06-01"), in: .everyone)
-        #expect(words(back) == ["JR044", "$48.00", "Given back"])
+        let returned = Formatting.returned(on: "2026-06-01")
+        // Whatever its status says: once its listing ends it reads `ready`, and it is not.
+        for status in [Schemas.KnownItemStatus.ready, .listed, .draft, .archived] {
+            let back = try ItemCardTags.tags(for: summary(status: status, returnedOn: "2026-06-01"), in: .everyone)
+            #expect(words(back) == ["JR044", "$48.00", returned])
+            #expect(back.last?.systemImage == "arrow.uturn.backward")
+        }
+    }
+
+    @Test
+    func `a returned item reads Returned and its day in every list, never Ready to list`() throws {
+        let back = try summary(status: .ready, returnedOn: "2026-06-01")
+        #expect(back.isReturned)
+        #expect(back.standingLabel == Formatting.returned(on: "2026-06-01"))
+        #expect(back.noListingsNote == nil, "it is not waiting to be listed")
+        // Undone, it is back exactly as it was.
+        let undone = try summary(status: .ready)
+        #expect(!undone.isReturned)
+        #expect(undone.standingLabel == "Ready to list")
+        #expect(undone.noListingsNote == "Not listed anywhere yet")
+        // One that sold all the same says so: the sale is what became of it.
+        let sold = try summary(status: .sold, returnedOn: "2026-06-01")
+        #expect(sold.standingLabel == "Sold")
+    }
+
+    @Test
+    func `the day an item was returned reads as written, with the year when it is not this one`() throws {
+        let english = Locale(identifier: "en_US")
+        let june = try #require(ISO8601DateFormatter().date(from: "2026-06-20T12:00:00Z"))
+        let nextYear = try #require(ISO8601DateFormatter().date(from: "2027-01-05T12:00:00Z"))
+        #expect(Formatting.returned(on: "2026-06-01", now: june, locale: english) == "Returned Jun 1")
+        #expect(Formatting.returned(on: "2026-06-01", now: nextYear, locale: english) == "Returned Jun 1, 2026")
+        // A calendar day, not a moment: the first and last of a month stay where they are.
+        #expect(Formatting.day("2026-12-31", now: june, locale: english) == "Dec 31")
+        #expect(Formatting.day("2026-03-01", now: june, locale: english) == "Mar 1")
+        // What is not a real day shows as sent.
+        #expect(Formatting.day("2026-02-30", now: june, locale: english) == "2026-02-30")
+        #expect(Formatting.day("soon", now: june, locale: english) == "soon")
     }
 
     @Test

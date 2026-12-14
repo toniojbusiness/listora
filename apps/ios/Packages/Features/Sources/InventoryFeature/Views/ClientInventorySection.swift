@@ -356,7 +356,7 @@ struct ClientItemRow: View {
         if item.isSold {
             return "Sold"
         }
-        return item.returnedOn == nil ? item.status.label : "Given back"
+        return item.standingLabel
     }
 }
 

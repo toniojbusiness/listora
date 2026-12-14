@@ -109,7 +109,7 @@ struct PickupItemContent: Equatable, Identifiable {
     /// "$28", when the item has a list price.
     let price: String?
     let daysLeft: DaysLeftTag
-    /// "Listed", "To list", "Put away", "Sold", or "Returned".
+    /// "Listed", "To list", "Put away", "Sold", or "Returned Mar 1" (the day it went back).
     let state: String
     /// "Still up on Depop and Poshmark", for a returned item a buyer can still buy.
     let stillUp: String?
@@ -118,6 +118,11 @@ struct PickupItemContent: Equatable, Identifiable {
     let isReturned: Bool
 
     init(_ item: ClockItem) {
+        self.init(item, now: Date())
+    }
+
+    /// `now` and `locale` word the day a returned item went back ("Returned Mar 1").
+    init(_ item: ClockItem, now: Date, locale: Locale = .current) {
         id = item.id
         sku = item.sku
         name = ItemName.display(title: item.title, clientCode: item.clientCode)
@@ -132,7 +137,8 @@ struct PickupItemContent: Equatable, Identifiable {
         case .listed: "Listed"
         case .archived: "Put away"
         case .sold: "Sold"
-        case .returned: "Returned"
+        case .returned:
+            item.returnedOn.map { "Returned \(PickupDay.label($0, now: now, locale: locale))" } ?? "Returned"
         case nil: item.state.value2 ?? ""
         }
         isReturned = known == .returned
