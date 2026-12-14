@@ -3,13 +3,14 @@
 // name, cleaned (`saveFile`). Nothing of a file is kept in the page afterwards.
 import { useMutation } from '@tanstack/react-query';
 
-import { unwrap } from '../../api/problem.ts';
-import { problemWords } from '../../api/problem.ts';
+import { problemWords, unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import { Banner, Button, Card, List, ListRow, Section, Stack } from '../../design/index.ts';
-import { saveFile } from '../../frame/download.ts';
+import { cleanFileName, saveFile } from '../../frame/download.ts';
 import { sellerTimeZone } from '../sales/words.ts';
 import { exportDone, type CsvExport } from './words.ts';
+
+const FALLBACK_NAME = 'listora-export.csv';
 
 function ExportRow({
   title,
@@ -23,12 +24,10 @@ function ExportRow({
   const download = useMutation({
     mutationFn: async () => {
       const file = await load();
-      saveFile(
-        new Blob([file.content], { type: 'text/csv;charset=utf-8' }),
-        file.fileName,
-        'listora-export.csv',
-      );
-      return file;
+      // The name she is told is the name the file was saved under: the server's, cleaned.
+      const name = cleanFileName(file.fileName, FALLBACK_NAME);
+      saveFile(new Blob([file.content], { type: 'text/csv;charset=utf-8' }), name, FALLBACK_NAME);
+      return { name, rowCount: file.rowCount };
     },
   });
   const failed = download.isError ? problemWords(download.error) : undefined;
@@ -40,7 +39,7 @@ function ExportRow({
           <span>{subtitle}</span>
           {download.isSuccess ? (
             <span role="status">
-              {`Downloaded ${exportDone(download.data.fileName, download.data.rowCount)}`}
+              {`Downloaded ${exportDone(download.data.name, download.data.rowCount)}`}
             </span>
           ) : null}
           {failed === undefined ? null : (
