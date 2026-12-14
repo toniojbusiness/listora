@@ -12,6 +12,7 @@ import {
   LoadingState,
   Page,
   Row,
+  Section,
   Stack,
 } from '../../design/index.ts';
 import { MAX_ITEMS, useDirectory, useItems } from './api.ts';
@@ -20,6 +21,7 @@ import { ItemLines, ItemsBlock } from './ItemLines.tsx';
 import { clientLabel, colorOf, everyoneGroups, type EveryoneGroup } from './items.ts';
 import { ItemSheetHost } from './ItemSheet.tsx';
 import { countOf } from './rules.ts';
+import { everyoneSections } from './sections.ts';
 
 import './clients.css';
 
@@ -154,6 +156,12 @@ export function EveryonePage() {
           </ItemsBlock>
         </>
       ) : null}
+      {/* What the other features say about all the clients together, under the items. */}
+      {everyoneSections().map((section) => (
+        <Section key={section.id} id={section.id} title={section.title}>
+          <section.Component />
+        </Section>
+      ))}
       <ItemSheetHost
         items={[...(clientItems.data?.items ?? []), ...(ownItems.data?.items ?? [])]}
         ready={clientItems.data !== undefined && ownItems.data !== undefined}

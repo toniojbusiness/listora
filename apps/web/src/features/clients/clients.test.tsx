@@ -8,20 +8,27 @@ import { dismissToasts } from '../../design/index.ts';
 import type { Client, ClientSection } from '../../frame/feature.ts';
 import { testApp } from '../../testing/app.tsx';
 import { feature } from './feature.ts';
+import type { EveryoneSection } from './sections.ts';
 import { fakeServer, type FakeServer } from './testing/fake-server.ts';
 import { client, clientItem, item } from './testing/fixtures.ts';
 
 // What the other features hand over is theirs to test; here each test says what there is.
-const handed = vi.hoisted(() => ({ sections: [] as ClientSection[], itemPage: false }));
+const handed = vi.hoisted(() => ({
+  sections: [] as ClientSection[],
+  everyone: [] as EveryoneSection[],
+  itemPage: false,
+}));
 vi.mock('./sections.ts', () => ({
   ITEMS_SECTION_IDS: ['items', 'inventory'],
   clientSections: () => handed.sections,
+  everyoneSections: () => handed.everyone,
   itemPagePath: (id: string) => (handed.itemPage ? `/items/${id}` : undefined),
 }));
 
 afterEach(() => {
   dismissToasts();
   handed.sections = [];
+  handed.everyone = [];
   handed.itemPage = false;
 });
 
@@ -545,6 +552,14 @@ test("a client's page draws the sections the other features hand over, in order"
   expect(await screen.findByRole('heading', { name: 'Items' })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Pickups' })).toBeTruthy();
   expect(screen.getByText('Pickups of client 1')).toBeTruthy();
+});
+
+test('Everyone draws the sections the other features hand over, under the items', async () => {
+  const Owed = () => <p>What every client is owed</p>;
+  handed.everyone = [{ id: 'money', title: 'Money', order: 10, Component: Owed }];
+  await open('/clients', seeded());
+  expect(await screen.findByRole('heading', { name: 'Money' })).toBeTruthy();
+  expect(screen.getByText('What every client is owed')).toBeTruthy();
 });
 
 test("a feature that draws a client's items takes the place of this feature's own", async () => {
