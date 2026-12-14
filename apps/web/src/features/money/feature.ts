@@ -18,13 +18,13 @@ export const feature: WebFeature = {
       lazy: async () => ({ Component: (await import('./SuppliesPage.tsx')).SuppliesPage }),
     },
     {
-      path: 'money/clients/:clientId/statements',
+      path: 'money/statements',
       lazy: async () => ({
         Component: (await import('./ClientStatementsPage.tsx')).ClientStatementsPage,
       }),
     },
     {
-      path: 'money/clients/:clientId/statements/:month',
+      path: 'money/statements/:statementId',
       lazy: async () => ({ Component: (await import('./StatementPage.tsx')).StatementPage }),
     },
   ],

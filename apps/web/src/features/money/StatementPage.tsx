@@ -12,6 +12,7 @@ import {
   Card,
   ClientMark,
   ConfirmDialog,
+  EmptyState,
   ErrorState,
   Fact,
   Facts,
@@ -26,7 +27,7 @@ import {
 import { useClients } from '../../frame/Shell.tsx';
 import { PayStatementDialog, SitePayoutDialog } from './dialogs.tsx';
 import { monthTitle, shortDayText, yearOf } from './month.ts';
-import { StatementLine, colorOf, moneyPath, takesPayout } from './parts.tsx';
+import { StatementLine, colorOf, moneyPath, parseStatementId, takesPayout } from './parts.tsx';
 import { useClientStatement, useMoneyActions } from './queries.ts';
 import {
   blockerTitle,
@@ -116,7 +117,23 @@ function PayoutCard({
 }
 
 export function StatementPage() {
-  const { clientId = '', month = '' } = useParams();
+  const { statementId } = useParams();
+  const named = parseStatementId(statementId);
+  if (named === undefined) {
+    return (
+      <Page title="Statement" back={{ to: moneyPath(), label: 'Money' }} width="readable">
+        <EmptyState
+          title="This statement does not exist"
+          detail="The address may be mistyped. Open a client's statement from Money."
+          icon="receipt"
+        />
+      </Page>
+    );
+  }
+  return <Statement clientId={named.clientId} month={named.month} />;
+}
+
+function Statement({ clientId, month }: { readonly clientId: string; readonly month: string }) {
   const statementQuery = useClientStatement(clientId, month);
   const clients = useClients();
   const actions = useMoneyActions();

@@ -33,14 +33,31 @@ import {
 
 import './money.css';
 
-/** Where a client's statement for a month lives in the app. */
+/**
+ * A statement's id in an address. A statement is one client's month and has no id of its own
+ * (an open one is computed on read), so it is named by both: `<clientId>_<YYYY-MM>`.
+ */
+export function statementId(clientId: string, month: string): string {
+  return `${clientId}_${month}`;
+}
+
+/** The client and month a statement's id names; undefined for anything else. */
+export function parseStatementId(
+  id: string | undefined,
+): { readonly clientId: string; readonly month: string } | undefined {
+  const match = /^(.+)_(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(id ?? '');
+  if (match?.[1] === undefined || match[2] === undefined) return undefined;
+  return { clientId: match[1], month: match[2] };
+}
+
+/** Where a client's statement for a month lives in the app: `/money/statements/:statementId`. */
 export function statementPath(clientId: string, month: string): string {
-  return `/money/clients/${encodeURIComponent(clientId)}/statements/${encodeURIComponent(month)}`;
+  return `/money/statements/${encodeURIComponent(statementId(clientId, month))}`;
 }
 
 /** Where every statement of a client is listed. */
 export function statementsPath(clientId: string): string {
-  return `/money/clients/${encodeURIComponent(clientId)}/statements`;
+  return `/money/statements?client=${encodeURIComponent(clientId)}`;
 }
 
 /** The Money screen for a month. */

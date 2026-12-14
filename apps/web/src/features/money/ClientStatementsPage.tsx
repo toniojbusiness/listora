@@ -1,5 +1,5 @@
 // Every statement of a client, the newest month first. A row opens its statement.
-import { useParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 
 import {
   Card,
@@ -16,7 +16,8 @@ import { useClientStatements } from './queries.ts';
 import { clientLabel } from './words.ts';
 
 export function ClientStatementsPage() {
-  const { clientId = '' } = useParams();
+  const [search] = useSearchParams();
+  const clientId = search.get('client') ?? '';
   const statements = useClientStatements(clientId);
   const clients = useClients();
   const client = clients.data?.data.find((candidate) => candidate.id === clientId);
