@@ -267,7 +267,8 @@ export function watchIdle(session: Session, target: Window, intervalMs = 15_000)
   const seen = (): void => {
     session.checkIdle();
   };
-  const useEvents = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+  // Reading with the mouse in hand is use too. Each event only notes the time.
+  const useEvents = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const;
   for (const name of useEvents) target.addEventListener(name, used, { passive: true });
   target.addEventListener('focus', seen);
   target.document.addEventListener('visibilitychange', seen);

@@ -2,17 +2,19 @@
 // frame drawn from what the API answers.
 import { expect, test } from '@playwright/test';
 
-import { STACK_API_URL, STACK_CONTROL_URL, STACK_EMAIL, STACK_ORIGIN } from './support/sites.ts';
-
-test.skip(
-  process.env['LISTORA_E2E_API_BASE_URL'] === undefined,
-  'needs the local stack: run through `npm run e2e:web`',
-);
+import {
+  requireStack,
+  STACK_API_URL,
+  STACK_CONTROL_URL,
+  STACK_EMAIL,
+  STACK_ORIGIN,
+} from './support/sites.ts';
 
 test('sign in with the emailed code, see the clients, reload, and sign out', async ({
   page,
   request,
 }) => {
+  requireStack();
   // The stack's two invented clients (packages/e2e, control.ts).
   const seeded = await request.post(`${STACK_CONTROL_URL}/clients`, { data: {} });
   expect(seeded.ok()).toBe(true);

@@ -15,6 +15,16 @@ export const STACK_API_URL = process.env['LISTORA_E2E_API_BASE_URL'] ?? 'http://
 /** The stack's control endpoint: seeds, and the code the dev sign-in "emailed". */
 export const STACK_CONTROL_URL = process.env['LISTORA_E2E_CONTROL_URL'] ?? 'http://127.0.0.1:9';
 
+/**
+ * For a test that needs the local stack: fails, saying how to run it, when Playwright was started
+ * without one. Such a test never skips, so a green run always had the stack.
+ */
+export function requireStack(): void {
+  if (process.env['LISTORA_E2E_API_BASE_URL'] === undefined) {
+    throw new Error('This test needs the local stack: run it through `npm run e2e:web`.');
+  }
+}
+
 /** The stack's signed-in seller. */
 export const STACK_EMAIL = process.env['LISTORA_E2E_EMAIL'] ?? 'e2e@listora.test';
 

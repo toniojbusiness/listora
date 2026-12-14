@@ -3,7 +3,14 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { FakePool, signInOnPoolSite } from './support/pool.ts';
-import { POOL, POOL_ENDPOINT, POOL_ORIGIN, STACK_API_URL, STACK_ORIGIN } from './support/sites.ts';
+import {
+  POOL,
+  POOL_ENDPOINT,
+  POOL_ORIGIN,
+  requireStack,
+  STACK_API_URL,
+  STACK_ORIGIN,
+} from './support/sites.ts';
 
 const DEEP_LINKS = [
   '/',
@@ -56,10 +63,7 @@ for (const [site, origin, api] of [
 test('the API itself refuses a request from the web origin that has no token', async ({
   request,
 }) => {
-  test.skip(
-    process.env['LISTORA_E2E_API_BASE_URL'] === undefined,
-    'needs the local stack: run through `npm run e2e:web`',
-  );
+  requireStack();
   for (const path of ['/v1/items', '/v1/clients', '/v1/account/profile']) {
     const response = await request.get(`${STACK_API_URL}${path}`, {
       headers: { origin: STACK_ORIGIN },
