@@ -48,14 +48,16 @@ struct ScanSpeedTests {
 
     @Test
     func `the tag text deadline holds even when the reading does not stop at once`() async {
+        // The reading takes a minute and the limit is half of it: far apart, so the answer shows
+        // the deadline held, not how busy the machine running the other suites is.
         let started = ContinuousClock.now
         let lines = await ScanTagText.read(
             capture(),
-            with: StubbornTagReader(takes: .seconds(3)),
+            with: StubbornTagReader(takes: .seconds(60)),
             within: .milliseconds(100),
         )
         #expect(lines.isEmpty)
-        #expect(ContinuousClock.now - started < .seconds(1))
+        #expect(ContinuousClock.now - started < .seconds(30))
         // A reading inside the deadline is taken.
         let read = await ScanTagText.read(capture(), with: FakeTagReader(), within: .seconds(5))
         #expect(read == ["ACME", "RN 12345"])
@@ -64,10 +66,10 @@ struct ScanSpeedTests {
     @Test
     func `the scan does not wait past the deadline for a slow tag reading`() async {
         let service = FakeScanService()
-        let run = makeRun(service, tagReader: StubbornTagReader(takes: .seconds(5)))
+        let run = makeRun(service, tagReader: StubbornTagReader(takes: .seconds(60)))
         let started = ContinuousClock.now
         await run.shoot(capture())
-        #expect(ContinuousClock.now - started < .seconds(3))
+        #expect(ContinuousClock.now - started < .seconds(30))
         #expect(service.calls.scans.first?.tagText == [])
         #expect(run.current?.card != nil)
     }

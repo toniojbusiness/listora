@@ -20,6 +20,8 @@ final class FakeListoraServer: StubServer {
         var id: String
         var sku: String
         var photos: [Photo] = []
+        /// Whose the item is; nil for one created without an owner (unsorted).
+        var owner: Owner?
     }
 
     struct File {
@@ -46,6 +48,10 @@ final class FakeListoraServer: StubServer {
         var files: [String: File] = [:]
         var sessions: [String: [String]] = [:]
         var replays: [String: StubReply] = [:]
+        /// The body each key's stored answer was given for.
+        var replayBodies: [String: Data] = [:]
+        var clients: [Client] = []
+        var nextClientNumber = 1
         var requests: [StubRequest] = []
         var faults: [Fault] = []
         var nextSKU = 184
@@ -117,12 +123,13 @@ final class FakeListoraServer: StubServer {
                 return Self.store(request, in: &state)
             }
             if request.method == "POST", let key = request.header("Idempotency-Key") {
-                if let replay = state.replays[key] {
+                if let replay = Self.replay(of: key, for: request, in: state) {
                     return replay
                 }
                 let reply = Self.route(request, in: &state)
                 if (200 ..< 300).contains(reply.status) {
                     state.replays[key] = reply
+                    state.replayBodies[key] = request.body
                 }
                 return reply
             }
@@ -143,12 +150,15 @@ extension FakeListoraServer {
         if parts.count >= 2, parts[1] == "item-batches" {
             return batchRoute(request, parts: parts, in: &state)
         }
+        if parts.count >= 2, parts[1] == "clients" || parts[1] == "item-owners" {
+            return clientRoute(request, parts: parts, in: &state)
+        }
         if parts.count == 4, parts[1] == "scans", parts[3] == "keep", request.method == "POST" {
             return keepScan(parts[2], in: &state)
         }
         switch (request.method, parts.count) {
         case ("POST", 2) where parts[1] == "items":
-            return createItem(in: &state)
+            return createItem(request, in: &state)
         case ("POST", 2) where parts[1] == "upload-sessions":
             return createSession(request, in: &state)
         case ("GET", 3) where parts[1] == "upload-sessions":
@@ -172,12 +182,9 @@ extension FakeListoraServer {
 
     static let notFound = StubReply.error(404, code: "not_found", message: "Not found.", retryable: false)
 
-    private static func createItem(in state: inout State) -> StubReply {
-        .json(201, itemJSON(newItem(in: &state)))
-    }
-
-    static func newItem(in state: inout State) -> Item {
-        let item = Item(id: UUID().uuidString.lowercased(), sku: String(format: "AJ-%06d", state.nextSKU))
+    static func newItem(in state: inout State, owner: Owner? = nil) -> Item {
+        var item = Item(id: UUID().uuidString.lowercased(), sku: String(format: "AJ-%06d", state.nextSKU))
+        item.owner = owner
         state.nextSKU += 1
         state.items[item.id] = item
         state.itemOrder.append(item.id)
@@ -316,7 +323,7 @@ extension FakeListoraServer {
     }
 
     static func itemJSON(_ item: Item) -> [String: Any] {
-        [
+        let json: [String: Any] = [
             "id": item.id,
             "sku": item.sku,
             "status": "draft",
@@ -327,6 +334,7 @@ extension FakeListoraServer {
             "createdAt": timestamp,
             "updatedAt": timestamp,
         ]
+        return json.merging(ownerJSON(item)) { _, owner in owner }
     }
 
     private static func photoJSON(_ photo: Photo, itemID: String, position: Int) -> [String: Any] {

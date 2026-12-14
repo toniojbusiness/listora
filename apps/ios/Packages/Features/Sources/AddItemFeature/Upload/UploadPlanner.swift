@@ -20,6 +20,9 @@ enum UploadWork: Equatable, Sendable {
     /// Create a draft's server item: `createItem`, or `keepScan` for a draft kept from a thrift
     /// scan (docs/features/thrift-scan.md).
     case createItem(draftID: String)
+    /// Make a draft's server item its owner's (`setItemsOwner`): the server created it without
+    /// one, as it does for a kept scan (docs/features/batch.md, "Listing for").
+    case setOwner(draftID: String)
     case attach(photoID: String)
     case deleteOnServer(deletionID: String)
     case syncRole(photoID: String)
@@ -45,6 +48,9 @@ enum BatchWork: Equatable, Sendable {
 /// removals run before attaches, because the server limits how many photos an item has. A
 /// row that failed waits for its `retryAt`, and one whose retries stopped waits for the user. With
 /// nobody signed in, only on-device work (tag reading) runs.
+///
+/// An item is created as its draft's owner's ("Listing for"), so a client's item has its code from
+/// the start; one the server made without its owner is moved right after.
 ///
 /// A batch draft's item is created in its server batch, at its position, once the batch exists,
 /// and is submitted once every photo is attached in order, so the server analyzes it while the
@@ -85,8 +91,11 @@ enum UploadPlanner {
             return .createSession(photoID: photo.id)
         }
         let runnableDrafts = snapshot.drafts.filter { $0.retry.isRunnable(at: now) }
-        if let work = nextItemCreation(snapshot, runnableDrafts: runnableDrafts, now: now) {
+        if let work = nextItemCreation(snapshot, now: now) {
             return work
+        }
+        if let draft = runnableDrafts.first(where: needsOwner) {
+            return .setOwner(draftID: draft.id)
         }
         if let deletion = snapshot.deletions.first(where: { $0.retry.isRunnable(at: now) }) {
             return .deleteOnServer(deletionID: deletion.id)
@@ -106,12 +115,13 @@ enum UploadPlanner {
     }
 
     /// Creating server items: a batch's server batch first, then each draft's item (in its batch
-    /// at its position, or on its own).
-    private static func nextItemCreation(
-        _ snapshot: UploadSnapshot,
-        runnableDrafts: [DraftRecord],
-        now: Date,
-    ) -> UploadWork? {
+    /// at its position, or on its own), in the order the drafts were added.
+    ///
+    /// A client's items take their codes in the order they are created, so they are created in
+    /// the order they were added: one still waiting to be tried again holds that client's later
+    /// items back, and a bag's codes stay in haul order through a bad connection. One that
+    /// stopped for the seller holds nothing back.
+    private static func nextItemCreation(_ snapshot: UploadSnapshot, now: Date) -> UploadWork? {
         let batches = Dictionary(uniqueKeysWithValues: snapshot.batches.map { ($0.id, $0) })
         if let batch = snapshot.batches.first(where: { batch in
             batch.retry.isRunnable(at: now) && batch.serverBatchID == nil
@@ -119,13 +129,22 @@ enum UploadPlanner {
         }) {
             return .batch(.createBatch(batchID: batch.id))
         }
-        if let draft = runnableDrafts.first(where: { $0.serverItemID == nil && $0.batchID == nil }) {
-            return .createItem(draftID: draft.id)
-        }
-        if let draft = runnableDrafts.first(where: { draft in
-            draft.serverItemID == nil && draft.batchID.flatMap { batches[$0]?.serverBatchID } != nil
-        }) {
-            return .batch(.addItem(draftID: draft.id))
+        var waitingClients = Set<String>()
+        for draft in snapshot.drafts where draft.serverItemID == nil {
+            let batch = draft.batchID.flatMap { batches[$0] }
+            let client = draft.owner?.client?.id
+            let isHeldBack = client.map(waitingClients.contains) ?? false
+            if draft.retry.isRunnable(at: now), !isHeldBack {
+                if draft.batchID == nil {
+                    return .createItem(draftID: draft.id)
+                }
+                if batch?.serverBatchID != nil {
+                    return .batch(.addItem(draftID: draft.id))
+                }
+            }
+            if let client, draft.retry.failure == nil, batch?.retry.failure == nil {
+                waitingClients.insert(client)
+            }
         }
         return nil
     }
@@ -164,6 +183,11 @@ enum UploadPlanner {
               draft.syncedPhotoOrder == serverIDs,
               !snapshot.deletions.contains(where: { $0.serverItemID == itemID }) else { return false }
         return draft.submittedPhotoIDs != serverIDs.sorted()
+    }
+
+    /// The draft's item exists, but not as its owner's yet.
+    private static func needsOwner(_ draft: DraftRecord) -> Bool {
+        draft.serverItemID != nil && draft.owner != nil && !draft.ownerSynced
     }
 
     private static func needsTagRead(_ photo: DraftPhotoRecord) -> Bool {

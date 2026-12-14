@@ -42,7 +42,12 @@ extension FakeListoraServer {
         if let existing = batch.positions[position], let item = state.items[existing] {
             return .json(200, batchItemJSON(item, position: position, batch: batch))
         }
-        let item = newItem(in: &state)
+        // A new item is its owner's; a position the batch already has keeps the item it has.
+        let item: Item
+        switch owner(in: json(request.body), state: &state) {
+        case let .owner(owner): item = newItem(in: &state, owner: owner)
+        case let .refused(refusal): return refusal
+        }
         batch.positions[position] = item.id
         state.batches[batch.id] = batch
         return .json(201, batchItemJSON(item, position: position, batch: batch))
@@ -101,10 +106,7 @@ extension FakeListoraServer {
         let submitted = batch.submitted[item.id] != nil
         return [
             "position": position,
-            "item": [
-                "id": item.id, "sku": item.sku, "status": "draft", "listings": [Any](),
-                "createdAt": timestamp, "updatedAt": timestamp,
-            ],
+            "item": summaryJSON(item),
             "state": submitted ? "analyzing" : "uploading",
             "statusDisplay": ["tone": "in_progress", "label": submitted ? "Analyzing..." : "Uploading photos..."],
             "photos": ["total": item.photos.count, "ready": 0],

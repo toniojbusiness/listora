@@ -8,7 +8,8 @@ extension DraftStore {
     func uploadSnapshot() throws -> UploadSnapshot {
         try writer.read { db in
             try UploadSnapshot(
-                drafts: DraftRecord.order(DraftRecord.Columns.createdAt).fetchAll(db),
+                // In the order added: a bag's items, confirmed at the same moment, by position.
+                drafts: DraftRecord.order(DraftRecord.Columns.createdAt, Column("batchPosition")).fetchAll(db),
                 photos: DraftPhotoRecord.order(DraftPhotoRecord.Columns.position).fetchAll(db),
                 deletions: ServerDeletionRecord.order(Column("createdAt")).fetchAll(db),
                 batches: BatchRecord.order(Column("createdAt")).fetchAll(db),

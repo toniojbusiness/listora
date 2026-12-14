@@ -113,6 +113,7 @@ final class DraftDatabase: Sendable {
             }
         }
         registerScanQueueMigration(in: &migrator)
+        registerListingForMigration(in: &migrator)
         return migrator
     }
 }

@@ -202,6 +202,7 @@ extension ReviewFlowModel {
                 price: updated.details.listPrice.map(Formatting.money),
                 summary: summary,
                 bin: updated.storageLocation.map { BinChoice(id: $0.id, code: $0.code) },
+                owner: ReviewOwner(updated),
             )
             showsSaved = true
         }

@@ -18,7 +18,7 @@ struct ScanCheckoutTests {
             tagReader: FakeTagReader(),
             directory: FileManager.default.temporaryDirectory.appending(path: "scan-checkout-\(UUID().uuidString)"),
             place: place,
-            saveDraft: { _, scanID in "draft-\(scanID)" },
+            saveDraft: { _, scan in "draft-\(scan?.scanID ?? "unread")" },
         )
     }
 

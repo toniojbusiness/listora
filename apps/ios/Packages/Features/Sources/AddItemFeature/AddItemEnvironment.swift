@@ -79,6 +79,9 @@ public final class AddItemEnvironment {
     let scanDirectory: URL
     /// The scan runs, kept on this iPhone and read when there is signal; nil with no database.
     let scanRuns: ScanRuns?
+    /// "Listing for": whose the items the seller adds are, a client's or their own
+    /// (docs/features/batch.md); nil with no database.
+    let listingFor: ListingForModel?
     /// Whether this iPhone holds any draft: the Add Item tab lists only these, so the Today card
     /// for drafts on the server opens it only then.
     public var hasDrafts: Bool {
@@ -141,6 +144,7 @@ public final class AddItemEnvironment {
         scanService: (any ScanService)? = nil,
         connectivity: (any ScanConnectivity)? = nil,
         transcriber: (any VoiceTranscriber)? = nil,
+        clients: (any ListingClientsSource)? = nil,
         policy: RetryPolicy = .standard,
     ) {
         let activity = UploadActivity()
@@ -172,6 +176,7 @@ public final class AddItemEnvironment {
                 policy: policy,
             )
             state = .ready(store, uploader)
+            listingFor = ListingForModel(store: store, source: clients ?? api)
             scanRuns = ScanRuns(
                 dependencies: ScanRunDependencies(
                     service: scanService,
@@ -190,6 +195,7 @@ public final class AddItemEnvironment {
             state =
                 .unavailable("Drafts can't be saved on this iPhone right now. Free up some storage and reopen Listora.")
             scanRuns = nil
+            listingFor = nil
         }
     }
 
@@ -233,15 +239,23 @@ public final class AddItemEnvironment {
         URL.applicationSupportDirectory.appending(path: "Drafts", directoryHint: .isDirectory)
     }
 
-    /// Starts the upload queue, and wakes it whenever someone signs in. Safe to call repeatedly.
+    /// Starts the upload queue, and wakes it whenever someone signs in. Signing in also reads the
+    /// account's clients for "Listing for", and signing out forgets them with the choice: whoever
+    /// signs in next has their own. Safe to call repeatedly.
     public func start() {
         guard case let .ready(_, uploader) = state else { return }
         Task { await uploader.start() }
         scanRuns?.start()
         guard tokenObservation == nil, let tokenChanges else { return }
+        let listingFor = listingFor
         tokenObservation = Task {
-            for await _ in tokenChanges {
+            for await grant in tokenChanges {
                 await uploader.wake()
+                if grant == nil {
+                    listingFor?.forget()
+                } else {
+                    await listingFor?.refresh()
+                }
             }
         }
     }

@@ -30,6 +30,14 @@ enum PhotoUploadStatus: Equatable, Sendable {
         }
     }
 
+    var isFailed: Bool {
+        if case .failed = self {
+            true
+        } else {
+            false
+        }
+    }
+
     var label: String {
         switch self {
         case .waiting: "Waiting to upload"
@@ -74,6 +82,9 @@ struct DraftUploadSummary: Equatable, Sendable {
     let canRetry: Bool
     /// True when the server has every photo attached in order: the item can be reviewed.
     let isComplete: Bool
+    /// True when Listora refused the item for its owner (the client or pickup is gone): the
+    /// seller chooses who it is for again; asking again as it is would be refused again.
+    let needsOwner: Bool
 
     init(draft: Draft, transferring: Set<String>, isSignedIn: Bool) {
         let statuses = draft.photos.map {
@@ -81,14 +92,10 @@ struct DraftUploadSummary: Equatable, Sendable {
         }
         let total = statuses.count
         let uploaded = statuses.count(where: { $0 == .uploaded })
-        let failed = statuses.count(where: {
-            if case .failed = $0 {
-                true
-            } else {
-                false
-            }
-        })
-        if let failure = draft.record.retry.failure {
+        let failed = statuses.count(where: \.isFailed)
+        if draft.record.ownerRefused, let failure = draft.record.retry.failure {
+            self.init(text: failure, badge: "Choose who it's for", tone: .danger, canRetry: false, needsOwner: true)
+        } else if let failure = draft.record.retry.failure {
             self.init(
                 text: "Couldn't save the draft to Listora: \(failure)",
                 badge: "Upload failed",
@@ -128,11 +135,19 @@ struct DraftUploadSummary: Equatable, Sendable {
         }
     }
 
-    private init(text: String, badge: String, tone: Tone, canRetry: Bool, isComplete: Bool = false) {
+    private init(
+        text: String,
+        badge: String,
+        tone: Tone,
+        canRetry: Bool,
+        isComplete: Bool = false,
+        needsOwner: Bool = false,
+    ) {
         self.text = text
         self.badge = badge
         self.tone = tone
         self.canRetry = canRetry
         self.isComplete = isComplete
+        self.needsOwner = needsOwner
     }
 }

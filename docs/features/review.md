@@ -53,6 +53,11 @@ reopened item whose photos changed since its analysis was applied is analyzed ag
   Prices are in tabular digits in one column, so the options and floors compare at a glance.
   Every source label is the server's, shown as sent. Sold data bound to one
   marketplace (Depop Pricing Inspiration) is not shown here, since this is no listing context.
+- **Whose it is.** A client's item says so under its title, as two bright tags in the client's
+  color: "Client 1" and the item's code (`ReviewOwner`, `ReviewOwnerTags`), on the review, on each
+  page of a batch's rapid review, and with the code on the saved screen. The seller's own item,
+  and one not sorted yet, show neither. Whose a new item is was said in Add Item
+  ([batch.md](batch.md#listing-for)).
 - **Save** stores the price, the highest floor, and status `ready`, and shows the item's
   client code when it has one ([clients.md](clients.md#where-the-seller-sees-a-code)).
 - **Measurements.** Pit to pit, length, waist, inseam, and rise, only those that fit the item's

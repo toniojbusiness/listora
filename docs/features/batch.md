@@ -28,6 +28,56 @@ left) starts the next item by hand; otherwise Listora starts one when it sees on
 **Done** groups the session's photos and opens the grouping check. Closing the camera asks whether
 to discard the new photos or check them.
 
+## Listing for
+
+A seller who sells for clients ([clients.md](clients.md)) says once whose the items they add
+are, and lists the whole bag. Above Add Item's actions, **Listing for** shows the choice: a client
+(by number, with their name, letters, and the pickup the bag came in) or **My own**. Tapping it
+opens the choice (`ListingForPicker`): a client is picked with their newest pickup, another
+pickup or none can be picked instead. The choice stays for every item until the seller switches,
+through a relaunch (`ListingForModel`, kept in the drafts database). Code: `AddItemFeature/ListingFor`.
+
+- **Who sees it.** An account with no clients sees nothing new: every item it adds is the
+  seller's own. Once the account has clients, adding waits for the first choice (Take photos,
+  Import, and Shoot a batch are off until then), so a client's bag is never listed as the
+  seller's own by default. The thrift scan has no choice: what the seller keeps at the store is
+  their own find.
+- **A draft and a batch keep the choice they were started under.** `draft.owner` and
+  `batch.owner` hold the client and the pickup (`ListingOwner`); every item confirmed in a batch,
+  now or after Keep shooting, is the batch's owner's, whatever the seller is listing for by then.
+- **The server gives the code.** The upload queue sends the owner with the item's creation
+  (`createItem`, `addItemBatchItem`), where a client's item takes the client's next code in the
+  same transaction, and keeps the answer's `clientCode` with the draft. Until then a client's
+  draft says **Code on the way**. So with no internet a new item is saved on the device at once
+  and gets its code when the queue reaches Listora; a try that failed took no number, and two
+  devices never give the same one.
+- **Codes follow the order the items were added.** The queue creates items in the order their
+  drafts were added (a bag's by position), and a client's item still waiting to be tried again
+  holds that client's later items back (`UploadPlanner.nextItemCreation`). A bag of three is
+  `JR001`, `JR002`, `JR003` in haul order, also through a bad connection. An item that stopped
+  for the seller (its Retry shows) holds nothing back.
+- **Changing whose it is.** The draft's screen and the batch's (and its grouping check) show
+  whose it is, and **Change** while that can still be said on the device: nothing of the item is
+  in Listora yet (`DraftRecord.canChangeOwner`). A bag changes as a whole
+  (`DraftStore.setOwner(_:ofBatch:)`), never one item of it. Once an item is in Listora it is
+  moved on its client's page (`setItemsOwner`), not here.
+- **A client or pickup that is gone.** Listora refuses to create an item for a client or a
+  pickup the account no longer has (`422` on `owner.clientId` or `owner.pickupId`), and creates
+  nothing. The draft stops with "This client is no longer in Listora. Choose who this item is
+  for." and offers **Choose** instead of Retry; the new choice is sent as a new request.
+- **With no internet** the choice is made from the clients and pickups last read
+  (`ListingForRecord`), with a line saying so. A read brings them up to date: a chosen client who
+  is gone is asked for again, a chosen pickup that is gone is dropped, and a newer pickup of the
+  chosen client is pointed out under the bar. Signing out forgets the choice and the clients.
+- **An item the server made without its owner.** `keepScan` takes no owner, so a kept scan's
+  item is made the seller's own right after it is created (`setItemsOwner`, the queue's
+  `setOwner` step). A draft from before clients has no owner and its item waits under "To sort".
+- **Deleting a draft whose create answer was lost** replays the create with the same owner, so
+  the request is the one its key was first used for; when the client was the missing part, the
+  server's refusal means there is nothing to delete.
+
+The review shows whose the item is and its code ([review.md](review.md)).
+
 ## Telling items apart
 
 `VisionPhotoSignalReader` reads two cheap signals from each photo on the device, at 640 px:
@@ -167,6 +217,17 @@ the analyses.
 - `BatchListingUITests`: a 3-item haul shot with the fake camera (`ListoraUITests/BatchFixtures`),
   grouped, uploaded and analyzed on the local stack, reviewed with the three marked as one haul,
   and saved with SKUs, each costing its share.
+- Listing for: `AddItemFeatureTests/ListingForStoreTests` (a draft and a bag keep their client
+  and pickup through a relaunch, changing whose they are, the device database's migration from
+  before clients, and the queue's order rule), `ListingForModelTests` (the choice kept until
+  switched, no internet, a client or pickup that is gone, a newer pickup, signing out, new drafts
+  and batches taking the choice), and `ListingForUploadTests` against the fake server (a
+  client's item created as theirs with its code, a bag's consecutive codes, a code that waits for
+  the connection and skips no number, a refused owner chosen again, a kept scan made the seller's
+  own, a deleted draft's replay). `ClientBagUITests`: the seller picks a client, shoots a bag of
+  three with the fake camera, and the three items have the client's next codes on the batch, in
+  the review, and on the server; then their own item with no code, and the choice kept after a
+  relaunch.
 
 ## Data
 
@@ -178,6 +239,13 @@ the analyses.
   measured interaction and whether the server has it), `batchStack` and `batchShot` (the photos
   and their grouping until the seller confirms it), and on `draft` the batch, position, and the
   photos last submitted.
+- **iPhone (GRDB, migration "v7: listing for a client"):** on `draft` its `owner` (the client and
+  pickup, or the seller's own; null for a draft from before clients), `ownerSynced` (the server's
+  item is that owner's), `ownerRefused` (the server refused it for that owner), and `clientCode`
+  (the code the server gave); on `batch` its `owner`; on `serverDeletion` the `owner` a removed
+  draft's create was sent with; and `listingFor`, one row: the seller's choice and the clients
+  and pickups last read. The stored client is a number, name, letters, and color name; no phone,
+  email, or payout details are kept on the device.
 
 ## Follow-ups
 

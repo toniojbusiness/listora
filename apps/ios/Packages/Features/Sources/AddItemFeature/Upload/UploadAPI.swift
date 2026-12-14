@@ -21,16 +21,20 @@ struct UploadFileState: Equatable, Sendable {
 struct UploadAPI: Sendable {
     let client: Client
 
-    func createItem(idempotencyKey: String) async throws(APIFailure) -> (id: String, sku: String) {
+    /// Creates a draft's server item as `owner`'s: a client's item takes the client's next code
+    /// in the same step. Nil creates it without an owner (a draft from before clients).
+    func createItem(idempotencyKey: String, owner: ListingOwner?) async throws(APIFailure) -> ItemCreation {
         let output = try await call {
-            try await client.createItem(headers: .init(idempotencyKey: idempotencyKey), body: .json(.init()))
+            try await client.createItem(
+                headers: .init(idempotencyKey: idempotencyKey),
+                body: .json(.init(owner: owner?.contract)),
+            )
         }
         switch output {
         case let .created(created):
-            let item = try body { try created.body.json }
-            return (item.id, item.sku)
+            return try .created(CreatedItem(body { try created.body.json }))
         case let .unprocessableContent(response):
-            throw APIFailure(statusCode: 422, response: response)
+            return try Self.refusal(of: response)
         case let .default(statusCode, response):
             throw APIFailure(statusCode: statusCode, response: response)
         }

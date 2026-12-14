@@ -20,17 +20,20 @@ extension UploadAPI {
         }
     }
 
-    /// The batch's item at `position`: created now, or the one already there.
+    /// The batch's item at `position`: created now as `owner`'s (a client's item takes the
+    /// client's next code, so a bag's items get consecutive codes in the order they are added),
+    /// or the one already there, whose owner the server leaves as it is.
     func addItemBatchItem(
         batchID: String,
         position: Int,
         idempotencyKey: String,
-    ) async throws(APIFailure) -> (id: String, sku: String) {
+        owner: ListingOwner?,
+    ) async throws(APIFailure) -> ItemCreation {
         let output = try await call {
             try await client.addItemBatchItem(
                 path: .init(batchId: batchID),
                 headers: .init(idempotencyKey: idempotencyKey),
-                body: .json(.init(position: Int32(position))),
+                body: .json(.init(position: Int32(position), owner: owner?.contract)),
             )
         }
         let item: ItemBatchItem
@@ -42,11 +45,11 @@ extension UploadAPI {
         case let .notFound(response):
             throw APIFailure(statusCode: 404, response: response)
         case let .unprocessableContent(response):
-            throw APIFailure(statusCode: 422, response: response)
+            return try Self.refusal(of: response)
         case let .default(statusCode, response):
             throw APIFailure(statusCode: statusCode, response: response)
         }
-        return (item.item.id, item.item.sku)
+        return .created(CreatedItem(item.item))
     }
 
     func submitItemBatchItem(

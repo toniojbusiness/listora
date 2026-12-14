@@ -51,23 +51,21 @@ extension PhotoUploader {
     func addBatchItem(for draft: DraftRecord?, in batch: BatchRecord?) async throws {
         guard let draft, let serverBatchID = batch?.serverBatchID, let position = draft.batchPosition else { return }
         // Recorded before sending: a draft deleted meanwhile deletes the item the request made.
-        guard try store.updateDraft(draft.id, { $0.createItemSent = true }) != nil else { return }
-        let item: (id: String, sku: String)
+        // From here on the draft's owner is fixed, so every retry with the key sends the same body.
+        guard let sent = try store.updateDraft(draft.id, { $0.createItemSent = true }) else { return }
+        let creation: ItemCreation
         do {
-            item = try await api.addItemBatchItem(
+            creation = try await api.addItemBatchItem(
                 batchID: serverBatchID,
                 position: position,
-                idempotencyKey: draft.createItemKey,
+                idempotencyKey: sent.createItemKey,
+                owner: sent.owner,
             )
         } catch {
             recordDraftFailure(draft.id, error)
             return
         }
-        try store.updateDraft(draft.id) { record in
-            record.serverItemID = item.id
-            record.sku = item.sku
-            record.retry = RetryState()
-        }
+        try record(creation, for: draft.id)
     }
 
     /// Tells the server every photo of a batch draft is attached, so it analyzes the item.
@@ -128,10 +126,14 @@ extension PhotoUploader {
     /// adding at its position again returns it (or makes it, to be deleted next).
     func batchItemID(for deletion: ServerDeletionRecord) async throws(APIFailure) -> String? {
         guard let batchID = deletion.serverBatchID, let position = deletion.batchPosition else { return nil }
-        return try await api.addItemBatchItem(
+        // Without an owner: an item made only to be deleted takes no client's code.
+        let creation = try await api.addItemBatchItem(
             batchID: batchID,
             position: position,
             idempotencyKey: UUID().uuidString.lowercased(),
-        ).id
+            owner: nil,
+        )
+        guard case let .created(item) = creation else { return nil }
+        return item.id
     }
 }

@@ -99,13 +99,18 @@ final class DraftStore: Sendable {
 
     // MARK: Creating
 
-    /// Saves a new draft with `photos` in order.
+    /// Saves a new draft with `photos` in order, as `owner`'s item ("Listing for").
     /// `scan` is the thrift scan the draft is kept from: its server item is the scan's, and its
-    /// photos are the scan's shots.
+    /// photos are the scan's shots. A kept scan is the seller's own find, whatever `owner` says.
     @discardableResult
-    func createDraft(photos: [(PreparedPhoto, PhotoRole)], scan: DraftScanOrigin? = nil) throws -> DraftRecord {
+    func createDraft(
+        photos: [(PreparedPhoto, PhotoRole)],
+        owner: ListingOwner = .own,
+        scan: DraftScanOrigin? = nil,
+    ) throws -> DraftRecord {
         guard photos.count <= Self.maxPhotosPerDraft else { throw DraftStoreError.tooManyPhotos }
         var draft = DraftRecord.new(now: now())
+        draft.owner = scan == nil ? owner : .own
         draft.scanID = scan?.scanID
         draft.scanRunID = scan?.runID
         draft.scanTitle = scan?.title
@@ -225,6 +230,8 @@ final class DraftStore: Sendable {
         try writer.write { db in
             if var draft = try DraftRecord.fetchOne(db, key: draftID) {
                 draft.retry = RetryState()
+                // The queue asks again; a refusal of the draft's owner is recorded again if it holds.
+                draft.ownerRefused = false
                 try draft.update(db)
             }
             for var photo in try Self.photos(of: draftID, in: db) where photo.retry != RetryState() {

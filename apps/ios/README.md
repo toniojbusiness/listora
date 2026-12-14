@@ -345,7 +345,7 @@ audit on the main screens as part of `make ios-test`.
   (`DraftDatabase`; schema changes only through new migrations). A draft and its upload progress
   survive the app being closed.
 - **Upload queue** (`PhotoUploader`, steps chosen by the pure `UploadPlanner`). For each draft it
-  creates the server item (`createItem`), and for each photo it reads tag photos on the device
+  creates the server item (`createItem`, as the draft's owner's), and for each photo it reads tag photos on the device
   (`TagReader`), requests an upload session, sends the bytes from the file through a background
   `URLSession` (they keep going while the app is suspended), and attaches the file with its role
   and tag reads. Then it sends role and order changes and deletes what the user removed (a
@@ -360,6 +360,13 @@ audit on the main screens as part of `make ios-test`.
 - **Review item** opens the review once the draft is saved to Listora. Tapped earlier, it waits
   for the upload, then opens it. When the item is saved, the draft leaves this iPhone (its server
   item stays: `DraftStore.completeDraft`).
+
+- **Listing for.** For a seller with clients, the bar above the actions says whose the items
+  being added are: a client and the pickup their bag came in, or My own. The choice stays until
+  the seller switches, every draft and batch keeps the one it was started under, and the queue
+  sends it with the item's creation, where a client's item takes the client's next code; until
+  the server has answered, the draft says "Code on the way". How it works, with no internet too,
+  is in [docs/features/batch.md](../../docs/features/batch.md#listing-for).
 
 - **Batch mode.** The One item / Batch switch above the actions shoots or imports a whole haul,
   splits it into items on the device, and makes each confirmed item a draft of its batch, which

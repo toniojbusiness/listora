@@ -53,6 +53,7 @@ struct BatchGroupingView: View {
     private func content(_ batch: Batch) -> some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.md) {
+                BatchOwnerSection(batch: batch, model: model)
                 header(batch)
                 ForEach(Array(batch.stacks.enumerated()), id: \.element.id) { index, stack in
                     if stack.record.startNeedsReview {

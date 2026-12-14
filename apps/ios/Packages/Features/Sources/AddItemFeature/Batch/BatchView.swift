@@ -69,6 +69,7 @@ struct BatchView: View {
         let rows = model.rows
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.lg) {
+                BatchOwnerSection(batch: batch, model: model)
                 summary(rows)
                 if let problem = model.serverProblem {
                     Banner(problem, tone: .failed, action: .init("Try again") { Task { await model.refresh() } })
@@ -77,21 +78,7 @@ struct BatchView: View {
                     toCheck(batch)
                 }
                 if !rows.isEmpty {
-                    VStack(alignment: .leading, spacing: Spacing.xs) {
-                        SectionHeader(
-                            rows.count == 1 ? "1 item" : "\(rows.count) items",
-                            subtitle: "Each uploads and is analyzed on its own while you keep going.",
-                        )
-                        VStack(spacing: 0) {
-                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                                if index > 0 {
-                                    Divider().overlay(Palette.separator.color)
-                                }
-                                rowView(row, index: index)
-                            }
-                        }
-                        .cardStyle(.flat, padding: 0)
-                    }
+                    items(rows)
                 }
             }
             .padding(Spacing.md)
@@ -115,6 +102,24 @@ struct BatchView: View {
             }
             .buttonStyle(model.reviewRequest == nil ? .listoraPrimary : .listora(.tertiary, size: .large))
             .accessibilityIdentifier("batch.keepShooting")
+        }
+    }
+
+    private func items(_ rows: [BatchItemRow]) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            SectionHeader(
+                rows.count == 1 ? "1 item" : "\(rows.count) items",
+                subtitle: "Each uploads and is analyzed on its own while you keep going.",
+            )
+            VStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    if index > 0 {
+                        Divider().overlay(Palette.separator.color)
+                    }
+                    rowView(row, index: index)
+                }
+            }
+            .cardStyle(.flat, padding: 0)
         }
     }
 
@@ -172,6 +177,11 @@ struct BatchView: View {
                 Text(row.title)
                     .font(Typography.headline)
                     .foregroundStyle(Palette.textPrimary)
+                    .accessibilityIdentifier("batch.item.title.\(index)")
+                if row.isWaitingForCode {
+                    BrightTag(OwnerTags.codeOnTheWay, systemImage: "clock", style: .plain)
+                        .accessibilityIdentifier("batch.item.codeOnTheWay.\(index)")
+                }
                 StatusBadge(row.status, tone: Self.tone(row.tone))
                     .accessibilityIdentifier("batch.item.status.\(index)")
                 if let detail = row.detail {
@@ -214,6 +224,10 @@ struct BatchView: View {
             Button("Edit photos") { onEditPhotos(draftID) }
                 .buttonStyle(.listora(.secondary, size: .compact))
                 .accessibilityIdentifier("batch.item.editPhotos")
+        case .chooseOwner:
+            Button("Choose who it's for") { model.perform(action) }
+                .buttonStyle(.listora(.secondary, size: .compact))
+                .accessibilityIdentifier("batch.item.chooseOwner")
         }
     }
 

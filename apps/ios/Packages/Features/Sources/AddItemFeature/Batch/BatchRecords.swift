@@ -21,9 +21,18 @@ struct BatchRecord: Codable, Equatable, Identifiable, Sendable, FetchableRecord,
     /// The server has ``interaction`` as it is now.
     var interactionSynced = false
     var retry = RetryState()
+    /// Whose the bag is (docs/features/batch.md, "Listing for"): every item confirmed in the batch
+    /// is this owner's, so a client's bag gets consecutive codes in haul order. Nil for a batch
+    /// from before clients.
+    var owner: ListingOwner?
 
-    static func new(now: Date) -> BatchRecord {
-        BatchRecord(id: UUID().uuidString.lowercased(), createdAt: now, createBatchKey: UUID().uuidString.lowercased())
+    static func new(now: Date, owner: ListingOwner? = nil) -> BatchRecord {
+        BatchRecord(
+            id: UUID().uuidString.lowercased(),
+            createdAt: now,
+            createBatchKey: UUID().uuidString.lowercased(),
+            owner: owner,
+        )
     }
 
     /// The ``InteractionMeter`` session of the batch's shared screens (capture, grouping, the batch).

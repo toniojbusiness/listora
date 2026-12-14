@@ -18,6 +18,7 @@ public struct AddItemView: View {
                 activity: environment.activity,
                 meter: environment.meter,
                 scanRuns: environment.scanRuns,
+                listingFor: environment.listingFor,
             ))
         }
     }
@@ -126,6 +127,7 @@ struct DraftListView: View {
             }
             .task { await model.observeDrafts() }
             .task { await model.observeBatches() }
+            .task { await model.listingFor?.refresh() }
             .motion(value: model.drafts.map(\.id))
             .fullScreenCover(item: $camera) { session in
                 switch session {
@@ -170,6 +172,7 @@ struct DraftListView: View {
                         NavigationLink(value: AddItemRoute.batch(batch.id)) {
                             BatchRow(
                                 batch: batch,
+                                showsOwn: model.showsOwnTag,
                                 fileURL: model.store.fileURL(for:),
                                 draftFileURL: model.store.fileURL(for:),
                             )
@@ -205,6 +208,10 @@ struct DraftListView: View {
 
     @ViewBuilder
     private var actions: some View {
+        // Scans are the seller's own finds; every other new item is whose they are listing for.
+        if let listingFor = model.listingFor, mode != .scan {
+            ListingForBar(model: listingFor)
+        }
         Picker("Add", selection: Bindable(model).mode) {
             ForEach(AddItemMode.offered(scan: isScanShown), id: \.self) { mode in
                 Text(mode.title).tag(mode)
@@ -223,6 +230,7 @@ struct DraftListView: View {
                     Label("Take photos", systemImage: "camera.fill")
                 }
                 .buttonStyle(.listoraPrimary)
+                .disabled(model.needsListingFor)
                 .accessibilityIdentifier("addItem.takePhotos")
             }
             importButton
@@ -236,6 +244,7 @@ struct DraftListView: View {
                     Label("Shoot a batch", systemImage: "camera.fill")
                 }
                 .buttonStyle(.listoraPrimary)
+                .disabled(model.needsListingFor)
                 .accessibilityIdentifier("addItem.shootBatch")
             }
             batchImportButton
@@ -308,7 +317,7 @@ extension DraftListView {
             title: environment.isCameraAvailable ? "Import a batch" : "Import a batch from photos",
             systemImage: "photo.stack",
         )
-        .disabled(model.isPreparingPhotos)
+        .disabled(model.isPreparingPhotos || model.needsListingFor)
         .loading(model.isPreparingPhotos)
         .accessibilityIdentifier("addItem.importBatch")
         if environment.isCameraAvailable {
@@ -368,7 +377,7 @@ extension DraftListView {
             title: environment.isCameraAvailable ? "Import from library" : "Import photos",
             systemImage: "photo.on.rectangle",
         )
-        .disabled(model.isPreparingPhotos)
+        .disabled(model.isPreparingPhotos || model.needsListingFor)
         .loading(model.isPreparingPhotos)
         .accessibilityIdentifier("addItem.importPhotos")
         if environment.isCameraAvailable {

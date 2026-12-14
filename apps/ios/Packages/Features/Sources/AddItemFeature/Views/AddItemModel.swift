@@ -29,6 +29,9 @@ final class AddItemModel {
         didSet { defaults.set(mode.rawValue, forKey: AddItemMode.storageKey) }
     }
 
+    /// "Listing for": whose a new draft or batch is (docs/features/batch.md); nil in a model
+    /// built without it, where every new item is the seller's own.
+    let listingFor: ListingForModel?
     /// The thrift scan's runs (docs/features/thrift-scan.md); nil offers no Scan mode's run.
     let scanRuns: ScanRuns?
     /// The run's checkout at the register, while the seller is at it.
@@ -48,9 +51,11 @@ final class AddItemModel {
         activity: UploadActivity,
         meter: InteractionMeter,
         scanRuns: ScanRuns? = nil,
+        listingFor: ListingForModel? = nil,
         defaults: UserDefaults = .standard,
     ) {
         self.scanRuns = scanRuns
+        self.listingFor = listingFor
         self.store = store
         self.uploader = uploader
         self.activity = activity
@@ -145,13 +150,15 @@ final class AddItemModel {
             return nil
         }
         let store = store
+        // A new draft is whose the seller is listing for now; it keeps that through a relaunch.
+        let owner = newItemOwner
         let result = await Task.detached(priority: .userInitiated) {
             Result {
                 if let draftID {
                     try store.addPhotos(photos, to: draftID)
                     return draftID
                 }
-                return try store.createDraft(photos: photos).id
+                return try store.createDraft(photos: photos, owner: owner).id
             }
         }.value
         switch result {

@@ -33,6 +33,7 @@ struct BatchScreen: View {
             activity: addItem.activity,
             meter: addItem.meter,
             source: environment.batchProgress,
+            listingFor: environment.listingFor,
         ))
     }
 
@@ -72,6 +73,7 @@ struct BatchGroupingScreen: View {
             activity: addItem.activity,
             meter: addItem.meter,
             source: environment.batchProgress,
+            listingFor: environment.listingFor,
         ))
     }
 
@@ -85,6 +87,8 @@ struct BatchGroupingScreen: View {
 /// the seller.
 struct BatchRow: View {
     let batch: Batch
+    /// Whether the seller's own bag says "My own": only where there are clients.
+    var showsOwn = false
     let fileURL: (BatchShotRecord) -> URL
     let draftFileURL: (DraftPhotoRecord) -> URL
     @ScaledMetric(relativeTo: .headline) private var thumbnailSize: CGFloat = 64
@@ -102,13 +106,20 @@ struct BatchRow: View {
                 Text(batch.record.createdAt, format: .relative(presentation: .named))
                     .font(Typography.subheadline)
                     .foregroundStyle(Palette.textSecondary)
-                if batch.unconfirmedShotCount > 0 {
-                    StatusBadge(
-                        batch
-                            .unconfirmedShotCount == 1 ? "1 photo to group" :
-                            "\(batch.unconfirmedShotCount) photos to group",
-                        tone: .actionNeeded,
-                    )
+                let showsOwner = OwnerTags.shows(batch.record.owner, showsOwn: showsOwn)
+                if showsOwner || batch.unconfirmedShotCount > 0 {
+                    FlowLayout {
+                        // Whose bag it is; each item's code shows on the batch's own screen.
+                        OwnerTags(owner: batch.record.owner, showsCode: false, showsOwn: showsOwn)
+                        if batch.unconfirmedShotCount > 0 {
+                            StatusBadge(
+                                batch
+                                    .unconfirmedShotCount == 1 ? "1 photo to group" :
+                                    "\(batch.unconfirmedShotCount) photos to group",
+                                tone: .actionNeeded,
+                            )
+                        }
+                    }
                     .padding(.top, 2)
                 }
             }

@@ -45,6 +45,8 @@ struct BatchItemRow: Equatable, Identifiable {
         case resubmit(draftID: String)
         /// A photo has to change: open the draft's photos.
         case editPhotos(draftID: String)
+        /// Listora refused the item for its owner: choose who the bag is for again.
+        case chooseOwner
     }
 
     let id: String
@@ -68,6 +70,8 @@ struct BatchItemRow: Equatable, Identifiable {
     /// Ready for the rapid review: analyzed, or analyzing (the review waits for it).
     let isReviewable: Bool
     let isSaved: Bool
+    /// A client's item Listora has not given a code yet: "Code on the way".
+    var isWaitingForCode = false
 }
 
 @MainActor
@@ -79,6 +83,10 @@ final class BatchModel {
     let activity: UploadActivity
     let meter: InteractionMeter
     private let source: any BatchProgressSource
+    /// "Listing for": the clients the bag's owner is chosen from; nil offers no change.
+    let listingFor: ListingForModel?
+    /// The seller is choosing whose the bag is.
+    var isChoosingOwner = false
     private let timing: BatchTiming
     private let now: () -> Date
     private let log = Logger(subsystem: "com.listora.app", category: "batch")
@@ -100,9 +108,11 @@ final class BatchModel {
         activity: UploadActivity,
         meter: InteractionMeter,
         source: any BatchProgressSource,
+        listingFor: ListingForModel? = nil,
         timing: BatchTiming = .standard,
         now: @escaping () -> Date = Date.init,
     ) {
+        self.listingFor = listingFor
         self.batchID = batchID
         self.store = store
         self.uploader = uploader
@@ -215,7 +225,8 @@ final class BatchModel {
             isSignedIn: activity.isSignedIn,
         )
         let position = draft.record.batchPosition ?? 0
-        let title = "Item \(position + 1)"
+        // A client's item is named by its code as soon as Listora gave it one.
+        let title = draft.record.clientCode ?? "Item \(position + 1)"
         let submitted = draft.record.submittedPhotoIDs != nil
         guard summary.isComplete, submitted, let serverItem else {
             return BatchItemRow(
@@ -225,7 +236,7 @@ final class BatchModel {
                 status: summary.isComplete ? "Saved to Listora" : summary.badge,
                 detail: summary.tone == .danger ? summary.text : nil,
                 tone: Self.tone(summary.tone),
-                action: summary.canRetry ? .retryUpload(draftID: draft.id) : nil,
+                action: Self.action(for: summary, draftID: draft.id),
                 coverFile: draft.photos.first.map(store.fileURL(for:)),
                 coverURL: nil,
                 itemID: draft.record.serverItemID,
@@ -234,6 +245,7 @@ final class BatchModel {
                 isAnalyzed: false,
                 isReviewable: false,
                 isSaved: false,
+                isWaitingForCode: draft.record.isWaitingForCode && !summary.needsOwner,
             )
         }
         return row(serverItem: serverItem, draft: draft)
@@ -312,6 +324,9 @@ final class BatchModel {
                     record.retry = RetryState()
                 }
             case .editPhotos:
+                return
+            case .chooseOwner:
+                isChoosingOwner = true
                 return
             }
         } catch {

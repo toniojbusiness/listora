@@ -104,39 +104,33 @@ extension PhotoUploader {
             return
         }
         // Recorded before sending: if the answer is lost and the user deletes the draft, the
-        // deletion replays this request to find the item.
-        guard try store.updateDraft(draft.id, { $0.createItemSent = true }) != nil else { return }
-        let item: (id: String, sku: String)
+        // deletion replays this request to find the item. From here on the draft's owner is
+        // fixed, so every retry with the key sends the same body.
+        guard let sent = try store.updateDraft(draft.id, { $0.createItemSent = true }) else { return }
+        let creation: ItemCreation
         do {
-            item = try await api.createItem(idempotencyKey: draft.createItemKey)
+            creation = try await api.createItem(idempotencyKey: sent.createItemKey, owner: sent.owner)
         } catch {
             recordDraftFailure(draft.id, error)
             return
         }
-        try store.updateDraft(draft.id) { record in
-            record.serverItemID = item.id
-            record.sku = item.sku
-            record.retry = RetryState()
-        }
+        try record(creation, for: draft.id)
     }
 
     /// Creates a kept scan's server item. The scan, not just the key, is what the server
-    /// deduplicates by, so a replay after the key has expired still finds the item.
+    /// deduplicates by, so a replay after the key has expired still finds the item. The scan
+    /// makes the item without an owner; the next step makes it the seller's own.
     func keepScan(for draft: DraftRecord?) async throws {
         guard let draft, let scanID = draft.scanID,
               try store.updateDraft(draft.id, { $0.createItemSent = true }) != nil else { return }
-        let item: (id: String, sku: String)
+        let item: CreatedItem
         do {
             item = try await api.keepScan(scanID: scanID, idempotencyKey: draft.createItemKey)
         } catch {
             recordDraftFailure(draft.id, error)
             return
         }
-        try store.updateDraft(draft.id) { record in
-            record.serverItemID = item.id
-            record.sku = item.sku
-            record.retry = RetryState()
-        }
+        try record(.created(item), for: draft.id)
     }
 
     func attach(_ photo: DraftPhotoRecord?, to draft: DraftRecord?) async throws {
@@ -313,8 +307,13 @@ extension PhotoUploader {
             if now().timeIntervalSince(deletion.createdAt) > Self.idempotencyWindow {
                 log.warning("Replaying an item create after the server forgot its key; an empty item may remain")
             }
-            let item = try await api.createItem(idempotencyKey: key)
-            try? store.updateDeletion(deletion.id) { $0.serverItemID = item.id }
+            switch try await api.createItem(idempotencyKey: key, owner: deletion.owner) {
+            case let .created(item):
+                try? store.updateDeletion(deletion.id) { $0.serverItemID = item.id }
+            case .ownerRefused:
+                // The server refuses the item for its owner, so it never made one.
+                try? store.removeDeletion(deletion.id)
+            }
         } else if let scanID = deletion.scanID {
             // Keeping the scan again returns its item; a scan that can no longer be kept has none.
             do {

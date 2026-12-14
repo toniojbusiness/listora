@@ -171,6 +171,7 @@ final class ReviewFlowModel {
                     price: item.details.listPrice.map(Formatting.money),
                     summary: nil,
                     bin: item.storageLocation.map { BinChoice(id: $0.id, code: $0.code) },
+                    owner: ReviewOwner(item),
                 )
                 phase = .alreadySaved
                 return

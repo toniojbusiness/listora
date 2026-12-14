@@ -207,8 +207,8 @@ actor PhotoUploader {
             try await refreshTarget(of: photos[photoID])
         case let .startTransfer(photoID):
             await startTransfer(of: photos[photoID])
-        case let .createItem(draftID):
-            try await createItem(for: drafts[draftID])
+        case let .createItem(draftID), let .setOwner(draftID):
+            try await createOrMoveItem(work, for: drafts[draftID])
         case let .attach(photoID):
             try await attach(photos[photoID], to: photos[photoID].flatMap { drafts[$0.draftID] })
         case let .deleteOnServer(deletionID):

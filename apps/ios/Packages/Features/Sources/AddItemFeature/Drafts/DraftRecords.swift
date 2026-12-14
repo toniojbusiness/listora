@@ -61,10 +61,35 @@ struct DraftRecord: Codable, Equatable, Identifiable, Sendable, FetchableRecord,
     /// shown until the server's details arrive.
     var scanRunID: String?
     var scanTitle: String?
+    /// Whose the item is to be (docs/features/batch.md, "Listing for"): the choice the draft was
+    /// started under, sent with the item's creation. Nil for a draft from before clients, whose
+    /// server item waits under "To sort".
+    var owner: ListingOwner?
+    /// The server's item is ``owner``'s. False until the item is created as theirs; an item the
+    /// server made without its owner (a kept scan's) is moved by the upload queue.
+    var ownerSynced = false
+    /// The server refused to create the item for ``owner``: the client or the pickup is no longer
+    /// in Listora. Nothing was created, and the seller chooses again.
+    var ownerRefused = false
+    /// The code the seller sees on a client's item (`JR044`), once the server has given it one.
+    /// Until then a client's draft shows "Code on the way": only the server gives out codes, so
+    /// they never skip or clash.
+    var clientCode: String?
 
     enum Columns {
         static let createdAt = Column(CodingKeys.createdAt)
         static let batchID = Column(CodingKeys.batchID)
+    }
+
+    /// The seller may still say whose the item is: nothing of it is on the server, or the server
+    /// refused it for its owner.
+    var canChangeOwner: Bool {
+        serverItemID == nil && (!createItemSent || ownerRefused)
+    }
+
+    /// A client's draft the server has not given a code yet.
+    var isWaitingForCode: Bool {
+        owner?.client != nil && clientCode == nil
     }
 
     static func new(now: Date) -> DraftRecord {
@@ -257,6 +282,9 @@ struct ServerDeletionRecord: Codable, Equatable, Identifiable, Sendable, Fetchab
     /// For a kept scan's item whose `keepScan` answer never arrived: keeping the scan again
     /// returns the item.
     var scanID: String?
+    /// With ``createItemKey``: whose the item was created as, so the replay sends the body the
+    /// key was first used with.
+    var owner: ListingOwner?
 
     static func item(_ draft: DraftRecord, serverBatchID: String?, now: Date) -> ServerDeletionRecord {
         let unknown = draft.serverItemID == nil
@@ -271,6 +299,7 @@ struct ServerDeletionRecord: Codable, Equatable, Identifiable, Sendable, Fetchab
             serverBatchID: unknown && inBatch ? serverBatchID : nil,
             batchPosition: unknown && inBatch ? draft.batchPosition : nil,
             scanID: unknown ? draft.scanID : nil,
+            owner: unknown && !inBatch && !fromScan ? draft.owner : nil,
         )
     }
 

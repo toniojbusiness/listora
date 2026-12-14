@@ -24,6 +24,8 @@ struct DraftEditorView: View {
     @State private var unloadedPhotos: PickedPhotos<PhotosPickerItem>?
     /// "Review item" was tapped before the upload finished.
     @State private var isWaitingToReview = false
+    /// The seller is choosing who the item is for.
+    @State private var isChoosingOwner = false
     @Namespace private var photoTransition
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -46,9 +48,7 @@ struct DraftEditorView: View {
                         summary.text,
                         tone: summary.tone.statusTone,
                         systemImage: summary.tone.systemImage,
-                        action: summary.canRetry
-                            ? Banner.Action("Retry", identifier: "draft.retry") { model.retry(draftID) }
-                            : nil,
+                        action: bannerAction(summary, of: draft),
                         identifier: "draft.uploadSummary",
                     )
                     .motion(value: summary)
@@ -59,6 +59,7 @@ struct DraftEditorView: View {
                         case .neutral, .empty, .warning: nil
                         }
                     }
+                    ownerCard(draft)
                     photoGrid(draft)
                     Label(
                         "Tap a photo to set what it shows, crop, or remove it. Drag to reorder; the first is "
@@ -241,6 +242,51 @@ struct DraftEditorView: View {
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
         }
+    }
+}
+
+/// "Listing for" on a draft (docs/features/batch.md): whose the item is, its code or "Code on the
+/// way", and choosing again while that can still be said on this iPhone.
+extension DraftEditorView {
+    /// Retry when the upload stopped; Choose when Listora refused the item for its owner, which
+    /// asking again would not change. A batch's item is chosen for with its whole bag, on the
+    /// batch's screen.
+    private func bannerAction(_ summary: DraftUploadSummary, of draft: Draft) -> Banner.Action? {
+        if summary.needsOwner {
+            guard model.listingFor != nil, draft.record.batchID == nil else { return nil }
+            return Banner.Action("Choose", identifier: "draft.chooseOwner") { isChoosingOwner = true }
+        }
+        return summary.canRetry ? Banner.Action("Retry", identifier: "draft.retry") { model.retry(draftID) } : nil
+    }
+
+    /// Whose the item is. A draft of a batch changes with its whole bag, on the batch's screen;
+    /// one already in Listora is moved on its client's page.
+    @ViewBuilder
+    private func ownerCard(_ draft: Draft) -> some View {
+        if let owner = draft.record.owner, OwnerTags.shows(owner, showsOwn: model.showsOwnTag) {
+            OwnerCard(
+                owner: owner,
+                code: draft.record.clientCode,
+                // No code is on its way to a draft Listora refused for its owner.
+                showsCode: !draft.record.ownerRefused,
+                onChange: changeOwner(of: draft),
+            )
+            // On the card, not the screen, which already presents the photo's sheet.
+            .sheet(isPresented: $isChoosingOwner) {
+                if let listingFor = model.listingFor {
+                    ListingForPicker(model: listingFor, current: owner) {
+                        model.setOwner($0, ofDraft: draftID)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Opens the choice, while the draft's owner can still change here.
+    private func changeOwner(of draft: Draft) -> (@MainActor () -> Void)? {
+        guard draft.record.canChangeOwner, draft.record.batchID == nil, draft.record.scanID == nil,
+              model.listingFor != nil else { return nil }
+        return { isChoosingOwner = true }
     }
 }
 

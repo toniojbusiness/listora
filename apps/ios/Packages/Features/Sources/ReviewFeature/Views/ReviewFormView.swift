@@ -243,17 +243,27 @@ struct ReviewFormView: View {
     }
 }
 
-/// The cover photo and title at the top of the review.
+/// The cover photo and title at the top of the review, and for a client's item whose it is with
+/// its code.
 struct ReviewHeader: View {
     let model: ReviewFlowModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            photoAndTitle
+            if let owner = model.owner {
+                ReviewOwnerTags(owner: owner)
+            }
+        }
+    }
+
+    private var photoAndTitle: some View {
         // Side by side, or the photo above the title at accessibility sizes.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: Spacing.sm))
             : AnyLayout(HStackLayout(spacing: Spacing.sm))
-        layout {
+        return layout {
             Group {
                 if let url = model.item?.photos.first?.urls.flatMap({ URL(string: $0.thumbnail) }) {
                     RemoteImage(url: url) {

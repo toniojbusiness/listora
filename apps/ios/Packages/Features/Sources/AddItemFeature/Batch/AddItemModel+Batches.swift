@@ -21,7 +21,8 @@ extension AddItemModel {
     /// Starts a batch and its interaction measurement (the camera opened, or photos were picked).
     func beginBatch() -> String? {
         do {
-            let batch = try store.createBatch()
+            // The whole bag is whose the seller is listing for now.
+            let batch = try store.createBatch(owner: newItemOwner)
             meter.begin(batch.meterSession)
             return batch.id
         } catch {

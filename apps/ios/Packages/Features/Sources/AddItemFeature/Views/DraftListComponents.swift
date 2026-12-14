@@ -68,6 +68,8 @@ struct NewItemGuide: View {
 /// One draft in the list: cover photo, its name, and the upload status.
 struct DraftRow: View {
     let draft: Draft
+    /// Whether the seller's own draft says "My own": only where there are clients.
+    var showsOwn = false
     let activity: UploadActivity
     let fileURL: (DraftPhotoRecord) -> URL
     @ScaledMetric(relativeTo: .headline) private var thumbnailSize: CGFloat = 64
@@ -101,6 +103,14 @@ struct DraftRow: View {
                 .font(Typography.subheadline)
                 .foregroundStyle(Palette.textSecondary)
                 FlowLayout {
+                    // Whose it is, and a client's code, or "Code on the way" until Listora gave one.
+                    // No code is on its way to a draft Listora refused for its owner.
+                    OwnerTags(
+                        owner: draft.record.owner,
+                        code: draft.record.clientCode,
+                        showsCode: !draft.record.ownerRefused,
+                        showsOwn: showsOwn,
+                    )
                     if draft.needsPhotos {
                         // A kept scan has only its scan shot: its real photos come first.
                         StatusBadge("Needs photos", tone: .actionNeeded)
@@ -142,7 +152,12 @@ extension DraftListView {
         Section {
             ForEach(drafts) { draft in
                 NavigationLink(value: AddItemRoute.draft(draft.id)) {
-                    DraftRow(draft: draft, activity: model.activity, fileURL: model.store.fileURL(for:))
+                    DraftRow(
+                        draft: draft,
+                        showsOwn: model.showsOwnTag,
+                        activity: model.activity,
+                        fileURL: model.store.fileURL(for:),
+                    )
                 }
                 .accessibilityIdentifier("draft.row")
             }

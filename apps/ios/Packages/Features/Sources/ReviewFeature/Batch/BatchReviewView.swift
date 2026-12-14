@@ -158,10 +158,15 @@ struct BatchReviewPage: View {
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(model.item?.clientCode ?? "Item \(number)")
-                    .font(Typography.label)
-                    .foregroundStyle(Palette.textSecondary)
-                    .accessibilityIdentifier("batchReview.code.\(number)")
+                if let owner = model.owner {
+                    // A client's item: whose it is, and its code, in the client's color.
+                    ReviewOwnerTags(owner: owner, codeIdentifier: "batchReview.code.\(number)")
+                } else {
+                    Text("Item \(number)")
+                        .font(Typography.label)
+                        .foregroundStyle(Palette.textSecondary)
+                        .accessibilityIdentifier("batchReview.code.\(number)")
+                }
                 Text(model.form?.field(.title).displayValue.nonEmpty ?? "Untitled item")
                     .font(Typography.title3)
                     .foregroundStyle(Palette.textPrimary)

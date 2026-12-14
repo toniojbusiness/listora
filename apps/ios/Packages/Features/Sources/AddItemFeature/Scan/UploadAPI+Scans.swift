@@ -195,7 +195,7 @@ extension UploadAPI {
     }
 
     /// The kept scan's draft item: created now, or the one it was already kept as.
-    func keepScan(scanID: String, idempotencyKey: String) async throws(APIFailure) -> (id: String, sku: String) {
+    func keepScan(scanID: String, idempotencyKey: String) async throws(APIFailure) -> CreatedItem {
         let output = try await call {
             try await client.keepScan(path: .init(scanId: scanID), headers: .init(idempotencyKey: idempotencyKey))
         }
@@ -212,7 +212,7 @@ extension UploadAPI {
         case let .default(statusCode, response):
             throw APIFailure(statusCode: statusCode, response: response)
         }
-        return (item.id, item.sku)
+        return CreatedItem(item)
     }
 }
 

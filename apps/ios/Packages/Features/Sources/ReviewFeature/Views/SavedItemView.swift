@@ -61,6 +61,11 @@ struct SavedItemView: View {
         VStack(spacing: Spacing.sm) {
             if let code = saved.clientCode {
                 VStack(spacing: Spacing.xxs) {
+                    if let owner = saved.owner {
+                        // Whose item the code is for, in the client's color.
+                        BrightTag(owner.client.label, style: .client(owner.color))
+                            .accessibilityIdentifier("saved.client")
+                    }
                     Text("Code")
                         .font(Typography.eyebrow)
                         .tracking(0.6)
@@ -129,5 +134,7 @@ extension ReviewFlowModel {
         let summary: InteractionSummary?
         /// The bin it is in, when it is in one.
         var bin: BinChoice?
+        /// The client the item is sold for; nil for an item that is not a client's.
+        var owner: ReviewOwner?
     }
 }

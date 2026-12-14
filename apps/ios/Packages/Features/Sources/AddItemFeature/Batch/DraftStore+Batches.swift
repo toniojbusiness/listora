@@ -31,6 +31,12 @@ struct Batch: Equatable, Identifiable, Sendable {
         ungrouped.count + stacks.reduce(0) { $0 + $1.shots.count }
     }
 
+    /// Whose the bag is can still be said on this iPhone: every item confirmed in it can still
+    /// change (nothing of it is in Listora yet, or Listora refused it for its owner).
+    var canChangeOwner: Bool {
+        drafts.allSatisfy(\.record.canChangeOwner)
+    }
+
     /// Close calls the seller has not checked: boundaries and photos the grouper was unsure about.
     var reviewCount: Int {
         stacks.reduce(0) { count, stack in
@@ -113,9 +119,10 @@ extension DraftStore {
 
     // MARK: Capture
 
+    /// Starts a batch of `owner`'s items ("Listing for"): a whole bag is one owner's.
     @discardableResult
-    func createBatch() throws -> BatchRecord {
-        let batch = BatchRecord.new(now: now())
+    func createBatch(owner: ListingOwner = .own) throws -> BatchRecord {
+        let batch = BatchRecord.new(now: now(), owner: owner)
         try writer.write { db in try batch.insert(db) }
         return batch
     }
@@ -205,6 +212,8 @@ extension DraftStore {
                 guard !shots.isEmpty else { continue }
                 guard shots.count <= Self.maxPhotosPerDraft else { throw DraftStoreError.tooManyPhotos }
                 var draft = DraftRecord.new(now: now())
+                // The bag's owner: a client's items take consecutive codes in this order.
+                draft.owner = batch.owner
                 draft.batchID = batchID
                 draft.batchPosition = batch.nextPosition
                 batch.nextPosition += 1
