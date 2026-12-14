@@ -22,7 +22,7 @@ extension ScanRunModel {
             update(entryID) { $0.decision = .kept(draftID: draftID) }
             Haptics.play(.success)
         } else {
-            update(entryID) { $0.decision = .keepFailed("Couldn't save it on this iPhone. Try again.") }
+            update(entryID) { $0.decision = .keepFailed("Couldn't save it on this \(ThisDevice.name). Try again.") }
             Haptics.play(.failure)
         }
         await finishIfDone()
@@ -34,7 +34,7 @@ extension ScanRunModel {
         if let draftID = await saveDraft(of: entryID, scanID: nil) {
             update(entryID) { $0.decision = .kept(draftID: draftID) }
         } else {
-            update(entryID) { $0.decision = .keepFailed("Couldn't save it on this iPhone. Try again.") }
+            update(entryID) { $0.decision = .keepFailed("Couldn't save it on this \(ThisDevice.name). Try again.") }
         }
         await finishIfDone()
     }

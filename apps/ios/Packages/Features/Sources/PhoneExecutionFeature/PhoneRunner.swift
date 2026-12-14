@@ -263,7 +263,7 @@ extension PhoneRunner {
         do {
             version = try await runtime.runtimeVersion()
         } catch {
-            claimProblem = "Listora couldn't start its marketplace runner on this iPhone."
+            claimProblem = "Listora couldn't start its marketplace runner on this \(ThisDevice.name)."
             return
         }
         do {
@@ -363,7 +363,7 @@ extension PhoneRunner {
             timings.finish(run.marketplace, completed: ran && Self.ranToTheEnd(answer))
             let next = await send(answer, for: call, of: run, installationID: id)
             if !ran {
-                runProblem = "Listora couldn't run this on your iPhone."
+                runProblem = "Listora couldn't run this on your \(ThisDevice.name)."
             }
             guard let next else { return ran }
             run = next

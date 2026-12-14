@@ -108,7 +108,7 @@ struct DraftEditorView: View {
         .confirmationDialog("Delete this draft?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { model.deleteDraft(draftID) }
         } message: {
-            Text("Its photos are removed from this iPhone and from Listora.")
+            Text("Its photos are removed from this \(ThisDevice.name) and from Listora.")
         }
         .sheet(
             item: $selection,

@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import Foundation
 
@@ -190,7 +191,7 @@ public struct RunsOn: Equatable, Sendable {
     public func text(thisInstallation: String) -> String {
         guard phone, let installationID else { return label }
         if installationID == thisInstallation {
-            return "Runs on this iPhone"
+            return "Runs on this \(ThisDevice.name)"
         }
         return deviceName.map { "Runs on \($0)" } ?? label
     }

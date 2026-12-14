@@ -80,7 +80,7 @@ final class ScanVoice {
         switch authorization {
         case .microphoneDenied: "Allow the microphone for Listora in Settings to add notes by voice."
         case .speechDenied: "Allow speech recognition for Listora in Settings to add notes by voice."
-        case .restricted: "Notes by voice aren't allowed on this iPhone."
+        case .restricted: "Notes by voice aren't allowed on this \(ThisDevice.name)."
         case .unavailable, .notDetermined, .authorized: "Notes by voice aren't available right now."
         }
     }

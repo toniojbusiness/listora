@@ -79,7 +79,7 @@ struct PackOrdersView: View {
                 if model.readingLabels > 0 {
                     Banner(
                         "Reading shipping labels",
-                        message: "Your iPhone is reading \(readingCount) from the marketplaces. "
+                        message: "Your \(ThisDevice.name) is reading \(readingCount) from the marketplaces. "
                             + "It only reads; nothing changes there.",
                         tone: .inProgress,
                     )

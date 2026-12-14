@@ -140,7 +140,7 @@ final class VoiceCorrectionModel {
         case .speechDenied:
             "Speech recognition is off for Listora. Turn it on in Settings, or type your correction."
         case .restricted:
-            "Voice input isn't allowed on this iPhone. Type your correction instead."
+            "Voice input isn't allowed on this \(ThisDevice.name). Type your correction instead."
         case .unavailable, .notDetermined, .authorized:
             "Voice input isn't available right now. Type your correction instead."
         }

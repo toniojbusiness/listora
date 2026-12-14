@@ -299,7 +299,7 @@ final class AddItemModel {
         case PhotoPreparationError.unreadableImage:
             "One of the photos could not be read. Try a different photo."
         default:
-            "Listora couldn't save the photos on this iPhone. Free up some storage and try again."
+            "Listora couldn't save the photos on this \(ThisDevice.name). Free up some storage and try again."
         }
     }
 }
@@ -317,7 +317,7 @@ struct PhotoEditFailure: Error, Equatable {
         case DraftStoreError.notFound:
             "This photo changed meanwhile. Try again."
         default:
-            "Listora couldn't save the photo on this iPhone. Free up some storage and try again."
+            "Listora couldn't save the photo on this \(ThisDevice.name). Free up some storage and try again."
         }
     }
 }

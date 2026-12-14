@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import SwiftUI
 
@@ -21,7 +22,7 @@ extension BatchModel {
                 return
             }
         } catch {
-            errorMessage = "Listora couldn't save that on this iPhone. Try again."
+            errorMessage = "Listora couldn't save that on this \(ThisDevice.name). Try again."
             return
         }
         let uploader = uploader

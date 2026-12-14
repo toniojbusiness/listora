@@ -216,7 +216,7 @@ struct PhoneRunnerTests {
         let object = try #require(try JSONSerialization.jsonObject(with: answer) as? [String: String])
         #expect(object["type"] == "not_run")
         #expect(object["message"]?.contains("invalidAnswer") == true)
-        #expect(runner.problem == "Listora couldn't run this on your iPhone.")
+        #expect(runner.problem == "Listora couldn't run this on your \(ThisDevice.name).")
     }
 
     @Test

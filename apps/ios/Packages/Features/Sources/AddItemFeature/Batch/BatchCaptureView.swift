@@ -96,7 +96,7 @@ struct BatchCaptureView: View {
             Button("Check the \(itemsText)") { finish(kept: true) }
             Button("Keep shooting", role: .cancel) {}
         } message: {
-            Text("They're saved on this iPhone. Check them to create the items, or discard them.")
+            Text("They're saved on this \(ThisDevice.name). Check them to create the items, or discard them.")
         }
     }
 

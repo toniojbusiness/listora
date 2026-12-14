@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import SwiftUI
 
@@ -139,7 +140,7 @@ struct OfferTaskView: View {
     private func confirmMessage(_ confirmation: OfferModel.Confirmation) -> String {
         let name = model.marketplaceName
         let net = confirmation.netCents.map(OfferModel.dollars) ?? ""
-        let honest = "Listora answers from this iPhone and shows it as done once \(name) shows it."
+        let honest = "Listora answers from this \(ThisDevice.name) and shows it as done once \(name) shows it."
         return switch confirmation.action {
         case .accept: "You get about \(net) after \(name)'s fees. \(model.offer.acceptNote) \(honest)"
         case .decline: "The buyer's offer ends. \(honest)"

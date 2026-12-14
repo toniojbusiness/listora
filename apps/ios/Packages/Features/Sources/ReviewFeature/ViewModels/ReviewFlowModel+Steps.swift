@@ -41,7 +41,8 @@ extension ReviewFlowModel {
             copies[index].edited = edited
         } catch {
             log.error("Saving listing copy failed: \(String(describing: error), privacy: .public)")
-            actionError = "Listora couldn't save this copy on your iPhone. Free up some storage and try again."
+            actionError = "Listora couldn't save this copy on your \(ThisDevice.name). "
+                + "Free up some storage and try again."
         }
     }
 

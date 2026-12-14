@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import ListoraAPI
 import Testing
@@ -18,7 +19,7 @@ struct MarketplaceExecutionTests {
         let model = MarketplacesModel(service: service, installationID: depopPhone)
         await model.load()
         let execution = try #require(model.rows.first?.execution)
-        #expect(execution.text == "Runs on this iPhone")
+        #expect(execution.text == "Runs on this \(ThisDevice.name)")
         #expect(execution.cloudAllowed == false)
         #expect(execution.cloudBlockedReason == depopCloudBlocked)
         #expect(execution.move == nil)
@@ -57,7 +58,7 @@ struct MarketplaceExecutionTests {
         await model.load()
         try await model.move(#require(model.rows.first), toPhone: false)
         #expect(service.moves == ["depop:cloud"])
-        #expect(model.rows.first?.execution?.text == "Runs on this iPhone")
+        #expect(model.rows.first?.execution?.text == "Runs on this \(ThisDevice.name)")
         #expect(model.notice == .init(
             tone: .failure,
             message: "Depop blocks cloud servers, so Listora runs it from your phone.",

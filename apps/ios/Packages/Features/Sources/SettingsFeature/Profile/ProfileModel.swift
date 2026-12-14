@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import DesignSystem
 import Foundation
 import Observation
@@ -127,7 +128,7 @@ public final class ProfileModel {
             photo = image
             photoProblem = nil
         } catch {
-            photoProblem = "The photo couldn't be saved on this iPhone. Try again."
+            photoProblem = "The photo couldn't be saved on this \(ThisDevice.name). Try again."
         }
     }
 

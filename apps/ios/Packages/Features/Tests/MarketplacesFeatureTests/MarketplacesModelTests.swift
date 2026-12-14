@@ -228,7 +228,7 @@ struct MarketplacesModelTests {
         try await back.move(#require(back.rows.first), toPhone: true)
         #expect(toPhone.moves == ["depop:phone"])
         #expect(back.rows.first?.execution?.onPhone == true)
-        #expect(back.notice == .init(tone: .success, message: "Depop runs on this iPhone now."))
+        #expect(back.notice == .init(tone: .success, message: "Depop runs on this \(ThisDevice.name) now."))
         #expect(trigger.reasons == [.userAction])
     }
 

@@ -214,7 +214,7 @@ struct MarketplaceRowView: View {
                         .accessibilityIdentifier("marketplaces.\(row.id).runsOn")
                     Spacer(minLength: 0)
                     if let move = execution.move {
-                        Button(move == .toCloud ? "Run in the cloud" : "Run on this iPhone") {
+                        Button(move == .toCloud ? "Run in the cloud" : "Run on this \(ThisDevice.name)") {
                             onMove(move == .toPhone)
                         }
                         .buttonStyle(.listoraTertiary)

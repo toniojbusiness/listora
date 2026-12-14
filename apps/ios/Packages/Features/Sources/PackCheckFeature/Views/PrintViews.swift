@@ -57,7 +57,7 @@ struct StickerPrintView: View {
                             ? "Stick it on the bin. Scanning it from an item's screen puts the item in this bin. "
                             : "Stick it on the item's bag. When you pack, scanning it with the shipping label "
                             + "makes sure the right item goes in the box. ")
-                            + "Printing uses AirPrint: your iPhone shows the printers on your Wi-Fi.",
+                            + "Printing uses AirPrint: your \(ThisDevice.name) shows the printers on your Wi-Fi.",
                     )
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
@@ -65,7 +65,7 @@ struct StickerPrintView: View {
                     if !Printer.isAvailable {
                         Banner(
                             "Printing isn't available",
-                            message: "This iPhone can't print right now.",
+                            message: "This \(ThisDevice.name) can't print right now.",
                             tone: .actionNeeded,
                         )
                     }

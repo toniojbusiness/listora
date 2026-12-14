@@ -24,6 +24,10 @@ public typealias BatchReviewDestination = @MainActor (
 /// draft store, the upload queue, and the background upload session.
 @MainActor
 public final class AddItemEnvironment {
+    /// What the Add screen says when the draft database cannot be opened.
+    private static let draftsUnavailable = "Drafts can't be saved on this \(ThisDevice.name) right now. "
+        + "Free up some storage and reopen Listora."
+
     /// The background URLSession of photo uploads. The app must recreate it under this identifier
     /// when the system wakes it for upload events (see ``handleBackgroundSessionEvents()``).
     public static let backgroundSessionIdentifier = "com.listora.app.photo-uploads"
@@ -195,8 +199,7 @@ public final class AddItemEnvironment {
         } catch {
             Logger(subsystem: "com.listora.app", category: "drafts")
                 .error("Opening the draft database failed: \(String(describing: error), privacy: .public)")
-            state =
-                .unavailable("Drafts can't be saved on this iPhone right now. Free up some storage and reopen Listora.")
+            state = .unavailable(Self.draftsUnavailable)
             scanRuns = nil
             listingFor = nil
         }

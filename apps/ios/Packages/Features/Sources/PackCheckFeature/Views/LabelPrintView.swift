@@ -78,7 +78,7 @@ struct LabelPrintView: View {
             }
             Text(
                 "One print job on your label printer: the label, then the order's stickers on the same "
-                    + "roll. Printing uses AirPrint: your iPhone shows the printers on your Wi-Fi.",
+                    + "roll. Printing uses AirPrint: your \(ThisDevice.name) shows the printers on your Wi-Fi.",
             )
             .font(Typography.footnote)
             .foregroundStyle(Palette.textSecondary)

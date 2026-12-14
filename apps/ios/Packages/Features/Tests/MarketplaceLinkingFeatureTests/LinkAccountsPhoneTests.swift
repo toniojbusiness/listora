@@ -39,7 +39,7 @@ struct LinkAccountsPhoneTests {
         #expect(trigger.reasons == [.userAction])
         let linked = try #require(model.links.first)
         #expect(linked.state == .linked)
-        #expect(linked.runsOn?.text(thisInstallation: model.installationID) == "Runs on this iPhone")
+        #expect(linked.runsOn?.text(thisInstallation: model.installationID) == "Runs on this \(ThisDevice.name)")
     }
 
     @Test

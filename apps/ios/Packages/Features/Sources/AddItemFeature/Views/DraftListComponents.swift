@@ -8,15 +8,16 @@ struct NewItemGuide: View {
     let isSignedIn: Bool
 
     private static let cameraIntro =
-        "Listora guides you through each shot, saves the draft on this iPhone, and uploads it in the background."
+        "Listora guides you through each shot, saves the draft on this \(ThisDevice.name), "
+            + "and uploads it in the background."
     private static let importIntro =
-        "Import the item's photos. Listora saves the draft on this iPhone and uploads it in the background."
+        "Import the item's photos. Listora saves the draft on this \(ThisDevice.name) and uploads it in the background."
 
     /// What happens to the photos: signed out, they wait on this iPhone.
     nonisolated static func privacyNote(isSignedIn: Bool) -> String {
         isSignedIn
             ? "Each photo's location is removed before it's uploaded."
-            : "Photos stay on this iPhone until you sign in, and their location is removed before upload."
+            : "Photos stay on this \(ThisDevice.name) until you sign in, and their location is removed before upload."
     }
 
     private struct Shot {
@@ -170,7 +171,7 @@ extension DraftListView {
         } header: {
             SectionHeader(
                 drafts.count == 1 ? "1 draft" : "\(drafts.count) drafts",
-                subtitle: "Saved on this iPhone. Uploads keep going in the background.",
+                subtitle: "Saved on this \(ThisDevice.name). Uploads keep going in the background.",
             )
             .padding(.bottom, Spacing.xxs)
         }

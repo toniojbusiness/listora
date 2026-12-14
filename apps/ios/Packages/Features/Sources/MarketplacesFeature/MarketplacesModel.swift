@@ -175,7 +175,8 @@ public final class MarketplacesModel {
             replace(MarketplaceRow(connection: moved, installationID: installationID))
             notice = ConnectionNotice(
                 tone: .success,
-                message: toPhone ? "\(row.name) runs on this iPhone now." : "\(row.name) runs in Listora's cloud now.",
+                message: toPhone ? "\(row.name) runs on this \(ThisDevice.name) now." :
+                    "\(row.name) runs in Listora's cloud now.",
             )
             if toPhone {
                 phoneWork?.runPhoneWork(.userAction)

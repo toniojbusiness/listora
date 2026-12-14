@@ -121,7 +121,7 @@ struct SourcingInsightsView: View {
             EmptyStateView(
                 systemImage: "wifi.slash",
                 title: "Couldn't load your sales",
-                message: "Open this once with signal, and it stays on this iPhone for the store.",
+                message: "Open this once with signal, and it stays on this \(ThisDevice.name) for the store.",
             )
             .accessibilityIdentifier("insights.unavailable")
         } else {

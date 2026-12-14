@@ -93,7 +93,7 @@ struct PhotoDetailView: View {
                     dismiss()
                 }
             } message: {
-                Text("It's removed from this draft, on this iPhone and in Listora.")
+                Text("It's removed from this draft, on this \(ThisDevice.name) and in Listora.")
             }
         }
     }
@@ -110,7 +110,7 @@ struct PhotoDetailView: View {
                 .buttonStyle(.listoraSecondary)
                 .loading(isCleaning)
                 .accessibilityIdentifier("photo.cleanBackground")
-                Text("Puts the item on a plain, light backdrop, on this iPhone. You can undo it.")
+                Text("Puts the item on a plain, light backdrop, on this \(ThisDevice.name). You can undo it.")
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
             } else {
@@ -246,11 +246,11 @@ extension PhotoUploadStatus {
     var explanation: String {
         switch self {
         case .waiting: "Waiting its turn. Photos upload one after another."
-        case .readingTag: "Reading the tag on this iPhone first."
+        case .readingTag: "Reading the tag on this \(ThisDevice.name) first."
         case .uploading: "Uploading now. It keeps going if you leave the app."
         case .uploaded: "Listora has this photo with its current role."
         case .retrying: "The last try didn't work. Listora tries again on its own."
-        case .waitingForSignIn: "Saved on this iPhone. It uploads after you sign in."
+        case .waitingForSignIn: "Saved on this \(ThisDevice.name). It uploads after you sign in."
         case .waitingForConnection: "Saved here. It uploads on its own once you're back online."
         case .failed: ""
         }
@@ -281,7 +281,7 @@ struct TagReadingCard: View {
         case .pending, .notNeeded:
             HStack(spacing: Spacing.xs) {
                 BrandSpinner().controlSize(.small)
-                Text("Reading the tag on this iPhone...")
+                Text("Reading the tag on this \(ThisDevice.name)...")
                     .font(Typography.subheadline)
                     .foregroundStyle(Palette.textSecondary)
             }
@@ -332,7 +332,7 @@ struct TagReadingCard: View {
                     }
                 }
                 Text(
-                    "Read on this iPhone and sent with the photo. You check the item's details before "
+                    "Read on this \(ThisDevice.name) and sent with the photo. You check the item's details before "
                         + "anything is listed.",
                 )
                 .font(Typography.footnote)

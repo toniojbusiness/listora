@@ -70,7 +70,8 @@ extension BatchModel {
             errorMessage = "An item can have at most \(DraftStore.maxPhotosPerDraft) photos. Split the item first."
             return false
         case .failure:
-            errorMessage = "Listora couldn't create the items on this iPhone. Free up some storage and try again."
+            errorMessage = "Listora couldn't create the items on this \(ThisDevice.name). "
+                + "Free up some storage and try again."
             return false
         }
     }
@@ -79,7 +80,7 @@ extension BatchModel {
         do {
             try body(store)
         } catch {
-            errorMessage = "Listora couldn't save that change on this iPhone. Try again."
+            errorMessage = "Listora couldn't save that change on this \(ThisDevice.name). Try again."
         }
     }
 }

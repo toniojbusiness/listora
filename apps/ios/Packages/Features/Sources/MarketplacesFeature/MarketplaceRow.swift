@@ -1,3 +1,4 @@
+import Core
 import Foundation
 import ListoraAPI
 
@@ -65,7 +66,7 @@ public struct MarketplaceRow: Identifiable, Equatable, Sendable {
         /// views', not the seller's.
         public var text: String {
             if onThisPhone {
-                "Runs on this iPhone"
+                "Runs on this \(ThisDevice.name)"
             } else if onPhone {
                 deviceName.map { "Runs on \($0)" } ?? label
             } else {

@@ -26,7 +26,8 @@ extension AddItemModel {
             meter.begin(batch.meterSession)
             return batch.id
         } catch {
-            errorMessage = "Listora couldn't start a batch on this iPhone. Free up some storage and try again."
+            errorMessage = "Listora couldn't start a batch on this \(ThisDevice.name). "
+                + "Free up some storage and try again."
             return nil
         }
     }

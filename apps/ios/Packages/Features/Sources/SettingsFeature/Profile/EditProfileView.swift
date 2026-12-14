@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import PhotosUI
 import SwiftUI
@@ -88,7 +89,7 @@ struct EditProfileView: View {
                         .accessibilityIdentifier("profile.removePhoto")
                 }
             }
-            Text("Your photo stays on this iPhone.")
+            Text("Your photo stays on this \(ThisDevice.name).")
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
             if let problem = model.photoProblem {

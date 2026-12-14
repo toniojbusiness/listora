@@ -190,7 +190,7 @@ final class ReportsModel {
             let url = try save(file)
             exports[export] = .ready(ExportedFile(url: url, rowCount: Int(file.rowCount)))
         } catch {
-            exports[export] = .failed(message: "Couldn't save the file on this iPhone. Try again.")
+            exports[export] = .failed(message: "Couldn't save the file on this \(ThisDevice.name). Try again.")
         }
     }
 

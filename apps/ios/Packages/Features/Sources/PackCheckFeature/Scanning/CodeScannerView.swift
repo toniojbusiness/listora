@@ -1,4 +1,5 @@
 import AVFoundation
+import Core
 import DesignSystem
 import SwiftUI
 import UIKit
@@ -115,7 +116,7 @@ struct CodeScannerView: View {
                 DataScanner(onCode: deliver)
                     .accessibilityLabel("Camera, looking for a barcode")
             case .granted:
-                unavailable("This iPhone can't scan barcodes here. Type the number below.")
+                unavailable("This \(ThisDevice.name) can't scan barcodes here. Type the number below.")
             case .denied:
                 unavailable("The camera is off for Listora. Turn it on in Settings, or type the number below.")
             }
