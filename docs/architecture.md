@@ -565,7 +565,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
   ([features/e2e.md](features/e2e.md)).
 - **The web app.** Its unit and component tests are the `web` Vitest project
   (`npm run test:web`, on jsdom); `npm run web:build` builds it and runs the bundle guard; its
-  browser tests run on Chromium and WebKit (`npm run e2e:web`). `npm run check` runs the first
+  browser tests run on Chromium, WebKit, and Firefox (`npm run e2e:web`). `npm run check` runs the first
   two ([features/web.md](features/web.md)).
 - CI runs the same fresh-clone path as local development; see the CI section of the
   [README](../README.md#ci). A Linux job builds the application image and smoke-tests it

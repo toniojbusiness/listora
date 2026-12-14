@@ -6,11 +6,12 @@
   "description": "Listora on a computer: a static single-page app that talks to the API. Every dependency is a devDependency, because the app ships as bundled files: the server image installs none of them.",
   "scripts": {
     "dev": "vite",
-    "build": "LISTORA_WEB_DEV_SIGN_IN= vite build && node tools/bundle-guard.ts dist",
+    "build": "LISTORA_WEB_DEV_SIGN_IN= vite build && node tools/bundle-guard.ts dist && node tools/bundle-size.ts dist",
     "build:e2e": "LISTORA_WEB_DEV_SIGN_IN=1 vite build --outDir ../../.local/web/e2e-dist && node tools/bundle-guard.ts ../../.local/web/e2e-dist --allow-dev-sign-in",
     "preview": "vite preview",
     "e2e": "node tools/e2e.ts",
-    "e2e:browsers": "PLAYWRIGHT_BROWSERS_PATH=../../.local/playwright playwright install --only-shell --no-progress chromium webkit"
+    "security": "cd ../.. && vitest run apps/api/src/tenancy.int.test.ts apps/api/src/cors.int.test.ts apps/api/src/rate-limits.int.test.ts apps/api/src/contract/contract.test.ts apps/api/src/contract/device-only.int.test.ts infra/src/deploy/smoke.test.ts apps/web/tools/bundle-guard.test.ts apps/web/src/App.test.tsx apps/web/src/session && node apps/web/tools/e2e.ts e2e/anonymous.spec.ts e2e/session.spec.ts e2e/pass/security.spec.ts",
+    "e2e:browsers": "PLAYWRIGHT_BROWSERS_PATH=$PWD/../../.local/playwright playwright install --only-shell --no-progress chromium webkit firefox"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

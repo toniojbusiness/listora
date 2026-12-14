@@ -1,0 +1,255 @@
+// The web pass, part three (the web plan's piece W9): the app with a keyboard only. No test here
+// clicks or points at anything.
+//
+// - Signing in, the side list from top to bottom, and opening a screen.
+// - Every control of every screen is reached with Tab.
+// - A dialog: it opens with the keyboard inside it, keeps Tab inside, saves with Enter, and
+//   Escape closes it and gives the keyboard back to the button that opened it.
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+import { STACK_CONTROL_URL, STACK_EMAIL, STACK_ORIGIN } from '../support/sites.ts';
+import { open, seedWorld, settled, side, watchPage } from './world.ts';
+
+test.use({ timezoneId: 'UTC' });
+
+/**
+ * The key that moves to the next control. Safari on a Mac keeps Tab for fields and buttons
+ * unless its "Press Tab to highlight each item" setting is on, and moves through everything
+ * with Option-Tab; the other browsers use Tab.
+ */
+const nextKey = (browserName: string): string => (browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+
+/** What the keyboard is on: its role's tag and its name, as a screen reader would say it. */
+async function focused(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const element = document.activeElement;
+    if (element === null || element === document.body) return '';
+    const labelledBy = element.getAttribute('aria-labelledby');
+    const named =
+      element.getAttribute('aria-label') ??
+      (labelledBy === null ? null : document.getElementById(labelledBy)?.textContent) ??
+      (element instanceof HTMLInputElement ||
+      element instanceof HTMLSelectElement ||
+      element instanceof HTMLTextAreaElement
+        ? element.labels?.[0]?.textContent
+        : null) ??
+      element.textContent;
+    return named.replace(/\s+/g, ' ').trim();
+  });
+}
+
+/** Signs in with the keyboard only: the email, Enter, the code, Enter. */
+async function signInByKeyboard(
+  page: Page,
+  request: APIRequestContext,
+  path: string,
+): Promise<void> {
+  await page.goto(`${STACK_ORIGIN}${path}`);
+  // The email field has the keyboard when the page opens.
+  await expect(page.getByLabel('Email')).toBeFocused();
+  await page.keyboard.type(STACK_EMAIL);
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Code from the email')).toBeFocused();
+  const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
+    params: { email: STACK_EMAIL },
+  });
+  const { code } = (await emailed.json()) as { code: string };
+  await page.keyboard.type(code);
+  await page.keyboard.press('Enter');
+  await expect(side(page)).toBeVisible();
+}
+
+/** Presses the next-control key until the keyboard is on the control named, and says how often. */
+async function tabTo(page: Page, browserName: string, name: string | RegExp): Promise<number> {
+  for (let presses = 1; presses <= 80; presses += 1) {
+    await page.keyboard.press(nextKey(browserName));
+    const on = await focused(page);
+    if (typeof name === 'string' ? on === name : name.test(on)) return presses;
+  }
+  throw new Error(`Tab never reached ${String(name)}`);
+}
+
+test('signing in, the side list, and opening a screen, by keyboard', async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const problems = watchPage(page, browserName);
+  const world = await seedWorld(request);
+  await signInByKeyboard(page, request, '/today');
+  await settled(page);
+
+  // From the top of the page: the way past the side list first, then the side list in the
+  // iPad's order, then who is signed in and Sign out.
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  const stops: string[] = [];
+  for (let presses = 0; presses < 60; presses += 1) {
+    await page.keyboard.press(nextKey(browserName));
+    const on = await focused(page);
+    stops.push(on);
+    if (on === 'Sign out') break;
+  }
+  const rows = stops.filter((stop) => !/^Client \d+$/.test(stop.replace(/^[A-Z]{2,4}/, '')));
+  expect(rows).toEqual([
+    'Skip to the page',
+    'Listora',
+    'Today',
+    'Inventory',
+    'Sales',
+    'Money',
+    'Client updates',
+    'Pickups',
+    'Reports',
+    'Backup',
+    'Settings',
+    'Everyone',
+    'My own',
+    expect.stringMatching(/^To sort/),
+    'Sign out',
+  ]);
+  // The seeded client's row is among them, by number.
+  expect(stops.map((stop) => stop.replace(/^[A-Z]{2,4}/, ''))).toContain(
+    `Client ${String(world.client.number)}`,
+  );
+
+  // Enter on a row opens its screen, and the row is then the lit one.
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  await tabTo(page, browserName, 'Money');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`${STACK_ORIGIN}/money`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Money' })).toBeVisible();
+  await expect(side(page).locator('a[aria-current="page"]')).toHaveText('Money');
+
+  // "Skip to the page" puts the keyboard past the side list, on the page itself.
+  await page.evaluate(() => {
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  await tabTo(page, browserName, 'Skip to the page');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+/**
+ * The controls of the page a keyboard should reach, by index, and which of them it has been
+ * on. A group of radio buttons is one stop (the arrow keys move inside it), so the group counts
+ * as reached when any of its buttons is.
+ */
+async function unreached(page: Page, browserName: string): Promise<string[]> {
+  await page.evaluate(() => {
+    const shown = (element: Element): boolean => {
+      if (element.getClientRects().length === 0) return false;
+      const style = getComputedStyle(element);
+      return style.visibility !== 'hidden' && element.closest('[inert]') === null;
+    };
+    const controls = [
+      ...document.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter(shown);
+    const state = { controls, reached: new Set<HTMLElement>() };
+    (window as unknown as { passKeyboard: typeof state }).passKeyboard = state;
+    document.addEventListener('focusin', (event) => {
+      if (event.target instanceof HTMLElement) state.reached.add(event.target);
+    });
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+  const count = await page.evaluate(
+    () =>
+      (window as unknown as { passKeyboard: { controls: unknown[] } }).passKeyboard.controls.length,
+  );
+  for (let presses = 0; presses < count + 3; presses += 1) {
+    await page.keyboard.press(nextKey(browserName));
+  }
+  return page.evaluate(() => {
+    const { controls, reached } = (
+      window as unknown as {
+        passKeyboard: { controls: HTMLElement[]; reached: Set<HTMLElement> };
+      }
+    ).passKeyboard;
+    const groupReached = (control: HTMLElement): boolean =>
+      control instanceof HTMLInputElement &&
+      control.type === 'radio' &&
+      [...reached].some(
+        (other) =>
+          other instanceof HTMLInputElement &&
+          other.type === 'radio' &&
+          other.name === control.name &&
+          other.form === control.form,
+      );
+    return controls
+      .filter((control) => !reached.has(control) && !groupReached(control))
+      .map(
+        (control) =>
+          `${control.tagName.toLowerCase()} "${(control.getAttribute('aria-label') ?? control.textContent).replace(/\s+/g, ' ').trim().slice(0, 60)}"`,
+      );
+  });
+}
+
+test('every control of every screen is reached with Tab', async ({
+  page,
+  request,
+  browserName,
+}) => {
+  test.setTimeout(15 * 60_000);
+  const problems = watchPage(page, browserName);
+  const world = await seedWorld(request);
+  await signInByKeyboard(page, request, '/today');
+  for (const screen of world.screens) {
+    await test.step(screen.name, async () => {
+      await open(page, screen.path);
+      expect.soft(await unreached(page, browserName), `${screen.name}: never reached`).toEqual([]);
+    });
+  }
+  expect(problems).toEqual([]);
+});
+
+test('a dialog by keyboard: adding a client, and Escape', async ({
+  page,
+  request,
+  browserName,
+}) => {
+  const problems = watchPage(page, browserName);
+  await seedWorld(request);
+  await signInByKeyboard(page, request, '/clients');
+  await settled(page);
+  const dialog = page.getByRole('dialog');
+
+  await tabTo(page, browserName, 'Add client');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toBeVisible();
+  // The keyboard is inside the dialog, on its first field.
+  await expect(dialog.getByLabel('Name')).toBeFocused();
+  // Tab never lands on anything behind the dialog, however often it is pressed. (Past the
+  // dialog's last control a browser passes through its own bar, where the page has nothing.)
+  for (let presses = 0; presses < 40; presses += 1) {
+    await page.keyboard.press(nextKey(browserName));
+    const behind = await dialog.evaluate(
+      (element) =>
+        document.activeElement !== document.body && !element.contains(document.activeElement),
+    );
+    expect(behind).toBe(false);
+  }
+  // Escape closes it, changes nothing, and the keyboard is back on the button that opened it.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add client' })).toBeFocused();
+
+  // Again, this time to the end: a name typed, then Enter on Save. The new client is in the
+  // side list, one row more than before.
+  const clients = side(page).getByRole('region', { name: 'Clients' }).getByRole('link');
+  const before = await clients.count();
+  const name = `Keyboard ${browserName.charAt(0).toUpperCase()}${browserName.slice(1)}`;
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByLabel('Name')).toBeFocused();
+  await page.keyboard.type(name);
+  await tabTo(page, browserName, 'Save');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(clients).toHaveCount(before + 1);
+  expect(problems).toEqual([]);
+});

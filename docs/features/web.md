@@ -53,14 +53,13 @@ patching it in place. The React hooks lint plugin is left out for the same reaso
 | `npm run dev:web`   | The dev server, at `http://127.0.0.1:5173` (`LISTORA_WEB_PORT`)                  |
 | `npm run test:web`  | The `web` Vitest project: `apps/web/src/**/*.test.{ts,tsx}` and the tools' tests |
 | `npm run web:build` | The production build into `apps/web/dist`, then the bundle guard on it           |
-| `npm run e2e:web`   | The browser tests, on Chromium and WebKit, inside the local stack                |
+| `npm run e2e:web`   | The browser tests, on Chromium, WebKit, and Firefox, inside the local stack      |
 
 `npm run check` runs the web tests and the build with the rest. Lint, the type check, and the
 format check cover `apps/web` like every workspace. The browsers the tests drive are installed
-once by `npm run e2e:browsers`, run from `apps/web` (into `.local/playwright`, next to the
-browser runner's Chromium; about 500 MB). Run from the repository's root with `--workspace`, the
-same script puts them outside the checkout, because the path is resolved from where `npm` was
-started.
+once by `npm run e2e:browsers --workspace @listora/web` (into `.local/playwright`, next to the
+browser runner's Chromium; about 800 MB for the three). The script names that folder by its
+whole path, so it lands inside the checkout wherever `npm` was started.
 
 Tests sit next to the code, as everywhere. A component test draws on jsdom with Testing Library
 (`render`, `screen`, `userEvent`); `src/testing/app.tsx` draws the whole app over a sign-in
@@ -309,6 +308,11 @@ for; until it lands a piece keeps a private one in its own folder.
 - **Her time zone.** Where the API needs the seller's calendar day (a pickup's days left,
   "today"), a screen passes `sellerTimeZone()` (`src/frame/time-zone.ts`), the computer's own
   zone by name, and the server does the counting.
+- **A link to one part of a page.** A section's id is its anchor: `/clients/<id>#pickups` is
+  the Pickups section of a client's page. A screen draws after it has read, so the browser's
+  own jump finds nothing; the screen calls `useAnchorInView(ready)` (`src/frame/anchor.ts`)
+  once its parts are there, and the part is kept in view while what stands above it still
+  arrives, until she scrolls, clicks, or presses a key.
 - **Pictures are files.** A picture a screen imports is built as a file of the site, however
   small (`build.assetsInlineLimit: 0`): inlined as a `data:` address it would be refused by the
   page's policy. The site's icon is `favicon.ico`, `favicon.svg`, and `apple-touch-icon.png` in
@@ -381,22 +385,31 @@ data. A leaked Node import and a real key id still match.
 against, which goes to `.local/web`, never to `dist`. A deploy runs the guard on `dist` without
 the flag before it uploads anything.
 
+### The size of the built files
+
+Every `npm run web:build` ends with the sizes (`tools/bundle-size.ts`): what a browser downloads
+to show the first page (the page and the scripts and style sheets it names), then every kind of
+file, each on disk and as it travels (gzip). Each screen's code is a file of its own, loaded
+when the screen is first opened, so a new screen adds to "everything" and not to the first page.
+The tool only measures; it fails no build.
+
 ### The checks that an anonymous visitor is refused
 
-| Check                                                                                                       | Where                                                    |
-| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
-| A deep link opened signed out shows only the sign-in, on both sites, and the browser makes no `/v1` request | `e2e/anonymous.spec.ts`; `src/App.test.tsx`              |
-| The API answers a request from the web's origin with no token `401` and `WWW-Authenticate: Bearer`          | `e2e/anonymous.spec.ts`, against the local stack         |
-| After sign-out, Back, Forward, and a reload show the sign-in; storage, cookies, and caches are empty        | `e2e/anonymous.spec.ts`                                  |
-| Sign-out revokes the refresh token, and the pool refuses it afterwards                                      | `e2e/anonymous.spec.ts`; `src/session/session.test.ts`   |
-| The built files hold none of the forbidden strings and no data                                              | The bundle guard, on every build; `bundle-guard.test.ts` |
-| A build without the dev sign-in refuses a `config.json` that names it                                       | `src/session/drivers.test.ts`                            |
+| Check                                                                                                           | Where                                                    |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| A deep link opened signed out shows only the sign-in, on both sites, and the browser makes no `/v1` request     | `e2e/anonymous.spec.ts`; `src/App.test.tsx`              |
+| The API answers a request from the web's origin with no token `401` and `WWW-Authenticate: Bearer`              | `e2e/anonymous.spec.ts`, against the local stack         |
+| After sign-out, Back, Forward, and a reload show the sign-in; storage, cookies, and caches are empty            | `e2e/anonymous.spec.ts`                                  |
+| Sign-out revokes the refresh token, and the pool refuses it afterwards                                          | `e2e/anonymous.spec.ts`; `src/session/session.test.ts`   |
+| The built files hold none of the forbidden strings and no data                                                  | The bundle guard, on every build; `bundle-guard.test.ts` |
+| A build without the dev sign-in refuses a `config.json` that names it                                           | `src/session/drivers.test.ts`                            |
+| Every screen's address, signed out, is only the sign-in; every read the screens make is refused without a token | `e2e/pass/security.spec.ts`, against the local stack     |
 
 ## Browser tests
 
 `npm run e2e:web` (`tools/e2e.ts`) builds `dist` and the test build, starts the local stack
 (`packages/e2e`), telling it the web's origin (`LISTORA_E2E_WEB_ORIGIN`), and runs Playwright
-inside it on Chromium and WebKit. Arguments go to Playwright:
+inside it on Chromium, WebKit, and Firefox. Arguments go to Playwright:
 `npm run e2e:web -- e2e/money.spec.ts --project chromium`.
 
 Two copies of the app are served, each by the preview server under the headers above:
@@ -410,9 +423,28 @@ Two copies of the app are served, each by the preview server under the headers a
   for the pool and the API (`e2e/support/pool.ts`), with the pool's rules: rotation, revocation,
   and tokens that run out on the page's clock, which the test moves.
 
-The frame's own tests are `anonymous.spec.ts`, `session.spec.ts`, and `sign-in.spec.ts`. Test
-output goes to `.local/web/`. The stack has one seller and one code at a time, so the tests run
-one after another.
+The frame's own tests are `anonymous.spec.ts`, `session.spec.ts`, and `sign-in.spec.ts`. They
+start on an address no screen has (`NO_SCREEN_PATH`), so what they count is the frame's whatever
+screens exist, and the stand-in API answers each path in the contract's own shape (the clients, a
+quiet Today, "no such endpoint" for the rest). Test output goes to `.local/web/`. The stack has
+one seller and one code at a time, so the tests run one after another.
+
+### The web pass
+
+`e2e/pass/` looks at the whole app at once, over one seeded shop that has something on every
+screen (`pass/world.ts` lists the screens; a new screen is added there):
+
+| File                        | What it proves                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `screens.spec.ts`           | Every screen, in light and dark, at a phone's, a tablet's, and a desk's width: it draws, does not scroll sideways, passes the accessibility scan, lights its own row of the side list, and logs no error. `LISTORA_WEB_PASS_PICTURES=<folder>` saves a picture of each                                                                 |
+| `links.spec.ts`             | Every link of the app is followed until no new kind of address turns up, and each leads to a screen; a link to a part of a page shows that part; the side list has Everyone, the clients, My own, and To sort only while something waits                                                                                               |
+| `keyboard.spec.ts`          | With a keyboard only: signing in, the side list top to bottom, every control of every screen reached with Tab, and a dialog that takes the keyboard, keeps it, and gives it back                                                                                                                                                       |
+| `security.spec.ts`          | Signed out, every screen is only the sign-in and asks nothing; the API refuses every read the screens make when it has no token, and gives no other origin leave to read; signed in, every answer is `no-store`, the page talks to its own site and the API only, and keeps only its session; a web sign-in is refused a device's work |
+| `unexpected-answer.spec.ts` | When the API answers something the contract does not say, every screen shows the error state or what it could, inside the frame, and nothing is thrown past the page                                                                                                                                                                   |
+
+A screen that reads an answer it does not expect fails while it draws; the route's error state
+(`src/frame/router.tsx`) is drawn in its place, inside the frame, with "Try again". The browser's
+console still names the failure, which is how a test that watches the console finds it.
 
 ## Local development
 

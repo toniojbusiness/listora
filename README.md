@@ -19,8 +19,8 @@ the conventions, and the product invariants, and links to each feature's own doc
   client. It comes with Xcode on macOS (on Linux, install Swift 6 from swift.org).
 - **Headless Chromium** for the browser runner and its tests: `scripts/dev-browser.sh`
   installs the build Playwright pins (about 200 MB) into `.local/playwright`.
-- For the web app's browser tests only: **Chromium and WebKit**, installed by
-  `npm run e2e:browsers --workspace @listora/web` into `.local/playwright` (about 500 MB; see
+- For the web app's browser tests only: **Chromium, WebKit, and Firefox**, installed by
+  `npm run e2e:browsers --workspace @listora/web` into `.local/playwright` (about 800 MB; see
   [docs/features/web.md](docs/features/web.md)).
 - Docker is not needed.
 - For the iOS app only: **Xcode 26.3 or 27.1** (CI uses 26.3; the app builds without warnings on
@@ -89,7 +89,7 @@ has the steps.
 | `npm run dev:web`              | Run the web app's dev server (`http://127.0.0.1:5173`); see [web.md](docs/features/web.md)                                                       |
 | `npm run test:web`             | The web app's unit and component tests (`apps/web`, on jsdom)                                                                                    |
 | `npm run web:build`            | Build the web app into `apps/web/dist` and fail if the files hold anything a browser must not get                                                |
-| `npm run e2e:web`              | The web app's browser tests on Chromium and WebKit                                                                                               |
+| `npm run e2e:web`              | The web app's browser tests on Chromium, WebKit, and Firefox                                                                                     |
 | `npm run dev:fake-marketplace` | Run the fake marketplace at `FAKE_MARKETPLACE_URL`, for the worker in development                                                                |
 | `npm run dev:fake-ebay`        | Run the fake eBay at `EBAY_FAKE_URL`, which the worker lists on and sellers connect with under `EBAY_ENV=fake`                                   |
 | `npm run dev:fake-depop`       | Run the fake Depop at `DEPOP_FAKE_URL`, which api-connected Depop listings use with `DEPOP_ENV=fake`                                             |
@@ -210,14 +210,14 @@ up, and is the server check Deploy personal waits for. Every job installs with
 `.github/actions/npm-ci` (Node from `.nvmrc`, then `npm ci`).
 
 `Web app (Linux)` runs the web app's tests (`npm run test:web`), builds it with the bundle guard
-(`npm run web:build`), then runs its browser tests on Chromium and WebKit against the local stack
+(`npm run web:build`), then runs its browser tests on Chromium, WebKit, and Firefox against the local stack
 (`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). The web app's lint, type
 check, and format check are part of the static job.
 
 **Cache rule.** The repository's Actions caches share 10 GB, past which GitHub evicts the least
 recently used. So only pushes to `main` save a cache, and pull requests restore `main`'s: the npm
 downloads (keyed by the lockfile), headless Chromium (keyed by the pinned `playwright-core`
-version, not the whole lockfile), the web tests' Chromium and WebKit (the same key, in a family
+version, not the whole lockfile), the web tests' Chromium, WebKit, and Firefox (the same key, in a family
 of its own), the API contract's SwiftPM builds, and the iOS jobs' caches below. After each push to `main`, `Prune superseded caches` deletes every `main` entry but the
 newest of each family (the key without its last part), so the caches stay near one entry each
 (10.6 GB and evicting before, October 2026).

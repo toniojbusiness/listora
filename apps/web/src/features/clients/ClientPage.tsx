@@ -20,6 +20,7 @@ import {
   Section,
   Stack,
 } from '../../design/index.ts';
+import { useAnchorInView } from '../../frame/anchor.ts';
 import { useDirectory, useItems } from './api.ts';
 import { cadenceTitle, ClientEditor } from './ClientEditor.tsx';
 import { ItemLines, ItemsBlock } from './ItemLines.tsx';
@@ -119,6 +120,8 @@ export function ClientPage() {
   const [editing, setEditing] = useState(false);
   const [editRound, setEditRound] = useState(0);
   const sections = useClientSections();
+  // A link to one section of the page (`/clients/<id>#pickups`, from a Today card) shows it.
+  useAnchorInView(client !== undefined);
   if (client === undefined) return state;
 
   // The items come first: another feature's section when one draws them, otherwise this one's.

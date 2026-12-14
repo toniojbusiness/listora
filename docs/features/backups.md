@@ -26,7 +26,8 @@ The server writes a backup's files; the device makes the zip.
   password never leaves the seller's device: it is not sent, logged, or stored anywhere else.
 - **Nothing is kept on the server.** Both reads only read Listora's own rows. No backup, job,
   or table exists there, so there is nothing to prune or to delete with the account.
-- **The web version** will read the same two operations and make the zip in the browser.
+- **The web version** reads the same two operations and makes the zip in the browser, writing
+  it to disk as it is made ([apps/web/src/features/backups/README.md](../../apps/web/src/features/backups/README.md)).
 
 ### The two backups
 

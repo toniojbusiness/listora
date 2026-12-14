@@ -299,14 +299,14 @@ jobs:
           exit $status
 
   # The web app (apps/web, docs/features/web.md): its unit tests, the production build with the
-  # bundle guard, and its browser tests on Chromium and WebKit against the local stack
+  # bundle guard, and its browser tests on Chromium, WebKit, and Firefox against the local stack
   # (packages/e2e). Its lint, type check, and format check are part of the static checks above.
   # It runs on every change, because a change to the API can break the pages that call it.
   web:
     name: Web app (Linux)
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       PG_BIN_DIR: /usr/lib/postgresql/18/bin
     steps:
@@ -321,9 +321,12 @@ jobs:
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y postgresql-18
+      # The backup's browser test opens the locked zip a browser wrote with bsdtar, as she would
+      # open it with her computer's own tool.
+      - run: sudo apt-get install -y libarchive-tools
       - run: scripts/dev-db.sh
-      # Chromium and WebKit at the builds the locked Playwright pins. Its own cache family: the
-      # integration tests' entry holds Chromium only. Only main saves it.
+      # Chromium, WebKit, and Firefox at the builds the locked Playwright pins. Its own cache
+      # family: the integration tests' entry holds Chromium only. Only main saves it.
       - name: Read the pinned Playwright version
         id: playwright
         run: echo "version=$(jq -r '.packages["node_modules/playwright-core"].version' package-lock.json)" >>"$GITHUB_OUTPUT"

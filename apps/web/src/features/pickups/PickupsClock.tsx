@@ -41,7 +41,7 @@ export function PickupsClock({
         <Section
           headingLevel={headingLevel}
           title="Returned, still listed"
-          detail="You gave these back, but a buyer can still buy them until the listing is down."
+          detail="You gave these back, but a buyer can still buy them until the listing is down. Take each one down in the Listora app."
         >
           <PickupItems
             label="Returned, still listed"
