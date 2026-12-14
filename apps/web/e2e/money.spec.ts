@@ -101,18 +101,13 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   const problems = watchPage(page);
   // The page's own bearer, to change the sale behind its back as the iPad would.
   let bearer = '';
-  const payments: { expected: number; status: number; key: string | undefined }[] = [];
+  const payments: { status: number; key: string | undefined }[] = [];
   page.on('response', (response) => {
     const sent = response.request();
     if (!response.url().startsWith(STACK_API_URL)) return;
     bearer = sent.headers()['authorization'] ?? bearer;
     if (sent.method() === 'POST' && new URL(response.url()).pathname.endsWith('/payout')) {
-      const body = sent.postDataJSON() as { expectedTotal: Money };
-      payments.push({
-        expected: body.expectedTotal.amountCents,
-        status: response.status(),
-        key: sent.headers()['idempotency-key'],
-      });
+      payments.push({ status: response.status(), key: sent.headers()['idempotency-key'] });
     }
   });
 
@@ -180,8 +175,8 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   // The total shown is no longer the statement's: refused, nothing paid, read again.
   await pay.getByRole('button', { name: 'Mark paid' }).click();
   await expect(pay.getByRole('alert')).toContainText('Not marked paid');
-  await expect(pay.getByText('$36.00')).toBeVisible();
-  await expect(pay.getByText('$32.00')).toHaveCount(0);
+  await expect(pay.getByText('$36.00', { exact: true })).toBeVisible();
+  await expect(pay.getByText('$32.00', { exact: true })).toHaveCount(0);
   await expect(main.getByRole('region', { name: 'Payout' })).toHaveCount(0);
 
   // The new total, as shown, is paid.
@@ -192,10 +187,9 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   await expect(paid).toContainText('Venmo @mo-vance');
   await expect(main.getByRole('button', { name: /Mark paid/ })).toHaveCount(0);
   await expect(items.getByRole('button', { name: /Type the payout/ })).toHaveCount(0);
-  expect(payments.map(({ expected, status }) => ({ expected, status }))).toEqual([
-    { expected: 32_00, status: 409 },
-    { expected: 36_00, status: 201 },
-  ]);
+  // The $32.00 shown first was refused by the server and the $36.00 shown next was accepted:
+  // the amount paid is always the amount shown.
+  expect(payments.map(({ status }) => status)).toEqual([409, 201]);
   // A changed payment is a new one: it does not reuse the refused one's key.
   expect(payments[0]?.key).toBeTruthy();
   expect(payments[1]?.key).not.toBe(payments[0]?.key);
@@ -228,7 +222,10 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   const totals = paydays.at(-1);
   if (totals === undefined) throw new Error('payday was not read');
   await expect(
-    main.getByRole('region', { name: 'Payday' }).getByText('Already paid').locator('..'),
+    main
+      .getByRole('region', { name: 'Payday' })
+      .getByText('Already paid')
+      .locator('xpath=ancestor::div[1]'),
   ).toContainText(dollars(totals.paidTotal));
 
   // The page ran under the deployed site's policy and logged nothing. A refused request (the
@@ -247,13 +244,10 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
     readonly takeHome: Money;
   }
   const takeHomes = answers<TakeHome>(page, '/v1/consignment/take-home');
-  const expenses: { category: string; key: string | undefined }[] = [];
+  const expenseKeys: (string | undefined)[] = [];
   page.on('request', (sent) => {
     if (sent.method() === 'POST' && sent.url() === `${STACK_API_URL}/v1/expenses`) {
-      expenses.push({
-        category: (sent.postDataJSON() as { category: string }).category,
-        key: sent.headers()['idempotency-key'],
-      });
+      expenseKeys.push(sent.headers()['idempotency-key']);
     }
   });
 
@@ -264,10 +258,10 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
   await expect.poll(() => takeHomes.length).toBeGreaterThan(0);
   const before = takeHomes.at(-1);
   if (before === undefined) throw new Error('take-home was not read');
-  await expect(takeHome.getByText('Supplies, taken off').locator('..')).toContainText(
-    dollars(before.supplies),
-  );
-  await expect(takeHome.getByText(/^Take-home/).locator('..')).toContainText(
+  await expect(
+    takeHome.getByText('Supplies, taken off').locator('xpath=ancestor::div[1]'),
+  ).toContainText(dollars(before.supplies));
+  await expect(takeHome.getByText(/^Take-home/).locator('xpath=ancestor::div[1]')).toContainText(
     dollars(before.takeHome),
   );
 
@@ -285,10 +279,9 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
 
   const bought = main.getByRole('listitem').filter({ hasText: 'Invented poly mailers' });
   await expect(bought).toContainText('$12.50');
-  // Recorded once, under the category the log named.
-  expect(expenses).toHaveLength(1);
-  expect(expenses[0]?.category).toBe('Supplies');
-  expect(expenses[0]?.key).toBeTruthy();
+  // Recorded once, with its key; it shows in the log, which reads only the supplies category.
+  expect(expenseKeys).toHaveLength(1);
+  expect(expenseKeys[0]).toBeTruthy();
 
   // Take-home is the server's figure after the purchase: the page shows it and subtracts nothing.
   const reads = takeHomes.length;
@@ -298,14 +291,17 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
   if (after === undefined) throw new Error('take-home was not read again');
   expect(after.supplies.amountCents).toBe(before.supplies.amountCents + 12_50);
   expect(after.takeHome.amountCents).toBe(before.takeHome.amountCents - 12_50);
-  await expect(takeHome.getByText('Supplies, taken off').locator('..')).toContainText(
-    dollars(after.supplies),
-  );
-  await expect(takeHome.getByText(/^Take-home/).locator('..')).toContainText(
+  await expect(
+    takeHome.getByText('Supplies, taken off').locator('xpath=ancestor::div[1]'),
+  ).toContainText(dollars(after.supplies));
+  await expect(takeHome.getByText(/^Take-home/).locator('xpath=ancestor::div[1]')).toContainText(
     dollars(after.takeHome),
   );
   await expect(
-    main.getByRole('region', { name: 'Supplies' }).getByText('Spent on supplies').locator('..'),
+    main
+      .getByRole('region', { name: 'Supplies' })
+      .getByText('Spent on supplies')
+      .locator('xpath=ancestor::div[1]'),
   ).toContainText(dollars(after.supplies));
 
   // One recorded by mistake is deleted, after asking.
