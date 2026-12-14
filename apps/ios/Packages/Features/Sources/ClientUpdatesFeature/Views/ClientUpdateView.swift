@@ -252,6 +252,9 @@ struct SentLogCard: View {
                             .font(Typography.subheadline)
                             .foregroundStyle(Palette.textPrimary)
                             .fixedSize(horizontal: false, vertical: true)
+                            // On the line's words, not the row: a row's identifier would replace
+                            // its Undo button's.
+                            .accessibilityIdentifier("clientUpdate.sent.\(index)")
                         Spacer(minLength: Spacing.sm)
                         // Only the latest line can be a slip of the finger worth undoing here.
                         if index == 0 {
@@ -263,7 +266,6 @@ struct SentLogCard: View {
                         }
                     }
                     .frame(minHeight: Layout.minimumTapTarget)
-                    .accessibilityIdentifier("clientUpdate.sent.\(index)")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
