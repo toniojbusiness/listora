@@ -1,10 +1,10 @@
 import APIClient
-import AppFeature
 import Core
 import Foundation
 import SettingsFeature
 import SwiftUI
 import Testing
+@testable import AppFeature
 
 struct ShellLayoutTests {
     @Test
@@ -105,12 +105,28 @@ struct BusinessFeaturesTests {
     }
 
     @Test
-    func `until a consignment feature is wired, the shell and Settings show nothing of it`() throws {
-        let business = try dependencies().business
+    func `a slot no feature has filled shows nothing, and a filled one shows that feature alone`() {
+        // Built here, not by the app: the app's own wiring grows as the consignment features are
+        // built, and an empty slot must show nothing whichever of them are wired.
+        var business = BusinessFeatures()
         #expect(business.clients == nil)
         #expect(business.clientPage.registered.isEmpty)
+        #expect(business.clientPage.views(for: .everyone).isEmpty)
         #expect(business.screens.isEmpty)
         #expect(business.screens.destinations.isEmpty)
+        #expect(business.refreshers.isEmpty)
+        #expect(business.signOutHandlers.isEmpty)
+
+        // One feature wired: its Business row and its section of a client's page show, and
+        // every slot it did not fill is still empty.
+        business.screens.register(.money, BusinessScreen { AnyView(EmptyView()) })
+        business.clientPage.register(.money) { scope in scope == .own ? nil : AnyView(EmptyView()) }
+        #expect(!business.screens.isEmpty)
+        #expect(business.screens.destinations == [.money])
+        #expect(business.clientPage.registered == [.money])
+        #expect(business.clientPage.views(for: .everyone).map(\.section) == [.money])
+        #expect(business.clientPage.views(for: .own).isEmpty)
+        #expect(business.clients == nil)
         #expect(business.refreshers.isEmpty)
         #expect(business.signOutHandlers.isEmpty)
     }

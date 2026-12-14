@@ -109,18 +109,35 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Money"].waitForExistence(timeout: 5))
     }
 
-    func testNothingOfTheConsignmentFeaturesShowsBeforeTheyAreBuilt() throws {
+    /// Without the sample the app shows what is really wired, whichever consignment features
+    /// that is: the frame stands by itself, and a heading (the sidebar's Clients, Settings'
+    /// Business) shows exactly when something is under it, so an empty slot leaves no trace.
+    func testWithoutTheSampleAHeadingShowsOnlyOverWhatIsWired() throws {
         try launch(sample: false)
         if isPad {
             let sidebar = app.otherElements["sidebar"]
             XCTAssertTrue(sidebar.waitForExistence(timeout: 5))
-            XCTAssertFalse(sidebar.buttons["Everyone"].exists)
-            XCTAssertFalse(sidebar.staticTexts["Clients"].exists)
+            for title in ["Today", "Inventory", "Add", "Tasks", "Sales"] {
+                XCTAssertTrue(sidebar.buttons[title].exists, "missing \(title) in the sidebar")
+            }
+            let clientRows = sidebar.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH %@", "sidebar.clients."))
+                .count
+            XCTAssertEqual(
+                sidebar.staticTexts["Clients"].exists, clientRows > 0,
+                "the Clients heading shows exactly over client rows (\(clientRows))",
+            )
+        } else {
+            XCTAssertTrue(app.tabRail.exists)
         }
         openSettings()
         XCTAssertTrue(app.buttons["settings.help"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["settings.business.clients"].exists)
-        XCTAssertFalse(app.staticTexts["Business"].exists)
+        let rows = ["clients", "pickups", "money", "backup", "clientUpdates"]
+            .filter { app.buttons["settings.business.\($0)"].exists }
+        XCTAssertEqual(
+            app.staticTexts["Business"].exists, !rows.isEmpty,
+            "the Business heading shows exactly over the wired features' rows (\(rows))",
+        )
     }
 
     /// The sidebar's own row on a wide window, the header's avatar on a narrow one.
