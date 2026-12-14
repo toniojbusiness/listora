@@ -31,6 +31,9 @@ struct ClientMoneySection: View {
             .cardStyle()
         }
         .task(id: client.id) { await model.load() }
+        // A container, so each element inside keeps its own identifier: set on a plain stack,
+        // the section's name replaced every one of theirs.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("clientMoney.section")
     }
 
@@ -214,6 +217,9 @@ struct EveryoneMoneySection: View {
             .cardStyle()
         }
         .task { await model.load() }
+        // A container, so each element inside keeps its own identifier: set on a plain stack,
+        // the section's name replaced every one of theirs.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("everyoneMoney.section")
     }
 }

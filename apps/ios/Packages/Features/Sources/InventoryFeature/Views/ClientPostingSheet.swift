@@ -137,7 +137,6 @@ struct ClientPostingSiteRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(SiteRowButtonStyle())
-        .disabled(!site.canPost)
         .cardStyle(.flat)
         .overlay {
             if isChosen {
@@ -149,6 +148,9 @@ struct ClientPostingSiteRow: View {
         .accessibilityLabel(ItemName.line(site.name, Self.count(of: site), site.detail))
         .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("clientPosting.site.\(site.id)")
+        // After the row is made one element, so VoiceOver reads a marketplace Listora can't post
+        // on as dimmed: set on the button inside, the element over it still read as enabled.
+        .disabled(!site.canPost)
         .sensoryFeedback(.selection, trigger: isChosen) { _, chosen in chosen }
     }
 
