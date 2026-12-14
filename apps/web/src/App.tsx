@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 
@@ -9,16 +9,26 @@ import { appRoutes } from './frame/router.tsx';
 import { SignInPage } from './frame/SignInPage.tsx';
 import { LoadingState } from './frame/states.tsx';
 
-/** The signed-in app. Its router, and so every screen, exists only while someone is signed in. */
+/**
+ * The signed-in app. Its router, and so every screen, exists only while someone is signed in:
+ * it is made when this is drawn and disposed of when it goes, so after sign-out nothing listens
+ * to Back and Forward and no screen's code runs. It is made in an effect, not during drawing,
+ * so React's double run of effects in development leaves one live router, not a disposed one.
+ */
 function SignedIn({ features }: { readonly features: FeatureSet }) {
-  const router = useMemo(() => createBrowserRouter(appRoutes(features)), [features]);
-  useEffect(
-    () => () => {
-      router.dispose();
-    },
-    [router],
+  const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter>>();
+  useEffect(() => {
+    const created = createBrowserRouter(appRoutes(features));
+    setRouter(created);
+    return () => {
+      created.dispose();
+    };
+  }, [features]);
+  return router === undefined ? (
+    <LoadingState label="Opening Listora" />
+  ) : (
+    <RouterProvider router={router} />
   );
-  return <RouterProvider router={router} />;
 }
 
 function Gate({ features }: { readonly features: FeatureSet }) {

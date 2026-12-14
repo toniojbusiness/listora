@@ -1,5 +1,6 @@
 // The whole app on a page, with a sign-in service and an API that live in the test.
 import { render } from '@testing-library/react';
+import { StrictMode } from 'react';
 
 import { createApiClient } from '../api/client.ts';
 import { App } from '../App.tsx';
@@ -99,7 +100,13 @@ export function testApp(
     driver,
     store,
     requests,
-    draw: () => render(<App services={services} features={features} />),
+    // In strict mode, as main.tsx draws it: effects run twice, as they do in development.
+    draw: () =>
+      render(
+        <StrictMode>
+          <App services={services} features={features} />
+        </StrictMode>,
+      ),
   };
 }
 

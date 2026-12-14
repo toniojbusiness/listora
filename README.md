@@ -19,6 +19,9 @@ the conventions, and the product invariants, and links to each feature's own doc
   client. It comes with Xcode on macOS (on Linux, install Swift 6 from swift.org).
 - **Headless Chromium** for the browser runner and its tests: `scripts/dev-browser.sh`
   installs the build Playwright pins (about 200 MB) into `.local/playwright`.
+- For the web app's browser tests only: **Chromium and WebKit**, installed by
+  `npm run e2e:browsers --workspace @listora/web` into `.local/playwright` (about 500 MB; see
+  [docs/features/web.md](docs/features/web.md)).
 - Docker is not needed.
 - For the iOS app only: **Xcode 26.3 or 27.1** (CI uses 26.3; the app builds without warnings on
   both) with the iPhone 17 simulator, plus XcodeGen, SwiftLint, and SwiftFormat
