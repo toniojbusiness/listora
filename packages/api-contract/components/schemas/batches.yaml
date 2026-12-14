@@ -156,6 +156,12 @@ ItemBatchItemCreate:
       minimum: 0
       maximum: 999
       description: The item's place in the haul, 0 first.
+    owner:
+      $ref: './items.yaml#/ItemOwnerChoice'
+      description: |
+        Whose the new item is, as for `createItem`: a client's item takes the client's next
+        code, so a bag's items get consecutive codes in the order they are added. Left out, the
+        item is `unsorted`. Ignored for a position the batch already has.
 ItemBatchItemSubmit:
   type: object
   required: [photoCount]

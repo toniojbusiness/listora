@@ -27,6 +27,7 @@
     { "path": "../../packages/pricing" },
     { "path": "../../packages/sourcing" },
     { "path": "../../packages/sales" },
+    { "path": "../../packages/consignment" },
     { "path": "../../packages/shared" },
     { "path": "../../packages/storage" },
     { "path": "../../packages/today" },

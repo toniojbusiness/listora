@@ -34,6 +34,8 @@ import type {
   AuthProvider,
   BackgroundRead,
   ChallengeKind,
+  ClientColor,
+  ClientUpdateCadence,
   ConnectionAuthorizationStatus,
   ConnectionMode,
   ConnectionStatus,
@@ -46,6 +48,7 @@ import type {
   HistoryOnlyReason,
   InboundEventResult,
   InboundEventSource,
+  ItemOwnership,
   ItemStatus,
   LabelCarrier,
   LabelFormat,
@@ -100,6 +103,23 @@ import type {
   PriceDropRuleScope,
   RefreshCadence,
 } from './values.ts';
+
+// The consignment build's later pieces import their value types here, each with an
+// `import type { ... } from './values.ts';` of its own inside its slot.
+// Slot: pickups and the 90-day clock (piece P2) -------------------------------------------------
+// (end of the pickups slot)
+//
+//
+// Slot: money, the split and statements (piece P5a) ---------------------------------------------
+// (end of the consignment slot)
+//
+//
+// Slot: backups (piece P6) ----------------------------------------------------------------------
+// (end of the backups slot)
+//
+//
+// Slot: client updates (piece P7) ---------------------------------------------------------------
+// (end of the client updates slot)
 
 /** Written and maintained only by the database (defaults and triggers). */
 type DatabaseManaged<T> = ColumnType<T, never, never>;
@@ -266,6 +286,16 @@ export interface InventoryItemTable {
   haul_id: Nullable<string>;
   /** When it joined the haul, with `haul_id`: its place for the haul's leftover cents. */
   haul_joined_at: NullableTimestamp;
+  /** Whose the item is (docs/features/clients.md); `unsorted` until the seller says. */
+  ownership: Generated<ItemOwnership>;
+  /** The client the item is sold for; set exactly when `ownership` is `client`. */
+  client_id: Nullable<string>;
+  /** The code the seller sees, `JR044` (client-codes.ts); only a client's item has one. */
+  client_code: Nullable<string>;
+  /** The pickup the item came in, one of its client's. */
+  pickup_id: Nullable<string>;
+  /** The day the seller gave the unsold item back to its client. */
+  returned_on: Nullable<DateString>;
 }
 
 export interface PhotoTable {
@@ -1608,6 +1638,74 @@ export interface SalePackTable {
 }
 
 /** Every table and view in the schema, keyed by name. */
+// Clients (docs/features/clients.md) ------------------------------------------------------------
+
+/** The number an account's next client takes (`allocateClientNumber`). */
+export interface ClientSequenceTable {
+  account_id: string;
+  next_number: Generated<number>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/** A person whose items the seller sells for them. */
+export interface ClientTable {
+  id: Id;
+  account_id: string;
+  /** "Client 1": allocated by `allocateClientNumber`, never changed, never reused. */
+  number: number;
+  name: string;
+  /** The capitals the client's codes start with, `JR`; unique in the account. */
+  code_letters: string;
+  /** The number the client's next code takes (`allocateClientCode`). */
+  next_code_number: Generated<number>;
+  color: ClientColor;
+  phone: Nullable<string>;
+  email: Nullable<string>;
+  update_cadence: Generated<ClientUpdateCadence>;
+  /** How the client is paid, such as `Venmo`; never an account or card number. */
+  payout_label: Nullable<string>;
+  /** Their handle there; only with `payout_label`. */
+  payout_handle: Nullable<string>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/** The day the seller took a bag of a client's items. */
+export interface ClientPickupTable {
+  id: Id;
+  account_id: string;
+  client_id: string;
+  picked_up_on: DateString;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+// The consignment build's later pieces each add their tables inside their own slot below,
+// between its two lines, and edit nothing outside it, so two pieces never touch the same lines
+// (docs/features/clients.md, "Slots for the later pieces"). `Database` has a slot per piece too.
+
+// Slot: pickups and the 90-day clock (piece P2, docs/features/pickups.md) ------------------------
+// (end of the pickups slot)
+
+//
+//
+
+// Slot: money, the split and statements (piece P5a, docs/features/consignment.md) ---------------
+// (end of the consignment slot)
+
+//
+//
+
+// Slot: backups (piece P6, docs/features/backups.md) ---------------------------------------------
+// (end of the backups slot)
+
+//
+//
+
+// Slot: client updates (piece P7, docs/features/client-updates.md) -------------------------------
+// (end of the client updates slot)
+
 export interface Database {
   account: AccountTable;
   app_user: AppUserTable;
@@ -1688,4 +1786,21 @@ export interface Database {
   item_scan: ItemScanTable;
   scan_research: ScanResearchTable;
   market_comparison: MarketComparisonTable;
+  client_sequence: ClientSequenceTable;
+  client: ClientTable;
+  client_pickup: ClientPickupTable;
+  // Slot: pickups and the 90-day clock (piece P2) ----------------------------------------------
+  // (end of the pickups slot)
+  //
+  //
+  // Slot: money, the split and statements (piece P5a) ------------------------------------------
+  // (end of the consignment slot)
+  //
+  //
+  // Slot: backups (piece P6) -------------------------------------------------------------------
+  // (end of the backups slot)
+  //
+  //
+  // Slot: client updates (piece P7) ------------------------------------------------------------
+  // (end of the client updates slot)
 }

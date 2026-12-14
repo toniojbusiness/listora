@@ -188,3 +188,31 @@ ReportYear:
     format: int32
     minimum: 2000
     maximum: 2100
+ClientId:
+  name: clientId
+  in: path
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+PickupId:
+  name: pickupId
+  in: path
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
+# The consignment build's later pieces each add their parameters inside their own slot below,
+# between its two lines, and edit nothing outside it (docs/features/clients.md).
+# Slot: pickups and the 90-day clock (piece P2)
+# (end of the pickups slot)
+#
+#
+# Slot: money, the split and statements (piece P5a)
+# (end of the consignment slot)
+#
+#
+# Slot: backups (piece P6)
+# (end of the backups slot)
+#
+#
+# Slot: client updates (piece P7)
+# (end of the client updates slot)

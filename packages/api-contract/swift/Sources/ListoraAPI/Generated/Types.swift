@@ -109,6 +109,7 @@ public protocol APIProtocol: Sendable {
     ///
     /// Creates a `draft` item and allocates its SKU (for example `AJ-000184`) in the same
     /// transaction. Every detail is optional so a draft can be created before analysis.
+    /// With an `owner` that is a client, the item also takes that client's next code (`JR044`).
     ///
     ///
     /// - Remark: HTTP `POST /v1/items`.
@@ -1762,6 +1763,111 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /v1/storage-locations/{storageLocationId}/items/{itemId}`.
     /// - Remark: Generated from `#/paths//v1/storage-locations/{storageLocationId}/items/{itemId}/delete(removeStorageLocationItem)`.
     func removeStorageLocationItem(_ input: Operations.RemoveStorageLocationItem.Input) async throws -> Operations.RemoveStorageLocationItem.Output
+    /// List clients
+    ///
+    /// Every client of the account, by number, with how many items are still to sort and how
+    /// many are the seller's own (the sidebar's "To sort" and "My own").
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clients`.
+    /// - Remark: Generated from `#/paths//v1/clients/get(listClients)`.
+    func listClients(_ input: Operations.ListClients.Input) async throws -> Operations.ListClients.Output
+    /// Add a client
+    ///
+    /// The client takes the account's next number, for good. Code letters another client of the
+    /// account has are `409 already_exists`. An account has at most 200 clients.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/clients`.
+    /// - Remark: Generated from `#/paths//v1/clients/post(createClient)`.
+    func createClient(_ input: Operations.CreateClient.Input) async throws -> Operations.CreateClient.Output
+    /// Get a client
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/get(getClient)`.
+    func getClient(_ input: Operations.GetClient.Input) async throws -> Operations.GetClient.Output
+    /// Change a client's details
+    ///
+    /// Full replacement: a contact or payout detail left out is cleared. Code letters another
+    /// client has are `409 already_exists`. New letters apply to the codes given out from now on;
+    /// the codes already on items stay.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/put(replaceClient)`.
+    func replaceClient(_ input: Operations.ReplaceClient.Input) async throws -> Operations.ReplaceClient.Output
+    /// Delete a client
+    ///
+    /// Only a client with no items, such as one added by mistake: `409 invalid_state_transition`
+    /// while any item is theirs, or while other records name them. Their pickups go with them.
+    /// The number is not given out again.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/clients/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/delete(deleteClient)`.
+    func deleteClient(_ input: Operations.DeleteClient.Input) async throws -> Operations.DeleteClient.Output
+    /// Suggest code letters for a new client
+    ///
+    /// The name's initials when no client has them, otherwise the initials with one more letter.
+    /// It only reads; `createClient` has the last word on letters that are taken.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-code-letters`.
+    /// - Remark: Generated from `#/paths//v1/client-code-letters/get(suggestClientCodeLetters)`.
+    func suggestClientCodeLetters(_ input: Operations.SuggestClientCodeLetters.Input) async throws -> Operations.SuggestClientCodeLetters.Output
+    /// List a client's pickups
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}/pickups`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/get(listClientPickups)`.
+    func listClientPickups(_ input: Operations.ListClientPickups.Input) async throws -> Operations.ListClientPickups.Output
+    /// Record a pickup
+    ///
+    /// The day the seller took a bag of the client's items ("New pickup"). Items join it as they
+    /// are added (`ItemOwnerChoice.pickupId`). A client has at most 500 pickups.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/clients/{clientId}/pickups`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/post(createClientPickup)`.
+    func createClientPickup(_ input: Operations.CreateClientPickup.Input) async throws -> Operations.CreateClientPickup.Output
+    /// Correct a pickup's day
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}/pickups/{pickupId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/{pickupId}/put(replaceClientPickup)`.
+    func replaceClientPickup(_ input: Operations.ReplaceClientPickup.Input) async throws -> Operations.ReplaceClientPickup.Output
+    /// Delete a pickup
+    ///
+    /// Only a pickup with no items: `409 invalid_state_transition` while an item came in it (move
+    /// those items to another pickup first, with `setItemsOwner`).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/clients/{clientId}/pickups/{pickupId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/{pickupId}/delete(deleteClientPickup)`.
+    func deleteClientPickup(_ input: Operations.DeleteClientPickup.Input) async throws -> Operations.DeleteClientPickup.Output
+    /// Move items to a client or to the seller's own
+    ///
+    /// Sorts items: each becomes the named client's, or the seller's own. An item that changes
+    /// hands loses the code and pickup it had from its former client, and its returned date;
+    /// one that stays with its client keeps its code, and takes the named pickup when one is
+    /// named. Every item that changes gets a new `version` and an entry in its history. A
+    /// listing of the item that was never posted follows its new code; one already posted keeps
+    /// the line it was posted with.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/item-owners`.
+    /// - Remark: Generated from `#/paths//v1/item-owners/post(setItemsOwner)`.
+    func setItemsOwner(_ input: Operations.SetItemsOwner.Input) async throws -> Operations.SetItemsOwner.Output
+    /// Give a client's item its code
+    ///
+    /// With `code`: the code the seller typed, in the client's own letters; a code another item
+    /// of the account has is `409 already_exists`, and the client's next code then follows the
+    /// highest number used. Without it: the item takes its client's next code, or keeps the one
+    /// it has. `409 invalid_state_transition` for an item that is not a client's. A listing of
+    /// the item that was never posted follows the code; one already posted keeps its line.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/items/{itemId}/client-code`.
+    /// - Remark: Generated from `#/paths//v1/items/{itemId}/client-code/put(setItemClientCode)`.
+    func setItemClientCode(_ input: Operations.SetItemClientCode.Input) async throws -> Operations.SetItemClientCode.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -1902,6 +2008,7 @@ extension APIProtocol {
     ///
     /// Creates a `draft` item and allocates its SKU (for example `AJ-000184`) in the same
     /// transaction. Every detail is optional so a draft can be created before analysis.
+    /// With an `owner` that is a client, the item also takes that client's next code (`JR044`).
     ///
     ///
     /// - Remark: HTTP `POST /v1/items`.
@@ -4783,6 +4890,209 @@ extension APIProtocol {
         try await removeStorageLocationItem(Operations.RemoveStorageLocationItem.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// List clients
+    ///
+    /// Every client of the account, by number, with how many items are still to sort and how
+    /// many are the seller's own (the sidebar's "To sort" and "My own").
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clients`.
+    /// - Remark: Generated from `#/paths//v1/clients/get(listClients)`.
+    public func listClients(headers: Operations.ListClients.Input.Headers = .init()) async throws -> Operations.ListClients.Output {
+        try await listClients(Operations.ListClients.Input(headers: headers))
+    }
+    /// Add a client
+    ///
+    /// The client takes the account's next number, for good. Code letters another client of the
+    /// account has are `409 already_exists`. An account has at most 200 clients.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/clients`.
+    /// - Remark: Generated from `#/paths//v1/clients/post(createClient)`.
+    public func createClient(
+        headers: Operations.CreateClient.Input.Headers,
+        body: Operations.CreateClient.Input.Body
+    ) async throws -> Operations.CreateClient.Output {
+        try await createClient(Operations.CreateClient.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Get a client
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/get(getClient)`.
+    public func getClient(
+        path: Operations.GetClient.Input.Path,
+        headers: Operations.GetClient.Input.Headers = .init()
+    ) async throws -> Operations.GetClient.Output {
+        try await getClient(Operations.GetClient.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Change a client's details
+    ///
+    /// Full replacement: a contact or payout detail left out is cleared. Code letters another
+    /// client has are `409 already_exists`. New letters apply to the codes given out from now on;
+    /// the codes already on items stay.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/put(replaceClient)`.
+    public func replaceClient(
+        path: Operations.ReplaceClient.Input.Path,
+        headers: Operations.ReplaceClient.Input.Headers = .init(),
+        body: Operations.ReplaceClient.Input.Body
+    ) async throws -> Operations.ReplaceClient.Output {
+        try await replaceClient(Operations.ReplaceClient.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Delete a client
+    ///
+    /// Only a client with no items, such as one added by mistake: `409 invalid_state_transition`
+    /// while any item is theirs, or while other records name them. Their pickups go with them.
+    /// The number is not given out again.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/clients/{clientId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/delete(deleteClient)`.
+    public func deleteClient(
+        path: Operations.DeleteClient.Input.Path,
+        headers: Operations.DeleteClient.Input.Headers = .init()
+    ) async throws -> Operations.DeleteClient.Output {
+        try await deleteClient(Operations.DeleteClient.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Suggest code letters for a new client
+    ///
+    /// The name's initials when no client has them, otherwise the initials with one more letter.
+    /// It only reads; `createClient` has the last word on letters that are taken.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/client-code-letters`.
+    /// - Remark: Generated from `#/paths//v1/client-code-letters/get(suggestClientCodeLetters)`.
+    public func suggestClientCodeLetters(
+        query: Operations.SuggestClientCodeLetters.Input.Query,
+        headers: Operations.SuggestClientCodeLetters.Input.Headers = .init()
+    ) async throws -> Operations.SuggestClientCodeLetters.Output {
+        try await suggestClientCodeLetters(Operations.SuggestClientCodeLetters.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// List a client's pickups
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}/pickups`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/get(listClientPickups)`.
+    public func listClientPickups(
+        path: Operations.ListClientPickups.Input.Path,
+        headers: Operations.ListClientPickups.Input.Headers = .init()
+    ) async throws -> Operations.ListClientPickups.Output {
+        try await listClientPickups(Operations.ListClientPickups.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Record a pickup
+    ///
+    /// The day the seller took a bag of the client's items ("New pickup"). Items join it as they
+    /// are added (`ItemOwnerChoice.pickupId`). A client has at most 500 pickups.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/clients/{clientId}/pickups`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/post(createClientPickup)`.
+    public func createClientPickup(
+        path: Operations.CreateClientPickup.Input.Path,
+        headers: Operations.CreateClientPickup.Input.Headers,
+        body: Operations.CreateClientPickup.Input.Body
+    ) async throws -> Operations.CreateClientPickup.Output {
+        try await createClientPickup(Operations.CreateClientPickup.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Correct a pickup's day
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}/pickups/{pickupId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/{pickupId}/put(replaceClientPickup)`.
+    public func replaceClientPickup(
+        path: Operations.ReplaceClientPickup.Input.Path,
+        headers: Operations.ReplaceClientPickup.Input.Headers = .init(),
+        body: Operations.ReplaceClientPickup.Input.Body
+    ) async throws -> Operations.ReplaceClientPickup.Output {
+        try await replaceClientPickup(Operations.ReplaceClientPickup.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Delete a pickup
+    ///
+    /// Only a pickup with no items: `409 invalid_state_transition` while an item came in it (move
+    /// those items to another pickup first, with `setItemsOwner`).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/clients/{clientId}/pickups/{pickupId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/{pickupId}/delete(deleteClientPickup)`.
+    public func deleteClientPickup(
+        path: Operations.DeleteClientPickup.Input.Path,
+        headers: Operations.DeleteClientPickup.Input.Headers = .init()
+    ) async throws -> Operations.DeleteClientPickup.Output {
+        try await deleteClientPickup(Operations.DeleteClientPickup.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Move items to a client or to the seller's own
+    ///
+    /// Sorts items: each becomes the named client's, or the seller's own. An item that changes
+    /// hands loses the code and pickup it had from its former client, and its returned date;
+    /// one that stays with its client keeps its code, and takes the named pickup when one is
+    /// named. Every item that changes gets a new `version` and an entry in its history. A
+    /// listing of the item that was never posted follows its new code; one already posted keeps
+    /// the line it was posted with.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/item-owners`.
+    /// - Remark: Generated from `#/paths//v1/item-owners/post(setItemsOwner)`.
+    public func setItemsOwner(
+        headers: Operations.SetItemsOwner.Input.Headers,
+        body: Operations.SetItemsOwner.Input.Body
+    ) async throws -> Operations.SetItemsOwner.Output {
+        try await setItemsOwner(Operations.SetItemsOwner.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Give a client's item its code
+    ///
+    /// With `code`: the code the seller typed, in the client's own letters; a code another item
+    /// of the account has is `409 already_exists`, and the client's next code then follows the
+    /// highest number used. Without it: the item takes its client's next code, or keeps the one
+    /// it has. `409 invalid_state_transition` for an item that is not a client's. A listing of
+    /// the item that was never posted follows the code; one already posted keeps its line.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/items/{itemId}/client-code`.
+    /// - Remark: Generated from `#/paths//v1/items/{itemId}/client-code/put(setItemClientCode)`.
+    public func setItemClientCode(
+        path: Operations.SetItemClientCode.Input.Path,
+        headers: Operations.SetItemClientCode.Input.Headers = .init(),
+        body: Operations.SetItemClientCode.Input.Body
+    ) async throws -> Operations.SetItemClientCode.Output {
+        try await setItemClientCode(Operations.SetItemClientCode.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
 }

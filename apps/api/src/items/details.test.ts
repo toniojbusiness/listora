@@ -178,6 +178,11 @@ function rowStub(): Parameters<typeof detailsFromRow>[0] {
     refresh_custom_hours: null,
     haul_id: null,
     haul_joined_at: null,
+    ownership: 'unsorted',
+    client_id: null,
+    client_code: null,
+    pickup_id: null,
+    returned_on: null,
     ...columnsFromDetails({}),
   };
 }

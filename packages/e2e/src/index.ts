@@ -9,5 +9,18 @@ export {
   startMarketplaceFakes,
 } from './marketplaces.ts';
 export type { MarketplaceFakes } from './marketplaces.ts';
-export { connectEbay, createListedItem, createReadyItem, READY_ITEM_DETAILS } from './seed.ts';
-export type { SeededItem, SeededListedItem, StackApi } from './seed.ts';
+export {
+  connectEbay,
+  createListedItem,
+  createReadyItem,
+  READY_ITEM_DETAILS,
+  SEED_CLIENTS,
+  seedClients,
+} from './seed.ts';
+export type {
+  SeededClient,
+  SeededItem,
+  SeededItemOwner,
+  SeededListedItem,
+  StackApi,
+} from './seed.ts';

@@ -165,6 +165,7 @@ export interface paths {
          * Create an item
          * @description Creates a `draft` item and allocates its SKU (for example `AJ-000184`) in the same
          *     transaction. Every detail is optional so a draft can be created before analysis.
+         *     With an `owner` that is a client, the item also takes that client's next code (`JR044`).
          */
         post: operations["createItem"];
         delete?: never;
@@ -3492,6 +3493,184 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/clients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List clients
+         * @description Every client of the account, by number, with how many items are still to sort and how
+         *     many are the seller's own (the sidebar's "To sort" and "My own").
+         */
+        get: operations["listClients"];
+        put?: never;
+        /**
+         * Add a client
+         * @description The client takes the account's next number, for good. Code letters another client of the
+         *     account has are `409 already_exists`. An account has at most 200 clients.
+         */
+        post: operations["createClient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clients/{clientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /** Get a client */
+        get: operations["getClient"];
+        /**
+         * Change a client's details
+         * @description Full replacement: a contact or payout detail left out is cleared. Code letters another
+         *     client has are `409 already_exists`. New letters apply to the codes given out from now on;
+         *     the codes already on items stay.
+         */
+        put: operations["replaceClient"];
+        post?: never;
+        /**
+         * Delete a client
+         * @description Only a client with no items, such as one added by mistake: `409 invalid_state_transition`
+         *     while any item is theirs, or while other records name them. Their pickups go with them.
+         *     The number is not given out again.
+         */
+        delete: operations["deleteClient"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/client-code-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest code letters for a new client
+         * @description The name's initials when no client has them, otherwise the initials with one more letter.
+         *     It only reads; `createClient` has the last word on letters that are taken.
+         */
+        get: operations["suggestClientCodeLetters"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clients/{clientId}/pickups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /** List a client's pickups */
+        get: operations["listClientPickups"];
+        put?: never;
+        /**
+         * Record a pickup
+         * @description The day the seller took a bag of the client's items ("New pickup"). Items join it as they
+         *     are added (`ItemOwnerChoice.pickupId`). A client has at most 500 pickups.
+         */
+        post: operations["createClientPickup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clients/{clientId}/pickups/{pickupId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                pickupId: components["parameters"]["PickupId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Correct a pickup's day */
+        put: operations["replaceClientPickup"];
+        post?: never;
+        /**
+         * Delete a pickup
+         * @description Only a pickup with no items: `409 invalid_state_transition` while an item came in it (move
+         *     those items to another pickup first, with `setItemsOwner`).
+         */
+        delete: operations["deleteClientPickup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/item-owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move items to a client or to the seller's own
+         * @description Sorts items: each becomes the named client's, or the seller's own. An item that changes
+         *     hands loses the code and pickup it had from its former client, and its returned date;
+         *     one that stays with its client keeps its code, and takes the named pickup when one is
+         *     named. Every item that changes gets a new `version` and an entry in its history. A
+         *     listing of the item that was never posted follows its new code; one already posted keeps
+         *     the line it was posted with.
+         */
+        post: operations["setItemsOwner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/items/{itemId}/client-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a client's item its code
+         * @description With `code`: the code the seller typed, in the client's own letters; a code another item
+         *     of the account has is `409 already_exists`, and the client's next code then follows the
+         *     highest number used. Without it: the item takes its client's next code, or keeps the one
+         *     it has. `409 invalid_state_transition` for an item that is not a client's. A listing of
+         *     the item that was never posted follows the code; one already posted keeps its line.
+         */
+        put: operations["setItemClientCode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3737,6 +3916,62 @@ export interface components {
             unit: components["schemas"]["MeasurementUnit"];
         };
         /**
+         * @description A `KnownItemOwnership`, or a kind added after this client was built. Clients show an item
+         *     of an unknown kind with the unsorted ones.
+         */
+        ItemOwnership: components["schemas"]["KnownItemOwnership"];
+        /**
+         * @description Whose an item is (docs/features/clients.md). `own`: the seller's own stock. `client`: sold
+         *     for a client, `Item.client`. `unsorted`: not said yet, which is every item from before
+         *     clients and any item created without an `owner`; the app lists these under "To sort" until
+         *     the seller moves each one (`setItemsOwner`).
+         * @enum {string}
+         */
+        KnownItemOwnership: "unsorted" | "own" | "client";
+        /**
+         * @description The kinds a client may choose; an item is never moved back to `unsorted`.
+         * @enum {string}
+         */
+        SettableItemOwnership: "own" | "client";
+        /**
+         * @description The code the seller sees on a client's item: the client's letters and a number of the
+         *     client's own, `JR044` (three digits, more from `JR1000` on). Unique in the account. The
+         *     item's `sku` stays the system's own code, which the app no longer shows.
+         */
+        ClientCode: string;
+        /**
+         * @description Whose an item is to be: the seller's own, or a client's and, when it is known, the pickup
+         *     it came in.
+         */
+        ItemOwnerChoice: {
+            ownership: components["schemas"]["SettableItemOwnership"];
+            /**
+             * @description The client; required with `client`, and `422` with `own`. An id that is not a client
+             *     of this account is `422`.
+             */
+            clientId?: components["schemas"]["Id"];
+            /** @description The pickup the item came in: one of that client's, otherwise `422`. Only with `client`. */
+            pickupId?: components["schemas"]["Id"];
+        };
+        /** @description The client an item is sold for, as lists and the item screen name them. */
+        ItemClient: {
+            id: components["schemas"]["Id"];
+            /**
+             * Format: int32
+             * @description The client's number, as in "Client 1".
+             */
+            number: number;
+            name: string;
+            codeLetters: components["schemas"]["ClientCodeLetters"];
+            color: components["schemas"]["ClientColor"];
+        };
+        /** @description The pickup a client's item came in. */
+        ItemPickup: {
+            id: components["schemas"]["Id"];
+            /** Format: date */
+            pickedUpOn: string;
+        };
+        /**
          * @description Every user-editable property of an item. All are optional: a property that is absent
          *     has no value. `replaceItem` replaces this object as a whole.
          */
@@ -3790,6 +4025,11 @@ export interface components {
         };
         ItemCreate: {
             details?: components["schemas"]["ItemDetails"];
+            /**
+             * @description Whose the item is. A client's item takes the client's next code (`Item.clientCode`) in
+             *     the same transaction. Left out, the item is `unsorted` and waits under "To sort".
+             */
+            owner?: components["schemas"]["ItemOwnerChoice"];
         };
         ItemReplace: {
             /**
@@ -3826,6 +4066,22 @@ export interface components {
              *     haul, which only the haul changes (`replaceHaul`, `addHaulItems`, `removeHaulItem`).
              */
             haul?: components["schemas"]["Haul"];
+            /** @description Read-only; whose the item is. The server always sends it; `setItemsOwner` changes it. */
+            ownership?: components["schemas"]["ItemOwnership"];
+            /** @description Read-only; the client the item is sold for. Present exactly with `client`. */
+            client?: components["schemas"]["ItemClient"];
+            /**
+             * @description Read-only; the code the seller sees, once the item has one (`setItemClientCode`). Only
+             *     a client's item has one.
+             */
+            clientCode?: components["schemas"]["ClientCode"];
+            /** @description Read-only; the pickup the item came in, when the seller named one. */
+            pickup?: components["schemas"]["ItemPickup"];
+            /**
+             * Format: date
+             * @description Read-only; the day the seller gave the unsold item back to its client.
+             */
+            returnedOn?: string;
             /** @description In display order; the first is the cover. */
             photos: components["schemas"]["Photo"][];
             listings: components["schemas"]["Listing"][];
@@ -3904,6 +4160,22 @@ export interface components {
             listPrice?: components["schemas"]["Money"];
             coverPhoto?: components["schemas"]["Photo"];
             listings: components["schemas"]["ListingStatusSummary"][];
+            /** @description Whose the item is. The server always sends it. */
+            ownership?: components["schemas"]["ItemOwnership"];
+            /** @description The client the item is sold for. Present exactly with `client`. */
+            client?: components["schemas"]["ItemClient"];
+            /**
+             * @description The code the seller sees, once the item has one (`setItemClientCode`). Only
+             *     a client's item has one.
+             */
+            clientCode?: components["schemas"]["ClientCode"];
+            /** @description The pickup the item came in, when the seller named one. */
+            pickup?: components["schemas"]["ItemPickup"];
+            /**
+             * Format: date
+             * @description The day the seller gave the unsold item back to its client.
+             */
+            returnedOn?: string;
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
         };
@@ -4250,6 +4522,12 @@ export interface components {
              * @description The item's place in the haul, 0 first.
              */
             position: number;
+            /**
+             * @description Whose the new item is, as for `createItem`: a client's item takes the client's next
+             *     code, so a bag's items get consecutive codes in the order they are added. Left out, the
+             *     item is `unsorted`. Ignored for a position the batch already has.
+             */
+            owner?: components["schemas"]["ItemOwnerChoice"];
         };
         ItemBatchItemSubmit: {
             /**
@@ -8499,6 +8777,194 @@ export interface components {
             itemIds: components["schemas"]["Id"][];
         };
         /**
+         * @description A `KnownClientColor`, or a shade added after this client was built. Clients draw an unknown
+         *     shade with a neutral color.
+         */
+        ClientColor: components["schemas"]["KnownClientColor"];
+        /**
+         * @description The named shade that marks a client's items everywhere. Each app's design system draws the
+         *     name in light and dark; no color value is ever stored or sent.
+         * @enum {string}
+         */
+        KnownClientColor: "coral" | "tangerine" | "sunflower" | "lime" | "emerald" | "teal" | "sky" | "cobalt" | "violet" | "magenta";
+        /**
+         * @description A `KnownClientUpdateCadence`, or a choice added after this client was built. Clients show an
+         *     unknown choice generically.
+         */
+        ClientUpdateCadence: components["schemas"]["KnownClientUpdateCadence"];
+        /**
+         * @description When the client wants to hear how their items are doing: `weekly`, or `before_payday` (once,
+         *     before the seller pays them for the month).
+         * @enum {string}
+         */
+        KnownClientUpdateCadence: "weekly" | "before_payday";
+        /**
+         * @description The capitals a client's item codes start with, `JR` in `JR044`: 2 to 4 letters, usually the
+         *     client's initials. No two clients of an account share them.
+         */
+        ClientCodeLetters: string;
+        /**
+         * @description How the client is paid: a label and a short handle. It is a note for the seller, who pays
+         *     by hand; never an account, card, or routing number.
+         */
+        ClientPayoutMethod: {
+            /** @description Such as `Venmo`, `Zelle`, or `Cash`. */
+            label: string;
+            /** @description The client's name there, such as `@jane-roe`. */
+            handle?: string;
+        };
+        /**
+         * @description A person whose items the seller sells for them (docs/features/clients.md). `number` is
+         *     theirs for good: the app calls them "Client 1" in lists and shows the name on their page.
+         */
+        Client: {
+            id: components["schemas"]["Id"];
+            /**
+             * Format: int32
+             * @description 1 for the account's first client, 2 for the next. Never changed, and never given to
+             *     another client, even after this one is deleted.
+             */
+            number: number;
+            name: string;
+            codeLetters: components["schemas"]["ClientCodeLetters"];
+            color: components["schemas"]["ClientColor"];
+            phone?: string;
+            email?: string;
+            updateCadence: components["schemas"]["ClientUpdateCadence"];
+            payoutMethod?: components["schemas"]["ClientPayoutMethod"];
+            /**
+             * Format: int32
+             * @description Every item of this client in Listora, sold ones included.
+             */
+            itemCount: number;
+            /** @description The code this client's next item takes, such as `JR045`. */
+            nextCode: components["schemas"]["ClientCode"];
+            createdAt: components["schemas"]["Timestamp"];
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Every client of the account (at most 200), and how many items are not a client's. */
+        ClientList: {
+            /** @description By `number`, the first client first. */
+            data: components["schemas"]["Client"][];
+            /**
+             * Format: int32
+             * @description Items the seller has not sorted yet ("To sort"): neither their own nor a client's. The
+             *     app hides the section once this is 0.
+             */
+            unsortedItemCount: number;
+            /**
+             * Format: int32
+             * @description The seller's own items ("My own").
+             */
+            ownItemCount: number;
+        };
+        ClientCreate: {
+            /** @description Stored trimmed; blank is `422`. */
+            name: string;
+            /**
+             * @description 2 to 4 letters, stored in capitals. Letters another client of the account has are
+             *     `409 already_exists`; the seller adds a letter to tell the two apart.
+             */
+            codeLetters: string;
+            /** @description Left out, the server picks the shade the fewest clients have. */
+            color?: components["schemas"]["KnownClientColor"];
+            /** @description Digits, spaces, and `+ - ( ) .`; blank or left out means none. */
+            phone?: string;
+            /** @description Blank or left out means none. */
+            email?: string;
+            /** @description `before_payday` when left out. */
+            updateCadence?: components["schemas"]["KnownClientUpdateCadence"];
+            payoutMethod?: components["schemas"]["ClientPayoutMethod"];
+        };
+        /**
+         * @description The client's details as a whole: `phone`, `email`, and `payoutMethod` left out are cleared.
+         *     The number never changes. Changing `codeLetters` changes the codes given out from now on;
+         *     codes already on items stay as they are.
+         */
+        ClientReplace: {
+            name: string;
+            codeLetters: string;
+            color: components["schemas"]["KnownClientColor"];
+            phone?: string;
+            email?: string;
+            updateCadence: components["schemas"]["KnownClientUpdateCadence"];
+            payoutMethod?: components["schemas"]["ClientPayoutMethod"];
+        };
+        /** @description Code letters to offer for a new client's name. */
+        ClientCodeLettersSuggestion: {
+            /**
+             * @description The name's initials (`JR` for Jane Roe); absent when the name has no two letters to take.
+             *     When they differ from `letters`, another client already has them.
+             */
+            initials?: components["schemas"]["ClientCodeLetters"];
+            /**
+             * @description Letters no client of the account has: the initials, or the initials with the next letter
+             *     of the name added (`JRO`).
+             */
+            letters: components["schemas"]["ClientCodeLetters"];
+        };
+        /**
+         * @description The day the seller took a bag of a client's items. The client's 90 days count from it
+         *     (docs/features/pickups.md).
+         */
+        ClientPickup: {
+            id: components["schemas"]["Id"];
+            clientId: components["schemas"]["Id"];
+            /** Format: date */
+            pickedUpOn: string;
+            /**
+             * Format: int32
+             * @description The items that came in this pickup.
+             */
+            itemCount: number;
+            createdAt: components["schemas"]["Timestamp"];
+            updatedAt: components["schemas"]["Timestamp"];
+        };
+        /** @description A client's pickups, at most 500. */
+        ClientPickupList: {
+            /** @description The newest pickup day first. */
+            data: components["schemas"]["ClientPickup"][];
+        };
+        ClientPickupCreate: {
+            /**
+             * Format: date
+             * @description The day of the pickup, in the seller's own calendar; the app fills in today.
+             */
+            pickedUpOn: string;
+        };
+        ClientPickupReplace: {
+            /** Format: date */
+            pickedUpOn: string;
+        };
+        ItemsOwnerSet: {
+            /**
+             * @description The items to move, in the order codes are given out with `assignCodes`. An id that is
+             *     not an item of this account is `422` with a `fieldErrors` entry.
+             */
+            itemIds: components["schemas"]["Id"][];
+            owner: components["schemas"]["ItemOwnerChoice"];
+            /**
+             * @description `true`, with a client as the owner: each item that has no code afterwards takes the
+             *     client's next one. Left out, the items wait for `setItemClientCode`, so the seller can
+             *     type the codes already written down.
+             * @default false
+             */
+            assignCodes: boolean;
+        };
+        ItemsOwnerResult: {
+            /** @description The named items as they are now, in the order of `itemIds`. */
+            data: components["schemas"]["ItemSummary"][];
+        };
+        ItemClientCodeSet: {
+            /**
+             * @description A code the seller typed, such as `JR044`: the client's own letters and a number from 1
+             *     to 999999. Small letters, a space or dash before the number, and missing or extra
+             *     leading zeros are accepted and stored the one way (`jr 44` is `JR044`). Left out: the
+             *     item takes its client's next code, unless it already has one, which it keeps.
+             */
+            code?: string;
+        };
+        /**
          * @description The card's three prices, from the range the call rests on (no further lookup): what to list
          *     at, leaving room for offers (the realistic sale over what the household's items go for
          *     against what they ask); the realistic sale, the middle of the range; and the fast sale, its
@@ -8651,6 +9117,8 @@ export interface components {
         ReportYear: number;
         PriceDropRuleId: components["schemas"]["Id"];
         StorageLocationId: components["schemas"]["Id"];
+        ClientId: components["schemas"]["Id"];
+        PickupId: components["schemas"]["Id"];
     };
     requestBodies: never;
     headers: never;
@@ -8693,6 +9161,13 @@ export type ItemSort = components['schemas']['ItemSort'];
 export type ItemCondition = components['schemas']['ItemCondition'];
 export type MeasurementUnit = components['schemas']['MeasurementUnit'];
 export type Measurement = components['schemas']['Measurement'];
+export type ItemOwnership = components['schemas']['ItemOwnership'];
+export type KnownItemOwnership = components['schemas']['KnownItemOwnership'];
+export type SettableItemOwnership = components['schemas']['SettableItemOwnership'];
+export type ClientCode = components['schemas']['ClientCode'];
+export type ItemOwnerChoice = components['schemas']['ItemOwnerChoice'];
+export type ItemClient = components['schemas']['ItemClient'];
+export type ItemPickup = components['schemas']['ItemPickup'];
 export type ItemDetails = components['schemas']['ItemDetails'];
 export type ItemCreate = components['schemas']['ItemCreate'];
 export type ItemReplace = components['schemas']['ItemReplace'];
@@ -9176,6 +9651,24 @@ export type StorageLocationReplace = components['schemas']['StorageLocationRepla
 export type StorageLocationItem = components['schemas']['StorageLocationItem'];
 export type StorageLocationDetail = components['schemas']['StorageLocationDetail'];
 export type StorageLocationItemsAdd = components['schemas']['StorageLocationItemsAdd'];
+export type ClientColor = components['schemas']['ClientColor'];
+export type KnownClientColor = components['schemas']['KnownClientColor'];
+export type ClientUpdateCadence = components['schemas']['ClientUpdateCadence'];
+export type KnownClientUpdateCadence = components['schemas']['KnownClientUpdateCadence'];
+export type ClientCodeLetters = components['schemas']['ClientCodeLetters'];
+export type ClientPayoutMethod = components['schemas']['ClientPayoutMethod'];
+export type Client = components['schemas']['Client'];
+export type ClientList = components['schemas']['ClientList'];
+export type ClientCreate = components['schemas']['ClientCreate'];
+export type ClientReplace = components['schemas']['ClientReplace'];
+export type ClientCodeLettersSuggestion = components['schemas']['ClientCodeLettersSuggestion'];
+export type ClientPickup = components['schemas']['ClientPickup'];
+export type ClientPickupList = components['schemas']['ClientPickupList'];
+export type ClientPickupCreate = components['schemas']['ClientPickupCreate'];
+export type ClientPickupReplace = components['schemas']['ClientPickupReplace'];
+export type ItemsOwnerSet = components['schemas']['ItemsOwnerSet'];
+export type ItemsOwnerResult = components['schemas']['ItemsOwnerResult'];
+export type ItemClientCodeSet = components['schemas']['ItemClientCodeSet'];
 export type ScanPrices = components['schemas']['ScanPrices'];
 export type ResponseDefaultError = components['responses']['DefaultError'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
@@ -9215,6 +9708,8 @@ export type ParameterExpenseId = components['parameters']['ExpenseId'];
 export type ParameterReportYear = components['parameters']['ReportYear'];
 export type ParameterPriceDropRuleId = components['parameters']['PriceDropRuleId'];
 export type ParameterStorageLocationId = components['parameters']['StorageLocationId'];
+export type ParameterClientId = components['parameters']['ClientId'];
+export type ParameterPickupId = components['parameters']['PickupId'];
 export type $defs = Record<string, never>;
 export interface operations {
     getLiveness: {
@@ -9416,7 +9911,7 @@ export interface operations {
             query?: {
                 /** @description Only items in one of these statuses. */
                 status?: components["schemas"]["KnownItemStatus"][];
-                /** @description Free-text search over SKU, title, brand, and keywords. */
+                /** @description Free-text search over the client code, SKU, title, brand, and keywords. */
                 q?: string;
                 /**
                  * @description Only items with a listing on this marketplace that is not ended or sold (a draft
@@ -9430,6 +9925,15 @@ export interface operations {
                  *     (not counting canceled ones) failed or waits for the seller to finish a step.
                  */
                 attention?: boolean;
+                /**
+                 * @description Only items of this kind: `unsorted` for "To sort", `own` for "My own", `client` for
+                 *     every client's items.
+                 */
+                ownership?: components["schemas"]["KnownItemOwnership"];
+                /** @description Only this client's items. An id that is no client of the account matches nothing. */
+                clientId?: components["schemas"]["Id"];
+                /** @description Only the items that came in this pickup. */
+                pickupId?: components["schemas"]["Id"];
                 /** @description The order; `added_newest` when omitted. */
                 sort?: components["schemas"]["ItemSort"];
                 /** @description Opaque cursor from a previous page's `nextCursor`. Omit for the first page. */
@@ -14265,6 +14769,352 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    listClients: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The account's clients. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientList"];
+                };
+            };
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createClient: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    replaceClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientReplace"];
+            };
+        };
+        responses: {
+            /** @description The changed client. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteClient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    suggestClientCodeLetters: {
+        parameters: {
+            query: {
+                /** @description The new client's name as typed so far. */
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Letters no client of the account has. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientCodeLettersSuggestion"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listClientPickups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The client's pickups, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPickupList"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    createClientPickup: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientPickupCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPickup"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    replaceClientPickup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                pickupId: components["parameters"]["PickupId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientPickupReplace"];
+            };
+        };
+        responses: {
+            /** @description The corrected pickup. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientPickup"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteClientPickup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                pickupId: components["parameters"]["PickupId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    setItemsOwner: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemsOwnerSet"];
+            };
+        };
+        responses: {
+            /** @description The items as they are now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemsOwnerResult"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    setItemClientCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ItemClientCodeSet"];
+            };
+        };
+        responses: {
+            /** @description The item with its code. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
 }
 type FlattenedDeepRequired<T> = {
     [K in keyof T]-?: FlattenedDeepRequired<T[K] extends unknown[] | undefined | null ? Extract<T[K], unknown[]>[number] : T[K]>;
@@ -14287,6 +15137,8 @@ export const userSettableItemStatusValues: ReadonlyArray<FlattenedDeepRequired<c
 export const itemSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ItemSort"]> = ["added_newest", "listed_newest", "listed_oldest", "price_high", "price_low", "stale_first", "profit_high", "name_az"];
 export const itemConditionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ItemCondition"]> = ["new_with_tags", "new_without_tags", "new_with_defects", "pre_owned_excellent", "pre_owned_good", "pre_owned_fair"];
 export const measurementUnitValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["MeasurementUnit"]> = ["in", "cm"];
+export const knownItemOwnershipValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownItemOwnership"]> = ["unsorted", "own", "client"];
+export const settableItemOwnershipValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SettableItemOwnership"]> = ["own", "client"];
 export const photoRoleValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PhotoRole"]> = ["front", "back", "tag", "flaw", "detail"];
 export const photoStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PhotoStatus"]> = ["processing", "ready", "failed"];
 export const imageContentTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ImageContentType"]> = ["image/jpeg"];
@@ -14392,3 +15244,5 @@ export const knownScanTrendSourceValues: ReadonlyArray<FlattenedDeepRequired<com
 export const knownScanTrendDirectionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownScanTrendDirection"]> = ["up", "down", "steady", "unknown"];
 export const knownScanResearchStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownScanResearchStatus"]> = ["found", "not_found", "no_brand"];
 export const knownScanResearchReputationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownScanResearchReputation"]> = ["strong", "average", "weak", "unknown"];
+export const knownClientColorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientColor"]> = ["coral", "tangerine", "sunflower", "lime", "emerald", "teal", "sky", "cobalt", "violet", "magenta"];
+export const knownClientUpdateCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientUpdateCadence"]> = ["weekly", "before_payday"];

@@ -95,6 +95,11 @@ const COLUMNS = {
     'refresh_custom_hours',
     'haul_id',
     'haul_joined_at',
+    'ownership',
+    'client_id',
+    'client_code',
+    'pickup_id',
+    'returned_on',
   ],
   photo: [
     'id',
@@ -988,6 +993,39 @@ const COLUMNS = {
     'created_at',
     'updated_at',
   ],
+  client_sequence: ['account_id', 'next_number', 'created_at', 'updated_at'],
+  client: [
+    'id',
+    'account_id',
+    'number',
+    'name',
+    'code_letters',
+    'next_code_number',
+    'color',
+    'phone',
+    'email',
+    'update_cadence',
+    'payout_label',
+    'payout_handle',
+    'created_at',
+    'updated_at',
+  ],
+  client_pickup: ['id', 'account_id', 'client_id', 'picked_up_on', 'created_at', 'updated_at'],
+  // The consignment build's later pieces each add their entries inside their own slot.
+  // Slot: pickups and the 90-day clock (piece P2) --------------------------------------------
+  // (end of the pickups slot)
+  //
+  //
+  // Slot: money, the split and statements (piece P5a) ----------------------------------------
+  // (end of the consignment slot)
+  //
+  //
+  // Slot: backups (piece P6) -----------------------------------------------------------------
+  // (end of the backups slot)
+  //
+  //
+  // Slot: client updates (piece P7) ----------------------------------------------------------
+  // (end of the client updates slot)
 } as const satisfies { [Table in keyof Database]: readonly (keyof Database[Table])[] };
 
 type MissingColumns = {
@@ -1090,6 +1128,24 @@ const CHECKED_VALUES: readonly [table: string, column: string, allowed: readonly
   ['expense', 'kind', values.EXPENSE_KINDS],
   ['market_comparison', 'marketplace', values.MARKET_COMPARISON_MARKETPLACES],
   ['market_comparison', 'status', values.MARKET_COMPARISON_STATUSES],
+  ['inventory_item', 'ownership', values.ITEM_OWNERSHIPS],
+  ['client', 'color', values.CLIENT_COLORS],
+  ['client', 'update_cadence', values.CLIENT_UPDATE_CADENCES],
+  // The consignment build's later pieces each add their entries inside their own slot.
+  // Slot: pickups and the 90-day clock (piece P2) --------------------------------------------
+  // (end of the pickups slot)
+  //
+  //
+  // Slot: money, the split and statements (piece P5a) ----------------------------------------
+  // (end of the consignment slot)
+  //
+  //
+  // Slot: backups (piece P6) -----------------------------------------------------------------
+  // (end of the backups slot)
+  //
+  //
+  // Slot: client updates (piece P7) ----------------------------------------------------------
+  // (end of the client updates slot)
 ];
 
 /** Parses the literals out of a normalized `CHECK ((col = ANY (ARRAY['a'::text, ...])))`. */

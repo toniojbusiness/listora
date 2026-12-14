@@ -942,6 +942,193 @@ extension Components {
                 case unit
             }
         }
+        /// A `KnownItemOwnership`, or a kind added after this client was built. Clients show an item
+        /// of an unknown kind with the unsorted ones.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemOwnership`.
+        public struct ItemOwnership: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemOwnership/value1`.
+            public var value1: Components.Schemas.KnownItemOwnership?
+            /// - Remark: Generated from `#/components/schemas/ItemOwnership/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ItemOwnership`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownItemOwnership? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// Whose an item is (docs/features/clients.md). `own`: the seller's own stock. `client`: sold
+        /// for a client, `Item.client`. `unsorted`: not said yet, which is every item from before
+        /// clients and any item created without an `owner`; the app lists these under "To sort" until
+        /// the seller moves each one (`setItemsOwner`).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownItemOwnership`.
+        @frozen public enum KnownItemOwnership: String, Codable, Hashable, Sendable, CaseIterable {
+            case unsorted = "unsorted"
+            case own = "own"
+            case client = "client"
+        }
+        /// The kinds a client may choose; an item is never moved back to `unsorted`.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SettableItemOwnership`.
+        @frozen public enum SettableItemOwnership: String, Codable, Hashable, Sendable, CaseIterable {
+            case own = "own"
+            case client = "client"
+        }
+        /// The code the seller sees on a client's item: the client's letters and a number of the
+        /// client's own, `JR044` (three digits, more from `JR1000` on). Unique in the account. The
+        /// item's `sku` stays the system's own code, which the app no longer shows.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientCode`.
+        public typealias ClientCode = Swift.String
+        /// Whose an item is to be: the seller's own, or a client's and, when it is known, the pickup
+        /// it came in.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemOwnerChoice`.
+        public struct ItemOwnerChoice: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemOwnerChoice/ownership`.
+            public var ownership: Components.Schemas.SettableItemOwnership
+            /// The client; required with `client`, and `422` with `own`. An id that is not a client
+            /// of this account is `422`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemOwnerChoice/clientId`.
+            public var clientId: Components.Schemas.Id?
+            /// The pickup the item came in: one of that client's, otherwise `422`. Only with `client`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemOwnerChoice/pickupId`.
+            public var pickupId: Components.Schemas.Id?
+            /// Creates a new `ItemOwnerChoice`.
+            ///
+            /// - Parameters:
+            ///   - ownership:
+            ///   - clientId: The client; required with `client`, and `422` with `own`. An id that is not a client
+            ///   - pickupId: The pickup the item came in: one of that client's, otherwise `422`. Only with `client`.
+            public init(
+                ownership: Components.Schemas.SettableItemOwnership,
+                clientId: Components.Schemas.Id? = nil,
+                pickupId: Components.Schemas.Id? = nil
+            ) {
+                self.ownership = ownership
+                self.clientId = clientId
+                self.pickupId = pickupId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case ownership
+                case clientId
+                case pickupId
+            }
+        }
+        /// The client an item is sold for, as lists and the item screen name them.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemClient`.
+        public struct ItemClient: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemClient/id`.
+            public var id: Components.Schemas.Id
+            /// The client's number, as in "Client 1".
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemClient/number`.
+            public var number: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ItemClient/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ItemClient/codeLetters`.
+            public var codeLetters: Components.Schemas.ClientCodeLetters
+            /// - Remark: Generated from `#/components/schemas/ItemClient/color`.
+            public var color: Components.Schemas.ClientColor
+            /// Creates a new `ItemClient`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - number: The client's number, as in "Client 1".
+            ///   - name:
+            ///   - codeLetters:
+            ///   - color:
+            public init(
+                id: Components.Schemas.Id,
+                number: Swift.Int32,
+                name: Swift.String,
+                codeLetters: Components.Schemas.ClientCodeLetters,
+                color: Components.Schemas.ClientColor
+            ) {
+                self.id = id
+                self.number = number
+                self.name = name
+                self.codeLetters = codeLetters
+                self.color = color
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case number
+                case name
+                case codeLetters
+                case color
+            }
+        }
+        /// The pickup a client's item came in.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemPickup`.
+        public struct ItemPickup: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemPickup/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ItemPickup/pickedUpOn`.
+            public var pickedUpOn: Swift.String
+            /// Creates a new `ItemPickup`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - pickedUpOn:
+            public init(
+                id: Components.Schemas.Id,
+                pickedUpOn: Swift.String
+            ) {
+                self.id = id
+                self.pickedUpOn = pickedUpOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case pickedUpOn
+            }
+        }
         /// Every user-editable property of an item. All are optional: a property that is absent
         /// has no value. `replaceItem` replaces this object as a whole.
         ///
@@ -1143,15 +1330,27 @@ extension Components {
         public struct ItemCreate: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/ItemCreate/details`.
             public var details: Components.Schemas.ItemDetails?
+            /// Whose the item is. A client's item takes the client's next code (`Item.clientCode`) in
+            /// the same transaction. Left out, the item is `unsorted` and waits under "To sort".
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemCreate/owner`.
+            public var owner: Components.Schemas.ItemOwnerChoice?
             /// Creates a new `ItemCreate`.
             ///
             /// - Parameters:
             ///   - details:
-            public init(details: Components.Schemas.ItemDetails? = nil) {
+            ///   - owner: Whose the item is. A client's item takes the client's next code (`Item.clientCode`) in
+            public init(
+                details: Components.Schemas.ItemDetails? = nil,
+                owner: Components.Schemas.ItemOwnerChoice? = nil
+            ) {
                 self.details = details
+                self.owner = owner
             }
             public enum CodingKeys: String, CodingKey {
                 case details
+                case owner
             }
         }
         /// - Remark: Generated from `#/components/schemas/ItemReplace`.
@@ -1241,6 +1440,29 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Item/haul`.
             public var haul: Components.Schemas.Haul?
+            /// Read-only; whose the item is. The server always sends it; `setItemsOwner` changes it.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Item/ownership`.
+            public var ownership: Components.Schemas.ItemOwnership?
+            /// Read-only; the client the item is sold for. Present exactly with `client`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Item/client`.
+            public var client: Components.Schemas.ItemClient?
+            /// Read-only; the code the seller sees, once the item has one (`setItemClientCode`). Only
+            /// a client's item has one.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Item/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
+            /// Read-only; the pickup the item came in, when the seller named one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Item/pickup`.
+            public var pickup: Components.Schemas.ItemPickup?
+            /// Read-only; the day the seller gave the unsold item back to its client.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Item/returnedOn`.
+            public var returnedOn: Swift.String?
             /// In display order; the first is the cover.
             ///
             /// - Remark: Generated from `#/components/schemas/Item/photos`.
@@ -1276,6 +1498,11 @@ extension Components {
             ///   - fieldProvenance: Read-only: where each detail came from, keyed by property name, for example
             ///   - storageLocation: Read-only; the location `details.storageLocationId` refers to.
             ///   - haul: Read-only; the haul the item is part of. Its `details.cost` is then its share of the
+            ///   - ownership: Read-only; whose the item is. The server always sends it; `setItemsOwner` changes it.
+            ///   - client: Read-only; the client the item is sold for. Present exactly with `client`.
+            ///   - clientCode: Read-only; the code the seller sees, once the item has one (`setItemClientCode`). Only
+            ///   - pickup: Read-only; the pickup the item came in, when the seller named one.
+            ///   - returnedOn: Read-only; the day the seller gave the unsold item back to its client.
             ///   - photos: In display order; the first is the cover.
             ///   - listings:
             ///   - saleSummary:
@@ -1293,6 +1520,11 @@ extension Components {
                 fieldProvenance: Components.Schemas.Item.FieldProvenancePayload? = nil,
                 storageLocation: Components.Schemas.StorageLocationSummary? = nil,
                 haul: Components.Schemas.Haul? = nil,
+                ownership: Components.Schemas.ItemOwnership? = nil,
+                client: Components.Schemas.ItemClient? = nil,
+                clientCode: Components.Schemas.ClientCode? = nil,
+                pickup: Components.Schemas.ItemPickup? = nil,
+                returnedOn: Swift.String? = nil,
                 photos: [Components.Schemas.Photo],
                 listings: [Components.Schemas.Listing],
                 saleSummary: Components.Schemas.ItemSaleSummary? = nil,
@@ -1310,6 +1542,11 @@ extension Components {
                 self.fieldProvenance = fieldProvenance
                 self.storageLocation = storageLocation
                 self.haul = haul
+                self.ownership = ownership
+                self.client = client
+                self.clientCode = clientCode
+                self.pickup = pickup
+                self.returnedOn = returnedOn
                 self.photos = photos
                 self.listings = listings
                 self.saleSummary = saleSummary
@@ -1328,6 +1565,11 @@ extension Components {
                 case fieldProvenance
                 case storageLocation
                 case haul
+                case ownership
+                case client
+                case clientCode
+                case pickup
+                case returnedOn
                 case photos
                 case listings
                 case saleSummary
@@ -1540,6 +1782,29 @@ extension Components {
             public var coverPhoto: Components.Schemas.Photo?
             /// - Remark: Generated from `#/components/schemas/ItemSummary/listings`.
             public var listings: [Components.Schemas.ListingStatusSummary]
+            /// Whose the item is. The server always sends it.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSummary/ownership`.
+            public var ownership: Components.Schemas.ItemOwnership?
+            /// The client the item is sold for. Present exactly with `client`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSummary/client`.
+            public var client: Components.Schemas.ItemClient?
+            /// The code the seller sees, once the item has one (`setItemClientCode`). Only
+            /// a client's item has one.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSummary/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
+            /// The pickup the item came in, when the seller named one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSummary/pickup`.
+            public var pickup: Components.Schemas.ItemPickup?
+            /// The day the seller gave the unsold item back to its client.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSummary/returnedOn`.
+            public var returnedOn: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ItemSummary/createdAt`.
             public var createdAt: Components.Schemas.Timestamp
             /// - Remark: Generated from `#/components/schemas/ItemSummary/updatedAt`.
@@ -1556,6 +1821,11 @@ extension Components {
             ///   - listPrice:
             ///   - coverPhoto:
             ///   - listings:
+            ///   - ownership: Whose the item is. The server always sends it.
+            ///   - client: The client the item is sold for. Present exactly with `client`.
+            ///   - clientCode: The code the seller sees, once the item has one (`setItemClientCode`). Only
+            ///   - pickup: The pickup the item came in, when the seller named one.
+            ///   - returnedOn: The day the seller gave the unsold item back to its client.
             ///   - createdAt:
             ///   - updatedAt:
             public init(
@@ -1568,6 +1838,11 @@ extension Components {
                 listPrice: Components.Schemas.Money? = nil,
                 coverPhoto: Components.Schemas.Photo? = nil,
                 listings: [Components.Schemas.ListingStatusSummary],
+                ownership: Components.Schemas.ItemOwnership? = nil,
+                client: Components.Schemas.ItemClient? = nil,
+                clientCode: Components.Schemas.ClientCode? = nil,
+                pickup: Components.Schemas.ItemPickup? = nil,
+                returnedOn: Swift.String? = nil,
                 createdAt: Components.Schemas.Timestamp,
                 updatedAt: Components.Schemas.Timestamp
             ) {
@@ -1580,6 +1855,11 @@ extension Components {
                 self.listPrice = listPrice
                 self.coverPhoto = coverPhoto
                 self.listings = listings
+                self.ownership = ownership
+                self.client = client
+                self.clientCode = clientCode
+                self.pickup = pickup
+                self.returnedOn = returnedOn
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
             }
@@ -1593,6 +1873,11 @@ extension Components {
                 case listPrice
                 case coverPhoto
                 case listings
+                case ownership
+                case client
+                case clientCode
+                case pickup
+                case returnedOn
                 case createdAt
                 case updatedAt
             }
@@ -2971,15 +3256,28 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemBatchItemCreate/position`.
             public var position: Swift.Int32
+            /// Whose the new item is, as for `createItem`: a client's item takes the client's next
+            /// code, so a bag's items get consecutive codes in the order they are added. Left out, the
+            /// item is `unsorted`. Ignored for a position the batch already has.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemBatchItemCreate/owner`.
+            public var owner: Components.Schemas.ItemOwnerChoice?
             /// Creates a new `ItemBatchItemCreate`.
             ///
             /// - Parameters:
             ///   - position: The item's place in the haul, 0 first.
-            public init(position: Swift.Int32) {
+            ///   - owner: Whose the new item is, as for `createItem`: a client's item takes the client's next
+            public init(
+                position: Swift.Int32,
+                owner: Components.Schemas.ItemOwnerChoice? = nil
+            ) {
                 self.position = position
+                self.owner = owner
             }
             public enum CodingKeys: String, CodingKey {
                 case position
+                case owner
             }
         }
         /// - Remark: Generated from `#/components/schemas/ItemBatchItemSubmit`.
@@ -20647,6 +20945,649 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case itemIds
+            }
+        }
+        /// A `KnownClientColor`, or a shade added after this client was built. Clients draw an unknown
+        /// shade with a neutral color.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientColor`.
+        public struct ClientColor: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientColor/value1`.
+            public var value1: Components.Schemas.KnownClientColor?
+            /// - Remark: Generated from `#/components/schemas/ClientColor/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ClientColor`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownClientColor? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// The named shade that marks a client's items everywhere. Each app's design system draws the
+        /// name in light and dark; no color value is ever stored or sent.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownClientColor`.
+        @frozen public enum KnownClientColor: String, Codable, Hashable, Sendable, CaseIterable {
+            case coral = "coral"
+            case tangerine = "tangerine"
+            case sunflower = "sunflower"
+            case lime = "lime"
+            case emerald = "emerald"
+            case teal = "teal"
+            case sky = "sky"
+            case cobalt = "cobalt"
+            case violet = "violet"
+            case magenta = "magenta"
+        }
+        /// A `KnownClientUpdateCadence`, or a choice added after this client was built. Clients show an
+        /// unknown choice generically.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientUpdateCadence`.
+        public struct ClientUpdateCadence: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateCadence/value1`.
+            public var value1: Components.Schemas.KnownClientUpdateCadence?
+            /// - Remark: Generated from `#/components/schemas/ClientUpdateCadence/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ClientUpdateCadence`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownClientUpdateCadence? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// When the client wants to hear how their items are doing: `weekly`, or `before_payday` (once,
+        /// before the seller pays them for the month).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownClientUpdateCadence`.
+        @frozen public enum KnownClientUpdateCadence: String, Codable, Hashable, Sendable, CaseIterable {
+            case weekly = "weekly"
+            case beforePayday = "before_payday"
+        }
+        /// The capitals a client's item codes start with, `JR` in `JR044`: 2 to 4 letters, usually the
+        /// client's initials. No two clients of an account share them.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientCodeLetters`.
+        public typealias ClientCodeLetters = Swift.String
+        /// How the client is paid: a label and a short handle. It is a note for the seller, who pays
+        /// by hand; never an account, card, or routing number.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientPayoutMethod`.
+        public struct ClientPayoutMethod: Codable, Hashable, Sendable {
+            /// Such as `Venmo`, `Zelle`, or `Cash`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientPayoutMethod/label`.
+            public var label: Swift.String
+            /// The client's name there, such as `@jane-roe`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientPayoutMethod/handle`.
+            public var handle: Swift.String?
+            /// Creates a new `ClientPayoutMethod`.
+            ///
+            /// - Parameters:
+            ///   - label: Such as `Venmo`, `Zelle`, or `Cash`.
+            ///   - handle: The client's name there, such as `@jane-roe`.
+            public init(
+                label: Swift.String,
+                handle: Swift.String? = nil
+            ) {
+                self.label = label
+                self.handle = handle
+            }
+            public enum CodingKeys: String, CodingKey {
+                case label
+                case handle
+            }
+        }
+        /// A person whose items the seller sells for them (docs/features/clients.md). `number` is
+        /// theirs for good: the app calls them "Client 1" in lists and shows the name on their page.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/Client`.
+        public struct Client: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/Client/id`.
+            public var id: Components.Schemas.Id
+            /// 1 for the account's first client, 2 for the next. Never changed, and never given to
+            /// another client, even after this one is deleted.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/number`.
+            public var number: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/Client/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/Client/codeLetters`.
+            public var codeLetters: Components.Schemas.ClientCodeLetters
+            /// - Remark: Generated from `#/components/schemas/Client/color`.
+            public var color: Components.Schemas.ClientColor
+            /// - Remark: Generated from `#/components/schemas/Client/phone`.
+            public var phone: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Client/email`.
+            public var email: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/Client/updateCadence`.
+            public var updateCadence: Components.Schemas.ClientUpdateCadence
+            /// - Remark: Generated from `#/components/schemas/Client/payoutMethod`.
+            public var payoutMethod: Components.Schemas.ClientPayoutMethod?
+            /// Every item of this client in Listora, sold ones included.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/itemCount`.
+            public var itemCount: Swift.Int32
+            /// The code this client's next item takes, such as `JR045`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/nextCode`.
+            public var nextCode: Components.Schemas.ClientCode
+            /// - Remark: Generated from `#/components/schemas/Client/createdAt`.
+            public var createdAt: Components.Schemas.Timestamp
+            /// - Remark: Generated from `#/components/schemas/Client/updatedAt`.
+            public var updatedAt: Components.Schemas.Timestamp
+            /// Creates a new `Client`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - number: 1 for the account's first client, 2 for the next. Never changed, and never given to
+            ///   - name:
+            ///   - codeLetters:
+            ///   - color:
+            ///   - phone:
+            ///   - email:
+            ///   - updateCadence:
+            ///   - payoutMethod:
+            ///   - itemCount: Every item of this client in Listora, sold ones included.
+            ///   - nextCode: The code this client's next item takes, such as `JR045`.
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Components.Schemas.Id,
+                number: Swift.Int32,
+                name: Swift.String,
+                codeLetters: Components.Schemas.ClientCodeLetters,
+                color: Components.Schemas.ClientColor,
+                phone: Swift.String? = nil,
+                email: Swift.String? = nil,
+                updateCadence: Components.Schemas.ClientUpdateCadence,
+                payoutMethod: Components.Schemas.ClientPayoutMethod? = nil,
+                itemCount: Swift.Int32,
+                nextCode: Components.Schemas.ClientCode,
+                createdAt: Components.Schemas.Timestamp,
+                updatedAt: Components.Schemas.Timestamp
+            ) {
+                self.id = id
+                self.number = number
+                self.name = name
+                self.codeLetters = codeLetters
+                self.color = color
+                self.phone = phone
+                self.email = email
+                self.updateCadence = updateCadence
+                self.payoutMethod = payoutMethod
+                self.itemCount = itemCount
+                self.nextCode = nextCode
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case number
+                case name
+                case codeLetters
+                case color
+                case phone
+                case email
+                case updateCadence
+                case payoutMethod
+                case itemCount
+                case nextCode
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// Every client of the account (at most 200), and how many items are not a client's.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientList`.
+        public struct ClientList: Codable, Hashable, Sendable {
+            /// By `number`, the first client first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientList/data`.
+            public var data: [Components.Schemas.Client]
+            /// Items the seller has not sorted yet ("To sort"): neither their own nor a client's. The
+            /// app hides the section once this is 0.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientList/unsortedItemCount`.
+            public var unsortedItemCount: Swift.Int32
+            /// The seller's own items ("My own").
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientList/ownItemCount`.
+            public var ownItemCount: Swift.Int32
+            /// Creates a new `ClientList`.
+            ///
+            /// - Parameters:
+            ///   - data: By `number`, the first client first.
+            ///   - unsortedItemCount: Items the seller has not sorted yet ("To sort"): neither their own nor a client's. The
+            ///   - ownItemCount: The seller's own items ("My own").
+            public init(
+                data: [Components.Schemas.Client],
+                unsortedItemCount: Swift.Int32,
+                ownItemCount: Swift.Int32
+            ) {
+                self.data = data
+                self.unsortedItemCount = unsortedItemCount
+                self.ownItemCount = ownItemCount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+                case unsortedItemCount
+                case ownItemCount
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClientCreate`.
+        public struct ClientCreate: Codable, Hashable, Sendable {
+            /// Stored trimmed; blank is `422`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCreate/name`.
+            public var name: Swift.String
+            /// 2 to 4 letters, stored in capitals. Letters another client of the account has are
+            /// `409 already_exists`; the seller adds a letter to tell the two apart.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCreate/codeLetters`.
+            public var codeLetters: Swift.String
+            /// Left out, the server picks the shade the fewest clients have.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCreate/color`.
+            public var color: Components.Schemas.KnownClientColor?
+            /// Digits, spaces, and `+ - ( ) .`; blank or left out means none.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCreate/phone`.
+            public var phone: Swift.String?
+            /// Blank or left out means none.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCreate/email`.
+            public var email: Swift.String?
+            /// `before_payday` when left out.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCreate/updateCadence`.
+            public var updateCadence: Components.Schemas.KnownClientUpdateCadence?
+            /// - Remark: Generated from `#/components/schemas/ClientCreate/payoutMethod`.
+            public var payoutMethod: Components.Schemas.ClientPayoutMethod?
+            /// Creates a new `ClientCreate`.
+            ///
+            /// - Parameters:
+            ///   - name: Stored trimmed; blank is `422`.
+            ///   - codeLetters: 2 to 4 letters, stored in capitals. Letters another client of the account has are
+            ///   - color: Left out, the server picks the shade the fewest clients have.
+            ///   - phone: Digits, spaces, and `+ - ( ) .`; blank or left out means none.
+            ///   - email: Blank or left out means none.
+            ///   - updateCadence: `before_payday` when left out.
+            ///   - payoutMethod:
+            public init(
+                name: Swift.String,
+                codeLetters: Swift.String,
+                color: Components.Schemas.KnownClientColor? = nil,
+                phone: Swift.String? = nil,
+                email: Swift.String? = nil,
+                updateCadence: Components.Schemas.KnownClientUpdateCadence? = nil,
+                payoutMethod: Components.Schemas.ClientPayoutMethod? = nil
+            ) {
+                self.name = name
+                self.codeLetters = codeLetters
+                self.color = color
+                self.phone = phone
+                self.email = email
+                self.updateCadence = updateCadence
+                self.payoutMethod = payoutMethod
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case codeLetters
+                case color
+                case phone
+                case email
+                case updateCadence
+                case payoutMethod
+            }
+        }
+        /// The client's details as a whole: `phone`, `email`, and `payoutMethod` left out are cleared.
+        /// The number never changes. Changing `codeLetters` changes the codes given out from now on;
+        /// codes already on items stay as they are.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientReplace`.
+        public struct ClientReplace: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientReplace/name`.
+            public var name: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ClientReplace/codeLetters`.
+            public var codeLetters: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ClientReplace/color`.
+            public var color: Components.Schemas.KnownClientColor
+            /// - Remark: Generated from `#/components/schemas/ClientReplace/phone`.
+            public var phone: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ClientReplace/email`.
+            public var email: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/ClientReplace/updateCadence`.
+            public var updateCadence: Components.Schemas.KnownClientUpdateCadence
+            /// - Remark: Generated from `#/components/schemas/ClientReplace/payoutMethod`.
+            public var payoutMethod: Components.Schemas.ClientPayoutMethod?
+            /// Creates a new `ClientReplace`.
+            ///
+            /// - Parameters:
+            ///   - name:
+            ///   - codeLetters:
+            ///   - color:
+            ///   - phone:
+            ///   - email:
+            ///   - updateCadence:
+            ///   - payoutMethod:
+            public init(
+                name: Swift.String,
+                codeLetters: Swift.String,
+                color: Components.Schemas.KnownClientColor,
+                phone: Swift.String? = nil,
+                email: Swift.String? = nil,
+                updateCadence: Components.Schemas.KnownClientUpdateCadence,
+                payoutMethod: Components.Schemas.ClientPayoutMethod? = nil
+            ) {
+                self.name = name
+                self.codeLetters = codeLetters
+                self.color = color
+                self.phone = phone
+                self.email = email
+                self.updateCadence = updateCadence
+                self.payoutMethod = payoutMethod
+            }
+            public enum CodingKeys: String, CodingKey {
+                case name
+                case codeLetters
+                case color
+                case phone
+                case email
+                case updateCadence
+                case payoutMethod
+            }
+        }
+        /// Code letters to offer for a new client's name.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientCodeLettersSuggestion`.
+        public struct ClientCodeLettersSuggestion: Codable, Hashable, Sendable {
+            /// The name's initials (`JR` for Jane Roe); absent when the name has no two letters to take.
+            /// When they differ from `letters`, another client already has them.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCodeLettersSuggestion/initials`.
+            public var initials: Components.Schemas.ClientCodeLetters?
+            /// Letters no client of the account has: the initials, or the initials with the next letter
+            /// of the name added (`JRO`).
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientCodeLettersSuggestion/letters`.
+            public var letters: Components.Schemas.ClientCodeLetters
+            /// Creates a new `ClientCodeLettersSuggestion`.
+            ///
+            /// - Parameters:
+            ///   - initials: The name's initials (`JR` for Jane Roe); absent when the name has no two letters to take.
+            ///   - letters: Letters no client of the account has: the initials, or the initials with the next letter
+            public init(
+                initials: Components.Schemas.ClientCodeLetters? = nil,
+                letters: Components.Schemas.ClientCodeLetters
+            ) {
+                self.initials = initials
+                self.letters = letters
+            }
+            public enum CodingKeys: String, CodingKey {
+                case initials
+                case letters
+            }
+        }
+        /// The day the seller took a bag of a client's items. The client's 90 days count from it
+        /// (docs/features/pickups.md).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientPickup`.
+        public struct ClientPickup: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientPickup/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ClientPickup/clientId`.
+            public var clientId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ClientPickup/pickedUpOn`.
+            public var pickedUpOn: Swift.String
+            /// The items that came in this pickup.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientPickup/itemCount`.
+            public var itemCount: Swift.Int32
+            /// - Remark: Generated from `#/components/schemas/ClientPickup/createdAt`.
+            public var createdAt: Components.Schemas.Timestamp
+            /// - Remark: Generated from `#/components/schemas/ClientPickup/updatedAt`.
+            public var updatedAt: Components.Schemas.Timestamp
+            /// Creates a new `ClientPickup`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - clientId:
+            ///   - pickedUpOn:
+            ///   - itemCount: The items that came in this pickup.
+            ///   - createdAt:
+            ///   - updatedAt:
+            public init(
+                id: Components.Schemas.Id,
+                clientId: Components.Schemas.Id,
+                pickedUpOn: Swift.String,
+                itemCount: Swift.Int32,
+                createdAt: Components.Schemas.Timestamp,
+                updatedAt: Components.Schemas.Timestamp
+            ) {
+                self.id = id
+                self.clientId = clientId
+                self.pickedUpOn = pickedUpOn
+                self.itemCount = itemCount
+                self.createdAt = createdAt
+                self.updatedAt = updatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case clientId
+                case pickedUpOn
+                case itemCount
+                case createdAt
+                case updatedAt
+            }
+        }
+        /// A client's pickups, at most 500.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientPickupList`.
+        public struct ClientPickupList: Codable, Hashable, Sendable {
+            /// The newest pickup day first.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientPickupList/data`.
+            public var data: [Components.Schemas.ClientPickup]
+            /// Creates a new `ClientPickupList`.
+            ///
+            /// - Parameters:
+            ///   - data: The newest pickup day first.
+            public init(data: [Components.Schemas.ClientPickup]) {
+                self.data = data
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClientPickupCreate`.
+        public struct ClientPickupCreate: Codable, Hashable, Sendable {
+            /// The day of the pickup, in the seller's own calendar; the app fills in today.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientPickupCreate/pickedUpOn`.
+            public var pickedUpOn: Swift.String
+            /// Creates a new `ClientPickupCreate`.
+            ///
+            /// - Parameters:
+            ///   - pickedUpOn: The day of the pickup, in the seller's own calendar; the app fills in today.
+            public init(pickedUpOn: Swift.String) {
+                self.pickedUpOn = pickedUpOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case pickedUpOn
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClientPickupReplace`.
+        public struct ClientPickupReplace: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientPickupReplace/pickedUpOn`.
+            public var pickedUpOn: Swift.String
+            /// Creates a new `ClientPickupReplace`.
+            ///
+            /// - Parameters:
+            ///   - pickedUpOn:
+            public init(pickedUpOn: Swift.String) {
+                self.pickedUpOn = pickedUpOn
+            }
+            public enum CodingKeys: String, CodingKey {
+                case pickedUpOn
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ItemsOwnerSet`.
+        public struct ItemsOwnerSet: Codable, Hashable, Sendable {
+            /// The items to move, in the order codes are given out with `assignCodes`. An id that is
+            /// not an item of this account is `422` with a `fieldErrors` entry.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemsOwnerSet/itemIds`.
+            public var itemIds: [Components.Schemas.Id]
+            /// - Remark: Generated from `#/components/schemas/ItemsOwnerSet/owner`.
+            public var owner: Components.Schemas.ItemOwnerChoice
+            /// `true`, with a client as the owner: each item that has no code afterwards takes the
+            /// client's next one. Left out, the items wait for `setItemClientCode`, so the seller can
+            /// type the codes already written down.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemsOwnerSet/assignCodes`.
+            public var assignCodes: Swift.Bool?
+            /// Creates a new `ItemsOwnerSet`.
+            ///
+            /// - Parameters:
+            ///   - itemIds: The items to move, in the order codes are given out with `assignCodes`. An id that is
+            ///   - owner:
+            ///   - assignCodes: `true`, with a client as the owner: each item that has no code afterwards takes the
+            public init(
+                itemIds: [Components.Schemas.Id],
+                owner: Components.Schemas.ItemOwnerChoice,
+                assignCodes: Swift.Bool? = nil
+            ) {
+                self.itemIds = itemIds
+                self.owner = owner
+                self.assignCodes = assignCodes
+            }
+            public enum CodingKeys: String, CodingKey {
+                case itemIds
+                case owner
+                case assignCodes
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ItemsOwnerResult`.
+        public struct ItemsOwnerResult: Codable, Hashable, Sendable {
+            /// The named items as they are now, in the order of `itemIds`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemsOwnerResult/data`.
+            public var data: [Components.Schemas.ItemSummary]
+            /// Creates a new `ItemsOwnerResult`.
+            ///
+            /// - Parameters:
+            ///   - data: The named items as they are now, in the order of `itemIds`.
+            public init(data: [Components.Schemas.ItemSummary]) {
+                self.data = data
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ItemClientCodeSet`.
+        public struct ItemClientCodeSet: Codable, Hashable, Sendable {
+            /// A code the seller typed, such as `JR044`: the client's own letters and a number from 1
+            /// to 999999. Small letters, a space or dash before the number, and missing or extra
+            /// leading zeros are accepted and stored the one way (`jr 44` is `JR044`). Left out: the
+            /// item takes its client's next code, unless it already has one, which it keeps.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemClientCodeSet/code`.
+            public var code: Swift.String?
+            /// Creates a new `ItemClientCodeSet`.
+            ///
+            /// - Parameters:
+            ///   - code: A code the seller typed, such as `JR044`: the client's own letters and a number from 1
+            public init(code: Swift.String? = nil) {
+                self.code = code
+            }
+            public enum CodingKeys: String, CodingKey {
+                case code
             }
         }
         /// The card's three prices, from the range the call rests on (no further lookup): what to list

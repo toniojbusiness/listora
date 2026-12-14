@@ -73,6 +73,81 @@ Measurement:
       maximum: 10000
     unit:
       $ref: '#/MeasurementUnit'
+ItemOwnership:
+  description: |
+    A `KnownItemOwnership`, or a kind added after this client was built. Clients show an item
+    of an unknown kind with the unsorted ones.
+  anyOf:
+    - $ref: '#/KnownItemOwnership'
+    - type: string
+      maxLength: 64
+KnownItemOwnership:
+  type: string
+  description: |
+    Whose an item is (docs/features/clients.md). `own`: the seller's own stock. `client`: sold
+    for a client, `Item.client`. `unsorted`: not said yet, which is every item from before
+    clients and any item created without an `owner`; the app lists these under "To sort" until
+    the seller moves each one (`setItemsOwner`).
+  enum: [unsorted, own, client]
+SettableItemOwnership:
+  type: string
+  description: The kinds a client may choose; an item is never moved back to `unsorted`.
+  enum: [own, client]
+ClientCode:
+  type: string
+  description: |
+    The code the seller sees on a client's item: the client's letters and a number of the
+    client's own, `JR044` (three digits, more from `JR1000` on). Unique in the account. The
+    item's `sku` stays the system's own code, which the app no longer shows.
+  pattern: '^[A-Z]{2,4}([0-9]{3}|[1-9][0-9]{3,5})$'
+  maxLength: 10
+ItemOwnerChoice:
+  type: object
+  description: |
+    Whose an item is to be: the seller's own, or a client's and, when it is known, the pickup
+    it came in.
+  required: [ownership]
+  properties:
+    ownership:
+      $ref: '#/SettableItemOwnership'
+    clientId:
+      $ref: './common.yaml#/Id'
+      description: |
+        The client; required with `client`, and `422` with `own`. An id that is not a client
+        of this account is `422`.
+    pickupId:
+      $ref: './common.yaml#/Id'
+      description: |
+        The pickup the item came in: one of that client's, otherwise `422`. Only with `client`.
+ItemClient:
+  type: object
+  description: The client an item is sold for, as lists and the item screen name them.
+  required: [id, number, name, codeLetters, color]
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+    number:
+      type: integer
+      format: int32
+      minimum: 1
+      description: The client's number, as in "Client 1".
+    name:
+      type: string
+      maxLength: 120
+    codeLetters:
+      $ref: './clients.yaml#/ClientCodeLetters'
+    color:
+      $ref: './clients.yaml#/ClientColor'
+ItemPickup:
+  type: object
+  description: The pickup a client's item came in.
+  required: [id, pickedUpOn]
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+    pickedUpOn:
+      type: string
+      format: date
 ItemDetails:
   type: object
   description: |
@@ -188,6 +263,11 @@ ItemCreate:
   properties:
     details:
       $ref: '#/ItemDetails'
+    owner:
+      $ref: '#/ItemOwnerChoice'
+      description: |
+        Whose the item is. A client's item takes the client's next code (`Item.clientCode`) in
+        the same transaction. Left out, the item is `unsorted` and waits under "To sort".
 ItemReplace:
   type: object
   required: [expectedVersion, details]
@@ -235,6 +315,25 @@ Item:
       description: |
         Read-only; the haul the item is part of. Its `details.cost` is then its share of the
         haul, which only the haul changes (`replaceHaul`, `addHaulItems`, `removeHaulItem`).
+    ownership:
+      $ref: '#/ItemOwnership'
+      description: |
+        Read-only; whose the item is. The server always sends it; `setItemsOwner` changes it.
+    client:
+      $ref: '#/ItemClient'
+      description: Read-only; the client the item is sold for. Present exactly with `client`.
+    clientCode:
+      $ref: '#/ClientCode'
+      description: |
+        Read-only; the code the seller sees, once the item has one (`setItemClientCode`). Only
+        a client's item has one.
+    pickup:
+      $ref: '#/ItemPickup'
+      description: Read-only; the pickup the item came in, when the seller named one.
+    returnedOn:
+      type: string
+      format: date
+      description: Read-only; the day the seller gave the unsold item back to its client.
     photos:
       type: array
       description: In display order; the first is the cover.
@@ -364,6 +463,25 @@ ItemSummary:
       type: array
       items:
         $ref: './listings.yaml#/ListingStatusSummary'
+    ownership:
+      $ref: '#/ItemOwnership'
+      description: |
+        Whose the item is. The server always sends it.
+    client:
+      $ref: '#/ItemClient'
+      description: The client the item is sold for. Present exactly with `client`.
+    clientCode:
+      $ref: '#/ClientCode'
+      description: |
+        The code the seller sees, once the item has one (`setItemClientCode`). Only
+        a client's item has one.
+    pickup:
+      $ref: '#/ItemPickup'
+      description: The pickup the item came in, when the seller named one.
+    returnedOn:
+      type: string
+      format: date
+      description: The day the seller gave the unsold item back to its client.
     createdAt:
       $ref: './common.yaml#/Timestamp'
     updatedAt:

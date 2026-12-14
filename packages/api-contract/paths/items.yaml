@@ -19,7 +19,7 @@
         explode: true
       - name: q
         in: query
-        description: Free-text search over SKU, title, brand, and keywords.
+        description: Free-text search over the client code, SKU, title, brand, and keywords.
         schema:
           type: string
           maxLength: 200
@@ -44,6 +44,23 @@
           (not counting canceled ones) failed or waits for the seller to finish a step.
         schema:
           type: boolean
+      - name: ownership
+        in: query
+        description: |
+          Only items of this kind: `unsorted` for "To sort", `own` for "My own", `client` for
+          every client's items.
+        schema:
+          $ref: '../components/schemas/items.yaml#/KnownItemOwnership'
+      - name: clientId
+        in: query
+        description: Only this client's items. An id that is no client of the account matches nothing.
+        schema:
+          $ref: '../components/schemas/common.yaml#/Id'
+      - name: pickupId
+        in: query
+        description: Only the items that came in this pickup.
+        schema:
+          $ref: '../components/schemas/common.yaml#/Id'
       - name: sort
         in: query
         description: The order; `added_newest` when omitted.
@@ -69,6 +86,7 @@
     description: |
       Creates a `draft` item and allocates its SKU (for example `AJ-000184`) in the same
       transaction. Every detail is optional so a draft can be created before analysis.
+      With an `owner` that is a client, the item also takes that client's next code (`JR044`).
     parameters:
       - $ref: '../components/parameters.yaml#/IdempotencyKey'
     requestBody:

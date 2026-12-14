@@ -101,6 +101,24 @@ tags:
     description: Items scanned at the store, with the AI's read and the Buy / Your call / Skip call (docs/features/thrift-scan.md).
   - name: storage-locations
     description: Bins where items are kept, such as B-12, and the items in each (docs/features/storage-bins.md).
+  - name: clients
+    description: The people whose items the seller sells for them, their pickups, and whose each item is (docs/features/clients.md).
+  # The consignment build's later pieces each add their tag inside their own slot below,
+  # between its two lines, and edit nothing outside it (docs/features/clients.md).
+  # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+  # (end of the pickups slot)
+  #
+  #
+  # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+  # (end of the consignment slot)
+  #
+  #
+  # Slot: backups (piece P6, paths/backups.yaml)
+  # (end of the backups slot)
+  #
+  #
+  # Slot: client updates (piece P7, paths/client-updates.yaml)
+  # (end of the client updates slot)
 
 paths:
   /health/live:
@@ -377,6 +395,36 @@ paths:
     $ref: './paths/storage-locations.yaml#/~1v1~1storage-locations~1{storageLocationId}~1items'
   /v1/storage-locations/{storageLocationId}/items/{itemId}:
     $ref: './paths/storage-locations.yaml#/~1v1~1storage-locations~1{storageLocationId}~1items~1{itemId}'
+  /v1/clients:
+    $ref: './paths/clients.yaml#/~1v1~1clients'
+  /v1/clients/{clientId}:
+    $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}'
+  /v1/client-code-letters:
+    $ref: './paths/clients.yaml#/~1v1~1client-code-letters'
+  /v1/clients/{clientId}/pickups:
+    $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1pickups'
+  /v1/clients/{clientId}/pickups/{pickupId}:
+    $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1pickups~1{pickupId}'
+  /v1/item-owners:
+    $ref: './paths/clients.yaml#/~1v1~1item-owners'
+  /v1/items/{itemId}/client-code:
+    $ref: './paths/clients.yaml#/~1v1~1items~1{itemId}~1client-code'
+  # The consignment build's later pieces each add their paths inside their own slot below,
+  # between its two lines, and edit nothing outside it (docs/features/clients.md).
+  # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+  # (end of the pickups slot)
+  #
+  #
+  # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+  # (end of the consignment slot)
+  #
+  #
+  # Slot: backups (piece P6, paths/backups.yaml)
+  # (end of the backups slot)
+  #
+  #
+  # Slot: client updates (piece P7, paths/client-updates.yaml)
+  # (end of the client updates slot)
 
 components:
   securitySchemes:
@@ -446,6 +494,26 @@ components:
       $ref: './components/parameters.yaml#/PriceDropRuleId'
     StorageLocationId:
       $ref: './components/parameters.yaml#/StorageLocationId'
+    ClientId:
+      $ref: './components/parameters.yaml#/ClientId'
+    PickupId:
+      $ref: './components/parameters.yaml#/PickupId'
+    # The consignment build's later pieces each add their parameters (also in components/parameters.yaml, at its end) inside their own slot below,
+    # between its two lines, and edit nothing outside it (docs/features/clients.md).
+    # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+    # (end of the pickups slot)
+    #
+    #
+    # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+    # (end of the consignment slot)
+    #
+    #
+    # Slot: backups (piece P6, paths/backups.yaml)
+    # (end of the backups slot)
+    #
+    #
+    # Slot: client updates (piece P7, paths/client-updates.yaml)
+    # (end of the client updates slot)
 
   responses:
     DefaultError:
@@ -549,6 +617,20 @@ components:
       $ref: './components/schemas/items.yaml#/MeasurementUnit'
     Measurement:
       $ref: './components/schemas/items.yaml#/Measurement'
+    ItemOwnership:
+      $ref: './components/schemas/items.yaml#/ItemOwnership'
+    KnownItemOwnership:
+      $ref: './components/schemas/items.yaml#/KnownItemOwnership'
+    SettableItemOwnership:
+      $ref: './components/schemas/items.yaml#/SettableItemOwnership'
+    ClientCode:
+      $ref: './components/schemas/items.yaml#/ClientCode'
+    ItemOwnerChoice:
+      $ref: './components/schemas/items.yaml#/ItemOwnerChoice'
+    ItemClient:
+      $ref: './components/schemas/items.yaml#/ItemClient'
+    ItemPickup:
+      $ref: './components/schemas/items.yaml#/ItemPickup'
     ItemDetails:
       $ref: './components/schemas/items.yaml#/ItemDetails'
     ItemCreate:
@@ -1545,3 +1627,56 @@ components:
       $ref: './components/schemas/storage-locations.yaml#/StorageLocationDetail'
     StorageLocationItemsAdd:
       $ref: './components/schemas/storage-locations.yaml#/StorageLocationItemsAdd'
+    # ---------------------------------------------------------------- clients
+    ClientColor:
+      $ref: './components/schemas/clients.yaml#/ClientColor'
+    KnownClientColor:
+      $ref: './components/schemas/clients.yaml#/KnownClientColor'
+    ClientUpdateCadence:
+      $ref: './components/schemas/clients.yaml#/ClientUpdateCadence'
+    KnownClientUpdateCadence:
+      $ref: './components/schemas/clients.yaml#/KnownClientUpdateCadence'
+    ClientCodeLetters:
+      $ref: './components/schemas/clients.yaml#/ClientCodeLetters'
+    ClientPayoutMethod:
+      $ref: './components/schemas/clients.yaml#/ClientPayoutMethod'
+    Client:
+      $ref: './components/schemas/clients.yaml#/Client'
+    ClientList:
+      $ref: './components/schemas/clients.yaml#/ClientList'
+    ClientCreate:
+      $ref: './components/schemas/clients.yaml#/ClientCreate'
+    ClientReplace:
+      $ref: './components/schemas/clients.yaml#/ClientReplace'
+    ClientCodeLettersSuggestion:
+      $ref: './components/schemas/clients.yaml#/ClientCodeLettersSuggestion'
+    ClientPickup:
+      $ref: './components/schemas/clients.yaml#/ClientPickup'
+    ClientPickupList:
+      $ref: './components/schemas/clients.yaml#/ClientPickupList'
+    ClientPickupCreate:
+      $ref: './components/schemas/clients.yaml#/ClientPickupCreate'
+    ClientPickupReplace:
+      $ref: './components/schemas/clients.yaml#/ClientPickupReplace'
+    ItemsOwnerSet:
+      $ref: './components/schemas/clients.yaml#/ItemsOwnerSet'
+    ItemsOwnerResult:
+      $ref: './components/schemas/clients.yaml#/ItemsOwnerResult'
+    ItemClientCodeSet:
+      $ref: './components/schemas/clients.yaml#/ItemClientCodeSet'
+    # The consignment build's later pieces each add their schemas inside their own slot below,
+    # between its two lines, and edit nothing outside it (docs/features/clients.md).
+    # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
+    # (end of the pickups slot)
+    #
+    #
+    # Slot: money, the split and statements (piece P5a, paths/consignment.yaml)
+    # (end of the consignment slot)
+    #
+    #
+    # Slot: backups (piece P6, paths/backups.yaml)
+    # (end of the backups slot)
+    #
+    #
+    # Slot: client updates (piece P7, paths/client-updates.yaml)
+    # (end of the client updates slot)

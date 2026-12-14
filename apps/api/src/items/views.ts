@@ -22,6 +22,7 @@ import {
 import { delistRunView, doubleSaleView, moneyOfSale } from '../sales/views.ts';
 import { listingRefreshes } from '../listing-refresh/views.ts';
 import { itemHaulView } from '../hauls/views.ts';
+import { itemOwnerViews, type ItemOwnerView } from '../clients/views.ts';
 import type { Tenant } from '../tenancy.ts';
 import { detailsFromRow, provenanceFromRow } from './details.ts';
 import { storageLocationSummary } from './repository.ts';
@@ -33,7 +34,8 @@ export interface ItemViewContext {
 }
 
 /**
- * The full `Item` for a row: details, provenance, photos, storage location, its haul, its newest
+ * The full `Item` for a row: details, provenance, photos, storage location, its haul, whose it
+ * is (its client, code, and pickup, docs/features/clients.md), its newest
  * listing on each marketplace with its honest `statusDisplay` and the actions it allows, and,
  * once it sold, its sale, the delist run of that sale (the "Sold" banner and delist results),
  * and any open double sale; after a canceled or returned sale, the relist question.
@@ -44,26 +46,28 @@ export async function itemView(
   row: InventoryItem,
   context: ItemViewContext,
 ): Promise<Item> {
-  const [photos, listings, location, runs, doubleSales, relistSale, haul] = await Promise.all([
-    listPhotoRows(db, tenant, row.id),
-    itemListingRows(db, tenant, [row.id]).then(async (rows) => {
-      const states = await listingStates(db, tenant, rows.get(row.id) ?? []);
-      const refreshes = await listingRefreshes(
-        db,
-        tenant,
-        states.map((state) => state.row.id),
-        new Date(),
-      );
-      return states.map((state) => ({ ...state, refresh: refreshes.get(state.row.id) }));
-    }),
-    row.storage_location_id === null
-      ? undefined
-      : storageLocationSummary(db, tenant, row.storage_location_id),
-    loadDelistRuns(db, tenant.accountId, { itemIds: [row.id] }),
-    doubleSaleRows(db, tenant, { itemId: row.id, openOnly: true }),
-    pendingRelistSale(db, tenant, row.id),
-    itemHaulView(db, tenant, row.haul_id),
-  ]);
+  const [photos, listings, location, runs, doubleSales, relistSale, haul, owners] =
+    await Promise.all([
+      listPhotoRows(db, tenant, row.id),
+      itemListingRows(db, tenant, [row.id]).then(async (rows) => {
+        const states = await listingStates(db, tenant, rows.get(row.id) ?? []);
+        const refreshes = await listingRefreshes(
+          db,
+          tenant,
+          states.map((state) => state.row.id),
+          new Date(),
+        );
+        return states.map((state) => ({ ...state, refresh: refreshes.get(state.row.id) }));
+      }),
+      row.storage_location_id === null
+        ? undefined
+        : storageLocationSummary(db, tenant, row.storage_location_id),
+      loadDelistRuns(db, tenant.accountId, { itemIds: [row.id] }),
+      doubleSaleRows(db, tenant, { itemId: row.id, openOnly: true }),
+      pendingRelistSale(db, tenant, row.id),
+      itemHaulView(db, tenant, row.haul_id),
+      itemOwnerViews(db, tenant, [row]),
+    ]);
   const run = runs.at(-1);
   const sale = run === undefined ? undefined : await saleSummary(db, tenant, run);
   const doubleSale = doubleSales.at(-1);
@@ -86,6 +90,7 @@ export async function itemView(
         }
       : {}),
     ...(haul ? { haul } : {}),
+    ...(owners.get(row.id) ?? { ownership: row.ownership }),
     photos: photos.map((photo) => photoFromRow(photo, context.storage)),
     listings: listings.map((state) => listingView(state, context.connections)),
     ...(sale ? { saleSummary: sale } : {}),
@@ -149,6 +154,7 @@ export function itemSummaryView(
   cover: PhotoRow | undefined,
   urls: PublicUrls,
   listings: readonly ListingState[] = [],
+  owner: ItemOwnerView = { ownership: row.ownership },
 ): ItemSummary {
   return {
     id: row.id,
@@ -162,6 +168,7 @@ export function itemSummaryView(
       : { listPrice: { amountCents: row.list_price_cents, currency: row.currency } }),
     ...(cover ? { coverPhoto: photoFromRow(cover, urls) } : {}),
     listings: listings.map(listingSummaryView),
+    ...owner,
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };

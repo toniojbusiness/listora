@@ -71,6 +71,8 @@ export async function connectEbay(api: StackApi, fake: FakeEbay): Promise<void> 
 export interface SeededItem {
   id: string;
   sku: string;
+  /** The code a client's item took (docs/features/clients.md). */
+  clientCode?: string;
 }
 
 /** The details of an item every marketplace adapter can list (eBay maps its category). */
@@ -89,18 +91,30 @@ export const READY_ITEM_DETAILS = {
   purchaseSource: 'Goodwill',
 } as const;
 
+/** Whose a seeded item is (the contract's `ItemOwnerChoice`); unsorted when left out. */
+export type SeededItemOwner =
+  { ownership: 'own' } | { ownership: 'client'; clientId: string; pickupId?: string };
+
 /**
  * Creates a `ready` item with two photos and waits until the worker has processed them, so it
- * can be listed at once. `details` replaces the defaults key by key.
+ * can be listed at once. `details` replaces the defaults key by key. With an `owner` that is a
+ * client, the item takes the client's next code (`clientCode`).
  */
 export async function createReadyItem(
   api: StackApi,
   details: Record<string, unknown> = {},
   timeoutMs = 30_000,
+  owner?: SeededItemOwner,
 ): Promise<SeededItem> {
-  const item = await call<{ id: string; sku: string; version: number }>(api, 'POST', '/v1/items', {
-    details: { ...READY_ITEM_DETAILS, ...details },
-  });
+  const item = await call<{ id: string; sku: string; version: number; clientCode?: string }>(
+    api,
+    'POST',
+    '/v1/items',
+    {
+      details: { ...READY_ITEM_DETAILS, ...details },
+      ...(owner === undefined ? {} : { owner }),
+    },
+  );
   const photos = await Promise.all([jpeg(70), jpeg(150)]);
   const session = await call<{
     files: { id: string; upload?: { url: string; headers: { name: string; value: string }[] } }[];
@@ -163,7 +177,91 @@ export async function createReadyItem(
   });
   if (!ready.ok)
     throw new Error(`marking the seeded item ready failed with ${String(ready.status)}`);
-  return { id: item.id, sku: item.sku };
+  return {
+    id: item.id,
+    sku: item.sku,
+    ...(item.clientCode === undefined ? {} : { clientCode: item.clientCode }),
+  };
+}
+
+/**
+ * The stack's two clients (docs/features/clients.md): invented people, with invented contact
+ * details on reserved example numbers and domains. Jane wants a weekly update and is paid by
+ * Venmo; Sam hears before payday.
+ */
+export const SEED_CLIENTS = [
+  {
+    name: 'Jane Roe',
+    codeLetters: 'JR',
+    color: 'coral',
+    phone: '+1 (555) 010-0142',
+    email: 'jane.roe@example.com',
+    updateCadence: 'weekly',
+    payoutMethod: { label: 'Venmo', handle: '@jane-roe' },
+  },
+  {
+    name: 'Sam Poe',
+    codeLetters: 'SP',
+    color: 'teal',
+    email: 'sam.poe@example.com',
+    updateCadence: 'before_payday',
+    payoutMethod: { label: 'Zelle' },
+  },
+] as const;
+
+export interface SeededClient {
+  id: string;
+  /** 1 for Jane Roe, 2 for Sam Poe, on a stack that had no clients. */
+  number: number;
+  name: string;
+  codeLetters: string;
+  /** The client's pickup, made on `pickedUpOn`. */
+  pickupId: string;
+  pickedUpOn: string;
+}
+
+/**
+ * Adds the two invented clients through the API, as the app would, each with one pickup on
+ * `pickedUpOn` (today, in UTC, when left out). Called again on the same stack it answers with
+ * the clients and pickups already there, so a retried test never trips over its first try.
+ */
+export async function seedClients(
+  api: StackApi,
+  pickedUpOn = new Date().toISOString().slice(0, 10),
+): Promise<SeededClient[]> {
+  const existing = await call<{ data: { id: string; number: number; codeLetters: string }[] }>(
+    api,
+    'GET',
+    '/v1/clients',
+  );
+  const seeded: SeededClient[] = [];
+  for (const client of SEED_CLIENTS) {
+    const row =
+      existing.data.find((candidate) => candidate.codeLetters === client.codeLetters) ??
+      (await call<{ id: string; number: number }>(api, 'POST', '/v1/clients', client));
+    const pickups = await call<{ data: { id: string; pickedUpOn: string }[] }>(
+      api,
+      'GET',
+      `/v1/clients/${row.id}/pickups`,
+    );
+    const pickup =
+      pickups.data.find((candidate) => candidate.pickedUpOn === pickedUpOn) ??
+      (await call<{ id: string; pickedUpOn: string }>(
+        api,
+        'POST',
+        `/v1/clients/${row.id}/pickups`,
+        { pickedUpOn },
+      ));
+    seeded.push({
+      id: row.id,
+      number: row.number,
+      name: client.name,
+      codeLetters: client.codeLetters,
+      pickupId: pickup.id,
+      pickedUpOn: pickup.pickedUpOn,
+    });
+  }
+  return seeded;
 }
 
 export interface SeededListedItem extends SeededItem {
@@ -382,3 +480,26 @@ export async function seedPackOrders(
   }
   return seeded;
 }
+
+// The consignment build's later pieces each add their seeds inside their own slot below,
+// between its two lines (docs/features/clients.md).
+// Slot: pickups and the 90-day clock (piece P2)
+// (end of the pickups slot)
+
+//
+//
+
+// Slot: money, the split and statements (pieces P5a and P5b)
+// (end of the consignment slot)
+
+//
+//
+
+// Slot: backups (piece P6)
+// (end of the backups slot)
+
+//
+//
+
+// Slot: client updates (piece P7)
+// (end of the client updates slot)

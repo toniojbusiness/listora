@@ -71,8 +71,11 @@ Listora checks is the listing's own text. The line is how Listora avoids posting
   way first. If it finds the listing, it
   reports that listing and lists nothing.
 
-The SKU is the listing's `external_sku`, or else its Listora listing id. Nothing sets
-`external_sku` yet, so for now the line shows the listing id (a follow-up in the PR). The line
+The SKU is the listing's `external_sku`, or else its Listora listing id. A draft listing takes
+the item's code as its `external_sku`: the client code (`JR044`), or the system code of an item
+without one. It follows the item's code until it is first posted and never changes after that
+([clients.md](clients.md#the-code-in-a-listing)). A listing made before 2026-12-14 has none, so
+its line shows the listing id. The line
 counts against Mercari's 1,000-character description limit. Validation keeps 71 characters free
 for it, so a description can be at most 929 characters.
 

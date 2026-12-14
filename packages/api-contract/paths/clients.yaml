@@ -1,0 +1,291 @@
+/v1/clients:
+  get:
+    tags: [clients]
+    operationId: listClients
+    summary: List clients
+    description: |
+      Every client of the account, by number, with how many items are still to sort and how
+      many are the seller's own (the sidebar's "To sort" and "My own").
+    responses:
+      '200':
+        description: The account's clients.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientList'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  post:
+    tags: [clients]
+    operationId: createClient
+    summary: Add a client
+    description: |
+      The client takes the account's next number, for good. Code letters another client of the
+      account has are `409 already_exists`. An account has at most 200 clients.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ClientCreate'
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/Client'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/clients/{clientId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  get:
+    tags: [clients]
+    operationId: getClient
+    summary: Get a client
+    responses:
+      '200':
+        description: The client.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/Client'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  put:
+    tags: [clients]
+    operationId: replaceClient
+    summary: Change a client's details
+    description: |
+      Full replacement: a contact or payout detail left out is cleared. Code letters another
+      client has are `409 already_exists`. New letters apply to the codes given out from now on;
+      the codes already on items stay.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ClientReplace'
+    responses:
+      '200':
+        description: The changed client.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/Client'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  delete:
+    tags: [clients]
+    operationId: deleteClient
+    summary: Delete a client
+    description: |
+      Only a client with no items, such as one added by mistake: `409 invalid_state_transition`
+      while any item is theirs, or while other records name them. Their pickups go with them.
+      The number is not given out again.
+    responses:
+      '204':
+        description: Deleted.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/client-code-letters:
+  get:
+    tags: [clients]
+    operationId: suggestClientCodeLetters
+    summary: Suggest code letters for a new client
+    description: |
+      The name's initials when no client has them, otherwise the initials with one more letter.
+      It only reads; `createClient` has the last word on letters that are taken.
+    parameters:
+      - name: name
+        in: query
+        required: true
+        description: The new client's name as typed so far.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 120
+    responses:
+      '200':
+        description: Letters no client of the account has.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientCodeLettersSuggestion'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/clients/{clientId}/pickups:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  get:
+    tags: [clients]
+    operationId: listClientPickups
+    summary: List a client's pickups
+    responses:
+      '200':
+        description: The client's pickups, newest first.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientPickupList'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  post:
+    tags: [clients]
+    operationId: createClientPickup
+    summary: Record a pickup
+    description: |
+      The day the seller took a bag of the client's items ("New pickup"). Items join it as they
+      are added (`ItemOwnerChoice.pickupId`). A client has at most 500 pickups.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ClientPickupCreate'
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientPickup'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/clients/{clientId}/pickups/{pickupId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+    - $ref: '../components/parameters.yaml#/PickupId'
+  put:
+    tags: [clients]
+    operationId: replaceClientPickup
+    summary: Correct a pickup's day
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ClientPickupReplace'
+    responses:
+      '200':
+        description: The corrected pickup.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientPickup'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  delete:
+    tags: [clients]
+    operationId: deleteClientPickup
+    summary: Delete a pickup
+    description: |
+      Only a pickup with no items: `409 invalid_state_transition` while an item came in it (move
+      those items to another pickup first, with `setItemsOwner`).
+    responses:
+      '204':
+        description: Deleted.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/item-owners:
+  post:
+    tags: [clients]
+    operationId: setItemsOwner
+    summary: Move items to a client or to the seller's own
+    description: |
+      Sorts items: each becomes the named client's, or the seller's own. An item that changes
+      hands loses the code and pickup it had from its former client, and its returned date;
+      one that stays with its client keeps its code, and takes the named pickup when one is
+      named. Every item that changes gets a new `version` and an entry in its history. A
+      listing of the item that was never posted follows its new code; one already posted keeps
+      the line it was posted with.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ItemsOwnerSet'
+    responses:
+      '200':
+        description: The items as they are now.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ItemsOwnerResult'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/items/{itemId}/client-code:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ItemId'
+  put:
+    tags: [clients]
+    operationId: setItemClientCode
+    summary: Give a client's item its code
+    description: |
+      With `code`: the code the seller typed, in the client's own letters; a code another item
+      of the account has is `409 already_exists`, and the client's next code then follows the
+      highest number used. Without it: the item takes its client's next code, or keeps the one
+      it has. `409 invalid_state_transition` for an item that is not a client's. A listing of
+      the item that was never posted follows the code; one already posted keeps its line.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ItemClientCodeSet'
+    responses:
+      '200':
+        description: The item with its code.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/items.yaml#/Item'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'

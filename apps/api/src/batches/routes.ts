@@ -15,6 +15,7 @@ import type { ObjectStorage } from '@listora/storage';
 import type { FastifyInstance } from 'fastify';
 
 import { writeAudit } from '../audit.ts';
+import { newItemOwnerColumns, ownerAudit, resolveOwner } from '../clients/owner.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import {
@@ -68,6 +69,10 @@ export function registerBatchRoutes(app: FastifyInstance, deps: BatchRouteDepend
       if (existing) return { status: 200, body: await batchItemView(trx, tenant, existing, deps) };
 
       const details = normalizeDetails(undefined);
+      // Whose the new item is; a client's item takes the client's next code here, so a bag's
+      // items get consecutive codes in the order they are added (docs/features/clients.md).
+      const owner =
+        body.owner === undefined ? undefined : await resolveOwner(trx, tenant, body.owner, 'owner');
       let item: InventoryItem;
       try {
         item = await insertItem(
@@ -75,6 +80,7 @@ export function registerBatchRoutes(app: FastifyInstance, deps: BatchRouteDepend
           tenant,
           columnsFromDetails(details),
           provenanceAfterWrite(details, undefined),
+          await newItemOwnerColumns(trx, tenant, owner),
         );
       } catch (error) {
         throw translateWriteError(error);
@@ -84,6 +90,7 @@ export function registerBatchRoutes(app: FastifyInstance, deps: BatchRouteDepend
         action: 'item.created',
         changes: {
           sku: item.sku,
+          ...ownerAudit(item, owner?.ownership === 'client' ? owner.client : undefined),
           batchId: batch.id,
           batchPosition: body.position,
           ...changedDetails({}, detailsFromRow(item)),

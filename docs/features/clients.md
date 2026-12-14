@@ -1,0 +1,217 @@
+# Clients
+
+Listora also runs a consignment business: people hand the seller their clothes, the seller sells
+them, and both sides earn. A **client** is one of those people. Each has a number that is theirs
+for good ("Client 1"), the letters their item codes start with (`JR`), a color, and how to reach
+and pay them. A **pickup** is the day the seller took a bag of a client's items. Every item is
+the seller's own, a client's, or not sorted yet, and a client's item carries a code the seller
+can read and match on a listing: `JR044`.
+
+This is the groundwork of the consignment build: the data, the codes, and the API. The screens
+and the features on top of it have their own docs: [pickups.md](pickups.md) (the 90-day clock),
+[consignment.md](consignment.md) (the split, statements, payouts), [backups.md](backups.md),
+[client-updates.md](client-updates.md), and [offline.md](offline.md).
+
+Code: `packages/db/src/client-codes.ts` (the number and code allocators),
+`apps/api/src/clients` (routes, repository, the word checks in `letters.ts`, an item's owner in
+`owner.ts`), the owner fields of `apps/api/src/items` and `apps/api/src/batches`, and a listing's
+reference in `apps/api/src/listings` (`insertDraftListing`, `followItemReferences`,
+`content.ts`).
+
+## How it works
+
+- **Clients.** `createClient` gives the client the account's next number. The number never
+  changes and is never given out again, even after the client is deleted (`client_sequence` only
+  counts up). Lists call the client "Client 1"; the name shows on the client's own page.
+- **Letters.** 2 to 4 capitals, usually the initials, unique in the account whatever their case
+  as typed. `suggestClientCodeLetters` offers the name's initials, or the initials with one more
+  letter of the name once another client has them (`JRO` for a second Jane Roe). Letters that
+  are taken are `409 already_exists`, naming the client who has them; the seller adds a letter.
+- **Color.** One of ten named shades (`KnownClientColor`): coral, tangerine, sunflower, lime,
+  emerald, teal, sky, cobalt, violet, magenta. Only the name is stored and sent; each app's
+  design system draws it in light and dark. Left out at creation, the server picks the shade the
+  fewest clients have.
+- **Contact and payout.** A phone number, an email address, when the client wants updates
+  (`weekly` or `before_payday`), and how they are paid: a label such as Venmo and a short handle.
+  It is a note for the seller, who pays by hand. No account, card, routing, tax, or ID number is
+  ever stored.
+- **Pickups.** `createClientPickup` records the day (the app fills in today). Items name the
+  pickup they came in. The dates that follow from it ("finish listing by", "goes back on", days
+  left) are the pickup clock's, in [pickups.md](pickups.md).
+- **Whose an item is.** `ownership` is `own`, `client`, or `unsorted`. A new item says whose it
+  is with `owner` on `createItem` or `addItemBatchItem`. One created without an owner, and every
+  item from before clients, is `unsorted` and waits under "To sort" until the seller moves it
+  with `setItemsOwner`; `listClients` counts what is left, so the app hides the section at 0.
+  Nothing moves an item back to `unsorted`.
+
+## Codes
+
+An item has two codes.
+
+- **The system code** (`sku`, `AJ-000184`) is the one Listora has always given every item. It
+  stays exactly as it was and the machines keep using it: sticker scans, pack check, import
+  matching, the marketplaces' own SKU fields. The app no longer shows it.
+- **The client code** (`clientCode`, `JR044`) is the only code the seller sees: the client's
+  letters and a number of the client's own, three digits up to `JR999`, then `JR1000` and on, up
+  to 999999. Unique in the account. Only a client's item has one; the seller's own items have
+  none.
+
+How an item gets its client code:
+
+- **A new item of a client** takes the client's next code in the transaction that creates it, so
+  the items of a bag get consecutive codes in the order they are added.
+- **An existing item moved to a client** has no code until the seller gives it one:
+  `setItemClientCode` without a code takes the client's next one (or keeps the one the item
+  has), and with a code stores the one the seller typed. `setItemsOwner` with `assignCodes` does the
+  first for a whole selection, in the order the items are named.
+- **A typed code** must be in the client's own letters. It is stored one way, so `jr 44`,
+  `JR-044`, and `JR0044` are all `JR044`. A code another item has is `409 already_exists`. The
+  client's counter then continues after the highest number used: after typing `JR044`, the next
+  code is `JR045`.
+- **Moving an item** to the seller's own or to another client takes away the code, pickup, and
+  returned date it had from its former client. Within its client it keeps them, and takes the
+  named pickup when one is named.
+- **Changing a client's letters** changes the codes given out from then on (`JRO045` after
+  `JR044`). Codes already on items stay. If another client later takes the old letters, the
+  allocator passes over any code an item still has.
+
+The allocator (`allocateClientCode`) is modeled on the SKU allocator: it locks the client's row
+until the transaction ends, so one client's codes are handed out one after another, and a
+rollback returns the number. Every route that changes a client's codes takes that client's row
+lock first, then its items' locks in id order. The partial unique index on
+`(account_id, client_code)` has the last word when two requests race.
+
+### The code in a listing
+
+The marketplace scripts write a reference line into each listing's text and look for it to find
+the listing again, so that a post whose answer was lost is never posted twice
+([depop-automation.md](depop-automation.md#finding-a-listing-again),
+[mercari.md](mercari.md#finding-a-listing-again)). That reference is
+`marketplace_listing.external_sku`.
+
+- **A new draft listing** takes the item's code as its reference: the client code, or the system
+  code of an item without one. So a client's listing reads `SKU: JR044` just above its hashtags,
+  which the seller can match to their records, and one of the seller's own items carries the
+  system code.
+- **A listing that was never posted follows the item's code.** While it is a `draft` that no
+  marketplace listing was ever named for and that has no operation but canceled ones,
+  `followItemReferences` brings its reference in step whenever the item's code changes or the
+  item changes hands.
+- **A listing that was posted keeps its line**, whatever happens to the item's code afterwards.
+  Changing it would make the scripts look for a line that is not on the marketplace and could
+  post the item a second time. Listings posted before this change keep the reference they went
+  up with (their Listora listing id) and still match.
+
+The listing's stored content (`ItemSnapshot.sku`, `content.ts`) carries the same code, `client_code
+?? sku`. Only the dormant Depop API adapter reads it, to name a listing `JR044-D1`; see the open
+item below.
+
+## The API
+
+Clients: `listClients` (by number, with `unsortedItemCount` and `ownItemCount`), `createClient`,
+`getClient`, `replaceClient` (the details as a whole; the number stays), `deleteClient` (only a
+client with no items), `suggestClientCodeLetters`. Pickups: `listClientPickups`,
+`createClientPickup`, `replaceClientPickup`, `deleteClientPickup` (only one with no items).
+Items: `setItemsOwner` (up to 200 items to a client or to the seller's own) and
+`setItemClientCode`.
+
+`Item` and `ItemSummary` gained `ownership`, `client` (id, number, name, letters, color),
+`clientCode`, `pickup` (id and day), and `returnedOn`. They are optional in the contract so that
+app builds from before clients still compile; the server always sends `ownership`. `listItems`
+gained the `ownership`, `clientId`, and `pickupId` filters, and `q` also searches the client
+code. `createItem` and `addItemBatchItem` take `owner`.
+
+Rules:
+
+- **Tenancy.** Another account's client or pickup is `404`; named as an item's owner it is `422`
+  with `owner.clientId` or `owner.pickupId`. A pickup must be one of the item's own client's,
+  which the database also holds (`inventory_item_account_id_pickup_id_client_id_fkey`).
+- **History.** A move adds `item.owner_changed` to the item's history and a code
+  `item.code_changed`. They name a client by number only: names and contact details stay out of
+  the history.
+- **Limits.** 200 clients an account, 500 pickups a client, 200 items in one move.
+- **Privacy.** A client's name, phone, and email are another person's details. They are never
+  logged, and they go with the account when it is deleted (foreign-key cascade).
+
+## Local development
+
+Nothing to switch on. The e2e stack's control endpoint seeds two invented clients, Jane Roe
+(`JR`, weekly updates, Venmo) and Sam Poe (`SP`, before payday), each with a pickup:
+`POST /clients` (`seedClients` in `packages/e2e/src/seed.ts`), and `POST /items` takes an `owner`
+so a seeded item is a client's and has its code.
+
+## Tests
+
+- `packages/db/src/client-codes.test.ts` and `client-codes.int.test.ts`: the code's format, codes
+  `JR001` to `JR1001` without a gap, concurrent creates, a rollback returning its number, codes
+  typed by hand, numbers never reused, and the constraints (letters and codes unique in an
+  account, another account's client and another client's pickup refused).
+- `apps/api/src/clients/letters.test.ts`: names, letters, phone and email checks, the suggested
+  letters, a typed code stored one way.
+- `apps/api/src/clients/clients.int.test.ts`: two clients with the same letters refused, numbers
+  kept for good, pickups, new items taking the next code, sorting existing items, a typed code
+  that clashes, `JR999` to `JR1001`, moves between clients, the list filters and search, a
+  batch's consecutive codes, an item with no client code listing under its system code, a draft
+  following the code and a posted listing keeping its line, and another account's client as
+  `404`.
+- `packages/e2e/src/stack.int.test.ts`: the seed's two clients, once, and a seeded client item's
+  code.
+
+## Data
+
+Migration `20261214013633_clients`.
+
+- `client_sequence`: the number an account's next client takes (`allocateClientNumber`); a row
+  appears with the account's first client.
+- `client`: `number` (unique in the account), `name`, `code_letters` (2 to 4 capitals, unique in
+  the account), `next_code_number` (one past the highest code number used), `color` (one of
+  `CLIENT_COLORS`), `phone`, `email`, `update_cadence` (`CLIENT_UPDATE_CADENCES`), `payout_label`,
+  and `payout_handle` (only with a label).
+- `client_pickup`: `client_id` and `picked_up_on`. Deleting a client deletes its pickups.
+- `inventory_item` gained `ownership` (`ITEM_OWNERSHIPS`, `unsorted` by default, so every
+  existing item is unsorted), `client_id` (set exactly when the item is a client's), `client_code`
+  (unique in the account), `pickup_id` (a pickup of that client), and `returned_on`. Only a
+  client's item can have a code, a pickup, or a returned date. A client with items, and a pickup
+  with items, cannot be deleted.
+
+## Slots for the later pieces
+
+The consignment build is made of pieces written side by side, and a few files list every
+feature (the table below). So that two pieces never edit touching lines there, each piece has a
+labelled slot in each of these files, a `Slot: <piece>` comment line followed by its
+`(end of the <piece> slot)` line. A piece adds its lines between its own two comment lines and
+edits nothing outside them.
+
+| File                                               | What goes in a piece's slot                                                        |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `packages/db/src/schema.ts`                        | Its value type imports, its table interfaces, its `Database` entries (three slots) |
+| `packages/db/src/values.ts`                        | Its value lists                                                                    |
+| `packages/db/src/schema.int.test.ts`               | Its tables' columns and its checked values (two slots)                             |
+| `packages/api-contract/openapi.yaml`               | Its tag, its paths, its parameters, its schemas (four slots)                       |
+| `packages/api-contract/components/parameters.yaml` | Its path parameters (`ClientId` and `PickupId` exist)                              |
+| `apps/api/src/features.test.ts`                    | Its API folder's name, on the line below its slot                                  |
+| `packages/e2e/src/control.ts`, `seed.ts`           | Its control routes and seeds for UI tests                                          |
+
+The pieces with a slot are pickups (P2), money (P5a), backups (P6), and client updates (P7).
+Everything else a piece adds is a file of its own: its API folder, its worker file, its contract
+`paths/` and `schemas/` files, its migration, its doc. Their docs and their rows in
+[architecture.md](../architecture.md) are already there, so a piece fills in its own doc and
+does not edit the overview. `packages/consignment` is registered as an empty workspace (the root
+`tsconfig.json`, the API's dependencies, the lockfile), for the money piece to fill.
+
+After a rebase onto a `main` that changed the contract, run `npm run contract:generate` and
+commit the result; never merge generated files by hand.
+
+## Open items
+
+- **Sorting Inventory by client or code.** "Everyone" lines items up by client number and code;
+  `ItemSort` has no such order yet.
+- **The Depop API adapter** (dormant until Depop grants access) names a listing after the code in
+  its content, and Depop never takes a name twice. A client code can be typed again after its
+  item was deleted, where a system code is never reused. Before that adapter goes live, name its
+  listings after the system code.
+- **Moving a sold item** changes whose sale it is. The money piece decides whether a sale already
+  paid out stops the move.
+- **A client who leaves.** There is no archived state; a client with items stays in the list.
+- **Privacy docs.** [privacy.md](privacy.md) and the legal drafts do not mention clients'
+  contact details yet.

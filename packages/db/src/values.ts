@@ -503,3 +503,59 @@ export type ExpenseKind = (typeof EXPENSE_KINDS)[number];
  */
 export const SCAN_RESEARCH_KINDS = ['item', 'brand', 'brand_pulse'] as const;
 export type ScanResearchKind = (typeof SCAN_RESEARCH_KINDS)[number];
+
+// Clients (docs/features/clients.md) ------------------------------------------------------------
+
+/**
+ * `inventory_item.ownership`: whose an item is. `unsorted` is an item from before clients, or
+ * one made without saying; the seller sorts it into `own` or a `client`'s.
+ */
+export const ITEM_OWNERSHIPS = ['unsorted', 'own', 'client'] as const;
+export type ItemOwnership = (typeof ITEM_OWNERSHIPS)[number];
+
+/**
+ * `client.color`: the named shades a client can have. The design system of each app draws them
+ * (light and dark), so the name is all that is stored.
+ */
+export const CLIENT_COLORS = [
+  'coral',
+  'tangerine',
+  'sunflower',
+  'lime',
+  'emerald',
+  'teal',
+  'sky',
+  'cobalt',
+  'violet',
+  'magenta',
+] as const;
+export type ClientColor = (typeof CLIENT_COLORS)[number];
+
+/** `client.update_cadence`: when a client wants to hear how their items are doing. */
+export const CLIENT_UPDATE_CADENCES = ['weekly', 'before_payday'] as const;
+export type ClientUpdateCadence = (typeof CLIENT_UPDATE_CADENCES)[number];
+
+// The consignment build's later pieces each add their value lists inside their own slot below,
+// between its two lines, and edit nothing outside it, so two pieces never touch the same lines
+// (docs/features/clients.md, "Slots for the later pieces").
+
+// Slot: pickups and the 90-day clock (piece P2, docs/features/pickups.md) ------------------------
+// (end of the pickups slot)
+
+//
+//
+
+// Slot: money, the split and statements (piece P5a, docs/features/consignment.md) ---------------
+// (end of the consignment slot)
+
+//
+//
+
+// Slot: backups (piece P6, docs/features/backups.md) ---------------------------------------------
+// (end of the backups slot)
+
+//
+//
+
+// Slot: client updates (piece P7, docs/features/client-updates.md) -------------------------------
+// (end of the client updates slot)

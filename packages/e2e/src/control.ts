@@ -8,8 +8,13 @@
  * - `POST /ebay/faults` `{ action, fault, times? }`: the fake eBay fails matching requests
  *   (`FakeEbay.inject`). Only the faults below, which never need a long wait.
  * - `DELETE /ebay/faults`: removes every fault.
- * - `POST /items` `{ details?, seller? }`: a ready-to-list item with processed photos
- *   (`createReadyItem`), answering `{ id, sku }`.
+ * - `POST /items` `{ details?, owner?, seller? }`: a ready-to-list item with processed photos
+ *   (`createReadyItem`), answering `{ id, sku }`; with an `owner` that is a client (`{ ownership:
+ *   "client", clientId, pickupId? }`), also the `clientCode` it took.
+ * - `POST /clients` `{ pickedUpOn?, seller? }`: the stack's two invented clients, Jane Roe (JR)
+ *   and Sam Poe (SP), each with a pickup on that day (today when left out), answering `[{ id,
+ *   number, name, codeLetters, pickupId, pickedUpOn }]` (`seedClients`). Asked again, it answers
+ *   with the same clients (docs/features/clients.md).
  * - `POST /connections/ebay` `{ status }`: puts the user's eBay connection in a health state, as
  *   the daily check would have recorded it: `degraded` (eBay could not be asked) or
  *   `reauth_required` (eBay refused the grant), or back to `connected`, which a test that
@@ -79,8 +84,10 @@ import {
   createQueuedDepopListing,
   createReadyItem,
   recordSoldItem,
+  type SeededItemOwner,
   type StackApi,
   packLabels,
+  seedClients,
   seedPackOrders,
 } from './seed.ts';
 
@@ -200,7 +207,19 @@ async function handle(request: IncomingMessage, deps: ControlDependencies): Prom
       const body = await readJson(request);
       const api = sellerApi(deps, body);
       if (typeof api === 'string') return refused(api);
-      return { status: 201, body: await createReadyItem(api, detailsIn(body)) };
+      const owner = ownerIn(body);
+      if (typeof owner === 'string') return refused(owner);
+      return { status: 201, body: await createReadyItem(api, detailsIn(body), undefined, owner) };
+    }
+    case 'POST /clients': {
+      const body = await readJson(request);
+      const api = sellerApi(deps, body);
+      if (typeof api === 'string') return refused(api);
+      const pickedUpOn = field(body, 'pickedUpOn');
+      if (pickedUpOn !== undefined && typeof pickedUpOn !== 'string') {
+        return refused('pickedUpOn must be a date, YYYY-MM-DD');
+      }
+      return { status: 201, body: await seedClients(api, pickedUpOn) };
     }
     case 'POST /items/listed': {
       const body = await readJson(request);
@@ -318,6 +337,23 @@ async function handle(request: IncomingMessage, deps: ControlDependencies): Prom
       await setEbayConnection(deps.db, state);
       return { status: 204 };
     }
+    // The consignment build's later pieces each add their control routes inside their own
+    // slot below, between its two lines (docs/features/clients.md); their seeds go in the
+    // matching slot at the end of seed.ts.
+    // Slot: pickups and the 90-day clock (piece P2)
+    // (end of the pickups slot)
+    //
+    //
+    // Slot: money, the split and statements (pieces P5a and P5b)
+    // (end of the consignment slot)
+    //
+    //
+    // Slot: backups (piece P6)
+    // (end of the backups slot)
+    //
+    //
+    // Slot: client updates (piece P7)
+    // (end of the client updates slot)
     default:
       if (deps.full !== undefined) {
         const answer = await handleFull(request, route, deps, deps.full);
@@ -433,6 +469,20 @@ function detailsIn(body: unknown): Record<string, unknown> {
   return typeof details === 'object' && details !== null
     ? (details as Record<string, unknown>)
     : {};
+}
+
+/** Whose a seeded item is to be (none: unsorted), or why the owner is refused. */
+function ownerIn(body: unknown): SeededItemOwner | undefined | string {
+  const owner = field(body, 'owner');
+  if (owner === undefined) return undefined;
+  const ownership = field(owner, 'ownership');
+  if (ownership === 'own') return { ownership };
+  const clientId = field(owner, 'clientId');
+  const pickupId = field(owner, 'pickupId');
+  if (ownership !== 'client' || typeof clientId !== 'string') {
+    return 'owner must be { ownership: "own" } or { ownership: "client", clientId, pickupId? }';
+  }
+  return { ownership, clientId, ...(typeof pickupId === 'string' ? { pickupId } : {}) };
 }
 
 /** The seller a request is for, or why it is refused. */

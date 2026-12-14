@@ -41,7 +41,9 @@ export async function itemSnapshot(
   });
   return {
     itemId: item.id,
-    sku: item.sku,
+    // The code the seller knows the item by (docs/features/clients.md): its client code, or
+    // the system code of an item that has none.
+    sku: item.client_code ?? item.sku,
     brand: details.brand ?? null,
     productName: details.productName ?? null,
     styleNumber: details.styleNumber ?? null,

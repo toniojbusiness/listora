@@ -20,6 +20,7 @@
     { "path": "packages/push" },
     { "path": "packages/auto-delist" },
     { "path": "packages/sales" },
+    { "path": "packages/consignment" },
     { "path": "packages/activity" },
     { "path": "packages/today" },
     { "path": "packages/listing-refresh" },

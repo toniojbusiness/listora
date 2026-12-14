@@ -83,5 +83,9 @@ extension Components {
         public typealias PriceDropRuleId = Components.Schemas.Id
         /// - Remark: Generated from `#/components/parameters/StorageLocationId`.
         public typealias StorageLocationId = Components.Schemas.Id
+        /// - Remark: Generated from `#/components/parameters/ClientId`.
+        public typealias ClientId = Components.Schemas.Id
+        /// - Remark: Generated from `#/components/parameters/PickupId`.
+        public typealias PickupId = Components.Schemas.Id
     }
 }

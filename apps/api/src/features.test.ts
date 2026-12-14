@@ -32,8 +32,14 @@ describe('API feature discovery', () => {
       'account',
       'activity',
       'analyses',
+      // The consignment build's later pieces each add their folder on the line below their
+      // slot, and edit no other line of this list (docs/features/clients.md).
+      // Slot (backups, piece P6): 'backups' goes on the line below this one.
       'batches',
+      // Slot (client updates, piece P7): 'client-updates' goes on the line below this one.
+      'clients',
       'connections',
+      // Slot (money, piece P5a): 'consignment' goes on the line below this one.
       'description-style',
       'expenses',
       'hauls',
@@ -49,6 +55,7 @@ describe('API feature discovery', () => {
       'pack-check',
       'phone',
       'photos',
+      // Slot (pickups, piece P2): 'pickups' goes on the line below this one.
       'prefill',
       'price-drops',
       'pricing',

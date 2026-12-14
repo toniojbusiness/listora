@@ -2,7 +2,7 @@
  * Inventory item queries. Every function takes the request's `Tenant` and filters on its
  * account, so an item of another account is indistinguishable from one that does not exist.
  */
-import type { ItemSort, ItemStatus } from '@listora/api-contract';
+import type { ItemSort, ItemStatus, KnownItemOwnership } from '@listora/api-contract';
 import {
   createInventoryItem,
   jsonb,
@@ -19,6 +19,7 @@ import { cancelOperation, keepDeletedItemOperations } from '@listora/operations'
 import { sql } from 'kysely';
 
 import { sortedRows, type SortCursor, type SortValue } from '../sorting.ts';
+import type { OwnerColumns } from '../clients/repository.ts';
 import type { Tenant } from '../tenancy.ts';
 import type { DetailColumns, FieldProvenance } from './details.ts';
 import type { PhotoRow } from '../photos/mapping.ts';
@@ -73,6 +74,22 @@ export async function lockItem(
     .executeTakeFirst();
 }
 
+/** The account's items with these ids, by id. */
+export async function itemRowsByIds(
+  db: DbExecutor,
+  tenant: Tenant,
+  itemIds: readonly string[],
+): Promise<Map<string, InventoryItem>> {
+  if (itemIds.length === 0) return new Map();
+  const rows = await db
+    .selectFrom('inventory_item')
+    .selectAll()
+    .where('account_id', '=', tenant.accountId)
+    .where('id', 'in', itemIds)
+    .execute();
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
 export async function findItemBySku(
   db: DbExecutor,
   tenant: Tenant,
@@ -89,6 +106,12 @@ export async function findItemBySku(
 export interface ItemListFilter {
   statuses: readonly ItemStatus[] | undefined;
   search: string | undefined;
+  /** Only items of this kind: the unsorted ones, the seller's own, or every client's. */
+  ownership?: KnownItemOwnership | undefined;
+  /** Only this client's items. */
+  clientId?: string | undefined;
+  /** Only the items that came in this pickup. */
+  pickupId?: string | undefined;
   /** Only items with a listing on it that is not ended or sold. */
   marketplace: Marketplace | undefined;
   /** Only items of this brand, ignoring case. */
@@ -128,6 +151,7 @@ export async function listItemRows(
     const pattern = `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;
     query = query.where((eb) =>
       eb.or([
+        eb('client_code', 'ilike', pattern),
         eb('sku', 'ilike', pattern),
         eb('title', 'ilike', pattern),
         eb('brand', 'ilike', pattern),
@@ -135,6 +159,9 @@ export async function listItemRows(
       ]),
     );
   }
+  if (filter.ownership !== undefined) query = query.where('ownership', '=', filter.ownership);
+  if (filter.clientId !== undefined) query = query.where('client_id', '=', filter.clientId);
+  if (filter.pickupId !== undefined) query = query.where('pickup_id', '=', filter.pickupId);
   if (filter.brand !== undefined && filter.brand !== '') {
     query = query.where(sql<string>`lower(brand)`, '=', filter.brand.toLowerCase());
   }
@@ -226,16 +253,21 @@ export async function analysisBelongsToItem(
   return row !== undefined;
 }
 
-/** Creates a draft with the account's next SKU, in the caller's transaction. */
+/**
+ * Creates a draft with the account's next SKU, in the caller's transaction. `owner` says whose
+ * it is (clients/owner.ts, `newItemOwnerColumns`); without one the item is `unsorted`.
+ */
 export async function insertItem(
   trx: DbTransaction,
   tenant: Tenant,
   columns: DetailColumns,
   provenance: FieldProvenance,
+  owner?: OwnerColumns,
 ): Promise<InventoryItem> {
   const { measurements, ...rest } = columns;
   return createInventoryItem(trx, tenant.accountId, {
     ...rest,
+    ...owner,
     measurements: jsonb(measurements),
     field_provenance: jsonb(provenance as JsonObject),
   });

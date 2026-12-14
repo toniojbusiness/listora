@@ -17,6 +17,10 @@ analysis in [ai.md](ai.md), and listings in [marketplaces.md](marketplaces.md).
   `sold_pending_delist` and, once every other listing is delisted or confirmed, `sold`
   ([auto-delist.md](auto-delist.md)); `getItem` then shows its `saleSummary` and `delistRun`.
 
+- **Whose an item is.** `ownership` is `own`, `client`, or `unsorted`, and a client's item has
+  a client code (`JR044`) next to its SKU, which stays the system's own code
+  ([clients.md](clients.md)).
+
 ## Deleting an item
 
 `deleteItem` removes the item from Listora with every listing of it, and keeps the history of

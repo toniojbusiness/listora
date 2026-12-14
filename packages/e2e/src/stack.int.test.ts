@@ -74,6 +74,42 @@ describe('local e2e stack (real Postgres)', () => {
     expect(refused.status).toBe(422);
     expect((await fetch(`${stack.controlUrl}/ebay/faults`, { method: 'DELETE' })).status).toBe(204);
 
+    // The control endpoint seeds the two invented clients, once, each with a pickup; an item
+    // seeded for a client takes that client's next code.
+    const seedClients = async () => {
+      const response = await fetch(`${stack.controlUrl}/clients`, {
+        method: 'POST',
+        body: JSON.stringify({ pickedUpOn: '2026-03-02' }),
+      });
+      expect(response.status).toBe(201);
+      return (await response.json()) as {
+        id: string;
+        number: number;
+        codeLetters: string;
+        pickupId: string;
+      }[];
+    };
+    const clients = await seedClients();
+    expect(clients.map((client) => [client.number, client.codeLetters])).toEqual([
+      [1, 'JR'],
+      [2, 'SP'],
+    ]);
+    expect(await seedClients()).toEqual(clients);
+    const jane = clients[0];
+    const theirs = await fetch(`${stack.controlUrl}/items`, {
+      method: 'POST',
+      body: JSON.stringify({
+        owner: { ownership: 'client', clientId: jane?.id, pickupId: jane?.pickupId },
+      }),
+    });
+    expect(theirs.status).toBe(201);
+    expect(await theirs.json()).toMatchObject({ clientCode: 'JR001' });
+    const unowned = await fetch(`${stack.controlUrl}/items`, {
+      method: 'POST',
+      body: JSON.stringify({ owner: { ownership: 'client' } }),
+    });
+    expect(unowned.status).toBe(422);
+
     // The control endpoint sets the eBay connection's health; Retry check runs in the worker.
     const setEbay = (status: string) =>
       fetch(`${stack.controlUrl}/connections/ebay`, {

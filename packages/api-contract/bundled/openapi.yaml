@@ -101,6 +101,8 @@ tags:
     description: Items scanned at the store, with the AI's read and the Buy / Your call / Skip call (docs/features/thrift-scan.md).
   - name: storage-locations
     description: Bins where items are kept, such as B-12, and the items in each (docs/features/storage-bins.md).
+  - name: clients
+    description: The people whose items the seller sells for them, their pickups, and whose each item is (docs/features/clients.md).
 paths:
   /health/live:
     get:
@@ -313,7 +315,7 @@ paths:
           explode: true
         - name: q
           in: query
-          description: Free-text search over SKU, title, brand, and keywords.
+          description: Free-text search over the client code, SKU, title, brand, and keywords.
           schema:
             type: string
             maxLength: 200
@@ -338,6 +340,23 @@ paths:
             (not counting canceled ones) failed or waits for the seller to finish a step.
           schema:
             type: boolean
+        - name: ownership
+          in: query
+          description: |
+            Only items of this kind: `unsorted` for "To sort", `own` for "My own", `client` for
+            every client's items.
+          schema:
+            $ref: '#/components/schemas/KnownItemOwnership'
+        - name: clientId
+          in: query
+          description: Only this client's items. An id that is no client of the account matches nothing.
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: pickupId
+          in: query
+          description: Only the items that came in this pickup.
+          schema:
+            $ref: '#/components/schemas/Id'
         - name: sort
           in: query
           description: The order; `added_newest` when omitted.
@@ -364,6 +383,7 @@ paths:
       description: |
         Creates a `draft` item and allocates its SKU (for example `AJ-000184`) in the same
         transaction. Every detail is optional so a draft can be created before analysis.
+        With an `owner` that is a client, the item also takes that client's next code (`JR044`).
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -4909,6 +4929,309 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/DefaultError'
+  /v1/clients:
+    get:
+      tags:
+        - clients
+      operationId: listClients
+      summary: List clients
+      description: |
+        Every client of the account, by number, with how many items are still to sort and how
+        many are the seller's own (the sidebar's "To sort" and "My own").
+      responses:
+        '200':
+          description: The account's clients.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientList'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - clients
+      operationId: createClient
+      summary: Add a client
+      description: |
+        The client takes the account's next number, for good. Code letters another client of the
+        account has are `409 already_exists`. An account has at most 200 clients.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientCreate'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/clients/{clientId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      tags:
+        - clients
+      operationId: getClient
+      summary: Get a client
+      responses:
+        '200':
+          description: The client.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    put:
+      tags:
+        - clients
+      operationId: replaceClient
+      summary: Change a client's details
+      description: |
+        Full replacement: a contact or payout detail left out is cleared. Code letters another
+        client has are `409 already_exists`. New letters apply to the codes given out from now on;
+        the codes already on items stay.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientReplace'
+      responses:
+        '200':
+          description: The changed client.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Client'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - clients
+      operationId: deleteClient
+      summary: Delete a client
+      description: |
+        Only a client with no items, such as one added by mistake: `409 invalid_state_transition`
+        while any item is theirs, or while other records name them. Their pickups go with them.
+        The number is not given out again.
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/client-code-letters:
+    get:
+      tags:
+        - clients
+      operationId: suggestClientCodeLetters
+      summary: Suggest code letters for a new client
+      description: |
+        The name's initials when no client has them, otherwise the initials with one more letter.
+        It only reads; `createClient` has the last word on letters that are taken.
+      parameters:
+        - name: name
+          in: query
+          required: true
+          description: The new client's name as typed so far.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+      responses:
+        '200':
+          description: Letters no client of the account has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientCodeLettersSuggestion'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/clients/{clientId}/pickups:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      tags:
+        - clients
+      operationId: listClientPickups
+      summary: List a client's pickups
+      responses:
+        '200':
+          description: The client's pickups, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientPickupList'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - clients
+      operationId: createClientPickup
+      summary: Record a pickup
+      description: |
+        The day the seller took a bag of the client's items ("New pickup"). Items join it as they
+        are added (`ItemOwnerChoice.pickupId`). A client has at most 500 pickups.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientPickupCreate'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientPickup'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/clients/{clientId}/pickups/{pickupId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+      - $ref: '#/components/parameters/PickupId'
+    put:
+      tags:
+        - clients
+      operationId: replaceClientPickup
+      summary: Correct a pickup's day
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientPickupReplace'
+      responses:
+        '200':
+          description: The corrected pickup.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientPickup'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - clients
+      operationId: deleteClientPickup
+      summary: Delete a pickup
+      description: |
+        Only a pickup with no items: `409 invalid_state_transition` while an item came in it (move
+        those items to another pickup first, with `setItemsOwner`).
+      responses:
+        '204':
+          description: Deleted.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/item-owners:
+    post:
+      tags:
+        - clients
+      operationId: setItemsOwner
+      summary: Move items to a client or to the seller's own
+      description: |
+        Sorts items: each becomes the named client's, or the seller's own. An item that changes
+        hands loses the code and pickup it had from its former client, and its returned date;
+        one that stays with its client keeps its code, and takes the named pickup when one is
+        named. Every item that changes gets a new `version` and an entry in its history. A
+        listing of the item that was never posted follows its new code; one already posted keeps
+        the line it was posted with.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemsOwnerSet'
+      responses:
+        '200':
+          description: The items as they are now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ItemsOwnerResult'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/items/{itemId}/client-code:
+    parameters:
+      - $ref: '#/components/parameters/ItemId'
+    put:
+      tags:
+        - clients
+      operationId: setItemClientCode
+      summary: Give a client's item its code
+      description: |
+        With `code`: the code the seller typed, in the client's own letters; a code another item
+        of the account has is `409 already_exists`, and the client's next code then follows the
+        highest number used. Without it: the item takes its client's next code, or keeps the one
+        it has. `409 invalid_state_transition` for an item that is not a client's. A listing of
+        the item that was never posted follows the code; one already posted keeps its line.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ItemClientCodeSet'
+      responses:
+        '200':
+          description: The item with its code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
 components:
   securitySchemes:
     bearerAuth:
@@ -5106,6 +5429,18 @@ components:
         $ref: '#/components/schemas/Id'
     StorageLocationId:
       name: storageLocationId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    PickupId:
+      name: pickupId
       in: path
       required: true
       schema:
@@ -5624,6 +5959,94 @@ components:
           maximum: 10000
         unit:
           $ref: '#/components/schemas/MeasurementUnit'
+    ItemOwnership:
+      description: |
+        A `KnownItemOwnership`, or a kind added after this client was built. Clients show an item
+        of an unknown kind with the unsorted ones.
+      anyOf:
+        - $ref: '#/components/schemas/KnownItemOwnership'
+        - type: string
+          maxLength: 64
+    KnownItemOwnership:
+      type: string
+      description: |
+        Whose an item is (docs/features/clients.md). `own`: the seller's own stock. `client`: sold
+        for a client, `Item.client`. `unsorted`: not said yet, which is every item from before
+        clients and any item created without an `owner`; the app lists these under "To sort" until
+        the seller moves each one (`setItemsOwner`).
+      enum:
+        - unsorted
+        - own
+        - client
+    SettableItemOwnership:
+      type: string
+      description: The kinds a client may choose; an item is never moved back to `unsorted`.
+      enum:
+        - own
+        - client
+    ClientCode:
+      type: string
+      description: |
+        The code the seller sees on a client's item: the client's letters and a number of the
+        client's own, `JR044` (three digits, more from `JR1000` on). Unique in the account. The
+        item's `sku` stays the system's own code, which the app no longer shows.
+      pattern: ^[A-Z]{2,4}([0-9]{3}|[1-9][0-9]{3,5})$
+      maxLength: 10
+    ItemOwnerChoice:
+      type: object
+      description: |
+        Whose an item is to be: the seller's own, or a client's and, when it is known, the pickup
+        it came in.
+      required:
+        - ownership
+      properties:
+        ownership:
+          $ref: '#/components/schemas/SettableItemOwnership'
+        clientId:
+          $ref: '#/components/schemas/Id'
+          description: |
+            The client; required with `client`, and `422` with `own`. An id that is not a client
+            of this account is `422`.
+        pickupId:
+          $ref: '#/components/schemas/Id'
+          description: |
+            The pickup the item came in: one of that client's, otherwise `422`. Only with `client`.
+    ItemClient:
+      type: object
+      description: The client an item is sold for, as lists and the item screen name them.
+      required:
+        - id
+        - number
+        - name
+        - codeLetters
+        - color
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        number:
+          type: integer
+          format: int32
+          minimum: 1
+          description: The client's number, as in "Client 1".
+        name:
+          type: string
+          maxLength: 120
+        codeLetters:
+          $ref: '#/components/schemas/ClientCodeLetters'
+        color:
+          $ref: '#/components/schemas/ClientColor'
+    ItemPickup:
+      type: object
+      description: The pickup a client's item came in.
+      required:
+        - id
+        - pickedUpOn
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        pickedUpOn:
+          type: string
+          format: date
     ItemDetails:
       type: object
       description: |
@@ -5739,6 +6162,11 @@ components:
       properties:
         details:
           $ref: '#/components/schemas/ItemDetails'
+        owner:
+          $ref: '#/components/schemas/ItemOwnerChoice'
+          description: |
+            Whose the item is. A client's item takes the client's next code (`Item.clientCode`) in
+            the same transaction. Left out, the item is `unsorted` and waits under "To sort".
     ItemReplace:
       type: object
       required:
@@ -5797,6 +6225,25 @@ components:
           description: |
             Read-only; the haul the item is part of. Its `details.cost` is then its share of the
             haul, which only the haul changes (`replaceHaul`, `addHaulItems`, `removeHaulItem`).
+        ownership:
+          $ref: '#/components/schemas/ItemOwnership'
+          description: |
+            Read-only; whose the item is. The server always sends it; `setItemsOwner` changes it.
+        client:
+          $ref: '#/components/schemas/ItemClient'
+          description: Read-only; the client the item is sold for. Present exactly with `client`.
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: |
+            Read-only; the code the seller sees, once the item has one (`setItemClientCode`). Only
+            a client's item has one.
+        pickup:
+          $ref: '#/components/schemas/ItemPickup'
+          description: Read-only; the pickup the item came in, when the seller named one.
+        returnedOn:
+          type: string
+          format: date
+          description: Read-only; the day the seller gave the unsold item back to its client.
         photos:
           type: array
           description: In display order; the first is the cover.
@@ -5943,6 +6390,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ListingStatusSummary'
+        ownership:
+          $ref: '#/components/schemas/ItemOwnership'
+          description: |
+            Whose the item is. The server always sends it.
+        client:
+          $ref: '#/components/schemas/ItemClient'
+          description: The client the item is sold for. Present exactly with `client`.
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: |
+            The code the seller sees, once the item has one (`setItemClientCode`). Only
+            a client's item has one.
+        pickup:
+          $ref: '#/components/schemas/ItemPickup'
+          description: The pickup the item came in, when the seller named one.
+        returnedOn:
+          type: string
+          format: date
+          description: The day the seller gave the unsold item back to its client.
         createdAt:
           $ref: '#/components/schemas/Timestamp'
         updatedAt:
@@ -6677,6 +7143,12 @@ components:
           minimum: 0
           maximum: 999
           description: The item's place in the haul, 0 first.
+        owner:
+          $ref: '#/components/schemas/ItemOwnerChoice'
+          description: |
+            Whose the new item is, as for `createItem`: a client's item takes the client's next
+            code, so a bag's items get consecutive codes in the order they are added. Left out, the
+            item is `unsorted`. Ignored for a position the batch already has.
     ItemBatchItemSubmit:
       type: object
       required:
@@ -14596,6 +15068,344 @@ components:
           uniqueItems: true
           items:
             $ref: '#/components/schemas/Id'
+    ClientColor:
+      description: |
+        A `KnownClientColor`, or a shade added after this client was built. Clients draw an unknown
+        shade with a neutral color.
+      anyOf:
+        - $ref: '#/components/schemas/KnownClientColor'
+        - type: string
+          maxLength: 64
+    KnownClientColor:
+      type: string
+      description: |
+        The named shade that marks a client's items everywhere. Each app's design system draws the
+        name in light and dark; no color value is ever stored or sent.
+      enum:
+        - coral
+        - tangerine
+        - sunflower
+        - lime
+        - emerald
+        - teal
+        - sky
+        - cobalt
+        - violet
+        - magenta
+    ClientUpdateCadence:
+      description: |
+        A `KnownClientUpdateCadence`, or a choice added after this client was built. Clients show an
+        unknown choice generically.
+      anyOf:
+        - $ref: '#/components/schemas/KnownClientUpdateCadence'
+        - type: string
+          maxLength: 64
+    KnownClientUpdateCadence:
+      type: string
+      description: |
+        When the client wants to hear how their items are doing: `weekly`, or `before_payday` (once,
+        before the seller pays them for the month).
+      enum:
+        - weekly
+        - before_payday
+    ClientCodeLetters:
+      type: string
+      description: |
+        The capitals a client's item codes start with, `JR` in `JR044`: 2 to 4 letters, usually the
+        client's initials. No two clients of an account share them.
+      pattern: ^[A-Z]{2,4}$
+      minLength: 2
+      maxLength: 4
+    ClientPayoutMethod:
+      type: object
+      description: |
+        How the client is paid: a label and a short handle. It is a note for the seller, who pays
+        by hand; never an account, card, or routing number.
+      required:
+        - label
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Such as `Venmo`, `Zelle`, or `Cash`.
+        handle:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: The client's name there, such as `@jane-roe`.
+    Client:
+      type: object
+      description: |
+        A person whose items the seller sells for them (docs/features/clients.md). `number` is
+        theirs for good: the app calls them "Client 1" in lists and shows the name on their page.
+      required:
+        - id
+        - number
+        - name
+        - codeLetters
+        - color
+        - updateCadence
+        - itemCount
+        - nextCode
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        number:
+          type: integer
+          format: int32
+          minimum: 1
+          description: |
+            1 for the account's first client, 2 for the next. Never changed, and never given to
+            another client, even after this one is deleted.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        codeLetters:
+          $ref: '#/components/schemas/ClientCodeLetters'
+        color:
+          $ref: '#/components/schemas/ClientColor'
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 32
+        email:
+          type: string
+          minLength: 3
+          maxLength: 254
+        updateCadence:
+          $ref: '#/components/schemas/ClientUpdateCadence'
+        payoutMethod:
+          $ref: '#/components/schemas/ClientPayoutMethod'
+        itemCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Every item of this client in Listora, sold ones included.
+        nextCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code this client's next item takes, such as `JR045`.
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+    ClientList:
+      type: object
+      description: Every client of the account (at most 200), and how many items are not a client's.
+      required:
+        - data
+        - unsortedItemCount
+        - ownItemCount
+      properties:
+        data:
+          type: array
+          description: By `number`, the first client first.
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/Client'
+        unsortedItemCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: |
+            Items the seller has not sorted yet ("To sort"): neither their own nor a client's. The
+            app hides the section once this is 0.
+        ownItemCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: The seller's own items ("My own").
+    ClientCreate:
+      type: object
+      required:
+        - name
+        - codeLetters
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Stored trimmed; blank is `422`.
+        codeLetters:
+          type: string
+          minLength: 2
+          maxLength: 4
+          description: |
+            2 to 4 letters, stored in capitals. Letters another client of the account has are
+            `409 already_exists`; the seller adds a letter to tell the two apart.
+        color:
+          $ref: '#/components/schemas/KnownClientColor'
+          description: Left out, the server picks the shade the fewest clients have.
+        phone:
+          type: string
+          maxLength: 32
+          description: Digits, spaces, and `+ - ( ) .`; blank or left out means none.
+        email:
+          type: string
+          maxLength: 254
+          description: Blank or left out means none.
+        updateCadence:
+          $ref: '#/components/schemas/KnownClientUpdateCadence'
+          description: '`before_payday` when left out.'
+        payoutMethod:
+          $ref: '#/components/schemas/ClientPayoutMethod'
+    ClientReplace:
+      type: object
+      description: |
+        The client's details as a whole: `phone`, `email`, and `payoutMethod` left out are cleared.
+        The number never changes. Changing `codeLetters` changes the codes given out from now on;
+        codes already on items stay as they are.
+      required:
+        - name
+        - codeLetters
+        - color
+        - updateCadence
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        codeLetters:
+          type: string
+          minLength: 2
+          maxLength: 4
+        color:
+          $ref: '#/components/schemas/KnownClientColor'
+        phone:
+          type: string
+          maxLength: 32
+        email:
+          type: string
+          maxLength: 254
+        updateCadence:
+          $ref: '#/components/schemas/KnownClientUpdateCadence'
+        payoutMethod:
+          $ref: '#/components/schemas/ClientPayoutMethod'
+    ClientCodeLettersSuggestion:
+      type: object
+      description: Code letters to offer for a new client's name.
+      required:
+        - letters
+      properties:
+        initials:
+          $ref: '#/components/schemas/ClientCodeLetters'
+          description: |
+            The name's initials (`JR` for Jane Roe); absent when the name has no two letters to take.
+            When they differ from `letters`, another client already has them.
+        letters:
+          $ref: '#/components/schemas/ClientCodeLetters'
+          description: |
+            Letters no client of the account has: the initials, or the initials with the next letter
+            of the name added (`JRO`).
+    ClientPickup:
+      type: object
+      description: |
+        The day the seller took a bag of a client's items. The client's 90 days count from it
+        (docs/features/pickups.md).
+      required:
+        - id
+        - clientId
+        - pickedUpOn
+        - itemCount
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        clientId:
+          $ref: '#/components/schemas/Id'
+        pickedUpOn:
+          type: string
+          format: date
+        itemCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: The items that came in this pickup.
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+        updatedAt:
+          $ref: '#/components/schemas/Timestamp'
+    ClientPickupList:
+      type: object
+      description: A client's pickups, at most 500.
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          description: The newest pickup day first.
+          maxItems: 500
+          items:
+            $ref: '#/components/schemas/ClientPickup'
+    ClientPickupCreate:
+      type: object
+      required:
+        - pickedUpOn
+      properties:
+        pickedUpOn:
+          type: string
+          format: date
+          description: The day of the pickup, in the seller's own calendar; the app fills in today.
+    ClientPickupReplace:
+      type: object
+      required:
+        - pickedUpOn
+      properties:
+        pickedUpOn:
+          type: string
+          format: date
+    ItemsOwnerSet:
+      type: object
+      required:
+        - itemIds
+        - owner
+      properties:
+        itemIds:
+          type: array
+          description: |
+            The items to move, in the order codes are given out with `assignCodes`. An id that is
+            not an item of this account is `422` with a `fieldErrors` entry.
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Id'
+        owner:
+          $ref: '#/components/schemas/ItemOwnerChoice'
+        assignCodes:
+          type: boolean
+          default: false
+          description: |
+            `true`, with a client as the owner: each item that has no code afterwards takes the
+            client's next one. Left out, the items wait for `setItemClientCode`, so the seller can
+            type the codes already written down.
+    ItemsOwnerResult:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          description: The named items as they are now, in the order of `itemIds`.
+          maxItems: 200
+          items:
+            $ref: '#/components/schemas/ItemSummary'
+    ItemClientCodeSet:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 16
+          description: |
+            A code the seller typed, such as `JR044`: the client's own letters and a number from 1
+            to 999999. Small letters, a space or dash before the number, and missing or extra
+            leading zeros are accepted and stored the one way (`jr 44` is `JR044`). Left out: the
+            item takes its client's next code, unless it already has one, which it keeps.
     ScanPrices:
       type: object
       description: |

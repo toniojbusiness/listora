@@ -5,6 +5,20 @@ export {
   parseConnectTimeoutMs,
 } from './config.ts';
 export type { MigrateCommand, MigrateConfig } from './config.ts';
+export {
+  allocateClientCode,
+  allocateClientNumber,
+  CLIENT_CODE_LETTERS_PATTERN,
+  CLIENT_CODE_PATTERN,
+  clientCodeTaken,
+  ClientCodeAllocationError,
+  formatClientCode,
+  lockClientCodes,
+  MAX_CLIENT_CODE_NUMBER,
+  MAX_CLIENT_NUMBER,
+  noteClientCodeUsed,
+  parseClientCode,
+} from './client-codes.ts';
 export { lockConnections } from './connection-locks.ts';
 export { createDatabase, createPool, inTransaction, parseSafeInteger } from './database.ts';
 export type { DatabaseOptions, DatabasePool, Db, DbExecutor, DbTransaction } from './database.ts';

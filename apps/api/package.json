@@ -20,6 +20,7 @@
     "@listora/automation": "*",
     "@listora/batches": "*",
     "@listora/connections": "*",
+    "@listora/consignment": "*",
     "@listora/db": "*",
     "@listora/email-sales": "*",
     "@listora/imports": "*",

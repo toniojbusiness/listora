@@ -6,6 +6,7 @@ import type {
   UserSettableItemStatus,
 } from '@listora/api-contract';
 import {
+  ClientCodeAllocationError,
   inTransaction,
   SkuAllocationError,
   type DbExecutor,
@@ -18,6 +19,8 @@ import type { ObjectStorage } from '@listora/storage';
 import type { FastifyInstance } from 'fastify';
 
 import { writeAudit } from '../audit.ts';
+import { newItemOwnerColumns, ownerAudit, resolveOwner } from '../clients/owner.ts';
+import { itemOwnerViews } from '../clients/views.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
@@ -75,6 +78,9 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       search: query.q,
       marketplace: query.marketplace,
       brand: query.brand,
+      ownership: query.ownership,
+      clientId: query.clientId,
+      pickupId: query.pickupId,
       attention: query.attention,
       sort,
       after:
@@ -85,9 +91,10 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
     });
     const page = rows.slice(0, limit);
     const ids = page.map((row) => row.id);
-    const [covers, listingRows] = await Promise.all([
+    const [covers, listingRows, owners] = await Promise.all([
       coverPhotoRows(db, tenant, ids),
       itemListingRows(db, tenant, ids),
+      itemOwnerViews(db, tenant, page),
     ]);
     const states = await listingStates(db, tenant, [...listingRows.values()].flat());
     const listings = Map.groupBy(states, (state) => state.row.item_id);
@@ -96,7 +103,13 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       status: 200,
       body: {
         data: page.map((row) =>
-          itemSummaryView(row, covers.get(row.id), deps.storage, listings.get(row.id)),
+          itemSummaryView(
+            row,
+            covers.get(row.id),
+            deps.storage,
+            listings.get(row.id),
+            owners.get(row.id),
+          ),
         ),
         ...(rows.length > limit && last
           ? { nextCursor: encodeSortCursor(sort, last.sort_key) }
@@ -109,6 +122,8 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
     inTransaction(db, async (trx) => {
       const details = normalizeDetails(body.details);
       await assertValidDetails(trx, tenant, undefined, details);
+      const owner =
+        body.owner === undefined ? undefined : await resolveOwner(trx, tenant, body.owner, 'owner');
       let row: InventoryItem;
       try {
         row = await insertItem(
@@ -116,6 +131,7 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
           tenant,
           columnsFromDetails(details),
           provenanceAfterWrite(details, undefined),
+          await newItemOwnerColumns(trx, tenant, owner),
         );
       } catch (error) {
         throw translateWriteError(error);
@@ -123,7 +139,11 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       await writeAudit(trx, tenant, {
         itemId: row.id,
         action: 'item.created',
-        changes: { sku: row.sku, ...changedDetails({}, detailsFromRow(row)) },
+        changes: {
+          sku: row.sku,
+          ...ownerAudit(row, owner?.ownership === 'client' ? owner.client : undefined),
+          ...changedDetails({}, detailsFromRow(row)),
+        },
       });
       return { status: 201, body: await itemView(trx, tenant, row, deps) };
     }),
@@ -377,7 +397,7 @@ export function versionConflict(): ApiError {
   );
 }
 
-/** The database's last word on references and SKUs, for races the checks above cannot see. */
+/** The database's last word on references and codes, for races the checks above cannot see. */
 export function translateWriteError(error: unknown): unknown {
   if (error instanceof SkuAllocationError) {
     return new ApiError(
@@ -386,6 +406,13 @@ export function translateWriteError(error: unknown): unknown {
       {
         cause: error,
       },
+    );
+  }
+  if (error instanceof ClientCodeAllocationError) {
+    return new ApiError(
+      'invalid_state_transition',
+      'This client has used all of its code numbers.',
+      { cause: error },
     );
   }
   if (

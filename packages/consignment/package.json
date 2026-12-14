@@ -1,0 +1,19 @@
+{
+  "name": "@listora/consignment",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Consignment money: the deal's terms, the split of a client item's sale between the seller and the client, monthly statements, and payouts (docs/features/consignment.md).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@listora/db": "*",
+    "@listora/sales": "*",
+    "@listora/shared": "*",
+    "kysely": "^0.29.7"
+  },
+  "devDependencies": {
+    "@listora/testing": "*"
+  }
+}

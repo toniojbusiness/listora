@@ -279,7 +279,17 @@ export function variantColumns(variant: ListingVariant) {
   };
 }
 
-/** A new `draft` listing: Listora's variant, nothing sent to the marketplace yet. */
+/** The reference a listing of an item is posted under: its client code, else its system code. */
+const itemReference = sql<string>`coalesce(inventory_item.client_code, inventory_item.sku)`.as(
+  'reference',
+);
+
+/**
+ * A new `draft` listing: Listora's variant, nothing sent to the marketplace yet. Its reference
+ * (`external_sku`, the line the scripts write into the listing's text and look for to find the
+ * listing again, adapter/sku-line.ts) is the item's code as the seller knows it: the client code,
+ * or the system code of an item without one.
+ */
 export async function insertDraftListing(
   trx: DbTransaction,
   tenant: Tenant,
@@ -298,6 +308,12 @@ export async function insertDraftListing(
       marketplace: input.marketplace,
       connection_id: input.connectionId,
       status: 'draft',
+      external_sku: (eb) =>
+        eb
+          .selectFrom('inventory_item')
+          .select(itemReference)
+          .where('inventory_item.account_id', '=', tenant.accountId)
+          .where('inventory_item.id', '=', input.itemId),
       ...variantColumns(input.variant),
     })
     .returning('id')
@@ -305,6 +321,50 @@ export async function insertDraftListing(
   const row = await findListing(trx, tenant, id);
   if (!row) throw new Error(`listing ${id} vanished inside its own transaction`);
   return row;
+}
+
+/**
+ * Brings the reference of these items' listings that were never posted in step with the items'
+ * codes, after a code changed (docs/features/clients.md, "The code in a listing"). A listing is
+ * never posted while it is a `draft` no marketplace listing was ever named for, and none of its
+ * operations but canceled ones exists (a canceled one never reached the marketplace). Every
+ * other listing keeps the reference it was posted with, whatever happens to the item's code:
+ * that line is how the scripts find it again, so changing it could post the item twice.
+ */
+export async function followItemReferences(
+  trx: DbTransaction,
+  tenant: Tenant,
+  itemIds: readonly string[],
+): Promise<void> {
+  if (itemIds.length === 0) return;
+  await trx
+    .updateTable('marketplace_listing')
+    .set({
+      external_sku: (eb) =>
+        eb
+          .selectFrom('inventory_item')
+          .select(itemReference)
+          .whereRef('inventory_item.account_id', '=', 'marketplace_listing.account_id')
+          .whereRef('inventory_item.id', '=', 'marketplace_listing.item_id'),
+    })
+    .where('account_id', '=', tenant.accountId)
+    .where('item_id', 'in', itemIds)
+    .where('status', '=', 'draft')
+    .where('external_listing_id', 'is', null)
+    .where('pending_external_listing_id', 'is', null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('marketplace_operation as operation')
+            .select('operation.id')
+            .whereRef('operation.account_id', '=', 'marketplace_listing.account_id')
+            .whereRef('operation.listing_id', '=', 'marketplace_listing.id')
+            .where('operation.status', '<>', 'canceled'),
+        ),
+      ),
+    )
+    .execute();
 }
 
 /**

@@ -1,0 +1,294 @@
+ClientColor:
+  description: |
+    A `KnownClientColor`, or a shade added after this client was built. Clients draw an unknown
+    shade with a neutral color.
+  anyOf:
+    - $ref: '#/KnownClientColor'
+    - type: string
+      maxLength: 64
+KnownClientColor:
+  type: string
+  description: |
+    The named shade that marks a client's items everywhere. Each app's design system draws the
+    name in light and dark; no color value is ever stored or sent.
+  enum: [coral, tangerine, sunflower, lime, emerald, teal, sky, cobalt, violet, magenta]
+ClientUpdateCadence:
+  description: |
+    A `KnownClientUpdateCadence`, or a choice added after this client was built. Clients show an
+    unknown choice generically.
+  anyOf:
+    - $ref: '#/KnownClientUpdateCadence'
+    - type: string
+      maxLength: 64
+KnownClientUpdateCadence:
+  type: string
+  description: |
+    When the client wants to hear how their items are doing: `weekly`, or `before_payday` (once,
+    before the seller pays them for the month).
+  enum: [weekly, before_payday]
+ClientCodeLetters:
+  type: string
+  description: |
+    The capitals a client's item codes start with, `JR` in `JR044`: 2 to 4 letters, usually the
+    client's initials. No two clients of an account share them.
+  pattern: '^[A-Z]{2,4}$'
+  minLength: 2
+  maxLength: 4
+ClientPayoutMethod:
+  type: object
+  description: |
+    How the client is paid: a label and a short handle. It is a note for the seller, who pays
+    by hand; never an account, card, or routing number.
+  required: [label]
+  properties:
+    label:
+      type: string
+      minLength: 1
+      maxLength: 40
+      description: Such as `Venmo`, `Zelle`, or `Cash`.
+    handle:
+      type: string
+      minLength: 1
+      maxLength: 80
+      description: The client's name there, such as `@jane-roe`.
+Client:
+  type: object
+  description: |
+    A person whose items the seller sells for them (docs/features/clients.md). `number` is
+    theirs for good: the app calls them "Client 1" in lists and shows the name on their page.
+  required:
+    [id, number, name, codeLetters, color, updateCadence, itemCount, nextCode, createdAt, updatedAt]
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+    number:
+      type: integer
+      format: int32
+      minimum: 1
+      description: |
+        1 for the account's first client, 2 for the next. Never changed, and never given to
+        another client, even after this one is deleted.
+    name:
+      type: string
+      minLength: 1
+      maxLength: 120
+    codeLetters:
+      $ref: '#/ClientCodeLetters'
+    color:
+      $ref: '#/ClientColor'
+    phone:
+      type: string
+      minLength: 1
+      maxLength: 32
+    email:
+      type: string
+      minLength: 3
+      maxLength: 254
+    updateCadence:
+      $ref: '#/ClientUpdateCadence'
+    payoutMethod:
+      $ref: '#/ClientPayoutMethod'
+    itemCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: Every item of this client in Listora, sold ones included.
+    nextCode:
+      $ref: './items.yaml#/ClientCode'
+      description: The code this client's next item takes, such as `JR045`.
+    createdAt:
+      $ref: './common.yaml#/Timestamp'
+    updatedAt:
+      $ref: './common.yaml#/Timestamp'
+ClientList:
+  type: object
+  description: Every client of the account (at most 200), and how many items are not a client's.
+  required: [data, unsortedItemCount, ownItemCount]
+  properties:
+    data:
+      type: array
+      description: By `number`, the first client first.
+      maxItems: 200
+      items:
+        $ref: '#/Client'
+    unsortedItemCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: |
+        Items the seller has not sorted yet ("To sort"): neither their own nor a client's. The
+        app hides the section once this is 0.
+    ownItemCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: The seller's own items ("My own").
+ClientCreate:
+  type: object
+  required: [name, codeLetters]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 120
+      description: Stored trimmed; blank is `422`.
+    codeLetters:
+      type: string
+      minLength: 2
+      maxLength: 4
+      description: |
+        2 to 4 letters, stored in capitals. Letters another client of the account has are
+        `409 already_exists`; the seller adds a letter to tell the two apart.
+    color:
+      $ref: '#/KnownClientColor'
+      description: Left out, the server picks the shade the fewest clients have.
+    phone:
+      type: string
+      maxLength: 32
+      description: Digits, spaces, and `+ - ( ) .`; blank or left out means none.
+    email:
+      type: string
+      maxLength: 254
+      description: Blank or left out means none.
+    updateCadence:
+      $ref: '#/KnownClientUpdateCadence'
+      description: '`before_payday` when left out.'
+    payoutMethod:
+      $ref: '#/ClientPayoutMethod'
+ClientReplace:
+  type: object
+  description: |
+    The client's details as a whole: `phone`, `email`, and `payoutMethod` left out are cleared.
+    The number never changes. Changing `codeLetters` changes the codes given out from now on;
+    codes already on items stay as they are.
+  required: [name, codeLetters, color, updateCadence]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 120
+    codeLetters:
+      type: string
+      minLength: 2
+      maxLength: 4
+    color:
+      $ref: '#/KnownClientColor'
+    phone:
+      type: string
+      maxLength: 32
+    email:
+      type: string
+      maxLength: 254
+    updateCadence:
+      $ref: '#/KnownClientUpdateCadence'
+    payoutMethod:
+      $ref: '#/ClientPayoutMethod'
+ClientCodeLettersSuggestion:
+  type: object
+  description: Code letters to offer for a new client's name.
+  required: [letters]
+  properties:
+    initials:
+      $ref: '#/ClientCodeLetters'
+      description: |
+        The name's initials (`JR` for Jane Roe); absent when the name has no two letters to take.
+        When they differ from `letters`, another client already has them.
+    letters:
+      $ref: '#/ClientCodeLetters'
+      description: |
+        Letters no client of the account has: the initials, or the initials with the next letter
+        of the name added (`JRO`).
+ClientPickup:
+  type: object
+  description: |
+    The day the seller took a bag of a client's items. The client's 90 days count from it
+    (docs/features/pickups.md).
+  required: [id, clientId, pickedUpOn, itemCount, createdAt, updatedAt]
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+    clientId:
+      $ref: './common.yaml#/Id'
+    pickedUpOn:
+      type: string
+      format: date
+    itemCount:
+      type: integer
+      format: int32
+      minimum: 0
+      description: The items that came in this pickup.
+    createdAt:
+      $ref: './common.yaml#/Timestamp'
+    updatedAt:
+      $ref: './common.yaml#/Timestamp'
+ClientPickupList:
+  type: object
+  description: A client's pickups, at most 500.
+  required: [data]
+  properties:
+    data:
+      type: array
+      description: The newest pickup day first.
+      maxItems: 500
+      items:
+        $ref: '#/ClientPickup'
+ClientPickupCreate:
+  type: object
+  required: [pickedUpOn]
+  properties:
+    pickedUpOn:
+      type: string
+      format: date
+      description: The day of the pickup, in the seller's own calendar; the app fills in today.
+ClientPickupReplace:
+  type: object
+  required: [pickedUpOn]
+  properties:
+    pickedUpOn:
+      type: string
+      format: date
+ItemsOwnerSet:
+  type: object
+  required: [itemIds, owner]
+  properties:
+    itemIds:
+      type: array
+      description: |
+        The items to move, in the order codes are given out with `assignCodes`. An id that is
+        not an item of this account is `422` with a `fieldErrors` entry.
+      minItems: 1
+      maxItems: 200
+      uniqueItems: true
+      items:
+        $ref: './common.yaml#/Id'
+    owner:
+      $ref: './items.yaml#/ItemOwnerChoice'
+    assignCodes:
+      type: boolean
+      default: false
+      description: |
+        `true`, with a client as the owner: each item that has no code afterwards takes the
+        client's next one. Left out, the items wait for `setItemClientCode`, so the seller can
+        type the codes already written down.
+ItemsOwnerResult:
+  type: object
+  required: [data]
+  properties:
+    data:
+      type: array
+      description: The named items as they are now, in the order of `itemIds`.
+      maxItems: 200
+      items:
+        $ref: './items.yaml#/ItemSummary'
+ItemClientCodeSet:
+  type: object
+  properties:
+    code:
+      type: string
+      minLength: 1
+      maxLength: 16
+      description: |
+        A code the seller typed, such as `JR044`: the client's own letters and a number from 1
+        to 999999. Small letters, a space or dash before the number, and missing or extra
+        leading zeros are accepted and stored the one way (`jr 44` is `JR044`). Left out: the
+        item takes its client's next code, unless it already has one, which it keeps.
