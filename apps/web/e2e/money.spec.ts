@@ -2,6 +2,7 @@
 // a client's item that sold on Poshmark, its fees an estimate until the site's payout is typed.
 // Every amount on the page is one the API answered: the tests read the API's answers and look
 // for those figures, and nothing is computed in the browser.
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import {
@@ -54,6 +55,27 @@ function watchPage(page: Page): string[] {
   page.on('pageerror', (error) => problems.push(error.message));
   return problems;
 }
+
+/** What an accessibility scan of the page finds (WCAG 2.2 A and AA, and best practices). */
+async function scan(page: Page): Promise<string[]> {
+  // What moves (a dialog opening, a toast) is scanned once it has settled.
+  await page.evaluate(async () => {
+    const moving = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(moving.map((animation) => animation.finished));
+  });
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze();
+  return results.violations.map(
+    (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
+  );
+}
+
+/** Whether the page is wider than its window, so that it would scroll sideways. */
+const overflows = (page: Page): Promise<boolean> =>
+  page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
 /** Every answer of the API to the page for `path`, as they arrive. */
 function answers<Body>(page: Page, path: string): Body[] {
@@ -121,6 +143,7 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   await expect(row).toContainText(`${sale.client.name} · Venmo @mo-vance`);
   await expect(row).toContainText('1 estimated');
   await expect(main.getByText('Take-home (estimated)')).toBeVisible();
+  expect(await scan(page)).toEqual([]);
 
   await row.getByRole('link', { name: clientLabel, exact: true }).click();
   await expect(
@@ -138,11 +161,13 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   await expect(items.getByText(sale.item.clientCode)).toBeVisible();
   await expect(items.getByText('Estimated fees')).toBeVisible();
   await expect(items.getByText(/^Sold .+ on Poshmark$/)).toBeVisible();
+  expect(await scan(page)).toEqual([]);
 
   // Type the payout Poshmark showed: $80.00 of the $100.00 sale. The split is final.
   await items.getByRole('button', { name: 'Type the payout Poshmark showed' }).click();
   const payout = page.getByRole('dialog', { name: "Site's payout" });
   await payout.getByLabel('Payout Poshmark showed').fill('80');
+  expect(await scan(page)).toEqual([]);
   await payout.getByRole('button', { name: 'Save payout' }).click();
   await expect(payout).toBeHidden();
   await expect(items.getByText('Estimated fees')).toHaveCount(0);
@@ -176,6 +201,8 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   await pay.getByRole('button', { name: 'Mark paid' }).click();
   await expect(pay.getByRole('alert')).toContainText('Not marked paid');
   await expect(pay.getByText('$36.00', { exact: true })).toBeVisible();
+  // The refusal in the dialog, and the page behind it, read well too.
+  expect(await scan(page)).toEqual([]);
   await expect(pay.getByText('$32.00', { exact: true })).toHaveCount(0);
   await expect(main.getByRole('region', { name: 'Payout' })).toHaveCount(0);
 
@@ -184,6 +211,7 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   await expect(pay).toBeHidden();
   const paid = main.getByRole('region', { name: 'Payout' });
   await expect(paid).toContainText('$36.00');
+  expect(await scan(page)).toEqual([]);
   await expect(paid).toContainText('Venmo @mo-vance');
   await expect(main.getByRole('button', { name: /Mark paid/ })).toHaveCount(0);
   await expect(items.getByRole('button', { name: /Type the payout/ })).toHaveCount(0);
@@ -282,6 +310,7 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
 
   const bought = main.getByRole('listitem').filter({ hasText: what });
   await expect(bought).toContainText('$12.50');
+  expect(await scan(page)).toEqual([]);
   // Recorded once, with its key; it shows in the log, which reads only the supplies category.
   expect(expenseKeys).toHaveLength(1);
   expect(expenseKeys[0]).toBeTruthy();
@@ -306,6 +335,15 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
       .getByText('Spent on supplies')
       .locator('xpath=ancestor::div[1]'),
   ).toContainText(dollars(after.supplies));
+
+  // Money in dark, at a phone's width: nothing is cut off or scrolls sideways, and it reads well.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(takeHome.getByText(/^Take-home/)).toBeVisible();
+  expect(await overflows(page)).toBe(false);
+  expect(await scan(page)).toEqual([]);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 1280, height: 720 });
 
   // One recorded by mistake is deleted, after asking.
   await main.getByRole('link', { name: 'Supplies log' }).click();
