@@ -16,6 +16,12 @@ const OTHER = 'profit.other@example.com';
 const NEW_YORK = 'America/New_York';
 const OCTOBER = { from: '2026-10-01', to: '2026-10-31', timeZone: NEW_YORK };
 
+/** Today for the API: two weeks past the period, so every age below is the same on any day. */
+const TODAY = Date.parse('2026-11-15T17:00:00Z');
+
+/** When an item sold in October was only added afterwards, as a seller records an old sale. */
+const ADDED_LATER = new Date('2026-11-10T16:00:00Z');
+
 const usd = (amountCents: number) => ({ amountCents, currency: 'USD' as const });
 const DAY_MS = 86_400_000;
 
@@ -27,6 +33,7 @@ describe('the profit dashboard (real Postgres)', () => {
 
   beforeAll(async () => {
     api = await createTestApi('profit');
+    api.clock.now = TODAY;
     token = await api.signIn(OWNER);
     accountId = (await api.tenantOf(OWNER)).accountId;
   });
@@ -199,7 +206,12 @@ describe('the profit dashboard (real Postgres)', () => {
       });
       // A Nike bundle on Mercari on Oct 20: one item without a cost, a label bought outside
       // the payout, and estimated fees.
-      const sneakers = await item({ brand: 'Nike', category: 'shoes/sneakers', costCents: 500 });
+      const sneakers = await item({
+        brand: 'Nike',
+        category: 'shoes/sneakers',
+        costCents: 500,
+        createdAt: ADDED_LATER,
+      });
       const hoodie = await item({
         brand: 'nike',
         category: 'clothing/tops/hoodies_sweatshirts',
@@ -217,7 +229,12 @@ describe('the profit dashboard (real Postgres)', () => {
         fees: [{ kind: 'marketplace', amountCents: 400, estimated: true }],
       });
       // Sold at 22:00 on Oct 31 in New York, which is already November in UTC.
-      const scarf = await item({ brand: 'Gap', category: 'accessories/scarves', costCents: 100 });
+      const scarf = await item({
+        brand: 'Gap',
+        category: 'accessories/scarves',
+        costCents: 100,
+        createdAt: ADDED_LATER,
+      });
       await sale({
         marketplace: 'depop',
         soldAt: '2026-11-01T02:00:00Z',
@@ -273,8 +290,8 @@ describe('the profit dashboard (real Postgres)', () => {
         averageSalePrice: usd(2350),
         averageProfitPerItem: usd(1414),
         // The sneakers and the scarf were added after they sold (as when a seller records an
-        // old sale) and count as zero days, so the average depends on today's date.
-        averageDaysToSell: expect.any(Number) as number,
+        // old sale) and count as zero days: (10 + 0 + 10 + 0) / 4.
+        averageDaysToSell: 5,
         // 4 sold of 4 + 2 listed.
         sellThroughBasisPoints: 6667,
         feesEstimated: true,
@@ -386,17 +403,15 @@ describe('the profit dashboard (real Postgres)', () => {
 
     const response = await api.call('getProfit', {
       token,
-      query: { from: '2026-10-01', to: '2026-10-31', timeZone: NEW_YORK },
+      query: OCTOBER,
     });
     const { deadStock } = response.body;
-    // The two items listed above were added on Oct 5 and Sep 1; their age counts from then.
-    const addedOver60 = [Date.parse('2026-10-05'), Date.parse('2026-09-01')].filter(
-      (added) => Date.parse(today(NEW_YORK)) - added > 60 * DAY_MS,
-    ).length;
-    expect(deadStock.over90Days.itemCount).toBeGreaterThanOrEqual(1);
+    // Of the two items listed above, the one added on Sep 1 is 75 days old, the one added on
+    // Oct 5 only 41.
+    expect(deadStock.over90Days).toEqual({ itemCount: 1, cost: usd(700), missingCostCount: 0 });
     expect(deadStock.over60Days).toEqual({
-      itemCount: 2 + addedOver60,
-      cost: usd(700 + 300 * addedOver60),
+      itemCount: 3,
+      cost: usd(700 + 300),
       missingCostCount: 1,
     });
     expect(deadStock.oldest[0]).toMatchObject({

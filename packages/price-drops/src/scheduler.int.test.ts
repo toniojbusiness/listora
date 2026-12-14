@@ -220,8 +220,10 @@ describe('the price drop schedule', () => {
   it('shows every planned drop first, waiting out the day of notice after a rule is made', async () => {
     const { accountId, connectionId } = await seller();
     const made = await createDropRule(db, accountId, { scope: 'brand', brand: 'Patagonia' }, TERMS);
-    const due = await listing(accountId, connectionId, ago(60 * DAY));
-    const later = await listing(accountId, connectionId, ago(10 * DAY));
+    // The rule is armed on the database's clock, not the schedule's: count from there.
+    const armed = made.armedAt.getTime();
+    const due = await listing(accountId, connectionId, new Date(armed - 60 * DAY));
+    const later = await listing(accountId, connectionId, new Date(armed - 10 * DAY));
 
     const planned = await plans(accountId, made.armedAt);
     expect(planned.map(({ fact, plan }) => [fact.listingId, plan])).toEqual([
@@ -229,18 +231,18 @@ describe('the price drop schedule', () => {
         due.listingId,
         {
           state: 'scheduled',
-          at: new Date(made.armedAt.getTime() + DAY),
+          at: new Date(armed + DAY),
           priceCents: 3600,
         },
       ],
       [
         later.listingId,
-        { state: 'scheduled', at: new Date(ago(10 * DAY).getTime() + 21 * DAY), priceCents: 3600 },
+        { state: 'scheduled', at: new Date(armed - 10 * DAY + 21 * DAY), priceCents: 3600 },
       ],
     ]);
     await run(made.armedAt);
     expect(await sent(accountId)).toBe(0);
-    await run(new Date(made.armedAt.getTime() + DAY + HOUR));
+    await run(new Date(armed + DAY + HOUR));
     expect(await sent(accountId)).toBe(1);
     expect((await dropsOf(accountId)).map((drop) => drop.listing_id)).toEqual([due.listingId]);
   });
