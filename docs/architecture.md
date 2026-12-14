@@ -655,7 +655,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/server-discovery.md](features/server-discovery.md)       | How the release app finds its server: the signed settings file, publishing one, moving       |
 | [features/offline.md](features/offline.md)                         | Looking things up and adding items with no internet; an item created once                    |
 | [features/account-import.md](features/account-import.md)           | Loading a copy of one account from another server: its checks, what is loaded, running it    |
-| [features/web.md](features/web.md)                                 | The web app: its workspace, the rules every web piece keeps, the bundle guard                |
+| [features/web.md](features/web.md)                                 | The web app: sign-in and tokens, the API client, how a screen plugs in, its rules and checks |
 
 ### Former section numbers
 
