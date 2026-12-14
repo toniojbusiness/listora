@@ -36,6 +36,10 @@ public struct ListoraTextField<Field: View>: View {
                 .overlay(shape.strokeBorder(outline, lineWidth: isFocused || error != nil ? 2 : 0))
                 .accessibilityLabel(label)
                 .accessibilityHint(error ?? hint ?? "")
+                // The whole well takes the tap, like the price field's: not only the line of
+                // text in its middle, which a finger near the well's edge misses.
+                .contentShape(shape)
+                .onTapGesture { isFocused = true }
             if let message = error ?? hint {
                 Label {
                     Text(message)
