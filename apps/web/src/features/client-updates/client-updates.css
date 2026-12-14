@@ -1,0 +1,42 @@
+/*
+ * The client updates screens' own few rules. Everything else is the design language's
+ * (src/design): every color, size, and font here is one of its tokens.
+ */
+
+/* The update's words keep the line breaks the server wrote them with. */
+.cu-words {
+  margin: 0;
+  font: var(--typeBody);
+  color: var(--textPrimary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* "To: +1 555 010 0142", "Subject: ...": a quiet label and its value on one line. */
+.cu-labelled {
+  margin: 0;
+  font: var(--typeSubheadline);
+  color: var(--textPrimary);
+  overflow-wrap: anywhere;
+}
+
+.cu-labelled-label {
+  color: var(--textSecondary);
+}
+
+.cu-rule {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--separator);
+}
+
+/* A heading or a line of plain text that brings no margin of its own into a stack. */
+.cu-line {
+  margin: 0;
+}
+
+/* One line of the sent log: the day and the way, with Undo at its end. */
+.cu-sent-line {
+  min-height: var(--layoutMinimumTapTarget);
+}
