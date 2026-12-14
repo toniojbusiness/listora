@@ -89,15 +89,33 @@ struct ClientEditorView: View {
     private var color: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionHeader("Color", subtitle: "Marks this client's items everywhere. You can change it any time.")
-            FlowLayout {
-                ForEach(ClientColor.allCases) { shade in
-                    ClientColorSwatch(shade, isSelected: model.color == shade) {
-                        model.color = shade
+            // Two even rows of five where they fit (an iPhone's width, an iPad's sheet); the
+            // shades wrap as they come where five do not fit, at the largest text sizes. A row
+            // of nine with one shade left over on its own read as a mistake.
+            ViewThatFits(in: .horizontal) {
+                Grid(alignment: .top, horizontalSpacing: Spacing.xs, verticalSpacing: Spacing.xs) {
+                    ForEach(Self.colorRows, id: \.first) { row in
+                        GridRow {
+                            ForEach(row) { shade in swatch(shade) }
+                        }
                     }
-                    .accessibilityIdentifier("clients.editor.color.\(shade.rawValue)")
+                }
+                FlowLayout {
+                    ForEach(ClientColor.allCases) { shade in swatch(shade) }
                 }
             }
         }
+    }
+
+    /// The shades in rows of five.
+    private static let colorRows: [[ClientColor]] = stride(from: 0, to: ClientColor.allCases.count, by: 5)
+        .map { Array(ClientColor.allCases[$0 ..< min($0 + 5, ClientColor.allCases.count)]) }
+
+    private func swatch(_ shade: ClientColor) -> some View {
+        ClientColorSwatch(shade, isSelected: model.color == shade) {
+            model.color = shade
+        }
+        .accessibilityIdentifier("clients.editor.color.\(shade.rawValue)")
     }
 
     private var updates: some View {
