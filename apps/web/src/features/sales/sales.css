@@ -77,3 +77,9 @@
   font: var(--typeHeadline);
   text-align: center;
 }
+
+/* A section another feature hands over for a sale, when it draws nothing for this sale, is left
+   out whole: no heading stands over an empty place. */
+.sales-handed:has(.sales-handed-body:empty) {
+  display: none;
+}

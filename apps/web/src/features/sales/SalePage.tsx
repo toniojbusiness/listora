@@ -1,5 +1,6 @@
 // One sale, as the iPad's sale screen: what sold, where, and for how much; each fee (estimated
-// until the marketplace reports it); the payout and the profit; for a client's item, the split;
+// until the marketplace reports it); the payout and the profit; what other features hand over
+// for a sale (Money's split of a client's item);
 // and the delist on every other marketplace, exactly as the server words it. This page reads:
 // confirming, shipping, canceling, a return, and relisting stay on the iPad.
 import { useQuery } from '@tanstack/react-query';
@@ -76,7 +77,7 @@ function ProfitRow({ sale, split }: { readonly sale: Sale; readonly split: boole
     );
   }
   if (sale.profit === undefined) {
-    // A client's item has no cost of hers to add: the split below says what each side gets.
+    // A client's item has no cost of hers to add: Money's split says what each side gets.
     return split ? null : <p className="sales-note">Add the item&apos;s cost to see the profit.</p>;
   }
   const label = split ? 'Profit before the split' : 'Profit';
@@ -289,8 +290,8 @@ export function SalePage() {
       <DelistSection sale={found} />
       <MoneySection sale={found} />
       <DatesSection sale={found} />
-      {/* What other features hand over for a sale (the split, from Money): SaleSections.tsx. */}
-      <SaleSections sale={found} />
+      {/* What other features hand over for a sale (the split, from Money). */}
+      <SaleSections saleId={found.id} />
     </Page>
   );
 }

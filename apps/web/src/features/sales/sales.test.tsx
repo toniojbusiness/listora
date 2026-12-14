@@ -5,9 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test } from 'vitest';
 
 import { dismissToasts } from '../../design/index.ts';
+import type { WebFeature } from '../../frame/feature.ts';
 import { errorResponse, testApp, type ApiHandler, type TestApp } from '../../testing/app.tsx';
 import { feature } from './feature.ts';
-import type { Sale, SaleSplit, SalesSummary } from './words.ts';
+import type { Sale, SalesSummary } from './words.ts';
 
 const usd = (amountCents: number) => ({ amountCents, currency: 'USD' as const });
 
@@ -110,33 +111,6 @@ const summary: SalesSummary = {
   firstSoldAt: '2026-09-15T12:00:00Z',
 };
 
-const split: SaleSplit = {
-  saleId: 'sale-client',
-  lines: [
-    {
-      kind: 'sale',
-      clientId: 'client-1',
-      saleId: 'sale-client',
-      itemId: 'item-1',
-      occurredOn: '2026-12-14',
-      marketplace: 'poshmark',
-      clientCode: 'QC001',
-      title: 'Linen Blend Blazer',
-      salePrice: usd(10000),
-      shippingCharged: usd(0),
-      fees: usd(2000),
-      shipping: usd(0),
-      net: usd(8000),
-      clientShareBasisPoints: 4000,
-      clientShare: usd(3200),
-      sellerShare: usd(4800),
-      basis: 'estimated',
-    },
-  ],
-  sitePayoutNeeded: true,
-  sitePayoutAllowed: true,
-};
-
 const clientNoProfit: Sale = { ...clientSale, id: 'sale-client-no-profit' };
 delete clientNoProfit.profit;
 delete clientNoProfit.cost;
@@ -158,15 +132,44 @@ function api(overrides: ApiHandler = () => undefined): ApiHandler {
         ? Response.json({ data: SALES.slice(2) })
         : Response.json({ data: SALES.slice(0, 2), nextCursor: 'next' });
     }
-    if (pathname === '/v1/consignment/sales/sale-client/split') return Response.json(split);
     const sale = SALES.find((entry) => pathname === `/v1/sales/${entry.id}`);
     return sale === undefined ? undefined : Response.json(sale);
   };
 }
 
+/**
+ * Two other features, as the frame hands them to a sale's page: Money with the split, which
+ * draws only for the client's sale, and one more that comes before it by its order.
+ */
+const others: readonly WebFeature[] = [
+  {
+    name: 'money',
+    saleSections: [
+      {
+        id: 'split',
+        title: 'The split',
+        order: 20,
+        Component: ({ saleId }) =>
+          saleId === 'sale-client' ? <p>{`Money's split of ${saleId}`}</p> : null,
+      },
+    ],
+  },
+  {
+    name: 'items',
+    saleSections: [
+      {
+        id: 'item',
+        title: 'The item',
+        order: 10,
+        Component: ({ saleId }) => <p>{`The item of ${saleId}`}</p>,
+      },
+    ],
+  },
+];
+
 async function open(path: string, handler: ApiHandler = api()): Promise<TestApp> {
   window.history.pushState({}, '', path);
-  const app = testApp({ handler, features: [feature] });
+  const app = testApp({ handler, features: [feature, ...others] });
   app.draw();
   await app.services.session.restore();
   const user = userEvent.setup();
@@ -279,7 +282,7 @@ test('no sales yet says what puts one here; a failure is in the API’s words', 
   expect(screen.queryByText(/403|forbidden/)).toBeNull();
 });
 
-test('a client’s sale: the fees taken off, the profit before the split, and each side’s share', async () => {
+test('a client’s sale: the fees taken off and the profit before the split', async () => {
   const app = await open('/sales/sale-client');
   expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Linen Blend Blazer');
   expect(screen.getByText('Sold on Poshmark · Dec 14, 2026')).toBeDefined();
@@ -301,26 +304,42 @@ test('a client’s sale: the fees taken off, the profit before the split, and ea
   expect(fact(money, 'Payout (estimated)')).toContain('$80.00');
   expect(fact(money, 'Profit before the split (estimated)')).toContain('$80.00');
 
-  const shares = await screen.findByRole('region', { name: 'Split with your client' });
-  expect(shares.textContent).toContain("Estimated until you type Poshmark's payout");
-  expect(fact(shares, 'Left after fees and shipping')).toContain('$80.00');
-  expect(fact(shares, "Client's share (40%)")).toContain('$32.00');
-  expect(fact(shares, "Client's share (40%)")).toContain('QC001');
-  expect(fact(shares, 'Your share (estimated)')).toContain('$48.00');
-  expect(within(shares).getByRole('link', { name: 'Type it in Money' }).getAttribute('href')).toBe(
-    '/money',
-  );
   expect(screen.getByRole('link', { name: 'Open the item' }).getAttribute('href')).toBe(
     '/items/item-1',
   );
-  // The split is asked for in her time zone, and nothing on this page changes a sale.
-  expect(
-    asked(app, '/v1/consignment/sales/sale-client/split')[0]?.searchParams.get('timeZone'),
-  ).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+  // Nothing on this page changes a sale.
   expect(app.requests.every((request) => request.method === 'GET')).toBe(true);
 });
 
-test('her own sale: the marketplace’s fees, the label, the cost, and a loss; no split is asked for', async () => {
+test('a sale’s page ends with every section other features hand over, given the sale’s id', async () => {
+  await open('/sales/sale-client');
+  await screen.findByRole('heading', { level: 1, name: 'Linen Blend Blazer' });
+
+  // In the frame's order, each under its own heading, after the page's own sections.
+  const headings = screen.getAllByRole('heading', { level: 2 }).map((entry) => entry.textContent);
+  expect(headings.slice(-3)).toEqual(['Dates', 'The item', 'The split']);
+  const split = screen.getByRole('region', { name: 'The split' });
+  expect(split.textContent).toContain("Money's split of sale-client");
+  expect(split.id).toBe('split');
+  expect(screen.getByRole('region', { name: 'The item' }).textContent).toContain(
+    'The item of sale-client',
+  );
+});
+
+test('a handed-over section that draws nothing for a sale is marked to be left out whole', async () => {
+  await open('/sales/sale-own');
+  await screen.findByRole('heading', { level: 1, name: 'Trucker Jacket' });
+  // Money's split has nothing for her own item: its place is empty, and the style sheet hides
+  // an empty place with its heading (`.sales-handed:has(.sales-handed-body:empty)`).
+  const split = document.getElementById('split');
+  expect(
+    split?.closest('.sales-handed')?.querySelector('.sales-handed-body')?.childNodes,
+  ).toHaveLength(0);
+  const item = document.getElementById('item');
+  expect(item?.querySelector('.sales-handed-body')?.textContent).toBe('The item of sale-own');
+});
+
+test('her own sale: the marketplace’s fees, the label, the cost, and a loss', async () => {
   const app = await open('/sales/sale-own');
   await screen.findByRole('heading', { level: 1, name: 'Trucker Jacket' });
   const money = screen.getByRole('region', { name: 'Fees and profit' });
@@ -336,22 +355,15 @@ test('her own sale: the marketplace’s fees, the label, the cost, and a loss; n
   expect(fact('Profit')).toContain('-40.2% ROI');
   expect(money.textContent).not.toContain('estimated');
 
-  expect(screen.queryByRole('region', { name: 'Split with your client' })).toBeNull();
   expect(screen.queryByRole('region', { name: 'Other marketplaces' })).toBeNull();
   expect(screen.getByText('12-34567-89012')).toBeDefined();
-  expect(asked(app, '/v1/consignment/sales/sale-own/split')).toEqual([]);
+  // The split is Money's to ask for: this page asks only for the sale.
+  expect(app.requests.some((request) => request.url.includes('/v1/consignment/'))).toBe(false);
 });
 
 test('a client’s sale the server gave no profit for asks for no cost', async () => {
-  await open(
-    '/sales/sale-client-no-profit',
-    api((request) =>
-      new URL(request.url).pathname === '/v1/consignment/sales/sale-client-no-profit/split'
-        ? Response.json({ ...split, saleId: 'sale-client-no-profit' })
-        : undefined,
-    ),
-  );
-  expect(await screen.findByRole('region', { name: 'Split with your client' })).toBeDefined();
+  await open('/sales/sale-client-no-profit');
+  await screen.findByRole('region', { name: 'Fees and profit' });
   expect(screen.queryByText(/cost to see the profit/)).toBeNull();
 });
 

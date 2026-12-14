@@ -1,7 +1,7 @@
 // Sales and Reports in a real browser, against the local stack's real API (web piece W5): the
-// sales list, a sale with its split, the profit dashboard, the year, and each spreadsheet
-// downloaded under the server's file name. Every amount on a page is compared with the amount
-// the API answered: the page draws the server's numbers and works none out.
+// sales list, a sale with the place for Money's split, the profit dashboard, the year, and each
+// spreadsheet downloaded under the server's file name. Every amount on a page is compared with
+// the amount the API answered: the page draws the server's numbers and works none out.
 import { readFile } from 'node:fs/promises';
 
 import type { components } from '@listora/api-contract/types';
@@ -174,29 +174,24 @@ test('the sales list: her totals, each sale in the server’s numbers, and the o
   await expect(row).toBeVisible();
 });
 
-test('a sale with its split, every amount the server’s own', async ({ page, request }) => {
+test('a client’s sale: every amount the server’s own, and the place for Money’s split', async ({
+  page,
+  request,
+}) => {
   const seeded = await seedClientSale(request);
   const saleAnswer = answerTo(page, `/v1/sales/${seeded.saleId}`);
-  const splitAnswer = answerTo(page, `/v1/consignment/sales/${seeded.saleId}/split`);
   await signIn(page, request, `/sales/${seeded.saleId}`);
 
   const sale = (await (await saleAnswer).json()) as Schemas['Sale'];
-  const split = (await (await splitAnswer).json()) as Schemas['SaleSplit'];
-  const [line] = split.lines;
-  if (line === undefined) throw new Error('the seeded sale has no split line');
-
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     sale.items[0]?.title ?? seeded.item.clientCode,
   );
   await expect(page.getByText(/^Sold on Poshmark · /)).toBeVisible();
   await expect(page.getByText('New', { exact: true })).toBeVisible();
 
-  const section = (name: string): Locator => page.getByRole('region', { name });
-  const fact = (within: Locator, label: string): Locator =>
-    within.locator('.ds-fact').filter({ hasText: label });
-
-  const money = section('Fees and profit');
-  await expect(fact(money, 'Sale price')).toContainText(written(sale.salePrice));
+  const money = page.getByRole('region', { name: 'Fees and profit' });
+  const fact = (label: string): Locator => money.locator('.ds-fact').filter({ hasText: label });
+  await expect(fact('Sale price')).toContainText(written(sale.salePrice));
   expect(sale.feesEstimated).toBe(true);
   await expect(money).toContainText(
     "Fees are estimated from Poshmark's published fees until it reports them.",
@@ -205,32 +200,28 @@ test('a sale with its split, every amount the server’s own', async ({ page, re
     await expect(money).toContainText(`-${written(fee.amount)}`);
   }
   if (sale.netProceeds !== undefined) {
-    await expect(fact(money, 'Payout (estimated)')).toContainText(written(sale.netProceeds));
+    await expect(fact('Payout (estimated)')).toContainText(written(sale.netProceeds));
   }
-  if (sale.profit !== undefined) {
-    await expect(fact(money, 'Profit before the split (estimated)')).toContainText(
-      written(sale.profit),
-    );
+  if (sale.profit === undefined) {
+    // A client's item has no cost of hers to add, so the page asks for none.
+    await expect(money).not.toContainText('cost');
+  } else {
+    await expect(fact('Profit before the split (estimated)')).toContainText(written(sale.profit));
   }
-
-  const shares = section('Split with your client');
-  await expect(shares).toContainText("Estimated until you type Poshmark's payout");
-  // Typing the payout is Money's: the banner leads there.
-  await expect(shares.getByRole('link', { name: 'Type it in Money' })).toHaveAttribute(
-    'href',
-    '/money',
-  );
   await expect(page.getByRole('link', { name: 'Open the item' })).toHaveAttribute(
     'href',
     `/items/${seeded.item.id}`,
   );
-  await expect(fact(shares, 'Left after fees and shipping')).toContainText(written(line.net));
-  const rate = `${String(line.clientShareBasisPoints / 100)}%`;
-  await expect(fact(shares, `Client's share (${rate})`)).toContainText(written(line.clientShare));
-  await expect(fact(shares, `Client's share (${rate})`)).toContainText(seeded.item.clientCode);
-  await expect(fact(shares, 'Your share (estimated)')).toContainText(written(line.sellerShare));
 
-  // The way back up is the list.
+  // The split is Money's, handed over through the frame's `saleSections` and drawn last
+  // (src/features/sales/SaleSections.tsx). Whatever sections this build registers, none is a
+  // bare heading: one that draws nothing for this sale is not shown at all.
+  for (const handed of await page.locator('.sales-handed').all()) {
+    const drawn = await handed.locator('.sales-handed-body > *').count();
+    if (drawn === 0) await expect(handed).toBeHidden();
+    else await expect(handed.getByRole('heading', { level: 2 })).toBeVisible();
+  }
+  // This page changes nothing: it only reads.
   await page.getByRole('link', { name: 'Sales' }).first().click();
   await expect(page.getByRole('heading', { level: 1, name: 'Sales' })).toBeVisible();
 });
