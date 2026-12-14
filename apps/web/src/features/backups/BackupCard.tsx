@@ -1,14 +1,6 @@
 import type { ReactNode } from 'react';
 
-import {
-  Button,
-  Card,
-  IconTile,
-  ProgressBar,
-  Row,
-  Spinner,
-  Stack,
-} from '../../design/index.ts';
+import { Button, Card, IconTile, ProgressBar, Row, Spinner, Stack } from '../../design/index.ts';
 
 import type { BackupProgress, BuiltBackup } from './builder.ts';
 import { fileSize } from './format.ts';

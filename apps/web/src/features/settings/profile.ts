@@ -28,4 +28,3 @@ export function profileChanged(profile: Profile, name: string, businessName: str
 export function profileTitle(profile: Profile): string {
   return profile.displayName ?? profile.businessName ?? 'Add your name';
 }
-
