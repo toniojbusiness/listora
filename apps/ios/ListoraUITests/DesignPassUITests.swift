@@ -132,7 +132,7 @@ final class DesignPassUITests: XCTestCase {
         XCTAssertTrue(cell.waitForExistence(timeout: 15))
         XCTAssertEqual(app.buttons["inventory.layout"].label, "Show as grid", "the list was kept")
         cell.tap()
-        XCTAssertTrue(app.staticTexts["item.sku"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["item.title"].waitForExistence(timeout: 15))
     }
 
     private func launchInventory(signedInTo stack: E2EStack, reset: Bool) {

@@ -1,4 +1,5 @@
 import Charts
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -322,11 +323,11 @@ struct DeadStockSection: View {
     private func oldestRow(_ item: DeadStockItem) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title ?? item.sku)
+                Text(ItemName.display(title: item.title, clientCode: item.clientCode))
                     .font(Typography.emphasis)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
-                Text("\(item.sku) · \(item.ageDays) days")
+                Text(ItemName.line(item.title == nil ? nil : item.clientCode, "\(item.ageDays) days"))
                     .font(Typography.metadata)
                     .foregroundStyle(Palette.textSecondary)
             }

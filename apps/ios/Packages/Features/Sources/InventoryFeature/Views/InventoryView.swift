@@ -47,7 +47,7 @@ public struct InventoryView<Header: View>: View {
                 .searchable(
                     text: $model.query.search,
                     placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "SKU, title, or brand",
+                    prompt: "Code, title, or brand",
                 )
                 .toolbar { toolbar }
                 // While choosing items the selection bar takes the tab bar's place.

@@ -6065,6 +6065,8 @@ export interface components {
         SaleItem: {
             itemId: components["schemas"]["Id"];
             sku: string;
+            /** @description The code the seller sees for the item, when it has one; `sku` is the system's own. */
+            clientCode?: components["schemas"]["ClientCode"];
             title?: string;
             /**
              * Format: uri
@@ -6403,6 +6405,8 @@ export interface components {
         DeadStockItem: {
             itemId: components["schemas"]["Id"];
             sku: components["schemas"]["Sku"];
+            /** @description The code the seller sees for the item, when it has one; `sku` is the system's own. */
+            clientCode?: components["schemas"]["ClientCode"];
             title?: string;
             /**
              * Format: int32
@@ -6713,6 +6717,8 @@ export interface components {
         UserTaskItem: {
             id: components["schemas"]["Id"];
             sku: components["schemas"]["Sku"];
+            /** @description The code the seller sees for the item, when it has one; `sku` is the system's own. */
+            clientCode?: components["schemas"]["ClientCode"];
             title?: string;
             coverPhoto?: components["schemas"]["Photo"];
         };
@@ -7231,6 +7237,8 @@ export interface components {
             itemId?: components["schemas"]["Id"];
             /** @description With `item`, the item's SKU. */
             sku?: string;
+            /** @description With `item`, the code the seller sees for the item, when it has one. */
+            clientCode?: components["schemas"]["ClientCode"];
             /** @description With `item`, the item's title when it has one. */
             title?: string;
             /** @description With `brand`, as the seller wrote it. */
@@ -7293,6 +7301,8 @@ export interface components {
             listingId: components["schemas"]["Id"];
             itemId: components["schemas"]["Id"];
             sku: string;
+            /** @description The code the seller sees for the item, when it has one; `sku` is the system's own. */
+            clientCode?: components["schemas"]["ClientCode"];
             title?: string;
             marketplace: components["schemas"]["Marketplace"];
             ruleId: components["schemas"]["Id"];
@@ -7387,6 +7397,8 @@ export interface components {
         PackItem: {
             itemId: components["schemas"]["Id"];
             sku: components["schemas"]["Sku"];
+            /** @description The code the seller sees for the item, when it has one; `sku` is the system's own. */
+            clientCode?: components["schemas"]["ClientCode"];
             title?: string;
             /** @description How Pack check names it, `black Shaka Wear tee, 2XL`. */
             description: string;
@@ -7813,6 +7825,8 @@ export interface components {
         ListingImportCandidate: {
             itemId: components["schemas"]["Id"];
             sku: string;
+            /** @description The code the seller sees for the item, when it has one; `sku` is the system's own. */
+            clientCode?: components["schemas"]["ClientCode"];
             title?: string;
             /** Format: uri */
             coverPhotoUrl?: string;
@@ -9018,6 +9032,8 @@ export interface components {
         StorageLocationItem: {
             itemId: components["schemas"]["Id"];
             sku: components["schemas"]["Sku"];
+            /** @description The code the seller sees for the item, when it has one; `sku` is the system's own. */
+            clientCode?: components["schemas"]["ClientCode"];
             title?: string;
             status: components["schemas"]["ItemStatus"];
             /**

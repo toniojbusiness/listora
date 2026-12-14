@@ -8809,6 +8809,10 @@ extension Components {
             public var itemId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/SaleItem/sku`.
             public var sku: Swift.String
+            /// The code the seller sees for the item, when it has one; `sku` is the system's own.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleItem/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// - Remark: Generated from `#/components/schemas/SaleItem/title`.
             public var title: Swift.String?
             /// The item's cover photo, small; absent until a photo is processed.
@@ -8854,6 +8858,7 @@ extension Components {
             /// - Parameters:
             ///   - itemId:
             ///   - sku:
+            ///   - clientCode: The code the seller sees for the item, when it has one; `sku` is the system's own.
             ///   - title:
             ///   - thumbnailUrl: The item's cover photo, small; absent until a photo is processed.
             ///   - storageLocation: The bin the item is kept in, shown as "Find it, bin B-12"; absent when it is in none.
@@ -8868,6 +8873,7 @@ extension Components {
             public init(
                 itemId: Components.Schemas.Id,
                 sku: Swift.String,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 thumbnailUrl: Swift.String? = nil,
                 storageLocation: Components.Schemas.StorageLocationSummary? = nil,
@@ -8882,6 +8888,7 @@ extension Components {
             ) {
                 self.itemId = itemId
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.thumbnailUrl = thumbnailUrl
                 self.storageLocation = storageLocation
@@ -8897,6 +8904,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case itemId
                 case sku
+                case clientCode
                 case title
                 case thumbnailUrl
                 case storageLocation
@@ -10070,6 +10078,10 @@ extension Components {
             public var itemId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/DeadStockItem/sku`.
             public var sku: Components.Schemas.Sku
+            /// The code the seller sees for the item, when it has one; `sku` is the system's own.
+            ///
+            /// - Remark: Generated from `#/components/schemas/DeadStockItem/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// - Remark: Generated from `#/components/schemas/DeadStockItem/title`.
             public var title: Swift.String?
             /// Whole days since the item was bought (its purchase date) or, without one, added.
@@ -10085,6 +10097,7 @@ extension Components {
             /// - Parameters:
             ///   - itemId:
             ///   - sku:
+            ///   - clientCode: The code the seller sees for the item, when it has one; `sku` is the system's own.
             ///   - title:
             ///   - ageDays: Whole days since the item was bought (its purchase date) or, without one, added.
             ///   - cost:
@@ -10092,6 +10105,7 @@ extension Components {
             public init(
                 itemId: Components.Schemas.Id,
                 sku: Components.Schemas.Sku,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 ageDays: Swift.Int32,
                 cost: Components.Schemas.Money? = nil,
@@ -10099,6 +10113,7 @@ extension Components {
             ) {
                 self.itemId = itemId
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.ageDays = ageDays
                 self.cost = cost
@@ -10107,6 +10122,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case itemId
                 case sku
+                case clientCode
                 case title
                 case ageDays
                 case cost
@@ -11159,6 +11175,10 @@ extension Components {
             public var id: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/UserTaskItem/sku`.
             public var sku: Components.Schemas.Sku
+            /// The code the seller sees for the item, when it has one; `sku` is the system's own.
+            ///
+            /// - Remark: Generated from `#/components/schemas/UserTaskItem/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// - Remark: Generated from `#/components/schemas/UserTaskItem/title`.
             public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/UserTaskItem/coverPhoto`.
@@ -11168,22 +11188,26 @@ extension Components {
             /// - Parameters:
             ///   - id:
             ///   - sku:
+            ///   - clientCode: The code the seller sees for the item, when it has one; `sku` is the system's own.
             ///   - title:
             ///   - coverPhoto:
             public init(
                 id: Components.Schemas.Id,
                 sku: Components.Schemas.Sku,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 coverPhoto: Components.Schemas.Photo? = nil
             ) {
                 self.id = id
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.coverPhoto = coverPhoto
             }
             public enum CodingKeys: String, CodingKey {
                 case id
                 case sku
+                case clientCode
                 case title
                 case coverPhoto
             }
@@ -13277,6 +13301,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PriceDropRule/sku`.
             public var sku: Swift.String?
+            /// With `item`, the code the seller sees for the item, when it has one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PriceDropRule/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// With `item`, the item's title when it has one.
             ///
             /// - Remark: Generated from `#/components/schemas/PriceDropRule/title`.
@@ -13310,6 +13338,7 @@ extension Components {
             ///   - scope:
             ///   - itemId: With `item`.
             ///   - sku: With `item`, the item's SKU.
+            ///   - clientCode: With `item`, the code the seller sees for the item, when it has one.
             ///   - title: With `item`, the item's title when it has one.
             ///   - brand: With `brand`, as the seller wrote it.
             ///   - percent:
@@ -13323,6 +13352,7 @@ extension Components {
                 scope: Components.Schemas.PriceDropRuleScope,
                 itemId: Components.Schemas.Id? = nil,
                 sku: Swift.String? = nil,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 brand: Swift.String? = nil,
                 percent: Swift.Int32,
@@ -13336,6 +13366,7 @@ extension Components {
                 self.scope = scope
                 self.itemId = itemId
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.brand = brand
                 self.percent = percent
@@ -13350,6 +13381,7 @@ extension Components {
                 case scope
                 case itemId
                 case sku
+                case clientCode
                 case title
                 case brand
                 case percent
@@ -13518,6 +13550,10 @@ extension Components {
             public var itemId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/PlannedPriceDrop/sku`.
             public var sku: Swift.String
+            /// The code the seller sees for the item, when it has one; `sku` is the system's own.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PlannedPriceDrop/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// - Remark: Generated from `#/components/schemas/PlannedPriceDrop/title`.
             public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/PlannedPriceDrop/marketplace`.
@@ -13544,6 +13580,7 @@ extension Components {
             ///   - listingId:
             ///   - itemId:
             ///   - sku:
+            ///   - clientCode: The code the seller sees for the item, when it has one; `sku` is the system's own.
             ///   - title:
             ///   - marketplace:
             ///   - ruleId:
@@ -13555,6 +13592,7 @@ extension Components {
                 listingId: Components.Schemas.Id,
                 itemId: Components.Schemas.Id,
                 sku: Swift.String,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 marketplace: Components.Schemas.Marketplace,
                 ruleId: Components.Schemas.Id,
@@ -13566,6 +13604,7 @@ extension Components {
                 self.listingId = listingId
                 self.itemId = itemId
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.marketplace = marketplace
                 self.ruleId = ruleId
@@ -13578,6 +13617,7 @@ extension Components {
                 case listingId
                 case itemId
                 case sku
+                case clientCode
                 case title
                 case marketplace
                 case ruleId
@@ -14003,6 +14043,10 @@ extension Components {
             public var itemId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/PackItem/sku`.
             public var sku: Components.Schemas.Sku
+            /// The code the seller sees for the item, when it has one; `sku` is the system's own.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackItem/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// - Remark: Generated from `#/components/schemas/PackItem/title`.
             public var title: Swift.String?
             /// How Pack check names it, `black Shaka Wear tee, 2XL`.
@@ -14026,6 +14070,7 @@ extension Components {
             /// - Parameters:
             ///   - itemId:
             ///   - sku:
+            ///   - clientCode: The code the seller sees for the item, when it has one; `sku` is the system's own.
             ///   - title:
             ///   - description: How Pack check names it, `black Shaka Wear tee, 2XL`.
             ///   - sizeLabel:
@@ -14035,6 +14080,7 @@ extension Components {
             public init(
                 itemId: Components.Schemas.Id,
                 sku: Components.Schemas.Sku,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 description: Swift.String,
                 sizeLabel: Swift.String? = nil,
@@ -14044,6 +14090,7 @@ extension Components {
             ) {
                 self.itemId = itemId
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.description = description
                 self.sizeLabel = sizeLabel
@@ -14054,6 +14101,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case itemId
                 case sku
+                case clientCode
                 case title
                 case description
                 case sizeLabel
@@ -15930,6 +15978,10 @@ extension Components {
             public var itemId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/ListingImportCandidate/sku`.
             public var sku: Swift.String
+            /// The code the seller sees for the item, when it has one; `sku` is the system's own.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ListingImportCandidate/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// - Remark: Generated from `#/components/schemas/ListingImportCandidate/title`.
             public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/ListingImportCandidate/coverPhotoUrl`.
@@ -15945,6 +15997,7 @@ extension Components {
             /// - Parameters:
             ///   - itemId:
             ///   - sku:
+            ///   - clientCode: The code the seller sees for the item, when it has one; `sku` is the system's own.
             ///   - title:
             ///   - coverPhotoUrl:
             ///   - reason:
@@ -15952,6 +16005,7 @@ extension Components {
             public init(
                 itemId: Components.Schemas.Id,
                 sku: Swift.String,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 coverPhotoUrl: Swift.String? = nil,
                 reason: Components.Schemas.ImportMatchReason,
@@ -15959,6 +16013,7 @@ extension Components {
             ) {
                 self.itemId = itemId
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.coverPhotoUrl = coverPhotoUrl
                 self.reason = reason
@@ -15967,6 +16022,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case itemId
                 case sku
+                case clientCode
                 case title
                 case coverPhotoUrl
                 case reason
@@ -20875,6 +20931,10 @@ extension Components {
             public var itemId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/StorageLocationItem/sku`.
             public var sku: Components.Schemas.Sku
+            /// The code the seller sees for the item, when it has one; `sku` is the system's own.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StorageLocationItem/clientCode`.
+            public var clientCode: Components.Schemas.ClientCode?
             /// - Remark: Generated from `#/components/schemas/StorageLocationItem/title`.
             public var title: Swift.String?
             /// - Remark: Generated from `#/components/schemas/StorageLocationItem/status`.
@@ -20888,18 +20948,21 @@ extension Components {
             /// - Parameters:
             ///   - itemId:
             ///   - sku:
+            ///   - clientCode: The code the seller sees for the item, when it has one; `sku` is the system's own.
             ///   - title:
             ///   - status:
             ///   - thumbnailUrl: The item's cover photo, small; absent until a photo is processed.
             public init(
                 itemId: Components.Schemas.Id,
                 sku: Components.Schemas.Sku,
+                clientCode: Components.Schemas.ClientCode? = nil,
                 title: Swift.String? = nil,
                 status: Components.Schemas.ItemStatus,
                 thumbnailUrl: Swift.String? = nil
             ) {
                 self.itemId = itemId
                 self.sku = sku
+                self.clientCode = clientCode
                 self.title = title
                 self.status = status
                 self.thumbnailUrl = thumbnailUrl
@@ -20907,6 +20970,7 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case itemId
                 case sku
+                case clientCode
                 case title
                 case status
                 case thumbnailUrl

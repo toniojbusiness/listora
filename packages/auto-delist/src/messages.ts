@@ -12,10 +12,13 @@ import { listNames, type DelistResult } from './results.ts';
 
 const LABEL_MAX_LENGTH = 60;
 
-/** The item as the seller knows it: its title, or its SKU when it has none. */
-export function itemLabel(item: { title: string | null; sku: string }): string {
+/**
+ * The item as the seller knows it: its title. One without a title is named by the code the seller
+ * sees (docs/features/clients.md), never by the system code.
+ */
+export function itemLabel(item: { title: string | null; client_code: string | null }): string {
   const title = item.title?.trim() ?? '';
-  if (title === '') return item.sku;
+  if (title === '') return item.client_code === null ? 'An item' : `Item ${item.client_code}`;
   return title.length <= LABEL_MAX_LENGTH ? title : `${title.slice(0, LABEL_MAX_LENGTH - 3)}...`;
 }
 

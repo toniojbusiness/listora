@@ -144,7 +144,7 @@ describe('shared listing links (real Postgres)', () => {
       const again = await link(second.id, url);
       expect(again.status).toBe(409);
       expect(again.error.code).toBe('already_exists');
-      expect(again.error.message).toBe(`This Poshmark listing is already linked to ${first.sku}.`);
+      expect(again.error.message).toBe('This Poshmark listing is already linked to an item.');
     });
 
     it('links a listing id once per account, whatever URL shape names it', async () => {
@@ -156,9 +156,7 @@ describe('shared listing links (real Postgres)', () => {
 
       const duplicate = await link(second.id, 'https://mercari.com/item/m22222222222?ref=share');
       expect(duplicate.status).toBe(409);
-      expect(duplicate.error.message).toBe(
-        `This Mercari listing is already linked to ${first.sku}.`,
-      );
+      expect(duplicate.error.message).toBe('This Mercari listing is already linked to an item.');
 
       // Another account is a different seller: the same URL is theirs to link.
       const theirs = await createItem('Their pant', otherToken);
@@ -188,8 +186,40 @@ describe('shared listing links (real Postgres)', () => {
       expect(duplicate.status).toBe(409);
       expect(duplicate.error).toMatchObject({
         code: 'already_exists',
-        message: `This eBay listing is already linked to ${published.sku}.`,
+        message: 'This eBay listing is already linked to an item.',
       });
+    });
+
+    it("names a client's item by its client code, never by the system code", async () => {
+      const client = await api.call('createClient', {
+        token,
+        body: { name: 'Jane Roe', codeLetters: 'JR' },
+      });
+      expect(client.status).toBe(201);
+      const created = await api.call('createItem', {
+        token,
+        body: {
+          details: { title: 'Silk scarf' },
+          owner: { ownership: 'client', clientId: client.body.id },
+        },
+      });
+      const code = created.body.clientCode;
+      expect(code).toMatch(/^JR\d{3}$/);
+      expect(
+        (await link(created.body.id, 'https://www.depop.com/products/janedoe-scarf-a1/')).status,
+      ).toBe(201);
+
+      const second = await link(
+        created.body.id,
+        'https://www.depop.com/products/janedoe-scarf-b2/',
+      );
+      expect(second.error.message).toBe(`${String(code)} already has a live Depop listing.`);
+      const other = await createItem();
+      const taken = await link(other.id, 'https://www.depop.com/products/janedoe-scarf-a1/');
+      expect(taken.error.message).toBe(`This Depop listing is already linked to ${String(code)}.`);
+      for (const message of [second.error.message, taken.error.message]) {
+        expect(message).not.toContain(created.body.sku);
+      }
     });
 
     it('allows one live listing per marketplace on an item', async () => {
@@ -201,7 +231,7 @@ describe('shared listing links (real Postgres)', () => {
       expect(second.status).toBe(409);
       expect(second.error).toMatchObject({
         code: 'already_exists',
-        message: `${item.sku} already has a live Depop listing.`,
+        message: 'This item already has a live Depop listing.',
       });
 
       // Other marketplaces are independent, and the item stays listed.
@@ -260,7 +290,7 @@ describe('shared listing links (real Postgres)', () => {
         expect(response.status).toBe(409);
         expect(response.error.code).toBe('invalid_state_transition');
         expect(response.error.message).toBe(
-          `${item.sku} is ${status.replaceAll('_', ' ')}, so a listing cannot be linked to it.`,
+          `This item is ${status.replaceAll('_', ' ')}, so a listing cannot be linked to it.`,
         );
       }
     });
@@ -341,9 +371,7 @@ describe('shared listing links (real Postgres)', () => {
 
       const again = await importListing(url, 'Nike windbreaker');
       expect(again.status).toBe(409);
-      expect(again.error.message).toBe(
-        `This Depop listing is already linked to ${first.body.item.sku}.`,
-      );
+      expect(again.error.message).toBe('This Depop listing is already linked to an item.');
       expect(await countItems()).toBe(before);
     });
 

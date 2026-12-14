@@ -9986,6 +9986,9 @@ components:
         sku:
           type: string
           maxLength: 32
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code the seller sees for the item, when it has one; `sku` is the system's own.
         title:
           type: string
           maxLength: 200
@@ -10588,6 +10591,9 @@ components:
           $ref: '#/components/schemas/Id'
         sku:
           $ref: '#/components/schemas/Sku'
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code the seller sees for the item, when it has one; `sku` is the system's own.
         title:
           type: string
           maxLength: 500
@@ -11141,6 +11147,9 @@ components:
           $ref: '#/components/schemas/Id'
         sku:
           $ref: '#/components/schemas/Sku'
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code the seller sees for the item, when it has one; `sku` is the system's own.
         title:
           type: string
           maxLength: 200
@@ -12067,6 +12076,9 @@ components:
           type: string
           maxLength: 64
           description: With `item`, the item's SKU.
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: With `item`, the code the seller sees for the item, when it has one.
         title:
           type: string
           maxLength: 500
@@ -12190,6 +12202,9 @@ components:
         sku:
           type: string
           maxLength: 64
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code the seller sees for the item, when it has one; `sku` is the system's own.
         title:
           type: string
           maxLength: 500
@@ -12374,6 +12389,9 @@ components:
           $ref: '#/components/schemas/Id'
         sku:
           $ref: '#/components/schemas/Sku'
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code the seller sees for the item, when it has one; `sku` is the system's own.
         title:
           type: string
           maxLength: 200
@@ -13200,6 +13218,9 @@ components:
         sku:
           type: string
           maxLength: 64
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code the seller sees for the item, when it has one; `sku` is the system's own.
         title:
           type: string
           maxLength: 500
@@ -15405,6 +15426,9 @@ components:
           $ref: '#/components/schemas/Id'
         sku:
           $ref: '#/components/schemas/Sku'
+        clientCode:
+          $ref: '#/components/schemas/ClientCode'
+          description: The code the seller sees for the item, when it has one; `sku` is the system's own.
         title:
           type: string
           maxLength: 200

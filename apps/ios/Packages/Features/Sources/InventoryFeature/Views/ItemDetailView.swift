@@ -47,7 +47,7 @@ struct ItemDetailView: View {
     var body: some View {
         content
             .background(Palette.background)
-            .navigationTitle(model.item?.sku ?? "Item")
+            .navigationTitle(model.item?.clientCode ?? "Item")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: model.item?.isSold) { old, new in
                 if old == false, new == true {

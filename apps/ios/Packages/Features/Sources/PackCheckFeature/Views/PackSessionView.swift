@@ -238,9 +238,11 @@ private struct OrderHeader: View {
                 .foregroundStyle(Palette.textPrimary)
                 .accessibilityIdentifier("pack.current")
             ForEach(order.items, id: \.itemId) { item in
-                Text(item.sku)
-                    .font(Typography.sku)
-                    .foregroundStyle(Palette.textSecondary)
+                if let code = item.clientCode {
+                    Text(code)
+                        .font(Typography.sku)
+                        .foregroundStyle(Palette.textSecondary)
+                }
             }
             if let findIt = BinCode.findIt(order.items.map { $0.location?.code }) {
                 Label(findIt, systemImage: "archivebox")

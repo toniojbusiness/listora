@@ -6,7 +6,8 @@ public struct ItemReviewRequest: Hashable, Sendable {
     public let sessionID: String
     /// The server item (`Item.id`).
     public let itemID: String
-    /// The item's SKU, when the draft already knows it.
+    /// The item's system code, when the draft already knows it. Never shown: the review names an
+    /// item by its client code, which the server's item carries.
     public let sku: String?
 
     public init(sessionID: String, itemID: String, sku: String?) {

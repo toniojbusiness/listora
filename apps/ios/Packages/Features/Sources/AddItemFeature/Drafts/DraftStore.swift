@@ -15,6 +15,12 @@ struct Draft: Equatable, Identifiable, Sendable {
     var needsPhotos: Bool {
         record.scanID != nil && !photos.isEmpty && photos.allSatisfy(\.isScanShot)
     }
+
+    /// What a draft is called where it has no title of its own: "New draft" until its item is on
+    /// the server, then "Draft". The item's system code is for machine work and is never its name.
+    var name: String {
+        record.serverItemID == nil ? "New draft" : "Draft"
+    }
 }
 
 enum DraftStoreError: Error, Equatable {

@@ -197,6 +197,7 @@ extension ReviewFlowModel {
             saved = SavedItem(
                 itemID: updated.id,
                 sku: updated.sku,
+                clientCode: updated.clientCode,
                 title: updated.details.title,
                 price: updated.details.listPrice.map(Formatting.money),
                 summary: summary,

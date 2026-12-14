@@ -72,7 +72,7 @@ struct DraftEditorView: View {
             .padding(Spacing.md)
         }
         .background(Palette.background)
-        .navigationTitle(draft?.record.sku ?? "New draft")
+        .navigationTitle(draft?.name ?? "New draft")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {

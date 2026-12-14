@@ -23,7 +23,7 @@ struct ReviewFlowView: View {
     var body: some View {
         content
             .background(Palette.background)
-            .navigationTitle(model.item?.sku ?? model.request.sku ?? "Review")
+            .navigationTitle(model.item?.clientCode ?? "Review")
             .navigationBarTitleDisplayMode(.inline)
             // The flow has its own bottom bars; the tabs come back when it ends.
             .tabRailHidden()

@@ -146,6 +146,7 @@ export async function locationItemCounts(
 export interface LocationItemRow {
   id: string;
   sku: string;
+  client_code: string | null;
   title: string | null;
   status: string;
 }
@@ -158,7 +159,7 @@ export async function locationItemRows(
 ): Promise<LocationItemRow[]> {
   return db
     .selectFrom('inventory_item')
-    .select(['id', 'sku', 'title', 'status'])
+    .select(['id', 'sku', 'client_code', 'title', 'status'])
     .where('account_id', '=', tenant.accountId)
     .where('storage_location_id', '=', locationId)
     .where('status', 'not in', GONE_STATUSES)

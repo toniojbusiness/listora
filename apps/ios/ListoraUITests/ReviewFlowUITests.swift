@@ -275,10 +275,14 @@ final class ReviewFlowUITests: XCTestCase {
 
         recommended.tap()
         app.buttons["price.save"].tap()
-        let sku = app.staticTexts["saved.sku"]
-        XCTAssertTrue(sku.waitForExistence(timeout: 15))
-        let text = sku.label.replacingOccurrences(of: "SKU ", with: "")
+        guard let text = app.systemCode(after: "saved.item.") else {
+            XCTFail("the item was not saved")
+            return ""
+        }
         XCTAssertNotNil(text.wholeMatch(of: /[A-Z0-9]{1,8}-[0-9]{6,}/), text)
+        // The seller's own item has no client code, and the system code is on no screen.
+        XCTAssertFalse(app.staticTexts["saved.code"].exists)
+        XCTAssertFalse(app.staticTexts[text].exists, "the system code is shown")
         XCTAssertEqual(app.staticTexts["saved.price"].label, "Price $26.00")
         // The interaction measurement from the first photo to here.
         XCTAssertTrue(app.descendants(matching: .any)["saved.metric"].label.contains(" taps"))

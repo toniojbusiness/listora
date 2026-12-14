@@ -13,7 +13,7 @@ struct ShareLinkModelTests {
     )
     private let pant = ItemMatch(id: "item-1", sku: "AJ-000184", title: "Lululemon Align pant", brand: "Lululemon")
     private let confirmed = LinkedListing(
-        itemSKU: "AJ-000184",
+        itemCode: "JR044",
         itemTitle: "Lululemon Align pant",
         statusLabel: "Active (you confirmed)",
         statusTone: .success,
@@ -174,7 +174,7 @@ struct ShareLinkModelTests {
     @Test
     func `creates a placeholder item with the confirmed title`() async {
         let created = LinkedListing(
-            itemSKU: "AJ-000190",
+            itemCode: nil,
             itemTitle: "Align pant",
             statusLabel: "Active (you confirmed)",
             statusTone: .success,

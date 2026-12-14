@@ -18,6 +18,8 @@ export type SaleItemRow = Selectable<SaleItemTable>;
 /** A sale item with what the sale's views show of its inventory item. */
 export type SaleItemDetailRow = SaleItemRow & {
   sku: string;
+  /** The code the seller sees, when the item has one. */
+  client_code: string | null;
   title: string | null;
   cost_cents: number | null;
   /** The bin the item is kept in, when it is in one. */
@@ -137,6 +139,7 @@ export async function saleItemRows(
     .selectAll('sale_item')
     .select([
       'item.sku',
+      'item.client_code',
       'item.title',
       'item.cost_cents',
       'location.id as location_id',

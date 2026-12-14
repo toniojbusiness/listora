@@ -56,7 +56,7 @@ public final class InventoryEnvironment {
     /// Reviews a draft item, also one that is not a draft on this iPhone (made on another device,
     /// or before a reinstall); without one, the item screen offers no "Review item".
     public var reviewScreen: ItemReviewScreen?
-    /// Prints the item's SKU sticker (Pack check's, docs/features/pack-check.md); without it, the
+    /// Prints the item's sticker (Pack check's, docs/features/pack-check.md); without it, the
     /// item screen offers no "Print sticker".
     public var stickerScreen: (@MainActor (StickerRequest) -> AnyView)?
     /// Putting the item in a storage bin (docs/features/storage-bins.md): scan the bin's sticker or

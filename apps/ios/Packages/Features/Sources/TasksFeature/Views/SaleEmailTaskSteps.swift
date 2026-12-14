@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -76,9 +77,11 @@ struct PickItemStep: View {
                                 .font(Typography.body)
                                 .foregroundStyle(Palette.textPrimary)
                                 .lineLimit(2)
-                            Text(item.sku)
-                                .font(Typography.caption)
-                                .foregroundStyle(Palette.textSecondary)
+                            if let code = item.clientCode {
+                                Text(code)
+                                    .font(Typography.caption)
+                                    .foregroundStyle(Palette.textSecondary)
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Button("This one") {
@@ -86,7 +89,7 @@ struct PickItemStep: View {
                         }
                         .buttonStyle(.listora(.secondary, size: .compact))
                         .disabled(model.isSubmitting)
-                        .accessibilityLabel("\(item.title ?? item.sku) sold")
+                        .accessibilityLabel("\(ItemName.display(title: item.title, clientCode: item.clientCode)) sold")
                         .accessibilityIdentifier("task.pick.\(item.sku)")
                     }
                     .padding(.vertical, Spacing.xs)

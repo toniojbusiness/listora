@@ -166,6 +166,7 @@ final class ReviewFlowModel {
                 saved = SavedItem(
                     itemID: item.id,
                     sku: item.sku,
+                    clientCode: item.clientCode,
                     title: item.details.title,
                     price: item.details.listPrice.map(Formatting.money),
                     summary: nil,

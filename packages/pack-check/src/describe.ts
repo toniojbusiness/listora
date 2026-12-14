@@ -2,12 +2,15 @@
  * How Pack check names an item in a sentence: "This label is for the black Shaka Wear tee, 2XL".
  * A seller packing a box looks at the item in their hand, so the words are the ones on it: its
  * color, brand, and kind, then its size. An item without a brand or a kind Listora can name is
- * called by its title.
+ * called by its title, or without one by the code the seller sees (docs/features/clients.md).
+ * The system code is never part of the words.
  */
 
 export interface DescribedItem {
   title: string | null;
   sku: string;
+  /** The code the seller sees, when the item has one. */
+  clientCode: string | null;
   brand: string | null;
   /** The canonical path, `clothing/tops/t_shirts` (@listora/analysis's vocabulary). */
   category: string | null;
@@ -50,7 +53,10 @@ const KIND_NOUNS: Readonly<Record<string, string>> = {
 /** The most characters the name takes before it is shortened. */
 const MAX_LENGTH = 60;
 
-/** "black Shaka Wear tee, 2XL"; the title (or the SKU) when Listora can't name the kind. */
+/**
+ * "black Shaka Wear tee, 2XL"; the title when Listora can't name the kind, and "item JR044" or
+ * "untitled item" for an item without a title.
+ */
 export function describeItem(item: DescribedItem): string {
   const kind = item.category?.split('/').at(-1);
   const noun = kind === undefined ? undefined : KIND_NOUNS[kind];
@@ -61,11 +67,15 @@ export function describeItem(item: DescribedItem): string {
     const color = item.colors[0]?.trim().toLowerCase() ?? '';
     name = [color, brand, noun].filter((part) => part !== '').join(' ');
   } else {
-    name = title === '' ? item.sku : title;
+    name = title === '' ? untitled(item) : title;
   }
   const size = item.sizeLabel?.trim() ?? '';
   const described = size === '' || name.includes(size) ? name : `${name}, ${size}`;
   return described.length <= MAX_LENGTH ? described : `${described.slice(0, MAX_LENGTH - 3)}...`;
+}
+
+function untitled(item: DescribedItem): string {
+  return item.clientCode === null ? 'untitled item' : `item ${item.clientCode}`;
 }
 
 /** The items of an order, named: "the black Shaka Wear tee, 2XL", or "2 items: ...". */

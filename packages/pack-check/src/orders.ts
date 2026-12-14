@@ -157,6 +157,7 @@ export async function loadPackOrdersById(
         'sale_item.sale_id',
         'item.id as item_id',
         'item.sku',
+        'item.client_code',
         'item.title',
         'item.brand',
         'item.category',
@@ -192,6 +193,7 @@ export async function loadPackOrdersById(
     list.push({
       itemId: row.item_id,
       sku: row.sku,
+      clientCode: row.client_code,
       title: row.title,
       brand: row.brand,
       category: row.category,

@@ -3,7 +3,10 @@
 /// request, so neither imports the other.
 public struct MarkSoldRequest: Hashable, Identifiable, Sendable {
     public let itemID: String
+    /// The system code: for element identifiers only, never shown.
     public let sku: String
+    /// The code the seller sees on the item (docs/features/clients.md), when it has one.
+    public let clientCode: String?
     public let title: String?
     /// The sale price the form suggests: the item's list price, in cents.
     public let listPriceCents: Int64?
@@ -14,9 +17,17 @@ public struct MarkSoldRequest: Hashable, Identifiable, Sendable {
         itemID
     }
 
-    public init(itemID: String, sku: String, title: String?, listPriceCents: Int64?, listedOn: [String]) {
+    public init(
+        itemID: String,
+        sku: String,
+        title: String?,
+        listPriceCents: Int64?,
+        listedOn: [String],
+        clientCode: String? = nil,
+    ) {
         self.itemID = itemID
         self.sku = sku
+        self.clientCode = clientCode
         self.title = title
         self.listPriceCents = listPriceCents
         self.listedOn = listedOn

@@ -6,7 +6,8 @@ import UIKit
 struct PackingSlip: Sendable {
     struct Item: Sendable {
         let title: String
-        let sku: String
+        /// The code the seller sees on the item, when it has one; printed small under the title.
+        let clientCode: String?
         let photo: Data?
     }
 
@@ -74,7 +75,9 @@ struct PackingSlip: Sendable {
                 attributes: [.font: body, .foregroundColor: UIColor.black],
                 context: nil,
             )
-            _ = line(item.sku, small, CGRect(x: textX, y: 0, width: rect.maxX - textX, height: 0), y + photoSide - 12)
+            if let code = item.clientCode {
+                _ = line(code, small, CGRect(x: textX, y: 0, width: rect.maxX - textX, height: 0), y + photoSide - 12)
+            }
             y += photoSide + 12
         }
     }

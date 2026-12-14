@@ -49,8 +49,9 @@ enum StickerFormat: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
-/// Stickers as a PDF to print, sized for the format: an item's QR code (`LISTORA:<SKU>`), SKU,
-/// bin, and title; or a bin's QR code (`LISTORA-BIN:<code>`), code, and where it is.
+/// Stickers as a PDF to print, sized for the format: an item's QR code (`LISTORA:<SKU>`, the
+/// system code, which only the scanner reads), its client code when it has one, bin, and title; or
+/// a bin's QR code (`LISTORA-BIN:<code>`), code, and where it is.
 enum StickerSheet {
     /// Avery 5160's layout: 3 columns of 10, from the sheet's top left corner.
     private static let sheetOrigin = CGPoint(x: 13.5, y: 36)
@@ -90,7 +91,7 @@ enum StickerSheet {
             qr.draw(in: CGRect(x: inset.minX, y: inset.minY, width: side, height: side))
         }
         let text = CGRect(x: inset.minX + side + 6, y: inset.minY, width: inset.width - side - 6, height: inset.height)
-        let skuFont = UIFont.monospacedSystemFont(ofSize: min(14, side / 4.2), weight: .bold)
+        let itemCodeFont = UIFont.monospacedSystemFont(ofSize: min(14, side / 4.2), weight: .bold)
         let shelfFont = UIFont.systemFont(ofSize: min(11, side / 5.5), weight: .semibold)
         let titleFont = UIFont.systemFont(ofSize: min(8, side / 7.5))
         var y = text.minY
@@ -100,7 +101,9 @@ enum StickerSheet {
             let codeFont = UIFont.monospacedSystemFont(ofSize: min(26, side / 2.6), weight: .bold)
             y += drawLine(sticker.sku, font: codeFont, x: text.minX, y: y, width: text.width)
         } else {
-            y += drawLine(sticker.sku, font: skuFont, x: text.minX, y: y, width: text.width)
+            if let code = sticker.clientCode, !code.isEmpty {
+                y += drawLine(code, font: itemCodeFont, x: text.minX, y: y, width: text.width)
+            }
             if let bin = sticker.locationCode, !bin.isEmpty {
                 y += drawLine("Bin \(bin)", font: shelfFont, x: text.minX, y: y + 2, width: text.width) + 2
             }

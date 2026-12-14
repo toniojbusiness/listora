@@ -270,7 +270,7 @@ struct ReviewHeader: View {
                     .strokeBorder(Palette.separator, lineWidth: 1),
             )
             .accessibilityHidden(true)
-            // The SKU is the screen's title.
+            // The item's client code, when it has one, is the screen's title.
             Text(model.form?.field(.title).displayValue ?? "")
                 .font(Typography.title3)
                 .foregroundStyle(Palette.textPrimary)

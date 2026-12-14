@@ -2,7 +2,8 @@ import Core
 import DesignSystem
 import SwiftUI
 
-/// The saved inventory item: its SKU, title, and price, and how long it took.
+/// The saved inventory item: its client code (when it has one), title, and price, and how long
+/// it took.
 struct SavedItemView: View {
     let saved: ReviewFlowModel.SavedItem
     let onDone: () -> Void
@@ -34,6 +35,8 @@ struct SavedItemView: View {
                     .font(Typography.title)
                     .foregroundStyle(Palette.textPrimary)
                     .accessibilityAddTraits(.isHeader)
+                    // The UI tests' handle on the item: its system code, which no screen shows.
+                    .accessibilityIdentifier("saved.item.\(saved.sku)")
                 if let title = saved.title {
                     Text(title)
                         .font(Typography.body)
@@ -42,7 +45,9 @@ struct SavedItemView: View {
                 }
             }
             .multilineTextAlignment(.center)
-            itemCard
+            if saved.clientCode != nil || saved.price != nil {
+                itemCard
+            }
             BinPutAwayView(itemIDs: [saved.itemID], bin: saved.bin)
             if let summary = saved.summary {
                 metric(summary)
@@ -50,27 +55,32 @@ struct SavedItemView: View {
         }
     }
 
-    /// The SKU to write on the item's tag, and the price it was saved at.
+    /// The client code to write on the item's tag, when the item has one, and the price it was
+    /// saved at.
     private var itemCard: some View {
         VStack(spacing: Spacing.sm) {
-            VStack(spacing: Spacing.xxs) {
-                Text("SKU")
-                    .font(Typography.eyebrow)
-                    .tracking(0.6)
-                    .foregroundStyle(Palette.textSecondary)
-                    .accessibilityHidden(true)
-                Text(saved.sku)
-                    .font(Typography.priceLarge)
-                    .foregroundStyle(Palette.textPrimary)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("SKU \(saved.sku)")
-                    .accessibilityIdentifier("saved.sku")
+            if let code = saved.clientCode {
+                VStack(spacing: Spacing.xxs) {
+                    Text("Code")
+                        .font(Typography.eyebrow)
+                        .tracking(0.6)
+                        .foregroundStyle(Palette.textSecondary)
+                        .accessibilityHidden(true)
+                    Text(code)
+                        .font(Typography.priceLarge)
+                        .foregroundStyle(Palette.textPrimary)
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Code \(code)")
+                        .accessibilityIdentifier("saved.code")
+                }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
             if let price = saved.price {
-                Divider().overlay(Palette.separator.color)
+                if saved.clientCode != nil {
+                    Divider().overlay(Palette.separator.color)
+                }
                 HStack(alignment: .firstTextBaseline) {
                     Text("Price")
                         .font(Typography.body)
@@ -106,10 +116,13 @@ struct SavedItemView: View {
 }
 
 extension ReviewFlowModel {
-    /// The item the saved screen shows: its SKU, title, price, and bin.
+    /// The item the saved screen shows: its client code, title, price, and bin.
     struct SavedItem: Equatable {
         let itemID: String
+        /// The system code: for element identifiers and measurements only, never shown.
         let sku: String
+        /// The code the seller sees on the item (docs/features/clients.md), when it has one.
+        var clientCode: String?
         let title: String?
         let price: String?
         /// The interaction metric, when this flow measured the item.

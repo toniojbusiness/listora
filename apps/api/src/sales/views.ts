@@ -157,6 +157,7 @@ export function saleView(
       return {
         itemId: item.item_id,
         sku: item.sku,
+        ...(item.client_code === null ? {} : { clientCode: item.client_code }),
         ...(item.title === null || item.title === '' ? {} : { title: item.title }),
         ...thumbnailOf(thumbnails, item.item_id),
         ...(item.location_id === null || item.location_code === null

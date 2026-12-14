@@ -1,6 +1,7 @@
 /// A sticker to print (docs/features/pack-check.md, "Item stickers"): an item's, which the item
 /// screen and the listing flow ask for and a scan at the packing table reads (its QR code holds
-/// `LISTORA:<SKU>`); or a bin's (docs/features/storage-bins.md), whose QR code holds
+/// `LISTORA:<SKU>`, the system code, which the seller never reads: the sticker's words are the
+/// item's client code, when it has one); or a bin's (docs/features/storage-bins.md), whose QR code holds
 /// `LISTORA-BIN:<code>`, scanned to put an item in the bin.
 public struct StickerRequest: Hashable, Sendable, Identifiable {
     public enum Kind: Hashable, Sendable {
@@ -9,8 +10,10 @@ public struct StickerRequest: Hashable, Sendable, Identifiable {
     }
 
     public let kind: Kind
-    /// The item's SKU, or the bin's code.
+    /// The item's SKU, or the bin's code. An item's is for the QR code only, never shown.
     public let sku: String
+    /// The code the seller sees on the item (docs/features/clients.md), when it has one.
+    public let clientCode: String?
     /// The item's title, or where the bin is ("Garage shelf 3").
     public let title: String?
     /// The item's bin code, `B-12`.
@@ -20,9 +23,10 @@ public struct StickerRequest: Hashable, Sendable, Identifiable {
         kind == .bin ? "bin:\(sku)" : sku
     }
 
-    public init(sku: String, title: String?, locationCode: String?) {
+    public init(sku: String, title: String?, locationCode: String?, clientCode: String? = nil) {
         kind = .item
         self.sku = sku
+        self.clientCode = clientCode
         self.title = title
         self.locationCode = locationCode
     }
@@ -31,8 +35,14 @@ public struct StickerRequest: Hashable, Sendable, Identifiable {
     public init(binCode: String, label: String?) {
         kind = .bin
         sku = BinCode.normalized(binCode)
+        clientCode = nil
         title = label
         locationCode = nil
+    }
+
+    /// The code printed in words on the sticker: the bin's own code, or the item's client code.
+    public var printedCode: String? {
+        kind == .bin ? sku : clientCode
     }
 
     /// What the sticker's QR code holds.

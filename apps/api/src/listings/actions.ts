@@ -178,7 +178,10 @@ export function registerListingActionRoutes(
       const name = marketplaceName(marketplace);
       await assertNotFromReadOnly(trx, tenant, item.id, marketplace);
       if (await hasLiveListingOn(trx, tenant, item.id, marketplace)) {
-        throw new ApiError('already_exists', `${item.sku} already has a ${name} listing.`);
+        throw new ApiError(
+          'already_exists',
+          `${item.client_code ?? 'This item'} already has a ${name} listing.`,
+        );
       }
       const connectionId = await listingConnection(trx, tenant, marketplace, deps);
       const variant = await withPrefill(
@@ -199,9 +202,13 @@ export function registerListingActionRoutes(
       } catch (error) {
         // A concurrent create on the same item and marketplace won the race.
         if (isPgError(error, PG_ERROR.uniqueViolation)) {
-          throw new ApiError('already_exists', `${item.sku} already has a ${name} listing.`, {
-            cause: error,
-          });
+          throw new ApiError(
+            'already_exists',
+            `${item.client_code ?? 'This item'} already has a ${name} listing.`,
+            {
+              cause: error,
+            },
+          );
         }
         throw error;
       }
@@ -470,7 +477,7 @@ function assertListable(item: InventoryItem, verb: string): void {
   if (!LISTABLE_ITEM_STATUSES.has(item.status)) {
     throw new ApiError(
       'invalid_state_transition',
-      `${item.sku} is ${item.status.replaceAll('_', ' ')}, so it can't be ${verb}.`,
+      `${item.client_code ?? 'This item'} is ${item.status.replaceAll('_', ' ')}, so it can't be ${verb}.`,
     );
   }
 }

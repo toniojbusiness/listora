@@ -30,6 +30,7 @@ import { csvFile, dollars, integer, type CsvCell } from './csv.ts';
 import {
   inventoryExportRows,
   salesExportRows,
+  type ExportOwner,
   type HaulBasis,
   type InventoryExportRow,
   type SalesExportRow,
@@ -150,7 +151,8 @@ const SALES_COLUMNS = [
   'Sold on',
   'Marketplace',
   'Order number',
-  'SKU',
+  'Client',
+  'Code',
   'Title',
   'Brand',
   'Category',
@@ -177,7 +179,8 @@ function saleCells(item: SoldItemMoney<SalesExportRow>): CsvCell[] {
     row.soldOn,
     MARKETPLACE_NAMES[row.marketplace],
     row.orderNumber,
-    row.sku,
+    clientText(row),
+    row.clientCode,
     row.title,
     row.brand,
     row.category,
@@ -206,7 +209,8 @@ function feeSourceText(item: SoldItemMoney<SalesExportRow>): string {
 }
 
 const INVENTORY_COLUMNS = [
-  'SKU',
+  'Client',
+  'Code',
   'Title',
   'Brand',
   'Category',
@@ -224,7 +228,8 @@ const INVENTORY_COLUMNS = [
 
 function inventoryCells(row: InventoryExportRow): CsvCell[] {
   return [
-    row.sku,
+    clientText(row),
+    row.clientCode,
     row.title,
     row.brand,
     row.category,
@@ -239,6 +244,23 @@ function inventoryCells(row: InventoryExportRow): CsvCell[] {
     costBasis(row.costCents, row.haul),
     dollars(row.listPriceCents),
   ];
+}
+
+/**
+ * Whose the item is, as the app's lists name it: "Client 1" (the number, never the name, so a
+ * file can be passed on), "My own", or nothing for an item not sorted yet.
+ */
+function clientText(owner: ExportOwner): string | null {
+  switch (owner.ownership) {
+    case 'client':
+      return owner.clientNumber === null ? null : `Client ${String(owner.clientNumber)}`;
+    case 'own':
+      return 'My own';
+    case 'unsorted':
+      return null;
+    default:
+      return assertNever(owner.ownership);
+  }
 }
 
 /** Where an item's cost comes from: its own, or its share of a haul. */

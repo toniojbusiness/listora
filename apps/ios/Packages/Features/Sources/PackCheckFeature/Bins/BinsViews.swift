@@ -320,9 +320,11 @@ struct BinDetailView: View {
                     .font(Typography.emphasis)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
-                Text(item.sku)
-                    .font(Typography.sku)
-                    .foregroundStyle(Palette.textSecondary)
+                if let code = item.clientCode {
+                    Text(code)
+                        .font(Typography.sku)
+                        .foregroundStyle(Palette.textSecondary)
+                }
             }
             Spacer(minLength: Spacing.sm)
             Button("Take out") { Task { await model.takeOut(itemID: item.itemId) } }

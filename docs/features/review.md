@@ -53,7 +53,8 @@ reopened item whose photos changed since its analysis was applied is analyzed ag
   Prices are in tabular digits in one column, so the options and floors compare at a glance.
   Every source label is the server's, shown as sent. Sold data bound to one
   marketplace (Depop Pricing Inspiration) is not shown here, since this is no listing context.
-- **Save** stores the price, the highest floor, and status `ready`, and shows the SKU.
+- **Save** stores the price, the highest floor, and status `ready`, and shows the item's
+  client code when it has one ([clients.md](clients.md#where-the-seller-sees-a-code)).
 - **Measurements.** Pit to pit, length, waist, inseam, and rise, only those that fit the item's
   category, on the in-app keypad or spoken; they go into the Depop description
   ([measurements.md](measurements.md)).

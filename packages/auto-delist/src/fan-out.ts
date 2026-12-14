@@ -88,7 +88,7 @@ export async function startAutoDelist(
     if (itemIds.length === 0) return [];
     const items = await trx
       .selectFrom('inventory_item')
-      .select(['id', 'sku', 'title', 'status'])
+      .select(['id', 'client_code', 'title', 'status'])
       .where('account_id', '=', sale.accountId)
       .where('id', 'in', itemIds)
       .orderBy('id')
@@ -108,7 +108,7 @@ export async function startAutoDelist(
 
 interface LockedItem {
   id: string;
-  sku: string;
+  client_code: string | null;
   title: string | null;
   status: ItemStatus;
 }

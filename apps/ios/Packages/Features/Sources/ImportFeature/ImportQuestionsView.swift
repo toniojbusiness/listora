@@ -110,11 +110,11 @@ private struct QuestionCard: View {
                     HStack(spacing: Spacing.sm) {
                         thumbnail(candidate.coverPhotoUrl)
                         VStack(alignment: .leading, spacing: Spacing.xxs) {
-                            Text(candidate.title ?? candidate.sku)
+                            Text(ItemName.display(title: candidate.title, clientCode: candidate.clientCode))
                                 .font(Typography.subheadline.weight(.semibold))
                                 .foregroundStyle(Palette.textPrimary)
                                 .lineLimit(2)
-                            Text("\(candidate.sku) · \(candidate.why)")
+                            Text(ItemName.line(candidate.title == nil ? nil : candidate.clientCode, candidate.why))
                                 .font(Typography.footnote)
                                 .foregroundStyle(Palette.textSecondary)
                         }
@@ -126,7 +126,9 @@ private struct QuestionCard: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!isEnabled)
-                .accessibilityLabel("Same item: \(candidate.title ?? candidate.sku)")
+                .accessibilityLabel(
+                    "Same item: \(ItemName.display(title: candidate.title, clientCode: candidate.clientCode))",
+                )
                 .accessibilityIdentifier("imports.question.same.\(candidate.itemId)")
             }
             HStack(spacing: Spacing.xs) {

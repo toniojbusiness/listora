@@ -109,7 +109,7 @@ struct BatchReviewPage: View {
                 .font(.system(size: 48))
                 .foregroundStyle(Palette.success)
                 .accessibilityHidden(true)
-            Text("Saved as \(model.saved?.sku ?? model.item?.sku ?? "")")
+            Text((model.saved?.clientCode ?? model.item?.clientCode).map { "Saved as \($0)" } ?? "Saved")
                 .font(Typography.title3)
                 .foregroundStyle(Palette.textPrimary)
                 .accessibilityIdentifier("batchReview.saved.\(number)")
@@ -141,7 +141,7 @@ struct BatchReviewPage: View {
         }
     }
 
-    // MARK: Header: photos, SKU, and title
+    // MARK: Header: photos, the item's client code or its place in the haul, and title
 
     private var header: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -158,10 +158,10 @@ struct BatchReviewPage: View {
                 }
             }
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(model.item?.sku ?? model.request.sku ?? "Item \(number)")
+                Text(model.item?.clientCode ?? "Item \(number)")
                     .font(Typography.label)
                     .foregroundStyle(Palette.textSecondary)
-                    .accessibilityIdentifier("batchReview.sku.\(number)")
+                    .accessibilityIdentifier("batchReview.code.\(number)")
                 Text(model.form?.field(.title).displayValue.nonEmpty ?? "Untitled item")
                     .font(Typography.title3)
                     .foregroundStyle(Palette.textPrimary)

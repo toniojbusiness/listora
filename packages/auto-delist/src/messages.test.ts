@@ -34,10 +34,11 @@ const result = (
   }) as unknown as DelistResult;
 
 describe('auto-delist notifications', () => {
-  it('names the item by its title, or its SKU', () => {
-    expect(itemLabel({ title: '  Jacket ', sku: 'AJ-000184' })).toBe('Jacket');
-    expect(itemLabel({ title: null, sku: 'AJ-000184' })).toBe('AJ-000184');
-    expect(itemLabel({ title: 'x'.repeat(80), sku: 'AJ-000184' })).toHaveLength(60);
+  it('names the item by its title, or without one by its client code, never the system code', () => {
+    expect(itemLabel({ title: '  Jacket ', client_code: 'JR044' })).toBe('Jacket');
+    expect(itemLabel({ title: null, client_code: 'JR044' })).toBe('Item JR044');
+    expect(itemLabel({ title: ' ', client_code: null })).toBe('An item');
+    expect(itemLabel({ title: 'x'.repeat(80), client_code: null })).toHaveLength(60);
   });
 
   it('says the delists that run from the iPhone happen on a tap, and wakes the app for them', () => {

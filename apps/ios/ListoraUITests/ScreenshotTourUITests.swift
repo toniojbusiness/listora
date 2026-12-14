@@ -74,7 +74,7 @@ final class ScreenshotTourUITests: XCTestCase {
         try costTour()
         try priceTour()
         app.buttons["price.save"].tap()
-        XCTAssertTrue(app.staticTexts["saved.sku"].waitForExistence(timeout: 15))
+        XCTAssertNotNil(app.systemCode(after: "saved.item."), "the item was not saved")
         try shot("26-saved")
         app.terminate()
     }

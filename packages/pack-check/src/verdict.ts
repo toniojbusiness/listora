@@ -166,7 +166,7 @@ export function verdictWords(verdict: ScanVerdict, now: Date): VerdictWords {
         tone: 'failed',
         headline:
           verdict.sticker === null
-            ? `This sticker (${verdict.sku}) is not for ${verdict.order.description}.`
+            ? `This sticker is not for ${verdict.order.description}.`
             : `This sticker is for ${verdict.sticker.description}.`,
         detail: `Do not pack it with this label. The label is for ${verdict.order.description}.`,
       };

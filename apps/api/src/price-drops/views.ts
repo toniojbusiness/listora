@@ -1,9 +1,16 @@
 import type { PlannedPriceDrop, PriceDropDefaults, PriceDropRule } from '@listora/api-contract';
 import type { DropDefaults, DropRule, ListingDropPlan } from '@listora/price-drops';
 
+/** The item of an item rule: its codes and title. */
+export interface RuleItem {
+  sku: string;
+  clientCode: string | null;
+  title: string | null;
+}
+
 export function ruleView(
   rule: DropRule,
-  item: { sku: string; title: string | null } | undefined,
+  item: RuleItem | undefined,
   liveListings: number,
 ): PriceDropRule {
   return {
@@ -11,6 +18,9 @@ export function ruleView(
     scope: rule.scope,
     ...(rule.itemId === null ? {} : { itemId: rule.itemId }),
     ...(item === undefined ? {} : { sku: item.sku }),
+    ...(item?.clientCode === undefined || item.clientCode === null
+      ? {}
+      : { clientCode: item.clientCode }),
     ...(item?.title === undefined || item.title === null ? {} : { title: item.title }),
     ...(rule.brand === null ? {} : { brand: rule.brand }),
     percent: rule.percent,
@@ -27,6 +37,7 @@ export function plannedDropView({ fact, rule, plan }: ListingDropPlan): PlannedP
     listingId: fact.listingId,
     itemId: fact.itemId,
     sku: fact.sku,
+    ...(fact.clientCode === null ? {} : { clientCode: fact.clientCode }),
     ...(fact.title === null ? {} : { title: fact.title }),
     marketplace: fact.marketplace,
     ruleId: rule.id,

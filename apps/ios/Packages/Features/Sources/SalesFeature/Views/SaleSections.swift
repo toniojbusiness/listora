@@ -45,7 +45,7 @@ struct RelistSection: View {
     private func itemRows(_ item: SaleItem, relist: Components.Schemas.SaleRelist) -> some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             if sale.items.count > 1 {
-                Text(item.title ?? item.sku)
+                Text(ItemName.display(title: item.title, clientCode: item.clientCode))
                     .font(Typography.headline)
                     .foregroundStyle(Palette.textPrimary)
             }
@@ -271,9 +271,11 @@ struct ItemsSection: View {
                             Text(item.title ?? "Untitled item")
                                 .font(Typography.emphasis)
                                 .foregroundStyle(Palette.textPrimary)
-                            Text(item.sku)
-                                .font(Typography.metadata)
-                                .foregroundStyle(Palette.textSecondary)
+                            if let code = item.clientCode {
+                                Text(code)
+                                    .font(Typography.metadata)
+                                    .foregroundStyle(Palette.textSecondary)
+                            }
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {

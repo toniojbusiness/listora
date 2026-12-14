@@ -132,6 +132,7 @@ export interface DeadStockTotals {
 export interface DeadStockItemRow {
   id: string;
   sku: string;
+  clientCode: string | null;
   title: string | null;
   status: ItemStatus;
   costCents: number | null;
@@ -159,6 +160,7 @@ export async function deadStockRows(
     .select([
       'id',
       'sku',
+      'client_code as clientCode',
       'title',
       'status',
       'cost_cents as costCents',

@@ -177,7 +177,7 @@ async function alert(
 ): Promise<void> {
   const item = await trx
     .selectFrom('inventory_item')
-    .select(['sku', 'title'])
+    .select(['client_code', 'title'])
     .where('account_id', '=', run.accountId)
     .where('id', '=', run.itemId)
     .executeTakeFirstOrThrow();

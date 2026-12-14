@@ -196,7 +196,7 @@ async function linkTaskListing(
   if (existing && existing.id !== task.listing_id) {
     throw new ApiError(
       'already_exists',
-      `This ${name} listing is already linked to ${existing.sku}.`,
+      `This ${name} listing is already linked to ${existing.clientCode ?? 'an item'}.`,
     );
   }
   try {

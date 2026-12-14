@@ -2,7 +2,7 @@ import Core
 import DesignSystem
 import SwiftUI
 
-/// The item's SKU sticker for its bag, which Pack check scans at packing
+/// The item's sticker for its bag, which Pack check scans at packing
 /// (docs/features/pack-check.md): "Print sticker", and just after listing, an offer to print it.
 struct ItemStickerSection: View {
     @Binding var offers: Bool
@@ -29,9 +29,14 @@ struct ItemStickerSection: View {
 }
 
 extension StickerRequest {
-    /// The item's sticker: its SKU, title, and shelf.
+    /// The item's sticker: its client code, title, and shelf in words, its system code in the QR.
     init(_ item: Item) {
-        self.init(sku: item.sku, title: item.details.title, locationCode: item.storageLocation?.code)
+        self.init(
+            sku: item.sku,
+            title: item.details.title,
+            locationCode: item.storageLocation?.code,
+            clientCode: item.clientCode,
+        )
     }
 }
 
@@ -51,6 +56,7 @@ struct MarkSoldButton: View {
                     listedOn: item.listings
                         .filter { $0.status.value1 == .active }
                         .compactMap { $0.marketplace.value1?.rawValue },
+                    clientCode: item.clientCode,
                 )
             }
             .buttonStyle(.listoraSecondary)

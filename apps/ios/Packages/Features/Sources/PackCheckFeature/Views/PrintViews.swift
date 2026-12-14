@@ -120,7 +120,9 @@ private struct StickerPreview: View {
             .accessibilityLabel(
                 sticker.kind == .bin
                     ? "Sticker with a QR code, bin \(sticker.sku)"
-                    : "Sticker with a QR code, \(sticker.sku)\(sticker.locationCode.map { ", bin \($0)" } ?? "")",
+                    : ["Sticker with a QR code", sticker.clientCode, sticker.locationCode.map { "bin \($0)" }]
+                    .compactMap(\.self)
+                    .joined(separator: ", "),
             )
             .accessibilityIdentifier("sticker.preview")
     }
@@ -143,7 +145,7 @@ struct PackingSlipView: View {
                     ForEach(order.items, id: \.itemId) { item in
                         HStack(spacing: Spacing.sm) {
                             ItemPhoto(url: item.photoUrl ?? item.thumbnailUrl, side: 56)
-                            Text(item.title ?? item.sku).font(Typography.body)
+                            Text(ItemName.display(title: item.title, clientCode: item.clientCode)).font(Typography.body)
                         }
                     }
                 }
@@ -192,7 +194,7 @@ struct PackingSlipView: View {
             if let url = (item.photoUrl ?? item.thumbnailUrl).flatMap(URL.init(string:)) {
                 photo = try? await URLSession.shared.data(from: url).0
             }
-            items.append(.init(title: item.title ?? item.description, sku: item.sku, photo: photo))
+            items.append(.init(title: item.title ?? item.description, clientCode: item.clientCode, photo: photo))
         }
         let slip = PackingSlip(
             buyerFirstName: order.buyerFirstName,

@@ -79,7 +79,8 @@ final class PackCheckUITests: XCTestCase {
         app.buttons["pack.printLabel.\(tee.sku)"].tap()
         let print = app.buttons["labelPrint.print"]
         XCTAssertTrue(print.waitForExistence(timeout: 10))
-        XCTAssertTrue(app.descendants(matching: .any)["labelPrint.contents"].label.contains(tee.sku))
+        // What the job prints is named by the item's title; its system code is on no screen.
+        XCTAssertTrue(app.descendants(matching: .any)["labelPrint.contents"].label.contains("Shaka Wear"))
         print.tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["labelPrint.printed"].waitForExistence(timeout: 15),

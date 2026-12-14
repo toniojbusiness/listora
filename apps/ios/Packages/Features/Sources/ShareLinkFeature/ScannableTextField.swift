@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// A search field with the system's Scan Text button, which reads text into it from the camera
-/// with Live Text, for scanning the SKU printed on an item's label. The system camera UI does
+/// with Live Text, for scanning the code printed on an item's label. The system camera UI does
 /// the scanning, so the extension needs no camera code or permission. Devices without Live Text
 /// show no button.
 struct ScannableTextField: UIViewRepresentable {

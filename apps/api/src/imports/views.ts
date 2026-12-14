@@ -110,7 +110,7 @@ export async function importMarketplaces(
 type EntryRow = Selectable<ListingImportEntryTable>;
 
 const WHY: Readonly<Record<Reason, string>> = {
-  sku: 'Its SKU line names this item',
+  sku: 'Its code line names this item',
   photo_and_title: 'A photo and the title look the same',
   photo: 'A photo looks the same',
   title: 'The title is the same or nearly',
@@ -142,7 +142,7 @@ export async function importQuestions(
       ? []
       : await db
           .selectFrom('inventory_item')
-          .select(['id', 'sku', 'title'])
+          .select(['id', 'sku', 'client_code', 'title'])
           .where('account_id', '=', tenant.accountId)
           .where('id', 'in', itemIds)
           .execute();
@@ -171,6 +171,7 @@ export async function importQuestions(
         {
           itemId: item.id,
           sku: item.sku,
+          ...(item.client_code === null ? {} : { clientCode: item.client_code }),
           ...(item.title === null ? {} : { title: item.title }),
           ...(cover === null ? {} : { coverPhotoUrl: cover }),
           reason: candidate.reason,

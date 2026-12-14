@@ -65,7 +65,7 @@ struct NewItemGuide: View {
     }
 }
 
-/// One draft in the list: cover photo, SKU once the server assigned it, and the upload status.
+/// One draft in the list: cover photo, its name, and the upload status.
 struct DraftRow: View {
     let draft: Draft
     let activity: UploadActivity
@@ -91,7 +91,7 @@ struct DraftRow: View {
             .clipShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Spacing.xxs) {
-                Text(draft.record.scanTitle ?? draft.record.sku ?? "New draft")
+                Text(draft.record.scanTitle ?? draft.name)
                     .font(Typography.headline)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
@@ -118,11 +118,9 @@ struct DraftRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The SKU under a kept scan's name, then the photo count.
+    /// The photo count.
     private var details: String {
-        let photos = draft.photos.count == 1 ? "1 photo" : "\(draft.photos.count) photos"
-        guard draft.record.scanTitle != nil, let sku = draft.record.sku else { return photos }
-        return "\(sku) · \(photos)"
+        draft.photos.count == 1 ? "1 photo" : "\(draft.photos.count) photos"
     }
 }
 

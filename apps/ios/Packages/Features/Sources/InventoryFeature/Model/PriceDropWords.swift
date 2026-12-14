@@ -13,11 +13,12 @@ enum PriceDropWords {
         terms(percent: Int(rule.percent), afterDays: Int(rule.afterDays), floor: rule.floor)
     }
 
-    /// "Patagonia", or "This item (AJ-000184)"; a scope this build doesn't know shows its name.
+    /// "Patagonia", or the item's title (without one, its client code, `JR044`); a scope this
+    /// build doesn't know shows its name.
     static func target(_ rule: Components.Schemas.PriceDropRule) -> String {
         switch rule.scope.value1 {
         case .brand: rule.brand ?? "A brand"
-        case .item: rule.title ?? rule.sku ?? "One item"
+        case .item: rule.title ?? rule.clientCode ?? "One item"
         case nil: rule.scope.value2 ?? ""
         }
     }

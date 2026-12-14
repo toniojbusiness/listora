@@ -52,7 +52,8 @@ instructions, and link and a request to update the app.
 ## The app
 
 - **Tasks tab.** Open tasks, urgent first (pinned under a red "Urgent" header: an item sold),
-  then oldest first, each with the item's cover, the server's title, the item's title and SKU.
+  then oldest first, each with the item's cover, the server's title, the item's title and client
+  code (when it has one).
   The tab's badge is the number of open tasks. The inbox reads the server on appear, on pull to
   refresh, and every 30 seconds while the app is in the foreground. With nothing pending it says
   "You're all caught up".

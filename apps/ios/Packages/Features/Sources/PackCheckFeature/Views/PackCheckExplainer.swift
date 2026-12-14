@@ -12,7 +12,7 @@ struct PackCheckExplainer: View {
                 "qrcode",
                 "A sticker for each item",
                 "Print it from the item's screen (Print sticker) when you list it, and stick it on the "
-                    + "item's bag. Its QR code is the item's SKU.",
+                    + "item's bag. Its QR code tells Listora which item it is.",
             )
             step(
                 2,

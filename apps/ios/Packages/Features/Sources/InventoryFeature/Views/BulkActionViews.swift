@@ -61,7 +61,9 @@ enum BulkActionKind: String, Identifiable, CaseIterable {
 struct OutcomeGroup {
     let itemID: String
     let title: String
+    /// The system code: for element identifiers only, never shown.
     let sku: String
+    let clientCode: String?
     var outcomes: [BulkOutcome]
 }
 
@@ -76,10 +78,12 @@ struct OutcomeCard: View {
                     .font(Typography.headline)
                     .foregroundStyle(Palette.textPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(group.sku)
-                    .font(Typography.metadata)
-                    .foregroundStyle(Palette.textSecondary)
-                    .fixedSize()
+                if let code = group.clientCode {
+                    Text(code)
+                        .font(Typography.metadata)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize()
+                }
             }
             ForEach(group.outcomes) { outcome in
                 VStack(alignment: .leading, spacing: Spacing.xxs) {

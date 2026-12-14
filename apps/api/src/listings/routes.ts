@@ -108,7 +108,7 @@ async function assertNotLinked(
   if (existing) {
     throw new ApiError(
       'already_exists',
-      `This ${marketplaceName(identity.marketplace)} listing is already linked to ${existing.sku}.`,
+      `This ${marketplaceName(identity.marketplace)} listing is already linked to ${existing.clientCode ?? 'an item'}.`,
     );
   }
 }
@@ -127,13 +127,16 @@ async function linkListing(
   if (!LINKABLE_ITEM_STATUSES.has(item.status)) {
     throw new ApiError(
       'invalid_state_transition',
-      `${item.sku} is ${item.status.replaceAll('_', ' ')}, so a listing cannot be linked to it.`,
+      `${item.client_code ?? 'This item'} is ${item.status.replaceAll('_', ' ')}, so a listing cannot be linked to it.`,
     );
   }
   await assertNotLinked(trx, tenant, identity);
   const name = marketplaceName(identity.marketplace);
   if (await hasLiveListingOn(trx, tenant, item.id, identity.marketplace)) {
-    throw new ApiError('already_exists', `${item.sku} already has a live ${name} listing.`);
+    throw new ApiError(
+      'already_exists',
+      `${item.client_code ?? 'This item'} already has a live ${name} listing.`,
+    );
   }
 
   let listing: ListingRow;

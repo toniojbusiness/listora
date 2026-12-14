@@ -135,7 +135,7 @@ private struct ChooseItemView: View {
             Section {
                 ScannableTextField(
                     text: $model.query,
-                    placeholder: "Title, brand, or SKU",
+                    placeholder: "Title, brand, or code",
                     accessibilityIdentifier: "share.search",
                 )
                 .frame(minHeight: Layout.minimumTapTarget)
@@ -144,7 +144,7 @@ private struct ChooseItemView: View {
                 Text("Link to an item")
             } footer: {
                 if ScannableTextField.isScanningAvailable {
-                    Text("Tap Scan Text to read the SKU from the item's label.")
+                    Text("Tap Scan Text to read the code from the item's label.")
                 }
             }
             Section {
@@ -156,7 +156,7 @@ private struct ChooseItemView: View {
             } header: {
                 Text("Or create a new item")
             } footer: {
-                Text("Listora creates an item with the next SKU. Add photos and details later in the app.")
+                Text("Listora creates a new item. Add photos and details later in the app.")
             }
         }
         .listStyle(.insetGrouped)
@@ -233,7 +233,7 @@ private struct ItemRow: View {
     }
 
     private var details: String {
-        [item.sku, item.brand, item.sizeLabel.map { "Size \($0)" }]
+        [item.clientCode, item.brand, item.sizeLabel.map { "Size \($0)" }]
             .compactMap(\.self)
             .joined(separator: " · ")
     }
@@ -275,7 +275,7 @@ private struct ConfirmLinkView: View {
 
     private var heading: String {
         switch target {
-        case let .existing(item): "Link to \(item.sku)?"
+        case let .existing(item): item.clientCode.map { "Link to \($0)?" } ?? "Link to this item?"
         case let .newItem(title): "Create “\(title)” and link?"
         }
     }
@@ -297,7 +297,7 @@ private struct LinkedView: View {
     var body: some View {
         VStack(spacing: Spacing.md) {
             IconTile(systemImage: "link", tone: linked.statusTone == .success ? .success : nil, size: .hero)
-            Text("Linked to \(linked.itemSKU)")
+            Text(linked.itemCode.map { "Linked to \($0)" } ?? "Linked")
                 .font(Typography.title)
                 .foregroundStyle(Palette.textPrimary)
                 .accessibilityIdentifier("share.linked")

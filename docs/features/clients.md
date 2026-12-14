@@ -106,6 +106,41 @@ The listing's stored content (`ItemSnapshot.sku`, `content.ts`) carries the same
 ?? sku`. Only the dormant Depop API adapter reads it, to name a listing `JR044-D1`; see the open
 item below.
 
+### Where the seller sees a code
+
+Every screen, sentence, and file that names an item to the seller names it by its client code,
+or shows no code when the item has none. The system code is on none of them.
+
+- **The payloads.** Next to `sku`, which stays for machine work, the views that name an item
+  carry the optional `clientCode`: `Item`, `ItemSummary`, `SaleItem`, `PackItem`, `UserTaskItem`,
+  `StorageLocationItem`, `DeadStockItem`, `PriceDropRule`, `PlannedPriceDrop`, and
+  `ListingImportCandidate`. It is left out for an item without one.
+- **The app.** Inventory rows and cards, the item screen and its title bar, bulk outcomes, price
+  drops, sales, Mark as sold, dead stock, Pack check (orders, the packing session, bins, the
+  label job), tasks, the import questions, the Share Extension, and the review and its saved
+  screen show `clientCode` where they showed the SKU, and nothing for an item without one. An
+  item with no title is called by its client code, then "Untitled item" (`ItemName` in `Core`).
+  Search fields ask for "Code, title, or brand"; a search still finds an item by its system
+  code, for a seller who scans an old sticker.
+- **Stickers and slips.** An item's sticker prints its client code in words, when it has one,
+  with the bin and title; its QR code still holds `LISTORA:<SKU>`, so every sticker already
+  printed scans as before. The packing slip prints the client code under an item's title, or
+  no code.
+- **Sentences.** A refusal that named an item by its SKU names it by its client code, or says
+  "This item": "JR044 already has a Depop listing.", "This item is sold, so it can't be
+  listed.", "This Depop listing is already linked to an item." Pack check and the sale
+  notifications call an item without a title "item JR044" or "an item", never by its SKU.
+- **The CSV exports** ([reports.md](reports.md)) have a "Client" and a "Code" column where the
+  "SKU" column was.
+- **Tests' handles.** Element identifiers keep the system code (`inventory.row.AJ-000184`,
+  `saved.item.AJ-000184`), which no seller reads; the UI tests find an item's elements by it
+  (`systemCode(after:)` in `ListoraUITests/SystemCode.swift`).
+
+Not changed here: Today's cards, which fall back to the SKU for an item without a title
+(`itemLabel` in `packages/today`), the operator's activity timeline (`npm run admin -- activity`),
+which keeps naming a deleted item by its SKU, and the listing line's `SKU:` label on the
+marketplace.
+
 ## The API
 
 Clients: `listClients` (by number, with `unsortedItemCount` and `ownItemCount`), `createClient`,
@@ -156,6 +191,11 @@ so a seeded item is a client's and has its code.
   `404`.
 - `packages/e2e/src/stack.int.test.ts`: the seed's two clients, once, and a seeded client item's
   code.
+- `apps/api/src/clients/code-on-screens.int.test.ts`: the client code on a sale, an order to
+  pack, a bin's items, a task's item, dead stock, and a price drop rule, and no code for the
+  seller's own item. The sentences are in `apps/api/src/listings/listings.int.test.ts`, the CSV
+  columns in `apps/api/src/reports/reports.int.test.ts`, and the app's naming rule in
+  `CoreTests/ItemNameTests.swift`.
 
 ## Data
 

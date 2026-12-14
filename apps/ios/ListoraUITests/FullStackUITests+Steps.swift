@@ -144,10 +144,12 @@ extension FullStackUITests {
         XCTAssertTrue(recommended.label.contains("$30.00"), recommended.label)
         recommended.tap()
         app.buttons["price.save"].tap()
-        let saved = app.staticTexts["saved.sku"]
-        XCTAssertTrue(saved.waitForExistence(timeout: 15))
+        // The saved screen shows no system code; its handle carries it.
+        guard let sku = app.systemCode(after: "saved.item.") else {
+            XCTFail("the item was not saved")
+            return ""
+        }
         keepScreenshot("Saved")
-        let sku = saved.label.replacingOccurrences(of: "SKU ", with: "")
         app.buttons["saved.done"].tap()
         return sku
     }

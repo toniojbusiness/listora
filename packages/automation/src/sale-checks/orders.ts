@@ -472,7 +472,7 @@ export async function settleCanceledOrder(
         .onRef('item.account_id', '=', 'sale_item.account_id')
         .onRef('item.id', '=', 'sale_item.item_id'),
     )
-    .select(['item.id', 'item.title', 'item.sku'])
+    .select(['item.id', 'item.title', 'item.client_code'])
     .where('sale_item.account_id', '=', sale.accountId)
     .where('sale_item.sale_id', '=', recorded.id)
     .orderBy('sale_item.created_at')
@@ -500,10 +500,13 @@ export async function settleCanceledOrder(
 
 const LABEL_MAX_LENGTH = 60;
 
-/** The item as the seller knows it: its title, or its SKU when it has none. */
-function itemLabel(item: { title: string | null; sku: string }): string {
+/**
+ * The item as the seller knows it: its title. One without a title is named by the code the seller
+ * sees (docs/features/clients.md), never by the system code.
+ */
+function itemLabel(item: { title: string | null; client_code: string | null }): string {
   const title = item.title?.trim() ?? '';
-  if (title === '') return item.sku;
+  if (title === '') return item.client_code === null ? 'An item' : `Item ${item.client_code}`;
   return title.length <= LABEL_MAX_LENGTH ? title : `${title.slice(0, LABEL_MAX_LENGTH - 3)}...`;
 }
 

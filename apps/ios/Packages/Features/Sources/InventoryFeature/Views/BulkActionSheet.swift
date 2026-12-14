@@ -331,6 +331,7 @@ extension BulkActionSheet {
                     itemID: outcome.itemID,
                     title: outcome.title,
                     sku: outcome.sku,
+                    clientCode: outcome.clientCode,
                     outcomes: [outcome],
                 ))
             }

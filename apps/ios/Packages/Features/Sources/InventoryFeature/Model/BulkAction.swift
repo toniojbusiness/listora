@@ -81,7 +81,10 @@ struct BulkOutcome: Identifiable, Equatable, Sendable {
     }
 
     let itemID: String
+    /// The system code: for element identifiers only, never shown.
     let sku: String
+    /// The code the seller sees on the item, when it has one.
+    let clientCode: String?
     let title: String
     /// The marketplace id, or nil for the item itself.
     let marketplace: String?
@@ -114,6 +117,10 @@ extension ItemSummary {
                     statusDisplay: $0.statusDisplay,
                 )
             },
+            ownership: item.ownership,
+            client: item.client,
+            clientCode: item.clientCode,
+            pickup: item.pickup,
             createdAt: item.createdAt,
             updatedAt: item.updatedAt,
         )

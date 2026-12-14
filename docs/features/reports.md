@@ -49,15 +49,20 @@ it.
   and days `YYYY-MM-DD`. A text cell a spreadsheet would run as a formula (starting with `=`, `+`,
   `-`, `@`, a tab, or a carriage return) gets a leading apostrophe; numbers never do.
 - **Sales** (`listora-sales-<year>.csv`): one row per item sold on a sale that stands, oldest
-  first, a bundle's items together. Sold on, Marketplace, Order number, SKU, Title, Brand,
+  first, a bundle's items together. Sold on, Marketplace, Order number, Client, Code, Title, Brand,
   Category, Sale price, and the item's share of Shipping charged, Fees, and Shipping cost, then
   Cost of goods, Cost basis ("Own cost", "Share of a $10.00 haul of 3", or "No cost entered"),
   and Profit. Fees is empty unless they are the marketplace's own, and "Fees from" says which
   ("eBay", "Estimate, not final", or "Not known"); Profit is empty unless both fees and cost are
   known. The rows' known profits add up to the report's.
-- **Inventory** (`listora-inventory-<today>.csv`): every item the seller has, by SKU. SKU, Title,
+- **Inventory** (`listora-inventory-<today>.csv`): every item the seller has, in the order they
+  were added. Client, Code, Title,
   Brand, Category, Size, Condition, Status, Quantity, Added on, Purchase date, Purchased from,
   Cost, Cost basis, and List price.
+- **Client and Code.** Client is whose the item is, as the app's lists name it: "Client 1" (the
+  number, never the client's name, so a file can be passed on), "My own", or empty for an item
+  not sorted yet. Code is the item's client code (`JR044`), or empty for an item without one. The
+  system code (`AJ-000184`) is in no file ([clients.md](clients.md#where-the-seller-sees-a-code)).
 
 ## On the iPhone
 

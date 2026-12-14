@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -163,8 +164,9 @@ private struct RuleRow: View {
                     Text(PriceDropWords.terms(rule))
                         .font(Typography.subheadline)
                         .foregroundStyle(Palette.textSecondary)
-                    if rule.scope.value1 == .item, let sku = rule.sku {
-                        Text(sku)
+                    // Under the title; a rule named by its code alone does not repeat it.
+                    if rule.scope.value1 == .item, rule.title != nil, let code = rule.clientCode {
+                        Text(code)
                             .font(Typography.sku)
                             .foregroundStyle(Palette.textSecondary)
                     }
@@ -198,7 +200,7 @@ struct PlannedDropRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             HStack(alignment: .firstTextBaseline) {
-                Text(drop.title ?? drop.sku)
+                Text(ItemName.display(title: drop.title, clientCode: drop.clientCode))
                     .font(Typography.headline)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
@@ -230,7 +232,8 @@ struct PlannedDropRow: View {
         }
         .padding(.vertical, Spacing.xs)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(drop.title ?? drop.sku), \(Formatting.marketplaceName(drop.marketplace.id)): "
+        .accessibilityLabel("\(ItemName.display(title: drop.title, clientCode: drop.clientCode)), "
+            + "\(Formatting.marketplaceName(drop.marketplace.id)): "
             + PriceDropWords.plan(drop, now: now))
         .accessibilityIdentifier("priceDrops.planned")
     }

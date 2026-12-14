@@ -382,7 +382,7 @@ struct StickerTests {
             buyerFirstName: "Sarah",
             orderNumber: "m61572195470",
             marketplace: "Mercari",
-            items: [.init(title: "Nike sports bra", sku: "AJ-000001", photo: nil)],
+            items: [.init(title: "Nike sports bra", clientCode: nil, photo: nil)],
         )
         #expect(slip.pdf(format: .label4x6).starts(with: Data("%PDF".utf8)))
     }

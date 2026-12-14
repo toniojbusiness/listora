@@ -127,6 +127,9 @@ ListingImportCandidate:
     sku:
       type: string
       maxLength: 64
+    clientCode:
+      $ref: './items.yaml#/ClientCode'
+      description: The code the seller sees for the item, when it has one; `sku` is the system's own.
     title:
       type: string
       maxLength: 500

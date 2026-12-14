@@ -19,7 +19,7 @@ Settings > Pack check and the first opening of Pack orders (then its "How it wor
 the same four steps (`PackCheckExplainer`):
 
 1. **A sticker for each item**, printed from the item's screen when it is listed and stuck on its
-   bag; its QR code is the SKU.
+   bag; its QR code holds the item's system code.
 2. **The label and its stickers, together**: when it sells, Pack orders prints the marketplace's
    shipping label with that order's stickers in one job, so they always match; where Listora
    can't get a marketplace's label, Open label takes the seller to the order there.
@@ -39,8 +39,8 @@ that still stands and is not shipped (`detected` or `confirmed`, sold in the las
 marketplace's order page doesn't say it shipped or was canceled there (a refunded Depop order
 never shows, whatever its parcel says). A sale from the seller's sales history is recorded only,
 except one its order page says still waits to ship: an order sold before Listora watched the
-marketplace and not shipped yet is a package all the same. Each comes with its items (title, SKU,
-shelf code, photo), the buyer's first name, the label, and whether it is packed. A packed order
+marketplace and not shipped yet is a package all the same. Each comes with its items (title, client
+code when it has one, shelf code, photo), the buyer's first name, the label, and whether it is packed. A packed order
 stays on the list for a day, so a packing session shows what it packed. `labelStatus` and
 `packStatus` are the server's words ("USPS •••• 8490 (from Depop)", "Packed 12 minutes ago
 (label and sticker matched)"); the app shows them as given. The app opens it from Sales >
@@ -176,7 +176,9 @@ the session too ([Printing the label](#printing-the-label)).
 
 ## Item stickers
 
-A QR code holding `LISTORA:<SKU>`, the SKU, the item's bin ("Bin B-12"), and the title, printed through
+A QR code holding `LISTORA:<SKU>` (the system code, which only the scanner reads), the item's
+client code when it has one ([clients.md](clients.md#where-the-seller-sees-a-code)), its bin
+("Bin B-12"), and the title, printed through
 AirPrint on a 2.25 × 1.25 in or 2.125 × 1 in label roll (Dymo, Rollo, Zebra, Munbyn, Brother) or
 a letter sheet of 30 (Avery 5160). Every item has a SKU (`inventory_item.sku` is required, and
 an import makes one like any new item), so every item has a sticker. It prints from:
@@ -267,7 +269,8 @@ It shows the buyer's name and address on the label, so it is private
 ## Packing slip
 
 An optional slip for inside the package, printed through AirPrint on a 4 × 6 in label or a letter
-page: "Thank you, Sarah!", the marketplace's order number, and each item's photo, title, and SKU.
+page: "Thank you, Sarah!", the marketplace's order number, and each item's photo, title, and client
+code (when it has one).
 
 ## Permissions and wording
 

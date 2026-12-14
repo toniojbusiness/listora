@@ -135,6 +135,12 @@ struct PriceDropsTests {
         #expect(PriceDropWords.scopeLine(brand) == "Every Patagonia item without its own rule · 2 live listings")
         let item = PriceDropFixtures.rule(id: "r2", brand: nil)
         #expect(PriceDropWords.target(item) == "Fleece pullover")
+        // An item without a title is named by its client code, never by its system code.
+        var untitled = item
+        untitled.title = nil
+        #expect(PriceDropWords.target(untitled) == "One item")
+        untitled.clientCode = "JR044"
+        #expect(PriceDropWords.target(untitled) == "JR044")
 
         let soon = PriceDropFixtures.drop(listing: "1", state: .scheduled, when: now, next: 3600)
         #expect(PriceDropWords.plan(soon, now: now) == "Drops from $40.00 to $36.00, soon")

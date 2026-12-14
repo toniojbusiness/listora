@@ -32,6 +32,8 @@ export interface DropFact {
   listingId: string;
   itemId: string;
   sku: string;
+  /** The code the seller sees, when the item has one. */
+  clientCode: string | null;
   title: string | null;
   brand: string | null;
   marketplace: Marketplace;
@@ -137,6 +139,7 @@ export async function loadDropFacts(
     id: string;
     item_id: string;
     sku: string;
+    client_code: string | null;
     title: string | null;
     brand: string | null;
     marketplace: Marketplace;
@@ -152,7 +155,8 @@ export async function loadDropFacts(
     last_price_status: string | null;
     busy: boolean;
   }>`
-    select listing.id, listing.item_id, item.sku, coalesce(listing.title, item.title) as title,
+    select listing.id, listing.item_id, item.sku, item.client_code,
+      coalesce(listing.title, item.title) as title,
       item.brand, listing.marketplace, listing.connection_id, connection.mode, connection.status,
       connection.read_only, listing.price_cents, listing.currency, item.floor_price_cents,
       listing.listed_at,
@@ -189,6 +193,7 @@ export async function loadDropFacts(
     listingId: row.id,
     itemId: row.item_id,
     sku: row.sku,
+    clientCode: row.client_code,
     title: row.title,
     brand: row.brand,
     marketplace: row.marketplace,

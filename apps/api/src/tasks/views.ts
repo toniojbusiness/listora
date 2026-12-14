@@ -96,7 +96,10 @@ interface PhotoLookup {
   photoById: Map<string, PhotoRow>;
   coverByItem: Map<string, PhotoRow>;
   /** A sale email's candidate items. */
-  itemById: Map<string, { id: string; sku: string; title: string | null }>;
+  itemById: Map<
+    string,
+    { id: string; sku: string; client_code: string | null; title: string | null }
+  >;
   urls: PublicUrls;
 }
 
@@ -139,6 +142,7 @@ function taskView(
           item: {
             id: row.item_id,
             sku: row.item_sku,
+            ...(row.item_client_code === null ? {} : { clientCode: row.item_client_code }),
             ...(row.item_title === null ? {} : { title: row.item_title }),
             ...(cover === undefined ? {} : { coverPhoto: photoFromRow(cover, photos.urls) }),
           },
@@ -277,6 +281,7 @@ function saleEmailView(email: EmailSaleTaskPayload, photos: PhotoLookup): UserTa
       {
         id,
         sku: item.sku,
+        ...(item.client_code === null ? {} : { clientCode: item.client_code }),
         ...(item.title === null ? {} : { title: item.title }),
         ...(cover === undefined ? {} : { coverPhoto: photoFromRow(cover, photos.urls) }),
       },

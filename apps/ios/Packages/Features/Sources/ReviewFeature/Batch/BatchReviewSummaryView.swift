@@ -46,14 +46,15 @@ struct BatchReviewSummaryView: View {
                             }
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(item.sku)
-                                        .font(Typography.number)
+                                    Text(ItemName.display(title: item.title, clientCode: item.clientCode))
+                                        .font(Typography.emphasis)
                                         .foregroundStyle(Palette.textPrimary)
-                                    if let title = item.title {
-                                        Text(title)
-                                            .font(Typography.subheadline)
+                                        .lineLimit(1)
+                                    // Under the title; an item named by its code alone does not repeat it.
+                                    if item.title != nil, let code = item.clientCode {
+                                        Text(code)
+                                            .font(Typography.sku)
                                             .foregroundStyle(Palette.textSecondary)
-                                            .lineLimit(1)
                                     }
                                 }
                                 Spacer()
@@ -63,7 +64,8 @@ struct BatchReviewSummaryView: View {
                             }
                             .padding(Spacing.sm)
                             .accessibilityElement(children: .combine)
-                            .accessibilityIdentifier("batchSummary.item.\(index)")
+                            // The UI tests' handle ends in the item's system code, which no screen shows.
+                            .accessibilityIdentifier("batchSummary.item.\(index).\(item.sku)")
                         }
                     }
                     .cardStyle(.flat, padding: 0)

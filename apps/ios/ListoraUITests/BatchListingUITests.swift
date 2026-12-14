@@ -166,9 +166,9 @@ final class BatchListingUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["batchSummary.metric"].label.contains(" taps"))
         var skus: [String] = []
         for index in 0 ..< 3 {
-            let row = app.descendants(matching: .any)["batchSummary.item.\(index)"]
-            let sku = row.label.firstMatch(of: /[A-Z0-9]{1,8}-[0-9]{6,}/).map { String($0.output) }
-            try skus.append(XCTUnwrap(sku, row.label))
+            // A row shows the item's title; its handle ends in the system code.
+            let sku = app.systemCode(after: "batchSummary.item.\(index).", timeout: 5)
+            try skus.append(XCTUnwrap(sku, "no saved item \(index)"))
         }
         XCTAssertEqual(Set(skus).count, 3)
         keepScreenshot("Batch summary")

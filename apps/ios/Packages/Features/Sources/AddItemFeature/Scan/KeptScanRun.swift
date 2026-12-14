@@ -62,7 +62,7 @@ struct KeptScanRun: Identifiable, Equatable {
 
     /// "3 of 23: Patagonia green fleece", for the guided shoot.
     static func shootTitle(_ draft: Draft, number: Int, of total: Int) -> String {
-        let name = draft.record.scanTitle ?? draft.record.sku ?? "Item \(number)"
+        let name = draft.record.scanTitle ?? "Item \(number)"
         return "\(number) of \(total): \(name)"
     }
 }

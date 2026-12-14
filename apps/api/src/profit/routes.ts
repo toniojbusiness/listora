@@ -174,6 +174,7 @@ function deadStockItemView(row: DeadStockItemRow): DeadStockItem {
   return {
     itemId: row.id,
     sku: row.sku,
+    ...optional('clientCode', row.clientCode),
     ...optional('title', row.title),
     ageDays: row.ageDays,
     ...optional('cost', moneyOrNull(row.costCents)),

@@ -59,7 +59,7 @@ private final class FakeReportsService: ReportsService, @unchecked Sendable {
         if let failure = failure() {
             throw failure
         }
-        return .init(fileName: fileName, rowCount: 2, content: "\u{FEFF}SKU,Title\r\nAB-000001,Shirt\r\n")
+        return .init(fileName: fileName, rowCount: 2, content: "\u{FEFF}Code,Title\r\nJR001,Shirt\r\n")
     }
 
     func expenses(year: Int) async throws(APIFailure) -> [Expense] {
@@ -250,7 +250,7 @@ struct ReportsModelTests {
         #expect(file.rowCount == 2)
         // Byte for byte, the byte order mark included (reading a String would drop it).
         let saved = try Data(contentsOf: file.url)
-        #expect(saved == Data("\u{FEFF}SKU,Title\r\nAB-000001,Shirt\r\n".utf8))
+        #expect(saved == Data("\u{FEFF}Code,Title\r\nJR001,Shirt\r\n".utf8))
         #expect(service.calls == [.export(.sales, 2026, "America/New_York")])
         #expect(model.exportState(.inventory) == .idle)
     }

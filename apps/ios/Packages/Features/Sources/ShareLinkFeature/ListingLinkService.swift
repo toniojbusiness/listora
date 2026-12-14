@@ -7,7 +7,10 @@ import ListoraAPI
 /// An inventory item a shared listing can be linked to.
 public struct ItemMatch: Identifiable, Equatable, Sendable {
     public let id: String
+    /// The system code: for element identifiers only, never shown.
     public let sku: String
+    /// The code the seller sees on the item (docs/features/clients.md), when it has one.
+    public let clientCode: String?
     public let title: String?
     public let brand: String?
     public let sizeLabel: String?
@@ -24,9 +27,11 @@ public struct ItemMatch: Identifiable, Equatable, Sendable {
         sizeLabel: String? = nil,
         liveMarketplaces: Set<String> = [],
         acceptsLinks: Bool = true,
+        clientCode: String? = nil,
     ) {
         self.id = id
         self.sku = sku
+        self.clientCode = clientCode
         self.title = title
         self.brand = brand
         self.sizeLabel = sizeLabel
@@ -41,14 +46,15 @@ public struct ItemMatch: Identifiable, Equatable, Sendable {
 
 /// What the server recorded for a linked listing.
 public struct LinkedListing: Equatable, Sendable {
-    public let itemSKU: String
+    /// The code the seller sees on the item, when it has one.
+    public let itemCode: String?
     public let itemTitle: String?
     /// The server's honest status, shown as given (for example `Active (you confirmed)`).
     public let statusLabel: String
     public let statusTone: StatusLabel.Tone
 
-    public init(itemSKU: String, itemTitle: String?, statusLabel: String, statusTone: StatusLabel.Tone) {
-        self.itemSKU = itemSKU
+    public init(itemCode: String?, itemTitle: String?, statusLabel: String, statusTone: StatusLabel.Tone) {
+        self.itemCode = itemCode
         self.itemTitle = itemTitle
         self.statusLabel = statusLabel
         self.statusTone = statusTone
@@ -60,7 +66,7 @@ public struct LinkedListing: Equatable, Sendable {
 public protocol ListingLinkService: Sendable {
     /// Whether a session is stored (the app signed in).
     func isSignedIn() -> Bool
-    /// Items matching a title, brand, keyword, or SKU; the newest items for an empty query.
+    /// Items matching a title, brand, keyword, or code; the newest items for an empty query.
     func searchItems(_ query: String) async throws(APIFailure) -> [ItemMatch]
     func link(_ listing: ListingURL, to item: ItemMatch, idempotencyKey: String) async throws(APIFailure)
         -> LinkedListing
@@ -115,7 +121,7 @@ public struct APIListingLinkService: ListingLinkService {
         switch output {
         case let .created(response):
             let linked = try decode { try response.body.json }
-            return LinkedListing(listing: linked, sku: item.sku, title: item.title)
+            return LinkedListing(listing: linked, itemCode: item.clientCode, title: item.title)
         case let .notFound(response):
             throw APIFailure(statusCode: 404, response: response)
         case let .conflict(response):
@@ -141,7 +147,11 @@ public struct APIListingLinkService: ListingLinkService {
         switch output {
         case let .created(response):
             let result = try decode { try response.body.json }
-            return LinkedListing(listing: result.listing, sku: result.item.sku, title: result.item.details.title)
+            return LinkedListing(
+                listing: result.listing,
+                itemCode: result.item.clientCode,
+                title: result.item.details.title,
+            )
         case let .conflict(response):
             throw APIFailure(statusCode: 409, response: response)
         case let .unprocessableContent(response):
@@ -192,14 +202,15 @@ extension ItemMatch {
                 return listing.marketplace.value1?.rawValue ?? listing.marketplace.value2
             }),
             acceptsLinks: summary.status.value1.map { Self.linkableStatuses.contains($0.rawValue) } ?? false,
+            clientCode: summary.clientCode,
         )
     }
 }
 
 extension LinkedListing {
-    init(listing: Components.Schemas.Listing, sku: String, title: String?) {
+    init(listing: Components.Schemas.Listing, itemCode: String?, title: String?) {
         self.init(
-            itemSKU: sku,
+            itemCode: itemCode,
             itemTitle: title,
             statusLabel: listing.statusDisplay.label,
             statusTone: StatusLabel.Tone(listing.statusDisplay.tone),

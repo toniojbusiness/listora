@@ -10,11 +10,12 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
 
 - **Inventory** lists the account's items, newest first or in the order the Sort pill at the
   start of the quick filters picks, sorted by the server and remembered ([sorting.md](sorting.md))
-  (`listItems`): cover photo, title, SKU,
+  (`listItems`): cover photo, title, client code (when the item has one,
+  [clients.md](clients.md#where-the-seller-sees-a-code)),
   price, item status, and each listing's status on its marketplace, exactly as the server words
   it. It opens as a grid of large photos; the toolbar button switches to a list of rows and back,
-  and the choice is kept on the iPhone (`InventoryLayout`). Search goes over SKU, title, brand,
-  and keywords. The quick filters above the list (`InventoryFilter`, kept under the search field
+  and the choice is kept on the iPhone (`InventoryLayout`). Search goes over the client code, the
+  system code, title, brand, and keywords. The quick filters above the list (`InventoryFilter`, kept under the search field
   on the screen's background, so items scroll out of sight beneath them) are one tap each: All, Needs
   you, Drafts, Ready to list, Listed, Sold (sold, delisting, or shipped), and Archived; the filter
   menu narrows by marketplace (items with a listing there that is not ended or sold) and brand

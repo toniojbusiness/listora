@@ -121,7 +121,7 @@ export async function findListingByIdentity(
   db: DbExecutor,
   tenant: Tenant,
   identity: ListingIdentity,
-): Promise<{ id: string; itemId: string; sku: string } | undefined> {
+): Promise<{ id: string; itemId: string; clientCode: string | null } | undefined> {
   let query = db
     .selectFrom('marketplace_listing as listing')
     .innerJoin('inventory_item as item', (join) =>
@@ -129,7 +129,7 @@ export async function findListingByIdentity(
         .onRef('item.account_id', '=', 'listing.account_id')
         .onRef('item.id', '=', 'listing.item_id'),
     )
-    .select(['listing.id as id', 'listing.item_id as itemId', 'item.sku as sku'])
+    .select(['listing.id as id', 'listing.item_id as itemId', 'item.client_code as clientCode'])
     .where('listing.account_id', '=', tenant.accountId)
     .where('listing.marketplace', '=', identity.marketplace);
   query =

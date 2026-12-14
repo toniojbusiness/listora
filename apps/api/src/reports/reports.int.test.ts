@@ -361,12 +361,14 @@ describe('the reports (real Postgres)', () => {
         'Silk dress',
         'Bucket hat',
       ]);
-      const { 'Order number': orderNumber, SKU: sku, ...first } = rows[0] ?? {};
+      const { 'Order number': orderNumber, ...first } = rows[0] ?? {};
       expect(orderNumber).toMatch(/^order-\d+$/);
-      expect(sku).toMatch(/^[A-Z]+-\d{6}$/);
+      // An item not sorted yet has no client and no code; the system code is not a column.
       expect(first).toEqual({
         'Sold on': '2026-01-31',
         Marketplace: 'eBay',
+        Client: '',
+        Code: '',
         Title: 'Haul shirt one',
         Brand: '',
         Category: '',
@@ -403,14 +405,23 @@ describe('the reports (real Postgres)', () => {
       expect(9.06 + 6.92 + 18.74).toBeCloseTo((906 + 2566) / 100, 2);
     });
 
-    it('exports the inventory as CSV by SKU, only the account own items', async () => {
+    it('exports the inventory as CSV in the order added, only the account own items', async () => {
       const response = await api.call('exportInventory', { token, query: { timeZone: NEW_YORK } });
       expect(response.status).toBe(200);
       expect(response.body.fileName).toMatch(/^listora-inventory-\d{4}-\d{2}-\d{2}\.csv$/);
       const rows = records(response.body.content);
       expect(response.body.rowCount).toBe(rows.length);
-      const skus = rows.map((row) => row['SKU'] ?? '');
-      expect(skus).toEqual([...skus].sort());
+      const added = await api.db
+        .selectFrom('inventory_item')
+        .select('title')
+        .where('account_id', '=', accountId)
+        .orderBy('sku')
+        .execute();
+      expect(rows.map((row) => row['Title'])).toEqual(
+        // A title a spreadsheet would run as a formula is written with a leading apostrophe.
+        added.map((row) => (row.title?.startsWith('=') === true ? `'${row.title}` : row.title)),
+      );
+      expect(Object.keys(rows[0] ?? {})).not.toContain('SKU');
       expect(rows.map((row) => row['Title'])).not.toContain('Not mine');
       const listed = rows.find((row) => row['Title'] === 'Haul shirt two');
       expect(listed).toMatchObject({
@@ -426,6 +437,60 @@ describe('the reports (real Postgres)', () => {
         Cost: '',
         'Cost basis': 'No cost entered',
       });
+    });
+
+    it("names an item's client by number and shows its client code, never a name", async () => {
+      const client = await api.call('createClient', {
+        token,
+        body: { name: 'Jane Roe', codeLetters: 'JR' },
+      });
+      expect(client.status).toBe(201);
+      const [jacket, hat] = await Promise.all(
+        ['Wool jacket', 'Bucket hat'].map((title) =>
+          api.db
+            .selectFrom('inventory_item')
+            .select('id')
+            .where('account_id', '=', accountId)
+            .where('title', '=', title)
+            .executeTakeFirstOrThrow(),
+        ),
+      );
+      if (jacket === undefined || hat === undefined) throw new Error('missing fixture items');
+      const moved = await api.call('setItemsOwner', {
+        token,
+        body: {
+          itemIds: [jacket.id],
+          owner: { ownership: 'client', clientId: client.body.id },
+          assignCodes: true,
+        },
+      });
+      expect(moved.body.data[0]?.clientCode).toBe('JR001');
+      const mine = await api.call('setItemsOwner', {
+        token,
+        body: { itemIds: [hat.id], owner: { ownership: 'own' } },
+      });
+      expect(mine.status).toBe(200);
+
+      const owner = (row: Record<string, string> | undefined) => [row?.['Client'], row?.['Code']];
+      const sales = await api.call('exportSales', { token, query: YEAR });
+      const sold = records(sales.body.content);
+      const inventory = await api.call('exportInventory', {
+        token,
+        query: { timeZone: NEW_YORK },
+      });
+      const kept = records(inventory.body.content);
+      for (const rows of [sold, kept]) {
+        expect(owner(rows.find((row) => row['Title'] === 'Wool jacket'))).toEqual([
+          `Client ${String(client.body.number)}`,
+          'JR001',
+        ]);
+        expect(owner(rows.find((row) => row['Title'] === 'Bucket hat'))).toEqual(['My own', '']);
+        expect(owner(rows.find((row) => row['Title'] === 'Haul shirt one'))).toEqual(['', '']);
+      }
+      for (const content of [sales.body.content, inventory.body.content]) {
+        expect(content).not.toContain('Jane Roe');
+        expect(content).not.toMatch(/[A-Z]{2,4}-\d{6}/);
+      }
     });
 
     it("never shows another account's sales", async () => {

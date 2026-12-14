@@ -24,7 +24,7 @@ struct ActivityLink: View {
     }
 }
 
-/// Title, SKU, status, and list price.
+/// Title, client code (when the item has one), status, and list price.
 struct ItemHeader: View {
     let item: Item
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -51,13 +51,15 @@ struct ItemHeader: View {
                         .accessibilityLabel("List price \(Formatting.money(price))")
                 }
             }
-            // The chip wraps under the SKU rather than breaking it.
+            // The chip wraps under the code rather than breaking it.
             FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xs) {
-                Text(item.sku)
-                    .font(Typography.metadata)
-                    .foregroundStyle(Palette.textSecondary)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("item.sku")
+                if let code = item.clientCode {
+                    Text(code)
+                        .font(Typography.metadata)
+                        .foregroundStyle(Palette.textSecondary)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("item.code")
+                }
                 Chip(item.status.label)
                     .accessibilityIdentifier("item.status")
             }

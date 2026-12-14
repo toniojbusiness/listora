@@ -38,6 +38,7 @@ export interface TaskRow {
   marketplace: Marketplace | null;
   operation_kind: OperationKind | null;
   item_sku: string | null;
+  item_client_code: string | null;
   item_title: string | null;
   /** For a delist after a sale, the marketplace the item sold on. */
   sold_on: Marketplace | null;
@@ -87,6 +88,7 @@ function taskQuery(db: DbExecutor, tenant: Tenant) {
       'listing.marketplace as marketplace',
       'op.kind as operation_kind',
       'item.sku as item_sku',
+      'item.client_code as item_client_code',
       'item.title as item_title',
       'sale.marketplace as sold_on',
       'task.offer_id as offer_id',
@@ -249,7 +251,7 @@ export async function itemSummaryRows(db: DbExecutor, tenant: Tenant, itemIds: r
   if (itemIds.length === 0) return [];
   return db
     .selectFrom('inventory_item')
-    .select(['id', 'sku', 'title'])
+    .select(['id', 'sku', 'client_code', 'title'])
     .where('account_id', '=', tenant.accountId)
     .where('id', 'in', [...itemIds])
     .execute();

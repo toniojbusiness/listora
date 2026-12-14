@@ -147,9 +147,15 @@ struct StickerBatch: Identifiable {
 }
 
 extension StickerRequest {
-    /// An order's item as its sticker: its SKU, title, and shelf.
+    /// An order's item as its sticker: its client code, title, and shelf in words, its system code
+    /// in the QR.
     init(_ item: PackItem) {
-        self.init(sku: item.sku, title: item.title ?? item.description, locationCode: item.location?.code)
+        self.init(
+            sku: item.sku,
+            title: item.title ?? item.description,
+            locationCode: item.location?.code,
+            clientCode: item.clientCode,
+        )
     }
 }
 
@@ -179,9 +185,11 @@ struct PackOrderCard: View {
                     .font(Typography.headline)
                     .foregroundStyle(Palette.textPrimary)
                     .lineLimit(2)
-                Text(itemLine)
-                    .font(Typography.sku)
-                    .foregroundStyle(Palette.textSecondary)
+                if !itemLine.isEmpty {
+                    Text(itemLine)
+                        .font(Typography.sku)
+                        .foregroundStyle(Palette.textSecondary)
+                }
                 if let findIt = BinCode.findIt(order.items.map { $0.location?.code }) {
                     Label(findIt, systemImage: "archivebox")
                         .font(Typography.smallEmphasis)
@@ -212,8 +220,8 @@ struct PackOrderCard: View {
 
     private var itemLine: String {
         var parts: [String] = []
-        if let item = order.items.first {
-            parts.append(item.sku)
+        if let code = order.items.first?.clientCode {
+            parts.append(code)
         }
         if order.items.count > 1 {
             parts.append("+\(order.items.count - 1) more")

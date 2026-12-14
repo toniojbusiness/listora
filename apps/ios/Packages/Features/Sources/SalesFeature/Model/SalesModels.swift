@@ -142,7 +142,10 @@ final class SalesListModel {
 final class MarkSoldModel: Identifiable {
     struct Line: Identifiable, Equatable {
         let itemID: String
+        /// The system code: for element identifiers only, never shown.
         let sku: String
+        /// The code the seller sees on the item, when it has one.
+        let clientCode: String?
         let title: String?
         var priceCents: Int?
 
@@ -180,6 +183,7 @@ final class MarkSoldModel: Identifiable {
         lines = [Line(
             itemID: request.itemID,
             sku: request.sku,
+            clientCode: request.clientCode,
             title: request.title,
             priceCents: request.listPriceCents.map { Int($0) },
         )]
@@ -222,6 +226,7 @@ final class MarkSoldModel: Identifiable {
         lines.append(Line(
             itemID: item.id,
             sku: item.sku,
+            clientCode: item.clientCode,
             title: item.title,
             priceCents: item.listPrice.map { Int($0.amountCents) },
         ))

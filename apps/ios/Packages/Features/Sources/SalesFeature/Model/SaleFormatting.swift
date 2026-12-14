@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import Foundation
 import ListoraAPI
@@ -124,7 +125,7 @@ extension StatusTone {
 extension Sale {
     /// "Levi's Trucker Denim Jacket", or "Levi's Trucker Denim Jacket + 1 more" for a bundle.
     var title: String {
-        let first = items.first.map { $0.title ?? $0.sku } ?? "Sale"
+        let first = items.first.map { ItemName.display(title: $0.title, clientCode: $0.clientCode) } ?? "Sale"
         return items.count > 1 ? "\(first) + \(items.count - 1) more" : first
     }
 

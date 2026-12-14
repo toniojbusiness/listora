@@ -163,7 +163,8 @@ struct TaskRow: View {
         .accessibilityIdentifier(identifier)
     }
 
-    /// The UI tests' handle: `tasks.row.list_manually.poshmark.AJ-000184`.
+    /// The UI tests' handle: `tasks.row.list_manually.poshmark.AJ-000184` (the system code, which
+    /// no screen shows).
     private var identifier: String {
         let kind = task.kind.value1?.rawValue ?? task.kind.value2 ?? "unknown"
         let marketplace = task.marketplace?.value1?.rawValue ?? task.marketplace?.value2 ?? "none"
@@ -172,8 +173,8 @@ struct TaskRow: View {
 
     private var subtitle: String? {
         guard let item = task.item else { return nil }
-        guard let title = item.title, !title.isEmpty else { return item.sku }
-        return "\(title) · \(item.sku)"
+        let line = ItemName.line(item.title, item.clientCode)
+        return line.isEmpty ? nil : line
     }
 }
 

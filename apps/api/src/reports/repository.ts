@@ -2,15 +2,24 @@
  * The Reports screen's queries (docs/features/reports.md). Each takes the request's `Tenant`
  * and filters on its account. The year report reads the profit dashboard's own queries
  * (`soldItemRows`, `feeRows`), so both split the same rows; the exports add what a spreadsheet
- * row needs (the SKU, the order number, the haul behind a cost).
+ * row needs (whose the item is and its code, the order number, the haul behind a cost). An item is
+ * named by the code the seller sees (docs/features/clients.md); the system code is not in a file.
  */
-import type { DbExecutor, ItemStatus } from '@listora/db';
+import type { DbExecutor, ItemOwnership, ItemStatus } from '@listora/db';
 import type { ProfitItemRow } from '@listora/sales';
 import { STANDING_SALE_STATUSES } from '@listora/sales';
 import { sql } from 'kysely';
 
 import { periodEnd, periodStart, type ProfitPeriodQuery } from '../profit/repository.ts';
 import type { Tenant } from '../tenancy.ts';
+
+/** Whose an item is and the code the seller sees on it, as a CSV row shows them. */
+export interface ExportOwner {
+  ownership: ItemOwnership;
+  /** The client's number ("Client 1"), for a client's item. Never the client's name. */
+  clientNumber: number | null;
+  clientCode: string | null;
+}
 
 /** The haul an item's cost is a share of. */
 export interface HaulBasis {
@@ -19,9 +28,8 @@ export interface HaulBasis {
 }
 
 /** One sold item of a sale that stands, with what its CSV row shows. */
-export interface SalesExportRow extends ProfitItemRow {
+export interface SalesExportRow extends ProfitItemRow, ExportOwner {
   orderNumber: string | null;
-  sku: string;
   title: string | null;
   haul: HaulBasis | null;
 }
@@ -50,6 +58,11 @@ export async function salesExportRows(
     .leftJoin('haul', (join) =>
       join.onRef('haul.account_id', '=', 'item.account_id').onRef('haul.id', '=', 'item.haul_id'),
     )
+    .leftJoin('client', (join) =>
+      join
+        .onRef('client.account_id', '=', 'item.account_id')
+        .onRef('client.id', '=', 'item.client_id'),
+    )
     .select([
       'sale.id as saleId',
       'sale.marketplace',
@@ -58,7 +71,9 @@ export async function salesExportRows(
       'sale.shipping_cost_cents as shippingCostCents',
       'sale_item.id as saleItemId',
       'sale_item.sale_price_cents as salePriceCents',
-      'item.sku',
+      'item.ownership',
+      'client.number as clientNumber',
+      'item.client_code as clientCode',
       'item.title',
       'item.cost_cents as costCents',
       'item.brand',
@@ -83,8 +98,7 @@ export async function salesExportRows(
 }
 
 /** One item the seller has now, with what its CSV row shows. */
-export interface InventoryExportRow {
-  sku: string;
+export interface InventoryExportRow extends ExportOwner {
   title: string | null;
   brand: string | null;
   category: string | null;
@@ -101,7 +115,7 @@ export interface InventoryExportRow {
   listPriceCents: number | null;
 }
 
-/** Every item of the account, by SKU. */
+/** Every item of the account, in the order they were added (their system codes' order). */
 export async function inventoryExportRows(
   db: DbExecutor,
   tenant: Tenant,
@@ -112,8 +126,15 @@ export async function inventoryExportRows(
     .leftJoin('haul', (join) =>
       join.onRef('haul.account_id', '=', 'item.account_id').onRef('haul.id', '=', 'item.haul_id'),
     )
+    .leftJoin('client', (join) =>
+      join
+        .onRef('client.account_id', '=', 'item.account_id')
+        .onRef('client.id', '=', 'item.client_id'),
+    )
     .select([
-      'item.sku',
+      'item.ownership',
+      'client.number as clientNumber',
+      'item.client_code as clientCode',
       'item.title',
       'item.brand',
       'item.category',

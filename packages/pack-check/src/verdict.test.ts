@@ -127,6 +127,7 @@ describe('describeItem', () => {
       describeItem({
         title: 'Shaka Wear Max Heavyweight Tee',
         sku: 'AJ-000184',
+        clientCode: null,
         brand: 'Shaka Wear',
         category: 'clothing/tops/t_shirts',
         sizeLabel: '2XL',
@@ -135,17 +136,20 @@ describe('describeItem', () => {
     ).toBe('black Shaka Wear tee, 2XL');
   });
 
-  it('falls back to the title, then the SKU', () => {
+  it('falls back to the title, then the code the seller sees, never the system code', () => {
     const item = {
       title: 'Vintage lamp',
       sku: 'AJ-000001',
+      clientCode: null,
       brand: null,
       category: null,
       sizeLabel: null,
       colors: [],
     };
     expect(describeItem(item)).toBe('Vintage lamp');
-    expect(describeItem({ ...item, title: null })).toBe('AJ-000001');
+    expect(describeItem({ ...item, title: null })).toBe('untitled item');
+    expect(describeItem({ ...item, title: null, clientCode: 'JR044' })).toBe('item JR044');
+    expect(describeOrder([{ ...item, title: ' ', clientCode: 'JR044' }])).toBe('the item JR044');
     expect(describeOrder([item, item])).toBe('2 items: Vintage lamp; Vintage lamp');
   });
 });

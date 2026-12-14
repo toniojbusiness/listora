@@ -178,6 +178,7 @@ async function detailView(
       return {
         itemId: item.id,
         sku: item.sku,
+        ...(item.client_code === null ? {} : { clientCode: item.client_code }),
         ...(item.title === null || item.title === '' ? {} : { title: item.title }),
         status: item.status as ItemStatus,
         ...(thumbnail === undefined ? {} : { thumbnailUrl: thumbnail }),

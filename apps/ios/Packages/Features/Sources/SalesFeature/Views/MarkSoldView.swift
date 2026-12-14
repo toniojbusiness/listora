@@ -84,9 +84,11 @@ struct MarkSoldView: View {
                                 Text(line.title ?? "Untitled item")
                                     .font(Typography.headline)
                                     .foregroundStyle(Palette.textPrimary)
-                                Text(line.sku)
-                                    .font(Typography.metadata)
-                                    .foregroundStyle(Palette.textSecondary)
+                                if let code = line.clientCode {
+                                    Text(code)
+                                        .font(Typography.metadata)
+                                        .foregroundStyle(Palette.textSecondary)
+                                }
                             }
                             Spacer()
                             if line.itemID != model.request.itemID {
@@ -171,9 +173,11 @@ struct MarkSoldView: View {
                         Text(item.title ?? "Untitled item")
                             .font(Typography.emphasis)
                             .foregroundStyle(Palette.textPrimary)
-                        Text(item.sku)
-                            .font(Typography.metadata)
-                            .foregroundStyle(Palette.textSecondary)
+                        if let code = item.clientCode {
+                            Text(code)
+                                .font(Typography.metadata)
+                                .foregroundStyle(Palette.textSecondary)
+                        }
                     }
                 }
             }
@@ -182,7 +186,7 @@ struct MarkSoldView: View {
                     ContentUnavailableView.search(text: search)
                 }
             }
-            .searchable(text: $search, prompt: "SKU, title, or brand")
+            .searchable(text: $search, prompt: "Code, title, or brand")
             .task(id: search) {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard !Task.isCancelled else { return }

@@ -1,10 +1,12 @@
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
 
-/// One item: cover photo, title, SKU, status, price, and its status on each marketplace. The title
-/// gets the row's full width; the price sits at the end of the SKU line. At accessibility sizes
-/// the photo goes above the text and the price under the SKU, so nothing breaks mid-word.
+/// One item: cover photo, title, client code (when it has one), status, price, and its status on
+/// each marketplace. The title gets the row's full width; the price sits at the end of the code
+/// line. At accessibility sizes the photo goes above the text and the price under the code line,
+/// so nothing breaks mid-word.
 struct InventoryRow: View {
     let item: ItemSummary
     /// Select mode, and whether the item is chosen.
@@ -36,7 +38,7 @@ struct InventoryRow: View {
                         .lineLimit(isAccessibilitySize ? nil : 2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     meta {
-                        Text("\(item.sku) · \(item.status.label)")
+                        Text(ItemName.line(item.clientCode, item.status.label))
                             .font(Typography.sku)
                             .foregroundStyle(Palette.textSecondary)
                             .frame(maxWidth: isAccessibilitySize ? nil : .infinity, alignment: .leading)
@@ -112,10 +114,12 @@ struct InventoryGridCell: View {
                         .foregroundStyle(Palette.brand)
                         .fixedSize()
                 }
-                Text(item.sku)
-                    .font(Typography.sku)
-                    .foregroundStyle(Palette.textSecondary)
-                    .lineLimit(1)
+                if let code = item.clientCode {
+                    Text(code)
+                        .font(Typography.sku)
+                        .foregroundStyle(Palette.textSecondary)
+                        .lineLimit(1)
+                }
             }
             if !item.listings.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xxs) {

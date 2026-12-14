@@ -63,10 +63,14 @@ struct LabelPrintView: View {
             ForEach(model.stickers, id: \.sku) { sticker in
                 Label {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
-                        Text(sticker.title ?? sticker.sku).font(Typography.headline).lineLimit(2)
-                        Text(stickerLine(sticker))
-                            .font(Typography.sku)
-                            .foregroundStyle(Palette.textSecondary)
+                        Text(ItemName.display(title: sticker.title, clientCode: sticker.clientCode))
+                            .font(Typography.headline)
+                            .lineLimit(2)
+                        if !stickerLine(sticker).isEmpty {
+                            Text(stickerLine(sticker))
+                                .font(Typography.sku)
+                                .foregroundStyle(Palette.textSecondary)
+                        }
                     }
                 } icon: {
                     Image(systemName: "qrcode").foregroundStyle(Palette.brand.color)
@@ -158,7 +162,8 @@ struct LabelPrintView: View {
     }
 
     private func stickerLine(_ sticker: StickerRequest) -> String {
-        [sticker.sku, sticker.locationCode.map { "Bin \($0)" }].compactMap(\.self).joined(separator: " · ")
+        // The code is the headline of a sticker without a title, so the line does not repeat it.
+        ItemName.line(sticker.title == nil ? nil : sticker.clientCode, sticker.locationCode.map { "Bin \($0)" })
     }
 
     private var reprintBinding: Binding<Bool> {

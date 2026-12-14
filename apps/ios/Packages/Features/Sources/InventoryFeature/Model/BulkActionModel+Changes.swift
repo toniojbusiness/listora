@@ -265,6 +265,7 @@ extension BulkActionModel {
         BulkOutcome(
             itemID: item.id,
             sku: item.sku,
+            clientCode: item.clientCode,
             title: item.details.title ?? "Untitled item",
             marketplace: marketplace,
             result: result,
@@ -281,6 +282,7 @@ extension BulkActionModel {
         BulkOutcome(
             itemID: item.id,
             sku: item.sku,
+            clientCode: item.clientCode,
             title: item.title ?? "Untitled item",
             marketplace: marketplace,
             result: result,

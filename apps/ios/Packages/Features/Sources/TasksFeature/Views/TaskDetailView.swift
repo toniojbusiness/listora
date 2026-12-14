@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import SwiftUI
 
@@ -166,8 +167,8 @@ private struct TaskHeader: View {
                         .foregroundStyle(Palette.textPrimary)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("task.title")
-                    if let item = task.item {
-                        Text([item.title, item.sku].compactMap(\.self).joined(separator: " · "))
+                    if let item = task.item, case let line = ItemName.line(item.title, item.clientCode), !line.isEmpty {
+                        Text(line)
                             .font(Typography.subheadline)
                             .foregroundStyle(Palette.textSecondary)
                     }

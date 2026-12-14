@@ -12,7 +12,12 @@ struct APIListingLinkServiceTests {
         listingId: "64f1a2b3c4d5e6f7a8b9c0d1",
         canonicalURL: URL(string: "https://poshmark.com/listing/Align-Pant-64f1a2b3c4d5e6f7a8b9c0d1")!,
     )
-    private let item = ItemMatch(id: "0b9d4e8a-1c2f-4a5b-8c7d-6e5f4a3b2c1d", sku: "AJ-000184", title: "Align pant")
+    private let item = ItemMatch(
+        id: "0b9d4e8a-1c2f-4a5b-8c7d-6e5f4a3b2c1d",
+        sku: "AJ-000184",
+        title: "Align pant",
+        clientCode: "JR044",
+    )
 
     /// One canned answer for every request, on a host only this test uses.
     private final class CannedServer: StubServer {
@@ -61,6 +66,8 @@ struct APIListingLinkServiceTests {
         #expect(request.path == "/v1/items")
         #expect(request.url.query() == "q=lulu&limit=25")
         #expect(found.map(\.sku) == ["AJ-000184", "AJ-000185", "AJ-000186"])
+        // The code the seller sees: a client's item has one, the others none.
+        #expect(found.map(\.clientCode) == ["JR044", nil, nil])
         #expect(found[0].liveMarketplaces == ["poshmark"])
         #expect(found[0].acceptsLinks)
         // An ended listing is history, a listing waiting for the user to post it takes the link
@@ -88,7 +95,7 @@ struct APIListingLinkServiceTests {
         #expect(request.header("Authorization") == "Bearer token")
         #expect(String(bytes: request.body, encoding: .utf8)?.contains(#"poshmark.com\/listing\/Align-Pant"#) == true)
         #expect(linked == LinkedListing(
-            itemSKU: "AJ-000184",
+            itemCode: "JR044",
             itemTitle: "Align pant",
             statusLabel: "Active (you confirmed)",
             statusTone: .success,
@@ -101,7 +108,8 @@ struct APIListingLinkServiceTests {
         let linked = try await service(server).importListing(listing, title: "Align pant", idempotencyKey: "key-2")
 
         #expect(server.requests.first?.path == "/v1/listing-imports")
-        #expect(linked.itemSKU == "AJ-000190")
+        // A new item is not a client's yet, so it has no code to show.
+        #expect(linked.itemCode == nil)
         #expect(linked.itemTitle == "Align pant")
         #expect(linked.statusLabel == "Active (you confirmed)")
     }
@@ -109,13 +117,13 @@ struct APIListingLinkServiceTests {
     @Test
     func `reports the server's refusal as given`() async throws {
         let server = CannedServer(status: 409, body: #"""
-        {"error":{"code":"already_exists","message":"This Poshmark listing is already linked to AJ-000101.",
+        {"error":{"code":"already_exists","message":"This Poshmark listing is already linked to JR101.",
         "retryable":false,"requestId":"r1"}}
         """#)
         await #expect(throws: APIFailure(
             statusCode: 409,
             code: "already_exists",
-            message: "This Poshmark listing is already linked to AJ-000101.",
+            message: "This Poshmark listing is already linked to JR101.",
             retryable: false,
             requestID: "r1",
         )) {
@@ -140,6 +148,7 @@ struct APIListingLinkServiceTests {
 private let itemPageJSON = """
 {"data":[
   {"id":"0b9d4e8a-1c2f-4a5b-8c7d-6e5f4a3b2c1d","sku":"AJ-000184","status":"listed","title":"Align pant",
+   "ownership":"client","clientCode":"JR044",
    "listings":[{"listingId":"5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d","marketplace":"poshmark","mode":"assisted",
      "status":"active","statusDisplay":{"tone":"success","label":"Active (you confirmed)"}}],
    "createdAt":"2026-10-24T12:00:00Z","updatedAt":"2026-10-24T12:00:00Z"},

@@ -43,6 +43,7 @@ export function packOrderView(order: PackOrderRecord, context: PackViewContext):
     return {
       itemId: item.itemId,
       sku: item.sku,
+      ...(item.clientCode === null ? {} : { clientCode: item.clientCode }),
       description: describeItem(item),
       ...(title === '' ? {} : { title: title.slice(0, 200) }),
       ...(size === '' ? {} : { sizeLabel: size.slice(0, 100) }),

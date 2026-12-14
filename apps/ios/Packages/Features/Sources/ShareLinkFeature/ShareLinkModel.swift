@@ -40,7 +40,7 @@ public final class ShareLinkModel {
     public private(set) var phase: Phase
     public private(set) var results: [ItemMatch] = []
     public private(set) var searchState: SearchState = .idle
-    /// The search text: a title, brand, keyword, or SKU (typed or scanned).
+    /// The search text: a title, brand, keyword, or code (typed or scanned).
     public var query = ""
     public var newItemTitle: String
 

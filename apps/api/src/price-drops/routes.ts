@@ -22,7 +22,7 @@ import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import type { Tenant } from '../tenancy.ts';
 
-import { defaultsView, plannedDropView, ruleView } from './views.ts';
+import { defaultsView, plannedDropView, ruleView, type RuleItem } from './views.ts';
 
 /**
  * Smart price drops (docs/features/price-drops.md): `listPriceDrops`, `getPriceDropDefaults`,
@@ -145,17 +145,19 @@ async function itemOf(db: DbExecutor, tenant: Tenant, itemId: string) {
   return { id: row.id, brand: row.brand, floorCents: row.floor_price_cents };
 }
 
-/** The SKU and title of the item rules' items. */
+/** The codes and title of the item rules' items. */
 async function itemsOf(db: DbExecutor, tenant: Tenant, rules: readonly DropRule[]) {
   const ids = rules.flatMap((rule) => (rule.itemId === null ? [] : [rule.itemId]));
-  if (ids.length === 0) return new Map<string, { sku: string; title: string | null }>();
+  if (ids.length === 0) return new Map<string, RuleItem>();
   const rows = await db
     .selectFrom('inventory_item')
-    .select(['id', 'sku', 'title'])
+    .select(['id', 'sku', 'client_code', 'title'])
     .where('account_id', '=', tenant.accountId)
     .where('id', 'in', ids)
     .execute();
-  return new Map(rows.map((row) => [row.id, { sku: row.sku, title: row.title }]));
+  return new Map(
+    rows.map((row) => [row.id, { sku: row.sku, clientCode: row.client_code, title: row.title }]),
+  );
 }
 
 function refused(error: unknown): unknown {

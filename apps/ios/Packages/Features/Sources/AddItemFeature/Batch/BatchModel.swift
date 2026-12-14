@@ -60,6 +60,7 @@ struct BatchItemRow: Equatable, Identifiable {
     let coverURL: URL?
     /// The server item, once it exists.
     let itemID: String?
+    /// The system code, handed to the review for its measurements; never shown.
     let sku: String?
     let draftID: String?
     /// Analyzed: the review shows its details at once.
@@ -214,7 +215,7 @@ final class BatchModel {
             isSignedIn: activity.isSignedIn,
         )
         let position = draft.record.batchPosition ?? 0
-        let title = draft.record.sku ?? "Item \(position + 1)"
+        let title = "Item \(position + 1)"
         let submitted = draft.record.submittedPhotoIDs != nil
         guard summary.isComplete, submitted, let serverItem else {
             return BatchItemRow(
@@ -261,7 +262,8 @@ final class BatchModel {
         return BatchItemRow(
             id: draftID ?? serverItem.item.id,
             position: Int(serverItem.position),
-            title: serverItem.item.sku,
+            // A client's item is named by its code; any other by its place in the haul.
+            title: serverItem.item.clientCode ?? "Item \(Int(serverItem.position) + 1)",
             status: status,
             detail: detail,
             tone: tone,
