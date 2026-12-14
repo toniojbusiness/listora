@@ -58,13 +58,19 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.5",
-    "eslint": "^10.13.0",
+    "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.13.0",
     "prettier": "^3.9.10",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.0",
     "vitest": "^5.0.5"
+  },
+  "//overrides": "minimatch 11 for the TypeScript parser of typescript-eslint 8.72: why, and when it can go, is in docs/features/security.md (Dependencies).",
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.10"
+    }
   },
   "allowScripts": {
     "fsevents": false

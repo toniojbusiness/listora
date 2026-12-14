@@ -94,6 +94,38 @@ browser. There is no cookie and no session of Listora's own.
 Not here: the photo CDN's rule for the web origin, the web app's own headers and content
 security policy, and its hosting, which are infra's and the web app's.
 
+## Dependency advisories of 2026-12-14
+
+`npm audit` listed 12 packages (1 critical, 11 moderate). They were three advisories' worth:
+two packages of the lint and infrastructure tooling, counted once more for each package that
+depends on them, and one that runs on the server. None was in the web app's bundle or the
+phone runtime.
+
+| Package                                          | Brought in by                                                                                                                                          | Where it runs                                                                                                                                                                       | What it was                                                                                                                                                                     | Fix                                                                                                                                                                                                         |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cross-spawn` 7.0.6 (critical)                   | `eslint`, nothing else                                                                                                                                 | Lint only. Not in the image, the web bundle, or the phone runtime                                                                                                                   | Command and argument injection when it starts a batch file on Windows. Lint runs on macOS and Linux, with arguments from this repository                                        | 7.1.2, inside the range `eslint` already asks for (`^7.0.6`), so only the lockfile moved                                                                                                                    |
+| `minimatch` 10.2.6 (moderate; 10 of the 12 rows) | `eslint` and its `@eslint/config-array`; `typescript-eslint` through `@typescript-eslint/typescript-estree`; `aws-cdk-lib`, which carries its own copy | Lint, and the infrastructure synth and deploy on a developer's computer or in CI. Not in the image (`npm ci --omit=dev` leaves all three out), the web bundle, or the phone runtime | Slow matching of a hostile pattern, and `escape()` that matched more or less than its input. Every pattern here comes from this repository's own files                          | `eslint` 10.13 to 10.15 and `aws-cdk-lib` 2.274 to 2.279, the first releases on minimatch 11 without an advisory (2.278 carries 11.0.9, which has a newer low one). `typescript-eslint`: the override below |
+| `fast-xml-parser` 5.11.2 (moderate)              | `@listora/marketplaces`, directly                                                                                                                      | The image: the API and the worker read eBay's Trading API answers with it (`packages/marketplaces/src/ebay/xml.ts`). Not in the web bundle or the phone runtime                     | Quadratic time on an unclosed stop-node tag, and in `XMLValidator`. Neither is used: the reader makes a plain `XMLParser` with no stop nodes, over an answer eBay sent over TLS | 5.12.1                                                                                                                                                                                                      |
+
+**The one override.** `package.json` gives `@typescript-eslint/typescript-estree` minimatch 11
+(`overrides`). typescript-eslint 8.72 asks for minimatch 10, which has no fixed release, and
+8.73, the first on minimatch 11, adds `no-unsafe-class-instance-assignment` to the strict rules
+this repository lints with, which four lines in three test files do not pass
+(`apps/worker/src/features/ebay-sync.test.ts`,
+`packages/automation/src/runner/browser-runner.int.test.ts`,
+`packages/sales/src/ebay/receive.test.ts`). The parser calls minimatch in one place, the same
+call in 8.72 and 8.73. The override goes when those tests pass the rule (or the rule is turned
+off in `eslint.config.js`): move `typescript-eslint` to 8.73 or later and delete `overrides`
+and the `//overrides` line.
+
+**What the infrastructure release changes.** With `aws-cdk-lib` 2.279 the templates differ in
+two places, both the library's own (`infra/src/__snapshots__`): the code of the Lambda that
+empties the VPC's default security group has a new hash, so the next deploy replaces that
+function's code, and the CloudFront zone map gains a row for a partition Listora is not in. The
+synth also says two new feature flags are not set in `infra/cdk.json`
+(`@aws-cdk/aws-s3-deployment:modernResource`,
+`@aws-cdk/aws-iam:importedUserAndGroupStackSafeDefaultPolicyName`); neither construct is used.
+
 ## Checked and fine
 
 - **Tenancy.** Every `/v1` route goes through `contractRoute`, which authenticates before the body
@@ -127,7 +159,8 @@ security policy, and its hosting, which are infra's and the web app's.
   redirects HTTP to HTTPS with a TLS 1.2+ policy; task roles' KMS, S3, and Secrets Manager
   grants are scoped to their own resources and purposes; containers have read-only root
   filesystems.
-- **Dependencies.** `npm audit` reports no vulnerabilities.
+- **Dependencies.** `npm audit` reports no vulnerabilities
+  ([Dependency advisories of 2026-12-14](#dependency-advisories-of-2026-12-14)).
 - **iPhone app.** The session token is a Keychain item (`AfterFirstUnlockThisDeviceOnly`), never
   in UserDefaults or files; App Transport Security exceptions exist only in the Dev
   configuration; the bundle holds no secrets; the marketplace sign-in view uses a non-persistent
