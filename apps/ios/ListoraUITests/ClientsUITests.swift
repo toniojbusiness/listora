@@ -149,15 +149,21 @@ final class ClientsUITests: XCTestCase {
 
     // MARK: Steps
 
-    func launch(signedInTo stack: E2EStack) throws {
+    /// Launches the app signed in to the stack, with `environment` added to the launch's own, and
+    /// waits for Today: its count of cards, or "You're all caught up" where the stack's account
+    /// has nothing to do (a test run alone, on a fresh stack).
+    func launch(signedInTo stack: E2EStack, environment: [String: String] = [:]) throws {
         app.launchEnvironment = [
             "LISTORA_RESET_LOCAL_DATA": "1",
             "LISTORA_DEV_API_BASE_URL": stack.apiURL.absoluteString,
             "LISTORA_DEV_ACCESS_TOKEN": stack.token,
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
-        ]
+        ].merging(environment) { _, added in added }
         app.launchQuietly()
-        try require(app.staticTexts["today.count"].waitForExistence(timeout: 20), "Today did not load")
+        let today = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier IN %@", ["today.count", "today.caughtUp"]))
+            .firstMatch
+        try require(today.waitForExistence(timeout: 20), "Today did not load")
     }
 
     /// Opens one of the clients rows ("Everyone", "Client 3", "To sort"): the sidebar's on an

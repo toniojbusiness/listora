@@ -7,6 +7,11 @@ import ListoraAPI
 protocol BackupService: Sendable {
     /// The files of a backup, and for the full one its photos. Days are counted in `timeZone`.
     func contents(of kind: BackupKind, timeZone: String) async throws(APIFailure) -> BackupContents
+    /// The file of one page of a client's signed agreement, read as the signed-in seller; nil
+    /// when the page is no longer there (the agreement was removed or replaced since the backup
+    /// was listed). Only the full backup calls it. The answer must never be kept anywhere but in
+    /// the locked zip: not in a cache, not on disk.
+    func agreementPage(_ page: BackupAgreementPage) async throws(APIFailure) -> Data?
 }
 
 /// ``BackupService`` over the generated client.
@@ -41,6 +46,20 @@ public struct APIBackupService: BackupService {
             return try BackupContents(decode { try response.body.json })
         case let .unprocessableContent(response):
             throw APIFailure(statusCode: 422, response: response)
+        case let .default(statusCode, response):
+            throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
+    func agreementPage(_ page: BackupAgreementPage) async throws(APIFailure) -> Data? {
+        let output = try await call {
+            try await client.getClientAgreementPage(path: .init(clientId: page.clientID, agreementPageId: page.pageID))
+        }
+        switch output {
+        case let .ok(response):
+            return try Data(base64Encoded: decode { try response.body.json }.dataBase64)
+        case .notFound:
+            return nil
         case let .default(statusCode, response):
             throw APIFailure(statusCode: statusCode, response: response)
         }
@@ -84,6 +103,15 @@ extension BackupContents {
             fileName: backup.fileName,
             files: backup.files.map { BackupTextFile(name: $0.name, content: $0.content) },
             photos: photos,
+            agreementPages: backup.agreementPages.map {
+                BackupAgreementPage(
+                    path: $0.path,
+                    clientID: $0.clientId,
+                    pageID: $0.pageId,
+                    byteSize: Int($0.byteSize),
+                    sha256: $0.sha256,
+                )
+            },
         )
     }
 }

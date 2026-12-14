@@ -6,6 +6,7 @@
  * code only orders the rows, and is in no row.
  */
 import type {
+  ClientAgreementContentType,
   ClientColor,
   ClientUpdateCadence,
   DbExecutor,
@@ -261,4 +262,49 @@ export async function backupPhotoRows(db: DbExecutor, tenant: Tenant): Promise<B
     .select(sql<number>`count(*)::int`.as('total'))
     .executeTakeFirstOrThrow();
   return { rows, total };
+}
+
+/** A saved page of a client's signed agreement (docs/features/clients.md). */
+export interface BackupAgreementPageRow {
+  clientId: string;
+  clientNumber: number;
+  pageId: string;
+  /** The page's place in its agreement, from 1. */
+  position: number;
+  contentType: ClientAgreementContentType;
+  byteSize: number;
+  sha256: string;
+}
+
+/**
+ * Every saved page of the clients' signed agreements, by client number and then in each
+ * agreement's order. Only the full backup reads them: it names each page, and the app reads
+ * its file with `getClientAgreementPage`.
+ */
+export async function backupAgreementPageRows(
+  db: DbExecutor,
+  tenant: Tenant,
+): Promise<BackupAgreementPageRow[]> {
+  const rows = await db
+    .selectFrom('client_agreement_page as page')
+    .innerJoin('client', (join) =>
+      join
+        .onRef('client.account_id', '=', 'page.account_id')
+        .onRef('client.id', '=', 'page.client_id'),
+    )
+    .select([
+      'page.client_id as clientId',
+      'client.number as clientNumber',
+      'page.id as pageId',
+      'page.position',
+      'page.content_type as contentType',
+      'page.byte_size as byteSize',
+      'page.sha256',
+    ])
+    .where('page.account_id', '=', tenant.accountId)
+    .where('page.position', 'is not', null)
+    .orderBy('client.number')
+    .orderBy('page.position')
+    .execute();
+  return rows.flatMap((row) => (row.position === null ? [] : [{ ...row, position: row.position }]));
 }

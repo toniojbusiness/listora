@@ -200,6 +200,12 @@ PickupId:
   required: true
   schema:
     $ref: './schemas/common.yaml#/Id'
+AgreementPageId:
+  name: agreementPageId
+  in: path
+  required: true
+  schema:
+    $ref: './schemas/common.yaml#/Id'
 # The consignment build's later pieces each add their parameters inside their own slot below,
 # between its two lines, and edit nothing outside it (docs/features/clients.md).
 # Slot: pickups and the 90-day clock (piece P2)

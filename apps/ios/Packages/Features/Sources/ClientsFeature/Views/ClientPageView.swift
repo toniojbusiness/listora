@@ -2,8 +2,8 @@ import Core
 import DesignSystem
 import SwiftUI
 
-/// The page of one of the side list's rows: a client's, Everyone, My own, or To sort. The head
-/// and a client's details are this feature's; the sections under them (items, pickups, money,
+/// The page of one of the side list's rows: a client's, Everyone, My own, or To sort. The head,
+/// a client's details, and their signed agreement are this feature's; the sections under them (items, pickups, money,
 /// updates) are drawn by the features that own them, through `ClientPageSections`, and a section
 /// nobody draws for the scope is left out. Where no feature draws a scope's items, the page shows
 /// them itself, so a client's items always fill it.
@@ -68,6 +68,8 @@ struct ClientPageView: View {
                     } onCheckCodes: {
                         showsCodes = true
                     }
+                    AgreementSection(clientID: client.id, environment: environment)
+                        .id(client.id)
                 }
                 if scope == .everyone {
                     everyone

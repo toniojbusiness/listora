@@ -123,6 +123,101 @@ ClientList:
       format: int32
       minimum: 0
       description: The seller's own items ("My own").
+ClientAgreementContentType:
+  description: |
+    A `KnownClientAgreementContentType`, or a kind of file added after this client was built.
+    Clients offer a page of an unknown kind to save or share, without showing it.
+  anyOf:
+    - $ref: '#/KnownClientAgreementContentType'
+    - type: string
+      maxLength: 64
+KnownClientAgreementContentType:
+  type: string
+  description: 'What a page is: a photo (`image/jpeg`) or a PDF file (`application/pdf`).'
+  enum: [image/jpeg, application/pdf]
+ClientAgreementPage:
+  type: object
+  description: |
+    One page of a client's signed agreement (docs/features/clients.md): a photo or a PDF file
+    kept privately with the client. It names the file; `getClientAgreementPage` reads it.
+  required: [id, contentType, byteSize, sha256, createdAt]
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+    contentType:
+      $ref: '#/ClientAgreementContentType'
+    byteSize:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 10485760
+      description: The stored file's size.
+    sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: Lowercase hex SHA-256 of the stored file, to check a read against.
+    createdAt:
+      $ref: './common.yaml#/Timestamp'
+ClientAgreement:
+  type: object
+  description: |
+    The signed agreement kept with a client: its pages in order, none when no agreement is
+    kept. A page uploaded and not saved yet is not listed.
+  required: [pages]
+  properties:
+    pages:
+      type: array
+      maxItems: 6
+      items:
+        $ref: '#/ClientAgreementPage'
+ClientAgreementPageAdd:
+  type: object
+  additionalProperties: false
+  required: [dataBase64]
+  properties:
+    dataBase64:
+      type: string
+      minLength: 4
+      maxLength: 6990508
+      description: |
+        The file, base64-encoded: a JPEG photo or a PDF, at most 5 MiB (5,242,880 bytes). A
+        photo is at most 4096 x 4096 pixels (the app sends 2048 on the long side).
+ClientAgreementReplace:
+  type: object
+  additionalProperties: false
+  required: [pageIds]
+  properties:
+    pageIds:
+      type: array
+      minItems: 1
+      maxItems: 6
+      uniqueItems: true
+      description: The agreement's pages, in order; each a page of this client.
+      items:
+        $ref: './common.yaml#/Id'
+ClientAgreementPageContent:
+  type: object
+  description: A page of a client's signed agreement with its file.
+  required: [id, contentType, byteSize, sha256, dataBase64]
+  properties:
+    id:
+      $ref: './common.yaml#/Id'
+    contentType:
+      $ref: '#/ClientAgreementContentType'
+    byteSize:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 10485760
+    sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: Lowercase hex SHA-256 of the file.
+    dataBase64:
+      type: string
+      minLength: 4
+      maxLength: 13981016
+      description: The file, base64-encoded.
 ClientCreate:
   type: object
   required: [name, codeLetters]

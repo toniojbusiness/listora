@@ -94,6 +94,8 @@ export interface BackupData {
   details: ReadonlyMap<string, BackupClientDetails> | null;
   payouts: ReadonlyMap<string, BackupPayoutDetails> | null;
   photos: BackupPhotoSummary | null;
+  /** How many pages of the clients' signed agreements the backup holds; only the full one's. */
+  agreementPages: number | null;
 }
 
 interface Sheet {
@@ -584,11 +586,19 @@ function readMe(kind: BackupKind, data: BackupData, sheets: readonly Sheet[]): s
     'What is inside',
     ...sheets.map((sheet) => `- ${sheet.name}: ${sheet.about}.`),
     ...photoLines(data.photos),
+    ...agreementLines(data.agreementPages),
     '',
     'Each .csv file opens as a sheet in Numbers, Excel, or Google Sheets. Amounts are in dollars.',
     'This backup is a copy to read when you cannot reach Listora. It cannot be loaded back in.',
   ];
   return `${lines.join('\r\n')}\r\n`;
+}
+
+/** The clients' signed agreements, named only where there are any. */
+function agreementLines(pages: number | null): string[] {
+  if (pages === null || pages === 0) return [];
+  const count = pages === 1 ? '1 page' : `${pages.toLocaleString('en-US')} pages`;
+  return [`- Agreements: ${count} of your clients' signed agreements, one folder per client.`];
 }
 
 function photoLines(photos: BackupPhotoSummary | null): string[] {

@@ -1011,6 +1011,18 @@ const COLUMNS = {
     'updated_at',
   ],
   client_pickup: ['id', 'account_id', 'client_id', 'picked_up_on', 'created_at', 'updated_at'],
+  client_agreement_page: [
+    'id',
+    'account_id',
+    'client_id',
+    'position',
+    'content_type',
+    'byte_size',
+    'sha256',
+    'storage_key',
+    'created_at',
+    'updated_at',
+  ],
   // The consignment build's later pieces each add their entries inside their own slot.
   // Slot: pickups and the 90-day clock (piece P2) --------------------------------------------
   // (end of the pickups slot)
@@ -1201,6 +1213,7 @@ const CHECKED_VALUES: readonly [table: string, column: string, allowed: readonly
   ['inventory_item', 'ownership', values.ITEM_OWNERSHIPS],
   ['client', 'color', values.CLIENT_COLORS],
   ['client', 'update_cadence', values.CLIENT_UPDATE_CADENCES],
+  ['client_agreement_page', 'content_type', values.CLIENT_AGREEMENT_CONTENT_TYPES],
   // The consignment build's later pieces each add their entries inside their own slot.
   // Slot: pickups and the 90-day clock (piece P2) --------------------------------------------
   // (end of the pickups slot)

@@ -35,6 +35,8 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
     private(set) var moves: [Move] = []
     private(set) var codesSet: [(itemID: String, code: String?)] = []
     private(set) var suggestionsAsked: [String] = []
+    /// The clients' signed agreements, which have a fake of their own.
+    let agreements = FakeAgreementService()
 
     /// One call of `move`.
     struct Move {
@@ -310,5 +312,33 @@ extension FakeClientsService {
             }
             .map(\.element)
         }
+    }
+}
+
+// MARK: ClientAgreementService
+
+extension FakeClientsService {
+    func agreement(clientID: String) async throws(APIFailure) -> [AgreementPage] {
+        try await agreements.agreement(clientID: clientID)
+    }
+
+    func uploadAgreementPage(
+        clientID: String,
+        file: Data,
+        idempotencyKey: String,
+    ) async throws(APIFailure) -> AgreementPage {
+        try await agreements.uploadAgreementPage(clientID: clientID, file: file, idempotencyKey: idempotencyKey)
+    }
+
+    func saveAgreement(clientID: String, pageIDs: [String]) async throws(APIFailure) -> [AgreementPage] {
+        try await agreements.saveAgreement(clientID: clientID, pageIDs: pageIDs)
+    }
+
+    func removeAgreement(clientID: String) async throws(APIFailure) {
+        try await agreements.removeAgreement(clientID: clientID)
+    }
+
+    func agreementFile(clientID: String, pageID: String) async throws(APIFailure) -> Data {
+        try await agreements.agreementFile(clientID: clientID, pageID: pageID)
     }
 }

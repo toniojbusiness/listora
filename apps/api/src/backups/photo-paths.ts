@@ -8,10 +8,11 @@
  * made from the item alone, so the item's row in `Items.csv` and its photos name the same
  * folder. The system code is in no path, as it is in no file (docs/features/clients.md).
  */
-import type { ItemOwnership } from '@listora/db';
+import type { ClientAgreementContentType, ItemOwnership } from '@listora/db';
 import { assertNever } from '@listora/shared';
 
 export const PHOTOS_FOLDER = 'Photos';
+export const AGREEMENTS_FOLDER = 'Agreements';
 
 /** The longest an item's title is in a folder name, in characters. */
 const MAX_TITLE_LENGTH = 60;
@@ -57,6 +58,19 @@ export function itemPhotoFolder(item: PhotoFolderItem): string {
 /** The path of an item's photo, counted from 1 in the order the app shows them. */
 export function photoPath(folder: string, number: number): string {
   return `${folder}/${String(number)}.jpg`;
+}
+
+/**
+ * Where a page of a client's signed agreement goes in a full backup:
+ * `Agreements/Client 1/Page 1.jpg`. The client is their number, as everywhere in a path.
+ */
+export function agreementPagePath(page: {
+  clientNumber: number;
+  position: number;
+  contentType: ClientAgreementContentType;
+}): string {
+  const extension = page.contentType === 'application/pdf' ? 'pdf' : 'jpg';
+  return `${AGREEMENTS_FOLDER}/Client ${String(page.clientNumber)}/Page ${String(page.position)}.${extension}`;
 }
 
 function itemFolderName(item: PhotoFolderItem): string {

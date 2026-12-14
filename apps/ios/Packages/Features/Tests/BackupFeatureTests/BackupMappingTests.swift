@@ -19,6 +19,15 @@ struct BackupMappingTests {
                 ),
             ],
             photoCount: 1,
+            agreementPages: [
+                .init(
+                    path: "Agreements/Client 1/Page 1.jpg",
+                    clientId: "019b1f2e-7c3a-7d4e-9f10-a1b2c3d4e5f6",
+                    pageId: "019b1f2e-7c3a-7d4e-9f10-000000000001",
+                    byteSize: 2048,
+                    sha256: String(repeating: "cd", count: 32),
+                ),
+            ],
         )
     }
 
@@ -33,6 +42,20 @@ struct BackupMappingTests {
                 url: URL(string: "https://media.example.com/public/abc/listing.jpg") ?? URL(filePath: "/"),
                 byteSize: 4096,
                 sha256: String(repeating: "ab", count: 32),
+            ),
+        ])
+    }
+
+    @Test
+    func `reads the pages of the clients' signed agreements: where each goes and which page to read`() throws {
+        let contents = try BackupContents(backup(photoURL: "https://media.example.com/public/abc/listing.jpg"))
+        #expect(contents.agreementPages == [
+            BackupAgreementPage(
+                path: "Agreements/Client 1/Page 1.jpg",
+                clientID: "019b1f2e-7c3a-7d4e-9f10-a1b2c3d4e5f6",
+                pageID: "019b1f2e-7c3a-7d4e-9f10-000000000001",
+                byteSize: 2048,
+                sha256: String(repeating: "cd", count: 32),
             ),
         ])
     }

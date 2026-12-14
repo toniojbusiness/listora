@@ -41,6 +41,19 @@ struct URLSessionPhotoSource: BackupPhotoSource {
 extension BackupPhoto {
     /// Whether `data` is this photo: the size and the SHA-256 the server named.
     func matches(_ data: Data) -> Bool {
+        BackupChecksum.matches(data, byteSize: byteSize, sha256: sha256)
+    }
+}
+
+extension BackupAgreementPage {
+    /// Whether `data` is this page: the size and the SHA-256 the server named.
+    func matches(_ data: Data) -> Bool {
+        BackupChecksum.matches(data, byteSize: byteSize, sha256: sha256)
+    }
+}
+
+enum BackupChecksum {
+    static func matches(_ data: Data, byteSize: Int, sha256: String) -> Bool {
         guard data.count == byteSize else { return false }
         let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         return digest == sha256

@@ -14,7 +14,8 @@ features on top of them have their own docs: [pickups.md](pickups.md) (the 90-da
 
 Code: `packages/db/src/client-codes.ts` (the number and code allocators),
 `apps/api/src/clients` (routes, repository, the word checks in `letters.ts`, an item's owner in
-`owner.ts`), the owner fields of `apps/api/src/items` and `apps/api/src/batches`, and a listing's
+`owner.ts`, the signed agreement in `agreement.ts` and `agreement-routes.ts`), the owner fields
+of `apps/api/src/items` and `apps/api/src/batches`, and a listing's
 reference in `apps/api/src/listings` (`insertDraftListing`, `followItemReferences`,
 `content.ts`). The app: `apps/ios/Packages/Features/Sources/ClientsFeature`, wired in
 `AppFeature/AppDependencies+Clients.swift`.
@@ -206,6 +207,76 @@ Not changed here: Today's cards, which fall back to the SKU for an item without 
 which keeps naming a deleted item by its SKU, and the listing line's `SKU:` label on the
 marketplace.
 
+## The signed agreement
+
+A client's page can keep a picture of the paper the client signed: up to six pages, each a photo
+or a PDF file. It is optional, and it is another person's signed paper, so it is held apart from
+everything else in Listora.
+
+**On the client's page.** Under the client's details, "Signed agreement" is a plain row, "Add
+signed agreement", until one is kept. Then it says how many pages are kept, with View, Replace,
+and Remove. The side list, Everyone, and the Clients list say nothing about it.
+
+- **Add** opens a sheet. It says once, before any picture is taken, to cover or leave out any
+  bank, card, or ID numbers on the paper: Listora keeps none of those anywhere. Pages come from
+  the camera (the system's document camera, which finds the paper's edges and straightens each
+  page), from Photos, or from Files (photos or a PDF). Each page shows small, with a button to
+  take it out. Save sends the pages one at a time and then makes them the agreement.
+- **View** shows the agreement full screen, a page at a time, each to pinch or double-tap
+  larger. A PDF file shows as one screen per page of its own.
+- **Replace** is Add over an agreement that is kept: the old one stays whole until Save has the
+  new one, and is then deleted.
+- **Remove** asks first, then deletes the pages.
+
+**How a page is stored.** `addClientAgreementPage` takes one file, base64 in JSON, and stores
+it. A page is part of the agreement only once `replaceClientAgreement` names it, in order; that
+call also deletes every page of the client it does not name. So an agreement changes in one
+step, and a save that fails half way leaves the old agreement as it was.
+
+- **Type and size.** A page is a JPEG photo or a PDF, told from the file's own first bytes and
+  not from a name. A photo is decoded and written again upright with none of its metadata (no
+  location, no capture time, no camera), and may be up to 4096 x 4096 pixels. A PDF is kept as
+  it is and must be whole. A page is at most 5 MiB; a larger upload is `413` or `422` with a
+  sentence the seller can read. The app sends photos at 2048 pixels on the long side.
+- **Where.** The file goes through the storage driver ([photos.md](photos.md)) under
+  `photos/<account>/agreements/<client>/`, a private area of its own inside the account's
+  prefix, under a random name. Nothing under `public/` ever holds one.
+- **Who can read it.** Only `getClientAgreementPage`, a signed-in request of the client's own
+  account, which answers the file in JSON with its size and SHA-256. There is no address for a
+  page, public or signed: storage serves it to no one. Another account's client or page is
+  `404`, a signed-out caller is `401`, and every answer is `Cache-Control: private, no-store`.
+- **Pages never saved.** A page uploaded and not saved (the seller left the sheet) is deleted
+  by the app on Cancel, and otherwise by the server: an unsaved page an hour old goes when a
+  later page is uploaded anywhere in the account, and a client never holds more than six
+  unsaved pages.
+- **Deleting.** Removing the agreement, deleting the client, and deleting the account each
+  delete the files. The first two delete everything under the client's area and read storage
+  back before the change commits, so nothing shows as removed while a file is left. Account
+  deletion purges the account's prefix (`storageKeys.accountPrefixes`), which the area is
+  under, and checks that nothing is left ([privacy.md](privacy.md)).
+
+**What never happens to it.** These are rules, held by the code's shape and by tests:
+
+- It is never sent to the AI, to a marketplace, or to analytics. Nothing outside
+  `apps/api/src/clients/agreement*.ts` and the full backup reads a page.
+- It is never in a log or an error report: not the file, not its text, not its storage key. A
+  log line holds at most a count. The upload routes have their own JSON parser so that a body
+  that fails to parse is refused without being quoted.
+- It is never read for text. The server only checks a file's type; the app draws a photo as an
+  image and a PDF page as a bitmap, so no text of a page can be selected, copied, or recognized,
+  and nothing runs text recognition on it.
+- It is not part of client updates ([client-updates.md](client-updates.md)), of `Client`,
+  `listClients`, or any item answer.
+- It is not kept on the device. The app holds a page in memory while the sheet or the viewer is
+  open and writes it nowhere. **The offline read cache ([offline.md](offline.md)) must not take
+  in `getClientAgreement` or `getClientAgreementPage`.**
+- It is in a backup only when that backup is the full, password-locked one
+  ([backups.md](backups.md#signed-agreements)). The small backup never names or holds a page.
+
+The app's side is `ClientAgreementService` (the five calls), `ClientAgreementModel` (the row on
+the page), `AgreementDraftModel` (the sheet), `AgreementViewerModel` and `AgreementRendering`
+(the viewer), and `AgreementPagePreparation` (a picked photo made into a JPEG without metadata).
+
 ## The API
 
 Clients: `listClients` (by number, with `unsortedItemCount` and `ownItemCount`), `createClient`,
@@ -213,7 +284,11 @@ Clients: `listClients` (by number, with `unsortedItemCount` and `ownItemCount`),
 client with no items), `suggestClientCodeLetters`. Pickups: `listClientPickups`,
 `createClientPickup`, `replaceClientPickup`, `deleteClientPickup` (only one with no items).
 Items: `setItemsOwner` (up to 200 items to a client or to the seller's own) and
-`setItemClientCode`.
+`setItemClientCode`. The signed agreement: `getClientAgreement` (the pages, in order; none when
+no agreement is kept), `addClientAgreementPage` (one file, with an `Idempotency-Key`),
+`replaceClientAgreement` (the page ids that are the agreement now, 1 to 6, each named once),
+`deleteClientAgreement`, and `getClientAgreementPage` (one page with its file). `Client` says
+nothing about an agreement.
 
 `Item` and `ItemSummary` gained `ownership`, `client` (id, number, name, letters, color),
 `clientCode`, `pickup` (id and day), and `returnedOn`. They are optional in the contract so that
@@ -229,7 +304,8 @@ Rules:
 - **History.** A move adds `item.owner_changed` to the item's history and a code
   `item.code_changed`. They name a client by number only: names and contact details stay out of
   the history.
-- **Limits.** 200 clients an account, 500 pickups a client, 200 items in one move.
+- **Limits.** 200 clients an account, 500 pickups a client, 200 items in one move, 6 pages in
+  an agreement, 5 MiB a page.
 - **Privacy.** A client's name, phone, and email are another person's details. They are never
   logged, and they go with the account when it is deleted (foreign-key cascade).
 
@@ -254,6 +330,13 @@ so a seeded item is a client's and has its code.
   batch's consecutive codes, an item with no client code listing under its system code, a draft
   following the code and a posted listing keeping its line, and another account's client as
   `404`.
+- `apps/api/src/clients/agreement.int.test.ts` (real Postgres, the local storage driver): a page
+  kept out of the agreement until it is saved, a read answering exactly the stored file and
+  uncached, a photo stored without its metadata, a repeated upload stored once, another account
+  reading `404` and changing nothing, a signed-out caller refused, no address that serves a
+  file, a wrong type and an oversize file refused, six pages at most, replacing and removing
+  with the files deleted, the files deleted with the client and with the account, unsaved pages
+  cleared, and nothing of a page in the log or in any other answer.
 - `packages/e2e/src/stack.int.test.ts`: the seed's two clients, once, and a seeded client item's
   code.
 - `apps/ios/Packages/Features/Tests/ClientsFeatureTests`: the screens' models against an
@@ -261,12 +344,18 @@ so a seeded item is a client's and has its code.
   and its counts, the editor and its letters warning, moves and codes, a client's items in code
   order, and Everyone as two lists the server sorts, with a group for a client with no items.
   `InventoryFeatureTests/ClientInventoryTests.swift` holds the card's choice between the item
-  sheet and the item screen.
+  sheet and the item screen. The signed agreement has `ClientAgreementModelTests`,
+  `AgreementDraftModelTests` (the limits, a save that sends each page once, a retry, a
+  replacement, leaving without saving), `AgreementPagePreparationTests` (no metadata, upright,
+  2048 pixels, a PDF kept byte for byte), and `AgreementViewerModelTests` (the sheets, a PDF
+  page drawn, a file checked against its SHA-256), against `FakeAgreementService`.
 - `apps/ios/ListoraUITests/ClientsUITests.swift` and `ClientsUITests+ItemSheet.swift`, against
   the local stack on an iPad and an iPhone: adding a client and the letters warning, changing
   the color, To sort with the next codes and a typed code that clashes, Everyone lined up by
   code, a card opening the item sheet, an item moved to My own leaving the client's page, and
   the page pulled down showing an item given to the client elsewhere.
+  `ClientsUITests+Agreement.swift` adds a signed agreement of two pages, looks at it, replaces
+  it with one page, and removes it.
 - `apps/api/src/clients/code-on-screens.int.test.ts`: the client code on a sale, an order to
   pack, a bin's items, a task's item, dead stock, and a price drop rule, and no code for the
   seller's own item. The sentences are in `apps/api/src/listings/listings.int.test.ts`, the CSV
@@ -275,7 +364,7 @@ so a seeded item is a client's and has its code.
 
 ## Data
 
-Migration `20261214013633_clients`.
+Migrations `20261214013633_clients` and `20261214060809_client_agreement`.
 
 - `client_sequence`: the number an account's next client takes (`allocateClientNumber`); a row
   appears with the account's first client.
@@ -289,6 +378,10 @@ Migration `20261214013633_clients`.
   (unique in the account), `pickup_id` (a pickup of that client), and `returned_on`. Only a
   client's item can have a code, a pickup, or a returned date. A client with items, and a pickup
   with items, cannot be deleted.
+- `client_agreement_page`: one page of a client's signed agreement. `position` (1 to 6, unique
+  in the client's agreement; null for a page uploaded and not saved yet), `content_type`
+  (`CLIENT_AGREEMENT_CONTENT_TYPES`), `byte_size`, `sha256`, and `storage_key` (never under
+  `public/`). Deleting the client or the account deletes the rows; the API deletes the files.
 
 ## Slots for the later pieces
 
@@ -330,4 +423,7 @@ commit the result; never merge generated files by hand.
   is undone ([consignment.md](consignment.md#an-item-with-a-paid-out-sale-stays-its-clients)).
 - **A client who leaves.** There is no archived state; a client with items stays in the list.
 - **Privacy docs.** [privacy.md](privacy.md) and the legal drafts do not mention clients'
-  contact details yet.
+  contact details or their signed agreements yet.
+- **The camera's reason.** `NSCameraUsageDescription` in `apps/ios/project.yml` names item
+  photos and label scans; it should also name a client's signed agreement before the App Store
+  build.

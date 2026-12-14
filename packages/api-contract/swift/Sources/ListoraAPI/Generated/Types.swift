@@ -1825,6 +1825,59 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/client-code-letters`.
     /// - Remark: Generated from `#/paths//v1/client-code-letters/get(suggestClientCodeLetters)`.
     func suggestClientCodeLetters(_ input: Operations.SuggestClientCodeLetters.Input) async throws -> Operations.SuggestClientCodeLetters.Output
+    /// Get a client's signed agreement
+    ///
+    /// The pages of the signed agreement kept with the client, in order; no pages when none is
+    /// kept. It names the pages only: each page's file is read with `getClientAgreementPage`.
+    /// The agreement is private to the account: it is in no other answer (not in `Client`, not
+    /// in a client update), is never sent to the AI or to a marketplace, and is never read for
+    /// its text.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}/agreement`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/get(getClientAgreement)`.
+    func getClientAgreement(_ input: Operations.GetClientAgreement.Input) async throws -> Operations.GetClientAgreement.Output
+    /// Set a client's signed agreement
+    ///
+    /// Makes the named pages the client's agreement, in the order named: pages added with
+    /// `addClientAgreementPage`, pages the agreement already has, or both. Every other page of
+    /// the client is deleted with its file, so naming only new pages replaces the agreement,
+    /// and leaving a page out removes it. A page that is not this client's is `422`.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}/agreement`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/put(replaceClientAgreement)`.
+    func replaceClientAgreement(_ input: Operations.ReplaceClientAgreement.Input) async throws -> Operations.ReplaceClientAgreement.Output
+    /// Remove a client's signed agreement
+    ///
+    /// Deletes every page of the client, saved or not, with its file. `204` also when the
+    /// client has no agreement.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/clients/{clientId}/agreement`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/delete(deleteClientAgreement)`.
+    func deleteClientAgreement(_ input: Operations.DeleteClientAgreement.Input) async throws -> Operations.DeleteClientAgreement.Output
+    /// Upload a page of a client's signed agreement
+    ///
+    /// Stores one page: a JPEG photo or a PDF file, at most 5 MiB, told apart by its own bytes
+    /// (any other file is `422`). A photo is stored upright and without its metadata (no
+    /// location). The page is not part of the agreement until `replaceClientAgreement` names
+    /// it; one never named is deleted once it is an hour old, when a later page is uploaded.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/clients/{clientId}/agreement/pages`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/pages/post(addClientAgreementPage)`.
+    func addClientAgreementPage(_ input: Operations.AddClientAgreementPage.Input) async throws -> Operations.AddClientAgreementPage.Output
+    /// Read a page of a client's signed agreement
+    ///
+    /// The page's file. This signed-in read is the only way to it: the file has no address of
+    /// its own, public or signed. It is answered `Cache-Control: private, no-store`, and a
+    /// client must not keep it in an offline cache.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}/agreement/pages/{agreementPageId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/pages/{agreementPageId}/get(getClientAgreementPage)`.
+    func getClientAgreementPage(_ input: Operations.GetClientAgreementPage.Input) async throws -> Operations.GetClientAgreementPage.Output
     /// List a client's pickups
     ///
     /// - Remark: HTTP `GET /v1/clients/{clientId}/pickups`.
@@ -5263,6 +5316,103 @@ extension APIProtocol {
     ) async throws -> Operations.SuggestClientCodeLetters.Output {
         try await suggestClientCodeLetters(Operations.SuggestClientCodeLetters.Input(
             query: query,
+            headers: headers
+        ))
+    }
+    /// Get a client's signed agreement
+    ///
+    /// The pages of the signed agreement kept with the client, in order; no pages when none is
+    /// kept. It names the pages only: each page's file is read with `getClientAgreementPage`.
+    /// The agreement is private to the account: it is in no other answer (not in `Client`, not
+    /// in a client update), is never sent to the AI or to a marketplace, and is never read for
+    /// its text.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}/agreement`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/get(getClientAgreement)`.
+    public func getClientAgreement(
+        path: Operations.GetClientAgreement.Input.Path,
+        headers: Operations.GetClientAgreement.Input.Headers = .init()
+    ) async throws -> Operations.GetClientAgreement.Output {
+        try await getClientAgreement(Operations.GetClientAgreement.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Set a client's signed agreement
+    ///
+    /// Makes the named pages the client's agreement, in the order named: pages added with
+    /// `addClientAgreementPage`, pages the agreement already has, or both. Every other page of
+    /// the client is deleted with its file, so naming only new pages replaces the agreement,
+    /// and leaving a page out removes it. A page that is not this client's is `422`.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}/agreement`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/put(replaceClientAgreement)`.
+    public func replaceClientAgreement(
+        path: Operations.ReplaceClientAgreement.Input.Path,
+        headers: Operations.ReplaceClientAgreement.Input.Headers = .init(),
+        body: Operations.ReplaceClientAgreement.Input.Body
+    ) async throws -> Operations.ReplaceClientAgreement.Output {
+        try await replaceClientAgreement(Operations.ReplaceClientAgreement.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Remove a client's signed agreement
+    ///
+    /// Deletes every page of the client, saved or not, with its file. `204` also when the
+    /// client has no agreement.
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/clients/{clientId}/agreement`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/delete(deleteClientAgreement)`.
+    public func deleteClientAgreement(
+        path: Operations.DeleteClientAgreement.Input.Path,
+        headers: Operations.DeleteClientAgreement.Input.Headers = .init()
+    ) async throws -> Operations.DeleteClientAgreement.Output {
+        try await deleteClientAgreement(Operations.DeleteClientAgreement.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Upload a page of a client's signed agreement
+    ///
+    /// Stores one page: a JPEG photo or a PDF file, at most 5 MiB, told apart by its own bytes
+    /// (any other file is `422`). A photo is stored upright and without its metadata (no
+    /// location). The page is not part of the agreement until `replaceClientAgreement` names
+    /// it; one never named is deleted once it is an hour old, when a later page is uploaded.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/clients/{clientId}/agreement/pages`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/pages/post(addClientAgreementPage)`.
+    public func addClientAgreementPage(
+        path: Operations.AddClientAgreementPage.Input.Path,
+        headers: Operations.AddClientAgreementPage.Input.Headers,
+        body: Operations.AddClientAgreementPage.Input.Body
+    ) async throws -> Operations.AddClientAgreementPage.Output {
+        try await addClientAgreementPage(Operations.AddClientAgreementPage.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Read a page of a client's signed agreement
+    ///
+    /// The page's file. This signed-in read is the only way to it: the file has no address of
+    /// its own, public or signed. It is answered `Cache-Control: private, no-store`, and a
+    /// client must not keep it in an offline cache.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/clients/{clientId}/agreement/pages/{agreementPageId}`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/agreement/pages/{agreementPageId}/get(getClientAgreementPage)`.
+    public func getClientAgreementPage(
+        path: Operations.GetClientAgreementPage.Input.Path,
+        headers: Operations.GetClientAgreementPage.Input.Headers = .init()
+    ) async throws -> Operations.GetClientAgreementPage.Output {
+        try await getClientAgreementPage(Operations.GetClientAgreementPage.Input(
+            path: path,
             headers: headers
         ))
     }

@@ -34,6 +34,7 @@ import type {
   AuthProvider,
   BackgroundRead,
   ChallengeKind,
+  ClientAgreementContentType,
   ClientColor,
   ClientUpdateCadence,
   ConnectionAuthorizationStatus,
@@ -1687,6 +1688,25 @@ export interface ClientPickupTable {
   updated_at: UpdatedAt;
 }
 
+/**
+ * One page of a client's signed agreement: a private stored object only the client's own
+ * account reads, through the API (docs/features/clients.md, "The signed agreement").
+ */
+export interface ClientAgreementPageTable {
+  id: Id;
+  account_id: string;
+  client_id: string;
+  /** 1 to 6 in the agreement's order; null for a page uploaded and not saved yet. */
+  position: Nullable<number>;
+  content_type: ClientAgreementContentType;
+  byte_size: number;
+  /** Lowercase hex SHA-256 of the stored object. */
+  sha256: string;
+  storage_key: string;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
 // The consignment build's later pieces each add their tables inside their own slot below,
 // between its two lines, and edit nothing outside it, so two pieces never touch the same lines
 // (docs/features/clients.md, "Slots for the later pieces"). `Database` has a slot per piece too.
@@ -1905,6 +1925,7 @@ export interface Database {
   client_sequence: ClientSequenceTable;
   client: ClientTable;
   client_pickup: ClientPickupTable;
+  client_agreement_page: ClientAgreementPageTable;
   // Slot: pickups and the 90-day clock (piece P2) ----------------------------------------------
   // (end of the pickups slot)
   //

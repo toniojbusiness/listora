@@ -409,6 +409,12 @@ paths:
     $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}'
   /v1/client-code-letters:
     $ref: './paths/clients.yaml#/~1v1~1client-code-letters'
+  /v1/clients/{clientId}/agreement:
+    $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1agreement'
+  /v1/clients/{clientId}/agreement/pages:
+    $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1agreement~1pages'
+  /v1/clients/{clientId}/agreement/pages/{agreementPageId}:
+    $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1agreement~1pages~1{agreementPageId}'
   /v1/clients/{clientId}/pickups:
     $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1pickups'
   /v1/clients/{clientId}/pickups/{pickupId}:
@@ -546,6 +552,8 @@ components:
       $ref: './components/parameters.yaml#/ClientId'
     PickupId:
       $ref: './components/parameters.yaml#/PickupId'
+    AgreementPageId:
+      $ref: './components/parameters.yaml#/AgreementPageId'
     # The consignment build's later pieces each add their parameters (also in components/parameters.yaml, at its end) inside their own slot below,
     # between its two lines, and edit nothing outside it (docs/features/clients.md).
     # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
@@ -1730,6 +1738,20 @@ components:
       $ref: './components/schemas/clients.yaml#/ItemsOwnerResult'
     ItemClientCodeSet:
       $ref: './components/schemas/clients.yaml#/ItemClientCodeSet'
+    ClientAgreementContentType:
+      $ref: './components/schemas/clients.yaml#/ClientAgreementContentType'
+    KnownClientAgreementContentType:
+      $ref: './components/schemas/clients.yaml#/KnownClientAgreementContentType'
+    ClientAgreementPage:
+      $ref: './components/schemas/clients.yaml#/ClientAgreementPage'
+    ClientAgreement:
+      $ref: './components/schemas/clients.yaml#/ClientAgreement'
+    ClientAgreementPageAdd:
+      $ref: './components/schemas/clients.yaml#/ClientAgreementPageAdd'
+    ClientAgreementReplace:
+      $ref: './components/schemas/clients.yaml#/ClientAgreementReplace'
+    ClientAgreementPageContent:
+      $ref: './components/schemas/clients.yaml#/ClientAgreementPageContent'
     # The consignment build's later pieces each add their schemas inside their own slot below,
     # between its two lines, and edit nothing outside it (docs/features/clients.md).
     # Slot: pickups and the 90-day clock (piece P2, paths/pickups.yaml)
@@ -1837,6 +1859,8 @@ components:
       $ref: './components/schemas/backups.yaml#/BackupFile'
     BackupPhoto:
       $ref: './components/schemas/backups.yaml#/BackupPhoto'
+    BackupAgreementPage:
+      $ref: './components/schemas/backups.yaml#/BackupAgreementPage'
     # (end of the backups slot)
     #
     #

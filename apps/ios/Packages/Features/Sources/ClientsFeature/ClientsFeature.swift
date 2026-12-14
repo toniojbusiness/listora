@@ -20,4 +20,9 @@
 ///   or to the seller's own, a selection at a time.
 /// - **Codes** (``ItemCodeModel``, ``ItemCodesModel``): a client's next code, or one typed by
 ///   hand, with the server's warning when another item has it.
+/// - **The signed agreement** (``ClientAgreementModel``, ``AgreementDraftModel``,
+///   ``AgreementViewerModel``): up to six pages kept with a client, added with the camera or
+///   from Photos or Files, looked at full screen, replaced, and removed. A page is held in
+///   memory only while its screen is open; it is never written to the device, read for text, or
+///   shown anywhere but the client's own page.
 public enum ClientsFeature {}

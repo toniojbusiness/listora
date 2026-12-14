@@ -3,8 +3,8 @@ import Foundation
 import ListoraAPI
 
 /// The clients calls (docs/features/clients.md), a protocol so the models' tests run against a
-/// fake.
-public protocol ClientsService: Sendable {
+/// fake. A client's signed agreement has its calls in ``ClientAgreementService``.
+public protocol ClientsService: ClientAgreementService {
     /// Every client, by number, with how many items wait to be sorted and how many are the
     /// seller's own.
     func directory() async throws(APIFailure) -> ClientDirectory

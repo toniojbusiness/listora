@@ -1,8 +1,9 @@
 # Backups
 
 "Back up now" makes two files: a small one to email, with inventory and money figures under
-client numbers and codes only (no names, phones, or emails), and a full one with client details
-and photos, a standard password-locked AES-256 zip that opens without Listora. A fresh full
+client numbers and codes only (no names, phones, or emails), and a full one with client details,
+photos, and the clients' signed agreements, a standard password-locked AES-256 zip that opens
+without Listora. A fresh full
 backup is also made every week, and only the newest two are kept. A lost password means a lost
 backup, and there is no restore into the app: a backup is a copy to read when Listora cannot be
 reached. See [clients.md](clients.md) for the data it backs up and
@@ -38,6 +39,7 @@ The server writes a backup's files; the device makes the zip.
 | How a statement was paid, and its note | Never                                   | In `Statements.csv`                                  |
 | An item's description                  | No                                      | In `Items.csv`                                       |
 | Photos                                 | None                                    | The 1600 px photo of every item the seller still has |
+| Clients' signed agreements             | Never                                   | Every page, under `Agreements/`                      |
 
 The small backup's privacy is held three ways. The repository reads who the clients are
 (`backupClientDetails`) only for the full backup, so the small one's data never holds a name.
@@ -88,6 +90,27 @@ SHA-256.
 - **A cap.** At most 20,000 photos are listed; `photoCount` says how many exist, and
   `Read me.txt` says when some are left out.
 
+### Signed agreements
+
+The full backup is the only copy of a client's signed agreement outside Listora
+([clients.md](clients.md#the-signed-agreement)); the small backup never names or holds a page.
+
+- **The server names the pages.** `getFullBackup` answers `agreementPages`: for each saved page,
+  its path in the zip (`Agreements/Client 1/Page 1.jpg`, `Page 2.pdf`; the client by number,
+  never by name), the client's and the page's ids, its size, and its SHA-256
+  (`backupAgreementPageRows`, `agreementPagePath`). There is no URL: a page has none.
+  `getSmallBackup` always answers an empty list, and its repository read is never made.
+- **The app reads each page signed in.** `BackupService.agreementPage` calls
+  `getClientAgreementPage`, the one read of a page there is, and checks the file against the
+  size and SHA-256 named.
+- **A page is never on the device unlocked.** Photos are staged on disk before the zip is
+  written; agreement pages are not. Each is read while the zip is written and goes straight
+  into it, and only a zip with a lock takes one (`BackupBuilder.addAgreementPages`).
+- **When one is missing.** A page removed or replaced since the backup was listed is left out,
+  and `Agreements left out.txt` in the zip names it. A page that cannot be reached stops the
+  backup with nothing half-made left behind.
+- `Read me.txt` of the full backup says how many pages it holds, when it holds any.
+
 ### The zip (`BackupFeature/Zip`)
 
 `ZipArchiveWriter` writes the zip straight to disk, one entry after another: sheets deflated,
@@ -110,7 +133,8 @@ end. It is asked for twice.
    under its own SHA-256. A download whose size or SHA-256 is not what the server named is not
    used.
 4. Write the zip beside its place and move it there when it is whole. A photo deleted since the
-   backup was listed is left out, and `Photos left out.txt` in the zip names it.
+   backup was listed is left out, and `Photos left out.txt` in the zip names it. The full backup
+   then reads each page of the clients' signed agreements and writes it into the locked zip.
 5. Delete the staged photos.
 
 A photo that cannot be reached (no connection, a server error) stops the backup with nothing
@@ -148,7 +172,9 @@ for each copy. The warning is also on the password sheet and in the full backup'
 
 `getSmallBackup` and `getFullBackup` (`GET /v1/backups/small`, `/v1/backups/full`), each with
 `timeZone`, answer a `Backup`: `fileName`, `madeOn`, `files` (`BackupFile`: `name`, `content`,
-`rowCount`), `photos` (`BackupPhoto`: `path`, `url`, `byteSize`, `sha256`), and `photoCount`.
+`rowCount`), `photos` (`BackupPhoto`: `path`, `url`, `byteSize`, `sha256`), `photoCount`, and
+`agreementPages` (`BackupAgreementPage`: `path`, `clientId`, `pageId`, `byteSize`, `sha256`;
+always empty in the small backup).
 An unknown time zone is `422`. Another account's data is never in an answer: every query takes
 the request's `Tenant`.
 
@@ -164,14 +190,18 @@ passwords of every person).
   nothing personal is anywhere in it, the full backup's clients, payouts, descriptions, and
   photos, the same money as the statements and `getTakeHome`, each photo's URL answering exactly
   the bytes it names, a photo still processing and a sold item's photos left out, no system
-  code, another account kept out, an empty account's headers, and nothing personal in the log.
+  code, another account kept out, an empty account's headers, and nothing personal in the log;
+  and the clients' signed agreements named in the full backup, each page read back as the file
+  named, and never in the small one.
 - `sheets.test.ts` and `photo-paths.test.ts`: the personal columns, a return, a bin, a title
   that looks like a formula, a share that is not a whole percent, and a title as a folder name.
 - `BackupFeatureTests` (Swift): `ZipArchiveWriterTests` reads every zip back as an unzip tool
   does, checks that a locked one opens only with its password and shows nothing but names,
   pins the lock's bytes to a vector libarchive opened, and opens a zip that libarchive's
   `bsdtar` locked; `BackupBuilderTests` covers the two backups, resuming after a photo out of
-  reach, photos deleted meanwhile, a download that is not the named file, and too little space;
+  reach, photos deleted meanwhile, a download that is not the named file, too little space, and
+  the signed agreements (locked in the full zip, never staged on disk, never read for the small
+  one, a page out of reach, a page removed meanwhile);
   `BackupModelTests` covers the weekly backup made once a week with the oldest pruned, the saved
   password, a failing week, and one person's backups kept from the next.
 - `ListoraUITests/BackupUITests.swift`: "Back up now" for both backups with the password typed

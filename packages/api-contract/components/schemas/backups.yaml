@@ -5,7 +5,7 @@ Backup:
     zip. The server writes the files; the app makes the zip, so a locked backup's password stays
     on the seller's device. There is no restore: the files are for reading in a spreadsheet app
     when Listora cannot be reached.
-  required: [fileName, madeOn, files, photos, photoCount]
+  required: [fileName, madeOn, files, photos, photoCount, agreementPages]
   properties:
     fileName:
       type: string
@@ -34,6 +34,15 @@ Backup:
       format: int32
       minimum: 0
       description: Every photo the backup would hold; `photos` has them all up to 20,000.
+    agreementPages:
+      type: array
+      maxItems: 1200
+      description: |
+        The pages of the clients' signed agreements to add, by client number and then in each
+        agreement's order; always empty in the small backup. Only the full, locked backup holds
+        them.
+      items:
+        $ref: '#/BackupAgreementPage'
 BackupFile:
   type: object
   description: |
@@ -83,3 +92,30 @@ BackupPhoto:
       type: string
       pattern: '^[0-9a-f]{64}$'
       description: Lowercase hex SHA-256 of the file, to check the download against.
+BackupAgreementPage:
+  type: object
+  description: |
+    One page of a client's signed agreement in a full backup (docs/features/clients.md). It has
+    no URL: the app reads the file with `getClientAgreementPage`, signed in.
+  required: [path, clientId, pageId, byteSize, sha256]
+  properties:
+    path:
+      type: string
+      maxLength: 300
+      description: |
+        Where the page goes in the zip, for example `Agreements/Client 1/Page 1.jpg`. The
+        client is named by number, never by name.
+    clientId:
+      $ref: './common.yaml#/Id'
+    pageId:
+      $ref: './common.yaml#/Id'
+    byteSize:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 10485760
+      description: The file's size, to check the read against.
+    sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+      description: Lowercase hex SHA-256 of the file, to check the read against.

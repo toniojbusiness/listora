@@ -625,6 +625,98 @@ describe('backups (real Postgres)', () => {
     });
   });
 
+  describe("the clients' signed agreements", () => {
+    /** A small whole PDF file, invented. */
+    const pdf = (words: string): Uint8Array =>
+      new TextEncoder().encode(`%PDF-1.4\n1 0 obj\n<< /Title (${words}) >>\nendobj\n%%EOF\n`);
+
+    async function page(clientId: string, bytes: Uint8Array) {
+      const added = await api.call('addClientAgreementPage', {
+        token,
+        params: { clientId },
+        body: { dataBase64: Buffer.from(bytes).toString('base64') },
+      });
+      expect(added.status).toBe(201);
+      return added.body;
+    }
+
+    it('are in the full backup only: named by client number, each read signed in, and never in the small one', async () => {
+      const before = await full();
+      expect(before.body.agreementPages).toEqual([]);
+      expect(fileNamed(before.body.files, 'Read me.txt').content).not.toContain('Agreements');
+
+      const first = await page(zeldaId, await jpeg(200));
+      const second = await page(zeldaId, pdf('invented agreement, page two'));
+      const saved = await api.call('replaceClientAgreement', {
+        token,
+        params: { clientId: zeldaId },
+        body: { pageIds: [first.id, second.id] },
+      });
+      expect(saved.status).toBe(200);
+      // A page uploaded and never saved is no part of an agreement, so of no backup.
+      const otto = (await api.call('listClients', { token })).body.data[1];
+      const unsaved = await page(otto?.id ?? '', pdf('never saved'));
+
+      const backup = await full();
+      expect(backup.body.agreementPages).toEqual([
+        {
+          path: 'Agreements/Client 1/Page 1.jpg',
+          clientId: zeldaId,
+          pageId: first.id,
+          byteSize: first.byteSize,
+          sha256: first.sha256,
+        },
+        {
+          path: 'Agreements/Client 1/Page 2.pdf',
+          clientId: zeldaId,
+          pageId: second.id,
+          byteSize: second.byteSize,
+          sha256: second.sha256,
+        },
+      ]);
+      expect(fileNamed(backup.body.files, 'Read me.txt').content).toContain(
+        "- Agreements: 2 pages of your clients' signed agreements, one folder per client.",
+      );
+      // The photos are as they were: an agreement page is never one of them, and has no URL.
+      expect(backup.body.photos).toEqual((await full()).body.photos);
+      expect(JSON.stringify(backup.body.agreementPages)).not.toContain('http');
+      for (const personal of PERSONAL) {
+        expect(JSON.stringify(backup.body.agreementPages)).not.toContain(personal);
+      }
+
+      // Each page is read as the signed-in seller, and is exactly the file the backup names.
+      for (const entry of backup.body.agreementPages) {
+        const params = { clientId: entry.clientId, agreementPageId: entry.pageId };
+        const file = await api.call('getClientAgreementPage', { token, params });
+        expect(file.status, entry.path).toBe(200);
+        const bytes = Buffer.from(file.body.dataBase64, 'base64');
+        expect(bytes.byteLength).toBe(entry.byteSize);
+        expect(sha256Hex(bytes)).toBe(entry.sha256);
+        expect((await api.call('getClientAgreementPage', { params })).status).toBe(401);
+        expect(
+          (await api.call('getClientAgreementPage', { token: strangerToken, params })).status,
+        ).toBe(404);
+      }
+
+      // The small backup, made to email, holds none of it.
+      const emailed = await small();
+      expect(emailed.body.agreementPages).toEqual([]);
+      const words = everyWord(emailed.body);
+      for (const secret of [
+        'Agreements',
+        'agreement, page two',
+        first.id,
+        second.id,
+        unsaved.id,
+        first.sha256,
+        second.sha256,
+      ]) {
+        expect(words).not.toContain(secret);
+      }
+      expect((await full(strangerToken)).body.agreementPages).toEqual([]);
+    });
+  });
+
   describe('every backup', () => {
     it('is sheets a spreadsheet app reads: a header, and rows as long as it', async () => {
       for (const backup of [await small(), await full()]) {

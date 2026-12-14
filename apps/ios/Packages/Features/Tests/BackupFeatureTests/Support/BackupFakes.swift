@@ -10,12 +10,42 @@ final class FakeBackupService: BackupService {
         var contents: [BackupKind: BackupContents] = [:]
         var failure: APIFailure?
         var calls: [(kind: BackupKind, timeZone: String)] = []
+        var agreementAnswers: [String: AgreementAnswer] = [:]
+        var agreementReads: [String] = []
+    }
+
+    /// What a read of one page of a signed agreement answers.
+    enum AgreementAnswer {
+        case bytes(Data)
+        case gone
+        case unreachable
     }
 
     private let state = Mutex(State())
 
     var calls: [(kind: BackupKind, timeZone: String)] {
         state.withLock { $0.calls }
+    }
+
+    /// The id of every agreement page read, in order.
+    var agreementReads: [String] {
+        state.withLock { $0.agreementReads }
+    }
+
+    func setAgreementPage(_ pageID: String, _ answer: AgreementAnswer) {
+        state.withLock { $0.agreementAnswers[pageID] = answer }
+    }
+
+    func agreementPage(_ page: BackupAgreementPage) async throws(APIFailure) -> Data? {
+        let answer = state.withLock { state in
+            state.agreementReads.append(page.pageID)
+            return state.agreementAnswers[page.pageID] ?? .gone
+        }
+        switch answer {
+        case let .bytes(data): return data
+        case .gone: return nil
+        case .unreachable: throw .networkUnavailable
+        }
     }
 
     func answer(_ kind: BackupKind, with contents: BackupContents) {
@@ -96,6 +126,24 @@ enum Sample {
         let sha256 = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
         let url = URL(string: "https://media.example.com/public/\(sha256.prefix(32))/listing.jpg") ?? URL(filePath: "/")
         return (BackupPhoto(path: path, url: url, byteSize: bytes.count, sha256: sha256), bytes)
+    }
+
+    /// A page of an invented client's signed agreement, with the bytes that stand in for its file.
+    static func agreementPage(
+        _ path: String,
+        seed: Int,
+        clientID: String = "019b1f2e-7c3a-7d4e-9f10-a1b2c3d4e5f6",
+    ) -> (page: BackupAgreementPage, bytes: Data) {
+        let bytes = photoBytes(seed, count: 2048)
+        let sha256 = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+        let page = BackupAgreementPage(
+            path: path,
+            clientID: clientID,
+            pageID: "019b1f2e-7c3a-7d4e-9f10-0000000000\(String(format: "%02d", seed))",
+            byteSize: bytes.count,
+            sha256: sha256,
+        )
+        return (page, bytes)
     }
 
     static func small() -> BackupContents {

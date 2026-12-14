@@ -87,6 +87,8 @@ extension Components {
         public typealias ClientId = Components.Schemas.Id
         /// - Remark: Generated from `#/components/parameters/PickupId`.
         public typealias PickupId = Components.Schemas.Id
+        /// - Remark: Generated from `#/components/parameters/AgreementPageId`.
+        public typealias AgreementPageId = Components.Schemas.Id
         /// Only this client's pickups and items.
         ///
         /// - Remark: Generated from `#/components/parameters/PickupClockClientId`.

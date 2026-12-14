@@ -21865,6 +21865,235 @@ extension Components {
                 case code
             }
         }
+        /// A `KnownClientAgreementContentType`, or a kind of file added after this client was built.
+        /// Clients offer a page of an unknown kind to save or share, without showing it.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientAgreementContentType`.
+        public struct ClientAgreementContentType: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementContentType/value1`.
+            public var value1: Components.Schemas.KnownClientAgreementContentType?
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementContentType/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `ClientAgreementContentType`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownClientAgreementContentType? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// What a page is: a photo (`image/jpeg`) or a PDF file (`application/pdf`).
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownClientAgreementContentType`.
+        @frozen public enum KnownClientAgreementContentType: String, Codable, Hashable, Sendable, CaseIterable {
+            case imageJpeg = "image/jpeg"
+            case applicationPdf = "application/pdf"
+        }
+        /// One page of a client's signed agreement (docs/features/clients.md): a photo or a PDF file
+        /// kept privately with the client. It names the file; `getClientAgreementPage` reads it.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientAgreementPage`.
+        public struct ClientAgreementPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPage/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPage/contentType`.
+            public var contentType: Components.Schemas.ClientAgreementContentType
+            /// The stored file's size.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPage/byteSize`.
+            public var byteSize: Swift.Int32
+            /// Lowercase hex SHA-256 of the stored file, to check a read against.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPage/sha256`.
+            public var sha256: Swift.String
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPage/createdAt`.
+            public var createdAt: Components.Schemas.Timestamp
+            /// Creates a new `ClientAgreementPage`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - contentType:
+            ///   - byteSize: The stored file's size.
+            ///   - sha256: Lowercase hex SHA-256 of the stored file, to check a read against.
+            ///   - createdAt:
+            public init(
+                id: Components.Schemas.Id,
+                contentType: Components.Schemas.ClientAgreementContentType,
+                byteSize: Swift.Int32,
+                sha256: Swift.String,
+                createdAt: Components.Schemas.Timestamp
+            ) {
+                self.id = id
+                self.contentType = contentType
+                self.byteSize = byteSize
+                self.sha256 = sha256
+                self.createdAt = createdAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case contentType
+                case byteSize
+                case sha256
+                case createdAt
+            }
+        }
+        /// The signed agreement kept with a client: its pages in order, none when no agreement is
+        /// kept. A page uploaded and not saved yet is not listed.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientAgreement`.
+        public struct ClientAgreement: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientAgreement/pages`.
+            public var pages: [Components.Schemas.ClientAgreementPage]
+            /// Creates a new `ClientAgreement`.
+            ///
+            /// - Parameters:
+            ///   - pages:
+            public init(pages: [Components.Schemas.ClientAgreementPage]) {
+                self.pages = pages
+            }
+            public enum CodingKeys: String, CodingKey {
+                case pages
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClientAgreementPageAdd`.
+        public struct ClientAgreementPageAdd: Codable, Hashable, Sendable {
+            /// The file, base64-encoded: a JPEG photo or a PDF, at most 5 MiB (5,242,880 bytes). A
+            /// photo is at most 4096 x 4096 pixels (the app sends 2048 on the long side).
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPageAdd/dataBase64`.
+            public var dataBase64: Swift.String
+            /// Creates a new `ClientAgreementPageAdd`.
+            ///
+            /// - Parameters:
+            ///   - dataBase64: The file, base64-encoded: a JPEG photo or a PDF, at most 5 MiB (5,242,880 bytes). A
+            public init(dataBase64: Swift.String) {
+                self.dataBase64 = dataBase64
+            }
+            public enum CodingKeys: String, CodingKey {
+                case dataBase64
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.dataBase64 = try container.decode(
+                    Swift.String.self,
+                    forKey: .dataBase64
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "dataBase64"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/ClientAgreementReplace`.
+        public struct ClientAgreementReplace: Codable, Hashable, Sendable {
+            /// The agreement's pages, in order; each a page of this client.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementReplace/pageIds`.
+            public var pageIds: [Components.Schemas.Id]
+            /// Creates a new `ClientAgreementReplace`.
+            ///
+            /// - Parameters:
+            ///   - pageIds: The agreement's pages, in order; each a page of this client.
+            public init(pageIds: [Components.Schemas.Id]) {
+                self.pageIds = pageIds
+            }
+            public enum CodingKeys: String, CodingKey {
+                case pageIds
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.pageIds = try container.decode(
+                    [Components.Schemas.Id].self,
+                    forKey: .pageIds
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "pageIds"
+                ])
+            }
+        }
+        /// A page of a client's signed agreement with its file.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientAgreementPageContent`.
+        public struct ClientAgreementPageContent: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPageContent/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPageContent/contentType`.
+            public var contentType: Components.Schemas.ClientAgreementContentType
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPageContent/byteSize`.
+            public var byteSize: Swift.Int32
+            /// Lowercase hex SHA-256 of the file.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPageContent/sha256`.
+            public var sha256: Swift.String
+            /// The file, base64-encoded.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientAgreementPageContent/dataBase64`.
+            public var dataBase64: Swift.String
+            /// Creates a new `ClientAgreementPageContent`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - contentType:
+            ///   - byteSize:
+            ///   - sha256: Lowercase hex SHA-256 of the file.
+            ///   - dataBase64: The file, base64-encoded.
+            public init(
+                id: Components.Schemas.Id,
+                contentType: Components.Schemas.ClientAgreementContentType,
+                byteSize: Swift.Int32,
+                sha256: Swift.String,
+                dataBase64: Swift.String
+            ) {
+                self.id = id
+                self.contentType = contentType
+                self.byteSize = byteSize
+                self.sha256 = sha256
+                self.dataBase64 = dataBase64
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case contentType
+                case byteSize
+                case sha256
+                case dataBase64
+            }
+        }
         /// A `KnownPickupStage`, or a stage added after this client was built, which clients show by
         /// its `daysLeftLabel` alone.
         ///
@@ -24074,6 +24303,13 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Backup/photoCount`.
             public var photoCount: Swift.Int32
+            /// The pages of the clients' signed agreements to add, by client number and then in each
+            /// agreement's order; always empty in the small backup. Only the full, locked backup holds
+            /// them.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Backup/agreementPages`.
+            public var agreementPages: [Components.Schemas.BackupAgreementPage]
             /// Creates a new `Backup`.
             ///
             /// - Parameters:
@@ -24082,18 +24318,21 @@ extension Components {
             ///   - files: The spreadsheet and text files, in the order a reader opens them.
             ///   - photos: The photos to add, in the items' order; always empty in the small backup. At most
             ///   - photoCount: Every photo the backup would hold; `photos` has them all up to 20,000.
+            ///   - agreementPages: The pages of the clients' signed agreements to add, by client number and then in each
             public init(
                 fileName: Swift.String,
                 madeOn: Swift.String,
                 files: [Components.Schemas.BackupFile],
                 photos: [Components.Schemas.BackupPhoto],
-                photoCount: Swift.Int32
+                photoCount: Swift.Int32,
+                agreementPages: [Components.Schemas.BackupAgreementPage]
             ) {
                 self.fileName = fileName
                 self.madeOn = madeOn
                 self.files = files
                 self.photos = photos
                 self.photoCount = photoCount
+                self.agreementPages = agreementPages
             }
             public enum CodingKeys: String, CodingKey {
                 case fileName
@@ -24101,6 +24340,7 @@ extension Components {
                 case files
                 case photos
                 case photoCount
+                case agreementPages
             }
         }
         /// One file of a backup. A `.csv` file is RFC 4180 (comma-separated, double-quoted where
@@ -24189,6 +24429,59 @@ extension Components {
             public enum CodingKeys: String, CodingKey {
                 case path
                 case url
+                case byteSize
+                case sha256
+            }
+        }
+        /// One page of a client's signed agreement in a full backup (docs/features/clients.md). It has
+        /// no URL: the app reads the file with `getClientAgreementPage`, signed in.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/BackupAgreementPage`.
+        public struct BackupAgreementPage: Codable, Hashable, Sendable {
+            /// Where the page goes in the zip, for example `Agreements/Client 1/Page 1.jpg`. The
+            /// client is named by number, never by name.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupAgreementPage/path`.
+            public var path: Swift.String
+            /// - Remark: Generated from `#/components/schemas/BackupAgreementPage/clientId`.
+            public var clientId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/BackupAgreementPage/pageId`.
+            public var pageId: Components.Schemas.Id
+            /// The file's size, to check the read against.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupAgreementPage/byteSize`.
+            public var byteSize: Swift.Int32
+            /// Lowercase hex SHA-256 of the file, to check the read against.
+            ///
+            /// - Remark: Generated from `#/components/schemas/BackupAgreementPage/sha256`.
+            public var sha256: Swift.String
+            /// Creates a new `BackupAgreementPage`.
+            ///
+            /// - Parameters:
+            ///   - path: Where the page goes in the zip, for example `Agreements/Client 1/Page 1.jpg`. The
+            ///   - clientId:
+            ///   - pageId:
+            ///   - byteSize: The file's size, to check the read against.
+            ///   - sha256: Lowercase hex SHA-256 of the file, to check the read against.
+            public init(
+                path: Swift.String,
+                clientId: Components.Schemas.Id,
+                pageId: Components.Schemas.Id,
+                byteSize: Swift.Int32,
+                sha256: Swift.String
+            ) {
+                self.path = path
+                self.clientId = clientId
+                self.pageId = pageId
+                self.byteSize = byteSize
+                self.sha256 = sha256
+            }
+            public enum CodingKeys: String, CodingKey {
+                case path
+                case clientId
+                case pageId
                 case byteSize
                 case sha256
             }

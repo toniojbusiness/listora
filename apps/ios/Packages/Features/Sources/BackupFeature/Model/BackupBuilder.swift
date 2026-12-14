@@ -41,6 +41,8 @@ enum BackupFailure: Error, Equatable, Sendable {
     case api(APIFailure)
     /// A photo could not be reached. The photos already fetched are kept for the next try.
     case photosUnreachable
+    /// A page of a client's signed agreement could not be read now.
+    case agreementsUnreachable
     /// The device has less free space than the backup needs.
     case noSpace(neededBytes: Int)
     /// The zip could not be written.
@@ -55,6 +57,8 @@ enum BackupFailure: Error, Equatable, Sendable {
         case .photosUnreachable:
             "Couldn't get all your photos. Check your connection and try again: "
                 + "the photos already fetched are kept."
+        case .agreementsUnreachable:
+            "Couldn't get your clients' signed agreements. Check your connection and try again."
         case let .noSpace(neededBytes):
             "This backup needs about \(BackupFormat.size(neededBytes)) of free space on this device. "
                 + "Free some space and try again."
@@ -73,6 +77,10 @@ enum BackupFailure: Error, Equatable, Sendable {
 /// Photos are fetched into `stagingDirectory` first, each under its own checksum, and the zip is
 /// written from there. So a backup that was interrupted (no connection, the app closed) picks up
 /// where it stopped, and the staged photos are deleted once a backup is made.
+///
+/// The pages of the clients' signed agreements (docs/features/clients.md) are never staged: each
+/// is read signed in while the zip is written and goes straight into it, so no page is on this
+/// device outside the locked zip. Only the full backup has any.
 struct BackupBuilder: Sendable {
     /// How many photos are fetched at once.
     static let photosAtOnce = 4
@@ -113,7 +121,7 @@ struct BackupBuilder: Sendable {
         progress(.writing)
         let leftOut = contents.photos.filter { staged[$0.sha256] == nil }
         let url = directory.appending(path: Self.safeFileName(contents.fileName))
-        let byteCount = try write(contents, staged: staged, leftOut: leftOut, request: request, to: url)
+        let byteCount = try await write(contents, staged: staged, leftOut: leftOut, request: request, to: url)
         // The photos are in the zip now; the staged copies would only take space.
         try? FileManager.default.removeItem(at: stagingDirectory)
         return BuiltBackup(
@@ -210,7 +218,7 @@ struct BackupBuilder: Sendable {
         leftOut: [BackupPhoto],
         request: BackupRequest,
         to url: URL,
-    ) throws(BackupFailure) -> Int {
+    ) async throws(BackupFailure) -> Int {
         let partial = url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).partial")
         defer { try? FileManager.default.removeItem(at: partial) }
         let made = now()
@@ -228,6 +236,10 @@ struct BackupBuilder: Sendable {
                 try writer.add(path: Self.leftOutFileName, data: Data(note.utf8), modified: made, compresses: true)
             }
             try addPhotos(contents.photos, staged: staged, to: writer, modified: made)
+            // Only a locked zip takes a page of a signed agreement.
+            if lock != nil {
+                try await addAgreementPages(contents.agreementPages, to: writer, modified: made)
+            }
             try writer.finish()
             let byteCount = Int(writer.byteCount)
             try place(partial, at: url, made: made)
@@ -292,7 +304,7 @@ struct BackupBuilder: Sendable {
 
     // MARK: Checks
 
-    private func checkCancelled() throws(BackupFailure) {
+    func checkCancelled() throws(BackupFailure) {
         if Task.isCancelled {
             throw .cancelled
         }
@@ -307,7 +319,7 @@ struct BackupBuilder: Sendable {
     }
 
     /// The backup needs its photos twice while it is made (staged, then in the zip), less what
-    /// is staged already, and a little room for the sheets.
+    /// is staged already, the agreements' pages once, and a little room for the sheets.
     private func checkSpace(for contents: BackupContents, in directory: URL) throws(BackupFailure) {
         let photoBytes = contents.photos.reduce(0) { $0 + $1.byteSize }
         let stagedBytes = contents.photos.reduce(0) { total, photo in
@@ -315,7 +327,9 @@ struct BackupBuilder: Sendable {
             return size == photo.byteSize ? total + photo.byteSize : total
         }
         let textBytes = contents.files.reduce(0) { $0 + $1.content.utf8.count }
-        let needed = 2 * photoBytes - stagedBytes + textBytes + Self.spaceMargin
+        // The agreements' pages are written once: they go straight into the zip.
+        let agreementBytes = contents.agreementPages.reduce(0) { $0 + $1.byteSize }
+        let needed = 2 * photoBytes - stagedBytes + textBytes + agreementBytes + Self.spaceMargin
         if let free = freeSpace(directory), free < needed {
             throw .noSpace(neededBytes: needed)
         }

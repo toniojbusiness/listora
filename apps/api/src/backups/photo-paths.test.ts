@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { itemPhotoFolder, ownerLabel, photoPath, safeName } from './photo-paths.ts';
+import {
+  agreementPagePath,
+  itemPhotoFolder,
+  ownerLabel,
+  photoPath,
+  safeName,
+} from './photo-paths.ts';
 
 const ID = '019b1f2e-7c3a-7d4e-9f10-a1b2c3d4e5f6';
 
@@ -87,5 +93,16 @@ describe('a title as a folder name', () => {
 
   it('keeps letters of any alphabet', () => {
     expect(safeName('Robe d’été 紅')).toBe('Robe d’été 紅');
+  });
+});
+
+describe("a signed agreement page's place in a full backup", () => {
+  it("files it under the client's number, by its place in the agreement and its kind", () => {
+    expect(agreementPagePath({ clientNumber: 3, position: 1, contentType: 'image/jpeg' })).toBe(
+      'Agreements/Client 3/Page 1.jpg',
+    );
+    expect(
+      agreementPagePath({ clientNumber: 12, position: 6, contentType: 'application/pdf' }),
+    ).toBe('Agreements/Client 12/Page 6.pdf');
   });
 });

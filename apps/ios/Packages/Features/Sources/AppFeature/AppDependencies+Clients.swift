@@ -27,6 +27,7 @@ extension AppDependencies {
             onSignIn: context.showSignIn,
         )
         clients.itemScreen = { itemID in AnyView(inventory.itemDetail(itemID: itemID)) }
+        clients.agreementFixturePhotos = context.launchOptions.fixturePhotosDirectory
         inventory.clientItemSheet = { item in AnyView(clients.itemSheet(for: item)) }
         inventory.clientItemsRevision = { clients.directory.itemsRevision }
         business.clients = ClientsShell(

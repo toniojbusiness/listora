@@ -1,4 +1,4 @@
-import type { Backup, BackupPhoto } from '@listora/api-contract';
+import type { Backup, BackupAgreementPage, BackupPhoto } from '@listora/api-contract';
 import {
   loadOpenLines,
   loadOwnSales,
@@ -23,8 +23,9 @@ import type { PublicUrls } from '../photos/mapping.ts';
 import { feeRows, type ProfitPeriodQuery } from '../profit/repository.ts';
 import { salesExportRows } from '../reports/repository.ts';
 import type { Tenant } from '../tenancy.ts';
-import { itemPhotoFolder, photoPath } from './photo-paths.ts';
+import { agreementPagePath, itemPhotoFolder, photoPath } from './photo-paths.ts';
 import {
+  backupAgreementPageRows,
   backupClientDetails,
   backupClientRows,
   backupExpenseRows,
@@ -47,8 +48,9 @@ import {
 
 /**
  * Backups (docs/features/backups.md): `getSmallBackup`, the records under client numbers and
- * codes only, made to email, and `getFullBackup`, the same with the clients' details and the
- * photos of the items the seller still has. Each answers with the backup's files; the app makes
+ * codes only, made to email, and `getFullBackup`, the same with the clients' details, the
+ * photos of the items the seller still has, and the pages of the clients' signed agreements
+ * (named only; the app reads each file signed in). Each answers with the backup's files; the app makes
  * the zip, and locks the full one with a password that never reaches the server. Both only read
  * Listora's own rows: no marketplace, AI, or storage call, and nothing is written or kept.
  */
@@ -105,12 +107,14 @@ async function backup(
   const ownSaleMonths = new Set(
     saleRows.filter((row) => row.ownership !== 'client').map((row) => monthOf(row.soldOn)),
   );
-  // Only the full backup reads who the clients are, how they were paid, and the photos.
+  // Only the full backup reads who the clients are, how they were paid, the photos, and the
+  // clients' signed agreements.
   const personal =
     kind === 'full'
       ? await Promise.all([
           backupClientDetails(db, tenant),
           listedPhotos(db, tenant, clients, items, urls),
+          agreementPages(db, tenant),
         ])
       : null;
   const data: BackupData = {
@@ -150,6 +154,7 @@ async function backup(
             ),
           ),
     photos: personal === null ? null : personal[1].summary,
+    agreementPages: personal === null ? null : personal[2].length,
   };
   return {
     fileName: backupFileName(kind, day.today),
@@ -157,7 +162,23 @@ async function backup(
     files: backupFiles(kind, data),
     photos: personal === null ? [] : personal[1].photos,
     photoCount: personal === null ? 0 : personal[1].summary.total,
+    agreementPages: personal === null ? [] : personal[2],
   };
+}
+
+/**
+ * The pages of the clients' signed agreements, for the full backup only. Each is named, never
+ * linked: the app reads a page's file with `getClientAgreementPage`, as the signed-in seller.
+ */
+async function agreementPages(db: DbExecutor, tenant: Tenant): Promise<BackupAgreementPage[]> {
+  const rows = await backupAgreementPageRows(db, tenant);
+  return rows.map((row) => ({
+    path: agreementPagePath(row),
+    clientId: row.clientId,
+    pageId: row.pageId,
+    byteSize: row.byteSize,
+    sha256: row.sha256,
+  }));
 }
 
 /**

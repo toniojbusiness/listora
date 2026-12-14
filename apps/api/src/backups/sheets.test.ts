@@ -86,6 +86,7 @@ function data(values: Partial<BackupData> = {}): BackupData {
     details: null,
     payouts: null,
     photos: null,
+    agreementPages: null,
     ...values,
   };
 }
@@ -276,5 +277,24 @@ describe("a backup's sheets", () => {
     expect(note(1, 1)).not.toContain('more than one backup holds');
     expect(note(20_000, 20_412)).toContain('- Photos: 20,000 photos of the items you still have');
     expect(note(20_000, 20_412)).toContain('You have 20,412 photos, more than one backup holds');
+  });
+
+  it("names the clients' signed agreements in the full backup's note only when it holds any", () => {
+    const note = (kind: 'small' | 'full', agreementPages: number | null) =>
+      fileNamed(
+        backupFiles(
+          kind,
+          data(
+            kind === 'full'
+              ? { details: DETAILS, payouts: new Map(), agreementPages }
+              : { agreementPages },
+          ),
+        ),
+        'Read me.txt',
+      ).content;
+    expect(note('full', 1)).toContain("- Agreements: 1 page of your clients' signed agreements");
+    expect(note('full', 7)).toContain("- Agreements: 7 pages of your clients' signed agreements");
+    expect(note('full', 0)).not.toContain('Agreements');
+    expect(note('small', null)).not.toContain('Agreements');
   });
 });

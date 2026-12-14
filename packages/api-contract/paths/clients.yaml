@@ -107,6 +107,130 @@
         $ref: '../components/responses.yaml#/Conflict'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+/v1/clients/{clientId}/agreement:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  get:
+    tags: [clients]
+    operationId: getClientAgreement
+    summary: Get a client's signed agreement
+    description: |
+      The pages of the signed agreement kept with the client, in order; no pages when none is
+      kept. It names the pages only: each page's file is read with `getClientAgreementPage`.
+      The agreement is private to the account: it is in no other answer (not in `Client`, not
+      in a client update), is never sent to the AI or to a marketplace, and is never read for
+      its text.
+    responses:
+      '200':
+        description: The agreement's pages.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientAgreement'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  put:
+    tags: [clients]
+    operationId: replaceClientAgreement
+    summary: Set a client's signed agreement
+    description: |
+      Makes the named pages the client's agreement, in the order named: pages added with
+      `addClientAgreementPage`, pages the agreement already has, or both. Every other page of
+      the client is deleted with its file, so naming only new pages replaces the agreement,
+      and leaving a page out removes it. A page that is not this client's is `422`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ClientAgreementReplace'
+    responses:
+      '200':
+        description: The agreement as it is now.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientAgreement'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  delete:
+    tags: [clients]
+    operationId: deleteClientAgreement
+    summary: Remove a client's signed agreement
+    description: |
+      Deletes every page of the client, saved or not, with its file. `204` also when the
+      client has no agreement.
+    responses:
+      '204':
+        description: Removed.
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/clients/{clientId}/agreement/pages:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  post:
+    tags: [clients]
+    operationId: addClientAgreementPage
+    summary: Upload a page of a client's signed agreement
+    description: |
+      Stores one page: a JPEG photo or a PDF file, at most 5 MiB, told apart by its own bytes
+      (any other file is `422`). A photo is stored upright and without its metadata (no
+      location). The page is not part of the agreement until `replaceClientAgreement` names
+      it; one never named is deleted once it is an hour old, when a later page is uploaded.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ClientAgreementPageAdd'
+    responses:
+      '201':
+        description: The stored page.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientAgreementPage'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '413':
+        $ref: '../components/responses.yaml#/PayloadTooLarge'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/clients/{clientId}/agreement/pages/{agreementPageId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+    - $ref: '../components/parameters.yaml#/AgreementPageId'
+  get:
+    tags: [clients]
+    operationId: getClientAgreementPage
+    summary: Read a page of a client's signed agreement
+    description: |
+      The page's file. This signed-in read is the only way to it: the file has no address of
+      its own, public or signed. It is answered `Cache-Control: private, no-store`, and a
+      client must not keep it in an offline cache.
+    responses:
+      '200':
+        description: The page with its file.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/ClientAgreementPageContent'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
 /v1/client-code-letters:
   get:
     tags: [clients]

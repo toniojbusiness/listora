@@ -535,6 +535,13 @@ export type ClientColor = (typeof CLIENT_COLORS)[number];
 export const CLIENT_UPDATE_CADENCES = ['weekly', 'before_payday'] as const;
 export type ClientUpdateCadence = (typeof CLIENT_UPDATE_CADENCES)[number];
 
+/**
+ * `client_agreement_page.content_type`: what a page of a client's signed agreement can be, a
+ * photo or a PDF (docs/features/clients.md, "The signed agreement").
+ */
+export const CLIENT_AGREEMENT_CONTENT_TYPES = ['image/jpeg', 'application/pdf'] as const;
+export type ClientAgreementContentType = (typeof CLIENT_AGREEMENT_CONTENT_TYPES)[number];
+
 // The consignment build's later pieces each add their value lists inside their own slot below,
 // between its two lines, and edit nothing outside it, so two pieces never touch the same lines
 // (docs/features/clients.md, "Slots for the later pieces").

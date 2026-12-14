@@ -3581,6 +3581,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/clients/{clientId}/agreement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Get a client's signed agreement
+         * @description The pages of the signed agreement kept with the client, in order; no pages when none is
+         *     kept. It names the pages only: each page's file is read with `getClientAgreementPage`.
+         *     The agreement is private to the account: it is in no other answer (not in `Client`, not
+         *     in a client update), is never sent to the AI or to a marketplace, and is never read for
+         *     its text.
+         */
+        get: operations["getClientAgreement"];
+        /**
+         * Set a client's signed agreement
+         * @description Makes the named pages the client's agreement, in the order named: pages added with
+         *     `addClientAgreementPage`, pages the agreement already has, or both. Every other page of
+         *     the client is deleted with its file, so naming only new pages replaces the agreement,
+         *     and leaving a page out removes it. A page that is not this client's is `422`.
+         */
+        put: operations["replaceClientAgreement"];
+        post?: never;
+        /**
+         * Remove a client's signed agreement
+         * @description Deletes every page of the client, saved or not, with its file. `204` also when the
+         *     client has no agreement.
+         */
+        delete: operations["deleteClientAgreement"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clients/{clientId}/agreement/pages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a page of a client's signed agreement
+         * @description Stores one page: a JPEG photo or a PDF file, at most 5 MiB, told apart by its own bytes
+         *     (any other file is `422`). A photo is stored upright and without its metadata (no
+         *     location). The page is not part of the agreement until `replaceClientAgreement` names
+         *     it; one never named is deleted once it is an hour old, when a later page is uploaded.
+         */
+        post: operations["addClientAgreementPage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/clients/{clientId}/agreement/pages/{agreementPageId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                agreementPageId: components["parameters"]["AgreementPageId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a page of a client's signed agreement
+         * @description The page's file. This signed-in read is the only way to it: the file has no address of
+         *     its own, public or signed. It is answered `Cache-Control: private, no-store`, and a
+         *     client must not keep it in an offline cache.
+         */
+        get: operations["getClientAgreementPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/clients/{clientId}/pickups": {
         parameters: {
             query?: never;
@@ -9602,6 +9690,61 @@ export interface components {
             code?: string;
         };
         /**
+         * @description A `KnownClientAgreementContentType`, or a kind of file added after this client was built.
+         *     Clients offer a page of an unknown kind to save or share, without showing it.
+         */
+        ClientAgreementContentType: components["schemas"]["KnownClientAgreementContentType"];
+        /**
+         * @description What a page is: a photo (`image/jpeg`) or a PDF file (`application/pdf`).
+         * @enum {string}
+         */
+        KnownClientAgreementContentType: "image/jpeg" | "application/pdf";
+        /**
+         * @description One page of a client's signed agreement (docs/features/clients.md): a photo or a PDF file
+         *     kept privately with the client. It names the file; `getClientAgreementPage` reads it.
+         */
+        ClientAgreementPage: {
+            id: components["schemas"]["Id"];
+            contentType: components["schemas"]["ClientAgreementContentType"];
+            /**
+             * Format: int32
+             * @description The stored file's size.
+             */
+            byteSize: number;
+            /** @description Lowercase hex SHA-256 of the stored file, to check a read against. */
+            sha256: string;
+            createdAt: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description The signed agreement kept with a client: its pages in order, none when no agreement is
+         *     kept. A page uploaded and not saved yet is not listed.
+         */
+        ClientAgreement: {
+            pages: components["schemas"]["ClientAgreementPage"][];
+        };
+        ClientAgreementPageAdd: {
+            /**
+             * @description The file, base64-encoded: a JPEG photo or a PDF, at most 5 MiB (5,242,880 bytes). A
+             *     photo is at most 4096 x 4096 pixels (the app sends 2048 on the long side).
+             */
+            dataBase64: string;
+        };
+        ClientAgreementReplace: {
+            /** @description The agreement's pages, in order; each a page of this client. */
+            pageIds: components["schemas"]["Id"][];
+        };
+        /** @description A page of a client's signed agreement with its file. */
+        ClientAgreementPageContent: {
+            id: components["schemas"]["Id"];
+            contentType: components["schemas"]["ClientAgreementContentType"];
+            /** Format: int32 */
+            byteSize: number;
+            /** @description Lowercase hex SHA-256 of the file. */
+            sha256: string;
+            /** @description The file, base64-encoded. */
+            dataBase64: string;
+        };
+        /**
          * @description A `KnownPickupStage`, or a stage added after this client was built, which clients show by
          *     its `daysLeftLabel` alone.
          */
@@ -10252,6 +10395,12 @@ export interface components {
              * @description Every photo the backup would hold; `photos` has them all up to 20,000.
              */
             photoCount: number;
+            /**
+             * @description The pages of the clients' signed agreements to add, by client number and then in each
+             *     agreement's order; always empty in the small backup. Only the full, locked backup holds
+             *     them.
+             */
+            agreementPages: components["schemas"]["BackupAgreementPage"][];
         };
         /**
          * @description One file of a backup. A `.csv` file is RFC 4180 (comma-separated, double-quoted where
@@ -10290,6 +10439,26 @@ export interface components {
              */
             byteSize: number;
             /** @description Lowercase hex SHA-256 of the file, to check the download against. */
+            sha256: string;
+        };
+        /**
+         * @description One page of a client's signed agreement in a full backup (docs/features/clients.md). It has
+         *     no URL: the app reads the file with `getClientAgreementPage`, signed in.
+         */
+        BackupAgreementPage: {
+            /**
+             * @description Where the page goes in the zip, for example `Agreements/Client 1/Page 1.jpg`. The
+             *     client is named by number, never by name.
+             */
+            path: string;
+            clientId: components["schemas"]["Id"];
+            pageId: components["schemas"]["Id"];
+            /**
+             * Format: int32
+             * @description The file's size, to check the read against.
+             */
+            byteSize: number;
+            /** @description Lowercase hex SHA-256 of the file, to check the read against. */
             sha256: string;
         };
         /**
@@ -10630,6 +10799,7 @@ export interface components {
         StorageLocationId: components["schemas"]["Id"];
         ClientId: components["schemas"]["Id"];
         PickupId: components["schemas"]["Id"];
+        AgreementPageId: components["schemas"]["Id"];
         /** @description Only this client's pickups and items. */
         PickupClockClientId: components["schemas"]["Id"];
         /**
@@ -11198,6 +11368,13 @@ export type ClientPickupReplace = components['schemas']['ClientPickupReplace'];
 export type ItemsOwnerSet = components['schemas']['ItemsOwnerSet'];
 export type ItemsOwnerResult = components['schemas']['ItemsOwnerResult'];
 export type ItemClientCodeSet = components['schemas']['ItemClientCodeSet'];
+export type ClientAgreementContentType = components['schemas']['ClientAgreementContentType'];
+export type KnownClientAgreementContentType = components['schemas']['KnownClientAgreementContentType'];
+export type ClientAgreementPage = components['schemas']['ClientAgreementPage'];
+export type ClientAgreement = components['schemas']['ClientAgreement'];
+export type ClientAgreementPageAdd = components['schemas']['ClientAgreementPageAdd'];
+export type ClientAgreementReplace = components['schemas']['ClientAgreementReplace'];
+export type ClientAgreementPageContent = components['schemas']['ClientAgreementPageContent'];
 export type PickupStage = components['schemas']['PickupStage'];
 export type KnownPickupStage = components['schemas']['KnownPickupStage'];
 export type PickupItemState = components['schemas']['PickupItemState'];
@@ -11246,6 +11423,7 @@ export type SuppliesLog = components['schemas']['SuppliesLog'];
 export type Backup = components['schemas']['Backup'];
 export type BackupFile = components['schemas']['BackupFile'];
 export type BackupPhoto = components['schemas']['BackupPhoto'];
+export type BackupAgreementPage = components['schemas']['BackupAgreementPage'];
 export type ClientUpdateChannel = components['schemas']['ClientUpdateChannel'];
 export type KnownClientUpdateChannel = components['schemas']['KnownClientUpdateChannel'];
 export type ClientUpdateSentVia = components['schemas']['ClientUpdateSentVia'];
@@ -11302,6 +11480,7 @@ export type ParameterPriceDropRuleId = components['parameters']['PriceDropRuleId
 export type ParameterStorageLocationId = components['parameters']['StorageLocationId'];
 export type ParameterClientId = components['parameters']['ClientId'];
 export type ParameterPickupId = components['parameters']['PickupId'];
+export type ParameterAgreementPageId = components['parameters']['AgreementPageId'];
 export type ParameterPickupClockClientId = components['parameters']['PickupClockClientId'];
 export type ParameterTodayTimeZone = components['parameters']['TodayTimeZone'];
 export type ParameterConsignmentTermsId = components['parameters']['ConsignmentTermsId'];
@@ -16537,6 +16716,147 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    getClientAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agreement's pages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreement"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    replaceClientAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientAgreementReplace"];
+            };
+        };
+        responses: {
+            /** @description The agreement as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreement"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    deleteClientAgreement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    addClientAgreementPage: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientAgreementPageAdd"];
+            };
+        };
+        responses: {
+            /** @description The stored page. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementPage"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    getClientAgreementPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                agreementPageId: components["parameters"]["AgreementPageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page with its file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientAgreementPageContent"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     listClientPickups: {
         parameters: {
             query?: never;
@@ -17553,6 +17873,7 @@ export const knownScanResearchStatusValues: ReadonlyArray<FlattenedDeepRequired<
 export const knownScanResearchReputationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownScanResearchReputation"]> = ["strong", "average", "weak", "unknown"];
 export const knownClientColorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientColor"]> = ["coral", "tangerine", "sunflower", "lime", "emerald", "teal", "sky", "cobalt", "violet", "magenta"];
 export const knownClientUpdateCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientUpdateCadence"]> = ["weekly", "before_payday"];
+export const knownClientAgreementContentTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownClientAgreementContentType"]> = ["image/jpeg", "application/pdf"];
 export const knownPickupStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPickupStage"]> = ["listing", "selling", "heads_up", "give_back"];
 export const knownPickupItemStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPickupItemState"]> = ["to_list", "listed", "archived", "sold", "returned"];
 export const knownPickupItemStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPickupItemStage"]> = ["on_time", "heads_up", "give_back", "done"];

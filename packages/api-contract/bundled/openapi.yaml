@@ -5094,6 +5094,135 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/DefaultError'
+  /v1/clients/{clientId}/agreement:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    get:
+      tags:
+        - clients
+      operationId: getClientAgreement
+      summary: Get a client's signed agreement
+      description: |
+        The pages of the signed agreement kept with the client, in order; no pages when none is
+        kept. It names the pages only: each page's file is read with `getClientAgreementPage`.
+        The agreement is private to the account: it is in no other answer (not in `Client`, not
+        in a client update), is never sent to the AI or to a marketplace, and is never read for
+        its text.
+      responses:
+        '200':
+          description: The agreement's pages.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAgreement'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    put:
+      tags:
+        - clients
+      operationId: replaceClientAgreement
+      summary: Set a client's signed agreement
+      description: |
+        Makes the named pages the client's agreement, in the order named: pages added with
+        `addClientAgreementPage`, pages the agreement already has, or both. Every other page of
+        the client is deleted with its file, so naming only new pages replaces the agreement,
+        and leaving a page out removes it. A page that is not this client's is `422`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientAgreementReplace'
+      responses:
+        '200':
+          description: The agreement as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAgreement'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    delete:
+      tags:
+        - clients
+      operationId: deleteClientAgreement
+      summary: Remove a client's signed agreement
+      description: |
+        Deletes every page of the client, saved or not, with its file. `204` also when the
+        client has no agreement.
+      responses:
+        '204':
+          description: Removed.
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/clients/{clientId}/agreement/pages:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+    post:
+      tags:
+        - clients
+      operationId: addClientAgreementPage
+      summary: Upload a page of a client's signed agreement
+      description: |
+        Stores one page: a JPEG photo or a PDF file, at most 5 MiB, told apart by its own bytes
+        (any other file is `422`). A photo is stored upright and without its metadata (no
+        location). The page is not part of the agreement until `replaceClientAgreement` names
+        it; one never named is deleted once it is an hour old, when a later page is uploaded.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientAgreementPageAdd'
+      responses:
+        '201':
+          description: The stored page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAgreementPage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/clients/{clientId}/agreement/pages/{agreementPageId}:
+    parameters:
+      - $ref: '#/components/parameters/ClientId'
+      - $ref: '#/components/parameters/AgreementPageId'
+    get:
+      tags:
+        - clients
+      operationId: getClientAgreementPage
+      summary: Read a page of a client's signed agreement
+      description: |
+        The page's file. This signed-in read is the only way to it: the file has no address of
+        its own, public or signed. It is answered `Cache-Control: private, no-store`, and a
+        client must not keep it in an offline cache.
+      responses:
+        '200':
+          description: The page with its file.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientAgreementPageContent'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /v1/clients/{clientId}/pickups:
     parameters:
       - $ref: '#/components/parameters/ClientId'
@@ -6096,6 +6225,12 @@ components:
         $ref: '#/components/schemas/Id'
     PickupId:
       name: pickupId
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Id'
+    AgreementPageId:
+      name: agreementPageId
       in: path
       required: true
       schema:
@@ -16273,6 +16408,116 @@ components:
             to 999999. Small letters, a space or dash before the number, and missing or extra
             leading zeros are accepted and stored the one way (`jr 44` is `JR044`). Left out: the
             item takes its client's next code, unless it already has one, which it keeps.
+    ClientAgreementContentType:
+      description: |
+        A `KnownClientAgreementContentType`, or a kind of file added after this client was built.
+        Clients offer a page of an unknown kind to save or share, without showing it.
+      anyOf:
+        - $ref: '#/components/schemas/KnownClientAgreementContentType'
+        - type: string
+          maxLength: 64
+    KnownClientAgreementContentType:
+      type: string
+      description: 'What a page is: a photo (`image/jpeg`) or a PDF file (`application/pdf`).'
+      enum:
+        - image/jpeg
+        - application/pdf
+    ClientAgreementPage:
+      type: object
+      description: |
+        One page of a client's signed agreement (docs/features/clients.md): a photo or a PDF file
+        kept privately with the client. It names the file; `getClientAgreementPage` reads it.
+      required:
+        - id
+        - contentType
+        - byteSize
+        - sha256
+        - createdAt
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        contentType:
+          $ref: '#/components/schemas/ClientAgreementContentType'
+        byteSize:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10485760
+          description: The stored file's size.
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Lowercase hex SHA-256 of the stored file, to check a read against.
+        createdAt:
+          $ref: '#/components/schemas/Timestamp'
+    ClientAgreement:
+      type: object
+      description: |
+        The signed agreement kept with a client: its pages in order, none when no agreement is
+        kept. A page uploaded and not saved yet is not listed.
+      required:
+        - pages
+      properties:
+        pages:
+          type: array
+          maxItems: 6
+          items:
+            $ref: '#/components/schemas/ClientAgreementPage'
+    ClientAgreementPageAdd:
+      type: object
+      additionalProperties: false
+      required:
+        - dataBase64
+      properties:
+        dataBase64:
+          type: string
+          minLength: 4
+          maxLength: 6990508
+          description: |
+            The file, base64-encoded: a JPEG photo or a PDF, at most 5 MiB (5,242,880 bytes). A
+            photo is at most 4096 x 4096 pixels (the app sends 2048 on the long side).
+    ClientAgreementReplace:
+      type: object
+      additionalProperties: false
+      required:
+        - pageIds
+      properties:
+        pageIds:
+          type: array
+          minItems: 1
+          maxItems: 6
+          uniqueItems: true
+          description: The agreement's pages, in order; each a page of this client.
+          items:
+            $ref: '#/components/schemas/Id'
+    ClientAgreementPageContent:
+      type: object
+      description: A page of a client's signed agreement with its file.
+      required:
+        - id
+        - contentType
+        - byteSize
+        - sha256
+        - dataBase64
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        contentType:
+          $ref: '#/components/schemas/ClientAgreementContentType'
+        byteSize:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10485760
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Lowercase hex SHA-256 of the file.
+        dataBase64:
+          type: string
+          minLength: 4
+          maxLength: 13981016
+          description: The file, base64-encoded.
     PickupStage:
       description: |
         A `KnownPickupStage`, or a stage added after this client was built, which clients show by
@@ -17326,6 +17571,7 @@ components:
         - files
         - photos
         - photoCount
+        - agreementPages
       properties:
         fileName:
           type: string
@@ -17354,6 +17600,15 @@ components:
           format: int32
           minimum: 0
           description: Every photo the backup would hold; `photos` has them all up to 20,000.
+        agreementPages:
+          type: array
+          maxItems: 1200
+          description: |
+            The pages of the clients' signed agreements to add, by client number and then in each
+            agreement's order; always empty in the small backup. Only the full, locked backup holds
+            them.
+          items:
+            $ref: '#/components/schemas/BackupAgreementPage'
     BackupFile:
       type: object
       description: |
@@ -17410,6 +17665,38 @@ components:
           type: string
           pattern: ^[0-9a-f]{64}$
           description: Lowercase hex SHA-256 of the file, to check the download against.
+    BackupAgreementPage:
+      type: object
+      description: |
+        One page of a client's signed agreement in a full backup (docs/features/clients.md). It has
+        no URL: the app reads the file with `getClientAgreementPage`, signed in.
+      required:
+        - path
+        - clientId
+        - pageId
+        - byteSize
+        - sha256
+      properties:
+        path:
+          type: string
+          maxLength: 300
+          description: |
+            Where the page goes in the zip, for example `Agreements/Client 1/Page 1.jpg`. The
+            client is named by number, never by name.
+        clientId:
+          $ref: '#/components/schemas/Id'
+        pageId:
+          $ref: '#/components/schemas/Id'
+        byteSize:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 10485760
+          description: The file's size, to check the read against.
+        sha256:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: Lowercase hex SHA-256 of the file, to check the read against.
     ClientUpdateChannel:
       description: |
         A `KnownClientUpdateChannel`, or a way added after this client was built. Clients offer an

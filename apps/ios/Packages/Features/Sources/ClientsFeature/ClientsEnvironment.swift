@@ -26,6 +26,10 @@ public final class ClientsEnvironment {
     /// An item's own screen (the Inventory feature's); without it, an item here only shows whose
     /// it is and its code.
     public var itemScreen: (@MainActor (_ itemID: String) -> AnyView)?
+    /// In debug UI tests only (`LISTORA_FIXTURE_PHOTOS`): "Choose photos" on the signed
+    /// agreement adds this folder's first JPEGs, so a test adds known pages without driving the
+    /// system picker.
+    public var agreementFixturePhotos: URL?
 
     public init(
         service: any ClientsService,

@@ -27,6 +27,8 @@ import { itemSummaryView, itemView } from '../items/views.ts';
 import { followItemReferences, itemListingRows } from '../listings/repository.ts';
 import { listingStates, type ListingViewContext } from '../listings/views.ts';
 import type { Tenant } from '../tenancy.ts';
+import { registerClientAgreementRoutes } from './agreement-routes.ts';
+import { purgeAgreementFiles } from './agreement.ts';
 import {
   checkEmail,
   checkLetters,
@@ -72,6 +74,8 @@ export interface ClientRouteDependencies extends RouteDependencies {
   storage: ObjectStorage;
   /** Each marketplace's capabilities, for the items' listings. */
   connections: ListingViewContext;
+  /** The clock a page of an agreement left unsaved is deleted by. */
+  now: () => Date;
 }
 
 /**
@@ -80,9 +84,12 @@ export interface ClientRouteDependencies extends RouteDependencies {
  * (`listClientPickups`, `createClientPickup`, `replaceClientPickup`, `deleteClientPickup`);
  * sorting items (`setItemsOwner`) and giving a client's item its code (`setItemClientCode`).
  * Every change that touches a client's codes takes that client's row lock first, then its
- * items' locks in id order.
+ * items' locks in id order. A client's signed agreement has its own routes
+ * (`registerClientAgreementRoutes`).
  */
 export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDependencies): void {
+  registerClientAgreementRoutes(app, deps);
+
   contractRoute(app, deps, 'listClients', async ({ tenant, db }) => {
     const rows = await listClientRows(db, tenant);
     const [counts, others] = await Promise.all([
@@ -163,6 +170,9 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
         }
         throw error;
       }
+      // The signed agreement's rows went with the client; its files go before the commit, so
+      // the client shows as deleted only once they are.
+      await purgeAgreementFiles(deps.storage, tenant, client.id);
       return { status: 204 };
     }),
   );
