@@ -1,0 +1,194 @@
+/* Buttons: the iPad's ListoraButtonStyle. */
+
+.ds-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--layoutCompactButtonHeight);
+  padding: var(--spacingXs) var(--spacingMd);
+  font: var(--typeHeadline);
+  color: var(--brand);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radiusMedium);
+  transition:
+    transform var(--motionClear),
+    background-color var(--motionClear);
+}
+
+.ds-button-large {
+  min-height: var(--layoutButtonHeight);
+  padding-inline: var(--spacingLg);
+}
+
+.ds-button-full {
+  display: flex;
+  width: 100%;
+}
+
+.ds-button-content {
+  display: inline-flex;
+  gap: var(--spacingXs);
+  align-items: center;
+  justify-content: center;
+}
+
+.ds-button:active {
+  transform: scale(0.98);
+}
+
+/* The filled kinds. */
+
+.ds-button-primary {
+  color: var(--onBrand);
+  background: var(--brand);
+}
+
+.ds-button-primary:hover {
+  background: color-mix(in srgb, var(--brand) 88%, var(--textPrimary));
+}
+
+.ds-button-destructive {
+  color: var(--onDanger);
+  background: var(--danger);
+}
+
+.ds-button-destructive:hover {
+  background: color-mix(in srgb, var(--danger) 88%, var(--textPrimary));
+}
+
+/* A stitched edge just inside a filled button, like the hem of a label. */
+.ds-button-primary::after,
+.ds-button-destructive::after {
+  position: absolute;
+  inset: 4px;
+  pointer-events: none;
+  content: '';
+  border: 1px dashed currentcolor;
+  border-radius: calc(var(--radiusMedium) - 4px);
+  opacity: 0.5;
+}
+
+.ds-button-secondary {
+  background: var(--brandSoft);
+}
+
+.ds-button-secondary:hover {
+  background: color-mix(in srgb, var(--brandSoft) 88%, var(--brand));
+}
+
+/* The kinds that are words alone. */
+
+.ds-button-tertiary:hover {
+  background: var(--brandSoft);
+}
+
+.ds-button-destructive-text {
+  color: var(--danger);
+}
+
+.ds-button-destructive-text:hover {
+  background: var(--dangerSoft);
+}
+
+.ds-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.ds-button:disabled:active {
+  transform: none;
+}
+
+/* While its action runs, a button keeps its size: the words stay, unseen, under the spinner. */
+.ds-button[data-loading] {
+  cursor: progress;
+}
+
+.ds-button[data-loading] .ds-button-content {
+  opacity: 0;
+}
+
+.ds-button[data-loading] > .ds-spinner {
+  position: absolute;
+}
+
+/* A round button that is only an icon. */
+
+.ds-icon-button {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--layoutMinimumTapTarget);
+  height: var(--layoutMinimumTapTarget);
+  padding: 0;
+  color: var(--brand);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  transition: background-color var(--motionClear);
+}
+
+.ds-icon-button:hover {
+  background: var(--brandSoft);
+}
+
+.ds-icon-button-outlined {
+  background: var(--surface);
+  box-shadow: var(--elevationLow);
+}
+
+.ds-icon-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* A turning ring. With reduced motion it holds still and pulses instead. */
+
+.ds-spinner {
+  display: inline-block;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid currentcolor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  animation: ds-spin 0.8s linear infinite;
+}
+
+.ds-spinner-status {
+  display: inline-flex;
+  color: var(--brand);
+}
+
+@keyframes ds-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ds-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-button,
+  .ds-icon-button {
+    transition: none;
+  }
+
+  .ds-button:active {
+    transform: none;
+  }
+
+  .ds-spinner {
+    animation: ds-pulse 1.6s ease-in-out infinite;
+  }
+}

@@ -1,0 +1,279 @@
+/* Money figures, labeled facts, tables, and ruled lists. */
+
+/* Money. Fraunces has no tabular figures, so only the row's amounts line their digits up. */
+
+.ds-money {
+  white-space: nowrap;
+}
+
+.ds-money-row {
+  font: var(--typeNumber);
+  font-variant-numeric: tabular-nums;
+}
+
+.ds-money-price {
+  font: var(--typePrice);
+}
+
+.ds-money-price-large {
+  font: var(--typePriceLarge);
+}
+
+.ds-money-brand {
+  color: var(--brand);
+}
+
+.ds-money-secondary {
+  color: var(--textSecondary);
+}
+
+/* Labeled facts. */
+
+.ds-facts {
+  display: grid;
+  gap: var(--spacingXs);
+  margin: 0;
+}
+
+.ds-fact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXxs) var(--spacingXs);
+  align-items: baseline;
+}
+
+.ds-fact-label {
+  display: inline-flex;
+  gap: var(--spacingXs);
+  align-items: center;
+  font: var(--typeBody);
+  color: var(--textSecondary);
+}
+
+.ds-fact-label > .ds-icon {
+  flex: none;
+  align-self: center;
+}
+
+.ds-fact-value {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  font: var(--typeHeadline);
+  overflow-wrap: anywhere;
+}
+
+.ds-fact-note {
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+/* Label at the start, value at the end: a sale's fees, a statement's totals. */
+.ds-facts-split {
+  gap: var(--spacingSm);
+}
+
+.ds-facts-split .ds-fact {
+  justify-content: space-between;
+}
+
+.ds-facts-split .ds-fact-value {
+  justify-items: end;
+  text-align: end;
+}
+
+.ds-fact-rule {
+  padding-top: var(--spacingSm);
+  border-top: 1px solid var(--separator);
+}
+
+/* Tables. A table wider than its page scrolls inside this region. */
+
+.ds-table-scroll {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--cardBorder);
+  border-radius: var(--radiusLarge);
+  box-shadow: var(--elevationLow);
+}
+
+.ds-table {
+  width: 100%;
+  font: var(--typeSubheadline);
+  border-spacing: 0;
+  border-collapse: collapse;
+}
+
+.ds-table th,
+.ds-table td {
+  padding: var(--spacingSm) var(--spacingMd);
+  text-align: start;
+  vertical-align: middle;
+  border-bottom: 1px solid var(--separator);
+}
+
+.ds-table thead th {
+  font: var(--typeEyebrow);
+  color: var(--textSecondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  background: var(--surface);
+}
+
+.ds-table tbody th {
+  font: var(--typeEmphasis);
+}
+
+.ds-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.ds-table tbody tr:hover > * {
+  background: color-mix(in srgb, var(--surfaceSecondary) 50%, transparent);
+}
+
+.ds-table .ds-table-end {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.ds-table tfoot th,
+.ds-table tfoot td {
+  font: var(--typeNumber);
+  font-variant-numeric: tabular-nums;
+  border-top: 2px solid var(--separator);
+  border-bottom: 0;
+}
+
+/* A heading that orders the table is a button the size of its words. */
+.ds-table-sort {
+  display: inline-flex;
+  gap: var(--spacingXxs);
+  align-items: center;
+  min-height: 1.75rem;
+  padding: var(--spacingXxs) var(--spacingXs);
+  margin: calc(-1 * var(--spacingXxs)) calc(-1 * var(--spacingXs));
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radiusSmall);
+}
+
+.ds-table-sort:hover,
+.ds-table [aria-sort='ascending'] > .ds-table-sort,
+.ds-table [aria-sort='descending'] > .ds-table-sort {
+  color: var(--textPrimary);
+}
+
+/* A small square photo. */
+
+.ds-thumbnail {
+  display: grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  color: var(--textSecondary);
+  background: var(--surfaceSecondary);
+  border-radius: var(--radiusSmall);
+}
+
+.ds-thumbnail-row {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.ds-thumbnail-small {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.ds-thumbnail > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* A ruled list. */
+
+.ds-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ds-list-row {
+  position: relative;
+  display: flex;
+  gap: var(--spacingMd);
+  align-items: center;
+  padding-block: var(--spacingSm);
+  border-bottom: 1px solid var(--separator);
+}
+
+.ds-list-row:last-child {
+  border-bottom: 0;
+}
+
+.ds-list-row-body {
+  display: grid;
+  flex: 1;
+  gap: var(--spacingXxs);
+  justify-items: start;
+  min-width: 0;
+}
+
+.ds-list-row-title {
+  font: var(--typeHeadline);
+  color: var(--textPrimary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ds-list-row-subtitle {
+  font: var(--typeSubheadline);
+  color: var(--textSecondary);
+}
+
+.ds-list-row-trailing {
+  display: grid;
+  flex: none;
+  gap: var(--spacingXxs);
+  justify-items: end;
+  max-width: 45%;
+  text-align: end;
+}
+
+/*
+ * A row that goes somewhere is one link: the title's, stretched over the whole row. What ends
+ * the row sits above it, so a button there still takes its own click.
+ */
+.ds-list-row-link .ds-list-row-title::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: var(--radiusSmall);
+}
+
+.ds-list-row-link:hover {
+  background: color-mix(in srgb, var(--surfaceSecondary) 50%, transparent);
+}
+
+.ds-list-row-link .ds-list-row-title:focus-visible {
+  outline: none;
+}
+
+.ds-list-row-link .ds-list-row-title:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.ds-list-row-trailing :is(a, button) {
+  position: relative;
+  z-index: 1;
+}

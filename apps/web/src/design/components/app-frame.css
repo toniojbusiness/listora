@@ -1,0 +1,205 @@
+/* The signed-in page frame: the side list, as the iPad's sidebar, and the screen beside it. */
+
+.ds-frame {
+  display: grid;
+  grid-template-columns: 17.5rem minmax(0, 1fr);
+  min-height: 100dvh;
+}
+
+.ds-frame-skip {
+  position: absolute;
+  top: var(--spacingXs);
+  left: var(--spacingXs);
+  z-index: 10;
+  padding: var(--spacingXs) var(--spacingMd);
+  font: var(--typeEmphasis);
+  color: var(--textPrimary);
+  background: var(--surface);
+  border-radius: var(--radiusSmall);
+  box-shadow: var(--elevationMedium);
+  transform: translateY(-300%);
+}
+
+.ds-frame-skip:focus {
+  transform: none;
+}
+
+/* The side list keeps its place while the screen beside it scrolls. */
+.ds-frame-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border-inline-end: 1px solid var(--separator);
+}
+
+.ds-frame-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spacingLg) var(--spacingLg) var(--spacingSm);
+}
+
+.ds-frame-bar > a {
+  display: block;
+  border-radius: var(--radiusSmall);
+}
+
+.ds-frame-menu {
+  display: none;
+}
+
+.ds-frame-menu-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ds-frame-nav {
+  display: grid;
+  flex: 1;
+  gap: var(--spacingMd);
+  align-content: start;
+  padding: var(--spacingXs) var(--spacingSm) var(--spacingMd);
+}
+
+.ds-frame-foot {
+  display: grid;
+  gap: var(--spacingXs);
+  padding: var(--spacingSm) var(--spacingMd) var(--spacingMd);
+  border-top: 1px solid var(--separator);
+}
+
+.ds-frame-main {
+  min-width: 0;
+  padding: var(--spacingLg);
+}
+
+.ds-frame-main:focus {
+  outline: none;
+}
+
+/* The rows. */
+
+.ds-side-list {
+  display: grid;
+  gap: 0.125rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.ds-side-section {
+  display: grid;
+  gap: var(--spacingXs);
+}
+
+.ds-side-heading {
+  padding-inline: var(--spacingSm);
+  margin: var(--spacingXs) 0 0;
+  font: var(--typeEyebrow);
+  color: var(--textSecondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ds-side-row {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: center;
+  min-height: var(--layoutMinimumTapTarget);
+  padding: var(--spacingXs) var(--spacingSm);
+  font: var(--typeBody);
+  color: var(--textPrimary);
+  text-decoration: none;
+  border-radius: var(--radiusMedium);
+}
+
+.ds-side-row:hover {
+  background: var(--surfaceSecondary);
+}
+
+/* The page being shown: on the brand's soft clay, in bold. The words say so too (aria-current). */
+.ds-side-row[aria-current='page'] {
+  font: var(--typeHeadline);
+  background: var(--brandSoft);
+}
+
+.ds-side-row-icon {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  margin-inline: 0.1875rem;
+  color: var(--textSecondary);
+}
+
+.ds-side-row[aria-current='page'] .ds-side-row-icon {
+  color: var(--brand);
+}
+
+.ds-side-row-label {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ds-side-row-trailing {
+  flex: none;
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+/* A count at a row's end: how many things in that area need her. */
+.ds-side-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding-inline: var(--spacingXxs);
+  font: var(--typeLabel);
+  font-variant-numeric: tabular-nums;
+  color: var(--onDanger);
+  background: var(--danger);
+  border-radius: 0.75rem;
+}
+
+/* A narrow window: the side list folds under a bar across the top. */
+@media (width < 48rem) {
+  .ds-frame {
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ds-frame-side {
+    z-index: 5;
+    height: auto;
+    max-height: 100dvh;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--separator);
+  }
+
+  .ds-frame-bar {
+    padding: var(--spacingXs) var(--spacingXs) var(--spacingXs) var(--spacingMd);
+  }
+
+  .ds-frame-menu {
+    display: block;
+  }
+
+  .ds-frame-menu-content {
+    display: none;
+  }
+
+  .ds-frame-side[data-open] .ds-frame-menu-content {
+    display: flex;
+  }
+
+  .ds-frame-main {
+    padding: var(--spacingMd);
+  }
+}

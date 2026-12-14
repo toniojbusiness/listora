@@ -1,0 +1,267 @@
+/* Form fields: a label above a well, a hint or what is wrong under it. */
+
+.ds-field {
+  display: grid;
+  gap: var(--spacingXs);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ds-field-label,
+.ds-choices-label {
+  padding: 0;
+  font: var(--typeHeadline);
+  color: var(--textPrimary);
+}
+
+.ds-field-control {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: var(--layoutButtonHeight);
+  color: var(--textPrimary);
+  background: var(--surfaceSecondary);
+  border: 1px solid var(--fieldBorder);
+  border-radius: var(--radiusMedium);
+}
+
+/* The well takes the focus ring, so an icon or a sign inside it is inside the ring too. */
+.ds-field-control:focus-within {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.ds-field[data-invalid] .ds-field-control {
+  border-color: var(--danger);
+}
+
+.ds-field-icon {
+  flex: none;
+  margin-inline-start: var(--spacingSm);
+  color: var(--textSecondary);
+}
+
+.ds-field-prefix {
+  flex: none;
+  padding-inline-start: var(--spacingMd);
+  font: var(--typeBody);
+  color: var(--textSecondary);
+}
+
+.ds-input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: calc(var(--layoutButtonHeight) - 2px);
+  padding: var(--spacingXs) var(--spacingMd);
+  font: var(--typeBody);
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: inherit;
+  outline: none;
+}
+
+.ds-field-icon + .ds-input,
+.ds-field-prefix + .ds-input {
+  padding-inline-start: var(--spacingXs);
+}
+
+.ds-input::placeholder {
+  color: var(--textSecondary);
+  opacity: 1;
+}
+
+.ds-input:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.ds-textarea {
+  display: block;
+  padding-block: var(--spacingSm);
+  resize: vertical;
+}
+
+/* The browser's own menu, with the design's arrow in place of the browser's. */
+.ds-select {
+  padding-inline-end: var(--spacingXxl);
+  appearance: none;
+  cursor: pointer;
+}
+
+.ds-select-arrow {
+  position: absolute;
+  inset-inline-end: var(--spacingMd);
+  color: var(--textSecondary);
+  pointer-events: none;
+}
+
+.ds-field-hint,
+.ds-field-error {
+  margin: 0;
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+.ds-field-error {
+  display: flex;
+  gap: var(--spacingXxs);
+  align-items: flex-start;
+  color: var(--danger);
+}
+
+.ds-field-error > .ds-icon {
+  flex: none;
+  margin-top: 0.125rem;
+}
+
+/* A tick box and its words: the whole line is the target. */
+
+.ds-checkbox {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: flex-start;
+  min-height: var(--layoutMinimumTapTarget);
+  padding-block: var(--spacingXs);
+  cursor: pointer;
+}
+
+.ds-checkbox-input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.125rem 0 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+.ds-checkbox-words {
+  display: grid;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+.ds-checkbox-detail {
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+/* One choice of a few, as chips. Each chip is a radio button under its words. */
+
+.ds-choices {
+  display: grid;
+  gap: var(--spacingXs);
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.ds-choices-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+}
+
+.ds-choice,
+.ds-swatch {
+  position: relative;
+  cursor: pointer;
+}
+
+/* The radio button itself covers its chip, unseen, so a click and the keyboard both reach it. */
+.ds-choice-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: inherit;
+  opacity: 0;
+}
+
+.ds-choice-chip {
+  display: inline-flex;
+  gap: var(--spacingXxs);
+  align-items: center;
+  min-height: var(--layoutMinimumTapTarget);
+  padding: var(--spacingXs) var(--spacingMd);
+  font: var(--typeHeadline);
+  color: var(--textPrimary);
+  background: var(--surface);
+  border: 1px solid var(--fieldBorder);
+  border-radius: calc(var(--layoutMinimumTapTarget) / 2);
+}
+
+.ds-choice-check {
+  display: none;
+  flex: none;
+}
+
+.ds-choice-input:checked + .ds-choice-chip {
+  color: var(--onBrand);
+  background: var(--brand);
+  border-color: var(--brand);
+}
+
+.ds-choice-input:checked + * > .ds-choice-check {
+  display: block;
+}
+
+.ds-choices:disabled {
+  opacity: 0.55;
+}
+
+.ds-choices:disabled .ds-choice,
+.ds-choices:disabled .ds-swatch {
+  cursor: default;
+}
+
+/* The ten client colors, each a swatch over its name. */
+
+.ds-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingSm) var(--spacingXs);
+}
+
+.ds-swatch {
+  display: grid;
+  gap: var(--spacingXxs);
+  justify-items: center;
+  min-width: 4.5rem;
+  padding-block: var(--spacingXxs);
+}
+
+.ds-swatch-color {
+  display: grid;
+  place-items: center;
+  width: var(--layoutMinimumTapTarget);
+  height: var(--layoutMinimumTapTarget);
+  color: var(--ds-client-on-fill);
+  background: var(--ds-client-fill);
+  border-radius: 50%;
+}
+
+/* The chosen one: a ring of its own color, a gap's width off it, and a tick. */
+.ds-choice-input:checked + .ds-swatch-color {
+  outline: 2px solid var(--ds-client-fill);
+  outline-offset: 2px;
+}
+
+.ds-swatch-name {
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
+.ds-choice-input:checked ~ .ds-swatch-name {
+  font: var(--typeSmallEmphasis);
+  color: var(--textPrimary);
+}
+
+/* The keyboard's focus is on the radio button; its chip or swatch wears the ring. */
+.ds-choice-input:focus-visible + .ds-choice-chip,
+.ds-choice-input:focus-visible + .ds-swatch-color {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}

@@ -1,0 +1,94 @@
+/* A dialog over the page: the browser's own modal dialog, dressed as the iPad's sheet. */
+
+.ds-dialog {
+  width: min(34rem, 100vw - 2 * var(--spacingMd));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--spacingMd));
+  padding: 0;
+  overflow: hidden;
+  color: var(--textPrimary);
+  background: var(--surface);
+  border: 1px solid var(--cardBorder);
+  border-radius: var(--radiusExtraLarge);
+  box-shadow: var(--elevationHigh);
+}
+
+.ds-dialog-small {
+  width: min(26rem, 100vw - 2 * var(--spacingMd));
+}
+
+.ds-dialog-large {
+  width: min(48rem, 100vw - 2 * var(--spacingMd));
+}
+
+.ds-dialog[open] {
+  display: flex;
+  animation: ds-dialog-in var(--motionStandard);
+}
+
+.ds-dialog::backdrop {
+  background: color-mix(in srgb, var(--scrim) 40%, transparent);
+}
+
+/* The page behind a dialog holds still. */
+:root:has(.ds-dialog[open]) {
+  overflow: hidden;
+}
+
+.ds-dialog-box {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ds-dialog-header {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spacingSm) var(--spacingSm) var(--spacingSm) var(--spacingLg);
+}
+
+.ds-dialog-title {
+  margin: 0;
+  font: var(--typeTitle);
+  overflow-wrap: anywhere;
+}
+
+/* The content scrolls; the heading and the buttons stay. */
+.ds-dialog-body {
+  display: grid;
+  gap: var(--spacingMd);
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--spacingXs) var(--spacingLg) var(--spacingLg);
+  overflow-y: auto;
+}
+
+.ds-dialog-message {
+  margin: 0;
+  color: var(--textSecondary);
+}
+
+.ds-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+  justify-content: flex-end;
+  padding: var(--spacingSm) var(--spacingLg) var(--spacingLg);
+  border-top: 1px solid var(--separator);
+}
+
+@keyframes ds-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-dialog[open] {
+    animation: none;
+  }
+}

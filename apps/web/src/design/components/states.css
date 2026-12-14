@@ -1,0 +1,226 @@
+/* Waiting, nothing yet, something went wrong, and a banner. */
+
+/* Placeholders pulse; with reduced motion they hold still. */
+
+.ds-skeleton {
+  display: block;
+  background: var(--surfaceSecondary);
+  border-radius: var(--radiusSmall);
+  animation: ds-skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+.ds-skeleton-line {
+  height: 0.875rem;
+}
+
+.ds-skeleton-long {
+  width: 70%;
+}
+
+.ds-skeleton-short {
+  width: 40%;
+}
+
+.ds-skeleton-block {
+  width: 100%;
+  height: 100%;
+  min-height: 4.5rem;
+  border-radius: var(--radiusMedium);
+}
+
+.ds-skeleton-circle {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+}
+
+@keyframes ds-skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-skeleton {
+    animation: none;
+  }
+}
+
+.ds-loading {
+  display: grid;
+  gap: var(--spacingMd);
+}
+
+.ds-loading-row {
+  display: grid;
+  gap: var(--spacingMd);
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  align-items: center;
+}
+
+.ds-loading-lines {
+  display: grid;
+  gap: var(--spacingXs);
+}
+
+.ds-loading-wall {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+}
+
+.ds-loading-wall > .ds-skeleton {
+  aspect-ratio: 0.62;
+  border-radius: var(--radiusLarge);
+}
+
+.ds-loading-cards > .ds-skeleton {
+  min-height: 7rem;
+  border-radius: var(--radiusLarge);
+}
+
+/* Nothing yet: the art, then words and one action, all starting at the same edge. */
+
+.ds-empty {
+  display: grid;
+  gap: var(--spacingSm);
+  justify-items: start;
+  max-width: var(--layoutReadableWidth);
+  padding-block: var(--spacingMd);
+}
+
+.ds-empty-title {
+  margin: 0;
+  font: var(--typeTitle);
+}
+
+h1.ds-empty-title {
+  font: var(--typeLargeTitle);
+}
+
+.ds-empty-detail {
+  margin: 0;
+  color: var(--textSecondary);
+}
+
+.ds-empty-steps {
+  display: grid;
+  gap: var(--spacingXs);
+  padding-inline-start: var(--spacingLg);
+  margin: 0;
+  color: var(--textSecondary);
+}
+
+/* The art: an empty tag hanging from a rail by its string. */
+
+.ds-spot {
+  display: block;
+  width: 7.5rem;
+  height: auto;
+  margin-bottom: var(--spacingXs);
+  fill: none;
+}
+
+.ds-spot-rail {
+  stroke: var(--rail);
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+
+.ds-spot-string {
+  stroke: var(--thread);
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+
+.ds-spot-tag {
+  fill: var(--surface);
+  stroke: var(--separator);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.ds-spot-stitch {
+  stroke: var(--stitch);
+  stroke-dasharray: 3 3;
+  stroke-width: 1;
+}
+
+.ds-spot-eyelet {
+  fill: var(--background);
+  stroke: var(--eyelet);
+  stroke-width: 2.5;
+}
+
+.ds-spot-icon {
+  color: var(--brand);
+}
+
+/* Something went wrong. */
+
+.ds-error {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: flex-start;
+  max-width: var(--layoutReadableWidth);
+  padding: var(--spacingMd);
+  color: var(--ds-tone);
+  background: var(--ds-tone-soft);
+  border-radius: var(--radiusLarge);
+}
+
+.ds-error > .ds-icon {
+  flex: none;
+  margin-top: 0.0625rem;
+}
+
+.ds-error-words {
+  display: grid;
+  gap: var(--spacingSm);
+  justify-items: start;
+  min-width: 0;
+  color: var(--textPrimary);
+}
+
+.ds-error-words p {
+  margin: 0;
+}
+
+.ds-error-message {
+  font: var(--typeHeadline);
+}
+
+/* A banner. */
+
+.ds-banner {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: center;
+  padding: var(--spacingSm) var(--spacingMd);
+  color: var(--textPrimary);
+  background: var(--ds-tone-soft);
+  border-radius: var(--radiusLarge);
+}
+
+.ds-banner > .ds-icon {
+  flex: none;
+  color: var(--ds-tone);
+}
+
+.ds-banner-words {
+  display: grid;
+  flex: 1;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+.ds-banner-words p {
+  margin: 0;
+}
+
+.ds-banner-title {
+  font: var(--typeHeadline);
+}
+
+.ds-banner > .ds-button,
+.ds-banner > .ds-icon-button {
+  flex: none;
+}

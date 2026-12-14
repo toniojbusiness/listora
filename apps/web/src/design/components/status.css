@@ -1,0 +1,133 @@
+/* Statuses, tags, stamps, and a client's mark. */
+
+/* The honest status as a woven label: nearly square, stitched just inside. It wraps, never cuts. */
+.ds-status-badge {
+  position: relative;
+  display: inline-flex;
+  gap: var(--spacingXxs);
+  align-items: flex-start;
+  max-width: 100%;
+  padding: var(--spacingXxs) var(--spacingXs);
+  font: var(--typeLabel);
+  color: var(--ds-tone);
+  background: var(--ds-tone-soft);
+  border-radius: var(--radiusTight);
+  outline: 1px dashed color-mix(in srgb, var(--ds-tone) 45%, transparent);
+  outline-offset: -3px;
+}
+
+.ds-status-badge > .ds-icon {
+  flex: none;
+  margin-top: 0.0625rem;
+}
+
+.ds-status-words {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ds-status-detail {
+  font: var(--typeCaption);
+  color: var(--textPrimary);
+}
+
+/* The same words as plain text in the tone's color: the end of a row. */
+.ds-status-inline {
+  display: inline-grid;
+  font: var(--typeSubheadline);
+  color: var(--ds-tone);
+  overflow-wrap: anywhere;
+}
+
+/* One short fact, bold on a solid pill. */
+.ds-bright-tag {
+  display: inline-flex;
+  gap: var(--spacingXxs);
+  align-items: center;
+  max-width: 100%;
+  padding: var(--spacingXxs) calc(var(--spacingXs) + 2px);
+  font: var(--typeSmallEmphasis);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  border-radius: 1rem;
+}
+
+.ds-bright-tag > .ds-icon {
+  flex: none;
+}
+
+.ds-bright-tag-client {
+  color: var(--ds-client-on-fill);
+  background: var(--ds-client-fill);
+}
+
+/*
+ * A tone's strong color is dark in light mode and light in dark mode, as the surface is the
+ * other way around, so the surface is the label that reads on it in both.
+ */
+.ds-bright-tag-tone {
+  color: var(--surface);
+  background: var(--ds-tone);
+}
+
+.ds-bright-tag-ink {
+  color: var(--surface);
+  background: var(--textPrimary);
+}
+
+.ds-bright-tag-plain {
+  color: var(--textPrimary);
+  background: var(--surfaceSecondary);
+}
+
+/* A rubber stamp: one word in inked capitals, in a ruled box. */
+.ds-stamp {
+  display: inline-block;
+  padding: 0.125rem var(--spacingXs);
+  font: var(--typeStamp);
+  color: var(--ds-tone, var(--textPrimary));
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  border: 1.5px solid currentcolor;
+  border-radius: var(--radiusTight);
+}
+
+/* A client's mark: their color as a dot or a round monogram. */
+.ds-client-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  overflow: hidden;
+  font: var(--typeLabel);
+  color: var(--ds-client-on-fill, var(--textSecondary));
+  white-space: nowrap;
+  background: var(--ds-client-fill, var(--surfaceSecondary));
+  border-radius: 50%;
+}
+
+/* The neutral mark has no fill of its own to stand out by. */
+.ds-client-mark:not([data-client-color]) {
+  box-shadow: inset 0 0 0 1px var(--fieldBorder);
+}
+
+.ds-client-mark-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.ds-client-mark-row {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+/* Two or three code letters fit; a fourth makes them smaller, as on the iPad. */
+.ds-client-mark-row[data-long] {
+  font-size: 0.5625rem;
+}
+
+.ds-client-mark-large {
+  width: 2.75rem;
+  height: 2.75rem;
+  font: var(--typeHeadline);
+}

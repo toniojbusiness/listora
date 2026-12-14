@@ -1,0 +1,107 @@
+/* The photo wall and its cards. */
+
+.ds-photo-wall {
+  display: flex;
+  gap: var(--spacingMd);
+  align-items: flex-start;
+}
+
+.ds-photo-wall-column {
+  display: grid;
+  flex: 1 1 0;
+  gap: var(--spacingMd);
+  min-width: 0;
+}
+
+.ds-photo-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--cardBorder);
+  border-radius: var(--radiusLarge);
+  box-shadow: var(--elevationLow);
+}
+
+/* The photo fills its frame, edge to edge, in the photo's own shape. */
+.ds-photo-card-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: var(--ds-photo-ratio, 0.8);
+  color: var(--textSecondary);
+  background: var(--surfaceSecondary);
+}
+
+.ds-photo-card-photo > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ds-photo-card-overlay {
+  position: absolute;
+  inset-block-start: var(--spacingXs);
+  inset-inline-start: var(--spacingXs);
+  max-width: calc(100% - 2 * var(--spacingXs));
+}
+
+/* A stripe of the client's color. The code tag beside it says whose in words. */
+.ds-photo-card-stripe {
+  flex: none;
+  height: 4px;
+  background: var(--ds-client-fill);
+}
+
+.ds-photo-card-body {
+  display: grid;
+  gap: var(--spacingXs);
+  padding: var(--spacingSm);
+}
+
+.ds-photo-card-title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font: var(--typeHeadline);
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.ds-photo-card-title > a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* The whole card is its title's link. */
+.ds-photo-card-title > a::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: var(--radiusLarge);
+}
+
+.ds-photo-card-title > a:focus-visible {
+  outline: none;
+}
+
+.ds-photo-card-title > a:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: -2px;
+}
+
+.ds-photo-card:has(a):hover {
+  box-shadow: var(--elevationMedium);
+}
+
+.ds-photo-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--spacingXxs) + 2px);
+}

@@ -1,0 +1,105 @@
+/*
+ * A tone and a client's color, handed to a component as two or four variables of its own. A
+ * component marks itself `data-tone="success"` or `data-client-color="coral"` and reads
+ * `--ds-tone` or `--ds-client-fill`; it never names a palette color for a tone itself.
+ */
+
+[data-tone='brand'] {
+  --ds-tone: var(--brand);
+  --ds-tone-soft: var(--brandSoft);
+}
+
+[data-tone='success'] {
+  --ds-tone: var(--success);
+  --ds-tone-soft: var(--successSoft);
+}
+
+[data-tone='info'] {
+  --ds-tone: var(--info);
+  --ds-tone-soft: var(--infoSoft);
+}
+
+[data-tone='warning'] {
+  --ds-tone: var(--warning);
+  --ds-tone-soft: var(--warningSoft);
+}
+
+[data-tone='danger'] {
+  --ds-tone: var(--danger);
+  --ds-tone-soft: var(--dangerSoft);
+}
+
+[data-tone='neutral'] {
+  --ds-tone: var(--textSecondary);
+  --ds-tone-soft: var(--surfaceSecondary);
+}
+
+[data-client-color='coral'] {
+  --ds-client-fill: var(--clientCoralFill);
+  --ds-client-on-fill: var(--clientCoralOnFill);
+  --ds-client-soft: var(--clientCoralSoft);
+  --ds-client-ink: var(--clientCoralInk);
+}
+
+[data-client-color='tangerine'] {
+  --ds-client-fill: var(--clientTangerineFill);
+  --ds-client-on-fill: var(--clientTangerineOnFill);
+  --ds-client-soft: var(--clientTangerineSoft);
+  --ds-client-ink: var(--clientTangerineInk);
+}
+
+[data-client-color='sunflower'] {
+  --ds-client-fill: var(--clientSunflowerFill);
+  --ds-client-on-fill: var(--clientSunflowerOnFill);
+  --ds-client-soft: var(--clientSunflowerSoft);
+  --ds-client-ink: var(--clientSunflowerInk);
+}
+
+[data-client-color='lime'] {
+  --ds-client-fill: var(--clientLimeFill);
+  --ds-client-on-fill: var(--clientLimeOnFill);
+  --ds-client-soft: var(--clientLimeSoft);
+  --ds-client-ink: var(--clientLimeInk);
+}
+
+[data-client-color='emerald'] {
+  --ds-client-fill: var(--clientEmeraldFill);
+  --ds-client-on-fill: var(--clientEmeraldOnFill);
+  --ds-client-soft: var(--clientEmeraldSoft);
+  --ds-client-ink: var(--clientEmeraldInk);
+}
+
+[data-client-color='teal'] {
+  --ds-client-fill: var(--clientTealFill);
+  --ds-client-on-fill: var(--clientTealOnFill);
+  --ds-client-soft: var(--clientTealSoft);
+  --ds-client-ink: var(--clientTealInk);
+}
+
+[data-client-color='sky'] {
+  --ds-client-fill: var(--clientSkyFill);
+  --ds-client-on-fill: var(--clientSkyOnFill);
+  --ds-client-soft: var(--clientSkySoft);
+  --ds-client-ink: var(--clientSkyInk);
+}
+
+[data-client-color='cobalt'] {
+  --ds-client-fill: var(--clientCobaltFill);
+  --ds-client-on-fill: var(--clientCobaltOnFill);
+  --ds-client-soft: var(--clientCobaltSoft);
+  --ds-client-ink: var(--clientCobaltInk);
+}
+
+[data-client-color='violet'] {
+  --ds-client-fill: var(--clientVioletFill);
+  --ds-client-on-fill: var(--clientVioletOnFill);
+  --ds-client-soft: var(--clientVioletSoft);
+  --ds-client-ink: var(--clientVioletInk);
+}
+
+[data-client-color='magenta'] {
+  --ds-client-fill: var(--clientMagentaFill);
+  --ds-client-on-fill: var(--clientMagentaOnFill);
+  --ds-client-soft: var(--clientMagentaSoft);
+  --ds-client-ink: var(--clientMagentaInk);
+}

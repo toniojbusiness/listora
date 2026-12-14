@@ -1,0 +1,85 @@
+/* Toasts: the page reversed (the surface's color as words on ink), floating at the page's foot. */
+
+.ds-toasts {
+  position: fixed;
+  inset-block-end: var(--spacingLg);
+  inset-inline: var(--spacingMd);
+  z-index: 100;
+  display: grid;
+  gap: var(--spacingXs);
+  justify-items: center;
+  /* The region itself takes no clicks: only its toasts do. */
+  pointer-events: none;
+}
+
+.ds-toast {
+  display: flex;
+  gap: var(--spacingXs);
+  align-items: center;
+  max-width: min(32rem, 100%);
+  padding: var(--spacingXs) var(--spacingXs) var(--spacingXs) var(--spacingMd);
+  font: var(--typeEmphasis);
+  color: var(--surface);
+  pointer-events: auto;
+  background: var(--textPrimary);
+  border-radius: var(--radiusMedium);
+  box-shadow: var(--elevationHigh);
+  animation: ds-toast-in var(--motionStandard);
+}
+
+.ds-toast > .ds-icon {
+  flex: none;
+}
+
+.ds-toast-message {
+  flex: 1;
+  min-width: 0;
+  padding-block: var(--spacingXs);
+  overflow-wrap: anywhere;
+}
+
+.ds-toast-action,
+.ds-toast-close {
+  flex: none;
+  min-width: var(--layoutMinimumTapTarget);
+  min-height: var(--layoutMinimumTapTarget);
+  padding: 0 var(--spacingSm);
+  font: inherit;
+  color: var(--brandSoft);
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radiusSmall);
+}
+
+.ds-toast-close {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: inherit;
+}
+
+.ds-toast-action:hover,
+.ds-toast-close:hover {
+  background: color-mix(in srgb, var(--surface) 16%, transparent);
+}
+
+/* On ink the ring is the surface's color: the brand's would not show. */
+.ds-toast-action:focus-visible,
+.ds-toast-close:focus-visible {
+  outline-color: var(--surface);
+  outline-offset: -2px;
+}
+
+@keyframes ds-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-toast {
+    animation: none;
+  }
+}

@@ -1,0 +1,211 @@
+/* A page, its sections, cards, and the two ways to lay children out. */
+
+.ds-page {
+  display: grid;
+  gap: var(--spacingLg);
+  /* A grid's children may not be wider than the page: a wide table scrolls inside itself. */
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  max-width: 80rem;
+}
+
+.ds-page-readable {
+  max-width: var(--layoutReadableWidth);
+}
+
+.ds-page-back {
+  display: inline-flex;
+  gap: var(--spacingXxs);
+  align-items: center;
+  justify-self: start;
+  min-height: var(--layoutMinimumTapTarget);
+  padding-inline: var(--spacingXs);
+  margin: calc(-1 * var(--spacingXs)) calc(-1 * var(--spacingXs));
+  font: var(--typeEmphasis);
+  color: var(--brand);
+  text-decoration: none;
+  border-radius: var(--radiusMedium);
+}
+
+.ds-page-back:hover {
+  background: var(--brandSoft);
+}
+
+.ds-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingMd);
+  align-items: center;
+}
+
+.ds-page-heading {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.ds-page-title {
+  margin: 0;
+  font: var(--typeLargeTitle);
+  overflow-wrap: anywhere;
+}
+
+.ds-page-subtitle {
+  margin: var(--spacingXxs) 0 0;
+  font: var(--typeBody);
+  color: var(--textSecondary);
+}
+
+.ds-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+  align-items: center;
+}
+
+/* A section: a small-capitals heading, what it is, one action, then the content. */
+
+.ds-section {
+  display: grid;
+  gap: var(--spacingSm);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.ds-section-header {
+  display: flex;
+  gap: var(--spacingMd);
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--layoutMinimumTapTarget);
+}
+
+.ds-section-heading {
+  min-width: 0;
+}
+
+.ds-section-title {
+  margin: 0;
+  font: var(--typeEyebrow);
+  color: var(--textSecondary);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.ds-section-detail {
+  margin: var(--spacingXxs) 0 0;
+  font: var(--typeSubheadline);
+  color: var(--textSecondary);
+}
+
+/* Cards. No border in light mode: the lighter surface and a soft shadow carry the card. */
+
+.ds-card {
+  min-width: 0;
+  border-radius: var(--radiusLarge);
+}
+
+.ds-card-elevated {
+  background: var(--surface);
+  border: 1px solid var(--cardBorder);
+  box-shadow: var(--elevationLow);
+}
+
+.ds-card-flat {
+  background: var(--surface);
+  border: 1px solid var(--separator);
+}
+
+.ds-card-ruled {
+  border-bottom: 1px solid var(--separator);
+  border-radius: 0;
+}
+
+.ds-card-tinted {
+  background: var(--ds-tone-soft);
+  box-shadow: none;
+}
+
+.ds-card-pad-md {
+  padding: var(--spacingMd);
+}
+
+.ds-card-pad-lg {
+  padding: var(--spacingLg);
+}
+
+.ds-card-ruled.ds-card-pad-md,
+.ds-card-ruled.ds-card-pad-lg {
+  padding-inline: 0;
+}
+
+/* A column and a row. */
+
+.ds-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.ds-row {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.ds-gap-xxs {
+  gap: var(--spacingXxs);
+}
+
+.ds-gap-xs {
+  gap: var(--spacingXs);
+}
+
+.ds-gap-sm {
+  gap: var(--spacingSm);
+}
+
+.ds-gap-md {
+  gap: var(--spacingMd);
+}
+
+.ds-gap-lg {
+  gap: var(--spacingLg);
+}
+
+.ds-gap-xl {
+  gap: var(--spacingXl);
+}
+
+.ds-gap-xxl {
+  gap: var(--spacingXxl);
+}
+
+.ds-gap-xxxl {
+  gap: var(--spacingXxxl);
+}
+
+.ds-align-start {
+  align-items: flex-start;
+}
+
+.ds-align-center {
+  align-items: center;
+}
+
+.ds-align-end {
+  align-items: flex-end;
+}
+
+.ds-align-baseline {
+  align-items: baseline;
+}
+
+.ds-justify-start {
+  justify-content: flex-start;
+}
+
+.ds-justify-between {
+  justify-content: space-between;
+}
+
+.ds-justify-end {
+  justify-content: flex-end;
+}

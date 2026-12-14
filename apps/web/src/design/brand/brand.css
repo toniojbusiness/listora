@@ -1,0 +1,19 @@
+/* The brand's two colors: the string and the letters in ink, the tag in clay. */
+
+.ds-brand {
+  display: block;
+  flex: none;
+}
+
+.ds-brand-string {
+  stroke: var(--textPrimary);
+}
+
+.ds-brand-letters {
+  fill: var(--textPrimary);
+}
+
+.ds-brand-tag {
+  fill: var(--brand);
+  stroke: var(--brand);
+}
