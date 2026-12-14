@@ -1811,7 +1811,9 @@ export interface paths {
          *     day, week, or month, the seller's own totals per marketplace (in a fixed order, never
          *     ranked), the best and worst brands and categories, and dead stock today. Every amount is
          *     computed from the sales' fee lines and the items' costs exactly as each sale's own money
-         *     is (`Sale`), so the dashboard and the sale screens agree to the cent. No AI is involved.
+         *     is (`Sale`), so the dashboard and the sale screens agree to the cent. For an account with
+         *     clients the report also says what the seller keeps once the clients' shares are off
+         *     (`ProfitSummary.keep`, and per bucket and marketplace). No AI is involved.
          *     `422 validation_failed` when `to` is before `from`, the period is longer than 3660 days,
          *     or `timeZone` is not an IANA time zone.
          */
@@ -1839,7 +1841,9 @@ export interface paths {
          *     every amount is split exactly as each sale's own money is (`Sale`), with a haul item's
          *     cost its share of the haul. A number Listora cannot compute reliably is absent rather than
          *     guessed: fees while a sale's fees are not yet the marketplace's own, cost of goods while an
-         *     item has no cost, and profit while either is missing. No AI is involved.
+         *     item has no cost, and profit while either is missing. For an account with clients each
+         *     total also says what the seller keeps once the clients' shares are off
+         *     (`ReportTotals.keep`). No AI is involved.
          *     `422 validation_failed` for a year outside 2000 to 2100 or an unknown `timeZone`.
          */
         get: operations["getYearReport"];
@@ -1864,7 +1868,10 @@ export interface paths {
          *     in `timeZone`, the marketplace and order number, the item, its price and its share of the
          *     order's shipping, fees, and label cost, its cost (and whether that is a haul share), and
          *     its profit. The fees and profit cells are empty while the sale's fees are not the
-         *     marketplace's own, and the cost and profit cells while the item has no cost. The app
+         *     marketplace's own, and the cost and profit cells while the item has no cost. For an
+         *     account with clients the profit column is "Profit before the split", followed by
+         *     "Client share", "You keep", and "Note"; a return after payout and a sale paid out and
+         *     returned since are rows of their own, so the columns add up to the year report's. The app
          *     saves `content` as `fileName` and shares it. `422 validation_failed` as for
          *     `getYearReport`.
          */
@@ -6539,11 +6546,47 @@ export interface components {
             timeZone: string;
             granularity: components["schemas"]["ProfitGranularity"];
         };
+        /** @description One of the lines that add up to what the seller keeps. */
+        SellerKeepPart: {
+            /** @description The line's name, shown as given, for example `Clients' share`. */
+            label: string;
+            /** @description Signed as it enters the sum; an amount taken off is negative. */
+            amount: components["schemas"]["Money"];
+        };
+        /**
+         * @description What the seller keeps of some sales once their clients' shares are off: the profit of the
+         *     seller's own items plus the seller's share of each client's item
+         *     (docs/features/consignment.md). Present only for an account with clients; a seller without
+         *     one keeps the whole profit. The shares are the statement lines' own: frozen once a
+         *     statement is paid, computed from the sale before that, so for a calendar month `amount` is
+         *     `TakeHome.takeHome` before supplies. Every word is the server's and is shown as given.
+         *     `parts` add up to `amount`: the whole shop's profit (a client's item at no cost), the
+         *     clients' share taken off, and, when it is not zero, what paid statements add or take off
+         *     that the sales standing now do not show (a return after payout, a sale paid out and
+         *     returned since, a paid line whose sale changed later).
+         */
+        SellerKeep: {
+            /** @description The figure's name, `You keep`. */
+            label: string;
+            /**
+             * @description Absent only in a year report (`ReportTotals.keep`) while a fee or cost it counts is not
+             *     final; `note` then says why and `parts` is empty.
+             */
+            amount?: components["schemas"]["Money"];
+            parts: components["schemas"]["SellerKeepPart"][];
+            /** @description True while a sale `amount` counts has estimated fees; `amount` is then an estimate too. */
+            estimated: boolean;
+            /** @description A sentence to show with the figure, when there is one, for example that it is an estimate. */
+            note?: string;
+        };
         /**
          * @description The period's totals over its sales that stand (detected, confirmed, or shipped; a canceled
          *     or returned sale counts nowhere). `netProfit` is `revenue` minus `fees`, `shipping`, and
          *     `costOfGoods`, so the lines always add up. An item sold without a cost counts as zero cost
-         *     (`missingCostCount` says how many, and the profit is overstated by their cost).
+         *     (`missingCostCount` says how many, and the profit is overstated by their cost). A client's
+         *     item cost the seller nothing: it counts at no cost and is never one of `missingCostCount`.
+         *     For an account with clients these are the whole shop's totals, before the clients' shares;
+         *     `keep` is the seller's own figure, and the one to lead with.
          */
         ProfitSummary: {
             /** @description What buyers paid: the sale prices plus the shipping they paid. */
@@ -6560,7 +6603,8 @@ export interface components {
             netProfit: components["schemas"]["Money"];
             /**
              * Format: int64
-             * @description `netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost of goods.
+             * @description `netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost
+             *     of goods, and with `keep`: clients' items earn at no cost, so the ratio says nothing.
              */
             roiBasisPoints?: number;
             /**
@@ -6593,6 +6637,7 @@ export interface components {
             sellThroughBasisPoints?: number;
             /** @description True while any of the period's fee lines is an estimate; the profit is then an estimate too. */
             feesEstimated: boolean;
+            keep?: components["schemas"]["SellerKeep"];
         };
         /** @description One bucket of the period's series (see `ProfitPeriod.granularity`). */
         ProfitBucket: {
@@ -6603,13 +6648,20 @@ export interface components {
             start: string;
             revenue: components["schemas"]["Money"];
             netProfit: components["schemas"]["Money"];
+            /**
+             * @description What the seller keeps of the bucket (`SellerKeep.amount`); present with
+             *     `ProfitSummary.keep`. The buckets' add up to it.
+             */
+            keep?: components["schemas"]["Money"];
             /** Format: int32 */
             itemsSold: number;
         };
         /**
          * @description The seller's own totals on one marketplace. Only totals: no ranking, share, or speed, so
          *     no marketplace's performance is presented relative to another's (eBay's API License
-         *     Agreement restricts that without eBay's consent).
+         *     Agreement restricts that without eBay's consent). With `ProfitSummary.keep`, a marketplace
+         *     with no sale in the period is still listed, with zero totals, when a return after payout
+         *     fell in it there.
          */
         MarketplaceProfit: {
             marketplace: components["schemas"]["Marketplace"];
@@ -6622,6 +6674,11 @@ export interface components {
             shipping: components["schemas"]["Money"];
             costOfGoods: components["schemas"]["Money"];
             netProfit: components["schemas"]["Money"];
+            /**
+             * @description What the seller keeps of the marketplace's sales (`SellerKeep.amount`); present with
+             *     `ProfitSummary.keep`. The marketplaces' add up to it.
+             */
+            keep?: components["schemas"]["Money"];
         };
         /** @description The period's sold items of one brand or one category. */
         ProfitGroup: {
@@ -6691,6 +6748,12 @@ export interface components {
             brands: components["schemas"]["ProfitRanking"];
             categories: components["schemas"]["ProfitRanking"];
             deadStock: components["schemas"]["DeadStock"];
+            /**
+             * @description Present with `ProfitSummary.keep`: a sentence, shown as given, saying which of the
+             *     report's numbers still count the whole sale before the clients' shares (the averages
+             *     and the brand and category rankings).
+             */
+            wholeShopNote?: string;
         };
         /**
          * @description The totals of some of the year's sales that stand. Revenue, shipping, and the counts are
@@ -6698,7 +6761,10 @@ export interface components {
          *     `fees` while any of the sales' fees are still the fee table's estimate or not known at all
          *     (`feesUnknownCount` says how many sales), `costOfGoods` while any sold item has no cost
          *     (`missingCostCount` says how many), and `netProfit` while either is absent. When all are
-         *     present, `netProfit` is `revenue` minus `fees`, `shipping`, and `costOfGoods`.
+         *     present, `netProfit` is `revenue` minus `fees`, `shipping`, and `costOfGoods`. A client's
+         *     item cost the seller nothing: it counts at no cost and is never one of `missingCostCount`.
+         *     For an account with clients these are the whole shop's totals, before the clients' shares;
+         *     `keep` is the seller's own figure, and the one to lead with.
          */
         ReportTotals: {
             /**
@@ -6737,6 +6803,12 @@ export interface components {
             missingCostCount: number;
             /** @description Absent while `fees` or `costOfGoods` is. */
             netProfit?: components["schemas"]["Money"];
+            /**
+             * @description What the seller keeps of these sales; present only for an account with clients. A
+             *     report guesses nothing, so its `amount` is absent while a fee or cost it counts is not
+             *     final.
+             */
+            keep?: components["schemas"]["SellerKeep"];
         };
         /** @description One calendar month of the year. */
         MonthReport: {
@@ -6762,10 +6834,16 @@ export interface components {
             total: components["schemas"]["ReportTotals"];
             /** @description All twelve months, January first; a month without sales has zero totals. */
             months: components["schemas"]["MonthReport"][];
-            /** @description Each marketplace with a sale in the year, in the fixed `Marketplace` order. */
+            /**
+             * @description Each marketplace with a sale in the year, in the fixed `Marketplace` order. With
+             *     `ReportTotals.keep`, also one with no sale where a return after payout fell in the year.
+             */
             marketplaces: components["schemas"]["MarketplaceReport"][];
             expenses: components["schemas"]["YearExpenses"];
-            /** @description `total.netProfit` less `expenses.total`. Absent while either is absent. */
+            /**
+             * @description `total.netProfit` less `expenses.total` or, for an account with clients, what the
+             *     seller keeps (`total.keep.amount`) less `expenses.total`. Absent while either is absent.
+             */
             netAfterExpenses?: components["schemas"]["Money"];
         };
         /**
@@ -7327,7 +7405,8 @@ export interface components {
          * @description Sales in a 7-day period. Canceled and returned sales count for nothing. `profit` is the sum
          *     over the sales whose profit is known (price plus shipping charged, minus fees and the items'
          *     costs); a sale without recorded fees or with an item without a cost is counted in
-         *     `profitPendingSales` instead. `profit` is absent when no sale's profit is known.
+         *     `profitPendingSales` instead. `profit` is absent when no sale's profit is known. For an
+         *     account with clients, `keep` is the seller's own figure, and the one to lead with.
          */
         TodayMoneyPeriod: {
             start: components["schemas"]["Timestamp"];
@@ -7344,6 +7423,13 @@ export interface components {
             profit?: components["schemas"]["Money"];
             /** Format: int32 */
             profitPendingSales: number;
+            /**
+             * @description What the seller keeps of the period's sales; present only for an account with clients.
+             *     It counts as the profit dashboard does: a sale's estimated fees as they are (marked
+             *     `estimated`), an own item without a cost at no cost. A return after payout counts on
+             *     the day it came back, in the request's `timeZone`.
+             */
+            keep?: components["schemas"]["SellerKeep"];
         };
         /** @description The last 7 days (`thisWeek`, ending now) next to the 7 days before (`lastWeek`). */
         TodayMoney: {
@@ -10817,6 +10903,8 @@ export type SalePage = components['schemas']['SalePage'];
 export type ProfitGranularity = components['schemas']['ProfitGranularity'];
 export type KnownProfitGranularity = components['schemas']['KnownProfitGranularity'];
 export type ProfitPeriod = components['schemas']['ProfitPeriod'];
+export type SellerKeepPart = components['schemas']['SellerKeepPart'];
+export type SellerKeep = components['schemas']['SellerKeep'];
 export type ProfitSummary = components['schemas']['ProfitSummary'];
 export type ProfitBucket = components['schemas']['ProfitBucket'];
 export type MarketplaceProfit = components['schemas']['MarketplaceProfit'];

@@ -9730,10 +9730,105 @@ extension Components {
                 case granularity
             }
         }
+        /// One of the lines that add up to what the seller keeps.
+        ///
+        /// - Remark: Generated from `#/components/schemas/SellerKeepPart`.
+        public struct SellerKeepPart: Codable, Hashable, Sendable {
+            /// The line's name, shown as given, for example `Clients' share`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SellerKeepPart/label`.
+            public var label: Swift.String
+            /// Signed as it enters the sum; an amount taken off is negative.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SellerKeepPart/amount`.
+            public var amount: Components.Schemas.Money
+            /// Creates a new `SellerKeepPart`.
+            ///
+            /// - Parameters:
+            ///   - label: The line's name, shown as given, for example `Clients' share`.
+            ///   - amount: Signed as it enters the sum; an amount taken off is negative.
+            public init(
+                label: Swift.String,
+                amount: Components.Schemas.Money
+            ) {
+                self.label = label
+                self.amount = amount
+            }
+            public enum CodingKeys: String, CodingKey {
+                case label
+                case amount
+            }
+        }
+        /// What the seller keeps of some sales once their clients' shares are off: the profit of the
+        /// seller's own items plus the seller's share of each client's item
+        /// (docs/features/consignment.md). Present only for an account with clients; a seller without
+        /// one keeps the whole profit. The shares are the statement lines' own: frozen once a
+        /// statement is paid, computed from the sale before that, so for a calendar month `amount` is
+        /// `TakeHome.takeHome` before supplies. Every word is the server's and is shown as given.
+        /// `parts` add up to `amount`: the whole shop's profit (a client's item at no cost), the
+        /// clients' share taken off, and, when it is not zero, what paid statements add or take off
+        /// that the sales standing now do not show (a return after payout, a sale paid out and
+        /// returned since, a paid line whose sale changed later).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SellerKeep`.
+        public struct SellerKeep: Codable, Hashable, Sendable {
+            /// The figure's name, `You keep`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SellerKeep/label`.
+            public var label: Swift.String
+            /// Absent only in a year report (`ReportTotals.keep`) while a fee or cost it counts is not
+            /// final; `note` then says why and `parts` is empty.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SellerKeep/amount`.
+            public var amount: Components.Schemas.Money?
+            /// - Remark: Generated from `#/components/schemas/SellerKeep/parts`.
+            public var parts: [Components.Schemas.SellerKeepPart]
+            /// True while a sale `amount` counts has estimated fees; `amount` is then an estimate too.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SellerKeep/estimated`.
+            public var estimated: Swift.Bool
+            /// A sentence to show with the figure, when there is one, for example that it is an estimate.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SellerKeep/note`.
+            public var note: Swift.String?
+            /// Creates a new `SellerKeep`.
+            ///
+            /// - Parameters:
+            ///   - label: The figure's name, `You keep`.
+            ///   - amount: Absent only in a year report (`ReportTotals.keep`) while a fee or cost it counts is not
+            ///   - parts:
+            ///   - estimated: True while a sale `amount` counts has estimated fees; `amount` is then an estimate too.
+            ///   - note: A sentence to show with the figure, when there is one, for example that it is an estimate.
+            public init(
+                label: Swift.String,
+                amount: Components.Schemas.Money? = nil,
+                parts: [Components.Schemas.SellerKeepPart],
+                estimated: Swift.Bool,
+                note: Swift.String? = nil
+            ) {
+                self.label = label
+                self.amount = amount
+                self.parts = parts
+                self.estimated = estimated
+                self.note = note
+            }
+            public enum CodingKeys: String, CodingKey {
+                case label
+                case amount
+                case parts
+                case estimated
+                case note
+            }
+        }
         /// The period's totals over its sales that stand (detected, confirmed, or shipped; a canceled
         /// or returned sale counts nowhere). `netProfit` is `revenue` minus `fees`, `shipping`, and
         /// `costOfGoods`, so the lines always add up. An item sold without a cost counts as zero cost
-        /// (`missingCostCount` says how many, and the profit is overstated by their cost).
+        /// (`missingCostCount` says how many, and the profit is overstated by their cost). A client's
+        /// item cost the seller nothing: it counts at no cost and is never one of `missingCostCount`.
+        /// For an account with clients these are the whole shop's totals, before the clients' shares;
+        /// `keep` is the seller's own figure, and the one to lead with.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/ProfitSummary`.
@@ -9758,7 +9853,9 @@ extension Components {
             public var costOfGoods: Components.Schemas.Money
             /// - Remark: Generated from `#/components/schemas/ProfitSummary/netProfit`.
             public var netProfit: Components.Schemas.Money
-            /// `netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost of goods.
+            /// `netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost
+            /// of goods, and with `keep`: clients' items earn at no cost, so the ratio says nothing.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/ProfitSummary/roiBasisPoints`.
             public var roiBasisPoints: Swift.Int64?
@@ -9796,6 +9893,8 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ProfitSummary/feesEstimated`.
             public var feesEstimated: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/ProfitSummary/keep`.
+            public var keep: Components.Schemas.SellerKeep?
             /// Creates a new `ProfitSummary`.
             ///
             /// - Parameters:
@@ -9804,7 +9903,7 @@ extension Components {
             ///   - shipping: What the seller paid to ship: labels the marketplace deducted (`shipping_label` fee
             ///   - costOfGoods: The sold items' costs (an item without a cost adds nothing).
             ///   - netProfit:
-            ///   - roiBasisPoints: `netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost of goods.
+            ///   - roiBasisPoints: `netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost
             ///   - salesCount: Orders (a bundle is one).
             ///   - itemsSold:
             ///   - missingCostCount: Sold items with no cost entered; their cost counts as zero.
@@ -9813,6 +9912,7 @@ extension Components {
             ///   - averageDaysToSell: Whole days from an item's first listing (or, never listed through Listora, from when it
             ///   - sellThroughBasisPoints: `itemsSold` over `itemsSold` plus the items listed now that were added by the period's
             ///   - feesEstimated: True while any of the period's fee lines is an estimate; the profit is then an estimate too.
+            ///   - keep:
             public init(
                 revenue: Components.Schemas.Money,
                 fees: Components.Schemas.Money,
@@ -9827,7 +9927,8 @@ extension Components {
                 averageProfitPerItem: Components.Schemas.Money? = nil,
                 averageDaysToSell: Swift.Int32? = nil,
                 sellThroughBasisPoints: Swift.Int32? = nil,
-                feesEstimated: Swift.Bool
+                feesEstimated: Swift.Bool,
+                keep: Components.Schemas.SellerKeep? = nil
             ) {
                 self.revenue = revenue
                 self.fees = fees
@@ -9843,6 +9944,7 @@ extension Components {
                 self.averageDaysToSell = averageDaysToSell
                 self.sellThroughBasisPoints = sellThroughBasisPoints
                 self.feesEstimated = feesEstimated
+                self.keep = keep
             }
             public enum CodingKeys: String, CodingKey {
                 case revenue
@@ -9859,6 +9961,7 @@ extension Components {
                 case averageDaysToSell
                 case sellThroughBasisPoints
                 case feesEstimated
+                case keep
             }
         }
         /// One bucket of the period's series (see `ProfitPeriod.granularity`).
@@ -9873,6 +9976,12 @@ extension Components {
             public var revenue: Components.Schemas.Money
             /// - Remark: Generated from `#/components/schemas/ProfitBucket/netProfit`.
             public var netProfit: Components.Schemas.Money
+            /// What the seller keeps of the bucket (`SellerKeep.amount`); present with
+            /// `ProfitSummary.keep`. The buckets' add up to it.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ProfitBucket/keep`.
+            public var keep: Components.Schemas.Money?
             /// - Remark: Generated from `#/components/schemas/ProfitBucket/itemsSold`.
             public var itemsSold: Swift.Int32
             /// Creates a new `ProfitBucket`.
@@ -9881,28 +9990,34 @@ extension Components {
             ///   - start: The bucket's first day (the period's first day for a partial first bucket).
             ///   - revenue:
             ///   - netProfit:
+            ///   - keep: What the seller keeps of the bucket (`SellerKeep.amount`); present with
             ///   - itemsSold:
             public init(
                 start: Swift.String,
                 revenue: Components.Schemas.Money,
                 netProfit: Components.Schemas.Money,
+                keep: Components.Schemas.Money? = nil,
                 itemsSold: Swift.Int32
             ) {
                 self.start = start
                 self.revenue = revenue
                 self.netProfit = netProfit
+                self.keep = keep
                 self.itemsSold = itemsSold
             }
             public enum CodingKeys: String, CodingKey {
                 case start
                 case revenue
                 case netProfit
+                case keep
                 case itemsSold
             }
         }
         /// The seller's own totals on one marketplace. Only totals: no ranking, share, or speed, so
         /// no marketplace's performance is presented relative to another's (eBay's API License
-        /// Agreement restricts that without eBay's consent).
+        /// Agreement restricts that without eBay's consent). With `ProfitSummary.keep`, a marketplace
+        /// with no sale in the period is still listed, with zero totals, when a return after payout
+        /// fell in it there.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/MarketplaceProfit`.
@@ -9923,6 +10038,12 @@ extension Components {
             public var costOfGoods: Components.Schemas.Money
             /// - Remark: Generated from `#/components/schemas/MarketplaceProfit/netProfit`.
             public var netProfit: Components.Schemas.Money
+            /// What the seller keeps of the marketplace's sales (`SellerKeep.amount`); present with
+            /// `ProfitSummary.keep`. The marketplaces' add up to it.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/MarketplaceProfit/keep`.
+            public var keep: Components.Schemas.Money?
             /// Creates a new `MarketplaceProfit`.
             ///
             /// - Parameters:
@@ -9934,6 +10055,7 @@ extension Components {
             ///   - shipping:
             ///   - costOfGoods:
             ///   - netProfit:
+            ///   - keep: What the seller keeps of the marketplace's sales (`SellerKeep.amount`); present with
             public init(
                 marketplace: Components.Schemas.Marketplace,
                 salesCount: Swift.Int32,
@@ -9942,7 +10064,8 @@ extension Components {
                 fees: Components.Schemas.Money,
                 shipping: Components.Schemas.Money,
                 costOfGoods: Components.Schemas.Money,
-                netProfit: Components.Schemas.Money
+                netProfit: Components.Schemas.Money,
+                keep: Components.Schemas.Money? = nil
             ) {
                 self.marketplace = marketplace
                 self.salesCount = salesCount
@@ -9952,6 +10075,7 @@ extension Components {
                 self.shipping = shipping
                 self.costOfGoods = costOfGoods
                 self.netProfit = netProfit
+                self.keep = keep
             }
             public enum CodingKeys: String, CodingKey {
                 case marketplace
@@ -9962,6 +10086,7 @@ extension Components {
                 case shipping
                 case costOfGoods
                 case netProfit
+                case keep
             }
         }
         /// The period's sold items of one brand or one category.
@@ -10190,6 +10315,13 @@ extension Components {
             public var categories: Components.Schemas.ProfitRanking
             /// - Remark: Generated from `#/components/schemas/ProfitReport/deadStock`.
             public var deadStock: Components.Schemas.DeadStock
+            /// Present with `ProfitSummary.keep`: a sentence, shown as given, saying which of the
+            /// report's numbers still count the whole sale before the clients' shares (the averages
+            /// and the brand and category rankings).
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ProfitReport/wholeShopNote`.
+            public var wholeShopNote: Swift.String?
             /// Creates a new `ProfitReport`.
             ///
             /// - Parameters:
@@ -10200,6 +10332,7 @@ extension Components {
             ///   - brands:
             ///   - categories:
             ///   - deadStock:
+            ///   - wholeShopNote: Present with `ProfitSummary.keep`: a sentence, shown as given, saying which of the
             public init(
                 period: Components.Schemas.ProfitPeriod,
                 summary: Components.Schemas.ProfitSummary,
@@ -10207,7 +10340,8 @@ extension Components {
                 marketplaces: [Components.Schemas.MarketplaceProfit],
                 brands: Components.Schemas.ProfitRanking,
                 categories: Components.Schemas.ProfitRanking,
-                deadStock: Components.Schemas.DeadStock
+                deadStock: Components.Schemas.DeadStock,
+                wholeShopNote: Swift.String? = nil
             ) {
                 self.period = period
                 self.summary = summary
@@ -10216,6 +10350,7 @@ extension Components {
                 self.brands = brands
                 self.categories = categories
                 self.deadStock = deadStock
+                self.wholeShopNote = wholeShopNote
             }
             public enum CodingKeys: String, CodingKey {
                 case period
@@ -10225,6 +10360,7 @@ extension Components {
                 case brands
                 case categories
                 case deadStock
+                case wholeShopNote
             }
         }
         /// The totals of some of the year's sales that stand. Revenue, shipping, and the counts are
@@ -10232,7 +10368,10 @@ extension Components {
         /// `fees` while any of the sales' fees are still the fee table's estimate or not known at all
         /// (`feesUnknownCount` says how many sales), `costOfGoods` while any sold item has no cost
         /// (`missingCostCount` says how many), and `netProfit` while either is absent. When all are
-        /// present, `netProfit` is `revenue` minus `fees`, `shipping`, and `costOfGoods`.
+        /// present, `netProfit` is `revenue` minus `fees`, `shipping`, and `costOfGoods`. A client's
+        /// item cost the seller nothing: it counts at no cost and is never one of `missingCostCount`.
+        /// For an account with clients these are the whole shop's totals, before the clients' shares;
+        /// `keep` is the seller's own figure, and the one to lead with.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/ReportTotals`.
@@ -10277,6 +10416,13 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ReportTotals/netProfit`.
             public var netProfit: Components.Schemas.Money?
+            /// What the seller keeps of these sales; present only for an account with clients. A
+            /// report guesses nothing, so its `amount` is absent while a fee or cost it counts is not
+            /// final.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ReportTotals/keep`.
+            public var keep: Components.Schemas.SellerKeep?
             /// Creates a new `ReportTotals`.
             ///
             /// - Parameters:
@@ -10289,6 +10435,7 @@ extension Components {
             ///   - costOfGoods: The sold items' costs; a haul item's cost is its share of the haul. Absent while any
             ///   - missingCostCount: Sold items with no cost entered.
             ///   - netProfit: Absent while `fees` or `costOfGoods` is.
+            ///   - keep: What the seller keeps of these sales; present only for an account with clients. A
             public init(
                 salesCount: Swift.Int32,
                 itemsSold: Swift.Int32,
@@ -10298,7 +10445,8 @@ extension Components {
                 feesUnknownCount: Swift.Int32,
                 costOfGoods: Components.Schemas.Money? = nil,
                 missingCostCount: Swift.Int32,
-                netProfit: Components.Schemas.Money? = nil
+                netProfit: Components.Schemas.Money? = nil,
+                keep: Components.Schemas.SellerKeep? = nil
             ) {
                 self.salesCount = salesCount
                 self.itemsSold = itemsSold
@@ -10309,6 +10457,7 @@ extension Components {
                 self.costOfGoods = costOfGoods
                 self.missingCostCount = missingCostCount
                 self.netProfit = netProfit
+                self.keep = keep
             }
             public enum CodingKeys: String, CodingKey {
                 case salesCount
@@ -10320,6 +10469,7 @@ extension Components {
                 case costOfGoods
                 case missingCostCount
                 case netProfit
+                case keep
             }
         }
         /// One calendar month of the year.
@@ -10393,13 +10543,16 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/YearReport/months`.
             public var months: [Components.Schemas.MonthReport]
-            /// Each marketplace with a sale in the year, in the fixed `Marketplace` order.
+            /// Each marketplace with a sale in the year, in the fixed `Marketplace` order. With
+            /// `ReportTotals.keep`, also one with no sale where a return after payout fell in the year.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/YearReport/marketplaces`.
             public var marketplaces: [Components.Schemas.MarketplaceReport]
             /// - Remark: Generated from `#/components/schemas/YearReport/expenses`.
             public var expenses: Components.Schemas.YearExpenses
-            /// `total.netProfit` less `expenses.total`. Absent while either is absent.
+            /// `total.netProfit` less `expenses.total` or, for an account with clients, what the
+            /// seller keeps (`total.keep.amount`) less `expenses.total`. Absent while either is absent.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/YearReport/netAfterExpenses`.
@@ -10411,9 +10564,9 @@ extension Components {
             ///   - timeZone: The IANA time zone the days are counted in.
             ///   - total:
             ///   - months: All twelve months, January first; a month without sales has zero totals.
-            ///   - marketplaces: Each marketplace with a sale in the year, in the fixed `Marketplace` order.
+            ///   - marketplaces: Each marketplace with a sale in the year, in the fixed `Marketplace` order. With
             ///   - expenses:
-            ///   - netAfterExpenses: `total.netProfit` less `expenses.total`. Absent while either is absent.
+            ///   - netAfterExpenses: `total.netProfit` less `expenses.total` or, for an account with clients, what the
             public init(
                 year: Swift.Int32,
                 timeZone: Swift.String,
@@ -12702,7 +12855,8 @@ extension Components {
         /// Sales in a 7-day period. Canceled and returned sales count for nothing. `profit` is the sum
         /// over the sales whose profit is known (price plus shipping charged, minus fees and the items'
         /// costs); a sale without recorded fees or with an item without a cost is counted in
-        /// `profitPendingSales` instead. `profit` is absent when no sale's profit is known.
+        /// `profitPendingSales` instead. `profit` is absent when no sale's profit is known. For an
+        /// account with clients, `keep` is the seller's own figure, and the one to lead with.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/TodayMoneyPeriod`.
@@ -12725,6 +12879,14 @@ extension Components {
             public var profit: Components.Schemas.Money?
             /// - Remark: Generated from `#/components/schemas/TodayMoneyPeriod/profitPendingSales`.
             public var profitPendingSales: Swift.Int32
+            /// What the seller keeps of the period's sales; present only for an account with clients.
+            /// It counts as the profit dashboard does: a sale's estimated fees as they are (marked
+            /// `estimated`), an own item without a cost at no cost. A return after payout counts on
+            /// the day it came back, in the request's `timeZone`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayMoneyPeriod/keep`.
+            public var keep: Components.Schemas.SellerKeep?
             /// Creates a new `TodayMoneyPeriod`.
             ///
             /// - Parameters:
@@ -12735,6 +12897,7 @@ extension Components {
             ///   - salesTotal: What the items sold for, before shipping, fees, and costs.
             ///   - profit:
             ///   - profitPendingSales:
+            ///   - keep: What the seller keeps of the period's sales; present only for an account with clients.
             public init(
                 start: Components.Schemas.Timestamp,
                 end: Components.Schemas.Timestamp,
@@ -12742,7 +12905,8 @@ extension Components {
                 itemsSold: Swift.Int32,
                 salesTotal: Components.Schemas.Money,
                 profit: Components.Schemas.Money? = nil,
-                profitPendingSales: Swift.Int32
+                profitPendingSales: Swift.Int32,
+                keep: Components.Schemas.SellerKeep? = nil
             ) {
                 self.start = start
                 self.end = end
@@ -12751,6 +12915,7 @@ extension Components {
                 self.salesTotal = salesTotal
                 self.profit = profit
                 self.profitPendingSales = profitPendingSales
+                self.keep = keep
             }
             public enum CodingKeys: String, CodingKey {
                 case start
@@ -12760,6 +12925,7 @@ extension Components {
                 case salesTotal
                 case profit
                 case profitPendingSales
+                case keep
             }
         }
         /// The last 7 days (`thisWeek`, ending now) next to the 7 days before (`lastWeek`).

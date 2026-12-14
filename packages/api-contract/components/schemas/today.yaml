@@ -247,7 +247,8 @@ TodayMoneyPeriod:
     Sales in a 7-day period. Canceled and returned sales count for nothing. `profit` is the sum
     over the sales whose profit is known (price plus shipping charged, minus fees and the items'
     costs); a sale without recorded fees or with an item without a cost is counted in
-    `profitPendingSales` instead. `profit` is absent when no sale's profit is known.
+    `profitPendingSales` instead. `profit` is absent when no sale's profit is known. For an
+    account with clients, `keep` is the seller's own figure, and the one to lead with.
   required: [start, end, sales, itemsSold, salesTotal, profitPendingSales]
   properties:
     start:
@@ -272,6 +273,13 @@ TodayMoneyPeriod:
       type: integer
       format: int32
       minimum: 0
+    keep:
+      $ref: './profit.yaml#/SellerKeep'
+      description: |
+        What the seller keeps of the period's sales; present only for an account with clients.
+        It counts as the profit dashboard does: a sale's estimated fees as they are (marked
+        `estimated`), an own item without a cost at no cost. A return after payout counts on
+        the day it came back, in the request's `timeZone`.
 TodayMoney:
   type: object
   description: The last 7 days (`thisWeek`, ending now) next to the 7 days before (`lastWeek`).

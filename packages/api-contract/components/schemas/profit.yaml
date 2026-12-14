@@ -31,13 +31,64 @@ ProfitPeriod:
       description: The IANA time zone the days are counted in, for example `America/New_York`.
     granularity:
       $ref: '#/ProfitGranularity'
+SellerKeepPart:
+  type: object
+  description: One of the lines that add up to what the seller keeps.
+  required: [label, amount]
+  properties:
+    label:
+      type: string
+      maxLength: 100
+      description: The line's name, shown as given, for example `Clients' share`.
+    amount:
+      $ref: './common.yaml#/Money'
+      description: Signed as it enters the sum; an amount taken off is negative.
+SellerKeep:
+  type: object
+  description: |
+    What the seller keeps of some sales once their clients' shares are off: the profit of the
+    seller's own items plus the seller's share of each client's item
+    (docs/features/consignment.md). Present only for an account with clients; a seller without
+    one keeps the whole profit. The shares are the statement lines' own: frozen once a
+    statement is paid, computed from the sale before that, so for a calendar month `amount` is
+    `TakeHome.takeHome` before supplies. Every word is the server's and is shown as given.
+    `parts` add up to `amount`: the whole shop's profit (a client's item at no cost), the
+    clients' share taken off, and, when it is not zero, what paid statements add or take off
+    that the sales standing now do not show (a return after payout, a sale paid out and
+    returned since, a paid line whose sale changed later).
+  required: [label, parts, estimated]
+  properties:
+    label:
+      type: string
+      maxLength: 100
+      description: The figure's name, `You keep`.
+    amount:
+      $ref: './common.yaml#/Money'
+      description: |
+        Absent only in a year report (`ReportTotals.keep`) while a fee or cost it counts is not
+        final; `note` then says why and `parts` is empty.
+    parts:
+      type: array
+      maxItems: 8
+      items:
+        $ref: '#/SellerKeepPart'
+    estimated:
+      type: boolean
+      description: True while a sale `amount` counts has estimated fees; `amount` is then an estimate too.
+    note:
+      type: string
+      maxLength: 500
+      description: A sentence to show with the figure, when there is one, for example that it is an estimate.
 ProfitSummary:
   type: object
   description: |
     The period's totals over its sales that stand (detected, confirmed, or shipped; a canceled
     or returned sale counts nowhere). `netProfit` is `revenue` minus `fees`, `shipping`, and
     `costOfGoods`, so the lines always add up. An item sold without a cost counts as zero cost
-    (`missingCostCount` says how many, and the profit is overstated by their cost).
+    (`missingCostCount` says how many, and the profit is overstated by their cost). A client's
+    item cost the seller nothing: it counts at no cost and is never one of `missingCostCount`.
+    For an account with clients these are the whole shop's totals, before the clients' shares;
+    `keep` is the seller's own figure, and the one to lead with.
   required:
     [
       revenue,
@@ -70,7 +121,9 @@ ProfitSummary:
     roiBasisPoints:
       type: integer
       format: int64
-      description: '`netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost of goods.'
+      description: |
+        `netProfit` over `costOfGoods` in basis points (12550 is 125.5%). Absent for a zero cost
+        of goods, and with `keep`: clients' items earn at no cost, so the ratio says nothing.
     salesCount:
       type: integer
       format: int32
@@ -109,6 +162,8 @@ ProfitSummary:
     feesEstimated:
       type: boolean
       description: True while any of the period's fee lines is an estimate; the profit is then an estimate too.
+    keep:
+      $ref: '#/SellerKeep'
 ProfitBucket:
   type: object
   description: One bucket of the period's series (see `ProfitPeriod.granularity`).
@@ -122,6 +177,11 @@ ProfitBucket:
       $ref: './common.yaml#/Money'
     netProfit:
       $ref: './common.yaml#/Money'
+    keep:
+      $ref: './common.yaml#/Money'
+      description: |
+        What the seller keeps of the bucket (`SellerKeep.amount`); present with
+        `ProfitSummary.keep`. The buckets' add up to it.
     itemsSold:
       type: integer
       format: int32
@@ -131,7 +191,9 @@ MarketplaceProfit:
   description: |
     The seller's own totals on one marketplace. Only totals: no ranking, share, or speed, so
     no marketplace's performance is presented relative to another's (eBay's API License
-    Agreement restricts that without eBay's consent).
+    Agreement restricts that without eBay's consent). With `ProfitSummary.keep`, a marketplace
+    with no sale in the period is still listed, with zero totals, when a return after payout
+    fell in it there.
   required: [marketplace, salesCount, itemsSold, revenue, fees, shipping, costOfGoods, netProfit]
   properties:
     marketplace:
@@ -154,6 +216,11 @@ MarketplaceProfit:
       $ref: './common.yaml#/Money'
     netProfit:
       $ref: './common.yaml#/Money'
+    keep:
+      $ref: './common.yaml#/Money'
+      description: |
+        What the seller keeps of the marketplace's sales (`SellerKeep.amount`); present with
+        `ProfitSummary.keep`. The marketplaces' add up to it.
 ProfitGroup:
   type: object
   description: The period's sold items of one brand or one category.
@@ -279,3 +346,10 @@ ProfitReport:
       $ref: '#/ProfitRanking'
     deadStock:
       $ref: '#/DeadStock'
+    wholeShopNote:
+      type: string
+      maxLength: 500
+      description: |
+        Present with `ProfitSummary.keep`: a sentence, shown as given, saying which of the
+        report's numbers still count the whole sale before the clients' shares (the averages
+        and the brand and category rankings).

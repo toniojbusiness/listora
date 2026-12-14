@@ -28,15 +28,55 @@ export function periodEnd(period: ProfitPeriodQuery): RawBuilder<Date> {
 }
 
 /**
- * One row per item sold in the period on a sale that stands, in sale then item order. The days
+ * The sales a read covers: those sold from `start` up to, not including, `end`. `timeZone` says
+ * which day each sold on.
+ */
+export interface SaleWindow {
+  start: RawBuilder<Date>;
+  end: RawBuilder<Date>;
+  timeZone: string;
+}
+
+/** A period's days as the instants they span in its time zone. */
+export function periodWindow(period: ProfitPeriodQuery): SaleWindow {
+  return { start: periodStart(period), end: periodEnd(period), timeZone: period.timeZone };
+}
+
+/** The window of a read given either as a window or as a period of days. */
+function windowOf(range: SaleWindow | ProfitPeriodQuery): SaleWindow {
+  return 'from' in range ? periodWindow(range) : range;
+}
+
+/** The sales sold from `start` up to, not including, `end`. */
+export function instantWindow(start: Date, end: Date, timeZone: string): SaleWindow {
+  return { start: sql<Date>`${start}`, end: sql<Date>`${end}`, timeZone };
+}
+
+/**
+ * A client's item cost the seller nothing (docs/features/consignment.md), so it is sold at a
+ * cost of zero, never at a missing one, whatever its row holds.
+ */
+export const SOLD_ITEM_COST = sql<
+  number | null
+>`case when item.client_id is null then item.cost_cents else 0 end`;
+
+/** A sold item with whose it is: what the seller keeps of it depends on that (keep.ts). */
+export interface SoldItemRow extends ProfitItemRow {
+  /** The client it was sold for; null for the seller's own and for unsorted items. */
+  clientId: string | null;
+  soldAt: Date;
+}
+
+/**
+ * One row per item sold in the window on a sale that stands, in sale then item order. The days
  * to sell run from the item's first listing before the sale or, never listed through Listora,
  * from when it was added.
  */
 export async function soldItemRows(
   db: DbExecutor,
   tenant: Tenant,
-  period: ProfitPeriodQuery,
-): Promise<ProfitItemRow[]> {
+  window: SaleWindow,
+): Promise<SoldItemRow[]> {
   const rows = await db
     .selectFrom('sale')
     .innerJoin('sale_item', (join) =>
@@ -52,14 +92,16 @@ export async function soldItemRows(
     .select((eb) => [
       'sale.id as saleId',
       'sale.marketplace',
+      'sale.sold_at as soldAt',
       'sale.shipping_charged_cents as shippingChargedCents',
       'sale.shipping_cost_cents as shippingCostCents',
       'sale_item.id as saleItemId',
       'sale_item.sale_price_cents as salePriceCents',
-      'item.cost_cents as costCents',
+      'item.client_id as clientId',
+      SOLD_ITEM_COST.as('costCents'),
       'item.brand',
       'item.category',
-      sql<string>`to_char(sale.sold_at at time zone ${period.timeZone}, 'YYYY-MM-DD')`.as('soldOn'),
+      sql<string>`to_char(sale.sold_at at time zone ${window.timeZone}, 'YYYY-MM-DD')`.as('soldOn'),
       sql<number>`greatest(0, extract(epoch from sale.sold_at - coalesce(${eb
         .selectFrom('marketplace_listing as listing')
         .select((inner) => inner.fn.min('listing.listed_at').as('first'))
@@ -73,20 +115,24 @@ export async function soldItemRows(
     ])
     .where('sale.account_id', '=', tenant.accountId)
     .where('sale.status', 'in', STANDING_SALE_STATUSES)
-    .where('sale.sold_at', '>=', periodStart(period))
-    .where('sale.sold_at', '<', periodEnd(period))
+    .where('sale.sold_at', '>=', window.start)
+    .where('sale.sold_at', '<', window.end)
     .orderBy('sale.id')
     .orderBy('sale_item.id')
     .execute();
   return rows;
 }
 
-/** The period's fee lines summed per sale, item (null for the order), and label or not. */
+/**
+ * The fee lines of a window, or of a period's days, summed per sale, item (null for the order),
+ * and label or not.
+ */
 export async function feeRows(
   db: DbExecutor,
   tenant: Tenant,
-  period: ProfitPeriodQuery,
+  range: SaleWindow | ProfitPeriodQuery,
 ): Promise<ProfitFeeRow[]> {
+  const window = windowOf(range);
   return db
     .selectFrom('fee_line as fee')
     .innerJoin('sale', (join) =>
@@ -101,10 +147,46 @@ export async function feeRows(
     ])
     .where('fee.account_id', '=', tenant.accountId)
     .where('sale.status', 'in', STANDING_SALE_STATUSES)
-    .where('sale.sold_at', '>=', periodStart(period))
-    .where('sale.sold_at', '<', periodEnd(period))
+    .where('sale.sold_at', '>=', window.start)
+    .where('sale.sold_at', '<', window.end)
     .groupBy(['fee.sale_id', 'fee.sale_item_id', sql`fee.kind = 'shipping_label'`])
     .execute();
+}
+
+/**
+ * Whether the account sells for clients: it has a client. Only then is there a share to take
+ * off, so a seller without one is shown exactly the whole shop's numbers.
+ */
+export async function hasClients(db: DbExecutor, tenant: Tenant): Promise<boolean> {
+  const row = await db
+    .selectFrom('client')
+    .select('id')
+    .where('account_id', '=', tenant.accountId)
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
+/** Which of the sold items given are on a sale that stands. */
+export async function standingSaleItemIds(
+  db: DbExecutor,
+  tenant: Tenant,
+  saleItemIds: readonly string[],
+): Promise<Set<string>> {
+  if (saleItemIds.length === 0) return new Set();
+  const rows = await db
+    .selectFrom('sale_item')
+    .innerJoin('sale', (join) =>
+      join
+        .onRef('sale.account_id', '=', 'sale_item.account_id')
+        .onRef('sale.id', '=', 'sale_item.sale_id'),
+    )
+    .select('sale_item.id')
+    .where('sale_item.account_id', '=', tenant.accountId)
+    .where('sale_item.id', 'in', [...new Set(saleItemIds)])
+    .where('sale.status', 'in', STANDING_SALE_STATUSES)
+    .execute();
+  return new Set(rows.map((row) => row.id));
 }
 
 /** Items listed now that were added by the period's end (sell-through's unsold side). */

@@ -10723,7 +10723,9 @@ public struct Client: APIProtocol {
     /// day, week, or month, the seller's own totals per marketplace (in a fixed order, never
     /// ranked), the best and worst brands and categories, and dead stock today. Every amount is
     /// computed from the sales' fee lines and the items' costs exactly as each sale's own money
-    /// is (`Sale`), so the dashboard and the sale screens agree to the cent. No AI is involved.
+    /// is (`Sale`), so the dashboard and the sale screens agree to the cent. For an account with
+    /// clients the report also says what the seller keeps once the clients' shares are off
+    /// (`ProfitSummary.keep`, and per bucket and marketplace). No AI is involved.
     /// `422 validation_failed` when `to` is before `from`, the period is longer than 3660 days,
     /// or `timeZone` is not an IANA time zone.
     ///
@@ -10854,7 +10856,9 @@ public struct Client: APIProtocol {
     /// every amount is split exactly as each sale's own money is (`Sale`), with a haul item's
     /// cost its share of the haul. A number Listora cannot compute reliably is absent rather than
     /// guessed: fees while a sale's fees are not yet the marketplace's own, cost of goods while an
-    /// item has no cost, and profit while either is missing. No AI is involved.
+    /// item has no cost, and profit while either is missing. For an account with clients each
+    /// total also says what the seller keeps once the clients' shares are off
+    /// (`ReportTotals.keep`). No AI is involved.
     /// `422 validation_failed` for a year outside 2000 to 2100 or an unknown `timeZone`.
     ///
     ///
@@ -10975,7 +10979,10 @@ public struct Client: APIProtocol {
     /// in `timeZone`, the marketplace and order number, the item, its price and its share of the
     /// order's shipping, fees, and label cost, its cost (and whether that is a haul share), and
     /// its profit. The fees and profit cells are empty while the sale's fees are not the
-    /// marketplace's own, and the cost and profit cells while the item has no cost. The app
+    /// marketplace's own, and the cost and profit cells while the item has no cost. For an
+    /// account with clients the profit column is "Profit before the split", followed by
+    /// "Client share", "You keep", and "Note"; a return after payout and a sale paid out and
+    /// returned since are rows of their own, so the columns add up to the year report's. The app
     /// saves `content` as `fileName` and shares it. `422 validation_failed` as for
     /// `getYearReport`.
     ///

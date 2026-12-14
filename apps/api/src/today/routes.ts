@@ -12,6 +12,7 @@ import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { validationFailed } from '../errors.ts';
 import { coverPhotoRows } from '../items/repository.ts';
 
+import { loadTodayKeep } from './keep.ts';
 import { summarySettingsView, todayView } from './views.ts';
 
 export interface TodayRouteDependencies extends RouteDependencies {
@@ -23,7 +24,8 @@ export interface TodayRouteDependencies extends RouteDependencies {
 /**
  * `getToday`: what needs the seller, computed on every request from plain queries
  * (`loadToday` in @listora/today; docs/features/today.md), on the seller's day in `timeZone`
- * for the cards about a client's pickup (docs/features/pickups.md). `getTodaySettings` and
+ * for the cards about a client's pickup (docs/features/pickups.md), with what a seller with
+ * clients keeps of each week's money (keep.ts). `getTodaySettings` and
  * `replaceTodaySettings`: the morning summary notification's setting.
  */
 export function registerTodayRoutes(app: FastifyInstance, deps: TodayRouteDependencies): void {
@@ -37,8 +39,11 @@ export function registerTodayRoutes(app: FastifyInstance, deps: TodayRouteDepend
       timeZone: query.timeZone,
     });
     const itemIds = summary.cards.flatMap((card) => ('item' in card ? [card.item.id] : []));
-    const covers = await coverPhotoRows(db, tenant, [...new Set(itemIds)]);
-    return { status: 200, body: todayView(summary, covers, deps.storage) };
+    const [covers, keep] = await Promise.all([
+      coverPhotoRows(db, tenant, [...new Set(itemIds)]),
+      loadTodayKeep(db, tenant, summary.money, query.timeZone),
+    ]);
+    return { status: 200, body: todayView(summary, covers, deps.storage, keep) };
   });
 
   contractRoute(app, deps, 'getTodaySettings', async ({ tenant, db }) => ({

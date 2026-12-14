@@ -10,7 +10,12 @@ import type { ProfitItemRow } from '@listora/sales';
 import { STANDING_SALE_STATUSES } from '@listora/sales';
 import { sql } from 'kysely';
 
-import { periodEnd, periodStart, type ProfitPeriodQuery } from '../profit/repository.ts';
+import {
+  periodEnd,
+  periodStart,
+  SOLD_ITEM_COST,
+  type ProfitPeriodQuery,
+} from '../profit/repository.ts';
 import type { Tenant } from '../tenancy.ts';
 
 /** Whose an item is and the code the seller sees on it, as a CSV row shows them. */
@@ -29,6 +34,8 @@ export interface HaulBasis {
 
 /** One sold item of a sale that stands, with what its CSV row shows. */
 export interface SalesExportRow extends ProfitItemRow, ExportOwner {
+  /** The client it was sold for; null for the seller's own and for unsorted items. */
+  clientId: string | null;
   orderNumber: string | null;
   title: string | null;
   haul: HaulBasis | null;
@@ -72,10 +79,11 @@ export async function salesExportRows(
       'sale_item.id as saleItemId',
       'sale_item.sale_price_cents as salePriceCents',
       'item.ownership',
+      'item.client_id as clientId',
       'client.number as clientNumber',
       'item.client_code as clientCode',
       'item.title',
-      'item.cost_cents as costCents',
+      SOLD_ITEM_COST.as('costCents'),
       'item.brand',
       'item.category',
       'haul.total_cents as haulTotalCents',

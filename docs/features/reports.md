@@ -34,6 +34,13 @@ seller's IANA time zone. A year outside 2000 to 2100 or an unknown time zone is 
   Revenue, shipping, and the counts are always given. Unlike the profit dashboard, which counts
   a missing cost as zero and labels estimated fees, a report for taxes shows only what is final.
 
+- **What the seller keeps.** For an account with a client, the total, each month, and each
+  marketplace carry `keep`: the seller's own figure, with the whole shop's profit and the
+  clients' share that add up to it ([profit.md](profit.md#what-the-seller-keeps)). A client's
+  item cost the seller nothing, so it never counts as missing a cost. As a report guesses
+  nothing, `keep.amount` is left out, with the server's reason, while a fee or cost it counts
+  is not final. `netAfterExpenses` is then what the seller keeps less the expenses. A
+  marketplace with no sale in the year is listed when a return after payout fell in it there.
 - **Months and marketplaces.** All twelve months, January first, empty ones with zero totals.
   The marketplaces with a sale, side by side in the fixed order and never ranked, as on the
   profit dashboard ([profit.md](profit.md#marketplaces-side-by-side-never-ranked)).
@@ -56,6 +63,15 @@ it.
   and Profit. Fees is empty unless they are the marketplace's own, and "Fees from" says which
   ("eBay", "Estimate, not final", or "Not known"); Profit is empty unless both fees and cost are
   known. The rows' known profits add up to the report's.
+- **Sales, for a seller with clients.** The last column is "Profit before the split" (the
+  whole sale's, as the sale screen names it), followed by "Client share", "You keep", and
+  "Note", so each row adds up and the columns add up to the year report's figure. An own item's
+  row keeps all of its profit; a client's item costs $0.00, "Client's item". Three kinds of row
+  are not a sold item, each named in Note: "Return after payout" (the paid statement's amounts,
+  negative, on the day it came back), "Paid out, returned since" (a sale that no longer stands
+  but was paid out, as its statement holds it), and "Changed after payout" (the difference when
+  a paid sale's fees changed later, so the file never moves a paid statement). The share cells
+  of a sale whose fees are an estimate are empty, like its fees and profit.
 - **Inventory** (`listora-inventory-<today>.csv`): every item the seller has, in the order they
   were added. Client, Code, Title,
   Brand, Category, Size, Condition, Status, Quantity, Added on, Purchase date, Purchased from,
@@ -71,7 +87,10 @@ The Sales tab has a "Reports and exports" row under the profit dashboard's. The 
 this year in the phone's time zone, with arrows to step back through years (never past this one).
 The year's revenue is on a price tag in Fraunces, with its sales and items, then Fees, Shipping,
 Cost of goods, and Profit; a number the server left out reads "Not known yet" with why ("2 sales'
-fees aren't final from the marketplace", "1 sold item has no cost"). Below the tag, ruled rows
+fees aren't final from the marketplace", "1 sold item has no cost"). For a seller with clients
+the tag leads with "You keep" instead, then Revenue and the same lines, then the whole shop's
+profit and the clients' share; the rows read "You keep $54.00", and the expenses come off what
+they keep. Below the tag, ruled rows
 (no boxes): each month with sales, then each marketplace, with its revenue and its profit or why
 the profit waits. "Export for taxes" prepares the sales file for the year shown and the inventory
 file; once saved in the app's temporary folder (with complete file protection), Share opens the
@@ -90,6 +109,9 @@ marketplaces, the left-out numbers, a bundle equal to its sale's own money),
 $3.34 and $3.33, a returned and a canceled sale left out, estimated fees and a missing cost left
 out, the time zone at New Year, both files, other accounts). `ReportsModelTests` covers the app's
 model against a fake server (the year, the files saved byte for byte, failures).
+`apps/api/src/reports/keep.int.test.ts` covers what the seller keeps: the year, the months, the
+marketplaces, the file's columns and extra rows adding up to the screen, a figure left out
+while it is not final, and a seller without clients, whose report and file are unchanged.
 
 ## Data
 

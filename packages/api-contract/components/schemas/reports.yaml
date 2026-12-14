@@ -6,7 +6,10 @@ ReportTotals:
     `fees` while any of the sales' fees are still the fee table's estimate or not known at all
     (`feesUnknownCount` says how many sales), `costOfGoods` while any sold item has no cost
     (`missingCostCount` says how many), and `netProfit` while either is absent. When all are
-    present, `netProfit` is `revenue` minus `fees`, `shipping`, and `costOfGoods`.
+    present, `netProfit` is `revenue` minus `fees`, `shipping`, and `costOfGoods`. A client's
+    item cost the seller nothing: it counts at no cost and is never one of `missingCostCount`.
+    For an account with clients these are the whole shop's totals, before the clients' shares;
+    `keep` is the seller's own figure, and the one to lead with.
   required: [salesCount, itemsSold, revenue, shipping, feesUnknownCount, missingCostCount]
   properties:
     salesCount:
@@ -49,6 +52,12 @@ ReportTotals:
     netProfit:
       $ref: './common.yaml#/Money'
       description: Absent while `fees` or `costOfGoods` is.
+    keep:
+      $ref: './profit.yaml#/SellerKeep'
+      description: |
+        What the seller keeps of these sales; present only for an account with clients. A
+        report guesses nothing, so its `amount` is absent while a fee or cost it counts is not
+        final.
 MonthReport:
   type: object
   description: One calendar month of the year.
@@ -94,7 +103,9 @@ YearReport:
         $ref: '#/MonthReport'
     marketplaces:
       type: array
-      description: Each marketplace with a sale in the year, in the fixed `Marketplace` order.
+      description: |
+        Each marketplace with a sale in the year, in the fixed `Marketplace` order. With
+        `ReportTotals.keep`, also one with no sale where a return after payout fell in the year.
       maxItems: 64
       items:
         $ref: '#/MarketplaceReport'
@@ -103,7 +114,8 @@ YearReport:
     netAfterExpenses:
       $ref: './common.yaml#/Money'
       description: |
-        `total.netProfit` less `expenses.total`. Absent while either is absent.
+        `total.netProfit` less `expenses.total` or, for an account with clients, what the
+        seller keeps (`total.keep.amount`) less `expenses.total`. Absent while either is absent.
 YearExpenses:
   type: object
   description: |

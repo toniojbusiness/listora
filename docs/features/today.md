@@ -53,6 +53,15 @@ urgency they come after `reconnect` and before `review_drafts`, in that order.
   every item a cost. An unknown profit is never
   guessed: it is left out of `profit` and counted in `profitPendingSales`, and `profit` is absent
   when no sale's profit is known.
+- **What the seller keeps.** For an account with a client, each week also carries `keep`, the
+  seller's own figure with the whole shop's profit and the clients' share that add up to it
+  ([profit.md](profit.md#what-the-seller-keeps); `apps/api/src/today/keep.ts`). The app leads
+  with it ("You keep"), compares it with last week's, and shows the week's sales and the parts
+  as lines under it; a seller without clients sees sales and profit as before. It is counted
+  as the profit dashboard counts: a sale in the week it sold in, by the instant; estimated fees
+  as they are, marked; an own item without a cost at no cost. A return after payout counts on
+  the day it came back, in the app's time zone (else the morning summary's, else UTC), each week
+  being the seven days that end on its last one.
 
 ### The screen
 

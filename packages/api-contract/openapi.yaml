@@ -1143,6 +1143,10 @@ components:
       $ref: './components/schemas/profit.yaml#/KnownProfitGranularity'
     ProfitPeriod:
       $ref: './components/schemas/profit.yaml#/ProfitPeriod'
+    SellerKeepPart:
+      $ref: './components/schemas/profit.yaml#/SellerKeepPart'
+    SellerKeep:
+      $ref: './components/schemas/profit.yaml#/SellerKeep'
     ProfitSummary:
       $ref: './components/schemas/profit.yaml#/ProfitSummary'
     ProfitBucket:

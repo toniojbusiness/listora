@@ -15,15 +15,21 @@ import type {
 } from '@listora/today';
 
 import { photoFromRow, type PhotoRow, type PublicUrls } from '../photos/mapping.ts';
+import { keepView, type KeepTotals } from '../profit/keep.ts';
+import type { TodayKeep } from './keep.ts';
 
-/** The contract's `Today`; `covers` holds the cards' items' cover photos. */
+/**
+ * The contract's `Today`; `covers` holds the cards' items' cover photos, and `keep` what a
+ * seller with clients keeps of each week (null for a seller without).
+ */
 export function todayView(
   summary: TodaySummary,
   covers: ReadonlyMap<string, PhotoRow>,
   urls: PublicUrls,
+  keep: TodayKeep | null = null,
 ): Today {
   const currency = summary.money.currency;
-  const period = (value: MoneyPeriod): TodayMoneyPeriod => ({
+  const period = (value: MoneyPeriod, kept: KeepTotals | undefined): TodayMoneyPeriod => ({
     start: value.start.toISOString(),
     end: value.end.toISOString(),
     sales: value.sales,
@@ -31,11 +37,15 @@ export function todayView(
     salesTotal: { amountCents: value.salesCents, currency },
     ...(value.profitCents === null ? {} : { profit: { amountCents: value.profitCents, currency } }),
     profitPendingSales: value.profitPendingSales,
+    ...(kept === undefined ? {} : { keep: keepView(kept) }),
   });
   return {
     generatedAt: summary.generatedAt.toISOString(),
     cards: summary.cards.map((card) => cardView(card, covers, urls)),
-    money: { thisWeek: period(summary.money.thisWeek), lastWeek: period(summary.money.lastWeek) },
+    money: {
+      thisWeek: period(summary.money.thisWeek, keep?.thisWeek),
+      lastWeek: period(summary.money.lastWeek, keep?.lastWeek),
+    },
   };
 }
 

@@ -4,11 +4,11 @@ import type {
   ReportTotals as ReportTotalsView,
   YearReport,
 } from '@listora/api-contract';
-import type { ItemStatus } from '@listora/db';
+import { MARKETPLACES, type ItemStatus } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import {
   mileageDeductionCents,
-  soldItemMoney,
+  reportTotals,
   yearDays,
   yearExpenses,
   yearReport,
@@ -19,12 +19,15 @@ import {
 import { assertNever } from '@listora/shared';
 import type { FastifyInstance } from 'fastify';
 
+import { clientRowsById } from '../clients/repository.ts';
 import { contractRoute } from '../contract/routes.ts';
 import { validationFailed } from '../errors.ts';
 import { loadMileageRate, yearExpenseRows } from '../expenses/repository.ts';
 import { mileageRateView } from '../expenses/views.ts';
 import type { ApiRouteContext } from '../features.ts';
-import { feeRows, soldItemRows, type ProfitPeriodQuery } from '../profit/repository.ts';
+import { keepSlice, loadBooks, sliceBy, within, type KeepSlice } from '../profit/books.ts';
+import { finalKeepView, NOTHING_KEPT, type KeepTotals, type KeptLine } from '../profit/keep.ts';
+import { periodWindow, soldItemRows, type ProfitPeriodQuery } from '../profit/repository.ts';
 import { dayIn, isTimeZone } from '../profit/routes.ts';
 import { csvFile, dollars, integer, type CsvCell } from './csv.ts';
 import {
@@ -45,13 +48,34 @@ import {
 export function registerReportRoutes(app: FastifyInstance, deps: ApiRouteContext): void {
   contractRoute(app, deps, 'getYearReport', async ({ tenant, db, query }) => {
     const period = yearPeriod(query);
-    const [items, fees, expenseRows, rate] = await Promise.all([
-      soldItemRows(db, tenant, period),
-      feeRows(db, tenant, period),
+    const window = periodWindow(period);
+    const [books, expenseRows, rate] = await Promise.all([
+      loadBooks(db, tenant, {
+        window,
+        days: period,
+        rows: () => soldItemRows(db, tenant, window),
+      }),
       yearExpenseRows(db, tenant, query.year),
       loadMileageRate(db, tenant, query.year),
     ]);
-    const report = yearReport({ year: query.year, items, fees });
+    const report = yearReport({ year: query.year, items: books.rows, fees: books.fees });
+    // For a seller with clients: what they keep of the year, of each month, and on each
+    // marketplace. The shares are the statement lines' own (../profit/keep.ts).
+    const keep = keepSlice(books, within(period));
+    const keepByMonth =
+      keep &&
+      sliceBy(
+        keep,
+        (item) => item.row.soldOn.slice(0, 7),
+        (line) => line.day.slice(0, 7),
+      );
+    const keepByMarketplace =
+      keep &&
+      sliceBy(
+        keep,
+        (item) => item.row.marketplace,
+        (line) => line.line.marketplace,
+      );
     const expenses = yearExpenses(
       expenseRows.map((row) => ({
         category: row.category,
@@ -60,16 +84,38 @@ export function registerReportRoutes(app: FastifyInstance, deps: ApiRouteContext
       })),
       rate,
     );
-    const net = report.total.netProfitCents;
+    // What the expenses come off: the seller's own figure, which for a seller without clients
+    // is the whole profit.
+    const net =
+      keep === null
+        ? report.total.netProfitCents
+        : keep.totals.final
+          ? keep.totals.keepCents
+          : null;
     const body: YearReport = {
       year: report.year,
       timeZone: period.timeZone,
-      total: totalsView(report.total),
-      months: report.months.map((row) => ({ month: row.month, totals: totalsView(row) })),
-      marketplaces: report.marketplaces.map((row) => ({
-        marketplace: row.marketplace,
-        totals: totalsView(row),
+      total: totalsView(report.total, keep?.totals),
+      months: report.months.map((row) => ({
+        month: row.month,
+        totals: totalsView(row, keepByMonth && (keepByMonth.get(row.month) ?? NOTHING_KEPT)),
       })),
+      // In the fixed order, never ranked. A marketplace with no sale in the year is listed only
+      // when a return after payout fell in it there, so the rows add up to the total.
+      marketplaces: MARKETPLACES.flatMap((marketplace) => {
+        const row = report.marketplaces.find((entry) => entry.marketplace === marketplace);
+        const kept = keepByMarketplace?.get(marketplace);
+        if (row === undefined && kept === undefined) return [];
+        return [
+          {
+            marketplace,
+            totals: totalsView(
+              row ?? reportTotals([]),
+              keepByMarketplace && (kept ?? NOTHING_KEPT),
+            ),
+          },
+        ];
+      }),
       expenses: expensesView(expenses),
       ...optional(
         'netAfterExpenses',
@@ -108,15 +154,34 @@ export function registerReportRoutes(app: FastifyInstance, deps: ApiRouteContext
 
   contractRoute(app, deps, 'exportSales', async ({ tenant, db, query }) => {
     const period = yearPeriod(query);
-    const [rows, fees] = await Promise.all([
-      salesExportRows(db, tenant, period),
-      feeRows(db, tenant, period),
+    const books = await loadBooks(db, tenant, {
+      window: periodWindow(period),
+      days: period,
+      rows: () => salesExportRows(db, tenant, period),
+    });
+    const keep = keepSlice(books, within(period));
+    const fileName = `listora-sales-${String(query.year)}.csv`;
+    if (keep === null) {
+      const body: CsvExport = {
+        fileName,
+        rowCount: books.sold.length,
+        content: csvFile(SALES_COLUMNS, books.sold.map(saleCells)),
+      };
+      return { status: 200, body };
+    }
+    // A line with no sale standing in the year names its client by number, as a sale's row does.
+    const clients = await clientRowsById(db, tenant, [
+      ...new Set(keep.lines.flatMap((kept) => (kept.item === null ? [kept.line.clientId] : []))),
     ]);
-    const items = soldItemMoney(rows, fees);
+    const rows = splitSaleRows(
+      keep,
+      (clientId) => clients.get(clientId)?.number ?? null,
+      books.sold,
+    );
     const body: CsvExport = {
-      fileName: `listora-sales-${String(query.year)}.csv`,
-      rowCount: items.length,
-      content: csvFile(SALES_COLUMNS, items.map(saleCells)),
+      fileName,
+      rowCount: rows.length,
+      content: csvFile(SPLIT_SALES_COLUMNS, rows),
     };
     return { status: 200, body };
   });
@@ -190,8 +255,141 @@ function saleCells(item: SoldItemMoney<SalesExportRow>): CsvCell[] {
     feeSourceText(item),
     dollars(item.shippingCents),
     dollars(row.costCents),
-    costBasis(row.costCents, row.haul),
+    row.clientId === null ? costBasis(row.costCents, row.haul) : CLIENT_ITEM_COST_BASIS,
     feesKnown && costKnown ? dollars(item.netProfitCents) : null,
+  ];
+}
+
+/**
+ * The sales file of a seller with clients: the profit is the whole sale's, before the split,
+ * followed by the client's share and what the seller keeps, so each row adds up and the columns
+ * add up to the year report's (docs/features/reports.md#the-csv-files).
+ */
+const SPLIT_SALES_COLUMNS = [
+  ...SALES_COLUMNS.slice(0, -1),
+  'Profit before the split',
+  'Client share',
+  'You keep',
+  'Note',
+] as const;
+
+const RETURN_NOTE = 'Return after payout';
+const RETURNED_SINCE_NOTE = 'Paid out, returned since';
+const CHANGED_NOTE = 'Changed after payout';
+const PAID_STATEMENT_FEES = 'Paid statement';
+const CLIENT_ITEM_COST_BASIS = "Client's item";
+
+/**
+ * The rows of a seller with clients, oldest day first: each sold item with its share columns,
+ * then, on their own days, the lines with no sale standing in the year (a return after payout,
+ * a sale paid out and returned since) as the paid statement holds them. A paid line whose sale
+ * changed later gets a row for the difference, so the file never moves a paid statement.
+ */
+function splitSaleRows(
+  keep: KeepSlice<SalesExportRow>,
+  clientNumber: (clientId: string) => number | null,
+  sold: readonly SoldItemMoney<SalesExportRow>[],
+): CsvCell[][] {
+  const lineOf = new Map(
+    keep.lines.flatMap((kept) => (kept.item === null ? [] : [[kept.item.row.saleItemId, kept]])),
+  );
+  const rows: { day: string; cells: CsvCell[] }[] = [];
+  for (const item of sold) {
+    const base = saleCells(item).slice(0, -1);
+    const kept = lineOf.get(item.row.saleItemId);
+    if (kept === undefined) {
+      // The seller's own: all of the profit, when it is known.
+      const profit =
+        item.feeSource === 'actual' && item.row.costCents !== null
+          ? dollars(item.netProfitCents)
+          : null;
+      rows.push({ day: item.row.soldOn, cells: [...base, profit, null, profit, null] });
+      continue;
+    }
+    const { line } = kept;
+    const known = line.basis !== 'estimated';
+    rows.push({
+      day: item.row.soldOn,
+      cells: [
+        ...base,
+        known ? dollars(item.netProfitCents) : null,
+        known ? dollars(line.clientShareCents) : null,
+        known ? dollars(item.netProfitCents - line.clientShareCents) : null,
+        null,
+      ],
+    });
+    const changedCents = line.netCents - item.netProfitCents;
+    if (changedCents !== 0) {
+      rows.push({
+        day: item.row.soldOn,
+        cells: [
+          ...ownerCells(item.row, item.row.soldOn, item.row.marketplace, item.row.title),
+          dollars(changedCents),
+          null,
+          dollars(changedCents),
+          CHANGED_NOTE,
+        ],
+      });
+    }
+  }
+  for (const kept of keep.lines) {
+    if (kept.item !== null) continue;
+    const { line } = kept;
+    const owner: ExportOwner = {
+      ownership: 'client',
+      clientNumber: clientNumber(line.clientId),
+      clientCode: line.clientCode,
+    };
+    rows.push({
+      day: kept.day,
+      cells: [
+        ...ownerCells(owner, kept.day, line.marketplace, line.title, lineMoneyCells(kept)),
+        dollars(line.netCents),
+        dollars(line.clientShareCents),
+        dollars(line.sellerShareCents),
+        line.kind === 'return' ? RETURN_NOTE : RETURNED_SINCE_NOTE,
+      ],
+    });
+  }
+  // The sold items are already oldest first; a stable sort slots the other lines in by day.
+  return rows.sort((a, b) => a.day.localeCompare(b.day)).map((row) => row.cells);
+}
+
+/** A paid statement's amounts for a line, in the money columns' order. */
+function lineMoneyCells(kept: KeptLine): CsvCell[] {
+  const { line } = kept;
+  return [
+    dollars(line.salePriceCents),
+    dollars(line.shippingChargedCents),
+    dollars(line.feesCents),
+    PAID_STATEMENT_FEES,
+    dollars(line.shippingCents),
+    null,
+    null,
+  ];
+}
+
+/**
+ * The columns before the profit for a row that is not a sold item: the day, the marketplace,
+ * and whose it is, with the money columns given or left empty.
+ */
+function ownerCells(
+  owner: ExportOwner,
+  day: string,
+  marketplace: SalesExportRow['marketplace'],
+  title: string | null,
+  moneyCells: CsvCell[] = [null, null, null, null, null, null, null],
+): CsvCell[] {
+  return [
+    day,
+    MARKETPLACE_NAMES[marketplace],
+    null,
+    clientText(owner),
+    owner.clientCode,
+    title,
+    null,
+    null,
+    ...moneyCells,
   ];
 }
 
@@ -307,7 +505,8 @@ function checkedTimeZone(timeZone: string): string {
   return timeZone;
 }
 
-function totalsView(totals: ReportTotals): ReportTotalsView {
+/** The totals, with what the seller keeps of them for a seller with clients (`keep`). */
+function totalsView(totals: ReportTotals, keep?: KeepTotals | null): ReportTotalsView {
   return {
     salesCount: totals.salesCount,
     itemsSold: totals.itemsSold,
@@ -318,6 +517,7 @@ function totalsView(totals: ReportTotals): ReportTotalsView {
     ...optional('costOfGoods', moneyOrNull(totals.costOfGoodsCents)),
     missingCostCount: totals.missingCostCount,
     ...optional('netProfit', moneyOrNull(totals.netProfitCents)),
+    ...(keep === null || keep === undefined ? {} : { keep: finalKeepView(keep) }),
   };
 }
 

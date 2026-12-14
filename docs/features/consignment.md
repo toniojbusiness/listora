@@ -4,7 +4,9 @@ When a client's item sells, fees and shipping come off first, then the seller an
 share what is left under the account's deal. This feature holds the deal's terms, the split of
 each sale, the monthly statement per client, payouts marked paid, the supplies log, and the
 seller's take-home. Listora moves no money: the seller pays each client by hand and marks the
-statement paid. Clients and whose each item is are in [clients.md](clients.md).
+statement paid. Clients and whose each item is are in [clients.md](clients.md). The profit
+dashboard, Today's money, and Reports read the same lines to say what the seller keeps
+([profit.md](profit.md#what-the-seller-keeps)).
 
 Code: `packages/consignment` (the rules, pure: `terms.ts`, `split.ts`, `lines.ts`,
 `statement.ts`, `take-home.ts`, `supplies.ts`, `month.ts`; and `store.ts`, which reads the sales
@@ -196,7 +198,8 @@ iPhone, and later the web.
   months before, never past this month; two columns in a wide window:
   - **Your take-home**: the seller's share of the clients' items, the profit of their own,
     supplies off, and the take-home, marked estimated while a sale it counts is. It says that
-    the profit dashboard, Today, and Reports show the whole shop before the clients' shares.
+    the profit dashboard, Today, and Reports show what the seller keeps too, before supplies
+    ([profit.md](profit.md#what-the-seller-keeps)).
   - **Payday**: what is owed and already paid, and each client by number with their color, how
     they are paid, and where their statement stands ("Owed", "1 estimated", "Paid Dec 5",
     "Nothing owed", "Settled in December"). A row opens the statement.
@@ -272,10 +275,6 @@ a label and a handle, never an account or card number, as on the client's profil
 
 ## Open items
 
-- **The whole shop's profit elsewhere.** The profit dashboard (`getProfit`), Today's money
-  summary, and Reports' year (`getYearReport`, the sales CSV) count a client's sale in full,
-  before the client's share. The take-home card and the sale's "Profit before the split" say
-  so; those three screens need the seller's share, or a label, of their own.
 - **The deal's terms have no screen.** The API lists, adds, and deletes versions
   (`listConsignmentTerms`); the app shows each line's rate but not the terms, and the one
   deal is the standard one until a version is recorded through the API.
