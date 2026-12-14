@@ -40,9 +40,3 @@ export function momentDay(
     ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
   }).format(moment);
 }
-
-/** The computer's IANA time zone, which says what day it is for the seller. */
-export function browserTimeZone(): string | undefined {
-  const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return zone === '' ? undefined : zone;
-}

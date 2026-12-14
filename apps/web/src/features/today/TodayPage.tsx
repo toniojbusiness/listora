@@ -11,8 +11,8 @@ import {
   LoadingState,
   Page,
 } from '../../design/index.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { cardContent } from './card-content.ts';
-import { browserTimeZone } from './dates.ts';
 import { moneyContent } from './money-content.ts';
 import { MoneySummary } from './MoneySummary.tsx';
 import './today.css';
@@ -21,16 +21,11 @@ import { TodayCardView } from './TodayCardView.tsx';
 /** The query Today reads. The time zone says what day it is for her, which the server counts from. */
 export function useToday() {
   const api = useApi();
-  const timeZone = browserTimeZone();
+  const timeZone = sellerTimeZone();
   return useQuery({
-    queryKey: ['today', timeZone ?? null],
+    queryKey: ['today', timeZone],
     queryFn: async ({ signal }) =>
-      unwrap(
-        await api.GET('/v1/today', {
-          signal,
-          params: { query: timeZone === undefined ? {} : { timeZone } },
-        }),
-      ),
+      unwrap(await api.GET('/v1/today', { signal, params: { query: { timeZone } } })),
   });
 }
 

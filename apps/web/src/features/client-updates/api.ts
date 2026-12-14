@@ -5,12 +5,8 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import type { Channel, ClientUpdate } from './words.ts';
-
-/** The seller's own time zone, as the browser knows it: the server counts days and months in it. */
-export function sellerTimeZone(): string {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
 
 const ROOT = 'client-updates';
 const listKey = (timeZone: string) => [ROOT, 'list', timeZone] as const;

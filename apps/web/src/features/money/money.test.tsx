@@ -7,9 +7,10 @@ import { afterEach, expect, test } from 'vitest';
 import { AppContext } from '../../app-context.tsx';
 import { dismissToasts } from '../../design/index.ts';
 import { errorResponse } from '../../testing/app.tsx';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { feature } from './feature.ts';
 import { EveryoneMoneySection, MoneySection, owedNow } from './MoneySection.tsx';
-import { currentMonthIn, monthTitle, sellerTimeZone, shiftMonth, todayIn } from './month.ts';
+import { currentMonthIn, monthTitle, shiftMonth, todayIn } from './month.ts';
 import { SaleSplitSection } from './SaleSplitSection.tsx';
 import { openMoney, type Answer } from './testing/api.tsx';
 import {
@@ -643,7 +644,7 @@ async function drawSection(section: ReactNode, answer: Answer) {
       </QueryClientProvider>
     </AppContext>,
   );
-  return { ...money, section: within(drawn.container) };
+  return { ...money, section: within(drawn.container), container: drawn.container };
 }
 
 test("a client's page says what they are owed now and lists their statements", async () => {
@@ -823,8 +824,10 @@ test("a bundle names each item, a paid line says when, and a sale of the seller'
       saleLine({ title: 'Wool Scarf', clientCode: 'QAB002', kind: 'return', net: usd(-90_00) }),
     ],
   });
-  const { section, app } = await drawSection(<SaleSplitSection saleId="sale-1" />, ({ path }) =>
-    path === '/v1/consignment/sales/sale-1/split' ? Response.json(split) : undefined,
+  const { section, app, container } = await drawSection(
+    <SaleSplitSection saleId="sale-1" />,
+    ({ path }) =>
+      path === '/v1/consignment/sales/sale-1/split' ? Response.json(split) : undefined,
   );
   expect(await section.findByText('Linen Blend Blazer')).toBeDefined();
   expect(section.getByText('Returned: Wool Scarf')).toBeDefined();
@@ -833,14 +836,12 @@ test("a bundle names each item, a paid line says when, and a sale of the seller'
     section.getByText('Taken back from what was shared').closest('div')?.textContent,
   ).toContain('-$90.00');
 
+  // A sale with nothing to split draws nothing, so the sale's page leaves the section out.
   split = saleSplit({ lines: [], sitePayoutAllowed: false });
   await app.services.queryClient.invalidateQueries();
-  expect(
-    await section.findByText(
-      "Nothing to split: this sale has no client's item, or it was canceled or returned before it was paid out.",
-    ),
-  ).toBeDefined();
-  expect(section.queryByText('Linen Blend Blazer')).toBeNull();
+  await waitFor(() => {
+    expect(container.textContent).toBe('');
+  });
 });
 
 test("a split that cannot be read says so in the API's words and tries again", async () => {

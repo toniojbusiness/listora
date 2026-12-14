@@ -5,6 +5,7 @@ import type { components } from '@listora/api-contract/types';
 
 import type { ApiClient } from '../../api/client.ts';
 import { ApiProblem, unwrap } from '../../api/problem.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 
 export type Backup = components['schemas']['Backup'];
 export type BackupPhoto = components['schemas']['BackupPhoto'];
@@ -78,7 +79,7 @@ const GONE = new Set([403, 404, 410]);
 
 export function createBackupSource(options: BackupSourceOptions): BackupSource {
   const { api } = options;
-  const timeZone = options.timeZone ?? (() => new Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const timeZone = options.timeZone ?? sellerTimeZone;
   const send = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
   const photoOrigin = new URL(options.photoBaseUrl).origin;
 

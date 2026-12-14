@@ -6,7 +6,7 @@ import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-quer
 import { newIdempotencyKey } from '../../api/client.ts';
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
-import { sellerTimeZone } from './month.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import type { ClientStatement, Money } from './words.ts';
 
 export const moneyKeys = {

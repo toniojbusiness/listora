@@ -34,7 +34,7 @@ export function PickupsSection({ client }: { readonly client: Client }) {
           New pickup
         </Button>
       </Row>
-      <PickupsClock clock={clock.data} showsClient={false} />
+      <PickupsClock clock={clock.data} showsClient={false} headingLevel={3} />
       <NewPickupDialog
         key={newPickup.formKey}
         open={newPickup.open}

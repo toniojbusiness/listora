@@ -182,11 +182,6 @@ export function isSaleSort(value: string): value is SaleSort {
   return SALE_SORTS.some((sort) => sort.value === value);
 }
 
-/** The computer's IANA time zone, which the server counts days and months in. */
-export function sellerTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
 /** "1 sale" or "3 sales": a count in words. */
 export function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${String(count)} ${many}`;

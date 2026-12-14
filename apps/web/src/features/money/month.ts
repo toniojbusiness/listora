@@ -3,11 +3,6 @@
 // This file names months and days and steps from one month to the next. It never counts days:
 // how long ago, how many left, and every gap are the server's.
 
-/** The seller's IANA time zone, as the browser has it: `America/New_York`. */
-export function sellerTimeZone(): string {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
-
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
 
 /** `2026-12-14` for the day `now` falls on in `timeZone`: the seller's today. */

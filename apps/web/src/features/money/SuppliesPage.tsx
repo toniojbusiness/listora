@@ -21,13 +21,13 @@ import {
   Section,
   toast,
 } from '../../design/index.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { AddSupplyDialog } from './dialogs.tsx';
 import { SuppliesSummary } from './MoneyPage.tsx';
 import {
   currentMonthIn,
   isMonth,
   monthTitle,
-  sellerTimeZone,
   shortDayText,
   yearOf,
 } from './month.ts';

@@ -23,7 +23,8 @@ import {
   type TableColumn,
 } from '../../design/index.ts';
 import { Deducted, KeepFigure, KeepParts, keepTitle, Result } from '../sales/amounts.tsx';
-import { marketplaceName, monthName, plural, salesCounts, sellerTimeZone } from '../sales/words.ts';
+import { marketplaceName, monthName, plural, salesCounts } from '../sales/words.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { ExportSection } from './ExportSection.tsx';
 import {
   costNote,

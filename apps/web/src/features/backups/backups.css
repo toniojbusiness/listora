@@ -1,6 +1,4 @@
-/* The Backup screen's own pieces: the tile an icon sits on (the iPad's `IconTile`) and the bar
-   that fills as photos are fetched. Both are asked for in the design language; until they are
-   there, they live here, on the design tokens only. */
+/* The Backup screen's own layout, on the design tokens only. */
 
 .backups-card-head {
   display: flex;
@@ -29,46 +27,6 @@
 
 .backups-card-detail[data-failed] {
   color: var(--danger);
-}
-
-.backups-tile {
-  display: grid;
-  place-items: center;
-  flex: none;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
-  border-radius: var(--radiusMedium);
-  background: var(--brandSoft);
-  color: var(--brand);
-}
-
-.backups-tile[data-tone='neutral'] {
-  background: var(--surfaceSecondary);
-  color: var(--textSecondary);
-}
-
-.backups-progress {
-  appearance: none;
-  display: block;
-  inline-size: 100%;
-  block-size: 0.375rem;
-  border: 0;
-  border-radius: var(--radiusTight);
-  background: var(--surfaceSecondary);
-  color: var(--brand);
-  overflow: hidden;
-}
-
-.backups-progress::-webkit-progress-bar {
-  background: var(--surfaceSecondary);
-}
-
-.backups-progress::-webkit-progress-value {
-  background: var(--brand);
-}
-
-.backups-progress::-moz-progress-bar {
-  background: var(--brand);
 }
 
 .backups-footnote {

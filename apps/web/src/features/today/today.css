@@ -1,7 +1,6 @@
 /*
  * Today's own layout. Colors, sizes, and type are the design tokens; nothing here names a raw
- * color or styles a `ds-` class. The card's icon tile and the fact chip are private to this
- * feature until the design language has the iPad's `StampMark` and `Chip`.
+ * color or styles a `ds-` class.
  */
 
 .today-cards {
@@ -57,34 +56,6 @@
 
 .today-card-marks {
   margin-bottom: var(--spacingXxs);
-}
-
-/* The icon tile that stands where an item's photo would: the iPad's stamp mark. */
-.today-mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 4.5rem;
-  height: 4.5rem;
-  border: 2px solid currentcolor;
-  border-radius: var(--radiusSmall);
-  color: var(--brand);
-}
-
-.today-mark[data-attention='true'] {
-  color: var(--warning);
-}
-
-/* One fact of a card: a ship-by date, a bin, a client. */
-.today-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacingXxs);
-  padding: var(--spacingXxs) var(--spacingXs);
-  border-radius: var(--radiusSmall);
-  background: var(--surfaceSecondary);
-  color: var(--textPrimary);
-  font: var(--typeSmallEmphasis);
 }
 
 .today-caught-up {

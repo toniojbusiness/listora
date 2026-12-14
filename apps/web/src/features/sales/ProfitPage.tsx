@@ -24,6 +24,7 @@ import {
   Stack,
   type TableColumn,
 } from '../../design/index.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { Deducted, KeepParts, keepTitle, Result, Stat } from './amounts.tsx';
 import {
   currentPeriod,
@@ -43,7 +44,6 @@ import {
   percent,
   plural,
   roi,
-  sellerTimeZone,
 } from './words.ts';
 import type { components } from '@listora/api-contract/types';
 

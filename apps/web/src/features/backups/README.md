@@ -67,7 +67,7 @@ builder.ts            Makes a backup from a source into a file.
 source.ts             The reads: the API, the photo host.
 destination.ts        Where a full backup is written: a picked file, or Downloads.
 zip.ts                The zip writer. checksum.ts, password.ts, format.ts.
-backups.css           The icon tile and the progress bar, until the design language has them.
+backups.css           The screen's own layout, on the design tokens.
 testing/zips.ts       What the tests share: a file in memory, reading a zip back, bsdtar.
 ```
 

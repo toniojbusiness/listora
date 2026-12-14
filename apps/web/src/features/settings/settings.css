@@ -25,19 +25,6 @@
   overflow-wrap: anywhere;
 }
 
-.settings-avatar {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 4.5rem;
-  height: 4.5rem;
-  border-radius: 50%;
-  background: var(--brandSoft);
-  color: var(--brand);
-  font: var(--typeTitle);
-  font-family: var(--fontDisplay);
-}
-
 .settings-form {
   display: flex;
   flex-direction: column;

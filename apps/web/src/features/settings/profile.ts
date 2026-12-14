@@ -29,16 +29,3 @@ export function profileTitle(profile: Profile): string {
   return profile.displayName ?? profile.businessName ?? 'Add your name';
 }
 
-/**
- * The letters on the round mark: the first letters of the first two words of her name, else of
- * the business, else the first letter of the email.
- */
-export function profileInitials(profile: Profile, signedInEmail: string): string {
-  const source = profile.displayName ?? profile.businessName ?? profile.email ?? signedInEmail;
-  const words = source
-    .split(/[\s@._-]+/u)
-    .filter((word) => word !== '')
-    .slice(0, profile.displayName === undefined && profile.businessName === undefined ? 1 : 2);
-  const letters = words.map((word) => Array.from(word)[0] ?? '').join('');
-  return letters === '' ? '?' : letters.toUpperCase();
-}

@@ -12,8 +12,9 @@ import {
 } from '../../design/index.ts';
 import { problemWords } from '../../api/problem.ts';
 import type { Client } from '../../frame/feature.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { StatementRows, statementsPath } from './parts.tsx';
-import { currentMonthIn, monthTitle, sellerTimeZone } from './month.ts';
+import { currentMonthIn, monthTitle } from './month.ts';
 import { useClientStatements, usePayday, useTakeHome } from './queries.ts';
 import { clientLabel, type Money as MoneyAmount, type StatementSummary } from './words.ts';
 

@@ -7,18 +7,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { newIdempotencyKey } from '../../api/client.ts';
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 
 export type PickupClock = components['schemas']['PickupClock'];
 export type PickupDetail = components['schemas']['PickupClockPickupDetail'];
 export type ClientPickup = components['schemas']['ClientPickup'];
-
-/**
- * The seller's time zone as this computer keeps it (`America/New_York`). The server reads her
- * calendar day in it; the page only passes it on.
- */
-export function sellerTimeZone(): string {
-  return new Intl.DateTimeFormat().resolvedOptions().timeZone;
-}
 
 /** Every query of this feature starts with this, so one change asks all of them again. */
 const PICKUPS_KEY = ['pickups'] as const;

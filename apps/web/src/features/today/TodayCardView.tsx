@@ -1,4 +1,12 @@
-import { ButtonLink, Card, Icon, Stamp, StatusBadge, Thumbnail } from '../../design/index.ts';
+import {
+  ButtonLink,
+  Chip,
+  Stamp,
+  StampMark,
+  StatusBadge,
+  TagCard,
+  Thumbnail,
+} from '../../design/index.ts';
 import type { CardContent, CardFact } from './card-content.ts';
 
 /** A fact as a chip; one the card calls out is drawn as a status that needs her. */
@@ -7,26 +15,24 @@ function FactChip({ fact }: { readonly fact: CardFact }) {
     return <StatusBadge status={{ tone: 'action_needed', label: fact.text }} />;
   }
   return (
-    <span className="today-chip">
-      <Icon name={fact.icon} size={14} />
+    <Chip icon={fact.icon} emphasis="muted">
       {fact.text}
-    </span>
+    </Chip>
   );
 }
 
 /**
- * One thing that needs the seller, as on the iPad: the item's photo or the kind's icon, how
- * urgent it is, the server's title and detail, its facts, and its one action.
+ * One thing that needs the seller, as on the iPad: a card shaped like a price tag, with the
+ * item's photo or the kind's stamped mark, how urgent it is, the server's title and detail, its
+ * facts, and its one action.
  */
 export function TodayCardView({ card }: { readonly card: CardContent }) {
   return (
-    <Card>
+    <TagCard>
       <article className="today-card" aria-label={card.title}>
         <div className="today-card-head">
           {card.thumbnailUrl === undefined ? (
-            <span className="today-mark" data-attention={card.iconAttention} aria-hidden="true">
-              <Icon name={card.icon} size={28} />
-            </span>
+            <StampMark icon={card.icon} tone={card.iconAttention ? 'warning' : 'brand'} />
           ) : (
             <Thumbnail src={card.thumbnailUrl} />
           )}
@@ -60,6 +66,6 @@ export function TodayCardView({ card }: { readonly card: CardContent }) {
           </ButtonLink>
         )}
       </article>
-    </Card>
+    </TagCard>
   );
 }

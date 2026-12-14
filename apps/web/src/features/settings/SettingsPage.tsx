@@ -1,5 +1,6 @@
 import { useSession, useSessionState } from '../../app-context.tsx';
 import {
+  Avatar,
   Button,
   ButtonLink,
   Card,
@@ -11,9 +12,10 @@ import {
   Page,
   Section,
   StatusBadge,
+  avatarInitials,
 } from '../../design/index.ts';
 import { connectionsSummary } from './marketplaces.ts';
-import { profileInitials, profileTitle } from './profile.ts';
+import { profileTitle } from './profile.ts';
 import { useConnections, useProfile } from './queries.ts';
 import './settings.css';
 
@@ -35,9 +37,15 @@ function ProfileCard({ signedInEmail }: { readonly signedInEmail: string }) {
   return (
     <Card padding="lg">
       <div className="settings-profile">
-        <span className="settings-avatar" aria-hidden="true">
-          {profileInitials(profile.data, signedInEmail)}
-        </span>
+        <Avatar
+          initials={avatarInitials([
+            profile.data.displayName,
+            profile.data.businessName,
+            profile.data.email,
+            signedInEmail,
+          ])}
+          size="large"
+        />
         <div className="settings-profile-words">
           <p className="ds-type-title3">{profileTitle(profile.data)}</p>
           <p className="ds-type-subheadline ds-text-secondary">

@@ -7,7 +7,7 @@ import { problemWords, unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import { Banner, Button, Card, List, ListRow, Section, Stack } from '../../design/index.ts';
 import { cleanFileName, saveFile } from '../../frame/download.ts';
-import { sellerTimeZone } from '../sales/words.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { exportDone, type CsvExport } from './words.ts';
 
 const FALLBACK_NAME = 'listora-export.csv';

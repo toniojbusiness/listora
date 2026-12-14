@@ -1,10 +1,12 @@
 // The split on a sale's page: each client's item of the sale with what was left after fees and
 // shipping, the client's share, and the seller's. While the fees are an estimate it says so and
 // takes the payout the site showed; once a line is on a paid statement it shows as it was paid.
-// A sale with no client's item says there is nothing to split.
 //
 // It is the `split` section of a sale's page (`saleSections` in feature.ts): the sales feature
-// draws the heading and this draws what is under it, as the iPad's `saleSplit` slot.
+// draws the heading and this draws what is under it, as the iPad's `saleSplit` slot. For a sale
+// with nothing to split (her own item, or one canceled or returned before it was paid out) it
+// draws nothing, and the sales page leaves the section out, heading and all. It draws nothing
+// while the split is being read either, so no heading stands for a moment over a sale of hers.
 import { useState } from 'react';
 
 import { problemWords } from '../../api/problem.ts';
@@ -17,7 +19,6 @@ import {
   Fact,
   Facts,
   Money,
-  Skeleton,
   Stack,
   StatusBadge,
 } from '../../design/index.ts';
@@ -87,42 +88,29 @@ export function SaleSplitSection({ saleId }: { readonly saleId: string }) {
 
   const split = query.data;
   if (split === undefined) {
+    if (!query.isError) return null;
     return (
       <Card>
-        {query.isError ? (
-          <Stack gap="sm">
-            <p className="money-words" role="alert">
-              {problemWords(query.error).message}
-            </p>
-            <div>
-              <Button
-                onClick={() => {
-                  void query.refetch();
-                }}
-              >
-                Try again
-              </Button>
-            </div>
-          </Stack>
-        ) : (
-          <div role="status" aria-label="Loading the split">
-            <Skeleton width="long" />
+        <Stack gap="sm">
+          <p className="money-words" role="alert">
+            {problemWords(query.error).message}
+          </p>
+          <div>
+            <Button
+              onClick={() => {
+                void query.refetch();
+              }}
+            >
+              Try again
+            </Button>
           </div>
-        )}
+        </Stack>
       </Card>
     );
   }
 
   const first = split.lines[0];
-  if (first === undefined) {
-    // The sales page draws this section's heading for every sale, so one with no split says so.
-    return (
-      <p className="money-words">
-        Nothing to split: this sale has no client&apos;s item, or it was canceled or returned before
-        it was paid out.
-      </p>
-    );
-  }
+  if (first === undefined) return null;
 
   const site = marketplaceName(first.marketplace);
   const type = (): void => {

@@ -16,7 +16,8 @@ import {
   TextField,
   toast,
 } from '../../design/index.ts';
-import { monthOfDay, monthTitle, sellerTimeZone, todayIn } from './month.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
+import { monthOfDay, monthTitle, todayIn } from './month.ts';
 import { useMoneyActions } from './queries.ts';
 import {
   canPay,

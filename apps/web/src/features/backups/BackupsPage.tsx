@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
-import { Card, Page, Section, Stack } from '../../design/index.ts';
+import { Card, IconTile, Page, Section, Stack } from '../../design/index.ts';
 
-import { BackupCard, IconTile } from './BackupCard.tsx';
+import { BackupCard } from './BackupCard.tsx';
 import type { BackupModel } from './model.ts';
 import { LostPasswordWarning, PasswordDialog } from './PasswordDialog.tsx';
 import { useBackupModel } from './use-backup-model.ts';
@@ -56,7 +56,7 @@ export function BackupsPage({ model: given }: { readonly model?: BackupModel }) 
       >
         <Card variant="flat">
           <div className="backups-card-head">
-            <IconTile icon="calendar" tone="neutral" />
+            <IconTile icon="calendar" size="card" />
             <div className="backups-card-words">
               <h3 className="backups-card-title">The weekly backup is made on your iPad</h3>
               <p className="backups-card-detail">

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 
 import { canSaveLayout, chosenLayout, layoutLength, MAX_LAYOUT_LENGTH } from './listing-layout.ts';
 import { connectionsSummary, marketplaceName, modeLabel } from './marketplaces.ts';
-import { profileChanged, profileInitials, profileReplace, profileTitle } from './profile.ts';
+import { profileChanged, profileReplace, profileTitle } from './profile.ts';
 import type { Connection, DescriptionStyle } from './queries.ts';
 
 test('saving a profile sends both names trimmed, and leaves out one that was emptied', () => {
@@ -32,12 +32,6 @@ test('the profile leads with her name, else the business, else an invitation', (
   );
   expect(profileTitle({ businessName: 'Second Spin' })).toBe('Second Spin');
   expect(profileTitle({})).toBe('Add your name');
-
-  expect(profileInitials({ displayName: 'sam rivera' }, 'x@example.com')).toBe('SR');
-  expect(profileInitials({ businessName: 'Second Spin Vintage' }, 'x@example.com')).toBe('SS');
-  expect(profileInitials({ email: 'seller@example.com' }, '')).toBe('S');
-  expect(profileInitials({}, 'e2e@listora.test')).toBe('E');
-  expect(profileInitials({}, '')).toBe('?');
 });
 
 const style: DescriptionStyle = {

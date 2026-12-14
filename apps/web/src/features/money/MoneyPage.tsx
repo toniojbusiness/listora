@@ -19,7 +19,8 @@ import {
   Stack,
   formatMoney,
 } from '../../design/index.ts';
-import { currentMonthIn, isMonth, sellerTimeZone } from './month.ts';
+import { sellerTimeZone } from '../../frame/time-zone.ts';
+import { currentMonthIn, isMonth } from './month.ts';
 import { MonthStepper, Standing, colorOf, statementPath, suppliesPath } from './parts.tsx';
 import { usePayday, useSupplies, useTakeHome } from './queries.ts';
 import {

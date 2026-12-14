@@ -1,6 +1,14 @@
 import type { ReactNode } from 'react';
 
-import { Button, Card, Icon, Row, Spinner, Stack, type IconName } from '../../design/index.ts';
+import {
+  Button,
+  Card,
+  IconTile,
+  ProgressBar,
+  Row,
+  Spinner,
+  Stack,
+} from '../../design/index.ts';
 
 import type { BackupProgress, BuiltBackup } from './builder.ts';
 import { fileSize } from './format.ts';
@@ -8,15 +16,6 @@ import type { BackupPhase } from './model.ts';
 import type { BackupKind } from './source.ts';
 
 import './backups.css';
-
-/** An icon on a soft tile, as the iPad's `IconTile`. */
-export function IconTile({ icon, tone }: { readonly icon: IconName; readonly tone?: 'neutral' }) {
-  return (
-    <span className="backups-tile" data-tone={tone} aria-hidden="true">
-      <Icon name={icon} size={22} />
-    </span>
-  );
-}
 
 const TITLE: Readonly<Record<BackupKind, string>> = {
   small: 'Records to email',
@@ -97,11 +96,10 @@ export function BackupCard({
       action = (
         <Stack gap="sm">
           {phase.progress.step === 'photos' && phase.progress.total > 0 ? (
-            <progress
-              className="backups-progress"
+            <ProgressBar
               value={phase.progress.done}
-              max={phase.progress.total}
-              aria-label="Getting your photos"
+              total={phase.progress.total}
+              label="Getting your photos"
             />
           ) : (
             <Spinner label="Making the backup" />
@@ -153,7 +151,7 @@ export function BackupCard({
     <Card variant="flat">
       <Stack gap="sm">
         <div className="backups-card-head">
-          <IconTile icon={kind === 'small' ? 'mail' : 'lock'} />
+          <IconTile icon={kind === 'small' ? 'mail' : 'lock'} tone="brand" size="card" />
           <div className="backups-card-words">
             <h3 className="backups-card-title">{title}</h3>
             <p

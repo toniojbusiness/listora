@@ -9,10 +9,13 @@ import { PickupCards, PickupItems } from './PickupParts.tsx';
 export function PickupsClock({
   clock,
   showsClient,
+  headingLevel = 2,
 }: {
   readonly clock: PickupClock;
   /** True where the clock is every client's, so each row and card says whose it is. */
   readonly showsClient: boolean;
+  /** 3 where the clock sits inside a section of another page: a client's page. */
+  readonly headingLevel?: 2 | 3;
 }) {
   const { today } = clock;
   // The server's order, kept: the ones that still need the seller, then the finished ones.
@@ -22,6 +25,7 @@ export function PickupsClock({
     <Stack gap="lg">
       {clock.giveBack.length === 0 ? null : (
         <Section
+          headingLevel={headingLevel}
           title="Give back"
           detail="Their 90 days ended. When you hand one back, mark it Returned in the Listora app, and its listing comes down."
         >
@@ -35,6 +39,7 @@ export function PickupsClock({
       )}
       {clock.stillListed.length === 0 ? null : (
         <Section
+          headingLevel={headingLevel}
           title="Returned, still listed"
           detail="You gave these back, but a buyer can still buy them until the listing is down."
         >
@@ -47,7 +52,11 @@ export function PickupsClock({
         </Section>
       )}
       {clock.headsUp.length === 0 ? null : (
-        <Section title="Going back soon" detail="Drop the price or push them once more.">
+        <Section
+          headingLevel={headingLevel}
+          title="Going back soon"
+          detail="Drop the price or push them once more."
+        >
           <PickupItems
             label="Going back soon"
             items={clock.headsUp}
@@ -57,7 +66,11 @@ export function PickupsClock({
         </Section>
       )}
       {open.length === 0 ? null : (
-        <Section title="On the clock" detail="The pickup that goes back soonest comes first.">
+        <Section
+          headingLevel={headingLevel}
+          title="On the clock"
+          detail="The pickup that goes back soonest comes first."
+        >
           <PickupCards
             label="Pickups on the clock"
             pickups={open}
@@ -67,7 +80,11 @@ export function PickupsClock({
         </Section>
       )}
       {finished.length === 0 ? null : (
-        <Section title="Finished" detail="Everything sold or went back.">
+        <Section
+          headingLevel={headingLevel}
+          title="Finished"
+          detail="Everything sold or went back."
+        >
           <PickupCards
             label="Finished pickups"
             pickups={finished}

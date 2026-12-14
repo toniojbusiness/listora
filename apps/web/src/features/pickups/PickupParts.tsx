@@ -1,15 +1,13 @@
 // The pieces the pickups screens are drawn from: a pickup's card, and an item's row. They show
 // the server's dates, days, and words as sent (words.ts), as `PickupCardView` and
 // `PickupItemRow` do on the iPad.
-import { Link } from 'react-router';
-
 import {
   BrightTag,
   Card,
   ClientMark,
   clientColorNamed,
   CodeChip,
-  Icon,
+  LinkCard,
   List,
   ListRow,
   Money,
@@ -96,7 +94,7 @@ export function PickupFacts({
 
 /**
  * One pickup as a card that opens it: the day the bag was collected, whose it was where the
- * list mixes clients, its clock, and its items in a line. A finished pickup reads quieter.
+ * list mixes clients, its clock, and its items in a line.
  */
 export function PickupCard({
   pickup,
@@ -110,37 +108,25 @@ export function PickupCard({
 }) {
   const { client } = pickup;
   return (
-    <li className="pickups-card">
-      <Card variant={pickup.open ? 'elevated' : 'flat'}>
-        <Stack gap="sm">
-          <div className="pickups-card-head">
-            {showsClient ? (
-              <ClientMark
-                color={clientColorNamed(client.color, client.number)}
-                letters={client.codeLetters}
-                size="row"
-              />
-            ) : null}
-            <div className="pickups-card-heading">
-              <Link
-                className={
-                  pickup.open
-                    ? 'pickups-card-link ds-type-headline'
-                    : 'pickups-card-link ds-type-headline ds-text-secondary'
-                }
-                to={pickupPath(pickup.id)}
-              >
-                {pickupTitle(pickup, today)}
-              </Link>
-              {showsClient ? (
-                <span className="ds-type-subheadline ds-text-secondary">{clientLabel(client)}</span>
-              ) : null}
-            </div>
-            <Icon name="chevronRight" size={18} className="pickups-card-chevron" />
-          </div>
-          <PickupFacts pickup={pickup} today={today} />
-        </Stack>
-      </Card>
+    <li>
+      <LinkCard
+        to={pickupPath(pickup.id)}
+        title={pickupTitle(pickup, today)}
+        {...(showsClient
+          ? {
+              leading: (
+                <ClientMark
+                  color={clientColorNamed(client.color, client.number)}
+                  letters={client.codeLetters}
+                  size="row"
+                />
+              ),
+              subtitle: clientLabel(client),
+            }
+          : {})}
+      >
+        <PickupFacts pickup={pickup} today={today} />
+      </LinkCard>
     </li>
   );
 }
