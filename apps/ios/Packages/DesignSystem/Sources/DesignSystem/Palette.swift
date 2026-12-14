@@ -167,7 +167,7 @@ extension Palette {
         switch color {
         case .coral: clientCoral
         case .tangerine: clientTangerine
-        case .marigold: clientMarigold
+        case .sunflower: clientSunflower
         case .lime: clientLime
         case .emerald: clientEmerald
         case .teal: clientTeal
@@ -192,7 +192,7 @@ extension Palette {
         ink: ColorToken(light: 0xA34207, dark: 0xFFAC63),
     )
 
-    private static let clientMarigold = ClientColorTokens(
+    private static let clientSunflower = ClientColorTokens(
         fill: ColorToken(light: 0x8A7000, dark: 0xF2D43D),
         onFill: ColorToken(light: 0xFFFFFF, dark: 0x2E2000),
         soft: ColorToken(light: 0xF6EDC4, dark: 0x3A3008),

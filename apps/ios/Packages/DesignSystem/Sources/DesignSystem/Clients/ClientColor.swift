@@ -5,14 +5,15 @@ import SwiftUI
 /// shades, named rather than picked freely, so every one is known to read in light and dark mode
 /// (``Palette/client(_:)``, `ClientColorTests`). A client's record keeps the name (`rawValue`), never
 /// a color value, so another app of Listora's shows the same client in its own rendering of the
-/// same name.
+/// same name. The names are the contract's (`KnownClientColor`), which is an open set: a name this
+/// build does not know is not an error (``named(_:clientNumber:)``).
 ///
 /// The color is never the only mark: a client's rows and tags always carry their number or code
 /// in words too.
 public enum ClientColor: String, CaseIterable, Identifiable, Sendable {
     case coral
     case tangerine
-    case marigold
+    case sunflower
     case lime
     case emerald
     case teal
@@ -38,7 +39,7 @@ public enum ClientColor: String, CaseIterable, Identifiable, Sendable {
     /// The order new clients are offered colors in: neighbors on the wheel are kept apart, so the
     /// first few clients look as different from each other as the set allows.
     public static let suggestionOrder: [ClientColor] = [
-        .magenta, .teal, .tangerine, .cobalt, .lime, .violet, .coral, .sky, .marigold, .emerald,
+        .magenta, .teal, .tangerine, .cobalt, .lime, .violet, .coral, .sky, .sunflower, .emerald,
     ]
 
     /// The color suggested for a client by its number (1, 2, ...): the next one in

@@ -29,10 +29,13 @@ struct ClientColorTests {
     }
 
     @Test
-    func `there are ten client colors, each with its own name`() {
-        #expect(ClientColor.allCases.count == 10)
-        #expect(Set(ClientColor.allCases.map(\.rawValue)).count == 10)
-        #expect(ClientColor.magenta.rawValue == "magenta")
+    func `the ten client colors have the names a client's record keeps`() {
+        // The names of the contract's KnownClientColor, which the server stores and every app
+        // of Listora's reads: renaming one here would lose that color on every client who has it.
+        #expect(ClientColor.allCases.map(\.rawValue) == [
+            "coral", "tangerine", "sunflower", "lime", "emerald", "teal", "sky", "cobalt", "violet", "magenta",
+        ])
+        #expect(ClientColor.sunflower.title == "Sunflower")
         #expect(ClientColor.magenta.title == "Magenta")
     }
 
@@ -107,8 +110,19 @@ struct ClientColorTests {
     @Test
     func `a client's saved color name is used, and an unknown or missing one falls back to the suggestion`() {
         #expect(ClientColor.named("teal", clientNumber: 1) == .teal)
-        #expect(ClientColor.named("chartreuse", clientNumber: 1) == ClientColor.suggested(forClientNumber: 1))
+        #expect(ClientColor.named("sunflower", clientNumber: 1) == .sunflower)
         #expect(ClientColor.named(nil, clientNumber: 3) == ClientColor.suggested(forClientNumber: 3))
+        // The contract's color names are an open set: a shade added later, an old name, or a
+        // name in another case never fails, and the client still gets a color of their own.
+        for unknown in ["chartreuse", "marigold", "Teal", "", "#FF0000"] {
+            for number in [1, 2, 7, 12] {
+                #expect(
+                    ClientColor.named(unknown, clientNumber: number) == ClientColor.suggested(forClientNumber: number),
+                    "\(unknown) for client \(number)",
+                )
+            }
+        }
+        #expect(ClientColor(rawValue: "chartreuse") == nil)
     }
 
     @Test
@@ -209,7 +223,7 @@ struct PhotoWallTests {
     @Test
     func `a color swatch meets the tap target, and a client's mark keeps its size`() {
         for typeSize in [DynamicTypeSize.large, .accessibility5] {
-            let swatch = size(of: ClientColorSwatch(.marigold, isSelected: true) {}, width: 390, typeSize: typeSize)
+            let swatch = size(of: ClientColorSwatch(.sunflower, isSelected: true) {}, width: 390, typeSize: typeSize)
             #expect(swatch.width >= Layout.minimumTapTarget)
             #expect(swatch.height >= Layout.minimumTapTarget)
         }
