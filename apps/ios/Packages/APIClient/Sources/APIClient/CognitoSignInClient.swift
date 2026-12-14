@@ -19,8 +19,10 @@ public struct CognitoSignInClient: AccessGrantRefresher {
         let session: String
     }
 
-    private let endpoint: URL
-    private let clientID: String
+    /// A user pool's region and its public app client.
+    public typealias Pool = (region: String, clientID: String)
+
+    private let pool: @Sendable () -> Pool?
     private let session: URLSession
     private let now: @Sendable () -> Date
 
@@ -30,9 +32,18 @@ public struct CognitoSignInClient: AccessGrantRefresher {
         session: URLSession = .shared,
         now: @escaping @Sendable () -> Date = Date.init,
     ) {
-        // The region is validated with the configuration (AWS region names only).
-        endpoint = URL(string: "https://cognito-idp.\(region).amazonaws.com/") ?? URL(filePath: "/")
-        self.clientID = clientID
+        self.init(pool: { (region, clientID) }, session: session, now: now)
+    }
+
+    /// A client of the pool in force when each call is made: a build that finds its server
+    /// (docs/features/server-discovery.md) signs in with the pool it last learned, and with none
+    /// (`pool` answers nil) until it has learned one.
+    public init(
+        pool: @escaping @Sendable () -> Pool?,
+        session: URLSession = .shared,
+        now: @escaping @Sendable () -> Date = Date.init,
+    ) {
+        self.pool = pool
         self.session = session
         self.now = now
     }
@@ -40,11 +51,11 @@ public struct CognitoSignInClient: AccessGrantRefresher {
     /// Emails a one-time code to `email`. An address the pool does not know gets the same answer,
     /// and then a code that never works, so the answer never says who has an account.
     public func requestCode(email: String) async throws(APIFailure) -> Challenge {
-        let reply: CognitoReply = try await call("InitiateAuth", [
+        let reply: CognitoReply = try await call("InitiateAuth") { clientID in [
             "AuthFlow": "USER_AUTH",
             "ClientId": clientID,
             "AuthParameters": ["USERNAME": email, "PREFERRED_CHALLENGE": "EMAIL_OTP"],
-        ])
+        ] }
         guard reply.challengeName == "EMAIL_OTP", let session = reply.session else {
             throw APIFailure(
                 statusCode: nil,
@@ -58,12 +69,12 @@ public struct CognitoSignInClient: AccessGrantRefresher {
 
     /// Exchanges the emailed code for a session.
     public func signIn(_ challenge: Challenge, code: String) async throws(APIFailure) -> AccessGrant {
-        let reply: CognitoReply = try await call("RespondToAuthChallenge", [
+        let reply: CognitoReply = try await call("RespondToAuthChallenge") { clientID in [
             "ChallengeName": "EMAIL_OTP",
             "ClientId": clientID,
             "Session": challenge.session,
             "ChallengeResponses": ["USERNAME": challenge.username, "EMAIL_OTP_CODE": code],
-        ])
+        ] }
         guard let tokens = reply.authenticationResult, let refreshToken = tokens.refreshToken else {
             throw APIFailure(Unreadable())
         }
@@ -75,11 +86,11 @@ public struct CognitoSignInClient: AccessGrantRefresher {
         guard let refreshToken = grant.refreshToken else {
             throw APIFailure(statusCode: 401, code: "unauthenticated", message: Self.signInAgain, retryable: false)
         }
-        let reply: CognitoReply = try await call("InitiateAuth", [
+        let reply: CognitoReply = try await call("InitiateAuth") { clientID in [
             "AuthFlow": "REFRESH_TOKEN_AUTH",
             "ClientId": clientID,
             "AuthParameters": ["REFRESH_TOKEN": refreshToken],
-        ])
+        ] }
         guard let tokens = reply.authenticationResult else { throw APIFailure(Unreadable()) }
         // Cognito returns a new refresh token only when it rotates them.
         return self.grant(tokens, email: grant.email, refreshToken: tokens.refreshToken ?? refreshToken)
@@ -88,7 +99,7 @@ public struct CognitoSignInClient: AccessGrantRefresher {
     /// Revokes the session's refresh token at sign-out, so a copy of it stops working too.
     public func revoke(_ grant: AccessGrant) async throws(APIFailure) {
         guard let refreshToken = grant.refreshToken else { return }
-        let _: Empty = try await call("RevokeToken", ["ClientId": clientID, "Token": refreshToken])
+        let _: Empty = try await call("RevokeToken") { clientID in ["ClientId": clientID, "Token": refreshToken] }
     }
 
     private static let signInAgain = "Your session has ended. Sign in again."
@@ -105,10 +116,19 @@ public struct CognitoSignInClient: AccessGrantRefresher {
     private struct Unreadable: Error {}
     private struct Empty: Decodable {}
 
+    /// Calls the pool in force now; `body` is given its app client.
     private func call<Reply: Decodable>(
         _ operation: String,
-        _ body: [String: Any],
+        _ body: (_ clientID: String) -> [String: Any],
     ) async throws(APIFailure) -> Reply {
+        // The region is validated with the configuration (AWS region names only).
+        guard let pool = pool(),
+              let endpoint = URL(string: "https://cognito-idp.\(pool.region).amazonaws.com/")
+        else {
+            // No pool yet: the build is still finding its server.
+            throw Self.failure(status: 503, type: nil)
+        }
+        let body = body(pool.clientID)
         var request = URLRequest(url: endpoint)
         request.httpMethod = "POST"
         request.setValue("application/x-amz-json-1.1", forHTTPHeaderField: "Content-Type")

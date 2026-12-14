@@ -13,8 +13,13 @@ import OpenAPIURLSession
 /// A read made inside ``OfflineRead/saved(isolation:_:)`` is kept on the device and answered from
 /// there when the server cannot be reached (docs/features/offline.md).
 public struct APIClient: Sendable {
-    public let baseURL: URL
     public let client: Client
+    private let server: ServerAddress
+
+    /// Where requests go now.
+    public var baseURL: URL {
+        server.url()
+    }
 
     /// - Parameter savedAnswers: Where the reads that opted in are kept for when there is no
     ///   connection; the app's own store unless a test passes its own, or nil for none. The store
@@ -26,7 +31,22 @@ public struct APIClient: Sendable {
         savedAnswers: SavedAnswerStore? = .onDevice,
     ) {
         self.init(
-            baseURL: baseURL,
+            server: ServerAddress(baseURL),
+            accessTokens: accessTokens,
+            session: session,
+            savedAnswers: savedAnswers,
+        )
+    }
+
+    /// A client that asks `server` where the API is for every request (``ServerAddress``).
+    public init(
+        server: ServerAddress,
+        accessTokens: any AccessTokenProvider,
+        session: URLSession = .shared,
+        savedAnswers: SavedAnswerStore? = .onDevice,
+    ) {
+        self.init(
+            server: server,
             accessTokens: accessTokens,
             session: session,
             savedAnswers: savedAnswers,
@@ -42,21 +62,42 @@ public struct APIClient: Sendable {
         savedAnswers: SavedAnswerStore?,
         patience: Duration,
     ) {
-        self.baseURL = baseURL
+        self.init(
+            server: ServerAddress(baseURL),
+            accessTokens: accessTokens,
+            session: session,
+            savedAnswers: savedAnswers,
+            patience: patience,
+        )
+    }
+
+    init(
+        server: ServerAddress,
+        accessTokens: any AccessTokenProvider,
+        session: URLSession,
+        savedAnswers: SavedAnswerStore?,
+        patience: Duration,
+    ) {
+        self.server = server
         var middlewares: [any ClientMiddleware] = [
             BearerAuthMiddleware(accessTokens: accessTokens),
             CompressionOptInMiddleware(),
+            // Innermost: it sees the transport's own failure, before an answer from the device
+            // stands in for it.
+            UnreachableServerMiddleware(server: server),
         ]
         if let savedAnswers {
             savedAnswers.follow(accessTokens)
-            // Outermost: an answer from the device needs no token.
+            // Outside the token: an answer from the device needs none.
             middlewares.insert(
                 SavedAnswersMiddleware(store: savedAnswers, accessTokens: accessTokens, patience: patience),
                 at: 0,
             )
         }
+        // Outermost: every other middleware sees the address in force now.
+        middlewares.insert(ServerAddressMiddleware(server: server), at: 0)
         client = Client(
-            serverURL: baseURL,
+            serverURL: server.url(),
             configuration: Configuration(dateTranscoder: ISO8601Timestamps()),
             transport: URLSessionTransport(configuration: .init(session: session)),
             middlewares: middlewares,
