@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -10,6 +11,8 @@ import Observation
 public final class ClientUpdatesModel {
     public private(set) var list: ClientUpdatesList?
     public private(set) var phase: UpdateLoadPhase = .loading
+    /// Set while the updates shown are the copy saved on this device, with no connection.
+    public private(set) var savedCopy: SavedCopy?
     private let service: any ClientUpdatesService
     private let timeZone: @MainActor () -> String
     private let isSignedIn: @MainActor () -> Bool
@@ -36,6 +39,7 @@ public final class ClientUpdatesModel {
         let id = loadID
         guard isSignedIn() else {
             list = nil
+            savedCopy = nil
             phase = .signedOut
             return
         }
@@ -43,10 +47,12 @@ public final class ClientUpdatesModel {
             phase = .loading
         }
         do {
-            let loaded = try await service.updates(timeZone: timeZone())
+            let zone = timeZone()
+            let read = try await OfflineRead.saved { try await service.updates(timeZone: zone) }
             // Signed out, or read again, while the answer was on its way.
             guard loadID == id else { return }
-            list = loaded
+            list = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
         } catch {
             guard loadID == id else { return }
@@ -58,6 +64,7 @@ public final class ClientUpdatesModel {
     public func forget() {
         loadID += 1
         list = nil
+        savedCopy = nil
         phase = .loading
     }
 }

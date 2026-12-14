@@ -56,6 +56,8 @@ final class SalesListModel {
     /// All the seller's sales, in total and per marketplace; the last one read when a read fails.
     private(set) var summary: SalesSummary?
     private(set) var phase: Phase = .loading
+    /// Set while the sales shown are the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private(set) var hasMore = false
     /// The newest sale, when it arrived since the list last loaded while the app was open: the
     /// Sales tab celebrates it. The first load sets nothing.
@@ -98,11 +100,12 @@ final class SalesListModel {
         }
         let sort = sort
         // Read at once with the list; a summary that can't be read keeps the last one.
-        async let summary = try? service.summary()
+        async let summary = try? OfflineRead.saved { try await service.summary() }
         do {
-            let page = try await service.sales(sort: sort, cursor: nil)
+            let read = try await OfflineRead.saved { try await service.sales(sort: sort, cursor: nil) }
+            let page = read.value
             if let summary = await summary {
-                self.summary = summary
+                self.summary = summary.value
             }
             // The order changed meanwhile: the load for the new one shows its sales.
             guard sort == self.sort else { return }
@@ -115,6 +118,7 @@ final class SalesListModel {
             cursor = page.nextCursor
             hasMore = page.nextCursor != nil
             loadedSort = sort
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
         } catch {
             guard sort == self.sort else { return }
@@ -125,7 +129,8 @@ final class SalesListModel {
     func loadMore() async {
         // A cursor continues only the order it was read in.
         guard let cursor, let sort = loadedSort, sort == self.sort,
-              let page = try? await service.sales(sort: sort, cursor: cursor), sort == self.sort
+              let page = try? await OfflineRead.saved({ try await service.sales(sort: sort, cursor: cursor) }).value,
+              sort == self.sort
         else { return }
         let known = Set(sales.map(\.id))
         sales += page.sales.filter { !known.contains($0.id) }
@@ -289,6 +294,8 @@ final class SaleDetailModel {
     /// How Listora found the sale and what its delists did; absent until read (or if it can't be).
     private(set) var explanation: SaleExplanation?
     private(set) var phase: Phase = .loading
+    /// Set while the sale shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private(set) var isSending = false
     /// The last change's failure to reach the server, safe to show.
     var notice: String?
@@ -314,11 +321,13 @@ final class SaleDetailModel {
             phase = .loading
         }
         do {
-            sale = try await service.sale(id: saleID)
+            let read = try await OfflineRead.saved { try await service.sale(id: saleID) }
+            sale = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
             // Best effort: the sale screen works without it.
-            if let explained = try? await service.explanation(saleID: saleID) {
-                explanation = explained
+            if let explained = try? await OfflineRead.saved({ try await service.explanation(saleID: saleID) }) {
+                explanation = explained.value
             }
         } catch {
             if sale == nil {
@@ -334,6 +343,7 @@ final class SaleDetailModel {
             guard !Task.isCancelled else { return }
             if isWorking, let latest = try? await service.sale(id: saleID) {
                 sale = latest
+                savedCopy = nil
             }
         }
     }
@@ -381,6 +391,7 @@ final class SaleDetailModel {
         switch await sendOnce(timing: timing, request) {
         case let .success(updated):
             sale = updated
+            savedCopy = nil
         case let .failure(error):
             notice = error.message
             await load()

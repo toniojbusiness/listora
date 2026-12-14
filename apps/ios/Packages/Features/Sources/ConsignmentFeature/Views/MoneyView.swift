@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -40,6 +41,16 @@ struct MoneyView: View {
     @ViewBuilder
     private var content: some View {
         if model.isCurrent, let takeHome = model.takeHome, let payday = model.payday, let supplies = model.supplies {
+            if let copy = model.savedCopy {
+                Banner(
+                    SavedCopy.title,
+                    message: copy.message(),
+                    tone: .neutral,
+                    systemImage: SavedCopy.systemImage,
+                    action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                    identifier: "money.savedCopy",
+                )
+            }
             if case let .failed(message) = model.phase {
                 Banner(
                     "Couldn't refresh",

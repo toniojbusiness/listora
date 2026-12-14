@@ -20,7 +20,11 @@ struct ClientMoneySection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionHeader("Money", subtitle: "Fees and shipping come off each sale first, then the split.")
+            SectionHeader(
+                "Money",
+                subtitle: model.savedCopy?.lastUpdated()
+                    ?? "Fees and shipping come off each sale first, then the split.",
+            )
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 content
             }
@@ -169,7 +173,10 @@ struct EveryoneMoneySection: View {
     var body: some View {
         let model = environment.overview
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionHeader("Money", subtitle: model.month.title)
+            SectionHeader(
+                "Money",
+                subtitle: model.savedCopy.map { "\(model.month.title). \($0.lastUpdated())" } ?? model.month.title,
+            )
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 if model.isCurrent, let payday = model.payday, let takeHome = model.takeHome {
                     AmountRow(

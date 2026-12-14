@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -12,6 +13,8 @@ final class SaleSplitModel {
     let saleID: String
     private(set) var split: SaleSplit?
     private(set) var phase: LoadPhase = .loading
+    /// Set while the split shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     /// A payout on its way to the server.
     private(set) var isSaving = false
     private let service: any ConsignmentService
@@ -45,7 +48,9 @@ final class SaleSplitModel {
             phase = .loading
         }
         do {
-            split = try await service.saleSplit(saleID: saleID, timeZone: timeZone)
+            let read = try await OfflineRead.saved { try await service.saleSplit(saleID: saleID, timeZone: timeZone) }
+            split = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
         } catch {
             phase = .failed(message: error.message)
@@ -60,6 +65,7 @@ final class SaleSplitModel {
         defer { isSaving = false }
         do {
             split = try await service.setSitePayout(saleID: saleID, payoutCents: cents, timeZone: timeZone)
+            savedCopy = nil
             phase = .loaded
             return nil
         } catch {

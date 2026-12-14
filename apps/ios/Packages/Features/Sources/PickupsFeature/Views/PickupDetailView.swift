@@ -91,6 +91,7 @@ struct PickupDetailView: View {
         case .loaded:
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.lg) {
+                    PickupsSavedCopyBanner(copy: model.savedCopy) { Task { await model.load() } }
                     if let pickup = model.pickup {
                         PickupCardView(pickup: pickup, showsClient: true)
                     }

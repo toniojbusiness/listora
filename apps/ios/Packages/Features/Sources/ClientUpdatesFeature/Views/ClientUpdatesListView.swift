@@ -22,6 +22,15 @@ struct ClientUpdatesListView: View {
                         action: Banner.Action("Try again") { Task { await model.load() } },
                         identifier: "clientUpdates.failure",
                     )
+                } else if let copy = model.savedCopy {
+                    Banner(
+                        SavedCopy.title,
+                        message: copy.message(),
+                        tone: .neutral,
+                        systemImage: SavedCopy.systemImage,
+                        action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                        identifier: "clientUpdates.savedCopy",
+                    )
                 }
                 if let list = model.list {
                     if list.clients.isEmpty {

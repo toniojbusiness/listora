@@ -19,6 +19,8 @@ final class PickupDetailModel {
     let pickupID: String
     let clientID: String
     private(set) var phase: Phase = .loading
+    /// Set while the pickup shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private(set) var pickup: PickupCardContent?
     private(set) var items: [PickupItemContent] = []
     let returns: PickupReturns
@@ -63,7 +65,10 @@ final class PickupDetailModel {
     /// Loads the pickup, keeping what is on screen when a later load fails.
     func load() async {
         do {
-            let detail = try await service.pickup(id: pickupID, timeZone: timeZone().identifier)
+            let zone = timeZone().identifier
+            let read = try await OfflineRead.saved { try await service.pickup(id: pickupID, timeZone: zone) }
+            let detail = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             pickup = PickupCardContent(detail.pickup, now: now())
             summary?.note([detail.pickup])
             items = detail.items.map(PickupItemContent.init)

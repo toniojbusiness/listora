@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -23,6 +24,8 @@ public final class ClientItemsModel {
 
     public let filter: ClientItemsFilter
     public private(set) var phase: Phase = .idle
+    /// Set while the items shown are the copy saved on this device, with no connection.
+    public private(set) var savedCopy: SavedCopy?
     public private(set) var items: [ClientItem] = []
     /// True when the list has more items than ``maxItems``, so some are not shown.
     public private(set) var isCutShort = false
@@ -49,18 +52,24 @@ public final class ClientItemsModel {
             phase = .loading
         }
         do {
-            var loaded: [ClientItem] = []
-            var cursor: String?
-            var hasMore = false
-            repeat {
-                let page = try await service.items(filter, cursor: cursor)
-                guard current == generation else { return }
-                loaded += page.items
-                cursor = page.nextCursor
-                hasMore = cursor != nil
-            } while hasMore && loaded.count < Self.maxItems
-            items = Self.linedUp(loaded, filter: filter)
-            isCutShort = hasMore
+            // The whole list is one read: kept on this device, and shown from there with no
+            // connection, only as a whole (docs/features/offline.md).
+            let read = try await OfflineRead.saved {
+                var loaded: [ClientItem] = []
+                var cursor: String?
+                repeat {
+                    let page = try await service.items(filter, cursor: cursor)
+                    // Overtaken: this read ends here, and keeps nothing.
+                    guard current == generation else { throw CancellationError() }
+                    loaded += page.items
+                    cursor = page.nextCursor
+                } while cursor != nil && loaded.count < Self.maxItems
+                return (items: loaded, hasMore: cursor != nil)
+            }
+            guard current == generation else { return }
+            savedCopy = SavedCopy(savedAt: read.savedAt)
+            items = Self.linedUp(read.value.items, filter: filter)
+            isCutShort = read.value.hasMore
             phase = .loaded
         } catch {
             guard current == generation else { return }

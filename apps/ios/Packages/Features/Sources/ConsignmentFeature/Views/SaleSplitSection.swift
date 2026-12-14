@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import SwiftUI
 
@@ -52,7 +53,8 @@ struct SaleSplitSection: View {
         return VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionHeader(
                 "Split with your client",
-                subtitle: "The profit above is the whole sale's. Fees and shipping come off first, "
+                subtitle: model.savedCopy?.lastUpdated()
+                    ?? "The profit above is the whole sale's. Fees and shipping come off first, "
                     + "then this is each side's share.",
             )
             VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -62,7 +64,8 @@ struct SaleSplitSection: View {
                         message: "These shares use Listora's estimate of the fees. Type the payout "
                             + "\(site) showed for this order to make them final.",
                         tone: .actionNeeded,
-                        action: split.sitePayoutAllowed
+                        // Typing it saves it on Listora, which a saved copy cannot do.
+                        action: split.sitePayoutAllowed && model.savedCopy == nil
                             ? .init("Type the payout", identifier: "saleSplit.typePayout") { typingPayout = true }
                             : nil,
                         identifier: "saleSplit.estimated",
@@ -82,7 +85,7 @@ struct SaleSplitSection: View {
                             amount: ConsignmentFormatting.money(payout),
                             identifier: "saleSplit.sitePayout",
                         )
-                        if split.sitePayoutAllowed {
+                        if split.sitePayoutAllowed, model.savedCopy == nil {
                             Button("Change") { typingPayout = true }
                                 .font(Typography.smallEmphasis)
                                 .foregroundStyle(Palette.brand)

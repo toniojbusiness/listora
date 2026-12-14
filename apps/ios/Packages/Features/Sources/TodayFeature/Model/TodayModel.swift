@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -18,6 +19,8 @@ final class TodayModel {
     }
 
     private(set) var phase: Phase = .loading
+    /// Set while the day shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private(set) var cards: [TodayCardContent] = []
     private(set) var money: MoneySummaryContent?
     /// When the summary shown was computed.
@@ -56,6 +59,7 @@ final class TodayModel {
         guard isSignedIn() else {
             cards = []
             money = nil
+            savedCopy = nil
             phase = .signedOut
             return
         }
@@ -63,7 +67,10 @@ final class TodayModel {
             phase = .loading
         }
         do {
-            let today = try await service.today(timeZone: timeZone().identifier)
+            let zone = timeZone().identifier
+            let read = try await OfflineRead.saved { try await service.today(timeZone: zone) }
+            let today = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             let now = now()
             let opensPickups = opensPickups()
             cards = today.cards.map { TodayCardContent($0, now: now, opensPickups: opensPickups) }
@@ -75,13 +82,17 @@ final class TodayModel {
                 cards = []
                 money = nil
                 generatedAt = nil
+                savedCopy = nil
                 phase = .signedOut
             } else if generatedAt == nil {
                 phase = .failed(message: error.message)
             }
             return
         }
-        await reportTimeZone()
+        // With no connection the check would only fail, and it is made once per launch.
+        if savedCopy == nil {
+            await reportTimeZone()
+        }
     }
 
     /// The morning summary is sent at the seller's time in the server's copy of their time zone:

@@ -1,3 +1,5 @@
+import APIClient
+import Core
 import Foundation
 import ListoraAPI
 import Observation
@@ -49,6 +51,8 @@ final class ProfitModel {
     private(set) var period: ProfitPeriod
     private(set) var report: ProfitReport?
     private(set) var phase: Phase = .loading
+    /// Set while the report shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     var chartMetric: ProfitChartMetric = .netProfit
     let calendar: Calendar
     private let service: any ProfitService
@@ -86,15 +90,18 @@ final class ProfitModel {
     func load() async {
         guard isSignedIn() else {
             report = nil
+            savedCopy = nil
             phase = .signedOut
             return
         }
         let requested = period
         phase = .loading
         do {
-            let report = try await service.profit(requested.query(calendar: calendar))
+            let query = requested.query(calendar: calendar)
+            let read = try await OfflineRead.saved { try await service.profit(query) }
             guard requested == period else { return }
-            self.report = report
+            report = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
         } catch {
             guard requested == period else { return }

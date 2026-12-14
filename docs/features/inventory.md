@@ -26,7 +26,10 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   client's, the seller's own, or the ones not sorted yet; `listItems`' `ownership` and
   `clientId`, so the server filters). A client's code shows as a tag in the client's color
   (`BrightTag`). The list reads the server every time it appears and on pull to refresh,
-  so an item saved in the review flow is there when the seller opens the tab. With no items the
+  so an item saved in the review flow is there when the seller opens the tab. With no connection
+  it shows the copy saved on the device and says when it was saved, Select and "Post all" are
+  not offered, and an item's screen starts no change to a listing
+  ([offline.md](offline.md)). With no items the
   empty state points to Add Item; with filters that match nothing it offers to clear them, and an
   empty Needs you says nothing needs the seller.
 - **Needs you**: an item whose listing's newest change (not counting canceled ones) failed or

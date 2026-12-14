@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -175,12 +176,24 @@ public struct InventoryView<Header: View>: View {
     /// The items as a grid or a list, under the menu's filters.
     private var itemStack: some View {
         VStack(alignment: .leading, spacing: Spacing.md) {
+            if let copy = model.savedCopy {
+                Banner(
+                    SavedCopy.title,
+                    message: "\(copy.message()) \(NeedsInternet.changes)",
+                    tone: .neutral,
+                    systemImage: SavedCopy.systemImage,
+                    action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                    identifier: "inventory.savedCopy",
+                )
+            }
             if model.hasMenuFilters {
                 ActiveFilters(model: model)
             }
             // Filtered to one client: the shortcut that posts their ready items to one marketplace.
             if let client = model.query.owner?.client, !model.isSelecting {
-                PostAllButton(client: client) { posting = environment.makeClientPosting(client: client) }
+                PostAllButton(client: client, needsInternet: model.savedCopy != nil) {
+                    posting = environment.makeClientPosting(client: client)
+                }
             }
             switch layout {
             case .grid:
@@ -239,6 +252,8 @@ extension InventoryView {
             if !model.items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Select") { Motion.perform { model.startSelecting() } }
+                        // Every change to the chosen items needs the server; the banner says so.
+                        .disabled(model.savedCopy != nil)
                         .accessibilityIdentifier("inventory.select")
                 }
                 ToolbarItem(placement: .topBarTrailing) { layoutButton }

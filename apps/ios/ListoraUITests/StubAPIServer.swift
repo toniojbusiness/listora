@@ -61,6 +61,19 @@ final class StubAPIServer: @unchecked Sendable {
         queue.sync { poshmarkChecks = 2 }
     }
 
+    /// No connection: a request gets no answer, and the app sees its connection drop
+    /// (docs/features/offline.md). Set and cleared with ``cutConnection()`` and
+    /// ``restoreConnection()``.
+    private var isCut = false
+
+    func cutConnection() {
+        queue.sync { isCut = true }
+    }
+
+    func restoreConnection() {
+        queue.sync { isCut = false }
+    }
+
     private(set) var port: UInt16 = 0
 
     var baseURL: String {
@@ -107,6 +120,10 @@ final class StubAPIServer: @unchecked Sendable {
     }
 
     private func serve(_ connection: NWConnection) {
+        guard !isCut else {
+            connection.cancel()
+            return
+        }
         connection.start(queue: queue)
         receive(on: connection, buffer: Data())
     }

@@ -23,6 +23,9 @@ final class PickupClockModel {
     /// The client whose pickups these are; nil for every client's together.
     let clientID: String?
     private(set) var phase: Phase = .loading
+    /// Set while the clock shown is the copy saved on this device, with no connection. Its days
+    /// left are still counted from today.
+    private(set) var savedCopy: SavedCopy?
     private(set) var pickups: [PickupCardContent] = []
     private(set) var giveBack: [PickupItemContent] = []
     private(set) var headsUp: [PickupItemContent] = []
@@ -92,7 +95,10 @@ final class PickupClockModel {
             phase = .loading
         }
         do {
-            let clock = try await service.clock(clientID: clientID, timeZone: timeZone().identifier)
+            let zone = timeZone().identifier
+            let read = try await OfflineRead.saved { try await service.clock(clientID: clientID, timeZone: zone) }
+            let clock = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             let now = now()
             pickups = clock.pickups.map { PickupCardContent($0, now: now) }
             giveBack = clock.giveBack.map(PickupItemContent.init)
@@ -118,7 +124,7 @@ final class PickupClockModel {
     /// Best effort: without them the screen offers no new pickup, and the next load tries again.
     func loadClients() async {
         guard clientID == nil, isSignedIn() else { return }
-        if let loaded = try? await service.clients() {
+        if let loaded = try? await OfflineRead.saved({ try await service.clients() }).value {
             clients = loaded
         }
     }
@@ -167,6 +173,7 @@ final class PickupClockModel {
         stillListed = []
         clients = []
         returns.clear()
+        savedCopy = nil
         hasLoaded = false
     }
 }

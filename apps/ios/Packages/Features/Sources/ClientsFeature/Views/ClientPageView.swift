@@ -62,6 +62,16 @@ struct ClientPageView: View {
                         action: Banner.Action("Try again") { Task { await directory.refresh() } },
                     )
                 }
+                if let copy = directory.savedCopy {
+                    Banner(
+                        SavedCopy.title,
+                        message: copy.message(),
+                        tone: .neutral,
+                        systemImage: SavedCopy.systemImage,
+                        action: .init(SavedCopy.retryTitle) { Task { await directory.itemsChanged() } },
+                        identifier: "clients.savedCopy",
+                    )
+                }
                 if let client {
                     ClientDetailsCard(client: client) {
                         editor = ClientEditorModel(client: client, directory: directory, service: environment.service)

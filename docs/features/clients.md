@@ -268,8 +268,9 @@ step, and a save that fails half way leaves the old agreement as it was.
 - It is not part of client updates ([client-updates.md](client-updates.md)), of `Client`,
   `listClients`, or any item answer.
 - It is not kept on the device. The app holds a page in memory while the sheet or the viewer is
-  open and writes it nowhere. **The offline read cache ([offline.md](offline.md)) must not take
-  in `getClientAgreement` or `getClientAgreementPage`.**
+  open and writes it nowhere. **The offline read cache ([offline.md](offline.md)) never takes
+  in `getClientAgreement` or `getClientAgreementPage`: it refuses both by name, whatever read
+  asks for them (`SavedAnswersMiddleware.neverKept`).**
 - It is in a backup only when that backup is the full, password-locked one
   ([backups.md](backups.md#signed-agreements)). The small backup never names or holds a page.
 

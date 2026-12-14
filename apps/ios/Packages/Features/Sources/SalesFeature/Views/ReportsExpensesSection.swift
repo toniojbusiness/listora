@@ -21,7 +21,8 @@ struct ReportsExpensesSection: View {
             SectionHeader(
                 "Expenses",
                 subtitle: "Miles and sourcing spend, for your taxes",
-                action: .init("Rate") { editingRate = true },
+                // The rate is saved on Listora, which a saved copy cannot do.
+                action: model.savedCopy == nil ? SectionHeader.Action("Rate") { editingRate = true } : nil,
             )
             .accessibilityIdentifier("reports.expenses.header")
             mileageRow

@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -10,6 +11,8 @@ final class ClientStatementsModel {
     let clientID: String
     private(set) var statements: [StatementSummary]?
     private(set) var phase: LoadPhase = .loading
+    /// Set while the statements shown are the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private let service: any ConsignmentService
     private let timeZone: String
     private let isSignedIn: @MainActor () -> Bool
@@ -42,7 +45,11 @@ final class ClientStatementsModel {
             phase = .loading
         }
         do {
-            statements = try await service.statements(clientID: clientID, timeZone: timeZone)
+            let read = try await OfflineRead.saved {
+                try await service.statements(clientID: clientID, timeZone: timeZone)
+            }
+            statements = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
         } catch {
             phase = .failed(message: error.message)

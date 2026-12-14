@@ -27,6 +27,9 @@ public final class ClientUpdateModel {
     public let client: ClientReference
     public private(set) var update: ClientUpdate?
     public private(set) var phase: UpdateLoadPhase = .loading
+    /// Set while the update shown is the copy saved on this device, with no connection. It can
+    /// still be read, opened, and copied; logging it as sent needs the server.
+    public private(set) var savedCopy: SavedCopy?
     /// The way whose words the screen shows; the client's own way until the seller picks another.
     public private(set) var channel: UpdateChannel = .text
     /// The message to open, while Messages or Mail shows it.
@@ -83,6 +86,7 @@ public final class ClientUpdateModel {
     public func load() async {
         guard isSignedIn() else {
             update = nil
+            savedCopy = nil
             phase = .signedOut
             return
         }
@@ -90,15 +94,19 @@ public final class ClientUpdateModel {
             phase = .loading
         }
         do {
-            try await show(service.update(clientID: client.id, timeZone: timeZone()))
+            let zone = timeZone()
+            let read = try await OfflineRead.saved { try await service.update(clientID: client.id, timeZone: zone) }
+            show(read.value, savedAt: read.savedAt)
             phase = .loaded
         } catch {
             phase = .failed(message: error.message)
         }
     }
 
-    private func show(_ loaded: ClientUpdate) {
+    /// Shows `loaded`: the server's answer of now, or with `savedAt` the copy saved then.
+    private func show(_ loaded: ClientUpdate, savedAt: Date? = nil) {
         update = loaded
+        savedCopy = SavedCopy(savedAt: savedAt)
         if !hasChosenChannel, let own = loaded.channel {
             channel = own
         }

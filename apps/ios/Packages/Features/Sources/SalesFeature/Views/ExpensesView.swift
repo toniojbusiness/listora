@@ -28,6 +28,15 @@ struct ExpensesView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             }
+            if let copy = model.expensesSavedCopy {
+                // The list can be read with no connection; a change waits until it is back.
+                Text("\(copy.lastUpdated()). \(NeedsInternet.message(for: "Changing your expenses"))")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("expenses.savedCopy")
+            }
             if let expenses = model.expenses {
                 if expenses.isEmpty {
                     Text("No expenses in \(String(model.year)) yet. \(Self.emptyHint)")
@@ -40,8 +49,10 @@ struct ExpensesView: View {
                     ExpenseRow(expense: expense)
                         .listRowBackground(Palette.background.color)
                         .swipeActions {
-                            Button("Delete", role: .destructive) {
-                                Task { failure = await model.deleteExpense(id: expense.id) }
+                            if model.expensesSavedCopy == nil {
+                                Button("Delete", role: .destructive) {
+                                    Task { failure = await model.deleteExpense(id: expense.id) }
+                                }
                             }
                         }
                 }
@@ -63,6 +74,7 @@ struct ExpensesView: View {
                 } label: {
                     Label("Add expense", systemImage: "plus")
                 }
+                .disabled(model.expensesSavedCopy != nil)
                 .accessibilityIdentifier("expenses.add")
             }
         }

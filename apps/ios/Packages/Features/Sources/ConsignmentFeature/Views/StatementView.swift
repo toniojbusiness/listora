@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -63,6 +64,12 @@ struct StatementView: View {
                 .buttonStyle(.listoraPrimary)
                 .disabled(model.isSaving)
                 .accessibilityIdentifier("statement.markPaid")
+            } else if model.payNeedsInternet {
+                Text(NeedsInternet.markingPaid)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("statement.payNeedsInternet")
             }
         }
         .sheet(isPresented: $paying) {
@@ -87,6 +94,16 @@ struct StatementView: View {
     @ViewBuilder
     private func details(of statement: ClientStatement) -> some View {
         StatementHeader(statement: statement)
+        if let copy = model.savedCopy {
+            Banner(
+                SavedCopy.title,
+                message: copy.message(),
+                tone: .neutral,
+                systemImage: SavedCopy.systemImage,
+                action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                identifier: "statement.savedCopy",
+            )
+        }
         if let notice {
             Banner(
                 "That didn't go through",

@@ -35,7 +35,15 @@ The details and commands are in [apps/ios/README.md](../../apps/ios/README.md).
 - On-device state the user creates (drafts and their photos) is written to the GRDB database
   first, and work against the server goes through a persistent queue whose every request has a
   stored `Idempotency-Key`, so it resumes after a relaunch without duplicates and shows each
-  failure with a Retry. The Add Item upload queue is the model (`apps/ios/README.md`).
+  failure the server answered with a Retry. With no connection the queue waits and goes on by
+  itself, stopping for nothing ([offline.md](offline.md)). The Add Item upload queue is the
+  model (`apps/ios/README.md`).
+- A screen the seller looks things up on still shows something with no connection: its model
+  makes its read inside `OfflineRead.saved` (APIClient), which keeps the server's answers on the
+  device and answers from them when the server cannot be reached, and the screen says "Last
+  updated" with Core's words (`SavedCopy`, `NeedsInternet`). One line in the model, no storage in
+  the feature; what is kept is one account's and is erased at sign-out
+  ([offline.md](offline.md)).
   Interactive steps (review, cost, price) save to the server before the next screen opens, so a
   relaunch resumes from the server's state; every wait on the server has a deadline and ends in
   a failure with a Retry, never an endless spinner ([review.md](review.md)).

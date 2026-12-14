@@ -83,12 +83,15 @@ Packages/
                  SharedContent), the vocabulary's display names (VocabularyName), and what the
                  features share about clients: whose items a screen is about (ClientScope,
                  ClientReference, ItemOwnership) and the sections of a client's page
-                 (ClientPageSections)
+                 (ClientPageSections), and the words every screen uses with no connection
+                 (Offline: SavedCopy, NeedsInternet)
   DesignSystem/  Palette (light and dark colors, the client colors), Typography, Spacing, Radius,
                  Elevation, Motion, Haptics, and the shared components, the photo wall and its
                  bright tags among them (docs/features/design.md)
   APIClient/     The generated ListoraAPI client over URLSession, the signed-in session (Keychain),
-                 APIFailure (the contract's error model), and the sign-in clients (dev, Cognito)
+                 APIFailure (the contract's error model), the sign-in clients (dev, Cognito), and
+                 the answers kept on the device for when there is no connection (Offline:
+                 OfflineRead, SavedAnswerStore; docs/features/offline.md)
   Features/      One library per feature:
     AppFeature        The root shell (the tab rail in a narrow window, the sidebar in a wide one)
                       and AppDependencies (composes the features)
@@ -351,12 +354,18 @@ audit on the main screens as part of `make ios-test`.
   and tag reads. Then it sends role and order changes and deletes what the user removed (a
   `serverDeletion` row records each). Every request has a stored `Idempotency-Key`, so after a
   relaunch the queue resumes where it stopped: a photo whose transfer was interrupted first asks
-  `getUploadSession` what arrived. Failures retry by `RetryPolicy` (2 s doubling to 5 minutes,
-  with jitter, 8 attempts), then stop with the server's reason and a Retry button. Nothing is
-  sent while signed out; a `401` signs out and the queue waits for the next sign-in.
+  `getUploadSession` what arrived. A failure the server answered retries by `RetryPolicy` (2 s
+  doubling to 5 minutes, with jitter, 8 attempts), then stops with the server's reason and a
+  Retry button. Nothing is sent while signed out; a `401` signs out and the queue waits for the
+  next sign-in. With no connection nothing stops: a request that got no answer counts against
+  no draft or photo, the whole queue waits, and it goes on by itself, in the same order, when
+  the connection is back ([offline.md](../../docs/features/offline.md)). `createItem` also
+  carries a creation key that lasts, so an item sent again days later is the same item.
 - **Status.** Each photo shows Waiting to upload, Reading tag, Uploading, Retrying (n of 8), Sign
-  in to upload, Upload failed, or Uploaded; "Uploaded" means the server attached the photo with
-  its current role. The draft says "Saved to Listora" only when every photo is attached in order.
+  in to upload, Waiting for internet, Upload failed, or Uploaded; "Uploaded" means the server
+  attached the photo with its current role. The draft says "Saved to Listora" only when every
+  photo is attached in order, and "Saved here. It uploads on its own once you're back online."
+  while the queue waits for a connection.
 - **Review item** opens the review once the draft is saved to Listora. Tapped earlier, it waits
   for the upload, then opens it. When the item is saved, the draft leaves this iPhone (its server
   item stays: `DraftStore.completeDraft`).

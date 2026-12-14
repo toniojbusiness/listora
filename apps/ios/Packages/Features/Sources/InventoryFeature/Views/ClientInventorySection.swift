@@ -35,7 +35,9 @@ struct ClientInventorySection: View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             header
             if let client = scope.client, model.phase != .signedOut {
-                PostAllButton(client: client) { posting = environment.makeClientPosting(client: client) }
+                PostAllButton(client: client, needsInternet: model.savedCopy != nil) {
+                    posting = environment.makeClientPosting(client: client)
+                }
             }
             content
         }
@@ -64,7 +66,7 @@ struct ClientInventorySection: View {
 
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
-            SectionHeader("Items")
+            SectionHeader("Items", subtitle: model.savedCopy?.lastUpdated())
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !model.items.isEmpty {
                 Button {
@@ -236,14 +238,24 @@ private struct WallItem: Identifiable {
 }
 
 /// "Post all of Client 1's ready items to...": opens the choice of one marketplace.
+/// From a saved copy of the items (no connection) it is not offered, and says why.
 struct PostAllButton: View {
     let client: ClientReference
+    var needsInternet = false
     let open: @MainActor () -> Void
 
     var body: some View {
         Button("Post all of \(client.label)'s ready items to...", systemImage: "tag.fill", action: open)
             .buttonStyle(.listora(.secondary, size: .compact))
+            .disabled(needsInternet)
             .accessibilityIdentifier("clientPosting.open")
+        if needsInternet {
+            Text(NeedsInternet.posting)
+                .font(Typography.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("clientPosting.needsInternet")
+        }
     }
 }
 

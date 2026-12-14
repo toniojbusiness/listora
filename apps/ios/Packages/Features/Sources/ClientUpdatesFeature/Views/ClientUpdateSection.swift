@@ -17,7 +17,7 @@ struct ClientUpdateSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionHeader("Update", subtitle: "Written for you. You send it from your own number or mail.")
+            SectionHeader("Update", subtitle: subtitle)
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 content
             }
@@ -26,6 +26,12 @@ struct ClientUpdateSection: View {
         }
         .task(id: client.id) { await model.load() }
         .accessibilityIdentifier("clientUpdate.section")
+    }
+
+    /// Under the heading: when the copy shown was saved, with no connection (the page's own
+    /// banner says the connection is gone); otherwise what an update is.
+    private var subtitle: String {
+        model.savedCopy?.lastUpdated() ?? "Written for you. You send it from your own number or mail."
     }
 
     @ViewBuilder
@@ -75,7 +81,10 @@ struct EveryoneUpdatesSection: View {
     var body: some View {
         let model = environment.overview
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionHeader("Client updates", subtitle: "Weekly, or before payday, as each client chose.")
+            SectionHeader(
+                "Client updates",
+                subtitle: model.savedCopy?.lastUpdated() ?? "Weekly, or before payday, as each client chose.",
+            )
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 if let list = model.list {
                     if model.due.isEmpty {

@@ -61,6 +61,15 @@ struct ProfitView: View {
                             tone: .failed,
                             action: .init("Retry") { Task { await model.load() } },
                         )
+                    } else if let copy = model.savedCopy {
+                        Banner(
+                            SavedCopy.title,
+                            message: copy.message(),
+                            tone: .neutral,
+                            systemImage: SavedCopy.systemImage,
+                            action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                            identifier: "profit.savedCopy",
+                        )
                     }
                     ProfitReportView(report: report, model: model)
                         .opacity(model.isCurrent ? 1 : 0.5)

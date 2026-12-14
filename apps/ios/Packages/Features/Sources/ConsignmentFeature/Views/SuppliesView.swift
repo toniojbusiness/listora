@@ -1,3 +1,4 @@
+import Core
 import DesignSystem
 import SwiftUI
 
@@ -67,6 +68,15 @@ struct SuppliesView: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             }
+            if let copy = model.savedCopy {
+                // The log can be read with no connection; a purchase is added once it is back.
+                Text("\(copy.lastUpdated()). \(NeedsInternet.message(for: "Adding supplies"))")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .accessibilityIdentifier("supplies.savedCopy")
+            }
             if let supplies = model.supplies {
                 SuppliesSummary(supplies: supplies, year: model.month.year)
                     .cardStyle()
@@ -107,7 +117,7 @@ struct SuppliesView: View {
                 } label: {
                     Label("Add supplies", systemImage: "plus")
                 }
-                .disabled(model.supplies == nil)
+                .disabled(model.supplies == nil || model.savedCopy != nil)
                 .accessibilityIdentifier("supplies.add")
             }
         }

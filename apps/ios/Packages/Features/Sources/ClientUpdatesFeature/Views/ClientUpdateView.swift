@@ -56,6 +56,17 @@ struct ClientUpdateView: View {
     @ViewBuilder
     private var content: some View {
         if let update = model.update {
+            if let copy = model.savedCopy {
+                // The words can be read, opened, and copied; the sent log is kept on Listora.
+                Banner(
+                    SavedCopy.title,
+                    message: "\(copy.message()) \(NeedsInternet.message(for: "Logging an update as sent"))",
+                    tone: .neutral,
+                    systemImage: SavedCopy.systemImage,
+                    action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                    identifier: "clientUpdate.savedCopy",
+                )
+            }
             if let notice = model.notice, notice.isFailure {
                 Banner(
                     notice.message,

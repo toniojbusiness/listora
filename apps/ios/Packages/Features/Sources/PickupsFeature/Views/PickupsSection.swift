@@ -16,7 +16,8 @@ struct PickupsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            SectionHeader("Pickups", action: newPickupAction)
+            // On a client's page the page's own banner says the connection is gone.
+            SectionHeader("Pickups", subtitle: model.savedCopy?.lastUpdated(), action: newPickupAction)
             switch model.phase {
             case .loading:
                 SkeletonRow()
@@ -49,7 +50,8 @@ struct PickupsSection: View {
     /// "New pickup", once the clock is loaded; on the Everyone page, once there is a client to
     /// make one for.
     private var newPickupAction: SectionHeader.Action? {
-        guard model.phase == .loaded, model.clientID != nil || !model.clients.isEmpty else { return nil }
+        guard model.phase == .loaded, model.savedCopy == nil, model.clientID != nil || !model.clients.isEmpty
+        else { return nil }
         return .init("New pickup") { showsNewPickup = true }
     }
 }

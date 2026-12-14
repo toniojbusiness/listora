@@ -19,6 +19,8 @@ public final class ClientDirectoryModel {
     }
 
     public private(set) var phase: Phase = .idle
+    /// Set while the clients shown are the copy saved on this device, with no connection.
+    public private(set) var savedCopy: SavedCopy?
     public private(set) var clients: [Client] = []
     public private(set) var unsortedItemCount = 0
     public private(set) var ownItemCount = 0
@@ -95,9 +97,11 @@ public final class ClientDirectoryModel {
             phase = .loading
         }
         do {
-            let directory = try await service.directory()
+            let read = try await OfflineRead.saved { try await service.directory() }
+            let directory = read.value
             // Signed out while the answer was on its way: the next person sees none of it.
             guard loadID == id else { return }
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             clients = directory.clients
             unsortedItemCount = directory.unsortedItemCount
             ownItemCount = directory.ownItemCount
@@ -138,6 +142,7 @@ public final class ClientDirectoryModel {
         ownItemCount = 0
         hasLoaded = false
         isSorting = false
+        savedCopy = nil
         phase = .idle
     }
 }

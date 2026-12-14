@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import ListoraAPI
 import Observation
@@ -20,6 +21,8 @@ final class ItemDetailModel {
     let itemID: String
     private(set) var item: Item?
     private(set) var phase: Phase = .loading
+    /// Set while the item shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private(set) var rows: [MarketplaceRowState] = []
     /// Each listing's operations, newest first.
     private(set) var histories: [String: [Operation]] = [:]
@@ -52,11 +55,16 @@ final class ItemDetailModel {
             phase = .loading
         }
         do {
-            let loaded = try await service.item(id: itemID)
-            if let connections = try? await service.connections() {
+            let read = try await OfflineRead.saved {
+                let loaded = try await service.item(id: itemID)
+                let connections = try? await service.connections()
+                return (loaded, connections)
+            }
+            if let connections = read.value.1 {
                 self.connections = connections
             }
-            await apply(loaded)
+            savedCopy = SavedCopy(savedAt: read.savedAt)
+            await apply(read.value.0)
             phase = .loaded
         } catch {
             if item == nil {
@@ -100,9 +108,22 @@ final class ItemDetailModel {
         }
     }
 
+    /// Whether a change to a listing, which needs the server, can start. From a saved copy the
+    /// item is read once more first: back online the change starts on what the server has now;
+    /// still with no connection the screen says so in plain words and nothing starts.
+    func canStartChange() async -> Bool {
+        guard savedCopy != nil else { return true }
+        await load()
+        if savedCopy != nil {
+            notice = NeedsInternet.posting
+        }
+        return savedCopy == nil
+    }
+
     /// The item and its listings' histories, without the loading state.
     func refresh() async {
         guard let loaded = try? await service.item(id: itemID) else { return }
+        savedCopy = nil
         await apply(loaded)
     }
 

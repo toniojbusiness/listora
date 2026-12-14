@@ -90,10 +90,26 @@ struct SaleDetailView: View {
         }
     }
 
+    /// Said while the sale shown is the copy saved on this device (docs/features/offline.md).
+    @ViewBuilder
+    private var savedCopyBanner: some View {
+        if let copy = model.savedCopy {
+            Banner(
+                SavedCopy.title,
+                message: copy.message(),
+                tone: .neutral,
+                systemImage: SavedCopy.systemImage,
+                action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                identifier: "sale.savedCopy",
+            )
+        }
+    }
+
     private func details(of sale: Sale) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.lg) {
                 SaleHeader(sale: sale)
+                savedCopyBanner
                 if let notice = model.notice {
                     Banner(
                         "That didn't go through",

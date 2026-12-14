@@ -37,6 +37,8 @@ final class InventoryListModel {
 
     private(set) var items: [ItemSummary] = []
     private(set) var phase: Phase = .loading
+    /// Set while the items shown are the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private(set) var isLoadingMore = false
     /// Every brand seen in the list, for the brand filter.
     private(set) var brands: [String] = []
@@ -95,8 +97,10 @@ final class InventoryListModel {
             phase = .loading
         }
         do {
-            let page = try await service.items(query, cursor: nil)
+            let read = try await OfflineRead.saved { try await service.items(query, cursor: nil) }
+            let page = read.value
             guard query == self.query else { return }
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             items = page.items
             nextCursor = page.nextCursor
             remember(brandsOf: page.items)
@@ -115,7 +119,7 @@ final class InventoryListModel {
         defer { isLoadingMore = false }
         let query = query
         do {
-            let page = try await service.items(query, cursor: cursor)
+            let page = try await OfflineRead.saved { try await service.items(query, cursor: cursor) }.value
             guard query == self.query else { return }
             // A set, so the 40th page of a 2,000-item inventory is not checked row by row.
             let shown = Set(items.map(\.id))
@@ -136,7 +140,9 @@ final class InventoryListModel {
     /// the last ones: the filter is a convenience. A client's page needs none, and signed out
     /// nothing is asked.
     func loadClients() async {
-        guard scope == nil, isSignedIn(), let read = try? await service.clients() else { return }
+        guard scope == nil, isSignedIn(),
+              let read = try? await OfflineRead.saved({ try await service.clients() }).value
+        else { return }
         clients = read
         // A filter on a client whose number, letters, or color changed since shows the new ones.
         if let chosen = query.owner?.client, let current = read.first(where: { $0.id == chosen.id }),
@@ -155,7 +161,9 @@ final class InventoryListModel {
         !items.isEmpty && items.allSatisfy { selection.contains($0.id) }
     }
 
+    /// Not from a saved copy: every change to the chosen items needs the server.
     func startSelecting(with itemID: String? = nil) {
+        guard savedCopy == nil else { return }
         isSelecting = true
         selection = itemID.map { [$0] } ?? []
     }

@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -12,6 +13,8 @@ final class StatementModel {
     let month: String
     private(set) var statement: ClientStatement?
     private(set) var phase: LoadPhase = .loading
+    /// Set while the statement shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     /// A payout, an undo, or a typed payout on its way to the server.
     private(set) var isSaving = false
     private let service: any ConsignmentService
@@ -57,8 +60,18 @@ final class StatementModel {
         StatementMonth(month)?.year
     }
 
-    /// Open, with a total to pay and no line still estimated: "Mark paid" is offered.
+    /// Open, with a total to pay and no line still estimated: "Mark paid" is offered. Never from
+    /// a saved copy: paying is done on the statement as the server has it now.
     var canPay: Bool {
+        isPayable && savedCopy == nil
+    }
+
+    /// The statement could be marked paid, but for the connection: the screen says so.
+    var payNeedsInternet: Bool {
+        isPayable && savedCopy != nil
+    }
+
+    private var isPayable: Bool {
         guard let statement else { return false }
         return statement.status.isOpen && statement.payBlocker == nil
     }
@@ -73,7 +86,11 @@ final class StatementModel {
             phase = .loading
         }
         do {
-            statement = try await service.statement(clientID: clientID, month: month, timeZone: timeZone)
+            let read = try await OfflineRead.saved {
+                try await service.statement(clientID: clientID, month: month, timeZone: timeZone)
+            }
+            statement = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
         } catch {
             phase = .failed(message: error.message)
@@ -105,6 +122,7 @@ final class StatementModel {
                 payment: payment,
                 idempotencyKey: paymentKey,
             )
+            savedCopy = nil
             phase = .loaded
             return nil
         } catch {

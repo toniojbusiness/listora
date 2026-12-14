@@ -115,7 +115,8 @@ public struct TodayView<Settings: View>: View {
                 action: .init("Try again", systemImage: "arrow.clockwise") { Task { await model.load() } },
             )
         case .loaded:
-            if model.isCaughtUp, model.money?.hasSales != true {
+            // A saved copy says so above the day, so it is never the bare caught-up screen.
+            if model.isCaughtUp, model.money?.hasSales != true, model.savedCopy == nil {
                 EmptyStateView(
                     systemImage: "checkmark.circle",
                     tone: .success,
@@ -149,6 +150,16 @@ public struct TodayView<Settings: View>: View {
             // the string one tall lazy item; once scrolled, its lazy layout never settled and the
             // screen kept re-laying out every frame (October 2026, Xcode 26 and 27).
             VStack(alignment: .leading, spacing: Spacing.lg) {
+                if let copy = model.savedCopy {
+                    Banner(
+                        SavedCopy.title,
+                        message: copy.message(),
+                        tone: .neutral,
+                        systemImage: SavedCopy.systemImage,
+                        action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                        identifier: "today.savedCopy",
+                    )
+                }
                 if model.cards.isEmpty {
                     CaughtUpCard()
                 } else {

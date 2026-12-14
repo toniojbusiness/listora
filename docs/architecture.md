@@ -642,7 +642,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/consignment.md](features/consignment.md)                 | Consignment money: the split, statements, payouts, supplies, take-home, and their screens    |
 | [features/backups.md](features/backups.md)                         | Back up now: the small file to email, the full locked one, the weekly backup, the zip format |
 | [features/client-updates.md](features/client-updates.md)           | The update written for each client, who is due one, how the seller sends it, the sent log    |
-| [features/offline.md](features/offline.md)                         | Looking things up and adding items with no internet (not built yet)                          |
+| [features/offline.md](features/offline.md)                         | Looking things up and adding items with no internet; an item created once                    |
 | [features/account-import.md](features/account-import.md)           | Loading a copy of one account from another server: its checks, what is loaded, running it    |
 
 ### Former section numbers

@@ -46,8 +46,9 @@ struct PickupsScreen: View {
         return "\(client.label)'s pickups"
     }
 
+    /// Not from a saved copy: a new pickup is saved on Listora, and the banner says so.
     private var canAddPickup: Bool {
-        model.phase == .loaded && (model.clientID != nil || !model.clients.isEmpty)
+        model.phase == .loaded && model.savedCopy == nil && (model.clientID != nil || !model.clients.isEmpty)
     }
 
     @ViewBuilder
@@ -84,10 +85,13 @@ struct PickupsScreen: View {
                 .accessibilityIdentifier("pickups.noPickups")
             } else {
                 ScrollView {
-                    PickupsContent(environment: environment, model: model)
-                        .padding(Spacing.md)
-                        .frame(maxWidth: Layout.readableWidth, alignment: .leading)
-                        .frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: Spacing.lg) {
+                        PickupsSavedCopyBanner(copy: model.savedCopy) { Task { await model.load() } }
+                        PickupsContent(environment: environment, model: model)
+                    }
+                    .padding(Spacing.md)
+                    .frame(maxWidth: Layout.readableWidth, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 }
                 .refreshable { await model.load() }
             }

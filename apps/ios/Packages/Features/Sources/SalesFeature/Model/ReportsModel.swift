@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -32,9 +33,13 @@ final class ReportsModel {
     private(set) var year: Int
     private(set) var report: YearReport?
     private(set) var phase: Phase = .loading
+    /// Set while the report shown is the copy saved on this device, with no connection.
+    private(set) var savedCopy: SavedCopy?
     private(set) var exports: [ReportExport: ExportState] = [:]
     /// The chosen year's expenses, oldest first, once read (`listExpenses`).
     private(set) var expenses: [Expense]?
+    /// Set while the expenses shown are the copy saved on this device, with no connection.
+    private(set) var expensesSavedCopy: SavedCopy?
     /// Why the expenses couldn't be read or the last change to them failed, for a Retry.
     private(set) var expenseFailure: String?
     /// An expense or rate change on its way to the server.
@@ -82,15 +87,18 @@ final class ReportsModel {
     func load() async {
         guard isSignedIn() else {
             report = nil
+            savedCopy = nil
             phase = .signedOut
             return
         }
         let requested = year
         phase = .loading
         do {
-            let report = try await service.yearReport(year: requested, timeZone: timeZone)
+            let zone = timeZone
+            let read = try await OfflineRead.saved { try await service.yearReport(year: requested, timeZone: zone) }
             guard requested == year else { return }
-            self.report = report
+            report = read.value
+            savedCopy = SavedCopy(savedAt: read.savedAt)
             phase = .loaded
         } catch {
             guard requested == year else { return }
@@ -105,6 +113,7 @@ final class ReportsModel {
         exports[.sales] = nil
         exports[.expenses] = nil
         expenses = nil
+        expensesSavedCopy = nil
         expenseFailure = nil
         await load()
     }
@@ -115,9 +124,10 @@ final class ReportsModel {
     func loadExpenses() async {
         let requested = year
         do {
-            let list = try await service.expenses(year: requested)
+            let read = try await OfflineRead.saved { try await service.expenses(year: requested) }
             guard requested == year else { return }
-            expenses = list
+            expenses = read.value
+            expensesSavedCopy = SavedCopy(savedAt: read.savedAt)
             expenseFailure = nil
         } catch {
             guard requested == year else { return }

@@ -121,6 +121,16 @@ public struct SalesView<Settings: View>: View {
     private var list: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: Spacing.sm) {
+                if let copy = model.savedCopy {
+                    Banner(
+                        SavedCopy.title,
+                        message: copy.message(),
+                        tone: .neutral,
+                        systemImage: SavedCopy.systemImage,
+                        action: .init(SavedCopy.retryTitle) { Task { await model.load() } },
+                        identifier: "sales.savedCopy",
+                    )
+                }
                 if let summary = model.summary, summary.total.salesCount > 0 {
                     SalesSummaryView(summary: summary)
                         .padding(.bottom, Spacing.xs)

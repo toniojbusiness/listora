@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import Foundation
 import Observation
 
@@ -14,6 +15,9 @@ final class MoneyModel {
     private(set) var takeHome: TakeHome?
     private(set) var supplies: SuppliesLog?
     private(set) var phase: LoadPhase = .loading
+    /// Set while what is shown is the copy saved on this device, with no connection: the oldest
+    /// of the three reads.
+    private(set) var savedCopy: SavedCopy?
     /// A supplies purchase on its way to the server, or one being removed.
     private(set) var isSavingSupply = false
     let calendar: Calendar
@@ -70,21 +74,23 @@ final class MoneyModel {
         let service = service
         let zone = timeZone
         async let paydayAnswer = attempt { () async throws(APIFailure) in
-            try await service.payday(month: requested.id, timeZone: zone)
+            try await OfflineRead.saved { try await service.payday(month: requested.id, timeZone: zone) }
         }
         async let takeHomeAnswer = attempt { () async throws(APIFailure) in
-            try await service.takeHome(month: requested.id, timeZone: zone)
+            try await OfflineRead.saved { try await service.takeHome(month: requested.id, timeZone: zone) }
         }
         async let suppliesAnswer = attempt { () async throws(APIFailure) in
-            try await service.supplies(month: requested.id)
+            try await OfflineRead.saved { try await service.supplies(month: requested.id) }
         }
         let answers = await (paydayAnswer, takeHomeAnswer, suppliesAnswer)
         guard requested == month else { return }
         switch answers {
         case let (.success(payday), .success(takeHome), .success(supplies)):
-            self.payday = payday
-            self.takeHome = takeHome
-            self.supplies = supplies
+            self.payday = payday.value
+            self.takeHome = takeHome.value
+            self.supplies = supplies.value
+            let saved = [payday.savedAt, takeHome.savedAt, supplies.savedAt].compactMap(\.self)
+            savedCopy = SavedCopy(savedAt: saved.min())
             phase = .loaded
         case let (.failure(failure), _, _), let (_, .failure(failure), _), let (_, _, .failure(failure)):
             phase = .failed(message: failure.message)
@@ -132,5 +138,6 @@ final class MoneyModel {
         payday = nil
         takeHome = nil
         supplies = nil
+        savedCopy = nil
     }
 }

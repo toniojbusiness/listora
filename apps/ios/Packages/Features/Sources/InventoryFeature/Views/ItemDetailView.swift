@@ -191,6 +191,7 @@ struct ItemDetailView: View {
                     ItemTag(item: item, soldWhileOpen: soldWhileOpen)
                     ItemHeader(item: item)
                 }
+                ItemSavedCopyBanner(model: model)
                 if let notice = model.notice {
                     Banner(
                         "That didn't go through",
@@ -281,13 +282,32 @@ struct ItemDetailView: View {
 
 /// What the item screen's buttons do.
 extension ItemDetailView {
+    /// Starts a change to a listing, which needs the server (`ItemDetailModel.canStartChange`).
+    private func whenOnline(_ start: @escaping @MainActor () -> Void) {
+        guard model.savedCopy != nil else { return start() }
+        Task {
+            guard await model.canStartChange() else { return }
+            start()
+        }
+    }
+
     /// The List sheet for this item, where it can still be listed.
     private func openListEverywhere() {
-        guard let item = model.item, model.rows.contains(where: { $0.actions.contains(.list) }) else { return }
-        listEverywhere = environment.makeBulkAction(items: [ItemSummary(item)])
+        whenOnline {
+            guard let item = model.item, model.rows.contains(where: { $0.actions.contains(.list) }) else { return }
+            listEverywhere = environment.makeBulkAction(items: [ItemSummary(item)])
+        }
     }
 
     private func perform(_ action: MarketplaceRowState.Action, on row: MarketplaceRowState) {
+        // A task waiting for the seller is opened to read with no connection too.
+        if case .openTask = action {
+            return start(action, on: row)
+        }
+        whenOnline { start(action, on: row) }
+    }
+
+    private func start(_ action: MarketplaceRowState.Action, on row: MarketplaceRowState) {
         switch action {
         case .list:
             guard let item = model.item else { return }
@@ -340,12 +360,14 @@ extension ItemDetailView {
         let requests = rows.compactMap { row -> (request: ListingRequest, marketplace: String)? in
             row.listing.map { (request($0.id), row.id) }
         }
-        Task { await model.performAll(requests) }
+        whenOnline { Task { await model.performAll(requests) } }
     }
 
     private func end(_ row: MarketplaceRowState, reason: EndReason) {
         guard let listing = row.listing else { return }
-        Task { await model.perform(.end(listingID: listing.id, reason: reason.contract), marketplace: row.id) }
+        whenOnline {
+            Task { await model.perform(.end(listingID: listing.id, reason: reason.contract), marketplace: row.id) }
+        }
     }
 }
 

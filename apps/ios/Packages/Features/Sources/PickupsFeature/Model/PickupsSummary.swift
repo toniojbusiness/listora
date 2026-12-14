@@ -35,7 +35,9 @@ final class PickupsSummary {
             clear()
             return
         }
-        guard let clock = try? await service.clock(clientID: nil, timeZone: timeZone().identifier) else { return }
+        let zone = timeZone().identifier
+        guard let clock = try? await OfflineRead.saved({ try await service.clock(clientID: nil, timeZone: zone) }).value
+        else { return }
         update(giveBack: clock.giveBack.count, stillListed: clock.stillListed.count)
         note(clock.pickups)
     }
