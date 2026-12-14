@@ -202,28 +202,30 @@ export function ClientEditor({
     return '2 to 4 letters, usually the initials.';
   })();
 
-  /** The details as they would be saved; undefined while something is wrong or letters clash. */
-  const details = ((): ClientDetails | undefined => {
-    if (
-      !nameCheck.ok ||
-      !lettersCheck.ok ||
-      !phoneCheck.ok ||
-      !emailCheck.ok ||
-      !payoutCheck.ok ||
-      sameLetters !== undefined
-    ) {
-      return undefined;
-    }
+  /** The details as they would be saved with these letters; undefined while a field is wrong. */
+  const detailsWith = (codeLetters: string): ClientDetails | undefined => {
+    if (!nameCheck.ok || !phoneCheck.ok || !emailCheck.ok || !payoutCheck.ok) return undefined;
     return {
       name: nameCheck.value,
-      codeLetters: lettersCheck.value,
+      codeLetters,
       color,
       updateCadence: cadence,
       ...(phoneCheck.value === undefined ? {} : { phone: phoneCheck.value }),
       ...(emailCheck.value === undefined ? {} : { email: emailCheck.value }),
       ...(payoutCheck.value === undefined ? {} : { payoutMethod: payoutCheck.value }),
     };
-  })();
+  };
+
+  /** The details as they would be saved; undefined while something is wrong or letters clash. */
+  const details =
+    lettersCheck.ok && sameLetters === undefined ? detailsWith(lettersCheck.value) : undefined;
+
+  /**
+   * Save was pressed before the letters offered for the name arrived (she typed the name and
+   * went straight to Save): the letters field is still empty, and nothing else is wrong.
+   */
+  const lettersOnTheirWay =
+    isNew && !lettersAreTyped && letters === '' && askedName !== undefined && details === undefined;
 
   /** True when the fields differ from the client as saved; always while adding one. */
   const differs = (saved: Client, now: ClientDetails): boolean =>
@@ -236,7 +238,6 @@ export function ClientEditor({
     now.payoutMethod?.label !== saved.payoutMethod?.label ||
     now.payoutMethod?.handle !== saved.payoutMethod?.handle;
   const hasChanges = editing === undefined || details === undefined || differs(editing, details);
-  const canSave = hasChanges && busy === undefined;
 
   const title = editing === undefined ? 'New client' : clientLabel(editing);
 
@@ -252,21 +253,40 @@ export function ClientEditor({
   const save = async (): Promise<void> => {
     setShowsErrors(true);
     setFailure(undefined);
-    if (!canSave || details === undefined) return;
+    if (busy !== undefined) return;
+    let sent = details;
+    if (lettersOnTheirWay) {
+      // Her press is not lost: the letters are asked for now, and the client is saved with them.
+      setBusy('saving');
+      try {
+        const offered = unwrap(
+          await api.GET('/v1/client-code-letters', { params: { query: { name: askedName } } }),
+        );
+        setSuggestion(offered);
+        setLetters(offered.letters);
+        sent = detailsWith(offered.letters);
+      } catch {
+        // No letters came: the field says to type them.
+      }
+    }
+    if (!hasChanges || sent === undefined) {
+      setBusy(undefined);
+      return;
+    }
     setBusy('saving');
     try {
       if (editing === undefined) {
         unwrap(
           await api.POST('/v1/clients', {
-            params: { header: { 'Idempotency-Key': createKey(details) } },
-            body: details,
+            params: { header: { 'Idempotency-Key': createKey(sent) } },
+            body: sent,
           }),
         );
       } else {
         unwrap(
           await api.PUT('/v1/clients/{clientId}', {
             params: { path: { clientId: editing.id } },
-            body: details,
+            body: sent,
           }),
         );
       }
@@ -276,7 +296,7 @@ export function ClientEditor({
     } catch (problem) {
       const { message } = problemWords(problem);
       if (problem instanceof ApiProblem && problem.code === 'already_exists') {
-        setRefused({ letters: details.codeLetters, message });
+        setRefused({ letters: sent.codeLetters, message });
       } else {
         setFailure({ title: "Couldn't save", message });
       }

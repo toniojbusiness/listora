@@ -128,17 +128,17 @@ test("a Today card about a pickup opens that client's page at its Pickups", asyn
   await signIn(page, request, '/today');
   const card = page
     .getByRole('article')
-    .filter({ has: page.locator(`a[href="/clients/${world.client.id}#pickups"]`) })
+    .filter({ has: page.locator(`a[href="/clients/${world.pickupClient.id}#pickups"]`) })
     .first();
   await card.getByRole('link').click();
-  await expect(page).toHaveURL(`${STACK_ORIGIN}/clients/${world.client.id}#pickups`);
+  await expect(page).toHaveURL(`${STACK_ORIGIN}/clients/${world.pickupClient.id}#pickups`);
   const pickups = page.getByRole('region', { name: 'Pickups', exact: true });
   await expect(pickups.getByRole('button', { name: 'New pickup' })).toBeVisible();
   // The section she asked for is what she sees, though it sits under the client's items.
   await expect(pickups.getByRole('heading', { name: 'Pickups', exact: true })).toBeInViewport();
   // The client's row is lit in the side list, and Everyone is not.
   await expect(side(page).locator('a[aria-current="page"]')).toHaveAccessibleName(
-    new RegExp(`^Client ${String(world.client.number)}\\b`),
+    new RegExp(`^Client ${String(world.pickupClient.number)}\\b`),
   );
   expect(problems).toEqual([]);
 });

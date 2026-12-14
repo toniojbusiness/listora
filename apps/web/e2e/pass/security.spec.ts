@@ -166,10 +166,10 @@ test('signed in, across every screen: answers are not kept, the page talks only 
     workers: 0,
   });
   expect(await context.cookies()).toEqual([]);
-  // The bearer is in the page's memory only.
+  // (That the bearer itself is nowhere but the page's memory is proven on the production
+  // build, in session.spec.ts and anonymous.spec.ts: this build's dev sign-in has no refresh
+  // token, so it keeps its one session token in the tab.)
   expect(bearer).toMatch(/^Bearer .+/);
-  const stored = await page.evaluate(() => window.sessionStorage.getItem('listora.session') ?? '');
-  expect(stored).not.toContain(bearer.slice('Bearer '.length));
 
   // The work only a device may do is refused to this sign-in, which came from the web: a token
   // taken from a browser cannot run her shops or hand over a marketplace session.

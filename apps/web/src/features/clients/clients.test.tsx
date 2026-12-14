@@ -183,6 +183,25 @@ test('adding a client: letters suggested from the name, the warning when taken, 
   expect(screen.getByText('3 clients · 4 items')).toBeTruthy();
 });
 
+test('Save pressed before the suggested letters arrive saves with them: the press is not lost', async () => {
+  const user = userEvent.setup();
+  const server = seeded();
+  await open('/clients', server);
+  await user.click(await screen.findByRole('button', { name: 'Add client' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'New client' }));
+  // The name, then Save at once, as with a keyboard: the letters field is still empty.
+  await user.type(dialog.getByLabelText('Name'), 'Jane Rowan');
+  expect(valueIn(dialog.getByLabelText('Code letters'))).toBe('');
+  await user.click(dialog.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'New client' })).toBeNull();
+  });
+  expect(server.changes).toMatchObject([
+    { method: 'POST', path: '/v1/clients', body: { name: 'Jane Rowan', codeLetters: 'JRO' } },
+  ]);
+});
+
 test('what is wrong shows under its field at Save, and nothing is sent', async () => {
   const user = userEvent.setup();
   const server = seeded();

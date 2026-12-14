@@ -43,7 +43,10 @@ export interface Screen {
 
 /** The ids the seeds gave back: enough to open every screen that is about one thing. */
 export interface World {
+  /** The client whose item sold: the sale, its split, and its statement are theirs. */
   readonly client: { readonly id: string; readonly number: number };
+  /** The client whose pickup is past its 90 days: Today has a card about them. */
+  readonly pickupClient: { readonly id: string; readonly number: number };
   readonly itemId: string;
   readonly saleId: string;
   readonly pickupId: string;
@@ -74,7 +77,10 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     item: { id: string };
     saleId: string;
   }>(request, '/consignment/sale');
-  const giveBack = await seed<{ client: { pickupId: string } }>(request, '/pickups/give-back');
+  const giveBack = await seed<{ client: { id: string; number: number; pickupId: string } }>(
+    request,
+    '/pickups/give-back',
+  );
   await seed(request, '/client-updates/client');
   await seed(request, '/items', { details: { title: 'Pass Unsorted Linen Shirt Size M' } });
   await seed(request, '/items', {
@@ -87,6 +93,7 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
   const month = new Date().toISOString().slice(0, 7);
   const world = {
     client,
+    pickupClient: { id: giveBack.client.id, number: giveBack.client.number },
     itemId: sale.item.id,
     saleId: sale.saleId,
     pickupId: giveBack.client.pickupId,

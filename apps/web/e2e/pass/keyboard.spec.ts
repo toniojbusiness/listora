@@ -91,8 +91,9 @@ test('signing in, the side list, and opening a screen, by keyboard', async ({
     stops.push(on);
     if (on === 'Sign out') break;
   }
-  const rows = stops.filter((stop) => !/^Client \d+$/.test(stop.replace(/^[A-Z]{2,4}/, '')));
-  expect(rows).toEqual([
+  // A client's row is said with the letters on their mark first: "JRClient 1".
+  const isClient = (stop: string): boolean => /^[A-Z]{2,4}Client \d+$/.test(stop);
+  expect(stops.filter((stop) => !isClient(stop))).toEqual([
     'Skip to the page',
     'Listora',
     'Today',
@@ -109,10 +110,12 @@ test('signing in, the side list, and opening a screen, by keyboard', async ({
     expect.stringMatching(/^To sort/),
     'Sign out',
   ]);
-  // The seeded client's row is among them, by number.
-  expect(stops.map((stop) => stop.replace(/^[A-Z]{2,4}/, ''))).toContain(
-    `Client ${String(world.client.number)}`,
-  );
+  // The clients come between Everyone and My own, by number, the seeded one among them.
+  const clients = stops.filter(isClient);
+  expect(stops.slice(stops.indexOf('Everyone') + 1, stops.indexOf('My own'))).toEqual(clients);
+  const numbers = clients.map((stop) => Number(stop.replace(/^\D+/, '')));
+  expect(numbers).toEqual(numbers.toSorted((a, b) => a - b));
+  expect(numbers).toContain(world.client.number);
 
   // Enter on a row opens its screen, and the row is then the lit one.
   await page.evaluate(() => {
@@ -223,7 +226,7 @@ test('a dialog by keyboard: adding a client, and Escape', async ({
   await page.keyboard.press('Enter');
   await expect(dialog).toBeVisible();
   // The keyboard is inside the dialog, on its first field.
-  await expect(dialog.getByLabel('Name')).toBeFocused();
+  await expect(dialog.getByLabel('Name', { exact: true })).toBeFocused();
   // Tab never lands on anything behind the dialog, however often it is pressed. (Past the
   // dialog's last control a browser passes through its own bar, where the page has nothing.)
   for (let presses = 0; presses < 40; presses += 1) {
@@ -245,8 +248,10 @@ test('a dialog by keyboard: adding a client, and Escape', async ({
   const before = await clients.count();
   const name = `Keyboard ${browserName.charAt(0).toUpperCase()}${browserName.slice(1)}`;
   await page.keyboard.press('Enter');
-  await expect(dialog.getByLabel('Name')).toBeFocused();
+  await expect(dialog.getByLabel('Name', { exact: true })).toBeFocused();
   await page.keyboard.type(name);
+  // Straight from the name to Save, faster than the letters offered for the name arrive: the
+  // press is not lost, and the client is saved with those letters.
   await tabTo(page, browserName, 'Save');
   await page.keyboard.press('Enter');
   await expect(dialog).toHaveCount(0);
