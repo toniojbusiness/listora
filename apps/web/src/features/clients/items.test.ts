@@ -27,7 +27,8 @@ test('an item is named by its title, then its code, then "Untitled item"', () =>
 test('a status reads as on the iPad, an unknown one as sent, and only sold looks done', () => {
   expect(statusLabel({ status: 'ready' })).toBe('Ready to list');
   expect(statusLabel({ status: 'sold_pending_delist' })).toBe('Sold, delisting');
-  expect(statusLabel({ status: 'on_hold' })).toBe('on_hold');
+  // A status added after this build shows as sent.
+  expect(statusLabel({ status: 'on_hold' as never })).toBe('on_hold');
   expect(statusDisplay({ status: 'listed' })).toEqual({ tone: 'neutral', label: 'Listed' });
   expect(statusDisplay({ status: 'shipped' })).toEqual({ tone: 'success', label: 'Shipped' });
   expect(isSold({ status: 'sold' })).toBe(true);
@@ -72,11 +73,17 @@ test('an item belongs to the list of whose it is', () => {
   expect(belongs(janes, { kind: 'client', clientId: sam.id })).toBe(false);
   expect(belongs(item('B', { ownership: 'own' }), { kind: 'own' })).toBe(true);
   expect(belongs(item('C'), { kind: 'unsorted' })).toBe(true);
-  expect(belongs(item('D', { ownership: 'on_loan' }), { kind: 'unsorted' })).toBe(true);
+  expect(belongs(item('D', { ownership: 'on_loan' as never }), { kind: 'unsorted' })).toBe(true);
 });
 
 test("Everyone's groups: each client by number, one with no items too, then My own", () => {
-  const mo = { id: 'client-9', number: 9, name: 'Mo Vance', codeLetters: 'MV', color: 'violet' };
+  const mo = {
+    id: 'client-9',
+    number: 9,
+    name: 'Mo Vance',
+    codeLetters: 'MV',
+    color: 'violet' as const,
+  };
   const groups = everyoneGroups(
     [sam, jane],
     [
