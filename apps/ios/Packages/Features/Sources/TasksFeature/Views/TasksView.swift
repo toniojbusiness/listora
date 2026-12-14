@@ -106,6 +106,9 @@ public struct TasksView: View {
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        // The other screens' cards are set in by the screen margin; the system's list margin is
+        // wider in a wide window (an iPad's), which left this list out of line with them.
+        .contentMargins(.horizontal, Spacing.md, for: .scrollContent)
     }
 
     private func row(_ task: UserTask) -> some View {
