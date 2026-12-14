@@ -305,13 +305,44 @@ the clients under a "Clients" heading (each with their color and code letters), 
 profile at the foot. The current row sits on the brand's soft clay; a tab's badge is a count at
 the row's end, read by VoiceOver as on the rail ("2 need you"). Its text stops growing at the
 first accessibility size, so the column keeps its 280 points, with the large content viewer on a
-long press.
+long press. A client's row opens their page over the tabs' screens, beside the sidebar; the tab
+under it keeps its place for when the page closes or the window narrows.
+
+## iPad pass
+
+Every screen was walked on an iPad simulator (iPad (A16), iOS 27.0), upright and on its side, in
+light and dark mode and at the largest text size, and the whole UI suite run there, where it had
+only ever run on an iPhone. What looked off, and what changed:
+
+| Screen                           | What looked off                                                                                                                                          | What changed                                                                                                                                                                                          |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Today, Add Item, Tasks, Sales    | The large title sat flush against the sidebar while the cards under it were set in; Inventory's search field sat left of its chips.                      | Every navigation bar keeps the screen margin as its least side margin (`BrandAppearance`): UIKit measures a bar's margin from the window's edge, and beside the sidebar the bar starts 280 points in. |
+| Sales, on an iPhone with clients | A back button above the Sales header. The clients' page was a sixth tab, and a narrow window moves the tabs past the fourth into the system's More list. | A client's page lies over the five tabs (`ShellView`).                                                                                                                                                |
+| A sale of a client's item        | No split with the client at all, on any device: the section's read hung on an empty `Group` and never started.                                           | The section loads from a stack that is always there, holds its place while it loads, and says a failed read ([consignment.md](consignment.md)).                                                       |
+| Settings                         | A small form in the middle of the iPad with a long list inside, and Money in it never had the width for its two columns.                                 | Settings opens as a page in a wide window.                                                                                                                                                            |
+| An item                          | Its photo was a strip across the garment, as wide as the window and 240 points tall.                                                                     | The photo keeps a three by two frame and its tag stops at the readable width.                                                                                                                         |
+| Inventory's grid                 | A client's code broke in two inside its tag ("QLX00" over "1") beside a long price.                                                                      | The tag moves under the price whole.                                                                                                                                                                  |
+| The sidebar, Money               | Four code letters were cut short in a client's round mark ("WN...").                                                                                     | They are drawn smaller to fit.                                                                                                                                                                        |
+| Edit client                      | Nine of the ten colors on one row and one alone on the next.                                                                                             | Two even rows of five where they fit.                                                                                                                                                                 |
+| Tasks                            | Its list was set in further than every other screen's cards.                                                                                             | The list takes the screen margin.                                                                                                                                                                     |
+| Add Item and 40 other messages   | "Saved on this iPhone" on an iPad.                                                                                                                       | The device is named as it is (`ThisDevice` in Core).                                                                                                                                                  |
+| Today                            | The round markers overlap the dashed edge of each card.                                                                                                  | Nothing: it is the tag's eyelet on its stitched edge, as on the iPhone (Hang Tag, above).                                                                                                             |
 
 ## Screenshots
 
 `make ios-screenshots` (with `IOS_SIMULATOR=<your simulator>`) runs `ScreenshotTourUITests`,
 which visits every screen, in light and dark mode at the default and the largest accessibility
-text size. The PNGs land in `.build/ios/screenshots/<variant>/`. Most of the tour uses the stub
+text size. The PNGs land in `.build/ios/screenshots/<variant>/`. It runs on an iPhone and on an
+iPad alike: the tour reaches the five areas through the rail or the sidebar, whichever the
+window has, and `IOS_SCREENSHOT_ORIENTATIONS='portrait landscape'` takes every variant with the
+iPad upright and on its side (the second into `<variant>-landscape/`, each picture turned
+upright). `IOS_SCREENSHOT_VARIANTS` narrows the variants, for example to `dark:large`.
+`testConsignmentTour` (screens 70 to 104) visits the consignment screens against the local
+stack, with invented clients seeded through its control endpoint: Today's pickup cards, Everyone,
+a client's page from top to bottom with its sheets, My own, To sort, Pickups, a client sale's
+split, Money with a statement and the supplies log, Backup, Client updates, Add Item's Listing
+for, and Settings > Business. Each part starts from a fresh launch, so one that cannot go on is
+reported with a picture of where it stopped and the rest are still taken. Most of the tour uses the stub
 API and the debug fake camera (`LISTORA_FAKE_CAMERA`); the review flow (`testReviewTour`,
 screens 15 to 26) and the inventory and item screens (`testInventoryTour`, 27 to 34) go through
 the local stack with the fake AI and fake eBay, as `ReviewFlowUITests` and `ListingFlowUITests`

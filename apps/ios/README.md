@@ -174,10 +174,31 @@ horizontal size class:
   number with their color, My own) once the Clients feature lists them, and the seller's profile
   at the foot, which opens Settings. A client's row opens their page beside the sidebar.
 
-The tabs' screens are one `TabView` in both layouts, at the same place in the view tree, so
-turning or resizing an iPad keeps every screen's state; only the rail and the sidebar trade
-places. The tab under a client's page is kept (`ShellSelection`), so a window that narrows shows
-that tab again and one that widens shows the page again.
+The tabs' screens are one `TabView` of the five tabs in both layouts, at the same place in the
+view tree, so turning or resizing an iPad keeps every screen's state; only the rail and the
+sidebar trade places. A client's page lies over the tabs, not among them: a sixth tab is one too
+many for a narrow window, which moves every tab past the fourth into the system's More list (it
+once put Sales behind a back button). The tab under a client's page is kept (`ShellSelection`),
+so a window that narrows shows that tab again and one that widens shows the page again.
+
+What a screen needs to be right in a wide window:
+
+- A navigation bar keeps the screen margin on each side (`BrandAppearance`). UIKit measures a
+  bar's margin from the window's edge, and beside the sidebar the bar starts 280 points in, so
+  a large title and the search field sat flush against the sidebar.
+- A sheet is a small form in a wide window unless it says otherwise. Settings holds whole
+  screens (Money, Pickups, Backup, Client updates), so it opens as a page
+  (`presentationSizing(.page)`), where Money has room for its two columns.
+- What is as wide as its screen on an iPhone needs a limit: an item's photo keeps a three by two
+  frame and its tag stops at `Layout.readableWidth`.
+- Words that name the device use `ThisDevice.name` (Core): "Saved on this iPad." The server's
+  own words about the device that runs the marketplaces are shown as they come.
+- A container that gets an accessibility identifier is made a container first
+  (`accessibilityElement(children: .contain)`): on a plain stack the identifier replaces every
+  one of its children's. `disabled` goes after `accessibilityElement(children: .ignore)`, or the
+  one element that results reads as enabled.
+- A view that loads something hangs its `task` on a view that is always there: on a `Group`
+  around content that is not there yet the task never starts (the split on a client's sale).
 
 The simulator tests run on one simulator, the iPhone 17 by default. An iPad simulator is not made
 for you; create one once (any iPad of an installed iOS runtime), then name it:
@@ -190,9 +211,11 @@ make ios-ui-test IOS_SIMULATOR='Listora iPad' IOS_UI_TESTS='-only-testing:Listor
 
 `ShellUITests` checks the frame on whichever it runs on (the sidebar on an iPad in both
 orientations, the rail on an iPhone) and, with `TEST_RUNNER_LISTORA_SCREENSHOT_DIR=<folder>`,
-saves a screenshot of each step there. Every other screen was laid out for an iPhone's width and
-has not had its iPad pass yet: the camera, on-device text reading, speech, and printing are
-unproven on an iPad.
+saves a screenshot of each step there. The whole UI suite runs on either: a test reaches the five
+areas through `app.areaButton("Sales")` and `app.shell` (`ListoraUITests/TabRail.swift`), which
+are the rail's or the sidebar's, never through `app.tabRail` alone. The screens have had their
+iPad pass on the simulator (docs/features/design.md, "iPad pass"); the camera, on-device text
+reading, speech, and printing are still unproven on a real iPad.
 
 ## Consignment features
 
@@ -411,7 +434,7 @@ variables, and the tests pass them to the app with the Dev-only launch variables
 `ReviewFlowUITests` takes a fixture item from a draft through review and price to a saved item
 with a SKU, then reads it back from the API. The stack's logs are in `.build/ios/e2e-logs`.
 
-Rules for UI tests that hold up on CI's slower, freshly erased simulator:
+Rules for UI tests that hold up on CI's slower, freshly erased simulator, and on an iPad:
 
 - An `async` test checks its steps with `try require(...)` (`ListoraUITests/Require.swift`), not
   `XCTAssert`: `continueAfterFailure = false` does not stop an `async` test, so one failed step
@@ -420,6 +443,17 @@ Rules for UI tests that hold up on CI's slower, freshly erased simulator:
   is dropped on CI. A test that meets one resets that permission first (for example
   `app.resetAuthorizationStatus(for: .photos)`), so a local run takes the same path as CI's
   erased simulator.
+- A row far down a list does not exist until it scrolls in, and an iPad's sheet is shorter than
+  an iPhone's screen: scroll with `app.scroll(to:)` (`Scrolling.swift`), which swipes whether or
+  not the element exists yet, and pass the sidebar as its `in:` for a sidebar row.
+- A row can scroll under a bottom action bar, where XCUITest still calls it hittable and taps
+  the bar: bring it clear first with `scrollClear(of:in:)`.
+- A field is typed into with `typeChecked` or after `tapForFocus()` (`Require.swift`): a tap
+  while its sheet is still coming up is dropped, and typing without the focus fails the test.
+- A test that waits for Today waits with `app.waitForToday()`: a fresh stack's Today is "You're
+  all caught up", with no count of cards.
+- A screenshot is saved with `uprightPNG` (`Screenshots.swift`), which turns it upright when the
+  iPad is on its side.
 - Nothing animates forever with `repeatForever`. XCUITest waits up to a minute for the app to
   be idle before each tap. A looping effect is drawn from a `TimelineView` (the skeleton
   shimmer).

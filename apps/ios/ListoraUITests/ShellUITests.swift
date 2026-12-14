@@ -195,7 +195,7 @@ final class ShellUITests: XCTestCase {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let file = "\(isPad ? "ipad" : "iphone")-\(orientation)-\(name).png"
         let screenshot = XCUIScreen.main.screenshot()
-        try screenshot.pngRepresentation.write(to: directory.appending(path: file))
+        try screenshot.uprightPNG.write(to: directory.appending(path: file))
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = file
         attachment.lifetime = .keepAlways

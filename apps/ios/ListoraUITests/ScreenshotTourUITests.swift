@@ -304,7 +304,7 @@ final class ScreenshotTourUITests: XCTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: settle))
         let screenshot = XCUIScreen.main.screenshot()
         let directory = try XCTUnwrap(directory)
-        try screenshot.pngRepresentation.write(to: directory.appending(path: "\(name).png"))
+        try screenshot.uprightPNG.write(to: directory.appending(path: "\(name).png"))
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways

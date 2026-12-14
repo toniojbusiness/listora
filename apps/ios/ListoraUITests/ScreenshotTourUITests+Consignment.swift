@@ -73,7 +73,7 @@ struct ConsignmentTour {
 
     /// Today with the pickup cards, Everyone, and the new client sheet.
     func clients() throws {
-        try check(app.staticTexts["today.count"].waitForExistence(timeout: 20), "Today did not load")
+        try check(app.waitForToday(), "Today did not load")
         try test.shot("70-today-consignment", settle: 3)
         try openClients("Everyone")
         try test.shot("71-everyone", settle: 3)
