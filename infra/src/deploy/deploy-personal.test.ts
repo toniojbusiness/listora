@@ -10,7 +10,16 @@ import { listoraBootstrapTemplate } from './bootstrap-template.ts';
 import { roleBoundaryPolicy } from './execution-policy.ts';
 
 const script = fileURLToPath(new URL('../../../scripts/deploy-personal.sh', import.meta.url));
-const ACCOUNT = '976033325938';
+/**
+ * The account the script is pinned to, read from the script so that the pin lives in one place
+ * (twelve zeros, no account, until the personal account exists).
+ */
+const ACCOUNT = pinnedAccount();
+function pinnedAccount(): string {
+  const pin = /^readonly EXPECTED_ACCOUNT=(.*)$/m.exec(readFileSync(script, 'utf8'))?.[1];
+  if (pin === undefined) throw new Error('scripts/deploy-personal.sh pins no EXPECTED_ACCOUNT');
+  return pin;
+}
 const POLICY_ARN = `arn:aws:iam::${ACCOUNT}:policy/listora-personal-cdk-execution`;
 /** The hash naming the bootstrap template the script deploys. */
 const TEMPLATE = listoraBootstrapTemplate('personal').hash;
@@ -160,7 +169,7 @@ describe('scripts/deploy-personal.sh', () => {
     });
     expect(run.status).toBe(1);
     expect(run.output).toContain(
-      `profile other is account 111111111111, not ${ACCOUNT}; refusing to deploy`,
+      `profile other is account 111111111111, not ${ACCOUNT} (EXPECTED_ACCOUNT in scripts/deploy-personal.sh); refusing to deploy`,
     );
     expect(run.calls).toEqual([
       '--profile other --region us-east-1 sts get-caller-identity --query Account --output text',
@@ -395,7 +404,9 @@ describe('scripts/deploy-personal.sh', () => {
     // npx is the fake here, so synthesis fails, after the checks that need no AWS at all.
     expect(run.calls).toEqual([
       expect.stringMatching(
-        /^npx cdk synth --quiet .*--context env=personal --context account=976033325938/,
+        new RegExp(
+          `^npx cdk synth --quiet .*--context env=personal --context account=${ACCOUNT}`,
+        ),
       ),
     ]);
     expect(run.output).toContain('would run: aws sts get-caller-identity --profile p');
@@ -438,8 +449,8 @@ describe('scripts/deploy-personal.sh --dry-run with the real cdk', () => {
       'listora-personal-data: 6 resources',
       'scripts/run-migrations.sh personal',
       // Both images the stacks run, as the Deploy workflow builds them.
-      '--target app --tag 976033325938.dkr.ecr.us-east-1.amazonaws.com/listora/app:',
-      '--target runner --tag 976033325938.dkr.ecr.us-east-1.amazonaws.com/listora/runner:',
+      `--target app --tag ${ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com/listora/app:`,
+      `--target runner --tag ${ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com/listora/runner:`,
       'node infra/src/deploy/smoke.ts --api-url <ApiUrl> --auth cognito',
       'dry run ok; nothing was sent to AWS',
     ]) {
@@ -880,7 +891,7 @@ esac`;
       // No profile anywhere: neither the aws calls nor cdk, which uses the credentials as is.
       expect(run.calls.filter((call) => call.includes('--profile'))).toEqual([]);
       expect(run.calls.some((call) => call.startsWith('config: '))).toBe(false);
-      expect(run.output).toContain('the ambient credentials is account 976033325938');
+      expect(run.output).toContain(`the ambient credentials is account ${ACCOUNT}`);
       // The owner's address is masked in the public log.
       expect(run.output).toContain(`::add-mask::${OWNER}`);
       // The key file is never read, and the stored key is neither read nor written.

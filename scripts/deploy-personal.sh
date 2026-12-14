@@ -45,16 +45,20 @@
 # image; deploy the state stacks and the migration task; wait until SES has verified the
 # owner's address (the first deploy emails them a link to click); deploy the user pool; store
 # the Anthropic key; run the migrations; deploy the services and alarms; wait for health; run
-# the smoke test; print the API URL and the iPhone app's sign-in settings. It never deletes or
-# replaces anything that already exists: a stack in a failed state or a bootstrap it did not
-# make stops it with the reason. With --code-only, the steps after the bootstrap check are:
-# compare with what is deployed; build and push the images; run the migrations if the commit
-# adds any; register task definition revisions with the new images and move the services to
-# them; then the same health wait and smoke test.
+# the smoke test; print the API URL and the command that signs the app's settings file
+# (docs/features/server-discovery.md). It never deletes or replaces anything that already
+# exists: a stack in a failed state or a bootstrap it did not make stops it with the reason.
+# With --code-only, the steps after the bootstrap check are: compare with what is deployed;
+# build and push the images; run the migrations if the commit adds any; register task definition
+# revisions with the new images and move the services to them; then the same health wait and
+# smoke test.
 set -euo pipefail
 
-# The captain's personal AWS account. Deploying anywhere else is refused.
-readonly EXPECTED_ACCOUNT=976033325938
+# The captain's personal AWS account, its 12 digits. Deploying anywhere else is refused.
+readonly EXPECTED_ACCOUNT=000000000000
+# Twelve zeros are no account: they hold the place until the account exists, and until the line
+# above names it every deploy is refused.
+readonly UNPINNED_ACCOUNT=000000000000
 readonly ENVIRONMENT=personal
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -221,6 +225,10 @@ fi
 
 # --- 2. Account ------------------------------------------------------------------------------
 step "Verify the AWS account is $EXPECTED_ACCOUNT"
+[[ "$EXPECTED_ACCOUNT" =~ ^[0-9]{12}$ ]] ||
+  fail "EXPECTED_ACCOUNT in scripts/deploy-personal.sh must be the account's 12 digits, not '$EXPECTED_ACCOUNT'"
+[[ "$EXPECTED_ACCOUNT" != "$UNPINNED_ACCOUNT" ]] ||
+  info "warning: no account is pinned yet, so a real deploy refuses every account; set EXPECTED_ACCOUNT in scripts/deploy-personal.sh to the account's 12 digits and commit"
 if [[ "$dry_run" == true ]]; then
   if [[ "$ci" == true ]]; then
     would "aws sts get-caller-identity  (refuse unless $EXPECTED_ACCOUNT)"
@@ -235,7 +243,7 @@ else
   account=$(aws_ sts get-caller-identity --query Account --output text) ||
     fail "cannot read the identity of $credentials$hint"
   [[ "$account" == "$EXPECTED_ACCOUNT" ]] ||
-    fail "$credentials is account $account, not $EXPECTED_ACCOUNT; refusing to deploy"
+    fail "$credentials is account $account, not $EXPECTED_ACCOUNT (EXPECTED_ACCOUNT in scripts/deploy-personal.sh); refusing to deploy"
   info "$credentials is account $account"
 fi
 
@@ -478,10 +486,11 @@ deploy_stacks() {
 }
 
 # --- The deployed services, read and moved directly (ECS) --------------------------------------
-compute_output() {
-  aws_ cloudformation describe-stacks --stack-name "listora-$ENVIRONMENT-compute" \
-    --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+stack_output() {
+  aws_ cloudformation describe-stacks --stack-name "listora-$ENVIRONMENT-$1" \
+    --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text
 }
+compute_output() { stack_output compute "$1"; }
 # The task definition CloudFormation made for the stack's one task, the migrate stack's.
 stack_task_definition() {
   aws_ cloudformation list-stack-resources --stack-name "listora-$ENVIRONMENT-$1" \
@@ -914,6 +923,8 @@ smoke=(node infra/src/deploy/smoke.ts --api-url)
 smoke_auth=(--auth cognito)
 if [[ "$dry_run" == true ]]; then
   would "${aws_env[*]} ${smoke[*]} <ApiUrl> ${smoke_auth[*]}"
+  [[ "$code_only" == true ]] ||
+    would "aws cloudformation describe-stacks --stack-name listora-$ENVIRONMENT-<auth, storage>  (the UserPoolId, AppClientId, and PhotoCdnDomain outputs, to print the command that signs the app's settings file: node scripts/app-config/app-config.ts sign)"
 else
   env "${aws_env[@]}" "${smoke[@]}" "$api_url" "${smoke_auth[@]}" ||
     release_failed "the smoke test failed against $api_url (see above)"
@@ -931,12 +942,24 @@ elif [[ "$code_only" == true ]]; then
   printf '\ndeploy-personal: deployed %s (code only) in %s\n\n  API URL: %s\n' "$image_tag" "$elapsed" "$api_url"
 else
   printf '\ndeploy-personal: deployed %s in %s\n\n  API URL: %s\n\n' "$image_tag" "$elapsed" "$api_url"
-  app_client_id=$(aws_ cloudformation describe-stacks --stack-name "listora-$ENVIRONMENT-auth" \
-    --query "Stacks[0].Outputs[?OutputKey=='AppClientId'].OutputValue" --output text)
-  printf 'Point the iPhone app at it, in apps/ios/Config/Prod.xcconfig:\n\n'
-  printf '  API_BASE_URL = %s\n' "${api_url/:\/\//:\/\$()\/}"
-  printf '  COGNITO_REGION = %s\n  COGNITO_CLIENT_ID = %s\n\n' "$region" "$app_client_id"
-  # shellcheck disable=SC2016 # a literal $(), as the xcconfig needs
-  printf '(the $() keeps xcconfig from reading // as a comment), then ship a TestFlight build.\n'
-  printf 'Sign in from Settings with %s: the app emails you a one-time code.\n' "$owner_email"
+  # The release app carries no server address: it finds this one in a signed settings file
+  # (docs/features/server-discovery.md). The command below writes and signs that file from the
+  # stacks' outputs; none of them is a secret.
+  user_pool_id=$(stack_output auth UserPoolId)
+  app_client_id=$(stack_output auth AppClientId)
+  photo_cdn_domain=$(stack_output storage PhotoCdnDomain)
+  for value in "$user_pool_id" "$app_client_id" "$photo_cdn_domain"; do
+    [[ -n "$value" && "$value" != None ]] ||
+      fail "deployed, but a stack output the app's settings file needs is missing (UserPoolId and AppClientId of listora-$ENVIRONMENT-auth, PhotoCdnDomain of listora-$ENVIRONMENT-storage)"
+  done
+  printf 'Point the app at it: sign its settings file, from the repository root on the Mac that\n'
+  printf 'holds the signing key (docs/features/server-discovery.md):\n\n'
+  printf '  node scripts/app-config/app-config.ts sign \\\n'
+  printf '    --api %s \\\n' "$api_url"
+  printf '    --region %s --pool-id %s --client-id %s \\\n' "$region" "$user_pool_id" "$app_client_id"
+  printf '    --media https://%s\n\n' "$photo_cdn_domain"
+  printf 'It prints the git commands that publish the file. Then check what the app will read:\n\n'
+  printf '  node scripts/app-config/app-config.ts verify --published\n\n'
+  printf 'No new build is needed: an installed app picks the file up the next time it comes forward.\n'
+  printf 'Sign in with %s: the app emails you a one-time code.\n' "$owner_email"
 fi

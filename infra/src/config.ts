@@ -275,9 +275,10 @@ export const ENVIRONMENT_SETTINGS: Readonly<Record<EnvironmentName, EnvironmentS
     // The execute-api URL stays on until every URL registered with a third party has moved
     // to api.<domain>.
     ingress: { via: 'http-api', disableDefaultEndpoint: false },
-    // The owner signs in to their own copy with an emailed code, and invites the others. The
-    // account's SES has production access (granted 2026-10-27), so codes reach any address.
-    signIn: { via: 'owner-pool', inviteEmailVerification: 'none' },
+    // The owner signs in to their own copy with an emailed code, and invites the others. A new
+    // account's SES is in its sandbox and sends only to verified addresses, so the API has SES
+    // verify each invitee's address first. Back to 'none' once AWS grants production access.
+    signIn: { via: 'owner-pool', inviteEmailVerification: 'ses' },
     database: {
       // Single-AZ Graviton RDS beats Aurora Serverless v2: the worker keeps connections open,
       // so Aurora never pauses and bills at least 0.5 ACU around the clock.

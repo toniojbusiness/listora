@@ -27,7 +27,8 @@ interface Resource {
   };
 }
 
-const ACCOUNT = '976033325938';
+/** Any account will do: the policies differ between accounts only in the ARNs that name it. */
+const ACCOUNT = '123456789012';
 const BOUNDARY = (environment: string) =>
   `arn:aws:iam::${ACCOUNT}:policy/${roleBoundaryName(environment)}`;
 const list = (value: string | readonly string[]): readonly string[] =>
@@ -163,7 +164,7 @@ describe('the restricted CDK execution policy', () => {
         allows(
           Statement,
           action,
-          role('cdk-hnb659fds-deploy-role-976033325938-us-east-1'),
+          role(`cdk-hnb659fds-deploy-role-${ACCOUNT}-us-east-1`),
           bounded,
         ),
       ).toBe(false);
