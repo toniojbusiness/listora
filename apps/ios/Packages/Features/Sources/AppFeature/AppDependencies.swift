@@ -23,6 +23,9 @@ import VoiceInputFeature
 @MainActor
 public struct AppDependencies {
     public let configuration: AppConfiguration
+    /// Where the API is now: a build that finds its server (docs/features/server-discovery.md)
+    /// can be moved to another while it runs, so this is asked each time, never kept.
+    let serverAddress: @Sendable () -> URL
     public let version: AppVersion
     /// The signed-in session, kept in the App Group's keychain access group, where the Share
     /// Extension reads it too.
@@ -82,6 +85,7 @@ public struct AppDependencies {
         launchOptions: DebugLaunchOptions = .none,
     ) {
         let (configuration, server) = Self.server(for: configuration, launchOptions)
+        serverAddress = { server?.apiBaseURL ?? configuration.apiBaseURL }
         self.configuration = configuration
         self.version = version
         let accessGrantStorage = accessGrantStorage

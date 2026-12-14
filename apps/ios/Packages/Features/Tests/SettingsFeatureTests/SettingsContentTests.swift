@@ -22,5 +22,14 @@ struct SettingsContentTests {
         #expect(content.fullVersion == "1.0 (7)")
         #expect(content.supportEmail == "help@listora.example")
         #expect(content.diagnostics.map(\.value) == ["1.0 (7)", "Dev", "http://127.0.0.1:3000", "install-1"])
+
+        // A build that found its server shows the one in use now, not the one it started with.
+        let moved = try SettingsContent(
+            configuration: configuration,
+            version: AppVersion(marketing: "1.0", build: "7"),
+            installationID: "install-1",
+            serverAddress: #require(URL(string: "https://api.listora.example")),
+        )
+        #expect(moved.diagnostics.first { $0.id == "apiBaseURL" }?.value == "https://api.listora.example")
     }
 }

@@ -129,7 +129,11 @@ public struct RootView: View {
         )
         .tint(Palette.brand.color)
         // Deleting the account keeps its result on screen; closing Settings then shows the sign-in.
-        .sheet(isPresented: $showsSettings, onDismiss: { dependencies.signIn.finishSignOut() }, content: { settings })
+        // Settings holds whole screens (Money, Pickups, Backup, Client updates), so in a wide
+        // window (an iPad's) it opens as a page, not the small form a sheet is by default there.
+        .sheet(isPresented: $showsSettings, onDismiss: { dependencies.signIn.finishSignOut() }, content: {
+            settings.presentationSizing(.page)
+        })
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 Task { await dependencies.marketplaces.refreshAttention() }
@@ -269,6 +273,7 @@ extension RootView {
                 configuration: dependencies.configuration,
                 version: dependencies.version,
                 installationID: dependencies.linkAccounts.installationID,
+                serverAddress: dependencies.serverAddress(),
             ),
             profile: dependencies.settings.profile,
             account: dependencies.signIn.stage.signedInEmail.map { email in

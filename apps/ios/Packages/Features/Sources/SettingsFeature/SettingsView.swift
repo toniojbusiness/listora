@@ -19,14 +19,25 @@ public struct SettingsContent: Equatable, Sendable {
     public let supportEmail: String?
     public let diagnostics: [DiagnosticsRow]
 
-    public init(configuration: AppConfiguration, version: AppVersion, installationID: String) {
+    /// `serverAddress` is where the API is now, for a build that finds its server and may have
+    /// been moved since it started; left out, it is the configuration's.
+    public init(
+        configuration: AppConfiguration,
+        version: AppVersion,
+        installationID: String,
+        serverAddress: URL? = nil,
+    ) {
         self.version = "Listora \(version.marketing)"
         fullVersion = version.description
         supportEmail = configuration.supportEmail
         diagnostics = [
             DiagnosticsRow(id: "version", label: "Version", value: version.description),
             DiagnosticsRow(id: "environment", label: "Environment", value: configuration.environment.displayName),
-            DiagnosticsRow(id: "apiBaseURL", label: "Server", value: configuration.apiBaseURL.absoluteString),
+            DiagnosticsRow(
+                id: "apiBaseURL",
+                label: "Server",
+                value: (serverAddress ?? configuration.apiBaseURL).absoluteString,
+            ),
             DiagnosticsRow(id: "installation", label: "Installation", value: installationID),
         ]
     }
