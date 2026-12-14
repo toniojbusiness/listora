@@ -20,7 +20,8 @@ public struct SettingsModels {
     public let imports: ImportsModel
     /// Settings > People: the owner's invites.
     public let invites: InvitesModel
-    /// Settings > Description style: how Listora's AI writes the seller's Depop drafts.
+    /// Settings > Listing layout: how Listora's AI writes the seller's listings on Depop,
+    /// Poshmark, and Vinted.
     public let descriptionStyle: DescriptionStyleModel
 
     /// `profileDirectory` keeps the profile photo; `LISTORA_RESET_LOCAL_DATA` empties it first.

@@ -67,7 +67,8 @@ public struct SettingsView: View {
     private let accountDeletion: AccountDeletionModel?
     /// Settings > People: invites; shown only to the account that may invite.
     let invites: InvitesModel?
-    /// Settings > Description style: how Listora's AI writes the seller's Depop drafts.
+    /// Settings > Listing layout: how Listora's AI writes the seller's listings on Depop,
+    /// Poshmark, and Vinted.
     let descriptionStyle: DescriptionStyleModel?
     let screens: SettingsScreens
     /// What shows of each marketplace, and the owner's Test mode (docs/features/test-mode.md).
