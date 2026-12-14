@@ -1,14 +1,62 @@
 import Foundation
 
-/// What a test changes on the fake behind the queue's back: files that arrived while the app was
-/// not running, forgotten keys, targets about to expire.
+/// What a test changes on the fake behind the queue's back: requests that fail, a connection that
+/// is cut, files that arrived while the app was not running, forgotten keys, targets about to
+/// expire.
 extension FakeListoraServer {
+    struct Fault {
+        let matches: @Sendable (StubRequest) -> Bool
+        var remaining: Int
+        /// nil: never answer.
+        let reply: StubReply?
+        /// The server does what the request asks, and its answer is lost on the way back.
+        var losesAnswer = false
+        /// The connection goes with the lost answer, and stays gone until
+        /// ``restoreConnection()``.
+        var cutsConnection = false
+    }
+
     /// Marks a file as uploaded without receiving its bytes through a request, as when a
     /// transfer finished while the app was not running.
     func markUploaded(fileID: String, bytes: Data) {
         state.withLock { state in
             state.files[fileID]?.status = "uploaded"
             state.files[fileID]?.bytes = bytes
+        }
+    }
+
+    /// The next `times` requests matching `matches` get `reply` (nil: no answer at all).
+    func fail(_ matches: @escaping @Sendable (StubRequest) -> Bool, times: Int = 1, with reply: StubReply?) {
+        state.withLock { $0.faults.append(Fault(matches: matches, remaining: times, reply: reply)) }
+    }
+
+    /// Cuts the connection: no request reaches the server or its storage, and the app sees
+    /// that there is no connection, until ``restoreConnection()``.
+    func cutConnection() {
+        state.withLock { $0.isCut = true }
+    }
+
+    func restoreConnection() {
+        state.withLock { $0.isCut = false }
+    }
+
+    /// The next `times` requests matching `matches` reach the server, which does what they ask,
+    /// and their answers are lost on the way back: the app sees a dropped connection. With
+    /// `cuttingConnection` the connection is gone from that answer on, as ``cutConnection()``
+    /// leaves it, with no moment between the two in which a request sent again gets through.
+    func loseAnswer(
+        to matches: @escaping @Sendable (StubRequest) -> Bool,
+        times: Int = 1,
+        cuttingConnection: Bool = false,
+    ) {
+        state.withLock { state in
+            state.faults.append(Fault(
+                matches: matches,
+                remaining: times,
+                reply: nil,
+                losesAnswer: true,
+                cutsConnection: cuttingConnection,
+            ))
         }
     }
 

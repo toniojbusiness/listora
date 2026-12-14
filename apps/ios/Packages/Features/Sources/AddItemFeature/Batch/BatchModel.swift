@@ -223,6 +223,7 @@ final class BatchModel {
             draft: draft,
             transferring: activity.transferring,
             isSignedIn: activity.isSignedIn,
+            isOffline: activity.isOffline,
         )
         let position = draft.record.batchPosition ?? 0
         // A client's item is named by its code as soon as Listora gave it one.

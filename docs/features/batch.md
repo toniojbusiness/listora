@@ -55,7 +55,9 @@ through a relaunch (`ListingForModel`, kept in the drafts database). Code: `AddI
   drafts were added (a bag's by position), and a client's item still waiting to be tried again
   holds that client's later items back (`UploadPlanner.nextItemCreation`). A bag of three is
   `JR001`, `JR002`, `JR003` in haul order, also through a bad connection. An item that stopped
-  for the seller (its Retry shows) holds nothing back.
+  for the seller (its Retry shows) holds nothing back. With no connection nothing stops, so the
+  order holds however long it is gone, and an item whose answer was lost is the same item, with
+  the same code, when it is sent again ([offline.md](offline.md)).
 - **A new pickup, right where the bag is listed.** Under a chosen client the choice offers **New
   pickup today**: it records the pickup for that client on today's date in the seller's own
   calendar (`createClientPickup`, the call the client's page uses), which starts the bag's 90

@@ -23,6 +23,11 @@ final class ScanRuns {
     private var watching: Task<Void, Never>?
     private let log = Logger(subsystem: "com.listora.app", category: "scan")
 
+    /// The connection the runs follow, for the upload queue to follow too.
+    var connectivity: (any ScanConnectivity)? {
+        dependencies.connectivity
+    }
+
     init(dependencies: ScanRunDependencies, directory: URL, kit: SourcingKitCache) {
         var dependencies = dependencies
         dependencies.kit = { [kit] in kit.kit }

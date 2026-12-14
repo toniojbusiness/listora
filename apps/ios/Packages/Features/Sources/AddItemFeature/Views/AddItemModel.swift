@@ -214,6 +214,9 @@ final class AddItemModel {
 
     func retry(_ draftID: String) {
         perform { try $0.retry(draftID: draftID) }
+        // The seller asked: the server is asked now, whatever the queue was waiting for.
+        let uploader = uploader
+        Task { await uploader.connectionMayBeBack() }
     }
 
     /// Crops a photo to `rect` (normalized, origin top left) and replaces it with the result.

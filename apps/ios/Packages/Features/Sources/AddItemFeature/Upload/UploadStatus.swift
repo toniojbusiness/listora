@@ -10,9 +10,17 @@ enum PhotoUploadStatus: Equatable, Sendable {
     /// A request failed and is retried at its `retryAt` (`attempt` of `maxAttempts`).
     case retrying(attempt: Int, maxAttempts: Int)
     case waitingForSignIn
+    /// The server cannot be reached: the photo is saved here and uploads once it can.
+    case waitingForConnection
     case failed(message: String)
 
-    init(photo: DraftPhotoRecord, isTransferring: Bool, isSignedIn: Bool, policy: RetryPolicy = .standard) {
+    init(
+        photo: DraftPhotoRecord,
+        isTransferring: Bool,
+        isSignedIn: Bool,
+        isOffline: Bool = false,
+        policy: RetryPolicy = .standard,
+    ) {
         if let failure = photo.retry.failure {
             self = .failed(message: failure)
         } else if photo.step == .done, photo.serverRole == photo.role {
@@ -23,6 +31,8 @@ enum PhotoUploadStatus: Equatable, Sendable {
             self = .readingTag
         } else if !isSignedIn {
             self = .waitingForSignIn
+        } else if isOffline {
+            self = .waitingForConnection
         } else if photo.retry.retryAt != nil, photo.retry.attempt > 0 {
             self = .retrying(attempt: photo.retry.attempt, maxAttempts: policy.maxAttempts)
         } else {
@@ -46,6 +56,7 @@ enum PhotoUploadStatus: Equatable, Sendable {
         case .uploaded: "Uploaded"
         case .retrying: "Uploading"
         case .waitingForSignIn: "Sign in to upload"
+        case .waitingForConnection: "Waiting for internet"
         case .failed: "Upload failed"
         }
     }
@@ -58,6 +69,7 @@ enum PhotoUploadStatus: Equatable, Sendable {
         case .uploaded: "checkmark.circle.fill"
         case .retrying: "arrow.clockwise.circle"
         case .waitingForSignIn: "person.crop.circle.badge.exclamationmark"
+        case .waitingForConnection: "wifi.slash"
         case .failed: "exclamationmark.triangle.fill"
         }
     }
@@ -86,9 +98,17 @@ struct DraftUploadSummary: Equatable, Sendable {
     /// seller chooses who it is for again; asking again as it is would be refused again.
     let needsOwner: Bool
 
-    init(draft: Draft, transferring: Set<String>, isSignedIn: Bool) {
+    /// `isOffline`: the upload queue cannot reach the server (``UploadActivity/isOffline``). What
+    /// is not uploaded yet then says it is saved here and goes on its own, instead of counting
+    /// uploads that are not moving.
+    init(draft: Draft, transferring: Set<String>, isSignedIn: Bool, isOffline: Bool = false) {
         let statuses = draft.photos.map {
-            PhotoUploadStatus(photo: $0, isTransferring: transferring.contains($0.id), isSignedIn: isSignedIn)
+            PhotoUploadStatus(
+                photo: $0,
+                isTransferring: transferring.contains($0.id),
+                isSignedIn: isSignedIn,
+                isOffline: isOffline,
+            )
         }
         let total = statuses.count
         let uploaded = statuses.count(where: { $0 == .uploaded })
@@ -118,15 +138,25 @@ struct DraftUploadSummary: Equatable, Sendable {
                 canRetry: false,
                 isComplete: true,
             )
-        } else if !isSignedIn {
-            self.init(
+        } else {
+            self = .waiting(uploaded: uploaded, of: total, isSignedIn: isSignedIn, isOffline: isOffline)
+        }
+    }
+
+    /// A draft whose photos are not all on the server yet, with nothing stopped: waiting for a
+    /// sign-in, for the connection, or uploading.
+    private static func waiting(uploaded: Int, of total: Int, isSignedIn: Bool, isOffline: Bool) -> Self {
+        if !isSignedIn {
+            Self(
                 text: "Saved on this phone. Sign in to upload.",
                 badge: "Sign in to upload",
                 tone: .warning,
                 canRetry: false,
             )
+        } else if isOffline {
+            Self(text: offlineText, badge: "Waiting for internet", tone: .warning, canRetry: false)
         } else {
-            self.init(
+            Self(
                 text: "Uploading photos (\(uploaded) of \(total) done)",
                 badge: "Uploading \(uploaded) of \(total)",
                 tone: .neutral,
@@ -134,6 +164,9 @@ struct DraftUploadSummary: Equatable, Sendable {
             )
         }
     }
+
+    /// What a draft says while the server cannot be reached (docs/features/offline.md).
+    static let offlineText = "Saved here. It uploads on its own once you're back online."
 
     private init(
         text: String,

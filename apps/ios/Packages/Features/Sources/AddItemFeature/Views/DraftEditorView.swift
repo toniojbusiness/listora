@@ -39,11 +39,7 @@ struct DraftEditorView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 if let draft {
-                    let summary = DraftUploadSummary(
-                        draft: draft,
-                        transferring: model.activity.transferring,
-                        isSignedIn: model.activity.isSignedIn,
-                    )
+                    let summary = summary(draft)
                     Banner(
                         summary.text,
                         tone: summary.tone.statusTone,
@@ -193,6 +189,7 @@ struct DraftEditorView: View {
             draft: draft,
             transferring: model.activity.transferring,
             isSignedIn: model.activity.isSignedIn,
+            isOffline: model.activity.isOffline,
         )
     }
 
@@ -202,11 +199,12 @@ struct DraftEditorView: View {
         return ItemReviewRequest(sessionID: draftID, itemID: itemID, sku: draft.record.sku)
     }
 
-    /// The upload is still going (signed in, nothing stopped), so the review can wait for it.
+    /// The upload is still going (signed in, nothing stopped, the server in reach), so the
+    /// review can wait for it.
     private var canWaitForUpload: Bool {
         guard let draft else { return false }
         let summary = summary(draft)
-        return model.activity.isSignedIn && !summary.canRetry && summary.tone != .empty
+        return model.activity.isSignedIn && !model.activity.isOffline && !summary.canRetry && summary.tone != .empty
     }
 
     private func openReview(_ request: ItemReviewRequest) {
@@ -241,6 +239,12 @@ struct DraftEditorView: View {
             Text("Sign in to upload the photos, then review the item.")
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
+        } else if reviewRequest == nil, !isWaitingToReview, model.activity.isOffline {
+            // The item is safe here; reviewing it is what waits for the connection.
+            Text(NeedsInternet.message(for: "Reviewing the item"))
+                .font(Typography.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .accessibilityIdentifier("draft.reviewNeedsInternet")
         }
     }
 }
@@ -305,6 +309,7 @@ extension DraftEditorView {
                             photo: photo,
                             isTransferring: model.activity.transferring.contains(photo.id),
                             isSignedIn: model.activity.isSignedIn,
+                            isOffline: model.activity.isOffline,
                         ),
                     )
                 }

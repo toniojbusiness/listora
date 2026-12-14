@@ -251,6 +251,7 @@ extension PhotoUploadStatus {
         case .uploaded: "Listora has this photo with its current role."
         case .retrying: "The last try didn't work. Listora tries again on its own."
         case .waitingForSignIn: "Saved on this iPhone. It uploads after you sign in."
+        case .waitingForConnection: "Saved here. It uploads on its own once you're back online."
         case .failed: ""
         }
     }

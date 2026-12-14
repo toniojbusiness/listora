@@ -30,6 +30,17 @@ enum UploadWork: Equatable, Sendable {
     case batch(BatchWork)
 }
 
+extension UploadWork {
+    /// The step sends a request and learns its answer there and then: everything but reading a
+    /// tag on the device and starting a byte transfer, whose result arrives later as an event.
+    var asksServer: Bool {
+        switch self {
+        case .readTag, .startTransfer: false
+        default: true
+        }
+    }
+}
+
 /// One step of bringing the server in line with a batch (docs/features/batch.md).
 enum BatchWork: Equatable, Sendable {
     /// Create a batch's server batch (`createItemBatch`), once it has a confirmed draft.
@@ -47,7 +58,8 @@ enum BatchWork: Equatable, Sendable {
 /// Byte transfers start first so they run while the queue sends the API calls one at a time. Server
 /// removals run before attaches, because the server limits how many photos an item has. A
 /// row that failed waits for its `retryAt`, and one whose retries stopped waits for the user. With
-/// nobody signed in, only on-device work (tag reading) runs.
+/// nobody signed in, or with a server that cannot be reached, only on-device work (tag reading)
+/// runs: every row keeps its place, so the queue goes on in the same order once it can.
 ///
 /// An item is created as its draft's owner's ("Listing for"), so a client's item has its code from
 /// the start; one the server made without its owner is moved right after.
@@ -61,10 +73,11 @@ enum UploadPlanner {
         now: Date,
         transferring: Set<String>,
         signedIn: Bool,
+        reachable: Bool = true,
     ) -> UploadWork? {
         let drafts = Dictionary(uniqueKeysWithValues: snapshot.drafts.map { ($0.id, $0) })
         let photos = snapshot.photos.filter { $0.retry.isRunnable(at: now) && !transferring.contains($0.id) }
-        let network = signedIn ? nextNetworkWork(snapshot, drafts: drafts, photos: photos, now: now) : nil
+        let network = signedIn && reachable ? nextNetworkWork(snapshot, drafts: drafts, photos: photos, now: now) : nil
         return network ?? photos.first(where: needsTagRead).map { .readTag(photoID: $0.id) }
     }
 

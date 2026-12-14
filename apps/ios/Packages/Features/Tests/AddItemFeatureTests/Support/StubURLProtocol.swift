@@ -6,6 +6,12 @@ struct StubReply: Sendable {
     var status: Int
     var headers: [String: String] = ["Content-Type": "application/json"]
     var body = Data()
+    /// No answer reaches the client, which sees this connection failure instead: the server
+    /// could not be reached, or its answer was lost on the way.
+    var failure: URLError.Code?
+
+    /// The request never arrives: no connection.
+    static let unreachable = StubReply(status: 0, failure: .notConnectedToInternet)
 
     static func json(_ status: Int, _ object: Any) -> StubReply {
         // swiftlint:disable:next force_try
@@ -96,7 +102,12 @@ final class StubURLProtocol: URLProtocol, @unchecked Sendable {
             headers: request.allHTTPHeaderFields ?? [:],
             body: request.httpBody ?? request.httpBodyStream.map(Self.readAll) ?? Data(),
         )
-        guard let reply = server.reply(to: stubRequest), let response = HTTPURLResponse(
+        let reply = server.reply(to: stubRequest)
+        if let failure = reply?.failure {
+            client?.urlProtocol(self, didFailWithError: URLError(failure))
+            return
+        }
+        guard let reply, let response = HTTPURLResponse(
             url: url,
             statusCode: reply.status,
             httpVersion: "HTTP/1.1",

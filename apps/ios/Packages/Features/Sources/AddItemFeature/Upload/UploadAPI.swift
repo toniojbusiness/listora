@@ -1,4 +1,5 @@
 import APIClient
+import CryptoKit
 import Foundation
 import ListoraAPI
 
@@ -23,11 +24,16 @@ struct UploadAPI: Sendable {
 
     /// Creates a draft's server item as `owner`'s: a client's item takes the client's next code
     /// in the same step. Nil creates it without an owner (a draft from before clients).
+    ///
+    /// The request also names the item by a key that lasts (``creationKey(for:)``), so sending
+    /// it again answers the item it already made, however long after: the server forgets an
+    /// `Idempotency-Key` after 24 hours, and an item added with no connection may be sent again
+    /// days later (docs/features/offline.md).
     func createItem(idempotencyKey: String, owner: ListingOwner?) async throws(APIFailure) -> ItemCreation {
         let output = try await call {
             try await client.createItem(
                 headers: .init(idempotencyKey: idempotencyKey),
-                body: .json(.init(owner: owner?.contract)),
+                body: .json(.init(owner: owner?.contract, creationKey: Self.creationKey(for: idempotencyKey))),
             )
         }
         switch output {
@@ -38,6 +44,16 @@ struct UploadAPI: Sendable {
         case let .default(statusCode, response):
             throw APIFailure(statusCode: statusCode, response: response)
         }
+    }
+
+    /// The lasting key of the item a draft's `createItem` makes (`ItemCreate.creationKey`),
+    /// from the draft's stored `Idempotency-Key`: the same for every send of the request, and
+    /// for the replay that finds the item of a draft deleted before its answer arrived. A hash,
+    /// so the server keeps nothing the `Idempotency-Key` could be read from.
+    static func creationKey(for idempotencyKey: String) -> String {
+        SHA256.hash(data: Data("listora.item-creation.v1:\(idempotencyKey)".utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
     }
 
     func createUploadSession(

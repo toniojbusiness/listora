@@ -34,13 +34,6 @@ final class FakeListoraServer: StubServer {
         var targetExpiresAt = "2099-01-01T00:00:00.000Z"
     }
 
-    struct Fault {
-        let matches: @Sendable (StubRequest) -> Bool
-        var remaining: Int
-        /// nil: never answer.
-        let reply: StubReply?
-    }
-
     struct State {
         let storageHost: String
         var items: [String: Item] = [:]
@@ -59,6 +52,10 @@ final class FakeListoraServer: StubServer {
         /// The item each kept scan became, and the scans that can no longer be kept.
         var scanItems: [String: String] = [:]
         var closedScans: Set<String> = []
+        /// The item each `createItem` creation key made (`ItemCreate.creationKey`).
+        var creationKeys: [String: String] = [:]
+        /// No connection: nothing reaches the server or its storage.
+        var isCut = false
     }
 
     let apiHost = "api-\(UUID().uuidString.lowercased()).test"
@@ -103,38 +100,43 @@ final class FakeListoraServer: StubServer {
         state.withLock { $0.files[id]?.bytes }
     }
 
-    // MARK: Faults
-
-    /// The next `times` requests matching `matches` get `reply` (nil: no answer at all).
-    func fail(_ matches: @escaping @Sendable (StubRequest) -> Bool, times: Int = 1, with reply: StubReply?) {
-        state.withLock { $0.faults.append(Fault(matches: matches, remaining: times, reply: reply)) }
-    }
-
     // MARK: Serving
 
     func reply(to request: StubRequest) -> StubReply? {
         state.withLock { state -> StubReply? in
+            // With no connection the request never arrives, so the server never saw it.
+            guard !state.isCut else { return .unreachable }
             state.requests.append(request)
-            if let index = state.faults.firstIndex(where: { $0.remaining > 0 && $0.matches(request) }) {
-                state.faults[index].remaining -= 1
-                return state.faults[index].reply
+            guard let index = state.faults.firstIndex(where: { $0.remaining > 0 && $0.matches(request) }) else {
+                return Self.answer(request, storageHost: storageHost, in: &state)
             }
-            if request.url.host() == storageHost {
-                return Self.store(request, in: &state)
+            state.faults[index].remaining -= 1
+            guard state.faults[index].losesAnswer else { return state.faults[index].reply }
+            _ = Self.answer(request, storageHost: storageHost, in: &state)
+            if state.faults[index].cutsConnection {
+                state.isCut = true
             }
-            if request.method == "POST", let key = request.header("Idempotency-Key") {
-                if let replay = Self.replay(of: key, for: request, in: state) {
-                    return replay
-                }
-                let reply = Self.route(request, in: &state)
-                if (200 ..< 300).contains(reply.status) {
-                    state.replays[key] = reply
-                    state.replayBodies[key] = request.body
-                }
-                return reply
-            }
-            return Self.route(request, in: &state)
+            return StubReply(status: 0, failure: .networkConnectionLost)
         }
+    }
+
+    /// What the server does with a request that reached it, and answers.
+    private static func answer(_ request: StubRequest, storageHost: String, in state: inout State) -> StubReply {
+        if request.url.host() == storageHost {
+            return store(request, in: &state)
+        }
+        if request.method == "POST", let key = request.header("Idempotency-Key") {
+            if let replay = replay(of: key, for: request, in: state) {
+                return replay
+            }
+            let reply = route(request, in: &state)
+            if (200 ..< 300).contains(reply.status) {
+                state.replays[key] = reply
+                state.replayBodies[key] = request.body
+            }
+            return reply
+        }
+        return route(request, in: &state)
     }
 }
 

@@ -27,8 +27,11 @@ final class AddItemUITests: XCTestCase {
             app.launchEnvironment["LISTORA_RESET_LOCAL_DATA"] = "1"
         }
         app.launchQuietly()
-        let tab = app.tabRail.buttons["Add"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        // The tab rail's button on an iPhone, the sidebar's row in an iPad's wide window. The
+        // test may ask what it drives; the app never does.
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let tab = (isPad ? app.otherElements["sidebar"] : app.tabRail).buttons["Add"]
+        XCTAssertTrue(tab.waitForExistence(timeout: 15))
         tab.tap()
     }
 
@@ -61,8 +64,14 @@ final class AddItemUITests: XCTestCase {
         XCTAssertTrue(tile(1).label.hasPrefix("Photo 2, Back"), tile(1).label)
         XCTAssertTrue(tile(2).label.hasPrefix("Photo 3, Detail"), tile(2).label)
         XCTAssertFalse(tile(0).label.contains("Looks blurry"), tile(0).label)
+        // No server answers in this test, as with no connection: the draft is saved here, says
+        // it uploads on its own once the connection is back, and asks for no Retry
+        // (docs/features/offline.md).
         let summary = app.descendants(matching: .any)["draft.uploadSummary"]
-        XCTAssertTrue(summary.label.hasPrefix("Uploading photos (0 of 3 done)"), summary.label)
+        let waiting = "Saved here. It uploads on its own once you're back online."
+        XCTAssertTrue(waitForLabel(of: summary, prefix: waiting, timeout: 30), summary.label)
+        XCTAssertFalse(app.buttons["draft.retry"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["draft.reviewNeedsInternet"].exists)
 
         // The third photo is the tag.
         tile(2).tap()
@@ -88,6 +97,7 @@ final class AddItemUITests: XCTestCase {
         let row = app.buttons["draft.row"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         XCTAssertTrue(row.label.contains("3 photos"), row.label)
+        XCTAssertTrue(row.label.contains("Waiting for internet"), row.label)
 
         // A relaunch keeps the draft, its order, and its roles.
         app.terminate()
@@ -98,8 +108,11 @@ final class AddItemUITests: XCTestCase {
         XCTAssertTrue(tile(0).label.hasPrefix("Photo 1, Back, Cover"), tile(0).label)
         XCTAssertTrue(tile(1).label.hasPrefix("Photo 2, Front"), tile(1).label)
         XCTAssertTrue(tile(2).label.hasPrefix("Photo 3, Tag"), tile(2).label)
-        // With no server the draft never uploads; the tag is read on the way to its upload.
+        // With no server the draft never uploads; the tag is read on the way to its upload. It
+        // still waits, stopped for nothing, however long the server has been out of reach.
         XCTAssertFalse(tile(2).label.contains("Uploaded"), tile(2).label)
+        XCTAssertTrue(waitForLabel(of: summary, prefix: waiting, timeout: 30), summary.label)
+        XCTAssertFalse(app.buttons["draft.retry"].exists)
     }
 
     func testRemovesAPhotoAndDeletesADraft() throws {

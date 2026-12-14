@@ -189,6 +189,7 @@ extension RetryPolicy {
         baseDelay: .milliseconds(20),
         maxDelay: .milliseconds(80),
         jitter: 1 ... 1,
+        maxOfflineDelay: .milliseconds(80),
     )
 }
 

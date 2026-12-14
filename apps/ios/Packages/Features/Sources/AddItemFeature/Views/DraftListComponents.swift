@@ -79,6 +79,7 @@ struct DraftRow: View {
             draft: draft,
             transferring: activity.transferring,
             isSignedIn: activity.isSignedIn,
+            isOffline: activity.isOffline,
         )
         HStack(spacing: Spacing.sm) {
             Group {

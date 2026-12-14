@@ -27,6 +27,7 @@ extension PhotoUploader {
     }
 
     func recordBatchFailure(_ batchID: String, _ failure: APIFailure) {
+        guard !serverUnreachable(failure) else { return }
         let next = retryUpdate(for: failure, stops: true)
         _ = try? store.updateBatch(batchID) { $0.retry = next($0.retry) }
     }

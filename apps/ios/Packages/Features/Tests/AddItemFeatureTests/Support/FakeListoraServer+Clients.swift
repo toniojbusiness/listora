@@ -82,10 +82,23 @@ extension FakeListoraServer {
     // MARK: Routes
 
     /// `createItem`: the item is its owner's, and unsorted without one.
+    /// `createItem`. With a `creationKey` an item was already created with, the answer is that
+    /// item and nothing is created: no second item, no second code (`ItemCreate.creationKey`).
     static func createItem(_ request: StubRequest, in state: inout State) -> StubReply {
-        switch owner(in: json(request.body), state: &state) {
-        case let .owner(owner): .json(201, itemJSON(newItem(in: &state, owner: owner)))
-        case let .refused(refusal): refusal
+        let body = json(request.body)
+        let creationKey = body?["creationKey"] as? String
+        if let creationKey, let made = state.creationKeys[creationKey].flatMap({ state.items[$0] }) {
+            return .json(201, itemJSON(made))
+        }
+        switch owner(in: body, state: &state) {
+        case let .owner(owner):
+            let item = newItem(in: &state, owner: owner)
+            if let creationKey {
+                state.creationKeys[creationKey] = item.id
+            }
+            return .json(201, itemJSON(item))
+        case let .refused(refusal):
+            return refusal
         }
     }
 

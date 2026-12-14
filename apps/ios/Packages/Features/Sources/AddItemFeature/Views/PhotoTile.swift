@@ -8,7 +8,7 @@ extension PhotoUploadStatus {
         case .failed: .failed
         case .waitingForSignIn: .actionNeeded
         case .retrying, .uploading, .readingTag: .inProgress
-        case .waiting: .neutral
+        case .waiting, .waitingForConnection: .neutral
         }
     }
 }

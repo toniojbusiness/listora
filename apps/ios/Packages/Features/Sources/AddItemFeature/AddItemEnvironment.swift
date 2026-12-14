@@ -91,6 +91,9 @@ public final class AddItemEnvironment {
 
     private let tokenChanges: AsyncStream<AccessGrant?>?
     private var tokenObservation: Task<Void, Never>?
+    /// Follows the connection: back online, the upload queue asks the server at once
+    /// (docs/features/offline.md).
+    private var connectionObservation: Task<Void, Never>?
 
     /// The app's environment: drafts in `dataDirectory`, uploads through the background session.
     public convenience init(
@@ -239,18 +242,27 @@ public final class AddItemEnvironment {
         URL.applicationSupportDirectory.appending(path: "Drafts", directoryHint: .isDirectory)
     }
 
-    /// Starts the upload queue, and wakes it whenever someone signs in. Signing in also reads the
-    /// account's clients for "Listing for", and signing out forgets them with the choice: whoever
-    /// signs in next has their own. Safe to call repeatedly.
+    /// Starts the upload queue, and wakes it whenever someone signs in or the connection comes
+    /// back. Signing in also reads the account's clients for "Listing for", and signing out
+    /// forgets them with the choice: whoever signs in next has their own. Safe to call repeatedly.
     public func start() {
         guard case let .ready(_, uploader) = state else { return }
         Task { await uploader.start() }
         scanRuns?.start()
+        // The system's word on the connection, which the scan queue follows too.
+        if connectionObservation == nil, let changes = scanRuns?.connectivity?.changes() {
+            connectionObservation = Task {
+                // What was added with no connection sends itself the moment there is one.
+                for await isOnline in changes where isOnline {
+                    await uploader.connectionMayBeBack()
+                }
+            }
+        }
         guard tokenObservation == nil, let tokenChanges else { return }
         let listingFor = listingFor
         tokenObservation = Task {
             for await grant in tokenChanges {
-                await uploader.wake()
+                await uploader.connectionMayBeBack()
                 if grant == nil {
                     listingFor?.forget()
                 } else {
