@@ -49,6 +49,12 @@ curl -X POST localhost:3000/dev/auth/sessions -H 'content-type: application/json
 Send the token as `Authorization: Bearer <accessToken>` on every `/v1` request, and an
 `Idempotency-Key` header (a new UUID per action) on every POST.
 
+The local web app adds `"client": "web"` to the second request. The token then says it is the
+web app's, signed like the rest, and the API treats it as it treats the web app's Cognito
+client: the same person and account, refused what only a device may do
+([Which app a token is for](#which-app-a-token-is-for)). Without it the token is the iPhone
+and iPad app's, exactly as before.
+
 Guessing is limited, in case the driver ever runs where others can reach it. An email gets 10
 wrong codes an hour, and all emails together get 100. Asking for a new code does not reset
 either limit. Past a limit, both endpoints answer `429 rate_limited` with
@@ -76,6 +82,33 @@ account deletion (`DELETE /v1/account`).
   with 5 seconds of clock tolerance, and no token older than a day is accepted.
 - **Fail closed.** A token that fails any check is `401 unauthenticated`. When the JWKS cannot
   be fetched, the answer is `503 service_unavailable` (retryable), never a pass.
+
+## Which app a token is for
+
+The same person signs in to the iPhone and iPad app and to the web app with the same email, so
+both are the same Cognito user and the same Listora account. What differs is where the token
+lives: the app keeps it in the Keychain of a device, the web app in a browser tab. A device
+runs the seller's marketplaces and holds their sessions; a browser never may. So the verified
+identity says which app the token was issued to (`Identity.client`, `app` or `web`,
+`apps/api/src/auth/driver.ts`):
+
+- **Cognito.** Each app has its own app client in the pool. `COGNITO_CLIENT_IDS` lists every
+  client the API accepts, and `COGNITO_WEB_CLIENT_IDS` names which of them are the web app's. A
+  token's client is its `client_id` (access token) or `aud` (ID token); one named there is
+  `web`, every other accepted client is `app`. The API refuses to start when
+  `COGNITO_WEB_CLIENT_IDS` names a client that `COGNITO_CLIENT_IDS` does not, and when
+  `WEB_ORIGINS` lets a browser in while no web client is named, since the web app's tokens
+  would then pass for the app's.
+- **Dev driver.** `"client": "web"` at `POST /dev/auth/sessions`, as above.
+
+The operations the contract marks `x-listora-device-only` (`registerDevice`, `claimPhoneRun`,
+`waitForPhoneWork`, `answerPhoneCall`, `getPhoneRuntime`, and `linkMarketplaceSession`) answer
+a `web` token `403 forbidden`, in `contractRoute`, with the sign-in check and before the body
+is read. The list is pinned by `apps/api/src/contract/contract.test.ts`, and
+`apps/api/src/contract/device-only.int.test.ts` sends each of them a web token from both
+drivers. Being a separate client, the web app's can also be switched off in the pool without
+touching the app's. Its token lifetimes are settings of that app client (`infra`), not of the
+API: the API only refuses a token older than a day.
 
 The verified `sub` is the person's identity: `app_user` has `auth_provider = 'cognito'` and
 `auth_subject = sub`. The first request creates the user, their account, and the owner
@@ -197,7 +230,8 @@ needed only to run against a real pool (gates G-AWS and G-Apple).
   tokens older than a day, so ID and access tokens must stay at or below one day.
 
 **API configuration**: `AUTH_DRIVER=cognito`, `COGNITO_USER_POOL_ID`, and
-`COGNITO_CLIENT_IDS` (the app client's id; a later web client is added to the list), which
+`COGNITO_CLIENT_IDS` (the app client's id, and the web app's once it has one, which
+`COGNITO_WEB_CLIENT_IDS` then names too: [Which app a token is for](#which-app-a-token-is-for)), which
 `containerEnvironment` in `infra/src/containers.ts` sets from the environment's pool (staging
 and prod switch when their `signIn` setting does). The API needs outbound HTTPS to
 `cognito-idp.<region>.amazonaws.com` for the JWKS.
