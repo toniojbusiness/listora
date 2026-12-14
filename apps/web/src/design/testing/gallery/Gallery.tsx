@@ -30,6 +30,8 @@ import {
   Fact,
   Facts,
   IconButton,
+  IconTile,
+  LinkCard,
   List,
   ListRow,
   LoadingState,
@@ -39,6 +41,7 @@ import {
   Page,
   PhotoCard,
   PhotoWall,
+  ProgressBar,
   Row,
   Section,
   SelectField,
@@ -783,6 +786,30 @@ function DayCards() {
   );
 }
 
+function LinkCards() {
+  return (
+    <Section title="Cards that open" detail="Each card is one link, named by its title.">
+      <div className="gallery-cards">
+        {CLIENTS.slice(0, 3).map((client) => (
+          <LinkCard
+            key={client.id}
+            to={`/pickups/${client.id}`}
+            title={`Pickup of Dec ${String(client.number + 1)}`}
+            subtitle={`Client ${String(client.number)}`}
+            leading={<ClientMark color={client.color} letters={client.letters} size="large" />}
+            trailing={<BrightTag icon="clock">62 days left</BrightTag>}
+          >
+            <Section title="Items" headingLevel={3}>
+              <span className="ds-type-subheadline ds-text-secondary">6 items, 2 sold</span>
+              <ProgressBar value={2} total={6} label="2 of 6 items sold" />
+            </Section>
+          </LinkCard>
+        ))}
+      </div>
+    </Section>
+  );
+}
+
 function Marks() {
   return (
     <Section title="Chips, pictures, and stamped marks">
@@ -806,6 +833,17 @@ function Marks() {
             <Avatar initials="WMWM" color="sky" />
             <Avatar initials="MWM" color="lime" size="toolbar" />
           </Row>
+          <Row>
+            <IconTile icon="mail" />
+            <IconTile icon="spreadsheet" tone="info" />
+            <IconTile letters="eB" tone="brand" />
+            <IconTile icon="success" tone="success" size="card" />
+          </Row>
+          <Stack gap="xs">
+            <span className="ds-type-subheadline">3 of 8 items sold</span>
+            <ProgressBar value={3} total={8} label="3 of 8 items sold" />
+            <ProgressBar value={8} total={8} label="8 of 8 items paid" tone="success" />
+          </Stack>
           <Row gap="md">
             <StampMark icon="link" />
             <StampMark letters="eB" tone="info" />
@@ -980,6 +1018,7 @@ export function Gallery() {
         <MoneySection />
         <Buttons />
         <Fields />
+        <LinkCards />
         <Statuses />
         <Marks />
         <States />

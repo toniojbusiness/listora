@@ -13,3 +13,10 @@
   flex: 1;
   min-width: 0;
 }
+
+.gallery-cards {
+  display: grid;
+  gap: var(--spacingMd);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+}

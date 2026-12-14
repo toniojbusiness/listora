@@ -45,6 +45,7 @@ export {
   List,
   ListRow,
   Money,
+  ProgressBar,
   Thumbnail,
   type CheckRowProps,
   type DataTableProps,
@@ -52,6 +53,7 @@ export {
   type FactsProps,
   type ListRowProps,
   type MoneyProps,
+  type ProgressBarProps,
   type TableColumn,
   type TableSort,
 } from './components/data.tsx';
@@ -84,12 +86,14 @@ export {
 } from './components/fields.tsx';
 export {
   Card,
+  LinkCard,
   Page,
   Row,
   Section,
   Stack,
   type CardProps,
   type Gap,
+  type LinkCardProps,
   type PageProps,
   type RowProps,
   type SectionProps,
@@ -98,10 +102,12 @@ export {
 export {
   Avatar,
   Chip,
+  IconTile,
   StampMark,
   avatarInitials,
   type AvatarProps,
   type ChipProps,
+  type IconTileProps,
   type StampMarkProps,
 } from './components/marks.tsx';
 export {

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { Icon, type IconName } from '../icons.tsx';
@@ -362,5 +362,39 @@ export function CheckRow({
       </div>
       {trailing === undefined ? null : <div className="ds-list-row-trailing">{trailing}</div>}
     </li>
+  );
+}
+
+export interface ProgressBarProps {
+  /** How much is done, of `total`. Both are counts or amounts the server sent. */
+  readonly value: number;
+  readonly total: number;
+  /** What the bar measures, in words, for a screen reader: "3 of 10 items sold". */
+  readonly label: string;
+  /** The filled part's tone: the brand's clay (the default), or `success` once it is confirmed. */
+  readonly tone?: 'brand' | 'success' | 'info' | 'warning';
+}
+
+/**
+ * How far something has come, as a filled part of a bar: a value of a total. It only draws the
+ * two numbers it is given; the words beside it say them. A value past the total fills the bar,
+ * and a total of nothing leaves it empty.
+ */
+export function ProgressBar({ value, total, label, tone = 'brand' }: ProgressBarProps) {
+  const filled = total > 0 ? Math.min(Math.max(value / total, 0), 1) : 0;
+  const share = { '--ds-progress': `${String(Math.round(filled * 1000) / 10)}%` } as CSSProperties;
+  return (
+    <div
+      className="ds-progress"
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={Math.max(total, 0)}
+      aria-valuenow={Math.min(Math.max(value, 0), Math.max(total, 0))}
+      data-tone={tone}
+      style={share}
+    >
+      <div className="ds-progress-fill" />
+    </div>
   );
 }

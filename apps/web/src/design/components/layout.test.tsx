@@ -1,9 +1,10 @@
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
 
 import { Button } from './Button.tsx';
-import { Card, Page, Row, Section, Stack } from './layout.tsx';
+import { Card, LinkCard, Page, Row, Section, Stack } from './layout.tsx';
 
 it('gives a page its one main heading, its subtitle, its actions, and the tab’s name', () => {
   render(
@@ -81,4 +82,44 @@ it('lays children out in a column or a row, a step of the spacing scale apart', 
   expect(container.querySelector('.ds-row')?.className).toBe(
     'ds-row ds-gap-sm ds-align-baseline ds-justify-between',
   );
+});
+
+it('gives a section inside another section a lower heading', () => {
+  render(
+    <Section title="Pickups">
+      <Section title="This month" headingLevel={3}>
+        <p>Two pickups</p>
+      </Section>
+    </Section>,
+  );
+  expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Pickups');
+  expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('This month');
+  expect(screen.getByRole('region', { name: 'This month' })).toBeDefined();
+});
+
+it('makes a card one link, named by its title, and leaves a button inside its own click', async () => {
+  const onUndo = vi.fn();
+  render(
+    <MemoryRouter>
+      <LinkCard
+        to="/pickups/p1"
+        title="Pickup of Dec 2"
+        subtitle="Client 1 - 6 items"
+        trailing={<span>62 days left</span>}
+        padding="lg"
+      >
+        <Button onClick={onUndo}>Undo</Button>
+      </LinkCard>
+    </MemoryRouter>,
+  );
+  const card = screen.getByRole('article');
+  expect(within(card).getAllByRole('link')).toHaveLength(1);
+  expect(within(card).getByRole('link', { name: 'Pickup of Dec 2' }).getAttribute('href')).toBe(
+    '/pickups/p1',
+  );
+  expect(within(card).getByText('Client 1 - 6 items')).toBeDefined();
+  expect(within(card).getByText('62 days left')).toBeDefined();
+  expect(card.className).toBe('ds-card ds-card-elevated ds-card-pad-lg ds-link-card');
+  await userEvent.click(within(card).getByRole('button', { name: 'Undo' }));
+  expect(onUndo).toHaveBeenCalledTimes(1);
 });

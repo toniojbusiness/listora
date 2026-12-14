@@ -13,6 +13,7 @@ import {
   List,
   ListRow,
   Money,
+  ProgressBar,
   Thumbnail,
   type TableColumn,
 } from './data.tsx';
@@ -271,5 +272,35 @@ describe('CheckRow', () => {
     const moved = screen.getByRole<HTMLInputElement>('checkbox', { name: 'Already moved' });
     await userEvent.click(moved);
     expect(moved.checked).toBe(false);
+  });
+});
+
+describe('ProgressBar', () => {
+  const bar = (): HTMLElement => screen.getByRole('progressbar');
+  const filled = (): string => bar().style.getPropertyValue('--ds-progress');
+
+  it('draws a value of a total, and says both to a screen reader', () => {
+    render(<ProgressBar value={3} total={8} label="3 of 8 items sold" />);
+    expect(screen.getByRole('progressbar', { name: '3 of 8 items sold' })).toBe(bar());
+    expect([
+      bar().getAttribute('aria-valuemin'),
+      bar().getAttribute('aria-valuenow'),
+      bar().getAttribute('aria-valuemax'),
+    ]).toEqual(['0', '3', '8']);
+    expect(filled()).toBe('37.5%');
+    expect(bar().getAttribute('data-tone')).toBe('brand');
+  });
+
+  it('is full past the total, empty below nothing, and empty for a total of nothing', () => {
+    const { rerender } = render(<ProgressBar value={12} total={8} label="Sold" tone="success" />);
+    expect(filled()).toBe('100%');
+    expect(bar().getAttribute('aria-valuenow')).toBe('8');
+    expect(bar().getAttribute('data-tone')).toBe('success');
+    rerender(<ProgressBar value={-2} total={8} label="Sold" />);
+    expect(filled()).toBe('0%');
+    expect(bar().getAttribute('aria-valuenow')).toBe('0');
+    rerender(<ProgressBar value={3} total={0} label="Sold" />);
+    expect(filled()).toBe('0%');
+    expect(bar().getAttribute('aria-valuemax')).toBe('0');
   });
 });

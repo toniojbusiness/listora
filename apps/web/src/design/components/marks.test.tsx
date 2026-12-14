@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { Avatar, Chip, StampMark, avatarInitials } from './marks.tsx';
+import { Avatar, Chip, IconTile, StampMark, avatarInitials } from './marks.tsx';
 
 describe('Chip', () => {
   it('is a small label in one of three emphases, with its words', () => {
@@ -119,5 +119,20 @@ describe('StampMark', () => {
     rerender(<StampMark letters="P" tone="neutral" />);
     // Plain ink is the page's own text color: no tone of its own.
     expect(mark()?.hasAttribute('data-tone')).toBe(false);
+  });
+});
+
+describe('IconTile', () => {
+  it('is a quiet tile by default, with a symbol or a letter or two, as decoration', () => {
+    const { container, rerender } = render(<IconTile icon="mail" />);
+    const tile = (): Element | null => container.querySelector('.ds-icon-tile');
+    expect(tile()?.getAttribute('aria-hidden')).toBe('true');
+    expect(tile()?.getAttribute('data-tone')).toBe('neutral');
+    expect(tile()?.className).toBe('ds-icon-tile ds-icon-tile-row');
+    expect(tile()?.querySelector('svg')).not.toBeNull();
+    rerender(<IconTile letters="eB" tone="info" size="card" />);
+    expect(tile()?.textContent).toBe('eB');
+    expect(tile()?.getAttribute('data-tone')).toBe('info');
+    expect(tile()?.className).toBe('ds-icon-tile ds-icon-tile-card');
   });
 });

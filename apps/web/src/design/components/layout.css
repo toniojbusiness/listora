@@ -139,6 +139,81 @@
   padding-inline: 0;
 }
 
+/* A card that is one link: its title's, stretched over the whole card. */
+
+.ds-link-card {
+  position: relative;
+  display: grid;
+  gap: var(--spacingSm);
+  grid-template-columns: minmax(0, 1fr);
+  transition: box-shadow var(--motionClear);
+}
+
+.ds-link-card:hover {
+  box-shadow: var(--elevationMedium);
+}
+
+.ds-link-card-head {
+  display: flex;
+  gap: var(--spacingSm);
+  align-items: center;
+}
+
+.ds-link-card-heading {
+  display: grid;
+  flex: 1;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+.ds-link-card-title {
+  font: var(--typeHeadline);
+  color: var(--textPrimary);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.ds-link-card-title::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: var(--radiusLarge);
+}
+
+.ds-link-card-title:focus-visible {
+  outline: none;
+}
+
+.ds-link-card-title:focus-visible::after {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.ds-link-card-subtitle {
+  font: var(--typeSubheadline);
+  color: var(--textSecondary);
+}
+
+.ds-link-card-trailing {
+  display: grid;
+  flex: none;
+  gap: var(--spacingXxs);
+  justify-items: end;
+  text-align: end;
+}
+
+/* A button or a link inside the card sits above the card's own link and keeps its click. */
+.ds-link-card :is(a, button):not(.ds-link-card-title) {
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-link-card {
+    transition: none;
+  }
+}
+
 /* A column and a row. */
 
 .ds-stack {

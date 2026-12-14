@@ -65,9 +65,10 @@ One line each. Every property is documented where the component is defined.
 | Component                                                 | Use                                                                                                                                                        |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Page`                                                    | A screen: `<Page title="Money" subtitle="This month" actions={...} back={{ to, label }}>`; it draws the one `h1` and names the tab.                        |
-| `Section`                                                 | A part of a page under a small-capitals heading: `<Section title="Items" detail="..." action={...}>`.                                                      |
+| `Section`                                                 | A part of a page under a small-capitals heading: `<Section title="Items" detail="..." action={...}>`; `headingLevel={3}` inside another section.           |
 | `Card`                                                    | A surface that groups: `<Card>` (elevated), `variant="flat"` inside another card, `variant="ruled"` for dense places, `tone` to tint it.                   |
 | `TagCard`                                                 | A card shaped like a price tag lying on its side, as the iPad's day cards: `<TagCard>...</TagCard>`; for a screen's few most important things.             |
+| `LinkCard`                                                | A card that is one link, named by its title: `<LinkCard to title leading subtitle trailing>...</LinkCard>`; a button inside keeps its own click.           |
 | `Stack`, `Row`                                            | Children in a column or a wrapping row, a spacing step apart: `<Stack gap="lg">`, `<Row justify="between">`.                                               |
 | `AppFrame`, `SideNavList`, `SideNavSection`, `SideNavRow` | The signed-in frame as the iPad's sidebar, which `src/frame/Shell.tsx` draws: `<AppFrame brand nav foot>`; rows take an `icon` or a `mark`, and a `badge`. |
 
@@ -106,6 +107,7 @@ One line each. Every property is documented where the component is defined.
 | `Avatar`      | A person's round picture: `<Avatar initials={avatarInitials([name, email])} imageUrl size="row" />`; with `color` it is a client's, on their shade.        |
 | `Chip`        | A small label that is not a control: `<Chip>Front</Chip>`, `emphasis="prominent"` for the one that matters, `"muted"` beside a card's title.               |
 | `StampMark`   | A symbol or a letter or two stamped in a ruled square, for a card with no photo: `<StampMark icon="link" tone="warning" />`, `<StampMark letters="eB" />`. |
+| `IconTile`    | A symbol or a letter or two on a soft rounded tile: `<IconTile icon="mail" />` (quiet by default), `tone="info"`, `size="card"`.                           |
 
 `clientColorNamed(client.color, client.number)` gives the color to draw for a client: the one
 their record names, or the iPad's fallback for a name this build does not know.
@@ -119,6 +121,7 @@ their record names, or the iPad's fallback for a name this build does not know.
 | `DataTable`       | Rows and columns: `<DataTable caption columns={[{ id, header, cell, align, rowHeader, sortable }]} rows rowKey totals />`; the caller sorts.  |
 | `List`, `ListRow` | A ruled list: `<ListRow title to leading={<Thumbnail src />} above={<CodeChip />} subtitle trailing={...} />`; with `to` the row is one link. |
 | `CheckRow`        | A row of a `List` that can be ticked, for choosing several: `<CheckRow title checked onChange leading={<Thumbnail src />} trailing={...} />`. |
+| `ProgressBar`     | A value of a total as a filled bar: `<ProgressBar value={3} total={8} label="3 of 8 items sold" />`; the words beside it say the numbers.     |
 | `Thumbnail`       | A small square photo for a row, with a quiet mark when there is none.                                                                         |
 | `PhotoWall`       | The pinboard of photo cards, dealt as on the iPad: `<PhotoWall label items itemKey heightRatio>{(item) => <PhotoCard ... />}</PhotoWall>`.    |
 | `PhotoCard`       | A large photo card: `<PhotoCard title to photoUrl aspectRatio clientColor tags={<><CodeChip /><BrightTag ink>$48.00</BrightTag></>} />`.      |

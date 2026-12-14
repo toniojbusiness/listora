@@ -124,3 +124,22 @@
   inset: 5px;
   border-width: 3px;
 }
+
+/* A symbol on a soft rounded tile, in a tone. */
+.ds-icon-tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  font: var(--typeHeadline);
+  color: var(--ds-tone);
+  background: var(--ds-tone-soft);
+  border-radius: var(--radiusSmall);
+}
+
+.ds-icon-tile-card {
+  width: 3rem;
+  height: 3rem;
+  font: var(--typeTitle3);
+}

@@ -131,3 +131,26 @@ export function StampMark({ icon, letters, tone = 'brand', size = 'card' }: Stam
     </span>
   );
 }
+
+export interface IconTileProps {
+  /** The symbol on the tile. */
+  readonly icon?: IconName;
+  /** A letter or two in the symbol's place: a marketplace's monogram. */
+  readonly letters?: string;
+  /** The tile's tone: quiet `neutral` (the default), the brand's clay, or a status tone. */
+  readonly tone?: Tone;
+  /** `row` is 36 pixels, a row's leading tile (the default); `card` is 48. */
+  readonly size?: 'row' | 'card';
+}
+
+/**
+ * A symbol, or a letter or two, on a soft rounded tile: what a row or a card is about, at a
+ * glance (a setting, a kind of report). Decoration: the words beside it say what it is.
+ */
+export function IconTile({ icon, letters, tone = 'neutral', size = 'row' }: IconTileProps) {
+  return (
+    <span className={`ds-icon-tile ds-icon-tile-${size}`} data-tone={tone} aria-hidden="true">
+      {icon === undefined ? letters : <Icon name={icon} size={size === 'card' ? 24 : 20} />}
+    </span>
+  );
+}

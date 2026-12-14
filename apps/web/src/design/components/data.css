@@ -342,3 +342,27 @@
 .ds-check-row:has(.ds-check-row-input:disabled) .ds-check-row-target {
   cursor: default;
 }
+
+/* How far something has come: a filled part of a bar. */
+
+.ds-progress {
+  width: 100%;
+  height: 0.5rem;
+  overflow: hidden;
+  background: var(--surfaceSecondary);
+  border-radius: 0.25rem;
+}
+
+.ds-progress-fill {
+  width: var(--ds-progress, 0%);
+  height: 100%;
+  background: var(--ds-tone);
+  border-radius: inherit;
+  transition: width var(--motionStandard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-progress-fill {
+    transition: none;
+  }
+}

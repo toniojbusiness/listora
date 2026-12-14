@@ -71,19 +71,25 @@ export interface SectionProps {
   readonly action?: ReactNode;
   /** An anchor for a link to this section. */
   readonly id?: string;
+  /**
+   * The heading's level: 2 for a section of a page (the default), 3 for a section inside
+   * another section, such as one inside a client's page's own section.
+   */
+  readonly headingLevel?: 2 | 3;
   readonly children?: ReactNode;
 }
 
 /** A part of a page under its own small-capitals heading, as the iPad's `SectionHeader`. */
-export function Section({ title, detail, action, id, children }: SectionProps) {
+export function Section({ title, detail, action, id, headingLevel = 2, children }: SectionProps) {
   const headingId = useId();
+  const Heading = headingLevel === 3 ? 'h3' : 'h2';
   return (
     <section className="ds-section" id={id} aria-labelledby={headingId}>
       <header className="ds-section-header">
         <div className="ds-section-heading">
-          <h2 className="ds-section-title" id={headingId}>
+          <Heading className="ds-section-title" id={headingId}>
             {title}
-          </h2>
+          </Heading>
           {detail === undefined ? null : <p className="ds-section-detail">{detail}</p>}
         </div>
         {action}
@@ -148,5 +154,53 @@ export interface RowProps {
 export function Row({ gap = 'sm', align = 'center', justify = 'start', children }: RowProps) {
   return (
     <div className={`ds-row ds-gap-${gap} ds-align-${align} ds-justify-${justify}`}>{children}</div>
+  );
+}
+
+export interface LinkCardProps {
+  /** Where the card goes: a path of the app. */
+  readonly to: string;
+  /** The card's title, which is its link: the whole card opens it. */
+  readonly title: string;
+  /** What stands before the title: a `ClientMark`, an `IconTile`. */
+  readonly leading?: ReactNode;
+  /** A quieter line under the title. */
+  readonly subtitle?: ReactNode;
+  /** What ends the title's line: a `Money`, a `StatusBadge`. */
+  readonly trailing?: ReactNode;
+  /** The rest of the card, under its title. A button or a link there keeps its own click. */
+  readonly children?: ReactNode;
+  /** Room inside: `md` 16 pixels (the default) or `lg` 24. */
+  readonly padding?: 'md' | 'lg';
+}
+
+/**
+ * A card that is one link: its title is the link, stretched over the whole card, so a click
+ * anywhere opens it and a screen reader hears one link named by the title. For a grid of things
+ * to open (a pickup, a statement, a client).
+ */
+export function LinkCard({
+  to,
+  title,
+  leading,
+  subtitle,
+  trailing,
+  children,
+  padding = 'md',
+}: LinkCardProps) {
+  return (
+    <article className={`ds-card ds-card-elevated ds-card-pad-${padding} ds-link-card`}>
+      <div className="ds-link-card-head">
+        {leading}
+        <div className="ds-link-card-heading">
+          <Link className="ds-link-card-title" to={to}>
+            {title}
+          </Link>
+          {subtitle === undefined ? null : <div className="ds-link-card-subtitle">{subtitle}</div>}
+        </div>
+        {trailing === undefined ? null : <div className="ds-link-card-trailing">{trailing}</div>}
+      </div>
+      {children === undefined ? null : <div className="ds-link-card-body">{children}</div>}
+    </article>
   );
 }
