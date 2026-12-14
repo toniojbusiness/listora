@@ -25,6 +25,9 @@ import { Button, Page, Section, toast } from '../../design/index.ts';
   that something is done.
 - **Color is never the only mark.** A client's color always comes with their number or code in
   words; a status with its label.
+- **Each section of a page has its own title.** A `Section` is a named region, so two on one
+  page with the same title cannot be told apart by a screen reader: "Client 1's items", not
+  "Items" three times.
 - **No inline styles from data, no markup from text.** The page's content security policy
   allows neither.
 

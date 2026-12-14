@@ -799,7 +799,7 @@ function LinkCards() {
             leading={<ClientMark color={client.color} letters={client.letters} size="large" />}
             trailing={<BrightTag icon="clock">62 days left</BrightTag>}
           >
-            <Section title="Items" headingLevel={3}>
+            <Section title={`Client ${String(client.number)}’s items`} headingLevel={3}>
               <span className="ds-type-subheadline ds-text-secondary">6 items, 2 sold</span>
               <ProgressBar value={2} total={6} label="2 of 6 items sold" />
             </Section>
