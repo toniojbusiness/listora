@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_DEPOP_DESCRIPTION_STYLE } from './description-style.ts';
 import { MAX_ANALYSIS_PHOTOS, scanReadHint, selectAnalysisPhotos } from './input.ts';
+import {
+  MARKETPLACE_COPY_LIMITS,
+  VINTED_COPY_LIMITS,
+  VINTED_DRAFT_LENGTH,
+} from './marketplace-copy.ts';
 import { buildAnalysisRequest, ITEM_ANALYSIS_SYSTEM } from './prompt.ts';
 import { image, photo, tagInput } from './test-support.ts';
 
@@ -64,6 +69,56 @@ describe('buildAnalysisRequest', () => {
     expect(prompt['depopStyle']).toBe(depopStyle);
   });
 
+  it("takes a seller's own style to Poshmark and Vinted, and keeps the default on Depop", () => {
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'The default style below shapes the depop variant only.',
+    );
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      "write the poshmark\n  variant and the item's own title and description (Vinted's) in it too",
+    );
+    // What each site's form forces: a title field, and no field for hashtags.
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      "the style's title line is the title\n    and is not repeated in the description",
+    );
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('the brand, the item type, and\n    the size stay');
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'on a line of their own after a blank line,\n    each with its "#" ("#levis #denimjacket #90s")',
+    );
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'A style that asks for no hashtags gets no\n    such line',
+    );
+    // Listora's own lines stay out of every site's copy, and the facts never differ.
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      "(the measurements, the item's code) is left out of all\n    three",
+    );
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('all\n    three state the same facts');
+    // The style travels once, under the key it always had.
+    const prompt = JSON.parse(
+      buildAnalysisRequest(tagInput({ depopStyle: 'A title line, then a list.' })).prompt,
+    ) as Record<string, unknown>;
+    expect(Object.keys(prompt).filter((key) => key.toLowerCase().includes('style'))).toEqual([
+      'depopStyle',
+    ]);
+  });
+
+  it("holds each site's copy to that site's limits and rules", () => {
+    const { poshmark } = MARKETPLACE_COPY_LIMITS;
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      `title at most\n    ${String(poshmark.title)} characters, description at most ${String(poshmark.description)}`,
+    );
+    // A Vinted listing starts from the item's own copy, less the room its code line takes.
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      `the title has at most ${String(VINTED_COPY_LIMITS.title)} characters and the description\n  at most ${String(VINTED_DRAFT_LENGTH)}`,
+    );
+    expect(VINTED_DRAFT_LENGTH).toBe(VINTED_COPY_LIMITS.description - '\n\nSKU: '.length - 64);
+    // Vinted refuses another brand's name as a hashtag; Poshmark and Vinted refuse links.
+    expect(ITEM_ANALYSIS_SYSTEM).toContain("Never another brand's name.");
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('no contact details or links');
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      "each site's limits, depop's hashtags in their own field",
+    );
+  });
+
   it("sends the seller's own title words with the item, and none without sales to learn from", () => {
     const plain = JSON.parse(buildAnalysisRequest(tagInput()).prompt) as Record<string, unknown>;
     expect(plain).not.toHaveProperty('ownTitleWords');
@@ -88,7 +143,7 @@ describe('buildAnalysisRequest', () => {
       'Never use a word the photos and tags do not\n  support',
     );
     expect(ITEM_ANALYSIS_SYSTEM).toContain('never mention sales or how fast anything sold');
-    expect(ITEM_ANALYSIS_SYSTEM).toContain('Never write an item\n  code or SKU in any copy');
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('Never write\n  an item code or SKU in any copy');
   });
 
   it('includes the first analysis when escalating', () => {

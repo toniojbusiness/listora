@@ -6,7 +6,15 @@ import {
   DETAILS_LIST_DEPOP_DESCRIPTION_STYLE,
   MAX_DESCRIPTION_STYLE_LENGTH,
 } from './description-style.ts';
-import { DEPOP_DRAFT_LENGTH, HASHTAG, MARKETPLACE_COPY_LIMITS } from './marketplace-copy.ts';
+import {
+  DEPOP_DRAFT_LENGTH,
+  depopDescription,
+  EMAIL_ADDRESS,
+  HASHTAG,
+  MARKETPLACE_COPY_LIMITS,
+  VINTED_COPY_LIMITS,
+  VINTED_DRAFT_LENGTH,
+} from './marketplace-copy.ts';
 
 /** The invented example a layout ends with: its description and its hashtags. */
 function exampleOf(style: string): { description: string; lines: string[]; hashtags: string[] } {
@@ -101,6 +109,123 @@ describe('the details-list layout', () => {
     expect(draft.length + measurements).toBeLessThanOrEqual(DEPOP_DRAFT_LENGTH);
     expect(example.description.length).toBeGreaterThanOrEqual(350);
     expect(example.description.length).toBeLessThanOrEqual(600);
+  });
+});
+
+/**
+ * A description in a seller's style as each site takes it (`ITEM_ANALYSIS_SYSTEM`, "Description
+ * style"): Depop keeps the title line in the description and the hashtags apart; Poshmark and
+ * the item's own copy (Vinted's) take the title line as the title and end the description with
+ * the hashtags.
+ */
+function onEachSite(styled: { description: string; hashtags: readonly string[] }) {
+  const [titleLine = '', ...rest] = styled.description.split('\n\n');
+  const withTitleField = {
+    title: titleLine,
+    description: depopDescription(rest.join('\n\n'), styled.hashtags),
+  };
+  return {
+    depop: depopDescription(styled.description, styled.hashtags),
+    poshmark: withTitleField,
+    vinted: withTitleField,
+  };
+}
+
+/** Five measurement lines of the longest kind, as Listora adds them to a details list. */
+const MEASUREMENT_LINES = 5 * '\n• Pit to pit: 21.25"'.length;
+
+/** Invented items written in the details-list layout, none of them a real listing's text. */
+const INVENTED_ITEMS = [
+  exampleOf(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE),
+  {
+    // A long title line, a long material, and two flaws: the layout at its fullest.
+    description: [
+      'Eddie Bauer Forest Green Quilted Goose Down Zip Front Puffer Vest Size XL',
+      'A warm quilted puffer vest in a deep forest green with a smooth nylon shell. It has a stand collar, a full zip front with a snap storm flap, two zip hand pockets, and an elastic hem that keeps the heat in. Great for layering over a flannel or a hoodie on a cold weekend outdoors.',
+      [
+        '• Brand: Eddie Bauer',
+        '• Size: Extra Large',
+        '• Material: 100% nylon shell, 80% goose down / 20% feather fill',
+        '• Condition: Preowned, with a small mark on the left pocket and light wear at the hem',
+      ].join('\n'),
+    ].join('\n\n'),
+    hashtags: ['eddiebauer', 'puffervest', 'outdoor'],
+  },
+  {
+    // No tag to read: the lines whose value the photos do not show are left out.
+    description: [
+      'Cream Cable Knit Crew Neck Sweater Size M',
+      'A chunky cable knit sweater in a soft cream. It has a ribbed crew neck, ribbed cuffs, and a relaxed fit through the body. Cozy with jeans for a classic fall look.',
+      ['• Size: Medium', '• Condition: Preowned, with light pilling under the arms'].join('\n'),
+    ].join('\n\n'),
+    hashtags: ['sweater', 'cableknit', 'cozy'],
+  },
+];
+
+describe('the details-list layout on Poshmark and Vinted', () => {
+  it("takes the title line as the title, within each site's title limit", () => {
+    for (const item of INVENTED_ITEMS) {
+      const { depop, poshmark, vinted } = onEachSite(item);
+      // Depop has no title field, so the title line opens its description.
+      expect(depop.startsWith(`${poshmark.title}\n\n`)).toBe(true);
+      expect(poshmark.title).toMatch(/ Size [A-Z0-9]+$/);
+      expect(poshmark.title.length).toBeLessThanOrEqual(MARKETPLACE_COPY_LIMITS.poshmark.title);
+      expect(vinted.title.length).toBeGreaterThanOrEqual(3);
+      expect(vinted.title.length).toBeLessThanOrEqual(VINTED_COPY_LIMITS.title);
+      // The description starts at the paragraph: the title is never said twice.
+      expect(poshmark.description).not.toContain(poshmark.title);
+    }
+  });
+
+  it('ends the description with the three hashtags, where neither site has a field for them', () => {
+    expect(MARKETPLACE_COPY_LIMITS.poshmark.hashtags).toBe(0);
+    expect(VINTED_COPY_LIMITS.hashtags).toBe(0);
+    for (const item of INVENTED_ITEMS) {
+      const { poshmark, vinted } = onEachSite(item);
+      expect(item.hashtags).toHaveLength(3);
+      for (const tag of item.hashtags) expect(tag).toMatch(HASHTAG);
+      const last = poshmark.description.split('\n\n').at(-1);
+      expect(last).toBe(item.hashtags.map((tag) => `#${tag}`).join(' '));
+      // The details list stays the last bulleted part, so the measurements land at its end.
+      expect(poshmark.description.split('\n\n').at(-2)).toMatch(/^• /);
+      expect(vinted.description).toBe(poshmark.description);
+    }
+  });
+
+  it("tags only the item's own brand, as Vinted's rules ask", () => {
+    for (const item of INVENTED_ITEMS) {
+      const brand = /^• Brand: (.+)$/m.exec(item.description)?.[1];
+      const squashed = brand?.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const brands = ['madewell', 'eddiebauer', 'levis'];
+      expect(item.hashtags.filter((tag) => brands.includes(tag))).toEqual(
+        squashed === undefined ? [] : [squashed],
+      );
+    }
+  });
+
+  it("fits each site's description with the measurements, and Vinted's code line", () => {
+    for (const item of INVENTED_ITEMS) {
+      const { depop, poshmark, vinted } = onEachSite(item);
+      expect(depop.length + MEASUREMENT_LINES).toBeLessThanOrEqual(DEPOP_DRAFT_LENGTH);
+      // Poshmark keeps the item's code in its private SKU field, so the description has it all.
+      expect(poshmark.description.length + MEASUREMENT_LINES).toBeLessThanOrEqual(
+        MARKETPLACE_COPY_LIMITS.poshmark.description,
+      );
+      // Vinted's description ends with the code line the scripts add.
+      expect(vinted.description.length + MEASUREMENT_LINES).toBeLessThanOrEqual(
+        VINTED_DRAFT_LENGTH,
+      );
+      expect(VINTED_DRAFT_LENGTH).toBeLessThan(VINTED_COPY_LIMITS.description);
+    }
+  });
+
+  it('writes nothing a site forbids: no contact details, links, codes, or measurements', () => {
+    for (const item of INVENTED_ITEMS) {
+      const { poshmark } = onEachSite(item);
+      const copy = `${poshmark.title}\n${poshmark.description}`;
+      expect(copy).not.toMatch(EMAIL_ADDRESS);
+      expect(copy).not.toMatch(/https?:|www\.|\bSKU\b|\d+(\.\d+)?\s*(?:"|in\b|inches|cm\b)/i);
+    }
   });
 });
 

@@ -2,8 +2,9 @@
  * Prompt assembly. The system prompt is stable (providers cache it with the schema), so it
  * holds every rule and vocabulary and nothing about one item; the per-request prompt carries
  * the item's evidence: which image is which photo, the on-device reads, the deterministic tag
- * facts, the seller's own description style when they saved one, the title words of their own
- * sold items, and, for an escalation, the first analysis.
+ * facts, the seller's own description style when they saved one (it shapes the Depop and
+ * Poshmark variants and the item's own copy, which Vinted starts from), the title words of
+ * their own sold items, and, for an escalation, the first analysis.
  */
 import type { AiImage } from '@listora/ai';
 import type { AnalysisResult } from '@listora/api-contract';
@@ -11,7 +12,12 @@ import { parseTagText, type TagFacts, type TagField } from '@listora/tag-parse';
 
 import { MAX_TAG_CROPS, selectAnalysisPhotos, type AnalysisInput } from './input.ts';
 import { DEFAULT_DEPOP_DESCRIPTION_STYLE } from './description-style.ts';
-import { DEPOP_DRAFT_LENGTH, MARKETPLACE_COPY_LIMITS as LIMITS } from './marketplace-copy.ts';
+import {
+  DEPOP_DRAFT_LENGTH,
+  MARKETPLACE_COPY_LIMITS as LIMITS,
+  VINTED_COPY_LIMITS,
+  VINTED_DRAFT_LENGTH,
+} from './marketplace-copy.ts';
 import { CATEGORY_TREE, COLORS, MATERIALS, PATTERNS } from './vocabulary.ts';
 
 function list(values: readonly string[]): string {
@@ -61,9 +67,13 @@ ${categoryLines}
 
 Listing copy
 - Be accurate: describe only what the photos and tags show. Name every flaw. No claims of
-  authenticity, rarity, or value you cannot see, and no contact details. Never write an item
-  code or SKU in any copy: Listora adds the item's code to a listing itself.
-- title and description: Listora's own neutral title and description of the item.
+  authenticity, rarity, or value you cannot see, and no contact details or links. Never write
+  an item code or SKU in any copy: Listora adds the item's code to a listing itself.
+- A hashtag, wherever you write one, names this item only: its own brand, its type, its style
+  or era. Never another brand's name.
+- title and description: Listora's own neutral title and description of the item. A Vinted
+  listing starts from them, so the title has at most ${String(VINTED_COPY_LIMITS.title)} characters and the description
+  at most ${String(VINTED_DRAFT_LENGTH)}.
 - variants, one per marketplace:
   - ebay: a keyword title of at most ${String(LIMITS.ebay.title)} characters (brand, item type, key
     attributes, size; no filler words or punctuation runs) and a factual description.
@@ -76,10 +86,28 @@ Listing copy
   - mercari: plain, factual copy; title at most ${String(LIMITS.mercari.title)} characters,
     description at most ${String(LIMITS.mercari.description)}.
 
-Depop description style
-- The request's "depopStyle", when it has one, is the seller's own style: follow it instead of
-  the default below. Either style shapes only the wording and layout of the depop variant; the
-  rules above still hold (accuracy, every flaw named, the limits, hashtags in their own field).
+Description style
+- The default style below shapes the depop variant only.
+- The request's "depopStyle", when it has one, is the seller's own style, and their layout on
+  every site: follow it instead of the default in the depop variant, and write the poshmark
+  variant and the item's own title and description (Vinted's) in it too, in place of the
+  fashion copy and the neutral copy. Each takes the layout as far as its own form allows:
+  - depop has no title field: the style's title line is the first line of the description,
+    and the hashtags go in "hashtags", never in the description.
+  - poshmark and the item's own copy have a title field: the style's title line is the title
+    and is not repeated in the description, which starts at the style's next part. A title
+    line too long for the title drops its least telling words; the brand, the item type, and
+    the size stay.
+  - poshmark and the item's own copy have no hashtags field: end the description with the
+    style's hashtags, the same ones as depop's, on a line of their own after a blank line,
+    each with its "#" ("#levis #denimjacket #90s"). A style that asks for no hashtags gets no
+    such line.
+  - A part the style leaves to Listora (the measurements, the item's code) is left out of all
+    three.
+  - The style's parts, their order, and its length aim are the same in all three, and all
+    three state the same facts: one brand, size, material, and condition, and every flaw.
+- Either style shapes only wording and layout; the rules above still hold (accuracy, every
+  flaw named, each site's limits, depop's hashtags in their own field).
 - The default style:
 ${DEFAULT_DEPOP_DESCRIPTION_STYLE}
 

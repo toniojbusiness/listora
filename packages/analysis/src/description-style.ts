@@ -6,6 +6,12 @@
  * system prompt, so only a seller's own style adds tokens to a call. Settings also offers
  * Listora's layouts (`DESCRIPTION_STYLE_LAYOUTS`) as starting points: picking one other than the
  * default saves its instructions as the seller's own style, theirs to edit from then on.
+ *
+ * The default shapes the Depop draft only. A seller's own style is their layout on every site
+ * that takes one: the Depop draft, the Poshmark draft, and the item's own title and description,
+ * which a Vinted listing starts from. A style is written once, in Depop's terms (the title line
+ * inside the description, hashtags named apart), and the system prompt says how each of the
+ * other sites takes it (`ITEM_ANALYSIS_SYSTEM`, "Description style").
  */
 import type { DbExecutor } from '@listora/db';
 
@@ -123,9 +129,12 @@ export const DESCRIPTION_STYLE_LAYOUTS: readonly DescriptionStyleLayout[] = [
   },
 ];
 
-/** How the analysis writes one account's copy: the seller's own Depop style, else none. */
+/** How the analysis writes one account's copy: the seller's own style, else none. */
 export interface DescriptionStyle {
-  /** The seller's own Depop style; `null` means Listora's default. */
+  /**
+   * The seller's own style, written in Depop's terms; it shapes the Poshmark draft and the
+   * item's own copy (Vinted's) as well. `null` means Listora's default, on Depop only.
+   */
   readonly depop: string | null;
 }
 

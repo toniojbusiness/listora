@@ -14,7 +14,11 @@ export interface MarketplaceCopyLimits {
    * description there (see `depopDescription`).
    */
   readonly description: number;
-  /** Hashtags the marketplace accepts; 0 when it has none. */
+  /**
+   * Hashtags the marketplace takes in a field of their own; 0 when it has no such field. A
+   * marketplace without one still shows a hashtag typed in a description, so a seller's own
+   * description style ends the description with them there (`ITEM_ANALYSIS_SYSTEM`).
+   */
   readonly hashtags: number;
   readonly sources: readonly string[];
 }
@@ -39,11 +43,17 @@ export const MARKETPLACE_COPY_LIMITS = {
   },
   poshmark: {
     // Bulk Upload template: Title "80 Character Limit Max", Description "1500 Character
-    // Limit Max".
+    // Limit Max". Poshmark has no hashtag field and its Community Guidelines name no rule on
+    // hashtags (read 2026-12-13); they forbid contact details and anything that takes a sale
+    // off Poshmark. The item's code goes in Poshmark's private SKU field, so the description
+    // keeps all 1,500.
     title: 80,
     description: 1_500,
     hashtags: 0,
-    sources: ['https://support.poshmark.com/s/article/Bulk-Upload-Templates'],
+    sources: [
+      'https://support.poshmark.com/s/article/Bulk-Upload-Templates',
+      'https://poshmark.com/community_guidelines',
+    ],
   },
   mercari: {
     // Mercari publishes no limits: the Help Center's "Creating a Listing" guide states none,
@@ -55,8 +65,8 @@ export const MARKETPLACE_COPY_LIMITS = {
     hashtags: 0,
     sources: ['https://www.mercari.com/us/help_center/topics/listing/guides/creating-a-listing/'],
   },
-  // Vinted gets no copy of its own yet: its listings start from the item's own title and
-  // description (docs/features/vinted.md).
+  // Vinted gets no variant of its own: its listings start from the item's own title and
+  // description (docs/features/vinted.md), which `VINTED_COPY_LIMITS` holds to Vinted's form.
 } as const satisfies Record<Exclude<KnownMarketplace, 'vinted'>, MarketplaceCopyLimits>;
 
 /**
@@ -67,6 +77,34 @@ export const MARKETPLACE_COPY_LIMITS = {
  * seller shortens, never a failed analysis.
  */
 export const DEPOP_DRAFT_LENGTH = 929;
+
+/**
+ * What Vinted's upload form takes, for the item's own title and description: a Vinted listing
+ * starts from them. The lengths are the ones Listora's Vinted scripts check before anything is
+ * sent (`VINTED_LIMITS` in @listora/automation, docs/features/vinted.md, "Limits"). Vinted has
+ * no hashtag field; a hashtag is a word of the description, and its rules allow them there with
+ * one condition: "Do not add hashtags of unrelated brand names in your item description"
+ * (Help Center, "Uploading step by step"; the Catalog Rules say the same of the title, the
+ * description, and hashtags, and forbid links to other websites; read 2026-12-13).
+ */
+export const VINTED_COPY_LIMITS = {
+  title: 100,
+  description: 2_000,
+  hashtags: 0,
+  sources: [
+    'https://www.vinted.com/help/4/375-uploading-step-by-step',
+    'https://www.vinted.com/catalog-rules',
+  ],
+} as const satisfies MarketplaceCopyLimits;
+
+/**
+ * Characters the analysis aims the item's own description at: Vinted's 2,000 less the 71 the
+ * automation scripts keep free for the SKU line they end a Vinted description with
+ * (`SKU_LINE_RESERVE` in @listora/automation, as `DEPOP_DRAFT_LENGTH`). The output schema allows
+ * the item's own description more, so one over this is copy the seller shortens before it goes
+ * to Vinted, never a failed analysis.
+ */
+export const VINTED_DRAFT_LENGTH = 1_929;
 
 /** Hashtags as the model writes them: lowercase letters and digits, without the `#`. */
 export const HASHTAG = /^[a-z0-9]{1,30}$/;
