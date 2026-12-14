@@ -41,7 +41,10 @@ export function pickupClockPickupView(
     daysLeftLabel: daysLeftLabel(clock),
     stage: clock.stage,
     open: isOpenPickup(fact.tally),
-    listingOverdue: fact.tally.toList > 0 && today > clock.finishListingBy,
+    // Once its 90 days ended, what was never listed goes back: the day to finish listing by is
+    // no longer what the seller is late for.
+    listingOverdue:
+      fact.tally.toList > 0 && today > clock.finishListingBy && clock.stage !== 'give_back',
     tally: tallyView(fact.tally),
   };
 }

@@ -22423,7 +22423,10 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PickupClockPickup/open`.
             public var open: Swift.Bool
-            /// Whether its "finish listing by" day passed with items still to list.
+            /// Whether its "finish listing by" day passed with items still to list, while they can
+            /// still be listed: `false` from its "goes back on" day on, when what was never listed
+            /// goes back instead.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/PickupClockPickup/listingOverdue`.
             public var listingOverdue: Swift.Bool
@@ -22444,7 +22447,7 @@ extension Components {
             ///   - daysLeftLabel: The days in words, for example `62 days left`, `Goes back today`, or `Due back 3 days ago`.
             ///   - stage:
             ///   - open: Whether the pickup still needs the seller: it has no items yet, or some are still with
-            ///   - listingOverdue: Whether its "finish listing by" day passed with items still to list.
+            ///   - listingOverdue: Whether its "finish listing by" day passed with items still to list, while they can
             ///   - tally:
             public init(
                 id: Components.Schemas.Id,

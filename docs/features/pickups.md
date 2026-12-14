@@ -60,7 +60,8 @@ Paths are in `packages/api-contract/paths/pickups.yaml`, schemas in
 - **`getPickupClock`** (`GET /v1/pickup-clock`, optional `clientId`): every pickup with its
   three dates, `day`, `daysLeft`, `daysOver`, `daysLeftLabel`, `stage`, its items counted
   (`tally`), `open` (false once every item sold or went back), and `listingOverdue` (its
-  "finish listing by" day passed with items still to list). The pickups that still need the
+  "finish listing by" day passed with items still to list; never once its 90 days ended, when
+  what was not listed goes back instead). The pickups that still need the
   seller come first, the one that goes back soonest first; then the finished ones, newest
   first. With them, three lists of items, at most 500 each:
   - `giveBack`: unsold items whose 90 days ended, the longest overdue first;
@@ -180,7 +181,10 @@ job passes the account's own zone.
   the client's pickups as cards. Everyone's page shows every client's, each row and card
   marked with its client.
 - **Settings > Business > Pickups** is the same for every client, the way to it in a narrow
-  window. Its row says what is due back ("3 items to give back").
+  window, with a "New pickup" of its own that asks whose it is. Its row says what is due back
+  ("3 items to give back").
+- **Add Item's Listing for** starts a pickup too, for the client chosen there
+  ([batch.md](batch.md#listing-for)): the bag is in her hands when she adds its items.
 - **A Today card** about a pickup pushes that client's pickups on Today's own stack.
 - **A pickup** opens to its items. An item still with the seller can be given back from there
   on any day; the pickup's day can be moved, and a pickup nothing came in can be deleted.

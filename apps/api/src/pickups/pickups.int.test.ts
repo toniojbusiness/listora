@@ -201,7 +201,9 @@ describe('pickups and the 90-day clock (real Postgres)', () => {
         daysLeftLabel: 'Goes back today',
         stage: 'give_back',
         open: true,
-        listingOverdue: true,
+        // One item was never listed, but its 90 days ended: it goes back, so nothing is late
+        // to list any more.
+        listingOverdue: false,
         tally: { items: 3, toList: 1, listed: 1, archived: 0, sold: 1, returned: 0, out: 2 },
       });
       expect(body.pickups[1]).toMatchObject({

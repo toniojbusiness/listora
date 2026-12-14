@@ -9892,7 +9892,11 @@ export interface components {
              *     the seller unsold. `false` once every item sold or went back.
              */
             open: boolean;
-            /** @description Whether its "finish listing by" day passed with items still to list. */
+            /**
+             * @description Whether its "finish listing by" day passed with items still to list, while they can
+             *     still be listed: `false` from its "goes back on" day on, when what was never listed
+             *     goes back instead.
+             */
             listingOverdue: boolean;
             tally: components["schemas"]["PickupTally"];
         };
