@@ -1,0 +1,12 @@
+{
+  // Type-checks the tool on its own: `npx tsc -p scripts/app-config`.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "emitDeclarationOnly": false,
+    "noEmit": true
+  },
+  "include": ["*.ts"]
+}

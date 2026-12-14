@@ -1,0 +1,5 @@
+{
+  "format": "listora-app-config/1",
+  "payload": "eyJzZXF1ZW5jZSI6MTIsImFwaUJhc2VVUkwiOiJodHRwczovL2FwaS5saXN0b3JhLmV4YW1wbGUiLCJtZWRpYUJhc2VVUkwiOiJodHRwczovL21lZGlhLmxpc3RvcmEuZXhhbXBsZSIsInNpZ25JbiI6eyJyZWdpb24iOiJ1cy1lYXN0LTEiLCJ1c2VyUG9vbElkIjoidXMtZWFzdC0xX0FiQ2RFZjEyMyIsImNsaWVudElkIjoiMWV4YW1wbGUyMzQ1Njc4OSJ9LCJub3RpY2UiOiJMaXN0b3JhIGhhcyBtb3ZlZC4gU2lnbiBpbiBhZ2FpbiB0byBjYXJyeSBvbi4ifQ==",
+  "signature": "y8BGZdPjiMXY0lFVh+iuAxooVL1426mRpXaJLDxtn6PqEdJkeNSSVnLLuAGvE2hkILsmMJOSqvbQ/Lckmw9UCA=="
+}
