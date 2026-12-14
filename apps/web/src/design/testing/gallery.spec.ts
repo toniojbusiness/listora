@@ -1,0 +1,391 @@
+// The design language in real browsers: the gallery page pictured in light and dark at three
+// widths, scanned for accessibility, and driven by keyboard and mouse. Run with
+// `node apps/web/src/design/testing/run.ts`; the pictures land in
+// `.local/web/design-gallery-pictures/`.
+import { mkdirSync, statSync } from 'node:fs';
+
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+import { columnCount } from '../photo-wall.ts';
+import { PICTURES_DIR } from './playwright.config.ts';
+
+const SIZES = [
+  { name: 'phone', width: 390, height: 844 },
+  { name: 'tablet', width: 834, height: 1194 },
+  { name: 'desktop', width: 1440, height: 900 },
+] as const;
+const SCHEMES = ['light', 'dark'] as const;
+
+type Size = (typeof SIZES)[number];
+type Scheme = (typeof SCHEMES)[number];
+
+const DESKTOP = SIZES[2];
+const PHONE = SIZES[0];
+
+/**
+ * Opens the gallery and waits until it is drawn: the display font and every photo loaded.
+ * Returns what went wrong on the page while it was open: an error, a failed request, or
+ * anything the content security policy refused.
+ */
+async function openGallery(page: Page, scheme: Scheme, size: Size): Promise<string[]> {
+  const problems: string[] = [];
+  // WebKit draws the inside of its own `<select>` with a style attribute and reports it
+  // against the page's policy (the app writes none: Chromium, which runs the same code,
+  // reports nothing, and a test below shows the select working). That one report is its own.
+  const webkitSelect =
+    page.context().browser()?.browserType().name() === 'webkit'
+      ? /style-src-attr inline|Refused to apply a stylesheet/
+      : undefined;
+  const note = (problem: string): void => {
+    if (webkitSelect?.test(problem) !== true) problems.push(problem);
+  };
+  page.on('pageerror', (error) => {
+    note(`error: ${error.message}`);
+  });
+  page.on('console', (message) => {
+    if (message.type() === 'error') note(`console: ${message.text()}`);
+  });
+  page.on('requestfailed', (request) => {
+    note(`failed: ${request.url()}`);
+  });
+  await page.exposeFunction('reportPolicyViolation', (what: string) => {
+    note(`policy: ${what}`);
+  });
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) => {
+      const report = (window as unknown as { reportPolicyViolation: (what: string) => void })
+        .reportPolicyViolation;
+      report(
+        `${event.violatedDirective} ${event.blockedURI} at ${event.sourceFile}:${String(event.lineNumber)} ${event.sample}`,
+      );
+    });
+  });
+  await page.setViewportSize({ width: size.width, height: size.height });
+  await page.emulateMedia({ colorScheme: scheme });
+  const response = await page.goto('/');
+  // The page is served as the deployed site is: under its content security policy.
+  expect(response?.headers()['content-security-policy']).toContain("style-src 'self'");
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  // Photos load as they come near the window: bring each one in, then wait for all of them.
+  for (const photo of await page.locator('img').all()) await photo.scrollIntoViewIfNeeded();
+  await page.waitForFunction(() =>
+    [...document.images].every((image) => image.complete && image.naturalWidth > 0),
+  );
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  return problems;
+}
+
+/** Whether the page is wider than its window, which would make it scroll sideways. */
+async function overflows(page: Page): Promise<boolean> {
+  return page.evaluate(
+    () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+  );
+}
+
+async function scan(page: Page): Promise<{ rule: string; where: string[] }[]> {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze();
+  return results.violations.map((violation) => ({
+    rule: `${violation.id}: ${violation.help}`,
+    where: violation.nodes.map((node) => `${node.target.join(' ')} ${node.failureSummary ?? ''}`),
+  }));
+}
+
+test.beforeAll(() => {
+  mkdirSync(PICTURES_DIR, { recursive: true });
+});
+
+for (const scheme of SCHEMES) {
+  for (const size of SIZES) {
+    test(`is pictured in ${scheme} mode at ${size.name} width`, async ({ page }, testInfo) => {
+      const problems = await openGallery(page, scheme, size);
+      // Fraunces is the site's own file, and it loaded.
+      expect(await page.evaluate(() => document.fonts.check('700 34px Fraunces'))).toBe(true);
+      expect(
+        await page.evaluate(
+          () => getComputedStyle(document.querySelector('h1') as Element).fontFamily,
+        ),
+      ).toContain('Fraunces');
+      // The colors are the mode's own.
+      expect(
+        await page.evaluate(() =>
+          getComputedStyle(document.documentElement).getPropertyValue('--background').trim(),
+        ),
+      ).toBe(scheme === 'light' ? '#f7f4ee' : '#0f1913');
+      expect(await overflows(page), 'the page scrolls sideways').toBe(false);
+      expect(problems).toEqual([]);
+      // The picture is taken last: on WebKit, taking one has the test tool add a style of its
+      // own to the page, which the policy rightly refuses.
+      const picture = `${PICTURES_DIR}${testInfo.project.name}-${scheme}-${size.name}.png`;
+      await page.screenshot({ path: picture, fullPage: true });
+      expect(statSync(picture).size).toBeGreaterThan(50_000);
+    });
+  }
+}
+
+for (const scheme of SCHEMES) {
+  for (const size of [PHONE, DESKTOP]) {
+    test(`passes the accessibility scan in ${scheme} mode at ${size.name} width`, async ({
+      page,
+    }) => {
+      await openGallery(page, scheme, size);
+      expect(await scan(page)).toEqual([]);
+    });
+  }
+}
+
+test('a dialog keeps the keyboard inside it, closes on Escape, and gives the focus back', async ({
+  page,
+  browserName,
+}) => {
+  // Safari's Tab stops only at text fields unless Option is held; that is the computer's own
+  // setting, not the page's.
+  const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+  await openGallery(page, 'light', DESKTOP);
+  // Opened from the keyboard, so the button holds the focus in every browser (Safari does not
+  // focus a button that is clicked).
+  const opener = page.getByRole('button', { name: 'Edit client' });
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Client 1' });
+  await expect(dialog).toBeVisible();
+  // The focus starts in the form's first field, not on the close button.
+  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  // It is the browser's own modal: the page behind it cannot be reached.
+  expect(await dialog.evaluate((element) => element.matches(':modal'))).toBe(true);
+  // Tab goes round the dialog's own controls (and the browser's, past the last one, where the
+  // page has no focus at all): it never lands on the page behind.
+  const inside = new Set<string>();
+  for (let press = 0; press < 30; press += 1) {
+    await page.keyboard.press(tab);
+    const where = await page.evaluate(() => {
+      const focused = document.activeElement;
+      if (focused === null || focused === document.body) return 'nowhere';
+      return focused.closest('dialog') === null
+        ? 'behind'
+        : (focused.getAttribute('aria-label') ?? focused.textContent);
+    });
+    expect(where, `after ${String(press + 1)} presses of Tab`).not.toBe('behind');
+    if (where !== 'nowhere') inside.add(where);
+  }
+  // Every control of the dialog was reached, the close button and both actions among them.
+  expect([...inside]).toEqual(expect.arrayContaining(['Close', 'Cancel', 'Save']));
+  expect(await scan(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test('a dialog fits a phone, and its content scrolls under its heading and buttons', async ({
+  page,
+}) => {
+  await openGallery(page, 'dark', PHONE);
+  await page.getByRole('button', { name: 'Edit client' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Client 1' });
+  await expect(dialog).toBeVisible();
+  const box = await dialog.boundingBox();
+  expect(box?.width).toBeLessThanOrEqual(PHONE.width);
+  expect(box?.height).toBeLessThanOrEqual(PHONE.height);
+  await expect(dialog.getByRole('button', { name: 'Save' })).toBeInViewport();
+  await expect(dialog.getByRole('heading', { name: 'Client 1' })).toBeInViewport();
+  expect(await scan(page)).toEqual([]);
+  // Save closes it and says so.
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Client 1 saved');
+});
+
+test('a question is asked before a deletion, and its toast can undo it', async ({ page }) => {
+  await openGallery(page, 'light', DESKTOP);
+  await page.getByRole('button', { name: 'Delete client' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Delete Client 1?' });
+  await expect(question).toBeVisible();
+  await expect(question).toContainText('This cannot be undone.');
+  // The focus starts on the answer that changes nothing.
+  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await question.getByRole('button', { name: 'Delete client' }).click();
+  await expect(question).toBeHidden();
+  const toasts = page.getByRole('region', { name: 'Notifications' });
+  await expect(toasts).toContainText('Client 1 deleted');
+  await toasts.getByRole('button', { name: 'Undo' }).click();
+  await expect(toasts).toContainText('Client 1 is back');
+  await expect(toasts).not.toContainText('Client 1 deleted');
+});
+
+test('a toast is announced, floats over the page, and leaves by itself', async ({ page }) => {
+  await openGallery(page, 'dark', DESKTOP);
+  await page.getByRole('button', { name: 'Show a toast' }).click();
+  const toasts = page.getByRole('region', { name: 'Notifications' });
+  await expect(toasts).toHaveAttribute('aria-live', 'polite');
+  const copied = toasts.getByText('Copied');
+  await expect(copied).toBeVisible();
+  await expect(copied).toBeInViewport();
+  expect(await scan(page)).toEqual([]);
+  await expect(copied).toBeHidden({ timeout: 8000 });
+});
+
+test('the side list folds under a Menu button in a narrow window', async ({ page }) => {
+  await openGallery(page, 'light', PHONE);
+  const menu = page.getByRole('button', { name: 'Menu' });
+  const nav = page.getByRole('navigation', { name: 'Listora' });
+  await expect(menu).toBeVisible();
+  await expect(nav).toBeHidden();
+  await menu.click();
+  await expect(menu).toHaveAttribute('aria-expanded', 'true');
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Client 1', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  expect(await overflows(page)).toBe(false);
+  // The whole list can be reached in a short window: it scrolls under the bar.
+  await nav.getByRole('button', { name: 'Sign out' }).scrollIntoViewIfNeeded();
+  await expect(nav.getByRole('button', { name: 'Sign out' })).toBeInViewport();
+  await expect(menu).toBeInViewport();
+  // Choosing a row folds it again.
+  await nav.getByRole('link', { name: 'Money' }).click();
+  await expect(nav).toBeHidden();
+  await expect(menu).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the side list stands beside the page in a wide window, with no Menu button', async ({
+  page,
+}) => {
+  await openGallery(page, 'light', DESKTOP);
+  await expect(page.getByRole('navigation', { name: 'Listora' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
+  const side = await page.locator('.ds-frame-side').boundingBox();
+  // 280 points, as the iPad's sidebar.
+  expect(side?.width).toBe(280);
+  // However many clients there are, who is signed in and Sign out stay in sight: the rows
+  // scroll between the wordmark and the foot.
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
+  await page.setViewportSize({ width: DESKTOP.width, height: 480 });
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport();
+  await expect(page.getByRole('link', { name: 'Listora' })).toBeInViewport();
+  const toSort = page.getByRole('link', { name: 'To sort' });
+  await expect(toSort).not.toBeInViewport();
+  await toSort.focus();
+  await expect(toSort).toBeInViewport();
+  await page.setViewportSize({ width: DESKTOP.width, height: DESKTOP.height });
+  // The skip link goes to the page.
+  const skip = page.getByRole('link', { name: 'Skip to the page' });
+  await skip.focus();
+  await expect(skip).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+});
+
+for (const { size, columns } of [
+  { size: PHONE, columns: 2 },
+  { size: SIZES[1], columns: 2 },
+  { size: DESKTOP, columns: 4 },
+]) {
+  test(`the photo wall has ${String(columns)} columns at ${size.name} width, dealt as on the iPad`, async ({
+    page,
+  }) => {
+    await openGallery(page, 'light', size);
+    const wall = page.getByRole('list', { name: 'Client 1’s items' }).first();
+    const width = (await wall.boundingBox())?.width ?? 0;
+    expect(columnCount(width)).toBe(columns);
+    await expect(wall.locator('.ds-photo-wall-column')).toHaveCount(columns);
+    await expect(wall.getByRole('listitem')).toHaveCount(6);
+    // The first cards stay at the top: each column starts with the next card in order.
+    const firsts = await wall
+      .locator('.ds-photo-wall-column > :first-child .ds-bright-tag-client')
+      .allTextContents();
+    expect(firsts).toEqual(['JR001', 'JR002', 'JR003', 'JR004'].slice(0, columns));
+    // A card is one link, named by its title.
+    await expect(
+      wall.getByRole('link', { name: 'Madewell Blue Denim Trucker Jacket Size M' }),
+    ).toBeVisible();
+  });
+}
+
+test('the wall and the list are one choice, moved by the arrow keys', async ({ page }) => {
+  await openGallery(page, 'light', DESKTOP);
+  const choice = page.getByRole('group', { name: 'Show items as' });
+  await choice.getByRole('radio', { name: 'Wall' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(choice.getByRole('radio', { name: 'List' })).toBeChecked();
+  await expect(page.locator('.ds-photo-wall')).toHaveCount(0);
+  const list = page.getByRole('list', { name: 'Client 1’s items' });
+  await expect(list.getByRole('listitem')).toHaveCount(6);
+  expect(await scan(page)).toEqual([]);
+});
+
+test('a table wider than its page scrolls inside itself', async ({ page }) => {
+  await openGallery(page, 'light', PHONE);
+  const region = page.getByRole('region', { name: 'Statement for Client 1' });
+  expect(await region.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
+  expect(await overflows(page)).toBe(false);
+  // The keyboard can reach it to scroll.
+  await region.focus();
+  await expect(region).toBeFocused();
+  // Its order is the caller's: pressing a heading asks for the other way round.
+  const code = region.getByRole('columnheader', { name: 'Code' });
+  await expect(code).toHaveAttribute('aria-sort', 'ascending');
+  await code.getByRole('button').click();
+  await expect(code).toHaveAttribute('aria-sort', 'descending');
+});
+
+test('text twice the size still fits the window, and the wall gives it wider cards', async ({
+  page,
+}) => {
+  await openGallery(page, 'light', DESKTOP);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  await expect(page.locator('.ds-photo-wall-column')).toHaveCount(2);
+  expect(await overflows(page), 'the page scrolls sideways at twice the text size').toBe(false);
+  expect(await scan(page)).toEqual([]);
+});
+
+test('nothing turns or pulses for someone who asked for less motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openGallery(page, 'light', DESKTOP);
+  const animation = (selector: string): Promise<string> =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((element) => getComputedStyle(element).animationName);
+  expect(await animation('.ds-skeleton')).toBe('none');
+  // A spinner holds still and pulses instead of turning.
+  expect(await animation('.ds-spinner')).toBe('ds-pulse');
+});
+
+test('a select field is the browser’s own menu, and takes a choice', async ({ page }) => {
+  const problems = await openGallery(page, 'light', DESKTOP);
+  const paidBy = page.getByRole('combobox', { name: 'Paid by' });
+  await expect(paidBy).toHaveValue('venmo');
+  await paidBy.selectOption('check');
+  await expect(paidBy).toHaveValue('check');
+  // It is drawn as the other fields are: as tall, with the design's arrow at its end.
+  const [select, field] = await Promise.all([
+    paidBy.boundingBox(),
+    page.getByRole('textbox', { name: 'Name' }).boundingBox(),
+  ]);
+  expect(select?.height).toBe(field?.height);
+  await expect(page.locator('.ds-select-arrow')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('a money field takes an amount by keyboard and tidies it', async ({ page }) => {
+  await openGallery(page, 'light', DESKTOP);
+  const payout = page.getByRole('textbox', { name: 'Payout' });
+  await payout.fill('12.505');
+  await payout.blur();
+  await expect(page.getByText('Type an amount, such as 12.50.')).toBeVisible();
+  await expect(payout).toHaveAttribute('aria-invalid', 'true');
+  await payout.fill('1,234.5');
+  await payout.blur();
+  await expect(payout).toHaveValue('1234.50');
+  await expect(payout).not.toHaveAttribute('aria-invalid', 'true');
+});

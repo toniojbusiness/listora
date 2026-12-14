@@ -158,13 +158,14 @@ photo-wall.ts      reading amounts. The wall's columns and dealing.
 icons.tsx          The icons by name.
 brand/             The Looptag mark and the wordmark.
 components/        The components, each with its CSS and its test.
-testing/           What the tests read (the iPad's Swift sources, the CSS) and the contrast math.
+testing/           What the tests read (the iPad's Swift sources, the CSS), the contrast math,
+                   and the gallery with its browser tests.
 public/fonts/      Fraunces (WOFF2) and its license. public/favicon.*, apple-touch-icon.png: the site's icon.
 ```
 
 ## Checks
 
-`npm run test:web` runs them with the rest of the web's tests.
+`npm run test:web` runs the unit and component tests with the rest of the web's tests.
 
 | Check                                                                                                       | Where                   |
 | ----------------------------------------------------------------------------------------------------------- | ----------------------- |
@@ -177,3 +178,35 @@ public/fonts/      Fraunces (WOFF2) and its license. public/favicon.*, apple-tou
 | Amounts are written and read exactly, with no floating-point number                                         | `money.test.ts`         |
 | The mark and the wordmark are the geometry of `apps/ios/Brand/looptag-mark.svg` and `Wordmark.swift`        | `brand/brand.test.tsx`  |
 | Each component's behavior, names, and roles                                                                 | `components/*.test.tsx` |
+
+### The gallery, in real browsers
+
+`testing/gallery/` is a page of its own that draws every component as a screen would, with
+invented clients and items. It is never part of the app. One command builds it, serves it on
+`127.0.0.1` under the deployed site's headers (so under the app's content security policy), and
+drives it on Chromium and WebKit:
+
+```sh
+node apps/web/src/design/testing/run.ts                      # both browsers
+node apps/web/src/design/testing/run.ts --project chromium   # arguments go to Playwright
+```
+
+It needs no API and no local stack. The browsers are the web app's own: install them once with
+`npm run e2e:browsers`, run from `apps/web`. The gallery's port is `LISTORA_WEB_PORT` plus two.
+
+| Check (`testing/gallery.spec.ts`)                                                                            |
+| ------------------------------------------------------------------------------------------------------------ |
+| The gallery is pictured in light and dark at phone, tablet, and desktop width, into                          |
+| `.local/web/design-gallery-pictures/`; Fraunces loaded from the site; nothing was refused by the policy      |
+| The accessibility scan (axe: WCAG 2.2 A and AA, and best practices) finds nothing, in light and dark, at two |
+| widths, with a dialog open, with a toast showing, in the list view, and at twice the text size               |
+| A dialog is the browser's modal: the keyboard never reaches the page behind, Escape closes it, the focus     |
+| goes back; it starts in its first field; it fits a phone                                                     |
+| A toast is announced, and leaves by itself; a question's toast can undo                                      |
+| The side list folds under Menu in a narrow window; in a wide one its foot stays in sight in a short window   |
+| The wall has the iPad's columns at each width and deals the cards in order                                   |
+| A wide table scrolls inside itself; text at twice the size still fits; nothing moves with reduced motion     |
+
+WebKit draws the inside of its own `<select>` with a style attribute and reports that against
+the policy, once per page. The menu still draws and works (a test chooses from it), and the app
+writes no style attribute of its own: Chromium, which runs the same code, reports nothing.

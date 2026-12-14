@@ -42,10 +42,11 @@
   align-items: baseline;
 }
 
+/* The label sits on the value's baseline; its icon is centered on the label's own line. */
 .ds-fact-label {
   display: inline-flex;
   gap: var(--spacingXs);
-  align-items: center;
+  align-items: baseline;
   font: var(--typeBody);
   color: var(--textSecondary);
 }

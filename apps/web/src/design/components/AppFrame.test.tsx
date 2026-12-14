@@ -95,7 +95,7 @@ it('folds the side list under a Menu button, and folds it again when a row is ch
   const menu = screen.getByRole('button', { name: 'Menu' });
   expect(menu.getAttribute('aria-expanded')).toBe('false');
   expect(document.getElementById(menu.getAttribute('aria-controls') ?? '')).toBe(
-    container.querySelector('.ds-frame-menu-content'),
+    container.querySelector('.ds-frame-nav'),
   );
   await userEvent.click(menu);
   expect(menu.getAttribute('aria-expanded')).toBe('true');

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480">
+<rect width="480" height="480" fill="#C9A77C"/>
+<g stroke="#A8845A" stroke-width="2" opacity="0.5"><path d="M0 60 H480"/><path d="M0 120 H480"/><path d="M0 180 H480"/><path d="M0 240 H480"/><path d="M0 300 H480"/><path d="M0 360 H480"/><path d="M0 420 H480"/></g>
+<path d="M140 110 L200 80 Q240 104 280 80 L340 110 L370 200 L320 216 L310 180 V320 H170 V180 L160 216 L110 200 Z" fill="#EDE6D6"/>
+</svg>

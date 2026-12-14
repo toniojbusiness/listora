@@ -70,15 +70,17 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* In a narrow window the action goes under the heading instead of squeezing it. */
 .ds-section-header {
   display: flex;
-  gap: var(--spacingMd);
+  flex-wrap: wrap;
+  gap: var(--spacingXs) var(--spacingMd);
   align-items: center;
   justify-content: space-between;
-  min-height: var(--layoutMinimumTapTarget);
 }
 
 .ds-section-heading {
+  flex: 1 1 12rem;
   min-width: 0;
 }
 

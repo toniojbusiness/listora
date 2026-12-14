@@ -39,6 +39,34 @@ describe('Dialog', () => {
     expect(within(dialog).getByRole('button', { name: 'Save', hidden: true })).toBeDefined();
   });
 
+  it('starts the keyboard in its first field, or on its first button when it has no field', () => {
+    const { unmount } = render(
+      <Dialog open onClose={vi.fn()} title="Client 1" actions={<Button>Save</Button>}>
+        <p>Words first</p>
+        <TextField label="Name" />
+        <TextField label="Phone" />
+      </Dialog>,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+    unmount();
+    render(
+      <Dialog
+        open
+        onClose={vi.fn()}
+        title="Mark as paid?"
+        actions={
+          <>
+            <Button variant="tertiary">Cancel</Button>
+            <Button variant="primary">Mark paid</Button>
+          </>
+        }
+      >
+        <p>Client 1 is paid $60.80.</p>
+      </Dialog>,
+    );
+    expect(document.activeElement?.textContent).toBe('Cancel');
+  });
+
   it('asks to close on Escape, the close button, and a click outside; the caller closes it', async () => {
     const onClose = vi.fn();
     render(

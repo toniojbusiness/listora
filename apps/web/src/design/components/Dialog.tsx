@@ -36,6 +36,19 @@ function close(dialog: HTMLDialogElement): void {
 }
 
 /**
+ * Where the keyboard starts in a dialog that just opened: its first field, so a form can be
+ * typed into at once; with no field, its first button along the bottom, which is the answer
+ * that changes nothing (Cancel). With neither, the browser's own choice stands.
+ */
+function firstStop(dialog: HTMLDialogElement): HTMLElement | null {
+  return (
+    dialog.querySelector<HTMLElement>(
+      '.ds-dialog-body :is(input, select, textarea):not(:disabled)',
+    ) ?? dialog.querySelector<HTMLElement>('.ds-dialog-actions button:not(:disabled)')
+  );
+}
+
+/**
  * A dialog over the page, as the iPad's sheet: a heading, content that scrolls when it is long,
  * and its buttons along the bottom. It is the browser's own modal dialog, so the keyboard stays
  * inside it, Escape closes it, and the focus goes back to where it was.
@@ -58,7 +71,10 @@ export function Dialog({
   useEffect(() => {
     const element = dialog.current;
     if (element === null) return;
-    if (open && !element.open) showModal(element);
+    if (open && !element.open) {
+      showModal(element);
+      firstStop(element)?.focus();
+    }
     if (!open && element.open) close(element);
   }, [open]);
 

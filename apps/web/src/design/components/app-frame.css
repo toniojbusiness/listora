@@ -24,14 +24,16 @@
   transform: none;
 }
 
-/* The side list keeps its place while the screen beside it scrolls. */
+/*
+ * The side list keeps its place while the screen beside it scrolls. Its rows scroll between
+ * the wordmark and the foot, which stay in sight however many clients there are.
+ */
 .ds-frame-side {
   position: sticky;
   top: 0;
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  overflow-y: auto;
   background: var(--surface);
   border-inline-end: 1px solid var(--separator);
 }
@@ -52,19 +54,21 @@
   display: none;
 }
 
-.ds-frame-menu-content {
+.ds-frame-nav {
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
 
-.ds-frame-nav {
+.ds-frame-rows {
   display: grid;
   flex: 1;
   gap: var(--spacingMd);
   align-content: start;
+  min-height: 0;
   padding: var(--spacingXs) var(--spacingSm) var(--spacingMd);
+  overflow-y: auto;
 }
 
 .ds-frame-foot {
@@ -179,6 +183,7 @@
     z-index: 5;
     height: auto;
     max-height: 100dvh;
+    overflow-y: auto;
     border-inline-end: 0;
     border-bottom: 1px solid var(--separator);
   }
@@ -191,11 +196,11 @@
     display: block;
   }
 
-  .ds-frame-menu-content {
+  .ds-frame-nav {
     display: none;
   }
 
-  .ds-frame-side[data-open] .ds-frame-menu-content {
+  .ds-frame-side[data-open] .ds-frame-nav {
     display: flex;
   }
 

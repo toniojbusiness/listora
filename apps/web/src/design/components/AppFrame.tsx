@@ -32,7 +32,7 @@ export function AppFrame({ brand, nav, foot, navLabel = 'Listora', children }: A
         Skip to the page
       </a>
       <div className="ds-frame-side" data-open={open ? '' : undefined}>
-        <div className="ds-frame-bar">
+        <header className="ds-frame-bar">
           {brand}
           <span className="ds-frame-menu">
             <IconButton
@@ -45,21 +45,22 @@ export function AppFrame({ brand, nav, foot, navLabel = 'Listora', children }: A
               }}
             />
           </span>
-        </div>
-        <div
-          className="ds-frame-menu-content"
+        </header>
+        <nav
+          className="ds-frame-nav"
           id={menuId}
+          aria-label={navLabel}
           onClick={(event) => {
             // Choosing where to go folds the list away again in a narrow window.
-            if (event.target instanceof Element && event.target.closest('a') !== null)
+            if (event.target instanceof Element && event.target.closest('a') !== null) {
               setOpen(false);
+            }
           }}
         >
-          <nav className="ds-frame-nav" aria-label={navLabel}>
-            {nav}
-          </nav>
+          <div className="ds-frame-rows">{nav}</div>
+          {/* Who is signed in and Sign out are part of getting around, as on the iPad. */}
           {foot === undefined ? null : <div className="ds-frame-foot">{foot}</div>}
-        </div>
+        </nav>
       </div>
       <main id="main" className="ds-frame-main" tabIndex={-1}>
         {children}
