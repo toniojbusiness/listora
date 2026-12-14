@@ -21,6 +21,8 @@ import addFormatsModule from 'ajv-formats';
 const REQUEST_SCHEMAS_ID = 'urn:listora:contract:request';
 const RESPONSE_SCHEMAS_ID = 'urn:listora:contract:response';
 const COMPONENT_SCHEMA_REF = /^#\/components\/schemas\/([A-Za-z0-9_]+)$/;
+/** The contract's mark on an operation only the app on a device may call. */
+export const DEVICE_ONLY_EXTENSION = 'x-listora-device-only';
 
 // ajv-formats is CommonJS; under nodenext its default import is the module object.
 const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
@@ -41,6 +43,12 @@ export interface OperationSpec {
   url: string;
   /** Whether the operation requires a bearer token (the contract's `security`). */
   secured: boolean;
+  /**
+   * Whether only the app on a device may call it, never the web app (the contract's
+   * `x-listora-device-only`): the operations that run a seller's marketplaces or hand over a
+   * marketplace session.
+   */
+  deviceOnly: boolean;
   /** Whether the operation takes the `Idempotency-Key` header. */
   idempotent: boolean;
   bodyRequired: boolean;
@@ -132,6 +140,7 @@ export function compileContract(document: ContractDocument): CompiledContract {
         path,
         url: path.replace(/\{([A-Za-z0-9_]+)\}/g, ':$1'),
         secured: security.length > 0,
+        deviceOnly: deviceOnly(operation),
         idempotent: parameters.some(
           (parameter) => parameter.in === 'header' && parameter.name === 'Idempotency-Key',
         ),
@@ -176,6 +185,16 @@ export function compileContract(document: ContractDocument): CompiledContract {
       return validate(body) ? [] : toFieldErrors(validate.errors ?? []);
     },
   };
+}
+
+/** The operation's device-only mark, which is `true` or absent, never anything else. */
+function deviceOnly(operation: ContractOperation): boolean {
+  const mark = (operation as ContractOperation & Record<string, unknown>)[DEVICE_ONLY_EXTENSION];
+  if (mark === undefined) return false;
+  if (mark !== true) {
+    throw new Error(`${operation.operationId}: ${DEVICE_ONLY_EXTENSION} must be true or absent`);
+  }
+  return true;
 }
 
 function createAjv(coerceTypes: false | 'array', defs: ContractSchema): Ajv2020 {

@@ -9337,6 +9337,8 @@ public struct Client: APIProtocol {
     /// `422 validation_failed` (field `cookies`) when a cookie is on another site's domain,
     /// every cookie has expired, or there are none.
     ///
+    /// A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
+    ///
     ///
     /// - Remark: HTTP `POST /v1/marketplace-sessions/{marketplace}`.
     /// - Remark: Generated from `#/paths//v1/marketplace-sessions/{marketplace}/post(linkMarketplaceSession)`.
@@ -16025,6 +16027,8 @@ public struct Client: APIProtocol {
     /// where push notifications reach it. The device that links a marketplace runs that
     /// marketplace's automated steps when they run on the phone.
     ///
+    /// A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
+    ///
     ///
     /// - Remark: HTTP `PUT /v1/devices/{installationId}`.
     /// - Remark: Generated from `#/paths//v1/devices/{installationId}/put(registerDevice)`.
@@ -16143,6 +16147,8 @@ public struct Client: APIProtocol {
     /// minutes from each call and answer; a phone that stops answering lets it lapse, and the
     /// work is recovered on the server. `409 app_update_required` when the app's runtime
     /// speaks another version of calls than the server's.
+    ///
+    /// A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     ///
     ///
     /// - Remark: HTTP `POST /v1/phone-runs`.
@@ -16287,6 +16293,8 @@ public struct Client: APIProtocol {
     /// usual. It only reads: nothing is claimed or changed here, so a wait the app gives up on (a
     /// trigger in the app, the app leaving) leaves nothing behind.
     ///
+    /// A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
+    ///
     ///
     /// - Remark: HTTP `GET /v1/phone-runs/wait`.
     /// - Remark: Generated from `#/paths//v1/phone-runs/wait/get(waitForPhoneWork)`.
@@ -16428,6 +16436,8 @@ public struct Client: APIProtocol {
     /// fix to a marketplace's pages reaches the phone with the server, without an app update.
     /// With `have` naming the digest the app already runs, the answer leaves out `source`.
     ///
+    /// A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
+    ///
     ///
     /// - Remark: HTTP `GET /v1/phone-runtime`.
     /// - Remark: Generated from `#/paths//v1/phone-runtime/get(getPhoneRuntime)`.
@@ -16518,6 +16528,8 @@ public struct Client: APIProtocol {
     /// is done (its result recorded). Sending the same answer again changes nothing. `404`
     /// when the run is over or lapsed; `409 invalid_state_transition` for an answer to a call
     /// the run is not waiting for.
+    ///
+    /// A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     ///
     ///
     /// - Remark: HTTP `PUT /v1/phone-runs/{runId}/calls/{index}`.

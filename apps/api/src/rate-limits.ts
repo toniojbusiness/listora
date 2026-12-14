@@ -7,7 +7,10 @@
  *   against its source address (`sourceAddress`: the address the nearest proxy saw).
  * - A request no sign-in protects (redeeming an invite, the OAuth callback, the dev sign-in, an
  *   unknown path) also counts against a much smaller budget per address. The eBay webhook does
- *   not: eBay sends every seller's notifications from its own few addresses.
+ *   not: eBay sends every seller's notifications from its own few addresses. Nor does a
+ *   preflight from an origin the web app is served from (cors.ts): a browser sends it with no
+ *   token before the page's own requests, so the web app would use up the small budget itself.
+ *   A preflight from any other origin still does.
  * - A signed-in request also counts against its account, after the tenancy guard.
  *
  * Each limit is a number of requests per minute, refilled evenly, so a minute's worth may come at
@@ -146,6 +149,7 @@ export function limitAccount(
 }
 
 function routeLimit(request: FastifyRequest): RouteLimit {
+  if (request.webPreflight) return 'address';
   const configured = request.routeOptions.config.rateLimit;
   if (configured !== undefined) return configured;
   const url = request.routeOptions.url ?? '';

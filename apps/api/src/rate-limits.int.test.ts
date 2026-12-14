@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { DEFAULT_RATE_LIMITS } from './rate-limits.ts';
 import { createTestApi, type TestApi } from './test-support.ts';
 
 const LIMITS = { perAddress: 40, publicPerAddress: 10, perAccount: 5 };
@@ -85,5 +86,95 @@ describe('request limits (real Postgres)', () => {
     // Refused before the guard, so even a signed-in request from there waits.
     expect((await from('198.51.100.7', '/v1/items', jo)).statusCode).toBe(429);
     expect((await from('198.51.100.8', '/v1/items', jo)).statusCode).toBe(200);
+  });
+});
+
+/**
+ * A browser sends a preflight with no token before a page's own requests (cors.ts). From an
+ * origin the web app is served from it costs its address only, so the web app cannot use up
+ * the small budget for requests no sign-in protects by itself; from any other origin it is one
+ * of those requests, as every OPTIONS was before there was a web app.
+ */
+describe('request limits for a browser’s preflights (real Postgres)', () => {
+  const WEB = 'https://app.listora.test';
+  const PUBLIC = DEFAULT_RATE_LIMITS.publicPerAddress;
+  let api: TestApi;
+  let before: TestApi;
+
+  beforeAll(async () => {
+    // The limits every deployment starts with: 60 a minute for requests no sign-in protects.
+    api = await createTestApi('preflightlimits', {
+      rateLimits: DEFAULT_RATE_LIMITS,
+      webOrigins: [WEB],
+    });
+    before = await createTestApi('preflightbefore', { rateLimits: DEFAULT_RATE_LIMITS });
+  });
+
+  afterAll(async () => {
+    await api.close();
+    await before.close();
+  });
+
+  const preflight = (target: TestApi, address: string, origin: string) =>
+    target.app.inject({
+      method: 'OPTIONS',
+      url: '/v1/items',
+      headers: {
+        'x-forwarded-for': address,
+        origin,
+        'access-control-request-method': 'GET',
+        'access-control-request-headers': 'authorization',
+      },
+    });
+
+  it('answers sixty-one preflights in a minute from a listed origin, and many more', async () => {
+    expect(PUBLIC).toBe(60);
+    for (let index = 0; index < PUBLIC * 3; index += 1) {
+      expect((await preflight(api, '203.0.113.20', WEB)).statusCode, String(index)).toBe(204);
+    }
+    // They left the small budget alone: the same address still has all of it.
+    for (let index = 0; index < PUBLIC; index += 1) {
+      const unknown = await api.app.inject({
+        method: 'GET',
+        url: '/v1/no-such-thing',
+        headers: { 'x-forwarded-for': '203.0.113.20' },
+      });
+      expect(unknown.statusCode, String(index)).toBe(404);
+    }
+  });
+
+  it('refuses the sixty-first preflight in a minute from any other origin', async () => {
+    for (let index = 0; index < PUBLIC; index += 1) {
+      const answer = await preflight(api, '203.0.113.21', 'https://evil.example');
+      expect(answer.statusCode, String(index)).toBe(404);
+    }
+    const refused = await preflight(api, '203.0.113.21', 'https://evil.example');
+    expect(refused.statusCode).toBe(429);
+    expect(refused.headers['retry-after']).toBe('1');
+    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
+    // The listed origin's preflights from that address still go through.
+    expect((await preflight(api, '203.0.113.21', WEB)).statusCode).toBe(204);
+  });
+
+  it('still limits a listed origin by its address, in an answer its page can read', async () => {
+    const perAddress = DEFAULT_RATE_LIMITS.perAddress;
+    for (let index = 0; index < perAddress; index += 1) {
+      const answer = await preflight(api, '203.0.113.22', WEB);
+      if (answer.statusCode !== 204) throw new Error(`preflight ${String(index)} was refused`);
+    }
+    const refused = await preflight(api, '203.0.113.22', WEB);
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ error: { code: 'rate_limited', retryable: true } });
+    expect(refused.headers['retry-after']).toBe('1');
+    expect(refused.headers['access-control-allow-origin']).toBe(WEB);
+    expect(refused.headers['access-control-expose-headers']).toContain('retry-after');
+    expect(refused.headers['access-control-allow-methods']).toBeUndefined();
+  });
+
+  it('counts every preflight as a request no sign-in protects when no origin is listed', async () => {
+    for (let index = 0; index < PUBLIC; index += 1) {
+      expect((await preflight(before, '203.0.113.23', WEB)).statusCode, String(index)).toBe(404);
+    }
+    expect((await preflight(before, '203.0.113.23', WEB)).statusCode).toBe(429);
   });
 });

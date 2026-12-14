@@ -1597,6 +1597,8 @@ export interface paths {
          *     marketplace_action_unavailable` when the marketplace is connected through its API.
          *     `422 validation_failed` (field `cookies`) when a cookie is on another site's domain,
          *     every cookie has expired, or there are none.
+         *
+         *     A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
          */
         post: operations["linkMarketplaceSession"];
         delete?: never;
@@ -2664,6 +2666,8 @@ export interface paths {
          *     whenever its APNs token changes: its name, the phone runtime version it speaks, and
          *     where push notifications reach it. The device that links a marketplace runs that
          *     marketplace's automated steps when they run on the phone.
+         *
+         *     A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
          */
         put: operations["registerDevice"];
         post?: never;
@@ -2691,6 +2695,8 @@ export interface paths {
          *     minutes from each call and answer; a phone that stops answering lets it lapse, and the
          *     work is recovered on the server. `409 app_update_required` when the app's runtime
          *     speaks another version of calls than the server's.
+         *
+         *     A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
          */
         post: operations["claimPhoneRun"];
         delete?: never;
@@ -2714,6 +2720,8 @@ export interface paths {
          *     ended), with `ready`, or once `waitSeconds` passed with none. The app then claims as
          *     usual. It only reads: nothing is claimed or changed here, so a wait the app gives up on (a
          *     trigger in the app, the app leaving) leaves nothing behind.
+         *
+         *     A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
          */
         get: operations["waitForPhoneWork"];
         put?: never;
@@ -2737,6 +2745,8 @@ export interface paths {
          *     app runs exactly the marketplace scripts the server replays its answers through, and a
          *     fix to a marketplace's pages reaches the phone with the server, without an app update.
          *     With `have` naming the digest the app already runs, the answer leaves out `source`.
+         *
+         *     A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
          */
         get: operations["getPhoneRuntime"];
         put?: never;
@@ -2766,6 +2776,8 @@ export interface paths {
          *     is done (its result recorded). Sending the same answer again changes nothing. `404`
          *     when the run is over or lapsed; `409 invalid_state_transition` for an answer to a call
          *     the run is not waiting for.
+         *
+         *     A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
          */
         put: operations["answerPhoneCall"];
         post?: never;

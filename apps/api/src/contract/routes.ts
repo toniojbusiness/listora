@@ -4,6 +4,9 @@
  * - the request is authenticated and resolved to a `Tenant` before the body is even read
  *   (only operations the contract secures can be registered, so none is public by mistake), and
  *   counted against its account's request limit (rate-limits.ts);
+ * - an operation the contract marks device-only is refused to a sign-in from the web app, so a
+ *   token taken from a browser can neither pose as the device that runs a seller's marketplaces
+ *   nor hand over a marketplace session;
  * - path, query, and body are validated against the contract (bad path ids → 404, bad query or
  *   body → 422 `validation_failed` with `fieldErrors`);
  * - POSTs with an `Idempotency-Key` run through `runIdempotent`;
@@ -79,6 +82,10 @@ export interface RouteDependencies {
   rateLimiters?: ApiRateLimiters | undefined;
 }
 
+/** Why a sign-in from the web app is refused an operation the contract marks device-only. */
+export const DEVICE_ONLY_MESSAGE =
+  'This can only be done in the Listora app on your iPad or iPhone, not in a browser.';
+
 const IDEMPOTENCY_KEY = 'idempotency-key';
 const MAX_IDEMPOTENCY_KEY_LENGTH = 255;
 
@@ -103,6 +110,10 @@ export function contractRoute<K extends OperationId>(
     onRequest: async (request) => {
       const { identity, tenant } = await authenticate(request, deps.auth, deps.db, deps.signUp);
       limitAccount(request, deps.rateLimiters, tenant.accountId);
+      // Only a token the driver says is the app's: one it says nothing about is refused too.
+      if (spec.deviceOnly && identity.client !== 'app') {
+        throw new ApiError('forbidden', DEVICE_ONLY_MESSAGE);
+      }
       request.identity = identity;
       request.tenant = tenant;
     },

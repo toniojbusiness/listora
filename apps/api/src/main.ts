@@ -64,6 +64,7 @@ const app = buildApp({
   metrics: createMetricsEmitter({ service: 'api' }),
   db,
   rateLimits: config.rateLimits,
+  webOrigins: config.webOrigins,
   auth: createAuthDriver(config.auth, logger),
   signUp: config.signUp,
   invites: { directory: createInviteeDirectory(config) },

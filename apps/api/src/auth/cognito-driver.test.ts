@@ -3,7 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { ApiError } from '../errors.ts';
 import { CognitoAuthDriver, type CognitoAuthOptions } from './cognito-driver.ts';
-import { FakeCognitoPool, IOS_CLIENT_ID, nowSeconds, TEST_POOL } from './cognito-test-support.ts';
+import {
+  FakeCognitoPool,
+  IOS_CLIENT_ID,
+  nowSeconds,
+  TEST_POOL,
+  WEB_CLIENT_ID,
+} from './cognito-test-support.ts';
 
 const SUB = '8a1b2c3d-0000-4000-8000-000000000001';
 
@@ -33,6 +39,7 @@ describe('CognitoAuthDriver', () => {
       const token = await pool.accessToken(SUB, {}, { issuedAt });
       expect(await driver().instance.verifyAccessToken(token)).toEqual({
         provider: 'cognito',
+        client: 'app',
         subject: SUB,
         username: `signinwithapple_${SUB}`,
         issuedAt,
@@ -44,11 +51,38 @@ describe('CognitoAuthDriver', () => {
       const token = await pool.idToken(SUB, 'ada@example.com', {}, { issuedAt });
       expect(await driver().instance.verifyAccessToken(token)).toEqual({
         provider: 'cognito',
+        client: 'app',
         subject: SUB,
         username: `signinwithapple_${SUB}`,
         email: 'ada@example.com',
         issuedAt,
       });
+    });
+
+    it('says which app a token is for by its app client: the web app’s are named', async () => {
+      const { instance } = driver();
+      const tokens = async (clientId: string) => [
+        await instance.verifyAccessToken(await pool.accessToken(SUB, { client_id: clientId })),
+        await instance.verifyAccessToken(
+          await pool.idToken(SUB, 'ada@example.com', { aud: clientId }),
+        ),
+      ];
+      for (const identity of await tokens(WEB_CLIENT_ID)) {
+        expect(identity).toMatchObject({ client: 'web', subject: SUB });
+      }
+      for (const identity of await tokens(IOS_CLIENT_ID)) {
+        expect(identity).toMatchObject({ client: 'app', subject: SUB });
+      }
+      // With no web client named, every accepted client is the app's, as before the web app.
+      const poolBefore = {
+        region: TEST_POOL.region,
+        userPoolId: TEST_POOL.userPoolId,
+        clientIds: TEST_POOL.clientIds,
+      };
+      const before = driver({ config: poolBefore }).instance;
+      expect(
+        await before.verifyAccessToken(await pool.accessToken(SUB, { client_id: WEB_CLIENT_ID })),
+      ).toMatchObject({ client: 'app' });
     });
 
     it('accepts every configured app client', async () => {

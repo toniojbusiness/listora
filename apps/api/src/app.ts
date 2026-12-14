@@ -22,6 +22,7 @@ import type { AuthDriver } from './auth/driver.ts';
 import type { ConnectionsDependencies } from './connections/routes.ts';
 import type { InvitesDependencies } from './invites/routes.ts';
 import { registerCompression } from './compression.ts';
+import { registerWebOrigins, registerWebPreflights } from './cors.ts';
 import { registerErrorHandling } from './errors.ts';
 import { API_FEATURES, type ApiRouteContext } from './features.ts';
 import { registerHealthRoutes, type HealthDependencies } from './health.ts';
@@ -94,6 +95,12 @@ export interface AppDependencies extends HealthDependencies {
    * Without it nothing is limited, as in tests that send far more than a person would.
    */
   rateLimits?: RateLimits;
+  /**
+   * The exact origins of the web app, whose pages a browser may let read the API's answers
+   * (`WEB_ORIGINS`, cors.ts). Without any, nothing is installed for browsers and the API
+   * answers as it did before there was a web app.
+   */
+  webOrigins?: readonly string[];
   /** A `createLogger()` instance from @listora/shared. Omit in tests to keep output quiet. */
   logger?: FastifyBaseLogger;
   /** Where the API's response time goes (`ApiResponseTime`, response-time.ts); none without it. */
@@ -140,6 +147,9 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
   app.addHook('onRequest', async (request, reply) => {
     reply.header(REQUEST_ID_HEADER, request.id);
   });
+  const webOrigins = deps.webOrigins ?? [];
+  // Before the request limits, which count a browser's preflight on its own terms (cors.ts).
+  registerWebOrigins(app, webOrigins);
   closeKeepAliveConnectionsOnShutdown(app);
   registerErrorHandling(app);
   const now = deps.now ?? (() => new Date());
@@ -148,6 +158,8 @@ export function buildApp(deps: AppDependencies): FastifyInstance {
       ? undefined
       : createRateLimiters(deps.rateLimits, () => now().getTime());
   if (rateLimiters !== undefined) registerRateLimits(app, rateLimiters);
+  // After the request limits, which count a preflight before it is answered.
+  registerWebPreflights(app, webOrigins);
   if (deps.metrics !== undefined) registerResponseTimeMetric(app, deps.metrics);
   registerCompression(app);
 

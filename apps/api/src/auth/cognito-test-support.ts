@@ -16,8 +16,9 @@ export const TEST_POOL: CognitoConfig = {
   region: 'us-east-1',
   userPoolId: 'us-east-1_TestPool1',
   clientIds: ['iosappclient0000000000000a', 'webappclient000000000000b'],
+  webClientIds: ['webappclient000000000000b'],
 };
-export const [IOS_CLIENT_ID = ''] = TEST_POOL.clientIds;
+export const [IOS_CLIENT_ID = '', WEB_CLIENT_ID = ''] = TEST_POOL.clientIds;
 
 interface SigningKey {
   kid: string;

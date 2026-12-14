@@ -2,7 +2,7 @@ import { createRemoteJWKSet, errors, jwtVerify, type JWTPayload, type JWTVerifyG
 
 import type { CognitoConfig } from '../config.ts';
 import { ApiError } from '../errors.ts';
-import type { AuthDriver, Identity } from './driver.ts';
+import type { AuthDriver, Identity, IdentityClient } from './driver.ts';
 
 /** Cognito access and ID tokens live at most one day; anything older is refused outright. */
 const MAX_TOKEN_AGE_SECONDS = 86_400;
@@ -58,19 +58,23 @@ export function cognitoIssuer(config: CognitoConfig): string {
  * by email) and sends the pool's access or ID token as its bearer token. This driver verifies
  * it locally against the pool's published signing keys (JWKS, fetched once and cached; an
  * unknown key id triggers a refetch, so key rotation needs no restart) and checks the issuer,
- * the app client, `token_use`, expiry, and age. Every failure fails closed. Settings the user
- * pool must have are in docs/features/auth.md.
+ * the app client, `token_use`, expiry, and age. Every failure fails closed. The identity says
+ * which app the token's app client belongs to: the web app's clients are named in
+ * `COGNITO_WEB_CLIENT_IDS`, every other accepted client is the iPhone and iPad app's. Settings
+ * the user pool must have are in docs/features/auth.md.
  */
 export class CognitoAuthDriver implements AuthDriver {
   readonly provider = 'cognito' as const;
   readonly #issuer: string;
   readonly #clientIds: ReadonlySet<string>;
+  readonly #webClientIds: ReadonlySet<string>;
   readonly #keys: JWTVerifyGetKey;
   readonly #now: () => number;
 
   constructor(options: CognitoAuthOptions) {
     this.#issuer = cognitoIssuer(options.config);
     this.#clientIds = new Set(options.config.clientIds);
+    this.#webClientIds = new Set(options.config.webClientIds ?? []);
     this.#keys = createRemoteJWKSet(
       options.jwksUrl ?? new URL(`${this.#issuer}/.well-known/jwks.json`),
       {
@@ -122,6 +126,7 @@ export class CognitoAuthDriver implements AuthDriver {
         const username = payload['username'];
         return {
           provider: 'cognito',
+          client: this.#clientOf(clientId),
           subject: sub,
           ...(typeof username === 'string' && isName(username) ? { username } : {}),
           issuedAt: iat,
@@ -135,6 +140,7 @@ export class CognitoAuthDriver implements AuthDriver {
         const email = verifiedEmail(payload);
         return {
           provider: 'cognito',
+          client: this.#clientOf(aud),
           subject: sub,
           ...(email === undefined ? {} : { email }),
           ...(typeof username === 'string' && isName(username) ? { username } : {}),
@@ -144,6 +150,11 @@ export class CognitoAuthDriver implements AuthDriver {
       default:
         return undefined;
     }
+  }
+
+  /** The app an accepted app client belongs to: the web app's are listed, the rest are the app's. */
+  #clientOf(clientId: string): IdentityClient {
+    return this.#webClientIds.has(clientId) ? 'web' : 'app';
   }
 }
 

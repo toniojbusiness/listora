@@ -1,4 +1,4 @@
-import { decodeJwt } from 'jose';
+import { decodeJwt, SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
 
 import { createLogger } from '@listora/shared';
@@ -50,6 +50,7 @@ describe('DevAuthDriver', () => {
     expect(session).toMatchObject({ tokenType: 'Bearer', expiresInSeconds: 86_400 });
     expect(await instance.verifyAccessToken(session.accessToken)).toEqual({
       provider: 'dev',
+      client: 'app',
       subject: EMAIL,
       email: EMAIL,
       issuedAt: clock.now / 1000,
@@ -58,8 +59,48 @@ describe('DevAuthDriver', () => {
       iss: 'listora-dev-auth',
       aud: 'listora-api',
     });
+    // The app's token holds exactly the claims it held before there was a web app.
+    expect(Object.keys(decodeJwt(session.accessToken)).sort()).toEqual([
+      'aud',
+      'email',
+      'exp',
+      'iat',
+      'iss',
+      'jti',
+      'sub',
+    ]);
 
     expect((await rejection(instance.createSession(EMAIL, code))).code).toBe('unauthenticated');
+  });
+
+  it('says a session is the web app’s only when it was asked for as one', async () => {
+    const { instance, codes } = driver();
+    instance.requestCode(EMAIL);
+    const web = await instance.createSession(EMAIL, codes[0] ?? '', 'web');
+    expect(decodeJwt(web.accessToken)).toMatchObject({ client: 'web', sub: EMAIL });
+    expect(await instance.verifyAccessToken(web.accessToken)).toMatchObject({
+      client: 'web',
+      subject: EMAIL,
+    });
+
+    instance.requestCode(EMAIL);
+    const app = await instance.createSession(EMAIL, codes[1] ?? '', 'app');
+    expect(decodeJwt(app.accessToken)).not.toHaveProperty('client');
+    expect(await instance.verifyAccessToken(app.accessToken)).toMatchObject({ client: 'app' });
+  });
+
+  it('refuses a token that names a client it never issues to', async () => {
+    const { instance, clock } = driver();
+    const issuedAt = Math.floor(clock.now / 1000);
+    const token = await new SignJWT({ email: EMAIL, client: 'admin' })
+      .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+      .setIssuer('listora-dev-auth')
+      .setAudience('listora-api')
+      .setSubject(EMAIL)
+      .setIssuedAt(issuedAt)
+      .setExpirationTime(issuedAt + 60)
+      .sign(new TextEncoder().encode('s'.repeat(32)));
+    expect(await instance.verifyAccessToken(token)).toBeUndefined();
   });
 
   it('expires codes and sessions', async () => {

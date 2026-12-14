@@ -1,9 +1,22 @@
 import type { AuthProvider } from '@listora/db';
 import type { FastifyInstance } from 'fastify';
 
+/**
+ * Which of Listora's apps a token was issued to: the iPhone and iPad app (`app`), or the web
+ * app in a browser (`web`). A device runs the seller's marketplaces and holds their sessions; a
+ * browser never may, so the operations the contract marks device-only refuse a `web` token
+ * (contract/routes.ts, docs/features/security.md).
+ */
+export type IdentityClient = 'app' | 'web';
+
 /** Who a verified access token belongs to, as the identity provider states it. */
 export interface Identity {
   provider: AuthProvider;
+  /**
+   * The app the token was issued to. Both drivers always say; an identity without it (one a
+   * test builds by hand) is not taken for the app's by anything that is only the app's to do.
+   */
+  client?: IdentityClient;
   /** The provider's stable user id (the Cognito `sub`; the email for the dev driver). */
   subject: string;
   /** Only an address the provider verified; absent otherwise. */

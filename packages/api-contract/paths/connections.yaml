@@ -327,6 +327,7 @@
   post:
     tags: [connections]
     operationId: linkMarketplaceSession
+    x-listora-device-only: true
     summary: Link a marketplace with the session the user signed into in the app
     description: |
       The user signed into the marketplace's own sign-in page (`login.url`) inside the app,
@@ -344,6 +345,8 @@
       marketplace_action_unavailable` when the marketplace is connected through its API.
       `422 validation_failed` (field `cookies`) when a cookie is on another site's domain,
       every cookie has expired, or there are none.
+
+      A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     parameters:
       - $ref: '../components/parameters.yaml#/IdempotencyKey'
     requestBody:

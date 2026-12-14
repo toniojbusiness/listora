@@ -5,7 +5,7 @@ import { jwtVerify, SignJWT } from 'jose';
 import { z } from 'zod';
 
 import { ApiError, validationFailed } from '../errors.ts';
-import type { AuthDriver, Identity } from './driver.ts';
+import type { AuthDriver, Identity, IdentityClient } from './driver.ts';
 
 const ISSUER = 'listora-dev-auth';
 const AUDIENCE = 'listora-api';
@@ -100,8 +100,17 @@ export class DevAuthDriver implements AuthDriver {
     return { expiresInSeconds: this.#codeTtlSeconds };
   }
 
-  /** Exchanges a code for a session token; the code works once. */
-  async createSession(email: string, code: string): Promise<DevSession> {
+  /**
+   * Exchanges a code for a session token; the code works once. The token is the iPhone and iPad
+   * app's unless `client` says it is the web app's, which the token then states (signed like
+   * the rest), so the local web app is refused what only a device may do, as it is in
+   * production.
+   */
+  async createSession(
+    email: string,
+    code: string,
+    client: IdentityClient = 'app',
+  ): Promise<DevSession> {
     this.#refuseWhileGuessingIsLimited(email);
     const pending = this.#codes.get(email);
     if (!pending || pending.expiresAt <= this.#now()) {
@@ -120,7 +129,8 @@ export class DevAuthDriver implements AuthDriver {
     this.#codes.delete(email);
 
     const issuedAt = Math.floor(this.#now() / 1000);
-    const accessToken = await new SignJWT({ email })
+    // The app's token is exactly what it was before there was a web app: no claim is added.
+    const accessToken = await new SignJWT({ email, ...(client === 'web' ? { client } : {}) })
       .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
       .setIssuer(ISSUER)
       .setAudience(AUDIENCE)
@@ -143,8 +153,12 @@ export class DevAuthDriver implements AuthDriver {
       });
       if (typeof payload.sub !== 'string' || payload.sub === '') return undefined;
       if (typeof payload.iat !== 'number') return undefined;
+      const client = payload['client'];
+      // A claim this driver never writes is not a token of this driver's.
+      if (client !== undefined && client !== 'web') return undefined;
       return {
         provider: 'dev',
+        client: client === 'web' ? 'web' : 'app',
         subject: payload.sub,
         ...(typeof payload['email'] === 'string' ? { email: payload['email'] } : {}),
         issuedAt: payload.iat,
@@ -204,6 +218,7 @@ const codeRequestSchema = z.object({ email: emailSchema });
 const sessionRequestSchema = z.object({
   email: emailSchema,
   code: z.string({ error: 'is required' }).regex(/^\d{6}$/, { error: 'must be 6 digits' }),
+  client: z.enum(['app', 'web'], { error: 'must be app or web' }).optional(),
 });
 
 function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -220,6 +235,7 @@ function parseBody<T>(schema: z.ZodType<T>, body: unknown): T {
  *
  * - `POST /dev/auth/codes` `{ email }` → 202 `{ expiresInSeconds }`; the code is in the API log.
  * - `POST /dev/auth/sessions` `{ email, code }` → 200 `{ accessToken, tokenType, expiresInSeconds }`.
+ *   The local web app adds `client: "web"`, as its own Cognito app client says in production.
  */
 function registerDevAuthRoutes(app: FastifyInstance, driver: DevAuthDriver): void {
   app.post('/dev/auth/codes', async (request, reply) => {
@@ -228,7 +244,7 @@ function registerDevAuthRoutes(app: FastifyInstance, driver: DevAuthDriver): voi
   });
 
   app.post('/dev/auth/sessions', async (request) => {
-    const { email, code } = parseBody(sessionRequestSchema, request.body);
-    return driver.createSession(email, code);
+    const { email, code, client } = parseBody(sessionRequestSchema, request.body);
+    return driver.createSession(email, code, client);
   });
 }

@@ -47,6 +47,7 @@ describe('loadApiConfig', () => {
       operationRetryDelayScale: 1,
       marketComparisons: true,
       rateLimits: { perAddress: 1200, publicPerAddress: 60, perAccount: 600 },
+      webOrigins: [],
     });
   });
 
@@ -282,10 +283,110 @@ describe('loadApiConfig', () => {
     });
 
     it('ignores the Cognito keys under the dev driver', () => {
-      expect(loadApiConfig({ ...COGNITO, AUTH_DRIVER: 'dev' }).auth).toEqual({
-        driver: 'dev',
-        devSecret: undefined,
+      expect(
+        loadApiConfig({ ...COGNITO, AUTH_DRIVER: 'dev', COGNITO_WEB_CLIENT_IDS: '5pqr678stu' })
+          .auth,
+      ).toEqual({ driver: 'dev', devSecret: undefined });
+    });
+
+    it('names no web client where none is set, so the pool is configured as it was', () => {
+      for (const COGNITO_WEB_CLIENT_IDS of [undefined, '', ' , ']) {
+        const { auth } = loadApiConfig({ ...COGNITO, COGNITO_WEB_CLIENT_IDS });
+        expect(auth).toMatchObject({ driver: 'cognito' });
+        expect('cognito' in auth && auth.cognito).not.toHaveProperty('webClientIds');
+      }
+    });
+
+    it('reads which of the accepted app clients are the web app’s', () => {
+      expect(
+        loadApiConfig({ ...COGNITO, COGNITO_WEB_CLIENT_IDS: ' 5pqr678stu ' }).auth,
+      ).toMatchObject({
+        cognito: {
+          clientIds: ['4abc123def456ghi789jkl0mno', '5pqr678stu'],
+          webClientIds: ['5pqr678stu'],
+        },
       });
+    });
+
+    it('refuses a web app client the API does not accept, or one that is not an id', () => {
+      expect(
+        captureConfigError({ ...COGNITO, COGNITO_WEB_CLIENT_IDS: '6vwx901yz' }).issues,
+      ).toEqual(['COGNITO_WEB_CLIENT_IDS must only name app clients listed in COGNITO_CLIENT_IDS']);
+      expect(
+        captureConfigError({ ...COGNITO, COGNITO_WEB_CLIENT_IDS: '5pqr678stu,../x' }).issues,
+      ).toEqual(['COGNITO_WEB_CLIENT_IDS must be a comma-separated list of app client ids']);
+    });
+
+    it('lets a browser in only once it knows which tokens are a browser’s', () => {
+      const WEB_ORIGINS = 'https://app.example.com';
+      expect(captureConfigError({ ...COGNITO, WEB_ORIGINS }).issues).toEqual([
+        'COGNITO_WEB_CLIENT_IDS is required when WEB_ORIGINS is set and AUTH_DRIVER=cognito',
+      ]);
+      const config = loadApiConfig({
+        ...COGNITO,
+        WEB_ORIGINS,
+        COGNITO_WEB_CLIENT_IDS: '5pqr678stu',
+      });
+      expect(config.webOrigins).toEqual([WEB_ORIGINS]);
+    });
+
+    it('takes no plain http origin, not even this computer’s', () => {
+      expect(
+        captureConfigError({
+          ...COGNITO,
+          COGNITO_WEB_CLIENT_IDS: '5pqr678stu',
+          WEB_ORIGINS: 'https://app.example.com,http://127.0.0.1:5173',
+        }).issues,
+      ).toEqual([
+        'WEB_ORIGINS entry 2 is plain http, which is only for a page on this computer with ' +
+          'AUTH_DRIVER=dev',
+      ]);
+    });
+  });
+
+  describe('WEB_ORIGINS', () => {
+    it('lists no origin unless it is set, so no browser is served by default', () => {
+      expect(loadApiConfig(REQUIRED).webOrigins).toEqual([]);
+      expect(loadApiConfig({ ...REQUIRED, WEB_ORIGINS: '' }).webOrigins).toEqual([]);
+      expect(loadApiConfig({ ...REQUIRED, WEB_ORIGINS: ' , ' }).webOrigins).toEqual([]);
+    });
+
+    it('reads exact origins, each once', () => {
+      expect(
+        loadApiConfig({
+          ...REQUIRED,
+          WEB_ORIGINS:
+            'https://app.example.com, http://127.0.0.1:5173,https://app.example.com,http://localhost:4173',
+        }).webOrigins,
+      ).toEqual(['https://app.example.com', 'http://127.0.0.1:5173', 'http://localhost:4173']);
+    });
+
+    it.each([
+      ['*', 'has a wildcard; list each origin'],
+      ['https://*.example.com', 'has a wildcard; list each origin'],
+      ['null', 'is not an origin such as https://app.example.com'],
+      ['app.example.com', 'is not an origin such as https://app.example.com'],
+      [
+        'https://app.example.com/',
+        'must be an origin exactly as a browser sends it: scheme and host, no path',
+      ],
+      ['http://app.example.com', 'must be an https origin'],
+    ])('rejects WEB_ORIGINS=%j without echoing it', (WEB_ORIGINS, problem) => {
+      const error = captureConfigError({ ...REQUIRED, WEB_ORIGINS });
+      expect(error.issues).toEqual([`WEB_ORIGINS entry 1 ${problem}`]);
+      expect(error.message).not.toContain('example.com/');
+    });
+
+    it('reports every origin that is wrong, by its place in the list', () => {
+      expect(
+        captureConfigError({
+          ...REQUIRED,
+          WEB_ORIGINS: 'https://ok.example.com,*,https://ok.example.com/x',
+        }).issues,
+      ).toEqual([
+        'WEB_ORIGINS entry 2 has a wildcard; list each origin',
+        'WEB_ORIGINS entry 3 must be an origin exactly as a browser sends it: scheme and host, no path',
+      ]);
     });
   });
 

@@ -79,7 +79,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { buildApp, type AppDependencies } from './app.ts';
 import { DevAuthDriver } from './auth/dev-driver.ts';
-import type { AuthDriver } from './auth/driver.ts';
+import type { AuthDriver, IdentityClient } from './auth/driver.ts';
 import type { ConnectionsDependencies } from './connections/routes.ts';
 import { operationSpec, responseContractErrors } from './contract/contract.ts';
 import type { ContractReply, OperationId } from './contract/routes.ts';
@@ -124,6 +124,21 @@ function decodedBody(raw: Buffer, encoding: unknown): string {
   if (encoding === 'br') return brotliDecompressSync(raw).toString();
   if (encoding === 'gzip') return gunzipSync(raw).toString();
   return raw.toString();
+}
+
+/**
+ * Why a browser could keep an answer with these headers or guess its type, or undefined when it
+ * could not: every `/v1` answer says `no-store` and `nosniff` once a web origin is listed.
+ */
+export function browserCouldKeep(headers: Record<string, unknown>): string | undefined {
+  const cacheControl = headers['cache-control'];
+  if (typeof cacheControl !== 'string' || !/(?:^|,)\s*no-store\s*(?:,|$)/i.test(cacheControl)) {
+    return 'without Cache-Control: no-store';
+  }
+  if (headers['x-content-type-options'] !== 'nosniff') {
+    return 'without X-Content-Type-Options: nosniff';
+  }
+  return undefined;
 }
 
 /** The `fieldErrors` fields of an error response, in order. */
@@ -408,6 +423,11 @@ export interface TestApiOptions {
   marketComparisons?: boolean;
   /** Where the API's response time goes (default: nowhere). */
   metrics?: MetricsEmitter;
+  /**
+   * The web app's origins (default: none, as in every environment with no web app). With any,
+   * `call` also fails the test when an answer could be kept by a browser (cors.ts).
+   */
+  webOrigins?: readonly string[];
 }
 
 export interface TestApi {
@@ -439,8 +459,11 @@ export interface TestApi {
   clock: { now: number };
   /** Every line the API logged (requests included), parsed, oldest first. */
   logLines: Record<string, unknown>[];
-  /** Signs in through the dev endpoints and returns the bearer token. */
-  signIn(email: string): Promise<string>;
+  /**
+   * Signs in through the dev endpoints and returns the bearer token: the iPhone and iPad app's,
+   * or with `client: 'web'` the web app's.
+   */
+  signIn(email: string, client?: IdentityClient): Promise<string>;
   /** The tenant a signed-in email acts as (signs in first if needed). */
   tenantOf(email: string): Promise<Tenant>;
   call<K extends OperationId>(operationId: K, options?: CallOptions): Promise<CallResult<K>>;
@@ -549,6 +572,7 @@ export async function createTestApi(
     ...(options.saleEmails === undefined ? {} : { saleEmails: options.saleEmails }),
     ...(options.rateLimits === undefined ? {} : { rateLimits: options.rateLimits }),
     ...(options.metrics === undefined ? {} : { metrics: options.metrics }),
+    ...(options.webOrigins === undefined ? {} : { webOrigins: options.webOrigins }),
     ...(options.scanPriceWaitMs === undefined ? {} : { scanPriceWaitMs: options.scanPriceWaitMs }),
     ...(options.marketComparisons === undefined
       ? {}
@@ -566,7 +590,7 @@ export async function createTestApi(
   });
   const tokens = new Map<string, string>();
 
-  const signIn = async (email: string): Promise<string> => {
+  const signIn = async (email: string, client?: IdentityClient): Promise<string> => {
     const requested = await app.inject({
       method: 'POST',
       url: '/dev/auth/codes',
@@ -579,14 +603,16 @@ export async function createTestApi(
     const session = await app.inject({
       method: 'POST',
       url: '/dev/auth/sessions',
-      payload: { email, code },
+      // The app sends no `client`, as before there was a web app.
+      payload: { email, code, ...(client === undefined ? {} : { client }) },
     });
     if (session.statusCode !== 200) throw new Error(`sign-in failed: ${session.body}`);
     const token = session.json<{ accessToken: string }>().accessToken;
-    tokens.set(email, token);
+    if (client !== 'web') tokens.set(email, token);
     return token;
   };
 
+  const servesBrowsers = (options.webOrigins ?? []).length > 0;
   const call = async <K extends OperationId>(
     operationId: K,
     options: CallOptions = {},
@@ -616,6 +642,14 @@ export async function createTestApi(
       headers,
       ...(options.body === undefined ? {} : { payload: options.body as Record<string, unknown> }),
     });
+    if (servesBrowsers) {
+      const kept = browserCouldKeep(response.headers);
+      if (kept !== undefined) {
+        throw new Error(
+          `${operationId} answered ${String(response.statusCode)} ${kept}, so a browser could keep it`,
+        );
+      }
+    }
     const text = decodedBody(response.rawPayload, response.headers['content-encoding']);
     const body: unknown = text === '' ? undefined : JSON.parse(text);
     const problems = responseContractErrors(operationId, response.statusCode, body);

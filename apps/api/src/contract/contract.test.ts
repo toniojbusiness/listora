@@ -3,7 +3,12 @@ import { createDatabase } from '@listora/db';
 import { fastify } from 'fastify';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { compileContract, contractOperations, operationSpec } from './contract.ts';
+import {
+  compileContract,
+  contractOperations,
+  DEVICE_ONLY_EXTENSION,
+  operationSpec,
+} from './contract.ts';
 import { contractRoute } from './routes.ts';
 
 /** A tiny contract with a schema shared by a request and a response, holding an open enum. */
@@ -60,9 +65,26 @@ describe('compileContract', () => {
       path: '/v1/things/{thingId}',
       url: '/v1/things/:thingId',
       secured: true,
+      deviceOnly: false,
       idempotent: false,
       bodyRequired: true,
     });
+  });
+
+  it('reads the device-only mark, which is true or absent', () => {
+    const marked = (mark: unknown): ContractDocument => {
+      const document = structuredClone(SYNTHETIC);
+      const operation = document.paths['/v1/things/{thingId}']?.put;
+      if (operation === undefined) throw new Error('the synthetic contract has no operation');
+      Object.assign(operation, { [DEVICE_ONLY_EXTENSION]: mark });
+      return document;
+    };
+    expect(compileContract(marked(true)).operation('replaceThing').deviceOnly).toBe(true);
+    for (const mark of [false, 'true', 1, null]) {
+      expect(() => compileContract(marked(mark)), JSON.stringify(mark)).toThrow(
+        /x-listora-device-only must be true or absent/,
+      );
+    }
   });
 
   it('holds requests to the known values of an open enum, and fills in defaults', () => {
@@ -111,6 +133,27 @@ describe('the Listora contract', () => {
         .sort(),
     ).toEqual(['getLiveness', 'getReadiness', 'handleConnectionCallback', 'redeemInvite']);
     expect(operations.filter((op) => op.method === 'POST').every((op) => op.idempotent)).toBe(true);
+  });
+
+  it('marks as device-only exactly the operations that run or link a seller’s marketplaces', () => {
+    // A sign-in from the web app is refused these (routes.ts), so a token taken from a browser
+    // cannot pose as the device that runs her shops or hand over a marketplace session. Adding
+    // to this list is a decision; taking from it is a security change.
+    expect(
+      contractOperations()
+        .filter((op) => op.deviceOnly)
+        .map((op) => op.operationId)
+        .sort(),
+    ).toEqual([
+      'answerPhoneCall',
+      'claimPhoneRun',
+      'getPhoneRuntime',
+      'linkMarketplaceSession',
+      'registerDevice',
+      'waitForPhoneWork',
+    ]);
+    // Device-only narrows who is signed in; it never makes an operation public.
+    expect(contractOperations().filter((op) => op.deviceOnly && !op.secured)).toEqual([]);
   });
 
   it('reports nested body problems with dotted field paths', () => {

@@ -21,6 +21,7 @@ import {
 import { assertNever, LOG_LEVELS, type LogLevel } from '@listora/shared';
 import { loadStorageConfig, StorageConfigError, type StorageConfig } from '@listora/storage';
 
+import { webOriginProblem } from './cors.ts';
 import { DEFAULT_RATE_LIMITS, type RateLimits } from './rate-limits.ts';
 import type { SignUpPolicy } from './tenancy.ts';
 
@@ -48,8 +49,14 @@ export interface CognitoConfig {
   /** The AWS region of the user pool, taken from its id. */
   region: string;
   userPoolId: string;
-  /** App clients whose tokens the API accepts (the iPhone app's, later the web app's). */
+  /** App clients whose tokens the API accepts (the iPhone and iPad app's, and the web app's). */
   clientIds: readonly string[];
+  /**
+   * Which of `clientIds` are the web app's (`COGNITO_WEB_CLIENT_IDS`). A token of one of them
+   * is a browser's, which is refused what only a device may do; every other client is the
+   * iPhone and iPad app's. Absent where there is no web app: every client is the app's.
+   */
+  webClientIds?: readonly string[];
 }
 
 export type AuthConfig =
@@ -104,6 +111,11 @@ export interface ApiConfig {
   marketComparisons: boolean;
   /** API_RATE_LIMIT_*: requests per minute per source address and per account. */
   rateLimits: RateLimits;
+  /**
+   * WEB_ORIGINS: the exact origins of the web app, whose pages a browser may let read the API's
+   * answers (cors.ts). Empty by default: an environment with no web app serves no browser.
+   */
+  webOrigins: readonly string[];
 }
 
 export class ConfigError extends Error {
@@ -155,6 +167,15 @@ const envSchema = z.object({
       error: 'COGNITO_CLIENT_IDS must be a comma-separated list of app client ids',
     })
     .optional(),
+  COGNITO_WEB_CLIENT_IDS: z
+    .string()
+    .transform(commaSeparated)
+    .refine((ids) => ids.every((id) => APP_CLIENT_ID.test(id)), {
+      error: 'COGNITO_WEB_CLIENT_IDS must be a comma-separated list of app client ids',
+    })
+    .optional(),
+  // Each origin is checked once the auth driver is known (plain http is for development).
+  WEB_ORIGINS: z.string().default('').transform(commaSeparated),
   MARKET_COMPARISONS: z
     .enum(['on', 'off'], { error: 'MARKET_COMPARISONS must be on or off' })
     .default('on'),
@@ -195,6 +216,14 @@ const envSchema = z.object({
 });
 type Env = z.infer<typeof envSchema>;
 
+/** The entries of a comma-separated list, trimmed; none for an empty value. */
+function commaSeparated(value: string): string[] {
+  return value
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== '');
+}
+
 /** A request limit per minute: absent for the default, else an integer from 1 to 1,000,000. */
 function perMinute(key: string) {
   return z
@@ -222,9 +251,28 @@ function authConfig(values: Env): AuthConfig | string[] {
           ...(clientIds === undefined ? ['COGNITO_CLIENT_IDS'] : []),
         ].map((key) => `${key} is required when AUTH_DRIVER=cognito`);
       }
+      const webClientIds = values.COGNITO_WEB_CLIENT_IDS;
+      // A web client the API would not accept at all is a typing mistake, and one that would
+      // leave the real web client taken for the app's.
+      if (webClientIds?.every((id) => clientIds.includes(id)) === false) {
+        return ['COGNITO_WEB_CLIENT_IDS must only name app clients listed in COGNITO_CLIENT_IDS'];
+      }
+      // An environment that lets a browser in must say which tokens are a browser's, or the
+      // web app's would be taken for the iPhone and iPad app's.
+      if (values.WEB_ORIGINS.length > 0 && (webClientIds ?? []).length === 0) {
+        return [
+          'COGNITO_WEB_CLIENT_IDS is required when WEB_ORIGINS is set and AUTH_DRIVER=cognito',
+        ];
+      }
       return {
         driver: 'cognito',
-        cognito: { region: userPoolRegion(userPoolId), userPoolId, clientIds },
+        cognito: {
+          region: userPoolRegion(userPoolId),
+          userPoolId,
+          clientIds,
+          // Only where a web client is named, so a pool with none is configured as it was.
+          ...(webClientIds === undefined || webClientIds.length === 0 ? {} : { webClientIds }),
+        },
       };
     }
     default:
@@ -284,6 +332,13 @@ export function loadApiConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   const values = parsed.data;
   const auth = authConfig(values);
   if (Array.isArray(auth)) throw new ConfigError(auth);
+  const originIssues = values.WEB_ORIGINS.flatMap((origin, index) => {
+    const problem = webOriginProblem(origin, { loopbackHttp: auth.driver === 'dev' });
+    // Named by its place in the list: the value itself stays out of the message, as every
+    // other setting's does.
+    return problem === undefined ? [] : [`WEB_ORIGINS entry ${String(index + 1)} ${problem}`];
+  });
+  if (originIssues.length > 0) throw new ConfigError(originIssues);
   const signUpIssues = [
     ...(values.SIGN_UP_OWNER_EMAIL !== undefined && values.SIGN_UP !== 'invite'
       ? ['SIGN_UP_OWNER_EMAIL is only for SIGN_UP=invite']
@@ -318,5 +373,7 @@ export function loadApiConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
         values.API_RATE_LIMIT_PUBLIC_PER_ADDRESS ?? DEFAULT_RATE_LIMITS.publicPerAddress,
       perAccount: values.API_RATE_LIMIT_PER_ACCOUNT ?? DEFAULT_RATE_LIMITS.perAccount,
     },
+    // Listed once each, in the order given.
+    webOrigins: [...new Set(values.WEB_ORIGINS)],
   };
 }

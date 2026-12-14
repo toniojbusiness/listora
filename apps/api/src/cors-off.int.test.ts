@@ -3,7 +3,7 @@
  * app exactly as the API did before it learned to serve a browser: the same status, the same
  * headers, the same bytes, on every route of the contract. This file was written against the API
  * as it was before browser callers and has to keep passing unchanged, so nothing of
- * docs/features/web-callers.md reaches a deployment that did not ask for it.
+ * cors.ts reaches a deployment that did not ask for it.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 

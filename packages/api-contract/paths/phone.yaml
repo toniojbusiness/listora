@@ -4,12 +4,15 @@
   put:
     tags: [phone]
     operationId: registerDevice
+    x-listora-device-only: true
     summary: Register this device
     description: |
       The app registers its installation (an id it keeps in its Keychain) on every launch and
       whenever its APNs token changes: its name, the phone runtime version it speaks, and
       where push notifications reach it. The device that links a marketplace runs that
       marketplace's automated steps when they run on the phone.
+
+      A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     requestBody:
       required: true
       content:
@@ -31,6 +34,7 @@
   post:
     tags: [phone]
     operationId: claimPhoneRun
+    x-listora-device-only: true
     summary: Claim the next work waiting for this phone
     description: |
       Claims the next due work waiting for the device (delists after a sale first) and
@@ -40,6 +44,8 @@
       minutes from each call and answer; a phone that stops answering lets it lapse, and the
       work is recovered on the server. `409 app_update_required` when the app's runtime
       speaks another version of calls than the server's.
+
+      A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     parameters:
       - $ref: '../components/parameters.yaml#/IdempotencyKey'
     requestBody:
@@ -65,6 +71,7 @@
   get:
     tags: [phone]
     operationId: waitForPhoneWork
+    x-listora-device-only: true
     summary: Wait for this phone's next work
     description: |
       While the app is open and has claimed everything it can, it waits here instead of
@@ -73,6 +80,8 @@
       ended), with `ready`, or once `waitSeconds` passed with none. The app then claims as
       usual. It only reads: nothing is claimed or changed here, so a wait the app gives up on (a
       trigger in the app, the app leaving) leaves nothing behind.
+
+      A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     parameters:
       - name: installationId
         in: query
@@ -109,6 +118,7 @@
   put:
     tags: [phone]
     operationId: answerPhoneCall
+    x-listora-device-only: true
     summary: Answer a phone call of a run
     description: |
       The phone's answer for the run's call `index`, as its runtime returned it. The server
@@ -116,6 +126,8 @@
       is done (its result recorded). Sending the same answer again changes nothing. `404`
       when the run is over or lapsed; `409 invalid_state_transition` for an answer to a call
       the run is not waiting for.
+
+      A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     requestBody:
       required: true
       content:
@@ -139,12 +151,15 @@
   get:
     tags: [phone]
     operationId: getPhoneRuntime
+    x-listora-device-only: true
     summary: Get the phone runtime the server runs its phone work with
     description: |
       The phone runtime (`listoraPhone`, built from the server's own automation code), so the
       app runs exactly the marketplace scripts the server replays its answers through, and a
       fix to a marketplace's pages reaches the phone with the server, without an app update.
       With `have` naming the digest the app already runs, the answer leaves out `source`.
+
+      A sign-in from the web app is answered `403 forbidden`: only the app on a device may.
     parameters:
       - name: have
         in: query
