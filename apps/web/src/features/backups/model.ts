@@ -68,8 +68,22 @@ export class BackupModel {
     this.#save = options.save ?? saveFile;
     this.#now = options.now;
     this.#state = { small: IDLE, full: IDLE, fullSupported: options.destination !== undefined };
-    // What a backup of an earlier visit left in the browser's private file area.
-    void this.#destination?.clear();
+    void this.#prepare();
+  }
+
+  /**
+   * Removes what a backup of an earlier visit left in the browser's private file area, and
+   * finds out whether a file can be written here at all.
+   */
+  async #prepare(): Promise<void> {
+    const destination = this.#destination;
+    if (destination === undefined) return;
+    if (await destination.ready()) {
+      await destination.clear();
+      return;
+    }
+    this.#state = { ...this.#state, fullSupported: false };
+    for (const listener of this.#listeners) listener();
   }
 
   readonly getState = (): BackupState => this.#state;
@@ -140,7 +154,7 @@ export class BackupModel {
    * browser that asks where to save does so only right after a click.
    */
   async makeFull(password: string): Promise<void> {
-    if (this.#destination === undefined || this.#isBusy('full')) return;
+    if (!this.#state.fullSupported || this.#isBusy('full')) return;
     const { controller, options } = this.#start('full');
     let contents: Backup;
     try {

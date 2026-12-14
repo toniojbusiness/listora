@@ -217,6 +217,21 @@ async function expectPasswordNowhere(
   expect(logged.join('\n')).not.toContain(PASSWORD);
 }
 
+/**
+ * A test in an ordinary browser window. Playwright's own window is a private one, where a
+ * browser gives a site no private file area (the last test is about that); she uses an
+ * ordinary one, with a profile on disk.
+ */
+const ordinary = test.extend({
+  context: async ({ playwright, browserName, contextOptions }, use) => {
+    const profile = await mkdtemp(join(tmpdir(), 'listora-web-profile-'));
+    const context = await playwright[browserName].launchPersistentContext(profile, contextOptions);
+    await use(context);
+    await context.close();
+    await rm(profile, { recursive: true, force: true });
+  },
+});
+
 let scratch: string;
 
 test.beforeEach(async () => {
@@ -269,239 +284,263 @@ test('the small backup downloads, opens, and holds no name, phone, or email', as
   }
 });
 
-test('the full backup, saved through Downloads, opens only with its password', async ({
-  page,
-  request,
-}) => {
-  await seed(request);
-  const listed = await fullBackup(request);
-  expect(listed.photos.length).toBeGreaterThanOrEqual(2);
-  // Where the browser can ask where to save, the next test covers that; this one is the way
-  // Safari and Firefox save, which Chromium can take too.
-  await page.addInitScript(() => {
-    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
-  });
-  const sent = recordRequests(page);
-  const logged: string[] = [];
-  page.on('console', (message) => logged.push(message.text()));
-  page.on('pageerror', (error) => logged.push(String(error)));
-  await openBackup(page, request);
+ordinary(
+  'the full backup, saved through Downloads, opens only with its password',
+  async ({ page, request }) => {
+    await seed(request);
+    const listed = await fullBackup(request);
+    expect(listed.photos.length).toBeGreaterThanOrEqual(2);
+    // Where the browser can ask where to save, the next test covers that; this one is the way
+    // Safari and Firefox save, which Chromium can take too.
+    await page.addInitScript(() => {
+      delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+    });
+    const sent = recordRequests(page);
+    const logged: string[] = [];
+    page.on('console', (message) => logged.push(message.text()));
+    page.on('pageerror', (error) => logged.push(String(error)));
+    await openBackup(page, request);
 
-  // The password is asked for twice, and a slip is said before anything is made.
-  await page.getByRole('button', { name: 'Make it: Full backup, locked' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Lock the backup' });
-  await expect(dialog.getByText('A lost password means a lost backup')).toBeVisible();
-  await dialog.getByLabel('Password', { exact: true }).fill('short');
-  await expect(dialog.getByText('Use at least 8 characters.')).toBeVisible();
-  await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await dialog.getByLabel('Password again').fill(`${PASSWORD}?`);
-  await expect(dialog.getByText("The two passwords don't match.")).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Back up' })).toBeDisabled();
-  await dialog.getByLabel('Password again').fill(PASSWORD);
+    // The password is asked for twice, and a slip is said before anything is made.
+    await page.getByRole('button', { name: 'Make it: Full backup, locked' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Lock the backup' });
+    await expect(dialog.getByText('A lost password means a lost backup')).toBeVisible();
+    await dialog.getByLabel('Password', { exact: true }).fill('short');
+    await expect(dialog.getByText('Use at least 8 characters.')).toBeVisible();
+    await dialog.getByLabel('Password', { exact: true }).fill(PASSWORD);
+    await dialog.getByLabel('Password again').fill(`${PASSWORD}?`);
+    await expect(dialog.getByText("The two passwords don't match.")).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Back up' })).toBeDisabled();
+    await dialog.getByLabel('Password again').fill(PASSWORD);
 
-  const downloading = page.waitForEvent('download');
-  await dialog.getByRole('button', { name: 'Back up' }).click();
-  const download = await downloading;
-  expect(download.suggestedFilename()).toBe(listed.fileName);
-  const zip = join(scratch, 'full.zip');
-  await download.saveAs(zip);
-  const made = page.getByRole('status').filter({ hasText: 'Listora full backup' });
-  await expect(made).toContainText(
-    `${String(listed.photos.length)} photos. Saved to your Downloads.`,
-  );
+    const downloading = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Back up' }).click();
+    const download = await downloading;
+    expect(download.suggestedFilename()).toBe(listed.fileName);
+    const zip = join(scratch, 'full.zip');
+    await download.saveAs(zip);
+    const made = page.getByRole('status').filter({ hasText: 'Listora full backup' });
+    await expect(made).toContainText(
+      `${String(listed.photos.length)} photos. Saved to your Downloads.`,
+    );
 
-  // A locked zip shows its file names, which name nobody, and nothing else.
-  const names = await listZip(zip);
-  expect(names).toEqual(
-    expect.arrayContaining([
-      'Read me.txt',
-      'Clients.csv',
-      ...listed.photos.map((photo) => photo.path),
-      ...listed.agreementPages.map((page) => page.path),
-    ]),
-  );
-  expect(names.join('\n')).not.toMatch(/Jane|Roe|Sam|Poe/);
-  expect((await readFile(zip)).toString('latin1')).not.toContain('Jane Roe');
+    // A locked zip shows its file names, which name nobody, and nothing else.
+    const names = await listZip(zip);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'Read me.txt',
+        'Clients.csv',
+        ...listed.photos.map((photo) => photo.path),
+        ...listed.agreementPages.map((page) => page.path),
+      ]),
+    );
+    expect(names.join('\n')).not.toMatch(/Jane|Roe|Sam|Poe/);
+    expect((await readFile(zip)).toString('latin1')).not.toContain('Jane Roe');
 
-  // Without the password, and with a wrong one, nothing opens.
-  for (const wrong of [undefined, `${PASSWORD}x`]) {
-    const refused = join(scratch, `refused-${String(wrong === undefined)}`);
-    await run('mkdir', [refused]);
-    await expect(unzip(zip, refused, wrong)).rejects.toThrow(/passphrase/i);
-    for (const file of await filesUnder(refused)) {
-      expect((await readFile(file, 'utf8')).replaceAll('\0', '')).toBe('');
+    // With a wrong password, or none worth the name, nothing opens.
+    for (const [index, wrong] of [`${PASSWORD}x`, 'x'].entries()) {
+      const refused = join(scratch, `refused-${String(index)}`);
+      await run('mkdir', [refused]);
+      await expect(unzip(zip, refused, wrong)).rejects.toThrow(/passphrase/i);
+      for (const file of await filesUnder(refused)) {
+        expect((await readFile(file, 'utf8')).replaceAll('\0', '')).toBe('');
+      }
     }
-  }
 
-  // With it, every file is the file the server named.
-  const out = join(scratch, 'full');
-  await run('mkdir', [out]);
-  await unzip(zip, out, PASSWORD);
-  expect(await readFile(join(out, 'Clients.csv'), 'utf8')).toContain('Jane Roe');
-  for (const photo of listed.photos) {
-    const bytes = await readFile(join(out, photo.path));
-    expect(bytes.byteLength).toBe(photo.byteSize);
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe(photo.sha256);
-  }
-  for (const agreement of listed.agreementPages) {
-    const bytes = await readFile(join(out, agreement.path));
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe(agreement.sha256);
-  }
+    // With it, every file is the file the server named.
+    const out = join(scratch, 'full');
+    await run('mkdir', [out]);
+    await unzip(zip, out, PASSWORD);
+    expect(await readFile(join(out, 'Clients.csv'), 'utf8')).toContain('Jane Roe');
+    for (const photo of listed.photos) {
+      const bytes = await readFile(join(out, photo.path));
+      expect(bytes.byteLength).toBe(photo.byteSize);
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(photo.sha256);
+    }
+    for (const agreement of listed.agreementPages) {
+      const bytes = await readFile(join(out, agreement.path));
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(agreement.sha256);
+    }
 
-  await expectPasswordNowhere(page, sent, logged);
-  // The photos were read from the photo host without the session's token.
-  for (const request of sent.filter((one) =>
-    listed.photos.some((photo) => photo.url === one.url()),
-  )) {
-    expect((await request.allHeaders())['authorization']).toBeUndefined();
-  }
+    await expectPasswordNowhere(page, sent, logged);
+    // The photos were read from the photo host without the session's token.
+    for (const request of sent.filter((one) =>
+      listed.photos.some((photo) => photo.url === one.url()),
+    )) {
+      expect((await request.allHeaders())['authorization']).toBeUndefined();
+    }
 
-  // Signing out leaves no copy in the browser's private file area.
-  await page
-    .getByRole('navigation', { name: 'Listora' })
-    .getByRole('button', { name: 'Sign out' })
-    .click();
-  await expect(page.getByLabel('Email')).toBeVisible();
-  await expect.poll(() => privateFiles(page)).toEqual([]);
-});
+    // Signing out leaves no copy in the browser's private file area.
+    await page
+      .getByRole('navigation', { name: 'Listora' })
+      .getByRole('button', { name: 'Sign out' })
+      .click();
+    await expect(page.getByLabel('Email')).toBeVisible();
+    await expect.poll(() => privateFiles(page)).toEqual([]);
+  },
+);
 
-test('a photo deleted meanwhile is listed, and a photo out of reach leaves nothing half-made', async ({
-  page,
-  request,
-}) => {
-  await seed(request);
-  const listed = await fullBackup(request);
-  const [gone, kept] = listed.photos;
-  if (gone === undefined || kept === undefined) throw new Error('the stack seeded no photos');
-  await page.addInitScript(() => {
-    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
-  });
-  await openBackup(page, request);
+ordinary(
+  'a photo deleted meanwhile is listed, and a photo out of reach leaves nothing half-made',
+  async ({ page, request }) => {
+    await seed(request);
+    const listed = await fullBackup(request);
+    const [gone, kept] = listed.photos;
+    if (gone === undefined || kept === undefined) throw new Error('the stack seeded no photos');
+    await page.addInitScript(() => {
+      delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+    });
+    await openBackup(page, request);
 
-  // Deleted since the backup was listed: the photo host no longer has it.
-  await page.route(gone.url, (route) => route.fulfill({ status: 404, body: '' }));
-  const downloading = page.waitForEvent('download');
-  await lockAndBackUp(page);
-  const zip = join(scratch, 'left-out.zip');
-  await (await downloading).saveAs(zip);
-  await expect(page.getByRole('status').filter({ hasText: 'Listora full backup' })).toContainText(
-    '1 photo was deleted meanwhile and is not in it.',
-  );
-  const names = await listZip(zip);
-  expect(names).toContain('Photos left out.txt');
-  expect(names).toContain(kept.path);
-  expect(names).not.toContain(gone.path);
-  const out = join(scratch, 'left-out');
-  await run('mkdir', [out]);
-  await unzip(zip, out, PASSWORD);
-  expect(await readFile(join(out, 'Photos left out.txt'), 'utf8')).toBe(
-    `1 photo was deleted while this backup was being made, so it is not in it:\r\n\r\n${gone.path}\r\n`,
-  );
+    // Deleted since the backup was listed: the photo host no longer has it.
+    await page.route(gone.url, (route) => route.fulfill({ status: 404, body: '' }));
+    const downloading = page.waitForEvent('download');
+    await lockAndBackUp(page);
+    const zip = join(scratch, 'left-out.zip');
+    await (await downloading).saveAs(zip);
+    await expect(page.getByRole('status').filter({ hasText: 'Listora full backup' })).toContainText(
+      '1 photo was deleted meanwhile and is not in it.',
+    );
+    const names = await listZip(zip);
+    expect(names).toContain('Photos left out.txt');
+    expect(names).toContain(kept.path);
+    expect(names).not.toContain(gone.path);
+    const out = join(scratch, 'left-out');
+    await run('mkdir', [out]);
+    await unzip(zip, out, PASSWORD);
+    expect(await readFile(join(out, 'Photos left out.txt'), 'utf8')).toBe(
+      `1 photo was deleted while this backup was being made, so it is not in it:\r\n\r\n${gone.path}\r\n`,
+    );
 
-  // Out of reach: the backup stops, says so, and leaves no file anywhere.
-  await page.unroute(gone.url);
-  await page.route(kept.url, (route) => route.abort('connectionfailed'));
-  let downloads = 0;
-  page.on('download', () => (downloads += 1));
-  await lockAndBackUp(page);
-  await expect(page.getByRole('alert')).toHaveText(
-    "Couldn't get all your photos. Check your connection and try again.",
-  );
-  await expect(page.getByRole('button', { name: 'Try again: Full backup, locked' })).toBeVisible();
-  expect(downloads).toBe(0);
-  await expect.poll(() => privateFiles(page)).toEqual([]);
+    // Out of reach: the backup stops, says so, and leaves no file anywhere.
+    await page.unroute(gone.url);
+    await page.route(kept.url, (route) => route.abort('connectionfailed'));
+    let downloads = 0;
+    page.on('download', () => (downloads += 1));
+    await lockAndBackUp(page);
+    await expect(page.getByRole('alert')).toHaveText(
+      "Couldn't get all your photos. Check your connection and try again.",
+    );
+    await expect(
+      page.getByRole('button', { name: 'Try again: Full backup, locked' }),
+    ).toBeVisible();
+    expect(downloads).toBe(0);
+    await expect.poll(() => privateFiles(page)).toEqual([]);
 
-  // A photo that is not the file the server named is not used either.
-  await page.unroute(kept.url);
-  await page.route(kept.url, (route) =>
-    route.fulfill({ status: 200, contentType: 'image/jpeg', body: Buffer.from('not the photo') }),
-  );
-  const again = page.waitForEvent('download');
-  await lockAndBackUp(page);
-  const second = join(scratch, 'not-the-file.zip');
-  await (await again).saveAs(second);
-  expect(await listZip(second)).not.toContain(kept.path);
-});
+    // A photo that is not the file the server named is not used either.
+    await page.unroute(kept.url);
+    await page.route(kept.url, (route) =>
+      route.fulfill({ status: 200, contentType: 'image/jpeg', body: Buffer.from('not the photo') }),
+    );
+    const again = page.waitForEvent('download');
+    await lockAndBackUp(page);
+    const second = join(scratch, 'not-the-file.zip');
+    await (await again).saveAs(second);
+    expect(await listZip(second)).not.toContain(kept.path);
+  },
+);
 
-test('where the browser can ask, the full backup is written straight into the file she picks', async ({
+ordinary(
+  'where the browser can ask, the full backup is written straight into the file she picks',
+  async ({ page, request, browserName }) => {
+    // The question of where to save is Chromium's (Chrome, Edge). A test cannot press a button of
+    // the browser's own window, so the question is answered here with a real file handle, of the
+    // browser's private file area; everything after the question is the browser's own.
+    ordinary.skip(browserName !== 'chromium', 'only Chromium asks where to save');
+    await seed(request);
+    const listed = await fullBackup(request);
+    await page.addInitScript(() => {
+      const asked: string[] = [];
+      Object.assign(window, {
+        askedToSave: asked,
+        showSaveFilePicker: async (options: { suggestedName: string }) => {
+          asked.push(options.suggestedName);
+          // The first time, as when her click was too long ago.
+          if (asked.length === 1)
+            throw new DOMException('Must be handling a user gesture', 'SecurityError');
+          const picked = await (
+            await navigator.storage.getDirectory()
+          ).getDirectoryHandle('picked', {
+            create: true,
+          });
+          return picked.getFileHandle(options.suggestedName, { create: true });
+        },
+      });
+    });
+    const sent = recordRequests(page);
+    await openBackup(page, request);
+    let downloads = 0;
+    page.on('download', () => (downloads += 1));
+
+    await lockAndBackUp(page);
+    await expect(
+      page.getByText('Your records are ready. Choose where to save the backup.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Choose where to save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Listora full backup' })).toContainText(
+      'Saved where you chose.',
+    );
+    expect(downloads).toBe(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { askedToSave: string[] }).askedToSave),
+    ).toEqual([listed.fileName, listed.fileName]);
+    expect(await privateFiles(page)).toEqual(['picked', `picked/${listed.fileName}`]);
+
+    const base64 = await page.evaluate(async (name) => {
+      const picked = await (await navigator.storage.getDirectory()).getDirectoryHandle('picked');
+      const bytes = new Uint8Array(
+        await (await (await picked.getFileHandle(name)).getFile()).arrayBuffer(),
+      );
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return btoa(binary);
+    }, listed.fileName);
+    const zip = join(scratch, 'picked.zip');
+    await writeFile(zip, Buffer.from(base64, 'base64'));
+    const out = join(scratch, 'picked');
+    await run('mkdir', [out]);
+    await expect(unzip(zip, out, `${PASSWORD}x`)).rejects.toThrow(/passphrase/i);
+    await unzip(zip, out, PASSWORD);
+    for (const photo of listed.photos) {
+      const bytes = await readFile(join(out, photo.path));
+      expect(createHash('sha256').update(bytes).digest('hex')).toBe(photo.sha256);
+    }
+    await expectPasswordNowhere(page, sent, []);
+
+    // Stopped half-way, the file she picked is removed.
+    const [first] = listed.photos;
+    if (first === undefined) throw new Error('the stack seeded no photos');
+    await page.evaluate(async () => {
+      await (await navigator.storage.getDirectory()).removeEntry('picked', { recursive: true });
+    });
+    await page.route(first.url, (route) => route.abort('connectionfailed'));
+    await lockAndBackUp(page);
+    await expect(page.getByRole('alert')).toHaveText(
+      "Couldn't get all your photos. Check your connection and try again.",
+    );
+    expect(await privateFiles(page)).toEqual(['picked']);
+  },
+);
+
+test('a private window cannot save a full backup and says so; the small one still works', async ({
   page,
   request,
   browserName,
 }) => {
-  // The question of where to save is Chromium's (Chrome, Edge). A test cannot press a button of
-  // the browser's own window, so the question is answered here with a real file handle, of the
-  // browser's private file area; everything after the question is the browser's own.
-  test.skip(browserName !== 'chromium', 'only Chromium asks where to save');
+  // WebKit gives a private window no private file area. Chromium gives it one, and asks where
+  // to save besides, so there is nothing to refuse there.
+  test.skip(browserName !== 'webkit', 'only WebKit refuses a private window its file area');
   await seed(request);
-  const listed = await fullBackup(request);
-  await page.addInitScript(() => {
-    const asked: string[] = [];
-    Object.assign(window, {
-      askedToSave: asked,
-      showSaveFilePicker: async (options: { suggestedName: string }) => {
-        asked.push(options.suggestedName);
-        // The first time, as when her click was too long ago.
-        if (asked.length === 1)
-          throw new DOMException('Must be handling a user gesture', 'SecurityError');
-        const picked = await (
-          await navigator.storage.getDirectory()
-        ).getDirectoryHandle('picked', {
-          create: true,
-        });
-        return picked.getFileHandle(options.suggestedName, { create: true });
-      },
-    });
-  });
-  const sent = recordRequests(page);
   await openBackup(page, request);
-  let downloads = 0;
-  page.on('download', () => (downloads += 1));
 
-  await lockAndBackUp(page);
   await expect(
-    page.getByText('Your records are ready. Choose where to save the backup.'),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Choose where to save' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Listora full backup' })).toContainText(
-    'Saved where you chose.',
-  );
-  expect(downloads).toBe(0);
-  expect(
-    await page.evaluate(() => (window as unknown as { askedToSave: string[] }).askedToSave),
-  ).toEqual([listed.fileName, listed.fileName]);
-  expect(await privateFiles(page)).toEqual(['picked', `picked/${listed.fileName}`]);
+    page.getByText("This browser window can't save a file that large (a private window can't).", {
+      exact: false,
+    }),
+  ).toContainText('Make the full backup on your iPad');
+  await expect(page.getByRole('button', { name: /Full backup, locked/ })).toHaveCount(0);
 
-  const base64 = await page.evaluate(async (name) => {
-    const picked = await (await navigator.storage.getDirectory()).getDirectoryHandle('picked');
-    const bytes = new Uint8Array(
-      await (await (await picked.getFileHandle(name)).getFile()).arrayBuffer(),
-    );
-    let binary = '';
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    return btoa(binary);
-  }, listed.fileName);
-  const zip = join(scratch, 'picked.zip');
-  await writeFile(zip, Buffer.from(base64, 'base64'));
-  const out = join(scratch, 'picked');
-  await run('mkdir', [out]);
-  await expect(unzip(zip, out, `${PASSWORD}x`)).rejects.toThrow(/passphrase/i);
-  await unzip(zip, out, PASSWORD);
-  for (const photo of listed.photos) {
-    const bytes = await readFile(join(out, photo.path));
-    expect(createHash('sha256').update(bytes).digest('hex')).toBe(photo.sha256);
-  }
-  await expectPasswordNowhere(page, sent, []);
-
-  // Stopped half-way, the file she picked is removed.
-  const [first] = listed.photos;
-  if (first === undefined) throw new Error('the stack seeded no photos');
-  await page.evaluate(async () => {
-    await (await navigator.storage.getDirectory()).removeEntry('picked', { recursive: true });
-  });
-  await page.route(first.url, (route) => route.abort('connectionfailed'));
-  await lockAndBackUp(page);
-  await expect(page.getByRole('alert')).toHaveText(
-    "Couldn't get all your photos. Check your connection and try again.",
-  );
-  expect(await privateFiles(page)).toEqual(['picked']);
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Make it: Records to email' }).click();
+  expect((await downloading).suggestedFilename()).toMatch(/^Listora records /);
 });

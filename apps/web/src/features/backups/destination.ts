@@ -8,8 +8,9 @@
 //   backup is made, when the Backup page is opened again, when she signs out, and when the tab
 //   closes.
 //
-// Either way a backup that stops half-way leaves nothing behind. A browser with neither has no
-// destination, and the screen says to make the full backup on the iPad.
+// Either way a backup that stops half-way leaves nothing behind. A browser with neither (a
+// private window of Safari, for one) has no destination, and the screen says to make the full
+// backup on the iPad.
 import { cleanFileName, saveFile } from '../../frame/download.ts';
 
 import type { ByteSink } from './zip.ts';
@@ -31,6 +32,11 @@ export interface BackupDestination {
    * was too long ago, and with `DestinationCancelledError` when she closed the question.
    */
   open(name: string): Promise<OpenBackupFile>;
+  /**
+   * Whether a file can be written here now. A private window has the private file area's
+   * functions and refuses to open it, which only asking shows.
+   */
+  ready(): Promise<boolean>;
   /** Removes what an earlier backup left in the browser's private file area. Never throws. */
   clear(): Promise<void>;
   /** The free space the browser says this site may use, in bytes; undefined when it does not say. */
@@ -138,6 +144,7 @@ function chosenFile(scope: DestinationWindow): BackupDestination | undefined {
         },
       };
     },
+    ready: () => Promise.resolve(true),
     clear: () => Promise.resolve(),
     freeSpace: () => Promise.resolve(undefined),
   };
@@ -191,6 +198,14 @@ function downloads(scope: DestinationWindow): BackupDestination | undefined {
           await clear();
         },
       };
+    },
+    async ready() {
+      try {
+        await getDirectory();
+        return true;
+      } catch {
+        return false;
+      }
     },
     clear,
     async freeSpace() {

@@ -10,7 +10,7 @@ import { useBackupModel } from './use-backup-model.ts';
 import './backups.css';
 
 const NO_FULL_BACKUP_HERE =
-  "This browser can't save a file that large. Make the full backup on your iPad, or open Listora in Chrome, Edge, Safari, or Firefox on this computer.";
+  "This browser window can't save a file that large (a private window can't). Make the full backup on your iPad, or in an ordinary window of Chrome, Edge, Safari, or Firefox on this computer.";
 
 /**
  * Backup (docs/features/backups.md): "Back up now" for the small backup to email and the full
