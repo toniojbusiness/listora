@@ -3,7 +3,9 @@ import Foundation
 import Observation
 
 /// "Everyone": every client's items and the seller's own, lined up together for cross-checking.
-/// One group per client, by number, then the seller's own; each group is that scope's whole list.
+/// One group per client, by number, each client's items by code, then the seller's own. The
+/// server sorts: every client's items are one list in that order (`listItems` sorted by
+/// `client`), cut into the clients' groups here, and the seller's own are a second list.
 @MainActor
 @Observable
 public final class EveryoneModel {
@@ -11,45 +13,70 @@ public final class EveryoneModel {
     public struct Group: Identifiable {
         /// `.client` or `.own`.
         public let scope: ClientScope
-        public let list: ClientItemsModel
+        /// The group's items, in the server's order.
+        public let items: [ClientItem]
+        /// Where the list the group is cut from stands.
+        public let phase: ClientItemsModel.Phase
 
         public var id: String {
             scope.key
         }
     }
 
-    public private(set) var groups: [Group] = []
+    /// Every client's items, by client and code.
+    public let clientItems: ClientItemsModel
+    /// The seller's own items, newest first.
+    public let ownItems: ClientItemsModel
 
     private let directory: ClientDirectoryModel
-    private let service: any ClientsService
 
     public init(directory: ClientDirectoryModel, service: any ClientsService) {
         self.directory = directory
-        self.service = service
-        follow()
+        clientItems = ClientItemsModel(filter: .clients, service: service)
+        ownItems = ClientItemsModel(filter: .own, service: service)
     }
 
-    /// Follows the clients as they are now: a new client gets a group, one who is gone loses
-    /// theirs, and a client who was edited keeps their list under their new name or color.
-    public func follow() {
-        let lists = Dictionary(groups.map { ($0.id, $0.list) }) { first, _ in first }
-        let scopes = directory.clients.map { ClientScope.client($0.reference) } + [.own]
-        groups = scopes.map { scope in
-            let filter: ClientItemsFilter = scope.client.map { .client($0.id) } ?? .own
-            return Group(scope: scope, list: lists[scope.key] ?? ClientItemsModel(filter: filter, service: service))
+    /// The groups as the clients and the items are now: each client by number, also one with no
+    /// items yet, then the seller's own. A client whose items were read before the clients were
+    /// (added a moment ago, on another device) has a group all the same, under the name their
+    /// items carry.
+    public var groups: [Group] {
+        let items = Dictionary(grouping: clientItems.items) { $0.client?.id ?? "" }
+        var clients = Dictionary(
+            clientItems.items.compactMap(\.client).map { ($0.id, $0) },
+        ) { first, _ in first }
+        for client in directory.clients {
+            clients[client.id] = client.reference
         }
+        return clients.values.sorted { $0.number < $1.number }.map { client in
+            Group(scope: .client(client), items: items[client.id] ?? [], phase: clientItems.phase)
+        } + [Group(scope: .own, items: ownItems.items, phase: ownItems.phase)]
     }
 
-    /// Reads every group, the first client first, so the top of the page fills in first.
+    /// Reads both lists from their start, the clients' first, so the top of the page fills in
+    /// first.
     public func load() async {
-        follow()
-        for group in groups {
-            await group.list.load()
+        await clientItems.load()
+        await ownItems.load()
+    }
+
+    /// Why a list could not be read, safe to show; nil when both were.
+    public var failure: String? {
+        for list in [clientItems, ownItems] {
+            if case let .failed(message) = list.phase {
+                return message
+            }
         }
+        return nil
+    }
+
+    /// True when there are more clients' items than a list reads, so the last ones are not shown.
+    public var isCutShort: Bool {
+        clientItems.isCutShort
     }
 
     /// Every item read so far.
     public var itemCount: Int {
-        groups.reduce(0) { $0 + $1.list.items.count }
+        clientItems.items.count + ownItems.items.count
     }
 }

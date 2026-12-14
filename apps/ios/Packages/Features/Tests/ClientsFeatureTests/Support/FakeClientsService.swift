@@ -28,6 +28,8 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
 
     private(set) var directoryCalls = 0
     private(set) var itemsCalls = 0
+    /// The filter of each `items` call.
+    private(set) var itemsFilters: [ClientItemsFilter] = []
     private(set) var createKeys: [String] = []
     private(set) var replaced: [ClientDetails] = []
     private(set) var moves: [Move] = []
@@ -149,10 +151,11 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
 
     func items(_ filter: ClientItemsFilter, cursor: String?) async throws(APIFailure) -> ClientItemPage {
         itemsCalls += 1
+        itemsFilters.append(filter)
         if let itemsFailure {
             throw itemsFailure
         }
-        let matching = items.filter { ClientItemsModel.belongs($0, to: filter) }
+        let matching = Self.sorted(items.filter { ClientItemsModel.belongs($0, to: filter) }, for: filter)
         let start = cursor.flatMap(Int.init) ?? 0
         let end = min(start + pageSize, matching.count)
         return ClientItemPage(items: Array(matching[start ..< end]), nextCursor: end < matching.count ? "\(end)" : nil)
@@ -284,5 +287,28 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
             client: clients.first { $0.id == clientID }?.reference,
             code: code,
         )
+    }
+}
+
+extension FakeClientsService {
+    /// The server's order for a filter (`listItems`' `sort`): every client's items by the
+    /// client's number and then by code, one client's by code, the ones without a code last;
+    /// every order ends newest added first, which is the order the items are kept in.
+    fileprivate static func sorted(_ items: [ClientItem], for filter: ClientItemsFilter) -> [ClientItem] {
+        switch filter {
+        case .own, .unsorted:
+            items
+        case .clients, .client:
+            items.enumerated().sorted { left, right in
+                let first = (left.element.client?.number ?? .max, left.element.code == nil ? 1 : 0)
+                let second = (right.element.client?.number ?? .max, right.element.code == nil ? 1 : 0)
+                if first != second {
+                    return first < second
+                }
+                let codes = (left.element.codeNumber ?? 0, right.element.codeNumber ?? 0)
+                return codes.0 == codes.1 ? left.offset < right.offset : codes.0 < codes.1
+            }
+            .map(\.element)
+        }
     }
 }

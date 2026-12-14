@@ -7,17 +7,22 @@ import SwiftUI
 /// a wall of large photo cards with bright tags, the client's color on each, or as a plain list
 /// for cross-checking; and for one client, "Post all of Client 1's ready items to...", the
 /// shortcut into List all (``ClientPostingModel``). The page is the Clients feature's: this view
-/// sits in its scroll view, inside its navigation stack, where a card opens the item. That page
-/// shows it for a client and for My own; Everyone and To sort it lines up itself.
+/// sits in its scroll view, inside its navigation stack. A card opens the Clients feature's item
+/// sheet (`InventoryEnvironment.clientItemSheet`: the code, moving the item, and the item
+/// screen), or the item screen itself where no sheet was handed over. That page shows the section
+/// for a client and for My own; Everyone and To sort it lines up itself.
 ///
-/// The items come from the server each time the section appears, in the scope's order
-/// (everyone's by client and code, a client's by code), a page at a time as the wall is scrolled.
+/// The items come from the server each time the section appears, each time the page's items
+/// changed or the page was pulled down (`InventoryEnvironment.clientItemsRevision`), and when the
+/// item sheet closes, in the scope's order (everyone's by client and code, a client's by code),
+/// a page at a time as the wall is scrolled.
 struct ClientInventorySection: View {
     private let environment: InventoryEnvironment
     private let scope: ClientScope
     @State private var model: InventoryListModel
     @State private var posting: ClientPostingModel?
     @State private var opened: ItemRoute?
+    @State private var sheetItem: SheetItem?
     @AppStorage(ClientInventoryLayout.storageKey) private var layout = ClientInventoryLayout.standard
 
     init(environment: InventoryEnvironment, scope: ClientScope) {
@@ -36,7 +41,12 @@ struct ClientInventorySection: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .motion(value: layout)
-        .task { await model.load() }
+        .task(id: environment.clientItemsRevision?() ?? 0) { await model.load() }
+        .sheet(item: $sheetItem, onDismiss: {
+            Task { await model.load() }
+        }, content: { entry in
+            environment.clientItemSheet?(entry.item)
+        })
         .sheet(item: $posting, onDismiss: {
             Task {
                 await model.load()
@@ -170,7 +180,7 @@ struct ClientInventorySection: View {
 
     /// A card or row that opens the item, and loads the next page when the last one appears.
     private func link(to item: ItemSummary, @ViewBuilder label: () -> some View) -> some View {
-        Button { opened = ItemRoute(itemID: item.id) } label: { label() }
+        Button { open(item) } label: { label() }
             .buttonStyle(.plain)
             .accessibilityIdentifier("clientInventory.item.\(item.sku)")
             .task {
@@ -178,6 +188,37 @@ struct ClientInventorySection: View {
                     await model.loadMore()
                 }
             }
+    }
+}
+
+extension ClientInventorySection {
+    /// Opens the item: the item sheet where one was handed over, otherwise the item screen.
+    private func open(_ item: ItemSummary) {
+        switch ClientItemOpening(sheetIsOffered: environment.clientItemSheet != nil) {
+        case .sheet: sheetItem = SheetItem(item: item)
+        case .itemScreen: opened = ItemRoute(itemID: item.id)
+        }
+    }
+}
+
+/// What a card of a client's page opens.
+enum ClientItemOpening: Equatable {
+    /// The Clients feature's item sheet.
+    case sheet
+    /// The item screen, pushed on the page's navigation stack.
+    case itemScreen
+
+    init(sheetIsOffered: Bool) {
+        self = sheetIsOffered ? .sheet : .itemScreen
+    }
+}
+
+/// The item whose sheet is open.
+private struct SheetItem: Identifiable {
+    let item: ItemSummary
+
+    var id: String {
+        item.id
     }
 }
 

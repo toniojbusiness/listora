@@ -2,10 +2,11 @@ import APIClient
 import Foundation
 import Observation
 
-/// One list of items: a client's, the seller's own, or the ones not sorted yet. It reads the
-/// whole list, page after page, because these lists are for cross-checking: a client's items
-/// line up by code, which the server cannot sort by yet, and a list cut short would hide the
-/// very item being looked for. A list longer than ``maxItems`` stops there and says so.
+/// One list of items: every client's, one client's, the seller's own, or the ones not sorted
+/// yet. It reads the whole list, page after page, because these lists are for cross-checking:
+/// a list cut short would hide the very item being looked for. The server sorts (every client's
+/// items by client and code, a client's by code), so the pages come in the order shown. A list
+/// longer than ``maxItems`` stops there and says so.
 @MainActor
 @Observable
 public final class ClientItemsModel {
@@ -81,8 +82,10 @@ public final class ClientItemsModel {
         }, filter: filter)
     }
 
-    /// A client's items line up by code, the ones still without a code first, since those need
-    /// the seller. The seller's own and the unsorted ones keep the server's order, newest first.
+    /// One client's items line up by code, the ones still without a code first, since those need
+    /// the seller: the server's order with the uncoded ones brought up from its end. Every other
+    /// list keeps the server's order: every client's items by client and code, the seller's own
+    /// and the unsorted ones newest first.
     nonisolated static func linedUp(_ items: [ClientItem], filter: ClientItemsFilter) -> [ClientItem] {
         guard case .client = filter else { return items }
         return items.enumerated().sorted { left, right in
@@ -98,6 +101,7 @@ public final class ClientItemsModel {
 
     nonisolated static func belongs(_ item: ClientItem, to filter: ClientItemsFilter) -> Bool {
         switch filter {
+        case .clients: item.ownership == .client
         case let .client(id): item.ownership == .client && item.client?.id == id
         case .own: item.ownership == .own
         case .unsorted: item.ownership == .unsorted

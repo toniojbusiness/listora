@@ -10,7 +10,7 @@ struct ClientItemsModelTests {
     private let service = FakeClientsService()
 
     @Test
-    func `a client's items are read page after page and line up by code, the ones without a code first`() async {
+    func `a client's items are read page after page in code order, the ones without a code brought first`() async {
         let jane = service.seedClient("Jane Roe", letters: "JR")
         for number in 1 ... 5 {
             service.seedItem("Item \(number)", owner: .client(jane.id))
@@ -124,22 +124,78 @@ struct ClientItemsModelTests {
         let model = EveryoneModel(directory: directory, service: service)
         await model.load()
         #expect(model.groups.map(\.scope.title) == ["Client 1", "Client 2", "My own"])
-        #expect(model.groups.map { $0.list.items.map(\.code) } == [["JR001", "JR002"], ["SP001"], [nil]])
-        #expect(model.groups[0].list.items.first?
+        #expect(model.groups.map { $0.items.map(\.code) } == [["JR001", "JR002"], ["SP001"], [nil]])
+        #expect(model.groups[0].items.first?
             .spokenSummary == "Client 1, Jane Roe, JR001, Jane's jacket, $12.00, Ready to list")
         // The unsorted item is no one's yet: it waits under To sort, not here.
         #expect(model.itemCount == 4)
     }
 
     @Test
-    func `the Everyone view follows the clients: a new one gets a group, an edited one keeps theirs`() async throws {
+    func `the Everyone view is two lists the server sorts, however many clients there are`() async {
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        let sam = service.seedClient("Sam Poe", letters: "SP")
+        service.seedClient("Ann Lee", letters: "AL")
+        // Added in no order: the server lines them up by client number, then by code.
+        service.seedItem("Sam's first", owner: .client(sam.id))
+        service.seedItem("Jane's first", owner: .client(jane.id))
+        service.seedItem("Sam's uncoded", owner: .client(sam.id), coded: false)
+        service.seedItem("Sam's second", owner: .client(sam.id))
+        service.seedItem("Jane's second", owner: .client(jane.id))
+        service.pageSize = 2
+        let directory = ClientDirectoryModel(service: service)
+        await directory.refresh()
+        let model = EveryoneModel(directory: directory, service: service)
+        await model.load()
+        #expect(Set(service.itemsFilters) == [.clients, .own])
+        #expect(service.itemsCalls == 4, "three pages of the clients' items and one of the seller's own")
+        #expect(model.clientItems.items.map(\.title) == [
+            "Jane's first", "Jane's second", "Sam's first", "Sam's second", "Sam's uncoded",
+        ])
+        // A client with no items yet has a group all the same; an item without a code comes last.
+        #expect(model.groups.map(\.scope.title) == ["Client 1", "Client 2", "Client 3", "My own"])
+        #expect(model.groups.map { $0.items.map(\.code) } == [["JR001", "JR002"], ["SP001", "SP002", nil], [], []])
+        #expect(model.groups.allSatisfy { $0.phase == .loaded })
+        #expect(model.failure == nil)
+        #expect(!model.isCutShort)
+    }
+
+    @Test
+    func `the Everyone view says once why it could not be read, and reads again when asked`() async {
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        service.seedItem("Jane's jacket", owner: .client(jane.id))
+        let directory = ClientDirectoryModel(service: service)
+        await directory.refresh()
+        let model = EveryoneModel(directory: directory, service: service)
+        service.itemsFailure = FakeClientsService.offline
+        await model.load()
+        #expect(model.failure == "Can't reach Listora. Check your connection.")
+        #expect(model.groups.map(\.items.count) == [0, 0])
+        service.itemsFailure = nil
+        await model.load()
+        #expect(model.failure == nil)
+        #expect(model.groups.map(\.items.count) == [1, 0])
+    }
+
+    @Test
+    func `a client whose items came before the clients were read has a group, by number`() async {
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        service.seedItem("Jane's jacket", owner: .client(jane.id))
+        // The clients were never read: the group is named from what its items carry.
+        let model = EveryoneModel(directory: ClientDirectoryModel(service: service), service: service)
+        await model.load()
+        #expect(model.groups.map(\.scope.title) == ["Client 1", "My own"])
+        #expect(model.groups.first?.scope.client?.name == "Jane Roe")
+    }
+
+    @Test
+    func `the Everyone view follows the clients: a new one gets a group, an edited one keeps theirs`() async {
         let jane = service.seedClient("Jane Roe", letters: "JR")
         service.seedItem("Jane's jacket", owner: .client(jane.id))
         let directory = ClientDirectoryModel(service: service)
         await directory.refresh()
         let model = EveryoneModel(directory: directory, service: service)
         await model.load()
-        let list = try #require(model.groups.first).list
 
         service.seedClient("Sam Poe", letters: "SP")
         directory.saved(Client(
@@ -150,10 +206,11 @@ struct ClientItemsModelTests {
             colorName: "lime",
             nextCode: "JR002",
         ))
+        // No read of the items in between: the groups follow the clients as they are.
+        #expect(model.groups.first?.scope.client?.name == "Jane Roe-Lee")
+        #expect(model.groups.first?.items.map(\.code) == ["JR001"])
         await directory.refresh()
-        model.follow()
         #expect(model.groups.map(\.scope.title) == ["Client 1", "Client 2", "My own"])
-        #expect(model.groups.first?.list === list)
     }
 
     @Test

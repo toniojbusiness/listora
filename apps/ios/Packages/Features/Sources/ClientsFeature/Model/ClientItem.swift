@@ -101,10 +101,12 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
     }
 }
 
-/// Which items a list is of. "Everyone" is not one list: it lines up one per client and the
-/// seller's own (``EveryoneModel``).
+/// Which items a list is of, and so the order the server sends them in (`listItems`' `sort`).
+/// "Everyone" is two lists: every client's items, then the seller's own (``EveryoneModel``).
 public enum ClientItemsFilter: Hashable, Sendable {
-    /// One client's items, by the client's id.
+    /// Every client's items: by the client's number, each client's by code.
+    case clients
+    /// One client's items, by the client's id, in the order of their codes.
     case client(String)
     /// The seller's own items.
     case own

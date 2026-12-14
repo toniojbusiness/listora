@@ -8,9 +8,12 @@
 ///   (Everyone, each client by number, My own, and To sort while anything waits there).
 /// - **A client's page** (`ClientPageView`): the head with the client's name, their details, and
 ///   the other features' sections. Where no feature draws a scope's items the page shows them
-///   itself, as large photo cards or a plain list.
+///   itself, as large photo cards or a plain list. Pulling the page down reads its items again.
+/// - **The item sheet** (`ItemSheet`, ``ClientsEnvironment/itemSheet(for:)``): what a card of the
+///   page opens: the item's code to change, moving it to another client or to the seller's own,
+///   and the way on to the item's own screen.
 /// - **Everyone** (``EveryoneModel``): every client's items and the seller's own lined up by
-///   client and code, for cross-checking.
+///   client and code, as the server sorts them, for cross-checking.
 /// - **Adding and editing a client** (``ClientEditorModel``): letters suggested from the name,
 ///   a warning when another client has them, and a color to pick and change.
 /// - **To sort** (`SortingView`, ``ItemMoveModel``): items from before clients, moved to a client

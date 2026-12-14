@@ -92,8 +92,12 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   price, and Sold, Given back, or the item's status; another feature adds its own facts through
   `InventoryEnvironment.cardTags` (the pickup clock's days left). The server sorts: Everyone's
   by client then code, a client's by code, the rest newest first ([sorting.md](sorting.md)), a
-  page at a time as the wall scrolls. A card opens the item. The section sits in the page's
-  scroll view and uses the page's navigation stack.
+  page at a time as the wall scrolls. A card opens the Clients feature's item sheet
+  (`InventoryEnvironment.clientItemSheet`: the code, moving the item, and the way on to the item
+  screen; [clients.md](clients.md#the-screens)), or the item screen where no sheet was handed
+  over. The items are read again when they changed or the page was pulled down
+  (`InventoryEnvironment.clientItemsRevision`) and when the sheet closes. The section sits in the
+  page's scroll view and uses the page's navigation stack.
 - **List everywhere**: on the item screen, once two or more marketplaces can take the item, the
   same List sheet for that item alone; for an item already live on a marketplace (an imported
   listing, [imports.md](imports.md)) it is **List on the others**, from one marketplace it is not

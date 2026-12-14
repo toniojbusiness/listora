@@ -1,4 +1,5 @@
 import ClientsFeature
+import InventoryFeature
 import SettingsFeature
 import SwiftUI
 
@@ -8,7 +9,10 @@ extension AppDependencies {
     /// (`business.screens.register(.clients, ...)`), loading the clients when the app opens
     /// (`business.refreshers`), and forgetting them at sign-out (`business.signOutHandlers`). The
     /// page is the Clients feature's own; it asks `business.clientPage` for the sections the other
-    /// features draw, and opens an item's own screen through Inventory's.
+    /// features draw, and opens an item's own screen through Inventory's. Inventory's section of
+    /// the page, in turn, opens a card in the Clients feature's item sheet
+    /// (`inventory.clientItemSheet`) and reads its items again when they changed or the page was
+    /// pulled down (`inventory.clientItemsRevision`).
     ///
     /// The debug sample (`LISTORA_SAMPLE_BUSINESS`) draws its invented clients with no server, so
     /// the real clients stand aside for it.
@@ -23,6 +27,8 @@ extension AppDependencies {
             onSignIn: context.showSignIn,
         )
         clients.itemScreen = { itemID in AnyView(inventory.itemDetail(itemID: itemID)) }
+        inventory.clientItemSheet = { item in AnyView(clients.itemSheet(for: item)) }
+        inventory.clientItemsRevision = { clients.directory.itemsRevision }
         business.clients = ClientsShell(
             entries: { clients.directory.entries },
             page: { scope in AnyView(clients.page(for: scope)) },

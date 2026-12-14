@@ -17,7 +17,8 @@ public protocol ClientsService: Sendable {
     func delete(clientID: String) async throws(APIFailure)
     /// Letters to offer for a new client's name.
     func suggestedLetters(forName name: String) async throws(APIFailure) -> ClientLettersSuggestion
-    /// A page of the filter's items, newest added first.
+    /// A page of the filter's items, in the filter's order: every client's by client and code,
+    /// one client's by code, the rest newest added first.
     func items(_ filter: ClientItemsFilter, cursor: String?) async throws(APIFailure) -> ClientItemPage
     /// Moves up to ``ClientsLimits/itemsPerMove`` items to a client or to the seller's own, and
     /// answers the items as they are now, in the order named. With `assignCodes`, each item

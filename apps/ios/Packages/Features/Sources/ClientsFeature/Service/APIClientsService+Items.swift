@@ -11,6 +11,7 @@ extension APIClientsService {
             try await client.listItems(query: .init(
                 ownership: filter.ownership,
                 clientId: filter.clientID,
+                sort: filter.sort,
                 cursor: cursor,
                 limit: Int32(ClientsLimits.pageSize),
             ))
@@ -81,7 +82,7 @@ extension APIClientsService {
 extension ClientItemsFilter {
     var ownership: Components.Schemas.KnownItemOwnership {
         switch self {
-        case .client: .client
+        case .clients, .client: .client
         case .own: .own
         case .unsorted: .unsorted
         }
@@ -92,6 +93,17 @@ extension ClientItemsFilter {
             id
         } else {
             nil
+        }
+    }
+
+    /// The order the server sends the list in: every client's items by the client's number and
+    /// then by code, one client's by code (`JR999` before `JR1000`, the ones without a code
+    /// last), the rest newest added first (the server's own order, so none is named).
+    var sort: Components.Schemas.ItemSort? {
+        switch self {
+        case .clients: .client
+        case .client: .clientCode
+        case .own, .unsorted: nil
         }
     }
 }

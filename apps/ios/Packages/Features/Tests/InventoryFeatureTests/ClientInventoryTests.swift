@@ -2,6 +2,7 @@ import Core
 import DesignSystem
 import Foundation
 import ListoraAPI
+import SwiftUI
 import Testing
 @testable import InventoryFeature
 
@@ -124,6 +125,25 @@ struct ClientInventoryTests {
         defaults.set(ClientInventoryLayout.list.rawValue, forKey: ClientInventoryLayout.storageKey)
         InventoryEnvironment.resetLocalData(defaults: defaults)
         #expect(defaults.string(forKey: ClientInventoryLayout.storageKey) == nil)
+    }
+
+    @Test
+    func `a card opens the item sheet where one was handed over, and the item screen where none was`() {
+        let copy = ListingCopyStore(directory: URL.temporaryDirectory.appending(path: "Sheet-\(UUID().uuidString)"))
+        let environment = InventoryEnvironment(service: FakeInventoryService(), listingCopy: copy)
+        // Nothing handed over: the section behaves as it did before the hooks.
+        let offeredBefore = environment.clientItemSheet != nil
+        let followsBefore = environment.clientItemsRevision != nil
+        #expect(!offeredBefore)
+        #expect(!followsBefore)
+        #expect(ClientItemOpening(sheetIsOffered: offeredBefore) == .itemScreen)
+
+        environment.clientItemSheet = { item in AnyView(Text(item.id)) }
+        environment.clientItemsRevision = { 3 }
+        let sheet = environment.clientItemSheet?(Fixtures.summary(id: "a", sku: "AJ-000001"))
+        let revision = environment.clientItemsRevision?()
+        #expect(ClientItemOpening(sheetIsOffered: sheet != nil) == .sheet)
+        #expect(revision == 3)
     }
 }
 

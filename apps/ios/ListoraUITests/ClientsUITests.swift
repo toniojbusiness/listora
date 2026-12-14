@@ -4,7 +4,8 @@ import XCTest
 /// the letters suggested from their name, the warning when another client has the letters, a
 /// color picked and changed, sorting the items that wait under "To sort" to a client with the
 /// next codes or a code typed by hand, the warning when another item has that code, and the
-/// Everyone view. On an iPad the clients are the sidebar's rows; on an iPhone they are reached
+/// Everyone view; and, in `ClientsUITests+ItemSheet.swift`, a card of a client's page opening the
+/// item sheet and the page pulled down. On an iPad the clients are the sidebar's rows; on an iPhone they are reached
 /// through Settings > Business > Clients. Every client and item is invented, and made for the
 /// test, so it holds whatever the stack's account already has.
 ///
@@ -12,13 +13,13 @@ import XCTest
 /// screenshot of each step there, as `<ipad|iphone>-clients-<step>.png`.
 @MainActor
 final class ClientsUITests: XCTestCase {
-    private let app = XCUIApplication()
+    let app = XCUIApplication()
     /// The title of the clients page that is open on an iPhone, to go back from.
     private var openPage: String?
 
     /// The simulator is an iPad, whose full-screen window has the sidebar. The test may ask what
     /// it drives; the app never does.
-    private var isPad: Bool {
+    var isPad: Bool {
         UIDevice.current.userInterfaceIdiom == .pad
     }
 
@@ -148,7 +149,7 @@ final class ClientsUITests: XCTestCase {
 
     // MARK: Steps
 
-    private func launch(signedInTo stack: E2EStack) throws {
+    func launch(signedInTo stack: E2EStack) throws {
         app.launchEnvironment = [
             "LISTORA_RESET_LOCAL_DATA": "1",
             "LISTORA_DEV_API_BASE_URL": stack.apiURL.absoluteString,
@@ -161,7 +162,7 @@ final class ClientsUITests: XCTestCase {
 
     /// Opens one of the clients rows ("Everyone", "Client 3", "To sort"): the sidebar's on an
     /// iPad, and on an iPhone the row of Settings > Business > Clients.
-    private func open(_ row: String) throws {
+    func open(_ row: String) throws {
         if isPad {
             let button = app.otherElements["sidebar"].buttons[row]
             try require(button.waitForExistence(timeout: 15), "no \(row) in the sidebar")
@@ -219,7 +220,7 @@ final class ClientsUITests: XCTestCase {
     }
 
     /// Swipes up until `element` can be tapped: the lists build their rows as they scroll in.
-    private func scroll(to element: XCUIElement, swipes: Int = 12) -> Bool {
+    func scroll(to element: XCUIElement, swipes: Int = 12) -> Bool {
         for _ in 0 ..< swipes {
             if element.waitForExistence(timeout: 2), element.isHittable {
                 return true
@@ -238,7 +239,7 @@ final class ClientsUITests: XCTestCase {
     }
 
     /// Saves the screen once it has settled, when the runner asks for screenshots.
-    private func shot(_ name: String, settle: TimeInterval = 1.5) throws {
+    func shot(_ name: String, settle: TimeInterval = 1.5) throws {
         guard let path = ProcessInfo.processInfo.environment["LISTORA_SCREENSHOT_DIR"], !path.isEmpty else { return }
         RunLoop.current.run(until: Date(timeIntervalSinceNow: settle))
         let directory = URL(filePath: path, directoryHint: .isDirectory)
@@ -254,7 +255,7 @@ final class ClientsUITests: XCTestCase {
 }
 
 /// The clients API as the tests read and seed it, with the stack's own session.
-private struct ClientsAPI {
+struct ClientsAPI {
     struct Client: Decodable {
         let id: String
         let number: Int
@@ -265,6 +266,7 @@ private struct ClientsAPI {
 
     struct Item: Decodable {
         let clientCode: String?
+        let ownership: String?
     }
 
     private struct ClientList: Decodable {
@@ -308,7 +310,7 @@ private struct ClientsAPI {
         try await JSONDecoder().decode(Item.self, from: send("GET", "v1/items/\(id)", expecting: 200))
     }
 
-    private func send(
+    func send(
         _ method: String,
         _ path: String,
         query: [String: String] = [:],

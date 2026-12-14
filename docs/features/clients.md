@@ -7,8 +7,8 @@ and pay them. A **pickup** is the day the seller took a bag of a client's items.
 the seller's own, a client's, or not sorted yet, and a client's item carries a code the seller
 can read and match on a listing: `JR044`.
 
-This is the groundwork of the consignment build: the data, the codes, and the API. The screens
-and the features on top of it have their own docs: [pickups.md](pickups.md) (the 90-day clock),
+This doc covers the clients themselves: the screens, the data, the codes, and the API. The
+features on top of them have their own docs: [pickups.md](pickups.md) (the 90-day clock),
 [consignment.md](consignment.md) (the split, statements, payouts), [backups.md](backups.md),
 [client-updates.md](client-updates.md), and [offline.md](offline.md).
 
@@ -16,7 +16,72 @@ Code: `packages/db/src/client-codes.ts` (the number and code allocators),
 `apps/api/src/clients` (routes, repository, the word checks in `letters.ts`, an item's owner in
 `owner.ts`), the owner fields of `apps/api/src/items` and `apps/api/src/batches`, and a listing's
 reference in `apps/api/src/listings` (`insertDraftListing`, `followItemReferences`,
-`content.ts`).
+`content.ts`). The app: `apps/ios/Packages/Features/Sources/ClientsFeature`, wired in
+`AppFeature/AppDependencies+Clients.swift`.
+
+## The screens
+
+The Clients feature owns the side list's rows and each row's page. A feature never imports
+another, so the page is put together from sections the other features hand over
+(`ClientPageSections` in `Core`): the items ([inventory.md](inventory.md)), the pickups, the
+money, and the updates, in that order. A section nobody draws for a page is left out.
+
+- **The side list.** In a wide window (an iPad) the sidebar lists Everyone, each client by
+  number ("Client 1"; the name shows on the client's own page), My own, and To sort while
+  anything waits there. In a narrow window (an iPhone, an iPad in Slide Over) the same rows are
+  Settings > Business > Clients (`ClientsListView`), whose row says how many clients there are
+  and how many items wait to be sorted. The clients are read when the app opens
+  (`ClientDirectoryModel`) and forgotten at sign-out.
+- **A client's page** (`ClientPageView`) is headed "Client 1 - Jane Roe - JR" with the client's
+  mark in their color and their item count. Under it a card shows when they want updates, how
+  they are paid, their phone and email, and their next code, with **Edit client** and **Check
+  codes**. Then come the sections. The items are Inventory's section: a wall of large photo
+  cards with bright tags, a plain list a tap away, and "Post all of Client 1's ready items
+  to...". **My own** is the same page for the seller's own items, without the card.
+- **Tapping an item's card** on a client's page or on My own opens the **item sheet**
+  (`ItemSheet`), not the item screen: the item's photo, title, code, price, and status; the code
+  to change by hand, for a client's item; whose the item is, with **Move to another client or My
+  own**; and **Open item**, which goes on to the item's own screen (photos, details, listings).
+  Inventory's section shows the sheet through `InventoryEnvironment.clientItemSheet`, which the
+  app sets to `ClientsEnvironment.itemSheet(for:)`; where no sheet is handed over a card opens
+  the item screen as before. When the sheet
+  closes the page reads its items again, so a price changed on the item screen shows.
+- **A move or a new code** shows on the page at once: every change counts
+  `ClientDirectoryModel.itemsRevision` up, the lists of the Clients feature follow it, and
+  Inventory's section follows it through `InventoryEnvironment.clientItemsRevision`. An item
+  moved to My own leaves the client's page, and the counts in the side list follow.
+- **Pulling the page down** reads the clients, the counts, and the page's items again (the same
+  count, so every list on the page follows). The other sections read when the page appears.
+- **Everyone** (`EveryoneView`, `EveryoneModel`) lines up every client's items and the seller's
+  own for cross-checking: a group per client by number, headed "Client 1 - Jane Roe" with the
+  client's mark and item count, each client's items in the order of their codes (`JR999` before
+  `JR1000`), the ones still without a code after them; then My own, newest first. Each row
+  shows the photo, code, title, price, and status. The server sorts: all the clients' items are
+  one `listItems` read with `ownership=client` and `sort=client`
+  ([sorting.md](sorting.md)), cut into the clients' groups in the app, and the seller's own are
+  a second read; so the page costs two lists however many clients there are. A client with no
+  items has a group that says so. The lists are read whole, a page of 100 at a time, up to 2,000
+  items, and say so when they stop there. Tapping a row opens the item sheet. Everyone's
+  toolbar has **Add client**, and before the first client the page explains what a client is.
+- **Adding and editing a client** (`ClientEditorView`, `ClientEditorModel`): the name; the code
+  letters, suggested from the name as it is typed (`suggestClientCodeLetters`), with a warning
+  under the field when another client has them; one of the ten colors; when they want updates;
+  phone and email; and how they are paid. Changing the letters of a client with items warns
+  that codes already given stay. A client with no items can be deleted there.
+- **To sort** (`SortingView`) lists the items that are no one's yet, newest first. The seller
+  ticks the ones that belong together and moves them to a client or to My own
+  (`ItemMoveModel`, `setItemsOwner`, 200 items a call). Moved to a client, the items take the
+  client's next codes in the order of the list, or wait for the codes the seller wrote down,
+  which are then asked for one item after another (`ItemCodesModel`). The row leaves the side
+  list once nothing waits.
+- **Check codes** (`ClientCodesView`) lines one client's items up by code, the ones still
+  without a code first, since those need the seller, and says which code the next new item
+  takes. Tapping an item opens the item sheet.
+- **A code typed by hand** (`ItemCodeField`, `ItemCodeModel`) shows under the field how it will
+  be stored (`jr 44` is `JR044`) or what is wrong with it, and the server's warning when another
+  item already has it. An item without a code can take the client's next one instead.
+- **Signed out**, the screens call nothing. A list that cannot be read says why, keeps what it
+  had, and offers Try again; nothing shows as done before the server answered.
 
 ## How it works
 
@@ -191,6 +256,17 @@ so a seeded item is a client's and has its code.
   `404`.
 - `packages/e2e/src/stack.int.test.ts`: the seed's two clients, once, and a seeded client item's
   code.
+- `apps/ios/Packages/Features/Tests/ClientsFeatureTests`: the screens' models against an
+  in-memory clients API that behaves as the server does (`FakeClientsService`): the side list
+  and its counts, the editor and its letters warning, moves and codes, a client's items in code
+  order, and Everyone as two lists the server sorts, with a group for a client with no items.
+  `InventoryFeatureTests/ClientInventoryTests.swift` holds the card's choice between the item
+  sheet and the item screen.
+- `apps/ios/ListoraUITests/ClientsUITests.swift` and `ClientsUITests+ItemSheet.swift`, against
+  the local stack on an iPad and an iPhone: adding a client and the letters warning, changing
+  the color, To sort with the next codes and a typed code that clashes, Everyone lined up by
+  code, a card opening the item sheet, an item moved to My own leaving the client's page, and
+  the page pulled down showing an item given to the client elsewhere.
 - `apps/api/src/clients/code-on-screens.int.test.ts`: the client code on a sale, an order to
   pack, a bin's items, a task's item, dead stock, and a price drop rule, and no code for the
   seller's own item. The sentences are in `apps/api/src/listings/listings.int.test.ts`, the CSV

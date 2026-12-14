@@ -185,8 +185,35 @@ struct ItemsListView: View {
                     action: Banner.Action("Try again") { Task { await list.load() } },
                 )
             }
-            if list.items.isEmpty {
-                switch list.phase {
+            ItemLines(
+                items: list.items,
+                phase: list.phase,
+                isCutShort: list.isCutShort,
+                layout: layout,
+                emptyMessage: emptyMessage,
+                onOpen: onOpen,
+            )
+        }
+    }
+}
+
+/// Some items of a list in the state the list is in: being read, empty, or the items, as a wall
+/// or lined up. A list that failed with nothing read shows nothing here: whoever shows the lines
+/// says why, once.
+struct ItemLines: View {
+    let items: [ClientItem]
+    let phase: ClientItemsModel.Phase
+    /// True when the list has more items than it reads, so these are not all of them.
+    var isCutShort = false
+    var layout: ItemsLayout = .list
+    /// What an empty list says.
+    var emptyMessage = "No items yet."
+    let onOpen: @MainActor (ClientItem) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.sm) {
+            if items.isEmpty {
+                switch phase {
                 case .idle, .loading:
                     SkeletonList(count: 3, label: "Loading items")
                 case .loaded:
@@ -199,8 +226,8 @@ struct ItemsListView: View {
                     EmptyView()
                 }
             } else {
-                items
-                if list.isCutShort {
+                lines
+                if isCutShort {
                     Text("Showing the first \(ClientItemsModel.maxItems) items.")
                         .font(Typography.footnote)
                         .foregroundStyle(Palette.textSecondary)
@@ -210,10 +237,10 @@ struct ItemsListView: View {
     }
 
     @ViewBuilder
-    private var items: some View {
+    private var lines: some View {
         switch layout {
         case .wall:
-            PhotoCardWall(list.items, heightRatio: ItemPhotoCard.heightRatio) { item in
+            PhotoCardWall(items, heightRatio: ItemPhotoCard.heightRatio) { item in
                 ItemButton(item: item) {
                     onOpen(item)
                 } label: {
@@ -222,13 +249,13 @@ struct ItemsListView: View {
             }
         case .list:
             LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(list.items) { item in
+                ForEach(items) { item in
                     ItemButton(item: item) {
                         onOpen(item)
                     } label: {
                         LinedUpItemRow(item: item)
                     }
-                    if item.id != list.items.last?.id {
+                    if item.id != items.last?.id {
                         Divider().overlay(Palette.separator.color)
                     }
                 }

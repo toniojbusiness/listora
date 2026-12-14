@@ -1,6 +1,7 @@
 import APIClient
 import Core
 import Foundation
+import ListoraAPI
 import SwiftUI
 
 /// What the clients screens show in the Clients row of Settings > Business.
@@ -44,6 +45,14 @@ public final class ClientsEnvironment {
         NavigationStack {
             ClientPageView(scope: scope, environment: self)
         }
+    }
+
+    /// The sheet a card of a client's page opens (the Inventory feature's section shows it): the
+    /// item's code to change, moving it to another client or to the seller's own, and the way on
+    /// to the item's own screen. A change bumps `directory.itemsRevision`, which that section
+    /// follows, so the page shows the item where it now belongs.
+    public func itemSheet(for item: Components.Schemas.ItemSummary) -> some View {
+        ItemSheet(item: ClientItem(item), environment: self)
     }
 
     /// Settings > Business > Clients: the clients as a list, the way to them in a narrow window.

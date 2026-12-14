@@ -81,6 +81,14 @@ public final class InventoryEnvironment {
     /// Facts another feature adds to an item's photo card on a client's page (the pickup clock's
     /// days left, docs/features/pickups.md); without it a card shows only Inventory's own tags.
     public var cardTags: (@MainActor (ItemCardFacts) -> [ItemCardTag])?
+    /// What a card of a client's page opens, as a sheet (the Clients feature's: the item's code,
+    /// moving it to another client or to the seller's own, and the way on to the item screen);
+    /// without it a card opens the item screen.
+    public var clientItemSheet: (@MainActor (Components.Schemas.ItemSummary) -> AnyView)?
+    /// Counts up when a client page's items changed or the seller pulled the page down (the
+    /// Clients feature's count), and the page's items are read again; without it they are read
+    /// when the page appears.
+    public var clientItemsRevision: (@MainActor () -> Int)?
     /// A filter for the list to apply when it next appears (the Today card for drafts).
     private var requestedFilter: InventoryFilter?
     /// An item to open, with List everywhere, when the list next appears (List it now).

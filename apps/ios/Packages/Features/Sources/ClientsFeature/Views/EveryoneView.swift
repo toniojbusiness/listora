@@ -3,8 +3,8 @@ import DesignSystem
 import SwiftUI
 
 /// "Everyone": every client's items and the seller's own lined up together for cross-checking,
-/// a group per client by number: client number, name, code, item, price, status. Tapping an item
-/// opens its code and whose it is.
+/// a group per client by number, each client's items by code, as the server sorts them: client
+/// number, name, code, item, price, status. Tapping an item opens its code and whose it is.
 struct EveryoneView: View {
     let environment: ClientsEnvironment
     @State private var model: EveryoneModel
@@ -30,16 +30,31 @@ struct EveryoneView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.lg) {
+            if let failure = model.failure {
+                Banner(
+                    "Couldn't load these items",
+                    message: failure,
+                    tone: .failed,
+                    action: Banner.Action("Try again") { Task { await model.load() } },
+                )
+            }
             ForEach(model.groups) { group in
                 VStack(alignment: .leading, spacing: Spacing.xs) {
                     header(group)
-                    ItemsListView(
-                        list: group.list,
+                    ItemLines(
+                        items: group.items,
+                        phase: group.phase,
+                        isCutShort: group.scope == .own && model.ownItems.isCutShort,
                         emptyMessage: group.scope == .own ? "None of your own items yet." : "No items yet.",
                     ) { item in
                         opened = item
                     }
                 }
+            }
+            if model.isCutShort {
+                Text("Showing the first \(ClientItemsModel.maxItems) of your clients' items.")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.textSecondary)
             }
         }
         .task(id: loadKey) {
@@ -62,8 +77,8 @@ struct EveryoneView: View {
                 .foregroundStyle(Palette.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Spacing.xs)
-            if group.list.phase == .loaded {
-                Text(group.list.items.count == 1 ? "1 item" : "\(group.list.items.count) items")
+            if group.phase == .loaded {
+                Text(group.items.count == 1 ? "1 item" : "\(group.items.count) items")
                     .font(Typography.metadata)
                     .foregroundStyle(Palette.textSecondary)
             }
