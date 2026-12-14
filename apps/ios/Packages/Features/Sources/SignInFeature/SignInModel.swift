@@ -12,15 +12,6 @@ import Observation
 @MainActor
 @Observable
 public final class SignInModel {
-    public enum Stage: Equatable {
-        case unavailable
-        /// A build that finds its server has not found one yet: the setup screen.
-        case settingUp
-        case enterEmail
-        case enterCode
-        case signedIn(email: String)
-    }
-
     public var email = ""
     /// The code as typed, digits only; change it with ``enterCode(_:)``.
     public private(set) var code = ""
@@ -58,12 +49,6 @@ public final class SignInModel {
     /// The session has ended, but the screen that ended it stays until ``finishSignOut()``.
     private var holdsScreen = false
 
-    /// A new code can be requested this long after the last one.
-    public static let resendCooldown: TimeInterval = 30
-    public static let sessionEnded = "Your session has ended. Sign in again to pick up where you left off."
-    public static let serverMoved = "Listora has moved to a new server. Sign in again to carry on. "
-        + "Your drafts and photos are still here."
-
     public init(
         method: (any SignInMethod)?,
         tokens: AccessTokenStore,
@@ -76,16 +61,21 @@ public final class SignInModel {
         self.server = server
         self.now = now
         kind = method?.kind
-        serverID = server?.serverID
-        serverNotice = server?.notice
-        if let server, tokens.grant != nil, server.sessionServerID != serverID || serverID == nil {
-            // A session of another server (the one before a move, or an earlier build's) is no
-            // use to this one. It goes before any screen shows it as signed in.
+        let serverID = server?.serverID
+        // A session of another server (the one before a move, or an earlier build's) is no use
+        // to this one. It goes before any screen shows it as signed in.
+        let endsSession = server != nil && tokens.grant != nil
+            && (serverID == nil || server?.sessionServerID != serverID)
+        if endsSession {
             tokens.signOut()
+        }
+        stage = Self.stage(method: method, grant: tokens.grant, server: server)
+        self.serverID = serverID
+        serverNotice = server?.notice
+        if endsSession {
             owesSignOutHook = true
             notice = serverID == nil ? nil : Self.serverMoved
         }
-        stage = Self.stage(method: method, grant: tokens.grant, server: server)
         if let inviteRedeemer, method != nil {
             invite = InviteSignUpModel(redeemer: inviteRedeemer) { [weak self] email in
                 await self?.signUp(email: email)
@@ -384,16 +374,5 @@ extension SignInModel {
 extension Character {
     fileprivate var isASCIIDigit: Bool {
         isASCII && isNumber
-    }
-}
-
-extension SignInModel.Stage {
-    /// Who is signed in, or nil.
-    public var signedInEmail: String? {
-        if case let .signedIn(email) = self {
-            email
-        } else {
-            nil
-        }
     }
 }

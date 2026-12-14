@@ -1,5 +1,6 @@
 import APIClient
 import Core
+import Foundation
 import PhoneExecutionFeature
 import SignInFeature
 
@@ -14,12 +15,16 @@ extension AppDependencies {
         _ build: (configuration: AppConfiguration, server: ServerDiscovery?),
         _ signIn: SignInModel,
     ) -> PhoneExecutionEnvironment {
+        var photoHosts: (@Sendable () -> [URL])?
+        if let server = build.server {
+            photoHosts = { server.photoHosts }
+        }
         let phone = PhoneExecutionEnvironment(
             apiClient: apiClient,
             accessTokens: accessTokens,
             version: version,
             configuration: build.configuration,
-            photoHosts: build.server.map { server in { server.photoHosts } },
+            photoHosts: photoHosts,
         )
         signIn.onSignOut = { phone.signedOut() }
         return phone
