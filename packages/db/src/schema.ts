@@ -1685,14 +1685,13 @@ export interface ClientTable {
    */
   details_needed: Generated<boolean>;
   /**
-   * The day an import-made client's sales count from: the first of the month the import made
-   * it in, whose first moment `created_at` is. Null for a client the seller added.
+   * From when the client's sales count for it: a sale is the client's only when it sold at or
+   * after this moment (`SOLD_FOR_CLIENT` in @listora/sales). Null: from the moment the client
+   * was added (`created_at`), as for every client the seller adds.
    */
-  counts_sales_from: Nullable<DateString>;
-  /**
-   * When the client was added, which every statement reads: a sale counts for the client only
-   * when it sold at or after this (`SOLD_FOR_CLIENT` in @listora/sales).
-   */
+  sales_count_from: NullableTimestamp;
+  /** The day `sales_count_from` begins, in the seller's time zone; set exactly when it is. */
+  sales_count_from_day: Nullable<DateString>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }

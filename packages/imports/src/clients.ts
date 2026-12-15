@@ -7,11 +7,12 @@
  * account's next number and the color the fewest clients have, like one the seller adds.
  *
  * **From when its sales count.** A sale is a client's only when it sold at or after the moment
- * the client was added (`SOLD_FOR_CLIENT` in @listora/sales, which reads `client.created_at`).
- * A client the import makes is added at the start of the month it is made in, in the seller's
- * time zone (`counts_sales_from` is that day): the month's sales of its items count for it, and
- * every earlier month stays the seller's own, as it was paid out before Listora knew the
- * client. A client that exists keeps the moment it was added, whoever added it.
+ * the client's sales count from (`SOLD_FOR_CLIENT` in @listora/sales). For a client the seller
+ * adds that is the moment it was added. A client the import makes counts from the start of the
+ * month it is made in, in the seller's time zone (`sales_count_from`, and the day in
+ * `sales_count_from_day`): the month's sales of its items count for it, and every earlier
+ * month stays the seller's own, as it was settled before Listora knew the client. A client
+ * that exists keeps what it has, whoever added it.
  */
 import {
   allocateClientNumber,
@@ -20,8 +21,8 @@ import {
   type DbExecutor,
   type DbTransaction,
 } from '@listora/db';
+import { isTimeZone, monthStartIn } from '@listora/shared';
 
-import { isTimeZone, monthStartIn } from './month-start.ts';
 
 /** A client as the import needs it. */
 export interface ImportClient {
@@ -78,8 +79,8 @@ export async function clientForLetters(
       code_letters: letters,
       color: leastUsedClientColor(clients),
       details_needed: true,
-      counts_sales_from: start.day,
-      created_at: start.at,
+      sales_count_from: start.at,
+      sales_count_from_day: start.day,
     })
     // The seller added a client with these letters at this very moment: that one is it.
     .onConflict((conflict) => conflict.columns(['account_id', 'code_letters']).doNothing())

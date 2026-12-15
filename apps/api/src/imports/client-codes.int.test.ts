@@ -4,7 +4,8 @@
  * it, the mark that it needs its details and what ends it, and which sales its statements
  * hold. A sale counts for it from the first of the month it was made in, in the seller's time
  * zone; a sale on the last day of the month before stays the seller's own; and a client the
- * seller added keeps the rule it had. Every client, listing, and amount is invented.
+ * seller added keeps the rule it had: from the moment it was added. Every client, listing, and
+ * amount is invented.
  */
 import { jsonb, type JsonObject } from '@listora/db';
 import { applyListingImport, sortImportedItems } from '@listora/imports';
@@ -213,12 +214,19 @@ describe('a client the import made from a code (real Postgres)', () => {
       itemCount: 1,
       nextCode: 'JR002',
       needsDetails: true,
-      salesNote:
-        'Listora added this client from the code on your listings. ' +
-        'Their sales count from December 1, 2026; earlier sales stay yours.',
-      // Midnight on December 1 in New York.
-      createdAt: '2026-12-01T05:00:00.000Z',
+      // The first of the month the import made it in, on the seller's calendar.
+      salesCountFrom: '2026-12-01',
+      salesNote: "This client's sales count from December 1, 2026. Earlier sales stay yours.",
     });
+    // Midnight on December 1 in New York is the moment the statements read; the day the
+    // client was added stays the day it was added.
+    const row = await api.db
+      .selectFrom('client')
+      .select(['sales_count_from', 'created_at'])
+      .where('id', '=', jr?.id ?? '')
+      .executeTakeFirstOrThrow();
+    expect(row.sales_count_from?.toISOString()).toBe('2026-12-01T05:00:00.000Z');
+    expect(Math.abs(row.created_at.getTime() - Date.now())).toBeLessThan(60_000);
     // Nothing is made up about them: no phone, no email, no way to pay.
     expect(jr).not.toHaveProperty('phone');
     expect(jr).not.toHaveProperty('email');
@@ -243,8 +251,10 @@ describe('a client the import made from a code (real Postgres)', () => {
     expect(named.body).toMatchObject({ name: 'Jane Roe' });
     expect(named.body).not.toHaveProperty('needsDetails');
     // The day its sales count from stays, and the page still says it.
-    expect(named.body.salesNote).toContain('count from December 1, 2026');
-    expect(named.body.createdAt).toBe('2026-12-01T05:00:00.000Z');
+    expect(named.body).toMatchObject({
+      salesCountFrom: '2026-12-01',
+      salesNote: "This client's sales count from December 1, 2026. Earlier sales stay yours.",
+    });
     // And it is not asked for again, whatever the seller names them later.
     const back = await save('JR', 'violet');
     expect(back.body).not.toHaveProperty('needsDetails');
@@ -323,6 +333,7 @@ describe('a client the import made from a code (real Postgres)', () => {
       createdAt: '2026-12-10T15:00:00.000Z',
     });
     expect(tw).not.toHaveProperty('needsDetails');
+    expect(tw).not.toHaveProperty('salesCountFrom');
     expect(tw).not.toHaveProperty('salesNote');
     // December 9 was before the seller added them, though it is after the first of the month.
     const december = await statement(added.body.id, '2026-12');
@@ -362,9 +373,9 @@ describe('a client the import made from a code (real Postgres)', () => {
       name: 'JR',
       needsDetails: true,
       itemCount: 2,
-      createdAt: '2026-12-01T05:00:00.000Z',
+      salesCountFrom: '2026-12-01',
+      salesNote: "This client's sales count from December 1, 2026. Earlier sales stay yours.",
     });
-    expect(jr?.salesNote).toContain('count from December 1, 2026');
     const december = await statement(jr?.id ?? '', '2026-12', later);
     expect(december.body.lines.map((line) => [line.occurredOn, line.clientCode])).toEqual([
       ['2026-12-02', 'JR021'],

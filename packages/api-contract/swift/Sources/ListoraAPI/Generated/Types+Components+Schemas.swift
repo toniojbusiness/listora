@@ -21459,11 +21459,16 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Client/needsDetails`.
             public var needsDetails: Swift.Bool?
-            /// A sentence the app shows as given on the client's page: the day this client's sales
-            /// count from, such as `Listora added this client from the code on your listings. Their
-            /// sales count from December 1, 2026; earlier sales stay yours.` Present for a client
-            /// Listora made from a code; a client the seller added has none, and its sales count from
-            /// the moment it was added (`createdAt`).
+            /// The day this client's sales count from, in the seller's calendar, when one was set: the
+            /// first of the month for a client Listora made from a code, or the day the client was
+            /// moved to. A sale before it is the seller's own. Left out for a client whose sales count
+            /// from the moment it was added (`createdAt`), as for every client the seller adds.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/salesCountFrom`.
+            public var salesCountFrom: Swift.String?
+            /// A sentence the app shows as given on the client's page, present with `salesCountFrom`:
+            /// `This client's sales count from December 1, 2026. Earlier sales stay yours.`
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/Client/salesNote`.
@@ -21487,7 +21492,8 @@ extension Components {
             ///   - itemCount: Every item of this client in Listora, sold ones included.
             ///   - nextCode: The code this client's next item takes, such as `JR045`.
             ///   - needsDetails: Present and `true` for a client Listora made from a code on the seller's listings
-            ///   - salesNote: A sentence the app shows as given on the client's page: the day this client's sales
+            ///   - salesCountFrom: The day this client's sales count from, in the seller's calendar, when one was set: the
+            ///   - salesNote: A sentence the app shows as given on the client's page, present with `salesCountFrom`:
             ///   - createdAt:
             ///   - updatedAt:
             public init(
@@ -21503,6 +21509,7 @@ extension Components {
                 itemCount: Swift.Int32,
                 nextCode: Components.Schemas.ClientCode,
                 needsDetails: Swift.Bool? = nil,
+                salesCountFrom: Swift.String? = nil,
                 salesNote: Swift.String? = nil,
                 createdAt: Components.Schemas.Timestamp,
                 updatedAt: Components.Schemas.Timestamp
@@ -21519,6 +21526,7 @@ extension Components {
                 self.itemCount = itemCount
                 self.nextCode = nextCode
                 self.needsDetails = needsDetails
+                self.salesCountFrom = salesCountFrom
                 self.salesNote = salesNote
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
@@ -21536,6 +21544,7 @@ extension Components {
                 case itemCount
                 case nextCode
                 case needsDetails
+                case salesCountFrom
                 case salesNote
                 case createdAt
                 case updatedAt

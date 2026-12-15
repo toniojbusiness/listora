@@ -6,5 +6,6 @@ alter table listing_import_entry add constraint listing_import_entry_match_check
   check (match in ('sku', 'title_photos', 'seller'));
 
 alter table client
-  drop column counts_sales_from,
+  drop column sales_count_from_day,
+  drop column sales_count_from,
   drop column details_needed;

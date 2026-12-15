@@ -205,7 +205,9 @@ describe('client codes on imported listings (real Postgres)', () => {
       name: 'Jane Roe',
       color: 'teal',
       details_needed: false,
-      counts_sales_from: null,
+      // Its sales count from the moment the seller added it, as they did.
+      sales_count_from: null,
+      sales_count_from_day: null,
       next_code_number: 11,
     });
     expect(client?.created_at.toISOString()).toBe('2026-06-01T15:00:00.000Z');
@@ -578,14 +580,14 @@ describe('client codes on imported listings (real Postgres)', () => {
         .execute();
     }
 
-    it('is added on the first of the month, in the seller time zone', async () => {
+    it('counts from the first of the month, in the seller time zone', async () => {
       await sellerIsIn('America/New_York');
       harness.clock = new Date('2026-12-15T22:00:00Z');
       await harness.run('depop', [coded('a', 'JR001')]);
       const [client] = await clients();
-      expect(client).toMatchObject({ counts_sales_from: '2026-12-01' });
+      expect(client).toMatchObject({ sales_count_from_day: '2026-12-01' });
       // Midnight on December 1 in New York.
-      expect(client?.created_at.toISOString()).toBe('2026-12-01T05:00:00.000Z');
+      expect(client?.sales_count_from?.toISOString()).toBe('2026-12-01T05:00:00.000Z');
     });
 
     it('is the month the seller is in when the import runs, not the month UTC is in', async () => {
@@ -594,16 +596,27 @@ describe('client codes on imported listings (real Postgres)', () => {
       harness.clock = new Date('2027-01-01T03:00:00Z');
       await harness.run('depop', [coded('a', 'JR001')]);
       const [client] = await clients();
-      expect(client).toMatchObject({ counts_sales_from: '2026-12-01' });
-      expect(client?.created_at.toISOString()).toBe('2026-12-01T08:00:00.000Z');
+      expect(client).toMatchObject({ sales_count_from_day: '2026-12-01' });
+      expect(client?.sales_count_from?.toISOString()).toBe('2026-12-01T08:00:00.000Z');
     });
 
     it('counts in UTC for a seller whose time zone Listora does not know', async () => {
       harness.clock = new Date('2026-12-15T22:00:00Z');
       await harness.run('depop', [coded('a', 'JR001')]);
       const [client] = await clients();
-      expect(client).toMatchObject({ counts_sales_from: '2026-12-01' });
-      expect(client?.created_at.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+      expect(client).toMatchObject({ sales_count_from_day: '2026-12-01' });
+      expect(client?.sales_count_from?.toISOString()).toBe('2026-12-01T00:00:00.000Z');
+    });
+
+    it('leaves the day the client was added as it is: only the day its sales count from is set', async () => {
+      await sellerIsIn('America/New_York');
+      harness.clock = new Date('2026-12-15T22:00:00Z');
+      const before = Date.now();
+      await harness.run('depop', [coded('a', 'JR001')]);
+      const [client] = await clients();
+      // Added now, by the database's own clock, like any client.
+      expect(client?.created_at.getTime()).toBeGreaterThanOrEqual(before - 60_000);
+      expect(client?.created_at.getTime()).toBeLessThanOrEqual(Date.now() + 60_000);
     });
 
     it('keeps the date of a client already there, in a later month too', async () => {
@@ -614,8 +627,8 @@ describe('client codes on imported listings (real Postgres)', () => {
       await harness.run('depop', [coded('b', 'JR002')]);
       const [client, ...more] = await clients();
       expect(more).toEqual([]);
-      expect(client).toMatchObject({ counts_sales_from: '2026-12-01' });
-      expect(client?.created_at.toISOString()).toBe('2026-12-01T05:00:00.000Z');
+      expect(client).toMatchObject({ sales_count_from_day: '2026-12-01' });
+      expect(client?.sales_count_from?.toISOString()).toBe('2026-12-01T05:00:00.000Z');
     });
   });
 });

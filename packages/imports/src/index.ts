@@ -7,8 +7,6 @@ export { importedItem, sizeSystem, titleFrom } from './details.ts';
 export type { ImportedItem } from './details.ts';
 export { matchListing, titleSimilarity, titleWords } from './match.ts';
 export type { MatchCandidate, MatchListing, MatchResult } from './match.ts';
-export { monthStartIn } from './month-start.ts';
-export type { MonthStart } from './month-start.ts';
 export { HttpImportPhotoFetcher, importedPhoto, isPrivateAddress } from './photos.ts';
 export type { ImportedPhoto, ImportPhotoFetcher } from './photos.ts';
 export { answerImportQuestion, AnswerRefusedError } from './resolve.ts';

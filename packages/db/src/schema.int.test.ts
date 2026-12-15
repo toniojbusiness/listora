@@ -1011,7 +1011,8 @@ const COLUMNS = {
     'created_at',
     'updated_at',
     'details_needed',
-    'counts_sales_from',
+    'sales_count_from',
+    'sales_count_from_day',
   ],
   client_pickup: ['id', 'account_id', 'client_id', 'picked_up_on', 'created_at', 'updated_at'],
   client_agreement_page: [

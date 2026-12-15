@@ -1,10 +1,11 @@
 /**
- * Golden cases for the day a client the import makes counts from (month-start.ts): the first
- * of the month in the seller's time zone, and which sales that leaves the seller's own.
+ * Golden cases for the moment a day or a month begins in a time zone (zoned-time.ts), and what
+ * that means for the rule that reads it: a client whose sales count from the first of a month
+ * in the seller's time zone, and which sales that leaves the seller's own.
  */
 import { describe, expect, it } from 'vitest';
 
-import { isTimeZone, monthStartIn } from './month-start.ts';
+import { dayStartIn, isCalendarDay, isTimeZone, monthStartIn } from './zoned-time.ts';
 
 function start(timeZone: string, at: string): { day: string; at: string } {
   const found = monthStartIn(timeZone, new Date(at));
@@ -82,9 +83,32 @@ describe('the first of the month in the seller time zone', () => {
   });
 });
 
-describe('which sales count for a client added at the start of the month', () => {
-  // The rule every statement reads (SOLD_FOR_CLIENT in @listora/sales): the client was added on
-  // or before the moment of the sale.
+describe('the first moment of a named day', () => {
+  it.each([
+    ['New York in winter', 'America/New_York', '2026-12-01', '2026-12-01T05:00:00.000Z'],
+    ['New York in summer', 'America/New_York', '2026-07-04', '2026-07-04T04:00:00.000Z'],
+    ['the day the clocks go forward', 'America/New_York', '2026-03-08', '2026-03-08T05:00:00.000Z'],
+    ['the day after', 'America/New_York', '2026-03-09', '2026-03-09T04:00:00.000Z'],
+    ['Berlin', 'Europe/Berlin', '2026-09-21', '2026-09-20T22:00:00.000Z'],
+    ['UTC', 'UTC', '2026-09-21', '2026-09-21T00:00:00.000Z'],
+    ['a leap day', 'Asia/Tokyo', '2028-02-29', '2028-02-28T15:00:00.000Z'],
+  ])('%s', (_name, timeZone, day, expected) => {
+    expect(dayStartIn(timeZone, day).toISOString()).toBe(expected);
+  });
+
+  it('refuses a day that is none', () => {
+    for (const day of ['2026-02-30', '2026-13-01', '2026-1-1', 'December 1', '']) {
+      expect(isCalendarDay(day)).toBe(false);
+      expect(() => dayStartIn('UTC', day)).toThrow(RangeError);
+    }
+    expect(isCalendarDay('2028-02-29')).toBe(true);
+    expect(isCalendarDay('2027-02-29')).toBe(false);
+  });
+});
+
+describe('which sales count for a client whose sales count from the start of the month', () => {
+  // The rule every statement reads (SOLD_FOR_CLIENT in @listora/sales): the sale was at or
+  // after the moment the client's sales count from.
   const added = monthStartIn('America/New_York', new Date('2026-12-15T22:00:00Z')).at;
   const counts = (soldAt: string): boolean => added.getTime() <= new Date(soldAt).getTime();
 

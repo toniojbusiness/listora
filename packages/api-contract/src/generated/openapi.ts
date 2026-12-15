@@ -9610,11 +9610,16 @@ export interface components {
              */
             needsDetails?: boolean;
             /**
-             * @description A sentence the app shows as given on the client's page: the day this client's sales
-             *     count from, such as `Listora added this client from the code on your listings. Their
-             *     sales count from December 1, 2026; earlier sales stay yours.` Present for a client
-             *     Listora made from a code; a client the seller added has none, and its sales count from
-             *     the moment it was added (`createdAt`).
+             * Format: date
+             * @description The day this client's sales count from, in the seller's calendar, when one was set: the
+             *     first of the month for a client Listora made from a code, or the day the client was
+             *     moved to. A sale before it is the seller's own. Left out for a client whose sales count
+             *     from the moment it was added (`createdAt`), as for every client the seller adds.
+             */
+            salesCountFrom?: string;
+            /**
+             * @description A sentence the app shows as given on the client's page, present with `salesCountFrom`:
+             *     `This client's sales count from December 1, 2026. Earlier sales stay yours.`
              */
             salesNote?: string;
             createdAt: components["schemas"]["Timestamp"];

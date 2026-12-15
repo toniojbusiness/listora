@@ -226,7 +226,8 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
     expect(client).toMatchObject({
       name: 'Jane Roe',
       details_needed: false,
-      counts_sales_from: null,
+      sales_count_from: null,
+      sales_count_from_day: null,
       next_code_number: 31,
     });
     expect(client?.created_at.toISOString()).toBe('2026-06-01T15:00:00.000Z');
@@ -340,7 +341,7 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
     expect(await record()).toMatchObject({ clients_made: 1, to_clients: 2, to_own: 0 });
   });
 
-  it('adds a client it makes on the first of the month in the seller time zone, like an import', async () => {
+  it('counts the sales of a client it makes from the first of the month in the seller time zone, like an import', async () => {
     await owed();
     await harness.db
       .insertInto('today_summary_setting')
@@ -350,8 +351,8 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
     await imported([depop('Denim jacket\n\nJR001')]);
     await sort();
     const [client] = await clients();
-    expect(client).toMatchObject({ counts_sales_from: '2026-12-01', details_needed: true });
-    expect(client?.created_at.toISOString()).toBe('2026-12-01T05:00:00.000Z');
+    expect(client).toMatchObject({ sales_count_from_day: '2026-12-01', details_needed: true });
+    expect(client?.sales_count_from?.toISOString()).toBe('2026-12-01T05:00:00.000Z');
   });
 
   it("brings a draft that was never posted in step with the item's new code, and leaves a posted listing's line", async () => {
@@ -445,7 +446,8 @@ describe('the migration that leaves accounts owed the sort (real Postgres)', () 
         { account_id: waiting, finished_at: null, to_clients: 0, to_own: 0, left_unsorted: 0 },
       ]);
       expect(rows.some((row) => row.account_id === sorted || row.account_id === empty)).toBe(false);
-      // A client the seller already had keeps what it had: no details asked for, no date set.
+      // A client the seller adds is as before: no details asked for, and its sales count from the
+      // moment it was added.
       const client = await database.db
         .insertInto('client')
         .values({
@@ -455,9 +457,13 @@ describe('the migration that leaves accounts owed the sort (real Postgres)', () 
           code_letters: 'JR',
           color: 'teal',
         })
-        .returning(['details_needed', 'counts_sales_from'])
+        .returning(['details_needed', 'sales_count_from', 'sales_count_from_day'])
         .executeTakeFirstOrThrow();
-      expect(client).toEqual({ details_needed: false, counts_sales_from: null });
+      expect(client).toEqual({
+        details_needed: false,
+        sales_count_from: null,
+        sales_count_from_day: null,
+      });
     } finally {
       await database.close();
     }

@@ -1,14 +1,21 @@
 -- Client codes read from imported listings (docs/features/imports.md, "Client codes"): an item
 -- whose listing carries a client's code arrives as that client's, with that code.
 
--- A client the import made from a code in the seller's listings. `details_needed`: it still has
--- only its letters for a name, and the seller is to say who it is. `counts_sales_from`: the day
--- its sales count from, the first of the month the import made it in (the seller's time zone);
--- its `created_at` is that day's first moment, which is what the statements read. Null for a
--- client the seller added, whose sales count from the moment it was added.
+-- A client the import made from a code in the seller's listings still has only its letters
+-- for a name, and the seller is to say who it is.
+alter table client add column details_needed boolean not null default false;
+
+-- From when a client's sales count for it (docs/features/consignment.md, "Statements"): a sale
+-- is the client's only when it sold at or after this moment. Null, as for every client the
+-- seller adds: from the moment the client was added (`created_at`), the rule as it always
+-- was, so no client that exists changes by this migration. Set, it is the first moment of
+-- `sales_count_from_day` in the seller's time zone: the first of the month for a client an
+-- import makes, or the day an operator moved it to.
 alter table client
-  add column details_needed boolean not null default false,
-  add column counts_sales_from date;
+  add column sales_count_from timestamptz,
+  add column sales_count_from_day date,
+  add constraint client_sales_count_from_day_whole
+    check ((sales_count_from is null) = (sales_count_from_day is null));
 
 -- A merged listing may find its item by the client code its text carries.
 alter table listing_import_entry drop constraint listing_import_entry_match_check;
