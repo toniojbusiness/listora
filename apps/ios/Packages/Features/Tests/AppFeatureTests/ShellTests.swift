@@ -136,11 +136,12 @@ struct BusinessFeaturesTests {
         let business = try dependencies(launchOptions: DebugLaunchOptions(showsSampleBusiness: true)).business
         let entries = try #require(business.clients).entries()
         #expect(entries.map(\.title) == ["Everyone", "Client 1", "Client 2", "Client 3", "My own"])
-        // Every section of a client's page is drawn by a feature now (the sample stands in only
-        // for a section no feature registered): items, pickups, money, and the update.
-        #expect(business.clientPage.registered == ClientPageSection.allCases)
+        // A sample client's page has its items, pickups, and money. The real client updates stand
+        // aside for the sample (they are read from the server), and nothing stands in for them.
+        let drawn = ClientPageSection.allCases.filter { $0 != .updates }
+        #expect(business.clientPage.registered == drawn)
         let client = try #require(entries.first { $0.client != nil })
-        #expect(business.clientPage.views(for: client).map(\.section) == ClientPageSection.allCases)
+        #expect(business.clientPage.views(for: client).map(\.section) == drawn)
         // The seller's own items have no pickups, no split, and nobody to update.
         #expect(business.clientPage.views(for: .own).map(\.section) == [.inventory])
         #expect(business.screens.destinations == BusinessDestination.allCases)

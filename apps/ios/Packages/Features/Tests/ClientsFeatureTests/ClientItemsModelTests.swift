@@ -175,9 +175,10 @@ struct ClientItemsModelTests {
         #expect(model.clientItems.items.map(\.title) == [
             "Jane's first", "Jane's second", "Sam's first", "Sam's second", "Sam's uncoded",
         ])
-        // A client with no items yet has a group all the same; an item without a code comes last.
+        // A client with no items yet has a group all the same; an item without a code leads its
+        // client's group, as on the client's own list and Check codes: it needs the seller.
         #expect(model.groups.map(\.scope.title) == ["Client 1", "Client 2", "Client 3", "My own"])
-        #expect(model.groups.map { $0.items.map(\.code) } == [["JR001", "JR002"], ["SP001", "SP002", nil], [], []])
+        #expect(model.groups.map { $0.items.map(\.code) } == [["JR001", "JR002"], [nil, "SP001", "SP002"], [], []])
         #expect(model.groups.allSatisfy { $0.phase == .loaded })
         #expect(model.failure == nil)
         #expect(!model.isCutShort)

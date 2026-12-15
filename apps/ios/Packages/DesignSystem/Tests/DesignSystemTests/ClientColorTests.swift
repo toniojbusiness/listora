@@ -218,7 +218,9 @@ struct PhotoWallTests {
             width: 168,
             typeSize: .accessibility5,
         )
-        #expect(long.width <= 168)
+        // To the pixel: a measured size is rounded up to the screen's grid, a third of a point
+        // on an iPhone.
+        #expect(long.width <= 168.5)
         #expect(long.height > short.height * 1.8, "the tag was cut short: \(long)")
     }
 
