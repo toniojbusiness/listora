@@ -132,7 +132,7 @@ function available(deps: PhoneRouteDependencies): PhoneWorkDependencies {
   if (deps.phone === undefined) {
     throw new ApiError(
       'marketplace_action_unavailable',
-      "Listora can't run marketplace changes on your iPhone here.",
+      "Listora can't run marketplace changes on this device here.",
     );
   }
   return deps.phone;

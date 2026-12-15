@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import { PHONE_RUNTIME_VERSION, PHONE_UNUSED_CLAIM_SECONDS } from '@listora/automation';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createTestApi, type TestApi } from '../test-support.ts';
+import { createTestApi, fieldsOf, type TestApi } from '../test-support.ts';
 
 const SELLER = 'phone-seller@example.com';
 const NOW_SECONDS = Math.floor(Date.now() / 1000);
@@ -205,6 +205,121 @@ describe('the phone API (real Postgres)', () => {
       },
     });
     expect(malformed.status).toBe(422);
+  });
+
+  it('knows a device per account: a second account on the same device registers it before it links or claims', async () => {
+    const shared = randomUUID();
+    const pushToken = 'ef'.repeat(32);
+    const first = await api.signIn('phone-shared-first@example.com');
+    const second = await api.signIn('phone-shared-second@example.com');
+    const registerAs = (seller: string) =>
+      api.call('registerDevice', {
+        token: seller,
+        params: { installationId: shared },
+        body: {
+          name: 'Shared iPad',
+          platform: 'ios',
+          runtimeVersion: PHONE_RUNTIME_VERSION,
+          pushToken,
+        },
+      });
+    const linkAs = (seller: string) =>
+      api.call('linkMarketplaceSession', {
+        token: seller,
+        params: { marketplace: 'depop' },
+        body: { cookies: [depopCookie], installationId: shared },
+      });
+    const claimAs = (seller: string) =>
+      api.call('claimPhoneRun', {
+        token: seller,
+        body: { installationId: shared, runtimeVersion: PHONE_RUNTIME_VERSION },
+      });
+    const sessionOf = (seller: string) =>
+      api.call('getMarketplaceSession', { token: seller, params: { marketplace: 'depop' } });
+    const devices = () =>
+      api.db
+        .selectFrom('app_device')
+        .select(['id', 'account_id', 'push_token'])
+        .where('installation_id', '=', shared)
+        .orderBy('created_at')
+        .execute();
+
+    // The first account registers the device and links Depop on it.
+    expect((await registerAs(first)).body).toMatchObject({ pushEnabled: true });
+    expect((await linkAs(first)).status).toBe(201);
+
+    // The second account signs in on the same device, which keeps its installation id. Listora
+    // knows the device for the first account only: nothing links, and no work is handed out.
+    const refused = await linkAs(second);
+    expect(refused.status).toBe(422);
+    expect(refused.error).toMatchObject({
+      code: 'validation_failed',
+      message: 'Listora does not know this device yet. Try again in a moment.',
+    });
+    expect(fieldsOf(refused)).toEqual(['installationId']);
+    expect((await claimAs(second)).status).toBe(404);
+    expect(
+      (
+        await api.call('waitForPhoneWork', {
+          token: second,
+          query: { installationId: shared, waitSeconds: '1' },
+        })
+      ).status,
+    ).toBe(404);
+    expect((await sessionOf(second)).body).toMatchObject({ status: 'not_linked' });
+    expect(await devices()).toHaveLength(1);
+
+    // Once it registers, the device is the second account's too: a row of its own, with the
+    // push token (the device is signed in to this account now). The first account's row stays.
+    expect((await registerAs(second)).body).toMatchObject({
+      installationId: shared,
+      pushEnabled: true,
+    });
+    const [firstDevice, secondDevice] = await devices();
+    expect(firstDevice?.account_id).not.toBe(secondDevice?.account_id);
+    expect(firstDevice?.push_token).toBeNull();
+    expect(secondDevice?.push_token).toBe(pushToken);
+
+    // Now it links, and each account's Depop runs on its own row of the device.
+    expect((await linkAs(second)).status).toBe(201);
+    for (const seller of [first, second]) {
+      expect((await sessionOf(seller)).body).toMatchObject({
+        status: 'checking',
+        execution: { location: 'phone', deviceInstallationId: shared, deviceName: 'Shared iPad' },
+      });
+    }
+    const connections = await api.db
+      .selectFrom('marketplace_connection')
+      .select(['account_id', 'phone_device_id'])
+      .where('phone_device_id', 'in', [firstDevice?.id ?? '', secondDevice?.id ?? ''])
+      .execute();
+    expect(connections).toHaveLength(2);
+    expect(connections).toContainEqual({
+      account_id: firstDevice?.account_id,
+      phone_device_id: firstDevice?.id,
+    });
+    expect(connections).toContainEqual({
+      account_id: secondDevice?.account_id,
+      phone_device_id: secondDevice?.id,
+    });
+
+    // Each account claims only its own work, and an answer sent under the other account, as a
+    // run that outlived a sign-out would send it, reaches no run.
+    const firstRun = (await claimAs(first)).body.run;
+    const secondRun = (await claimAs(second)).body.run;
+    expect(firstRun).toMatchObject({ purpose: 'session_check', marketplace: 'depop' });
+    expect(secondRun).toMatchObject({ purpose: 'session_check', marketplace: 'depop' });
+    expect(firstRun?.id).not.toBe(secondRun?.id);
+    const crossed = await api.call('answerPhoneCall', {
+      token: second,
+      params: { runId: firstRun?.id ?? '', index: '0' },
+      body: {
+        installationId: shared,
+        answer: { type: 'ran', result: { ok: true, mutated: false, steps: [] } },
+      },
+    });
+    expect(crossed.status).toBe(404);
+    expect((await sessionOf(first)).body).toMatchObject({ status: 'checking' });
   });
 
   it('answers the open app the moment work is handed to its phone, and only waits otherwise', async () => {

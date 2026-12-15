@@ -111,7 +111,7 @@ export function registerMarketplaceSessionRoutes(
       if (device === undefined) {
         throw validationFailed(
           [{ field: 'installationId', message: 'This device is not registered.' }],
-          'Listora does not know this iPhone yet. Try again in a moment.',
+          'Listora does not know this device yet. Try again in a moment.',
         );
       }
       deviceId = device.id;
