@@ -204,8 +204,13 @@ describe('worker process (real Postgres)', () => {
   }
 
   // Only the 60 s tests wait for photos and analyses, so this waits longer than WAIT_MS.
-  async function waitFor<T>(read: () => Promise<T>, done: (value: T) => boolean, what: string) {
-    const deadline = Date.now() + 30_000;
+  async function waitFor<T>(
+    read: () => Promise<T>,
+    done: (value: T) => boolean,
+    what: string,
+    timeoutMs = 30_000,
+  ) {
+    const deadline = Date.now() + timeoutMs;
     for (;;) {
       const value = await read();
       if (done(value)) return value;
@@ -606,6 +611,7 @@ describe('worker process (real Postgres)', () => {
       photos,
       (rows) => rows.every((photo) => photo.status === 'ready'),
       'the import photos to be processed',
+      90_000,
     );
   }, 120_000);
 

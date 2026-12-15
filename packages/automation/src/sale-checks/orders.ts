@@ -133,7 +133,8 @@ type OrderEvent = z.infer<typeof orderEventSchema>;
  * Graphile runs lower numbers first. A sale a check found (`poll`) is recorded ahead of the
  * orders of the seller's sales history: its delists elsewhere start only once it is recorded,
  * and until then the item can sell a second time there. A history order starts none, and a
- * first read hands over hundreds of them, each with its sold listing's photos to fetch.
+ * first read hands over hundreds of them, each with its sold listing's photos to fetch: a found
+ * sale waits only for the few already being recorded.
  */
 export const SALE_ORDER_PRIORITY = { poll: -10, history: 0 } as const;
 

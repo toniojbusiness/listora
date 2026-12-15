@@ -118,9 +118,9 @@ export interface OperationWorker {
 }
 
 /**
- * `urgentTasks` jobs run at the same time. Two, as many as recorded sales before they had a
- * runner of their own: a sale waits behind one other at most, and a first read of a seller's
- * sales history (hundreds of orders at once) is recorded as fast as before.
+ * `urgentTasks` jobs run at the same time: two, the slots these jobs shared with every other job
+ * before they had a runner of their own, so a first read of a seller's sales history (hundreds
+ * of orders at once) is recorded no slower than before.
  */
 export const URGENT_TASK_CONCURRENCY = 2;
 
