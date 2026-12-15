@@ -16,6 +16,7 @@ import {
   requestAnalysis,
   type ItemAnalysisOutput,
 } from '@listora/analysis';
+import { orderEventPayload, queueSaleOrder } from '@listora/automation';
 import { CONNECTION_HEALTH_TASK, LocalTokenVault } from '@listora/connections';
 import {
   createInventoryItem,
@@ -34,6 +35,7 @@ import { contentWith } from '@listora/marketplaces/testing';
 import { TRUST_METRICS_TASK } from '@listora/observability';
 import { enqueueOperation, LIVENESS_APPLICATION_PREFIX } from '@listora/operations';
 import { graphilePhotoJobs, itemPhotoSet, storageKeys } from '@listora/photos';
+import { recordInboundEvent } from '@listora/sales';
 import { photoSetHash, sha256Hex } from '@listora/shared';
 import { createStorage, type ObjectStorage } from '@listora/storage';
 import { startNodeProcess, type StartedProcess } from '@listora/testing';
@@ -460,6 +462,152 @@ describe('worker process (real Postgres)', () => {
     // AI_AUTO_ESCALATE=off leaves the premium identification to the user.
     expect(others).toEqual([]);
   }, 60_000);
+
+  // The live account's first import (2026-12-15): a sale a check found was recorded 5 minutes
+  // later, behind the import's photos, and its delist elsewhere starts only once it is recorded.
+  it("records a sale a check found ahead of an import's photos, and delists it elsewhere", async () => {
+    await startWorker();
+    // The item is live on eBay and on Mercari, where it sells.
+    const { listing: onEbay, operation } = await createOperation();
+    await waitForOperation(operation.id, 'succeeded');
+    const mercari = await database.db
+      .insertInto('marketplace_connection')
+      .values({
+        account_id: accountId,
+        marketplace: 'mercari',
+        mode: 'automation',
+        status: 'connected',
+        token_ciphertext: Buffer.from('sealed session'),
+        runs_on: 'phone',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const sold = `sold-${onEbay.id}`;
+    await database.db
+      .insertInto('marketplace_listing')
+      .values({
+        account_id: accountId,
+        item_id: onEbay.item_id,
+        marketplace: 'mercari',
+        connection_id: mercari.id,
+        status: 'active',
+        external_listing_id: sold,
+      })
+      .execute();
+
+    // An import's photos: 75 listings of 4 photos each, every photo with its job, at once.
+    const upload = new Uint8Array(
+      await sharp({
+        create: { width: 1600, height: 1200, channels: 3, background: { r: 30, g: 90, b: 160 } },
+      })
+        .jpeg()
+        .toBuffer(),
+    );
+    const keys = Array.from({ length: 300 }, () =>
+      storageKeys.upload(accountId, crypto.randomUUID()),
+    );
+    for (const key of keys) await storage.put(key, upload, { contentType: 'image/jpeg' });
+    const imported = await inTransaction(database.db, async (trx) => {
+      const ids: string[] = [];
+      for (const [index, storageKey] of keys.entries()) {
+        if (index % 4 === 0) {
+          const item = await createInventoryItem(trx, accountId, { title: 'Imported listing' });
+          ids.push(item.id);
+        }
+        const photo = await trx
+          .insertInto('photo')
+          .values({
+            account_id: accountId,
+            item_id: ids.at(-1) ?? '',
+            position: index % 4,
+            role: index % 4 === 0 ? 'front' : 'detail',
+            storage_key: storageKey,
+            width: 1600,
+            height: 1200,
+            sha256: sha256Hex(upload),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        await graphilePhotoJobs.enqueue(trx, { accountId, photoId: photo.id });
+      }
+      return ids;
+    });
+    const photos = () =>
+      database.db
+        .selectFrom('photo')
+        .select(['status', 'processed_at'])
+        .where('account_id', '=', accountId)
+        .where('item_id', 'in', imported)
+        .execute();
+
+    // Then a sale check finds the order, as it hands every new order over (sale-checks/job.ts).
+    const order = {
+      externalOrderId: `order-${onEbay.id}`,
+      soldAt: new Date(),
+      shipped: false,
+      items: [{ externalListingId: sold, title: null, priceCents: 5500, currency: 'USD' as const }],
+    };
+    await inTransaction(database.db, async (trx) => {
+      const event = await recordInboundEvent(trx, {
+        accountId,
+        source: 'poll',
+        marketplace: 'mercari',
+        providerEventId: `order:${order.externalOrderId}`,
+        signatureOk: null,
+        payload: orderEventPayload(mercari.id, order),
+        externalUserId: null,
+      });
+      if (event.duplicate) throw new Error('the order was handed over before');
+      await queueSaleOrder(
+        trx,
+        { accountId, inboundEventId: event.id },
+        { connectionId: mercari.id, soldAt: order.soldAt, shipped: order.shipped },
+      );
+    });
+
+    // The sale is recorded while the photos still wait: none of them is ahead of it.
+    const sale = await waitFor(
+      () =>
+        database.db
+          .selectFrom('sale')
+          .select(['id', 'created_at', 'detection_source'])
+          .where('account_id', '=', accountId)
+          .where('external_order_id', '=', order.externalOrderId)
+          .executeTakeFirst(),
+      (row) => row !== undefined,
+      'the sale to be recorded',
+    );
+    expect(sale).toMatchObject({ detection_source: 'poll' });
+    const processedFirst = (await photos()).filter(
+      (photo) => photo.processed_at !== null && photo.processed_at <= (sale?.created_at ?? 0),
+    );
+    // Only the few the two slots finished while the sale's own job ran.
+    expect(processedFirst.length).toBeLessThan(30);
+
+    // Its delist elsewhere runs at once too: eBay shows it sold while photos still wait.
+    const delist = await waitFor(
+      () =>
+        database.db
+          .selectFrom('marketplace_operation')
+          .select(['id', 'kind', 'status'])
+          .where('account_id', '=', accountId)
+          .where('listing_id', '=', onEbay.id)
+          .where('origin', '=', 'auto_delist')
+          .executeTakeFirst(),
+      (row) => row?.status === 'succeeded',
+      'the delist on eBay',
+    );
+    expect(delist).toMatchObject({ kind: 'mark_sold' });
+    expect((await photos()).some((photo) => photo.status === 'processing')).toBe(true);
+    expect(fake.listings('ebay', onEbay.id)).toMatchObject([{ status: 'sold' }]);
+
+    // The import's photos are all processed after it.
+    await waitFor(
+      photos,
+      (rows) => rows.every((photo) => photo.status === 'ready'),
+      'the import photos to be processed',
+    );
+  }, 120_000);
 
   it('serves Poshmark assisted: a user task, and nothing sent to any marketplace', async () => {
     await startWorker();

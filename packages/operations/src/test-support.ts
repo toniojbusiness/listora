@@ -176,6 +176,7 @@ export async function createEngineHarness(prefix: string): Promise<EngineHarness
       return {
         poolId: worker.poolId,
         taskPoolId: worker.taskPoolId,
+        urgentTaskPoolId: worker.urgentTaskPoolId,
         async stop() {
           workers.delete(worker);
           await worker.stop();
