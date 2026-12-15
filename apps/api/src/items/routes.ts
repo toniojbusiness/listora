@@ -59,7 +59,8 @@ import {
   storageLocationSummary,
   updateItem,
 } from './repository.ts';
-import { DEFAULT_ITEM_SORT, itemSortTerms } from './sort.ts';
+import { itemSummarySales } from './sold.ts';
+import { DEFAULT_ITEM_SORT, itemListOrder } from './sort.ts';
 import { itemSummaryView, itemView } from './views.ts';
 
 export interface ItemRouteDependencies extends RouteDependencies {
@@ -74,6 +75,7 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
   contractRoute(app, deps, 'listItems', async ({ tenant, db, query }) => {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const sort = query.sort ?? DEFAULT_ITEM_SORT;
+    const order = itemListOrder(sort, query);
     const rows = await listItemRows(db, tenant, {
       statuses: query.status,
       search: query.q,
@@ -87,15 +89,16 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       after:
         query.cursor === undefined
           ? undefined
-          : decodeSortCursor(query.cursor, sort, itemSortTerms(sort)),
+          : decodeSortCursor(query.cursor, order.name, order.terms),
       limit,
     });
     const page = rows.slice(0, limit);
     const ids = page.map((row) => row.id);
-    const [covers, listingRows, owners] = await Promise.all([
+    const [covers, listingRows, owners, sales] = await Promise.all([
       coverPhotoRows(db, tenant, ids),
       itemListingRows(db, tenant, ids),
       itemOwnerViews(db, tenant, page),
+      itemSummarySales(db, tenant, page),
     ]);
     const states = await listingStates(db, tenant, [...listingRows.values()].flat());
     const listings = Map.groupBy(states, (state) => state.row.item_id);
@@ -110,10 +113,11 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
             deps.storage,
             listings.get(row.id),
             owners.get(row.id),
+            sales.get(row.id),
           ),
         ),
         ...(rows.length > limit && last
-          ? { nextCursor: encodeSortCursor(sort, last.sort_key) }
+          ? { nextCursor: encodeSortCursor(order.name, last.sort_key) }
           : {}),
       },
     };

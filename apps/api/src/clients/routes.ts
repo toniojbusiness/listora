@@ -23,6 +23,7 @@ import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import { coverPhotoRows, findItem, itemRowsByIds, lockItem } from '../items/repository.ts';
+import { itemSummarySales } from '../items/sold.ts';
 import { itemSummaryView, itemView } from '../items/views.ts';
 import { followItemReferences, itemListingRows } from '../listings/repository.ts';
 import { listingStates, type ListingViewContext } from '../listings/views.ts';
@@ -575,10 +576,11 @@ async function summaries(
 ) {
   const rows = await itemRowsByIds(db, tenant, itemIds);
   const ids = [...rows.keys()];
-  const [covers, listingRows, owners] = await Promise.all([
+  const [covers, listingRows, owners, sales] = await Promise.all([
     coverPhotoRows(db, tenant, ids),
     itemListingRows(db, tenant, ids),
     itemOwnerViews(db, tenant, [...rows.values()]),
+    itemSummarySales(db, tenant, [...rows.values()]),
   ]);
   const states = await listingStates(db, tenant, [...listingRows.values()].flat());
   const listings = Map.groupBy(states, (state) => state.row.item_id);
@@ -592,6 +594,7 @@ async function summaries(
             deps.storage,
             listings.get(row.id),
             owners.get(row.id),
+            sales.get(row.id),
           ),
         ]
       : [];

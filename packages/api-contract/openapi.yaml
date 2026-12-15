@@ -719,6 +719,8 @@ components:
       $ref: './components/schemas/items.yaml#/ItemChangeWaitResult'
     ItemSummary:
       $ref: './components/schemas/items.yaml#/ItemSummary'
+    ItemSummarySale:
+      $ref: './components/schemas/items.yaml#/ItemSummarySale'
     ItemPage:
       $ref: './components/schemas/items.yaml#/ItemPage'
     # ---------------------------------------------------------------- photos

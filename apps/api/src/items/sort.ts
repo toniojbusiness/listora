@@ -1,13 +1,16 @@
 /**
  * The orders of `listItems` (the contract's `ItemSort`, docs/features/sorting.md): each one's
- * terms over `inventory_item`, ending with the newest added first so ties keep one order.
+ * terms over `inventory_item`, ending with the newest added first so ties keep one order. A
+ * list of one owner's items in its page's order keeps what is still for sale on top
+ * (`itemListOrder`).
  */
-import type { ItemSort } from '@listora/api-contract';
+import type { ItemSort, KnownItemOwnership } from '@listora/api-contract';
 import { assertNever } from '@listora/shared';
 import { sql, type RawBuilder } from 'kysely';
 
 import { isStock } from '../pickups/stock.ts';
 import { epochMicroseconds, type SortTerm } from '../sorting.ts';
+import { IS_SOLD, SOLD_AT } from './sold.ts';
 
 export const DEFAULT_ITEM_SORT = 'added_newest' satisfies ItemSort;
 
@@ -25,6 +28,31 @@ const FIRST_LISTED_AT = sql`(
  * an item given back to its client.
  */
 const FOR_SALE = isStock();
+
+/**
+ * Where an item stands on its owner's page (docs/features/clients.md, "The order of a page"):
+ * what is still for sale first, then what sold, the newest sale first (one without a recorded
+ * sale after the dated ones), then what is neither: given back to its client, or archived. The
+ * two sale terms are the same for every item that did not sell, so the page's own order
+ * decides among those.
+ */
+const STANDING: SortTerm[] = [
+  {
+    value: sql`(case when ${FOR_SALE} then 0 when ${IS_SOLD} then 1 else 2 end)::bigint`,
+    direction: 'asc',
+    type: 'bigint',
+  },
+  {
+    value: sql`(case when ${IS_SOLD} then (${SOLD_AT} is null) else false end)`,
+    direction: 'asc',
+    type: 'boolean',
+  },
+  {
+    value: sql`(case when ${IS_SOLD} then coalesce(${epochMicroseconds(SOLD_AT)}, 0) else 0 end)::bigint`,
+    direction: 'desc',
+    type: 'bigint',
+  },
+];
 
 /** The number of the item's client ("Client 1"); null for an item that is no client's. */
 const CLIENT_NUMBER = sql`(
@@ -49,6 +77,16 @@ const CLIENT_CODE: SortTerm[] = [
     direction: 'asc',
     type: 'bigint',
   },
+];
+
+/** Clients' items, then the seller's own, then the unsorted; the clients by number. */
+const BY_CLIENT: SortTerm[] = [
+  {
+    value: sql`(case inventory_item.ownership when 'client' then 0 when 'own' then 1 else 2 end)::bigint`,
+    direction: 'asc',
+    type: 'bigint',
+  },
+  { value: sql`coalesce(${CLIENT_NUMBER}, 0)::bigint`, direction: 'asc', type: 'bigint' },
 ];
 
 /** A nullable value's terms: rows without one last, then the value in `direction`. */
@@ -120,20 +158,57 @@ export function itemSortTerms(sort: ItemSort): SortTerm[] {
         NEWEST_ADDED,
       ];
     case 'client':
-      // Clients' items, then the seller's own, then the unsorted; a client's by number.
-      return [
-        {
-          value: sql`(case inventory_item.ownership when 'client' then 0 when 'own' then 1 else 2 end)::bigint`,
-          direction: 'asc',
-          type: 'bigint',
-        },
-        { value: sql`coalesce(${CLIENT_NUMBER}, 0)::bigint`, direction: 'asc', type: 'bigint' },
-        ...CLIENT_CODE,
-        NEWEST_ADDED,
-      ];
+      return [...BY_CLIENT, ...CLIENT_CODE, NEWEST_ADDED];
     case 'client_code':
       return [...CLIENT_CODE, NEWEST_ADDED];
     default:
       return assertNever(sort);
+  }
+}
+
+/** The order of one list: its terms, and the name its cursors carry. */
+export interface ItemListOrder {
+  /**
+   * `sort`, or another name where the list's filters change the order, so a cursor issued for
+   * one of the two never continues the other.
+   */
+  name: string;
+  terms: SortTerm[];
+}
+
+/** The filters of a list that say whose items it is of. */
+export interface ItemListOwner {
+  ownership?: KnownItemOwnership | undefined;
+  clientId?: string | undefined;
+}
+
+/**
+ * The order of a list. One held to an owner (`ownership` or `clientId`: a client's page,
+ * Everyone, My own, To sort) in the order those pages ask for (`client_code`, `client`, or
+ * `added_newest`, which is also no `sort` at all) is that owner's page: what is still for sale
+ * leads it, what sold follows, newest sale first, and what was given back or archived comes
+ * last (`STANDING`), each client's items together under `client`. The apps ask for the pages
+ * this way and show them as answered, so the page's order is decided here. Every other list is
+ * in `sort` as it reads: the orders a seller picks by name stay what their names say.
+ */
+export function itemListOrder(sort: ItemSort, owner: ItemListOwner): ItemListOrder {
+  const isOwnerPage = owner.ownership !== undefined || owner.clientId !== undefined;
+  const terms = isOwnerPage ? ownerPageTerms(sort) : undefined;
+  return terms === undefined
+    ? { name: sort, terms: itemSortTerms(sort) }
+    : { name: `${sort}+sold_last`, terms };
+}
+
+/** An owner's page in `sort`; undefined for an order no page asks for. */
+function ownerPageTerms(sort: ItemSort): SortTerm[] | undefined {
+  switch (sort) {
+    case 'added_newest':
+      return [...STANDING, NEWEST_ADDED];
+    case 'client':
+      return [...BY_CLIENT, ...STANDING, ...CLIENT_CODE, NEWEST_ADDED];
+    case 'client_code':
+      return [...STANDING, ...CLIENT_CODE, NEWEST_ADDED];
+    default:
+      return undefined;
   }
 }

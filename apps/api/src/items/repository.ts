@@ -24,7 +24,7 @@ import type { Tenant } from '../tenancy.ts';
 import type { DetailColumns, FieldProvenance } from './details.ts';
 import type { PhotoRow } from '../photos/mapping.ts';
 import { hasStatus } from '../pickups/stock.ts';
-import { itemSortTerms } from './sort.ts';
+import { itemListOrder } from './sort.ts';
 
 /**
  * Listing statuses that are not live on a marketplace (contract: `deleteItem`): never posted,
@@ -136,8 +136,8 @@ export interface ItemListFilter {
 export type SortedItemRow = InventoryItem & { sort_key: SortValue[] };
 
 /**
- * In `sort` (`itemSortTerms`), which ends with the id: item ids are UUIDv7, so every order ties
- * last on creation order. Returns up to `limit + 1` rows so the caller can tell whether another
+ * In the list's order (`itemListOrder`: `sort`, or an owner's page in it), which ends with the
+ * id: item ids are UUIDv7, so every order ties last on creation order. Returns up to `limit + 1` rows so the caller can tell whether another
  * page exists.
  */
 export async function listItemRows(
@@ -203,7 +203,7 @@ export async function listItemRows(
       )`,
     );
   }
-  return sortedRows(query, itemSortTerms(filter.sort), filter.after)
+  return sortedRows(query, itemListOrder(filter.sort, filter).terms, filter.after)
     .limit(filter.limit + 1)
     .execute();
 }
