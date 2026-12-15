@@ -40,9 +40,31 @@ export function clientView(row: ClientRow, itemCount: number): Client {
       row.code_letters,
       Math.min(row.next_code_number, MAX_CLIENT_CODE_NUMBER),
     ),
+    ...(row.details_needed ? { needsDetails: true } : {}),
+    ...(row.counts_sales_from === null ? {} : { salesNote: salesNote(row.counts_sales_from) }),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
+}
+
+const LONG_DAY = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+/**
+ * What a client's page says of a client the import made from a code
+ * (docs/features/imports.md, "From when a client's sales count"): the day their sales count
+ * from, `day` as `YYYY-MM-DD`. A sale before it stays the seller's own.
+ */
+export function salesNote(day: string): string {
+  const shown = LONG_DAY.format(new Date(`${day}T00:00:00Z`));
+  return (
+    'Listora added this client from the code on your listings. ' +
+    `Their sales count from ${shown}; earlier sales stay yours.`
+  );
 }
 
 export function pickupView(row: ClientPickupRow, itemCount: number): ClientPickup {

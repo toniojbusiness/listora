@@ -21452,6 +21452,22 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Client/nextCode`.
             public var nextCode: Components.Schemas.ClientCode
+            /// Present and `true` for a client Listora made from a code on the seller's listings
+            /// (docs/features/imports.md) that still has only its letters for a name: the app asks
+            /// the seller to say who it is. Saving the client under a name of its own ends it.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/needsDetails`.
+            public var needsDetails: Swift.Bool?
+            /// A sentence the app shows as given on the client's page: the day this client's sales
+            /// count from, such as `Listora added this client from the code on your listings. Their
+            /// sales count from December 1, 2026; earlier sales stay yours.` Present for a client
+            /// Listora made from a code; a client the seller added has none, and its sales count from
+            /// the moment it was added (`createdAt`).
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/salesNote`.
+            public var salesNote: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Client/createdAt`.
             public var createdAt: Components.Schemas.Timestamp
             /// - Remark: Generated from `#/components/schemas/Client/updatedAt`.
@@ -21470,6 +21486,8 @@ extension Components {
             ///   - payoutMethod:
             ///   - itemCount: Every item of this client in Listora, sold ones included.
             ///   - nextCode: The code this client's next item takes, such as `JR045`.
+            ///   - needsDetails: Present and `true` for a client Listora made from a code on the seller's listings
+            ///   - salesNote: A sentence the app shows as given on the client's page: the day this client's sales
             ///   - createdAt:
             ///   - updatedAt:
             public init(
@@ -21484,6 +21502,8 @@ extension Components {
                 payoutMethod: Components.Schemas.ClientPayoutMethod? = nil,
                 itemCount: Swift.Int32,
                 nextCode: Components.Schemas.ClientCode,
+                needsDetails: Swift.Bool? = nil,
+                salesNote: Swift.String? = nil,
                 createdAt: Components.Schemas.Timestamp,
                 updatedAt: Components.Schemas.Timestamp
             ) {
@@ -21498,6 +21518,8 @@ extension Components {
                 self.payoutMethod = payoutMethod
                 self.itemCount = itemCount
                 self.nextCode = nextCode
+                self.needsDetails = needsDetails
+                self.salesNote = salesNote
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
             }
@@ -21513,6 +21535,8 @@ extension Components {
                 case payoutMethod
                 case itemCount
                 case nextCode
+                case needsDetails
+                case salesNote
                 case createdAt
                 case updatedAt
             }

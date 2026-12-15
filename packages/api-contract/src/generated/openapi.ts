@@ -9603,6 +9603,20 @@ export interface components {
             itemCount: number;
             /** @description The code this client's next item takes, such as `JR045`. */
             nextCode: components["schemas"]["ClientCode"];
+            /**
+             * @description Present and `true` for a client Listora made from a code on the seller's listings
+             *     (docs/features/imports.md) that still has only its letters for a name: the app asks
+             *     the seller to say who it is. Saving the client under a name of its own ends it.
+             */
+            needsDetails?: boolean;
+            /**
+             * @description A sentence the app shows as given on the client's page: the day this client's sales
+             *     count from, such as `Listora added this client from the code on your listings. Their
+             *     sales count from December 1, 2026; earlier sales stay yours.` Present for a client
+             *     Listora made from a code; a client the seller added has none, and its sales count from
+             *     the moment it was added (`createdAt`).
+             */
+            salesNote?: string;
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
         };

@@ -55,7 +55,7 @@ export interface PreparedSoldItem {
 
 export type SoldItemDependencies = Pick<
   ImportApplyDependencies,
-  'storage' | 'photos' | 'photoJobs'
+  'storage' | 'photos' | 'photoJobs' | 'now'
 > & {
   logger: Logger;
 };
@@ -77,7 +77,7 @@ export function soldItemMaker(deps: SoldItemDependencies): SoldItemMaker<Prepare
 
 /** The item and its sold listing, in the sale's transaction; the sale is recorded on them after. */
 export async function createSoldItem(
-  deps: Pick<ImportApplyDependencies, 'storage' | 'photoJobs'>,
+  deps: Pick<ImportApplyDependencies, 'storage' | 'photoJobs' | 'now'>,
   trx: DbTransaction,
   prepared: PreparedSoldItem,
 ): Promise<{ itemId: string; listingId: string | null }> {
@@ -88,6 +88,7 @@ export async function createSoldItem(
     trx,
     source.accountId,
     listingClientCode(columns ?? { title: details.title, description: null, sku: null }),
+    deps.now?.(),
   );
   const item = await createInventoryItem(trx, source.accountId, {
     ...owner.columns,

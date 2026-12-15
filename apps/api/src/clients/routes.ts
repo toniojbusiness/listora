@@ -138,9 +138,12 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
       if (!current) throw notFound('Client');
       const values = checkedValues(body, body.color);
       await refuseTakenLetters(trx, tenant, values.code_letters, current.id);
-      const row = await updateClient(trx, tenant, current.id, values).catch(
-        translateClientWriteError,
-      );
+      // A client the import made from a code has its details once the seller gives it a name
+      // of its own; until then it still asks for them.
+      const row = await updateClient(trx, tenant, current.id, {
+        ...values,
+        details_needed: current.details_needed && values.name === current.name,
+      }).catch(translateClientWriteError);
       return { status: 200, body: await clientWithCount(trx, tenant, row) };
     }),
   );

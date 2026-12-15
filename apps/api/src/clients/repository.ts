@@ -117,7 +117,7 @@ export async function updateClient(
   trx: DbTransaction,
   tenant: Tenant,
   clientId: string,
-  values: ClientValues,
+  values: ClientValues & { details_needed: boolean },
 ): Promise<ClientRow> {
   return trx
     .updateTable('client')

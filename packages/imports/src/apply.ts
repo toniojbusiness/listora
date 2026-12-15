@@ -60,6 +60,8 @@ export interface ImportApplyDependencies {
   /** The photo pipeline's queue (tests record jobs instead). */
   photoJobs?: PhotoJobQueue;
   logger: Logger;
+  /** The clock a client the import makes is added by (tests set it). */
+  now?: () => Date;
 }
 
 export interface ImportApplyPayload {
@@ -217,10 +219,14 @@ async function decide(
       // The item is now one whose listing carries a code: it takes the code while nobody has
       // sorted it (the client's lock, then the item's, before its new listing holds it).
       if (code !== null && result.match !== 'code') {
-        await sortItemByCode(trx, entry.account_id, result.itemId, code, {
-          actor: 'marketplace',
-          changes: listingAudit(entry),
-        });
+        await sortItemByCode(
+          trx,
+          entry.account_id,
+          result.itemId,
+          code,
+          { actor: 'marketplace', changes: listingAudit(entry) },
+          deps.now?.(),
+        );
       }
       const listingId = await insertListing(trx, entry, listing, result.itemId);
       if (listingId === null) {
@@ -266,7 +272,7 @@ async function decide(
  * listing carries, with that code, else the seller's own.
  */
 export async function createItem(
-  deps: Pick<ImportApplyDependencies, 'storage' | 'photoJobs'>,
+  deps: Pick<ImportApplyDependencies, 'storage' | 'photoJobs' | 'now'>,
   trx: DbTransaction,
   entry: EntryRow,
   listing: ListedListing,
@@ -274,7 +280,7 @@ export async function createItem(
   photos: readonly ImportedPhoto[],
   code: ListingClientCode | null,
 ): Promise<string> {
-  const owner = await ownerByCode(trx, entry.account_id, code);
+  const owner = await ownerByCode(trx, entry.account_id, code, deps.now?.());
   const item = await createInventoryItem(trx, entry.account_id, {
     ...owner.columns,
     title: details.title,

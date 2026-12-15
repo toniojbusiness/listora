@@ -16241,6 +16241,22 @@ components:
         nextCode:
           $ref: '#/components/schemas/ClientCode'
           description: The code this client's next item takes, such as `JR045`.
+        needsDetails:
+          type: boolean
+          description: |
+            Present and `true` for a client Listora made from a code on the seller's listings
+            (docs/features/imports.md) that still has only its letters for a name: the app asks
+            the seller to say who it is. Saving the client under a name of its own ends it.
+        salesNote:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: |
+            A sentence the app shows as given on the client's page: the day this client's sales
+            count from, such as `Listora added this client from the code on your listings. Their
+            sales count from December 1, 2026; earlier sales stay yours.` Present for a client
+            Listora made from a code; a client the seller added has none, and its sales count from
+            the moment it was added (`createdAt`).
         createdAt:
           $ref: '#/components/schemas/Timestamp'
         updatedAt:
