@@ -387,7 +387,7 @@ test("a client's page keeps what sold under what is for sale, and says what it s
   const mark = runMark();
   const letters = freshLetters();
   const added = await request.post(`${STACK_API_URL}/v1/clients`, {
-    headers: { authorization: bearer },
+    headers: { authorization: bearer, 'Idempotency-Key': crypto.randomUUID() },
     data: { name: `Ada Quill ${mark}`, codeLetters: letters },
   });
   expect(added.ok()).toBe(true);
