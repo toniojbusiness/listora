@@ -115,8 +115,8 @@ money, and the updates, in that order. A section nobody draws for a page is left
   never `unsorted`: it is the client's whose code its listing carries, with that code, or the
   seller's own ([imports.md](imports.md#client-codes)). A code whose letters no client has
   makes the client: its letters stand in for its name, `needsDetails` says it still needs its
-  details, and `salesNote` says from which day its sales count. Saving the client under a name
-  of its own (`replaceClient`) ends `needsDetails`.
+  details, and `salesCountFrom` and `salesNote` say from which day its sales count. Saving the
+  client under a name of its own (`replaceClient`) ends `needsDetails`.
 
 ## Codes
 
@@ -296,8 +296,10 @@ the page), `AgreementDraftModel` (the sheet), `AgreementViewerModel` and `Agreem
 
 Clients: `listClients` (by number, with `unsortedItemCount` and `ownItemCount`), `createClient`,
 `getClient`, `replaceClient` (the details as a whole; the number stays), `deleteClient` (only a
-client with no items), `suggestClientCodeLetters`. `Client` carries `needsDetails` and
-`salesNote` for a client the import made from a code ([imports.md](imports.md#client-codes)). Pickups: `listClientPickups`,
+client with no items), `suggestClientCodeLetters`. `Client` carries `needsDetails` for a
+client the import made from a code ([imports.md](imports.md#client-codes)), and
+`salesCountFrom` with `salesNote` for a client whose sales count from a day of its own
+([consignment.md](consignment.md#from-when-a-clients-sales-count)). Pickups: `listClientPickups`,
 `createClientPickup`, `replaceClientPickup`, `deleteClientPickup` (only one with no items).
 Items: `setItemsOwner` (up to 200 items to a client or to the seller's own) and
 `setItemClientCode`. The signed agreement: `getClientAgreement` (the pages, in order; none when
@@ -387,10 +389,11 @@ Migrations `20261214013633_clients` and `20261214060809_client_agreement`.
 - `client`: `number` (unique in the account), `name`, `code_letters` (2 to 4 capitals, unique in
   the account), `next_code_number` (one past the highest code number used), `color` (one of
   `CLIENT_COLORS`), `phone`, `email`, `update_cadence` (`CLIENT_UPDATE_CADENCES`), `payout_label`,
-  and `payout_handle` (only with a label). `details_needed` and `counts_sales_from` are set
-  only for a client the import made (migration `20261215225000_imported_client_codes`,
-  [imports.md](imports.md#data)); `created_at` is when the client was added, which the
-  statements read.
+  and `payout_handle` (only with a label). `details_needed` is set for a client the import
+  made, and `sales_count_from` with `sales_count_from_day` for a client whose sales count from
+  a day of its own (migration `20261215225000_imported_client_codes`,
+  [consignment.md](consignment.md#from-when-a-clients-sales-count)); `created_at` is when the
+  client was added.
 - `client_pickup`: `client_id` and `picked_up_on`. Deleting a client deletes its pickups.
 - `inventory_item` gained `ownership` (`ITEM_OWNERSHIPS`, `unsorted` by default, so every
   existing item is unsorted), `client_id` (set exactly when the item is a client's), `client_code`

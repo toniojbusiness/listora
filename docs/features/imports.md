@@ -210,20 +210,21 @@ client by number only.
 
 ### From when a client's sales count
 
-A sale counts for a client only when it sold at or after the moment the client was added
-([consignment.md](consignment.md#statements)). A client the seller adds is added the moment
-she adds it. A client the import makes is added at the **start of the month it is made in, in
-the seller's time zone** (`monthStartIn`, `month-start.ts`): that month's sales of its items
-count for it, and every earlier month stays the seller's own, as it was settled before
-Listora knew the client. `client.counts_sales_from` keeps the day, `client.created_at` is its
-first moment (the column the statements read, so no statement query changed), and the client's
-page says it in the server's words (`Client.salesNote`): "Listora added this client from the
-code on your listings. Their sales count from December 1, 2026; earlier sales stay yours."
+A sale counts for a client only when it sold at or after the moment the client's sales count
+from ([consignment.md](consignment.md#from-when-a-clients-sales-count)). A client the seller
+adds counts from the moment she added it. A client the import makes counts from the **start of
+the month it is made in, in the seller's time zone** (`monthStartIn` in `@listora/shared`):
+that month's sales of its items count for it, and every earlier month stays the seller's own,
+as it was settled before Listora knew the client. `client.sales_count_from` is that moment and
+`client.sales_count_from_day` its day; the client's page says it in the server's words
+(`Client.salesNote`): "This client's sales count from December 1, 2026. Earlier sales stay
+yours." The day the client was added (`created_at`) is the day the import made it.
 
 The seller's time zone is the one the app reports with the Today screen
 (`today_summary_setting.time_zone`, [today.md](today.md)), the zone Today counts the seller's
-day in; UTC for an account that has reported none. A client that already exists keeps its
-date, whoever added it and whatever is imported later.
+day in; UTC for an account that has reported none. A client that already exists keeps what it
+has, whoever added it and whatever is imported later: the import sets a day only on a client
+it makes.
 
 ### Items imported before
 
@@ -292,7 +293,7 @@ marketplace is configured.
 - The match, the details and category mapping (with the categories of the captain's own Mercari
   listings), and the API (`apps/api/src/imports/imports.int.test.ts`).
 - Client codes: the golden cases of what is and is not a code (`client-code.test.ts`), the
-  first of the month in a time zone (`month-start.test.ts`), and on Postgres
+  first of the month in a time zone (`packages/shared/src/zoned-time.test.ts`), and on Postgres
   (`client-codes.int.test.ts`) the client made from a code, the seller's own without one, a
   client the seller already has, one code on two listings of a marketplace, one code on two
   marketplaces, a code against title and photos, an item the seller sorted, importing again,
@@ -303,6 +304,9 @@ marketplace is configured.
 - Through the API (`apps/api/src/imports/client-codes.int.test.ts`): what a made client's page
   says, the mark that it needs its details, and its statements around the first of the month
   in the seller's time zone, next to a client the seller added.
+- As processes (`apps/worker/src/listing-import-codes.int.test.ts`): a real worker and browser
+  runner, headless Chromium, and the fake Depop site: the worker sorts earlier items at start,
+  an import of two pages sorts each listing by its code, and a second import changes nothing.
 - The app: `ImportFeatureTests` and `ListOnTheOthersTests`.
 
 ## Live verification (2026-10-27)
@@ -338,8 +342,9 @@ Migration `20261027194404_listing_imports`:
 Migration `20261215225000_imported_client_codes`:
 
 - `client.details_needed` (the import made the client and it still has only its letters for a
-  name) and `client.counts_sales_from` (the day an import-made client's sales count from; null
-  for a client the seller added).
+  name), and `client.sales_count_from` with `client.sales_count_from_day` (the moment a
+  client's sales count from and its day; both null for a client that counts from the moment it
+  was added, [consignment.md](consignment.md#from-when-a-clients-sales-count)).
 - `listing_import_entry.match` gains `code`: the listing found its item by its client code.
 - `imported_item_sort`: an account owed the one sort of earlier items, and what the sort did,
   in counts.
@@ -354,8 +359,9 @@ Migration `20261215225000_imported_client_codes`:
   AWS (Mercari's was fetched from the Mac).
 - `listing_import_entry` keeps each listing's read until the import is deleted; a retention rule
   can follow.
-- The app does not yet show `Client.needsDetails` or `Client.salesNote`; until it does, a
-  client the import made shows under its letters as its name.
+- The app does not yet show `Client.needsDetails`, `Client.salesCountFrom`, or
+  `Client.salesNote`; until it does, a client the import made shows under its letters as its
+  name.
 - A listing's code line stays in the item's description, so a listing Listora posts for that
   item elsewhere shows the code twice: the seller's line and Listora's `SKU:` line.
 - A listing whose code another item has is told apart only by having no code on its client's
