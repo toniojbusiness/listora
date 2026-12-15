@@ -11,24 +11,16 @@ import {
   CheckRow,
   ClientMark,
   List,
-  Money,
   Page,
   Row,
   Stack,
-  StatusBadge,
   Thumbnail,
   toast,
 } from '../../design/index.ts';
 import { MAX_ITEMS, useItems } from './api.ts';
 import { ItemCodesDialog } from './ItemCodesDialog.tsx';
-import { ItemsBlock } from './ItemLines.tsx';
-import {
-  displayTitle,
-  statusDisplay,
-  thumbnailUrl,
-  type Client,
-  type ItemSummary,
-} from './items.ts';
+import { ItemPriceAndStatus, ItemsBlock } from './ItemLines.tsx';
+import { displayTitle, thumbnailUrl, type Client, type ItemSummary } from './items.ts';
 import {
   itemsNeedingCode,
   MoveItemsDialog,
@@ -137,12 +129,7 @@ export function SortingPage() {
                         toggle(item);
                       }}
                       leading={<Thumbnail src={thumbnailUrl(item)} />}
-                      trailing={
-                        <>
-                          {item.listPrice === undefined ? null : <Money amount={item.listPrice} />}
-                          <StatusBadge variant="inline" status={statusDisplay(item)} />
-                        </>
-                      }
+                      trailing={<ItemPriceAndStatus item={item} />}
                     />
                   ))}
                 </List>

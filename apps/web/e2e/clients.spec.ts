@@ -1,7 +1,7 @@
 // The clients' screens against the local stack's real API, on the built files under the deployed
 // site's headers: adding a client and the letters warning, changing the color, To sort with the
-// next codes, a typed code that clashes, Everyone lined up by code, and an item moved to My own
-// leaving its client's page.
+// next codes, a typed code that clashes, Everyone lined up by code, an item moved to My own
+// leaving its client's page, and a client's page with what sold under what is still for sale.
 //
 // The stack is shared by both browsers and by the other screens' tests, so every test makes its
 // own invented items and client, names them apart, and looks only at those.
@@ -312,7 +312,11 @@ test('Everyone lines items up by code, and an item moved to My own leaves its cl
   await expect(group.getByRole('listitem').filter({ hasText: earlier.title })).toContainText(
     earlier.clientCode,
   );
-  const shown = (await group.getByText(/^JR\d+$/u).allInnerTexts()).map(numberOf);
+  // (The ones for sale lead the group; what another test sold or gave back is under them.)
+  const forSale = group
+    .getByRole('listitem')
+    .filter({ hasNotText: /\b(?:Sold|Shipped|Returned|Archived)\b/u });
+  const shown = (await forSale.getByText(/^JR\d+$/u).allInnerTexts()).map(numberOf);
   expect(shown.length).toBeGreaterThanOrEqual(2);
   expect(shown).toEqual(shown.toSorted((left, right) => left - right));
   expect(numberOf(later.clientCode)).toBe(numberOf(earlier.clientCode) + 1);
@@ -361,6 +365,95 @@ test('Everyone lines items up by code, and an item moved to My own leaves its cl
   const own = main(page).getByRole('list', { name: 'My own items' });
   await expect(own.getByRole('link', { name: earlier.title })).toBeVisible();
   await expect(own.getByText(earlier.clientCode)).toHaveCount(0);
+  expect(refused).toEqual([]);
+});
+
+test("a client's page keeps what sold under what is for sale, and says what it sold for and when", async ({
+  page,
+  request,
+}) => {
+  requireStack();
+  const refused = watchPolicy(page);
+  // The page's own bearer, to add a client and record a sale as the iPad would.
+  let bearer = '';
+  page.on('request', (sent) => {
+    if (sent.url().startsWith(STACK_API_URL)) bearer = sent.headers()['authorization'] ?? bearer;
+  });
+  await signIn(page, request, '/clients');
+  await expect(main(page).getByRole('heading', { level: 1, name: 'Everyone' })).toBeVisible();
+  await expect.poll(() => bearer).not.toBe('');
+
+  // A client of this test's own, so nothing another test sold is on their page.
+  const mark = runMark();
+  const letters = freshLetters();
+  const added = await request.post(`${STACK_API_URL}/v1/clients`, {
+    headers: { authorization: bearer },
+    data: { name: `Ada Quill ${mark}`, codeLetters: letters },
+  });
+  expect(added.ok()).toBe(true);
+  const client = (await added.json()) as SeededClient;
+  const owner = { ownership: 'client', clientId: client.id } as const;
+  const first = await seedItem(request, `Wool coat ${mark}`, owner);
+  const second = await seedItem(request, `Silk scarf ${mark}`, owner);
+  const third = await seedItem(request, `Linen shirt ${mark}`, owner);
+  const fourth = await seedItem(request, `Plaid skirt ${mark}`, owner);
+
+  // The first and the third sell, the third a day before the first.
+  const sell = async (item: SeededItem, soldAt: string, amountCents: number): Promise<void> => {
+    const sold = await request.post(`${STACK_API_URL}/v1/sales`, {
+      headers: { authorization: bearer, 'Idempotency-Key': crypto.randomUUID() },
+      data: {
+        marketplace: 'depop',
+        items: [{ itemId: item.id, salePrice: { amountCents, currency: 'USD' } }],
+        soldAt,
+      },
+    });
+    expect(sold.status()).toBe(201);
+  };
+  await sell(third, '2026-12-05T17:00:00.000Z', 31_00);
+  await sell(first, '2026-12-06T17:00:00.000Z', 64_00);
+
+  await page.goto(`${STACK_ORIGIN}/clients/${client.id}`);
+  await expect(
+    main(page).getByRole('heading', {
+      level: 1,
+      name: `Client ${String(client.number)} - ${client.name} - ${letters}`,
+    }),
+  ).toBeVisible();
+  const label = `Client ${String(client.number)}'s items`;
+
+  // A sold item's card still has its code, and says what it sold for and the day it sold.
+  const wall = main(page).getByRole('list', { name: label });
+  const card = wall.getByRole('listitem').filter({ hasText: first.title });
+  await expect(card).toContainText(`${letters}001`);
+  await expect(card).toContainText('$64.00');
+  await expect(card).toContainText('Sold Dec 6');
+  await expect(wall.getByRole('listitem').filter({ hasText: second.title })).toContainText(
+    'Ready to list',
+  );
+
+  // The plain list, top to bottom: for sale by code, then sold with the newest sale first.
+  await main(page).getByRole('radio', { name: 'List' }).check();
+  const rows = main(page).getByRole('list', { name: label }).getByRole('listitem');
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText(second.title);
+  await expect(rows.nth(1)).toContainText(fourth.title);
+  await expect(rows.nth(2)).toContainText(first.title);
+  await expect(rows.nth(2)).toContainText('Sold Dec 6');
+  await expect(rows.nth(2)).toContainText('$64.00');
+  await expect(rows.nth(3)).toContainText(third.title);
+  await expect(rows.nth(3)).toContainText('Sold Dec 5');
+  await expect(rows.nth(3)).toContainText('$31.00');
+
+  // Check codes keeps every code in its place, sold or not.
+  await page.goto(`${STACK_ORIGIN}/clients/${client.id}/codes`);
+  const codes = main(page)
+    .getByRole('list', { name: `Client ${String(client.number)}'s items by code` })
+    .getByRole('listitem');
+  await expect(codes).toHaveCount(4);
+  for (const [index, item] of [first, second, third, fourth].entries()) {
+    await expect(codes.nth(index)).toContainText(item.title);
+  }
   expect(refused).toEqual([]);
 });
 

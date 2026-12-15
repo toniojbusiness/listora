@@ -5,9 +5,9 @@ The web's rendering of the iPad's Clients screens ([docs/features/clients.md](..
 
 | Address                    | Screen                                                                                    | File               |
 | -------------------------- | ----------------------------------------------------------------------------------------- | ------------------ |
-| `/clients`                 | Everyone: each client's items by code, then My own; Add client; the other features' cards | `EveryonePage.tsx` |
+| `/clients`                 | Everyone: each client's items, for sale then sold, then My own; Add client; other cards   | `EveryonePage.tsx` |
 | `/clients/:clientId`       | A client's page: their details, Edit client, Check codes, their items, the other sections | `ClientPage.tsx`   |
-| `/clients/:clientId/codes` | Check codes: the client's items by code, the ones without a code first                    | `ClientPage.tsx`   |
+| `/clients/:clientId/codes` | Check codes: the client's items by code, sold or not, the ones without a code first       | `ClientPage.tsx`   |
 | `/clients/my-own`          | My own: the seller's own items                                                            | `MyOwnPage.tsx`    |
 | `/clients/to-sort`         | To sort: tick the items that belong together and move them                                | `SortingPage.tsx`  |
 | `?item=<id>` on any of the | The item sheet over the page: its code to type, whose it is, Move to another client or My | `ItemSheet.tsx`    |
@@ -19,9 +19,15 @@ codes typed after a move are `ItemCodesDialog.tsx` and `ItemCodeField.tsx`.
 ## Rules it keeps
 
 - **The server sorts and counts.** Lists are read whole, a page of 100 at a time up to 2,000
-  items (`api.ts`), in the order the server sends them; Everyone only cuts the clients' one list
-  into groups. One client's items bring the ones without a code to the top (`items.ts`), as on
-  the iPad.
+  items (`api.ts`), in the order the server sends them: what is still for sale, then what sold
+  with the newest sale first, then what was given back
+  ([clients.md](../../../../../docs/features/clients.md#the-order-of-a-page)). Everyone only
+  cuts the clients' one list into groups. A client's page brings the ones for sale that still
+  wait for a code to the top (`uncodedFirst` in `items.ts`); Check codes alone lines the items
+  up by code itself, sold or not (`byCode`).
+- **A sold item says what it sold for and when.** Its card and row show the sale's price in
+  place of the list price and "Sold Dec 7", from `ItemSummary.sale`; with no sale recorded it
+  is "Sold" at its list price.
 - **No money is added and no day is counted.** A price is written out from the API's cents. The
   one sum is the item count beside Everyone's heading, from the counts the API sends.
 - **Checks under the fields are the server's rules**, repeated so she reads what is wrong where
@@ -37,7 +43,8 @@ codes typed after a move are `ItemCodesDialog.tsx` and `ItemCodeField.tsx`.
 
 ## Tests
 
-- `rules.test.ts`, `items.test.ts`: the checks, the codes, the order, the groups.
+- `rules.test.ts`, `items.test.ts`: the checks, the codes, the order, the groups, what a sold
+  item says.
 - `clients.test.tsx`: every screen over an in-memory clients API that behaves as the server does
   (`testing/fake-server.ts`).
 - `apps/web/e2e/clients.spec.ts`: in Chromium and WebKit against the local stack, under the

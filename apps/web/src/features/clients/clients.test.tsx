@@ -84,11 +84,12 @@ test("Everyone lines up every client's items by code, a client with none, then M
   expect(await screen.findByRole('heading', { level: 1, name: 'Everyone' })).toBeTruthy();
   expect(await screen.findByText('2 clients · 4 items')).toBeTruthy();
   expect(await screen.findByRole('heading', { name: 'Client 1 - Jane Roe' })).toBeTruthy();
-  // The server sorts: by client, then by code, the ones without a code after them.
+  // The server sorts: by client, each client's for sale by code with the ones without a code
+  // after them, then what sold.
   expect(titles(screen.getByRole('list', { name: "Client 1's items" }))).toEqual([
     'Denim jacket',
-    'Striped top',
     'Dotted dress',
+    'Striped top',
   ]);
   expect(screen.getByRole('heading', { name: 'Client 2 - Sam Poe' })).toBeTruthy();
   expect(screen.getByText('No items yet.')).toBeTruthy();
@@ -270,6 +271,143 @@ test("a client's page: the heading, what she keeps about them, and their items",
   expect(screen.getByText('Before payday')).toBeTruthy();
   expect(screen.queryByText('Phone')).toBeNull();
   expect(await screen.findByText('No items yet.')).toBeTruthy();
+});
+
+/** Jane with items for sale, sold on three days, given back, and archived; two of the seller's own. */
+function withSales(): FakeServer {
+  const usd = (amountCents: number) => ({ amountCents, currency: 'USD' as const });
+  const sold = (soldAt: string, amountCents: number) => ({
+    sale: { soldAt, salePrice: usd(amountCents), soldOn: 'depop' },
+  });
+  return fakeServer({
+    clients: [jane, sam],
+    // As added, the newest first.
+    items: [
+      clientItem('Wool coat', jane, 'JR007', { status: 'archived' }),
+      clientItem('Dotted dress', jane, undefined),
+      clientItem('Silk scarf', jane, 'JR006', { status: 'listed' }),
+      clientItem('Linen shirt', jane, 'JR005', { status: 'listed', returnedOn: '2026-12-02' }),
+      clientItem('Corduroy skirt', jane, 'JR004', {
+        status: 'shipped',
+        ...sold('2026-12-05T15:00:00.000Z', 6500),
+      }),
+      clientItem('Plaid scarf', jane, 'JR003', { status: 'sold' }),
+      clientItem('Striped top', jane, 'JR002', {
+        status: 'sold',
+        ...sold('2026-12-07T15:00:00.000Z', 4200),
+      }),
+      clientItem('Denim jacket', jane, 'JR001'),
+      item('Green sweatshirt', { ownership: 'own' }),
+      item('Grey hoodie', {
+        ownership: 'own',
+        status: 'sold',
+        ...sold('2026-12-06T15:00:00.000Z', 1900),
+      }),
+      item('Black boots', { ownership: 'own' }),
+      item('Canvas tote', { status: 'sold', ...sold('2026-12-04T15:00:00.000Z', 800) }),
+      item('Leather belt'),
+    ],
+  });
+}
+
+test("a client's page keeps what is for sale on top, then what sold, the newest sale first, then what was given back", async () => {
+  const user = userEvent.setup();
+  await open('/clients/client-1', withSales());
+  const expected = [
+    // For sale: the one that waits for a code, then by code.
+    'Dotted dress',
+    'Denim jacket',
+    'Silk scarf',
+    // Sold: Dec 7, Dec 5, then the one with no sale recorded.
+    'Striped top',
+    'Corduroy skirt',
+    'Plaid scarf',
+    // Given back, and archived.
+    'Linen shirt',
+    'Wool coat',
+  ];
+  const wall = await screen.findByRole('list', { name: "Client 1's items" });
+  expect(titles(wall)).toEqual(expected);
+
+  // A sold item's card still has its code, and says what it sold for and the day it sold.
+  const card = (title: string) =>
+    within(within(wall).getByRole('link', { name: title }).closest('article') as HTMLElement);
+  expect(card('Striped top').getByText('JR002')).toBeTruthy();
+  expect(card('Striped top').getByText('$42.00')).toBeTruthy();
+  expect(card('Striped top').getByText('Sold Dec 7')).toBeTruthy();
+  expect(card('Striped top').queryByText('$48.00')).toBeNull();
+  expect(card('Corduroy skirt').getByText('$65.00')).toBeTruthy();
+  expect(card('Corduroy skirt').getByText('Sold Dec 5')).toBeTruthy();
+  // With no sale recorded it is sold all the same, at the price it was listed for.
+  expect(card('Plaid scarf').getByText('Sold')).toBeTruthy();
+  expect(card('Plaid scarf').getByText('$48.00')).toBeTruthy();
+  expect(card('Linen shirt').getByText('Returned Dec 2')).toBeTruthy();
+
+  // The plain list is in the same order, and says the same of a sold item.
+  await user.click(screen.getByRole('radio', { name: 'List' }));
+  const list = screen.getByRole('list', { name: "Client 1's items" });
+  expect(titles(list)).toEqual(expected);
+  const row = (title: string) =>
+    within(within(list).getByRole('link', { name: title }).closest('li') as HTMLElement);
+  expect(row('Striped top').getByText('JR002')).toBeTruthy();
+  expect(row('Striped top').getByText('$42.00')).toBeTruthy();
+  expect(row('Striped top').getByText('Sold Dec 7')).toBeTruthy();
+  expect(row('Corduroy skirt').getByText('Shipped, sold Dec 5')).toBeTruthy();
+});
+
+test('My own, To sort, and Everyone keep what sold under what is for sale', async () => {
+  const server = withSales();
+  await open('/clients/my-own', server);
+  expect(titles(await screen.findByRole('list', { name: 'My own items' }))).toEqual([
+    'Green sweatshirt',
+    'Black boots',
+    'Grey hoodie',
+  ]);
+
+  await userEvent.setup().click(screen.getByRole('link', { name: /To sort/u }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'To sort' })).toBeTruthy();
+  const toSort = await screen.findByRole('list', { name: 'Items to sort' });
+  const rows = within(toSort).getAllByRole('listitem');
+  expect(rows.map((row) => /Leather belt|Canvas tote/u.exec(row.textContent)?.[0])).toEqual([
+    'Leather belt',
+    'Canvas tote',
+  ]);
+  // The sold one says what it sold for and the day it sold.
+  expect(within(rows[1] as HTMLElement).getByText('$8.00')).toBeTruthy();
+  expect(within(rows[1] as HTMLElement).getByText('Sold Dec 4')).toBeTruthy();
+
+  await userEvent.setup().click(screen.getByRole('link', { name: 'Everyone' }));
+  expect(await screen.findByRole('heading', { level: 1, name: 'Everyone' })).toBeTruthy();
+  // Each client's items as the server sends them: for sale by code, then sold, then given back.
+  expect(titles(await screen.findByRole('list', { name: "Client 1's items" }))).toEqual([
+    'Denim jacket',
+    'Silk scarf',
+    'Dotted dress',
+    'Striped top',
+    'Corduroy skirt',
+    'Plaid scarf',
+    'Linen shirt',
+    'Wool coat',
+  ]);
+  expect(titles(screen.getByRole('list', { name: 'My own items' }))).toEqual([
+    'Green sweatshirt',
+    'Black boots',
+    'Grey hoodie',
+  ]);
+});
+
+test('Check codes keeps every code in its place, sold or not', async () => {
+  await open('/clients/client-1/codes', withSales());
+  expect(titles(await screen.findByRole('list', { name: "Client 1's items by code" }))).toEqual([
+    'Dotted dress',
+    'Denim jacket',
+    'Striped top',
+    'Plaid scarf',
+    'Corduroy skirt',
+    'Linen shirt',
+    'Silk scarf',
+    'Wool coat',
+  ]);
 });
 
 test('changing the color saves the client whole, and the page follows', async () => {
