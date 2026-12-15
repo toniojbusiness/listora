@@ -72,6 +72,13 @@ const isChecked = (field: HTMLElement): boolean => (field as HTMLInputElement).c
 const isDisabled = (button: HTMLElement): boolean => (button as HTMLButtonElement).disabled;
 const hrefOf = (link: HTMLElement): string | null => link.getAttribute('href');
 
+/** The card or row an item's link is in: what is said of the item beside its title. */
+function entryOf(list: HTMLElement, title: string, selector: string) {
+  const entry = within(list).getByRole('link', { name: title }).closest<HTMLElement>(selector);
+  if (entry === null) throw new Error(`${title} is in no ${selector}`);
+  return within(entry);
+}
+
 const titles = (list: HTMLElement): (string | null)[] =>
   within(list)
     .getAllByRole('link')
@@ -277,7 +284,7 @@ test("a client's page: the heading, what she keeps about them, and their items",
 function withSales(): FakeServer {
   const usd = (amountCents: number) => ({ amountCents, currency: 'USD' as const });
   const sold = (soldAt: string, amountCents: number) => ({
-    sale: { soldAt, salePrice: usd(amountCents), soldOn: 'depop' },
+    sale: { soldAt, salePrice: usd(amountCents), soldOn: 'depop' as const },
   });
   return fakeServer({
     clients: [jane, sam],
@@ -330,8 +337,7 @@ test("a client's page keeps what is for sale on top, then what sold, the newest 
   expect(titles(wall)).toEqual(expected);
 
   // A sold item's card still has its code, and says what it sold for and the day it sold.
-  const card = (title: string) =>
-    within(within(wall).getByRole('link', { name: title }).closest('article') as HTMLElement);
+  const card = (title: string) => entryOf(wall, title, 'article');
   expect(card('Striped top').getByText('JR002')).toBeTruthy();
   expect(card('Striped top').getByText('$42.00')).toBeTruthy();
   expect(card('Striped top').getByText('Sold Dec 7')).toBeTruthy();
@@ -347,8 +353,7 @@ test("a client's page keeps what is for sale on top, then what sold, the newest 
   await user.click(screen.getByRole('radio', { name: 'List' }));
   const list = screen.getByRole('list', { name: "Client 1's items" });
   expect(titles(list)).toEqual(expected);
-  const row = (title: string) =>
-    within(within(list).getByRole('link', { name: title }).closest('li') as HTMLElement);
+  const row = (title: string) => entryOf(list, title, 'li');
   expect(row('Striped top').getByText('JR002')).toBeTruthy();
   expect(row('Striped top').getByText('$42.00')).toBeTruthy();
   expect(row('Striped top').getByText('Sold Dec 7')).toBeTruthy();
@@ -367,14 +372,14 @@ test('My own, To sort, and Everyone keep what sold under what is for sale', asyn
   await userEvent.setup().click(screen.getByRole('link', { name: /To sort/u }));
   expect(await screen.findByRole('heading', { level: 1, name: 'To sort' })).toBeTruthy();
   const toSort = await screen.findByRole('list', { name: 'Items to sort' });
-  const rows = within(toSort).getAllByRole('listitem');
-  expect(rows.map((row) => /Leather belt|Canvas tote/u.exec(row.textContent)?.[0])).toEqual([
-    'Leather belt',
-    'Canvas tote',
-  ]);
+  const [belt, tote, ...rest] = within(toSort).getAllByRole('listitem');
+  if (belt === undefined || tote === undefined) throw new Error('To sort lists fewer than two');
+  expect(rest).toEqual([]);
+  expect(within(belt).getByText('Leather belt')).toBeTruthy();
+  expect(within(tote).getByText('Canvas tote')).toBeTruthy();
   // The sold one says what it sold for and the day it sold.
-  expect(within(rows[1] as HTMLElement).getByText('$8.00')).toBeTruthy();
-  expect(within(rows[1] as HTMLElement).getByText('Sold Dec 4')).toBeTruthy();
+  expect(within(tote).getByText('$8.00')).toBeTruthy();
+  expect(within(tote).getByText('Sold Dec 4')).toBeTruthy();
 
   await userEvent.setup().click(screen.getByRole('link', { name: 'Everyone' }));
   expect(await screen.findByRole('heading', { level: 1, name: 'Everyone' })).toBeTruthy();

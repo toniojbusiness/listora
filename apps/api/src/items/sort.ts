@@ -208,7 +208,16 @@ function ownerPageTerms(sort: ItemSort): SortTerm[] | undefined {
       return [...BY_CLIENT, ...STANDING, ...CLIENT_CODE, NEWEST_ADDED];
     case 'client_code':
       return [...STANDING, ...CLIENT_CODE, NEWEST_ADDED];
-    default:
+    // The orders a seller picks by name stay what their names say.
+    case 'listed_newest':
+    case 'listed_oldest':
+    case 'price_high':
+    case 'price_low':
+    case 'stale_first':
+    case 'profit_high':
+    case 'name_az':
       return undefined;
+    default:
+      return assertNever(sort);
   }
 }
