@@ -333,9 +333,12 @@ describe('mark sold and the sale lifecycle (real Postgres, fake eBay, operation 
       netProceeds: usd(2700),
       profit: usd(2700 - 650 - 1200),
     });
-    expect((await api.call('getItem', { token, params: { itemId: created.id } })).body.status).toBe(
-      'shipped',
-    );
+    // The item reads sold wherever it is shown; that it shipped is the sale's to say.
+    const shippedItem = await api.call('getItem', { token, params: { itemId: created.id } });
+    expect(shippedItem.body).toMatchObject({
+      status: 'sold',
+      saleSummary: { saleId, saleStatus: 'shipped' },
+    });
 
     const canceled = await api.call('cancelSale', { token, params: { saleId } });
     expect(canceled.status).toBe(409);
