@@ -42,6 +42,62 @@ describe('matchListing', () => {
     });
   });
 
+  it('finds the item with the client code the listing carries, whatever the two look like', () => {
+    const items = [
+      candidate({ clientCode: 'JR001' }),
+      candidate({
+        itemId: 'item-2',
+        title: 'Wool scarf',
+        photoHashes: [OTHER_PHOTO],
+        clientCode: 'JR002',
+      }),
+    ];
+    const listing = {
+      sku: null,
+      clientCode: 'JR002',
+      title: 'Anything',
+      brand: null,
+      photoHashes: [],
+    };
+    expect(matchListing(listing, items)).toEqual({
+      type: 'match',
+      itemId: 'item-2',
+      match: 'code',
+    });
+    // Listora's own SKU line still names its item first.
+    expect(matchListing({ ...listing, sku: 'AJ-000001' }, items)).toEqual({
+      type: 'match',
+      itemId: 'item-1',
+      match: 'sku',
+    });
+  });
+
+  it('never matches a listing with a code to an item with another code, however alike', () => {
+    const same = {
+      sku: null,
+      title: "Levi's 501 jeans",
+      brand: "Levi's",
+      photoHashes: [SAME_PHOTO],
+    };
+    const other = [candidate({ clientCode: 'TW003' })];
+    // Without a code the photo and the title make it the same item.
+    expect(matchListing(same, other)).toEqual({
+      type: 'match',
+      itemId: 'item-1',
+      match: 'title_photos',
+    });
+    // The seller's codes say they are two items: neither merged nor asked about.
+    expect(matchListing({ ...same, clientCode: 'JR001' }, other)).toEqual({ type: 'new' });
+    // An item without a code can still be the one the listing is.
+    expect(
+      matchListing({ ...same, clientCode: 'JR001' }, [candidate({ clientCode: null })]),
+    ).toEqual({
+      type: 'match',
+      itemId: 'item-1',
+      match: 'title_photos',
+    });
+  });
+
   it('merges only when the photo and the title both say it is the same item', () => {
     const items = [
       candidate(),
