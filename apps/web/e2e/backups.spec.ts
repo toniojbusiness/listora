@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 
 import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
 
+import { downloadedAs } from './support/downloads.ts';
 import {
   requireStack,
   STACK_API_URL,
@@ -253,6 +254,7 @@ test.afterEach(async () => {
 test('the small backup downloads, opens, and holds no name, phone, or email', async ({
   page,
   request,
+  browserName,
 }) => {
   await seed(request);
   await openBackup(page, request);
@@ -260,7 +262,9 @@ test('the small backup downloads, opens, and holds no name, phone, or email', as
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Make it: Records to email' }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toMatch(/^Listora records \d{4}-\d{2}-\d{2}\.zip$/);
+  expect(download.suggestedFilename()).toMatch(
+    new RegExp(`^${downloadedAs('Listora records ', browserName)}\\d{4}-\\d{2}-\\d{2}\\.zip$`),
+  );
   const zip = join(scratch, 'small.zip');
   await download.saveAs(zip);
   await expect(page.getByRole('status').filter({ hasText: 'Listora records' })).toContainText(
@@ -293,7 +297,7 @@ test('the small backup downloads, opens, and holds no name, phone, or email', as
 
 ordinary(
   'the full backup, saved through Downloads, opens only with its password',
-  async ({ page, request }) => {
+  async ({ page, request, browserName }) => {
     await seed(request);
     const listed = await fullBackup(request);
     expect(listed.photos.length).toBeGreaterThanOrEqual(2);
@@ -323,7 +327,7 @@ ordinary(
     const downloading = page.waitForEvent('download');
     await dialog.getByRole('button', { name: 'Back up' }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toBe(listed.fileName);
+    expect(download.suggestedFilename()).toBe(downloadedAs(listed.fileName, browserName));
     const zip = join(scratch, 'full.zip');
     await download.saveAs(zip);
     const made = page.getByRole('status').filter({ hasText: 'Listora full backup' });
@@ -549,5 +553,7 @@ test('a private window cannot save a full backup and says so; the small one stil
 
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Make it: Records to email' }).click();
-  expect((await downloading).suggestedFilename()).toMatch(/^Listora records /);
+  expect((await downloading).suggestedFilename()).toMatch(
+    new RegExp(`^${downloadedAs('Listora records ', browserName)}`),
+  );
 });

@@ -114,7 +114,13 @@ async function scan(page: Page): Promise<string[]> {
 const overflows = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
+/**
+ * A picture of the whole page, for a person to look at. Chromium takes it, as in the screen
+ * pass (e2e/pass): the lists hold every pickup the run has seeded so far, and WebKit on Linux
+ * cannot take a picture taller than 32,767 pixels.
+ */
 async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  if (testInfo.project.name !== 'chromium') return;
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
 }
 
