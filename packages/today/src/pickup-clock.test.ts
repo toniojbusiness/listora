@@ -97,7 +97,7 @@ describe('the clock of a pickup', () => {
   const pickedUpOn = '2026-12-01';
   const on = (today: string) => pickupClock(pickedUpOn, today);
 
-  it('has the rules Tristin chose: 2 weeks to list, a heads-up at day 75, back at day 90', () => {
+  it('has the rules the seller chose: 2 weeks to list, a heads-up at day 75, back at day 90', () => {
     expect(PICKUP_RULES).toMatchObject({ finishListingDays: 14, headsUpDay: 75, giveBackDay: 90 });
   });
 
