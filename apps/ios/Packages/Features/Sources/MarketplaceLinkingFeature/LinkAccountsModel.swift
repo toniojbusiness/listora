@@ -267,9 +267,10 @@ public final class LinkAccountsModel {
 
     private func send(_ marketplace: String, _ attempt: (cookies: [CapturedCookie], key: String)) async {
         progress[marketplace] = .sending
-        // The link names this phone, which Listora must know first.
-        await phoneWork?.prepareForWork()
         do {
+            // The link names this device, which Listora must know first. While it couldn't be
+            // told, nothing is sent: the row says why, and Try again sends the same sign-in.
+            try await phoneWork?.prepareForWork()
             let updated = try await service.link(
                 marketplace,
                 cookies: attempt.cookies,
@@ -284,7 +285,7 @@ public final class LinkAccountsModel {
                 phoneWork?.runPhoneWork(.userAction)
             }
         } catch {
-            progress[marketplace] = .failed(error)
+            progress[marketplace] = .failed(APIFailure(error))
             return
         }
         await followCheck(marketplace)

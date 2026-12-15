@@ -56,10 +56,33 @@ iPhone...` while its check waits for the phone (saying so when it tries again af
   accounts and Marketplaces show "Runs on this iPhone" for this installation's marketplaces, and
   Marketplaces has a button to move each one where the cloud is allowed.
 - **Linking.** The app registers its device (`registerDevice`, keyed by an installation id kept
-  in the Keychain) before it sends a sign-in, and the link names that installation. The phone
-  keeps the sign-in's own cookies in its Keychain (readable after first unlock, never synced),
-  so it can act in the session; the server keeps its sealed copy as before. The session check
-  then runs on the phone, at once.
+  in the Keychain) for the account signed in before it sends a sign-in, and the link names that
+  installation. While Listora can't be reached it tries the registration again (three times, 2
+  and 4 seconds apart); when the device still isn't registered, no link is sent, and Link
+  accounts says why (`PhoneWorkTrigger.prepareForWork` throws it), with Try again where trying
+  again can help. The phone keeps the sign-in's own cookies in its Keychain (readable after
+  first unlock, never synced), so it can act in the session; the server keeps its sealed copy
+  as before. The session check then runs on the phone, at once.
+- **One device, several accounts.** Listora knows a device per account: `app_device` has a row
+  for each account that registered the installation, and every phone route finds the device
+  among the signed-in account's own. A link that names an installation the account has not
+  registered is refused (`422`, "Listora does not know this device yet. Try again in a
+  moment."), and a claim or a wait for work answers `404`. So the app registers the device for
+  whoever is signed in: at launch, when the push token changes, and whenever the signed-in
+  account changes while the app runs (a sign-out, a session the server ended, another account's
+  sign-in), before it claims or links anything. The runner remembers which account the
+  registration it last sent was for (`PhoneRunner.registered`), so it never takes one account's
+  registration for another's. Registering under a second account adds its row and moves the
+  push token to it (the device is signed in there now); the first account's row, its links, and
+  the work waiting for it stay as they were.
+- **Nothing of one account acts for the next.** When the signed-in account changes
+  (`PhoneExecutionEnvironment.accountChanged`), the runs under way were the account's before:
+  none starts another call, a call still running is not answered (the answer would go out under
+  the next account's session; the server recovers the run when its lease lapses), and their
+  progress and problems no longer show. A run of the next account on the same marketplace waits
+  until that call has ended, so one web view never runs two calls. Every marketplace page
+  closes with the session it holds, a call that outlives the change ends as not run and saves
+  no cookies (`WebPhoneRuntime.signedOut`), and a check handed to the seller closes.
 - **The phone's sessions belong to one Listora account**, named by its sign-in identity (the
   session token's issuer and subject, `AccessGrant.identity`), never its email, which another
   account can come to use. Signing in to another account on the phone removes them, and so do
@@ -301,7 +324,9 @@ side in 11 to 13 s.
   marketplace side by side and the recovery of runs the app no longer names, no pause inside a
   run, the open app running backoffs at once but not pacing waits, lapsed leases,
   idempotent answers, the runtime version, the refused move of a marketplace that blocks
-  the cloud, and the open app's wait: answered within a second of a delist handed to the phone
+  the cloud, one device under two accounts (refused until the second registers it, then a row,
+  a link, and work of its own, with the first account's left as they were), and the open app's
+  wait: answered within a second of a delist handed to the phone
   or a claim ending, not by a lease renewal, every few seconds without notifications, and at its
   end when nothing comes (`db/src/notifications.int.test.ts`: notifications only on commit, and
   listening again after the connection is cut).
@@ -312,18 +337,24 @@ side in 11 to 13 s.
   keeps (`RuntimeScriptsTests`), marketplaces side by side and
   one run per marketplace, the runs named in each claim, a free marketplace claiming at once,
   each marketplace's progress, warm web views while the app is open, retried answers,
-  registration, and claiming again when the server says while the app is open; Link
+  registration, and claiming again when the server says while the app is open; a second
+  account on the running app (`PhoneRunnerAccountTests`: the device registers for it before it
+  claims or links, a link's registration tried again and its failure said, a run under way
+  answering nothing more, the next account's run waiting for the call before it) and which
+  changes of the session count as a change of account (`PhoneExecutionEnvironmentTests`); Link
   accounts and Marketplaces show where each marketplace runs and trigger the phone; Marketplaces
   offers the cloud only where the server allows it (`MarketplaceExecutionTests`).
 - **App, end to end** (`PhoneExecutionUITests`, on the local stack): linking Depop on the fake
   Depop site and its check on the phone; a bot check handed to the seller, completed, and the
   run going on; a listing published and ended from the phone, waiting on the phone while the
-  app is closed.
+  app is closed; a second account that signs in with the app still open links Depop and has
+  it checked here, with the first account's Depop left linked (`+AccountSwitch`).
 
 ## Data
 
 - `app_device`: the seller's devices: installation id, name, app version, runtime version, the
-  APNs token and environment.
+  APNs token and environment. One row per account and installation: a device two accounts use
+  has a row under each.
 - `marketplace_connection.runs_on` and `phone_device_id`: where a connection's automated steps
   run.
 - `phone_work`: work handed to the phone (an operation step, a session check, a sale check, a

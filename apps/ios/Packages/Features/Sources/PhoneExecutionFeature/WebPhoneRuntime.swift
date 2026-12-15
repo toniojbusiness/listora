@@ -59,6 +59,8 @@ public enum PhoneRuntimeError: Error, Equatable {
     case bundleMissing
     case bundleNotLoaded(String)
     case invalidAnswer
+    /// The account the call ran for signed out of Listora while it ran.
+    case signedOut
 }
 
 /// The phone runtime in the app's own web views. Each marketplace runs in a lane of its own, so
@@ -92,6 +94,9 @@ public final class WebPhoneRuntime: NSObject, PhoneRuntime {
     private let fetchRuntime: @Sendable (_ have: String?) async -> RemoteRuntime?
     private var stepStarted: (@MainActor (PhoneStep) -> Void)?
     private var warm = false
+    /// Counts the sign-outs and changes of account (`signedOut`): a call that started before one
+    /// ran in the session of the account before.
+    private var sessionEpoch = 0
     private let photos: PhotoCache
     /// The marketplaces whose runs the phone may get, for keeping their web views ready.
     private static let marketplaces = ["poshmark", "mercari", "depop", "ebay", "vinted"]
@@ -149,12 +154,27 @@ public final class WebPhoneRuntime: NSObject, PhoneRuntime {
         photos.removeAll()
     }
 
-    /// The seller signed out of Listora: every marketplace page goes, with the session it holds.
+    /// The seller signed out of Listora, or another account signed in: every marketplace page
+    /// goes, with the session it holds. A call still running in one ends as not run, and saves
+    /// nothing of that session (`run`).
     public func signedOut() {
+        sessionEpoch += 1
         for lane in lanes.values {
             lane.closePage()
         }
         photos.removeAll()
+    }
+
+    /// Ends a call that started before the account signed out (in `epoch`): the page it made
+    /// goes, and the session in it is not kept for whoever signs in next.
+    private func endIfSignedOut(since epoch: Int, _ page: MarketplacePage, in lane: RuntimeLane) throws {
+        guard epoch != sessionEpoch else { return }
+        if lane.currentPage === page {
+            lane.closePage()
+        } else {
+            page.close()
+        }
+        throw PhoneRuntimeError.signedOut
     }
 
     @discardableResult
@@ -182,6 +202,7 @@ public final class WebPhoneRuntime: NSObject, PhoneRuntime {
         if let refused = PhoneReadOnlyGuard.refusal(of: call, marketplace: marketplace, sessions: sessions) {
             return try JSONSerialization.data(withJSONObject: refused)
         }
+        let epoch = sessionEpoch
         let lane = lane(for: marketplace)
         _ = try await lane.load(source: source())
         guard let controller = lane.controller else { throw PhoneRuntimeError.bundleNotLoaded("no controller page") }
@@ -189,6 +210,8 @@ public final class WebPhoneRuntime: NSObject, PhoneRuntime {
         let origins = call["origins"] as? [String] ?? []
         let stored = sessions.cookies(for: marketplace).filter { $0.belongs(to: domains) }
         let page = await lane.page(origins: origins, domains: domains, session: stored, logger: logger)
+        // The session was read before the page was ready: the account may have signed out since.
+        try endIfSignedOut(since: epoch, page, in: lane)
         lane.calling = true
         defer {
             lane.calling = false
@@ -202,8 +225,10 @@ public final class WebPhoneRuntime: NSObject, PhoneRuntime {
             in: nil,
             contentWorld: .page,
         )
-        // The cookies the marketplace refreshed are the session from now on.
+        // The cookies the marketplace refreshed are the session from now on, unless the account
+        // signed out while the call ran: its session left this device then, and stays gone.
         let refreshed = await page.cookies().filter { $0.belongs(to: domains) }
+        try endIfSignedOut(since: epoch, page, in: lane)
         if !refreshed.isEmpty {
             sessions.save(refreshed, for: marketplace)
             lane.session = refreshed
@@ -342,57 +367,5 @@ struct PageFailure: Error {
 
     init(_ message: String) {
         self.message = message
-    }
-}
-
-/// Keeps the web views in a window of their own, out of sight, so WebKit treats their pages as
-/// visible and never throttles their timers (a web view outside any window is), and so a page
-/// that focuses one of its fields never brings up the keyboard while Listora works in the
-/// background: the shelf's window can never become the key window, which the keyboard follows.
-/// The check hand-off (ChallengeHandOffView) moves a page into a window of its own, where the
-/// seller types as usual.
-@MainActor
-final class WebViewShelf {
-    static let shared = WebViewShelf()
-    private let shelf = UIView(frame: CGRect(x: -20000, y: 0, width: 1280, height: 900))
-    private var window: UIWindow?
-
-    /// Keeps `view` on the shelf at `size` (a marketplace page is desktop-sized).
-    func keep(_ view: WKWebView, size: CGSize = CGSize(width: 1280, height: 900)) {
-        if shelf.superview == nil {
-            shelf.isUserInteractionEnabled = false
-            shelf.accessibilityElementsHidden = true
-            if let scene = Self.scene() {
-                let window = ShelfWindow(windowScene: scene)
-                window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue - 1)
-                window.backgroundColor = .clear
-                window.isUserInteractionEnabled = false
-                window.accessibilityElementsHidden = true
-                window.isHidden = false
-                window.addSubview(shelf)
-                self.window = window
-            } else if let window = UIApplication.shared.connectedScenes
-                .compactMap({ $0 as? UIWindowScene }).flatMap(\.windows).first
-            {
-                window.insertSubview(shelf, at: 0)
-            }
-        }
-        view.endEditing(true)
-        view.removeFromSuperview()
-        view.translatesAutoresizingMaskIntoConstraints = true
-        view.frame = CGRect(origin: .zero, size: size)
-        shelf.addSubview(view)
-    }
-
-    private static func scene() -> UIWindowScene? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
-    }
-}
-
-/// A window that never becomes key, so nothing in it ever owns the keyboard.
-private final class ShelfWindow: UIWindow {
-    override var canBecomeKey: Bool {
-        false
     }
 }

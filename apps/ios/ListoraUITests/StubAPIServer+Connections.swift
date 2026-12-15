@@ -1,3 +1,5 @@
+import Foundation
+
 /// The stub API's marketplace connections, in the words the server uses.
 extension StubAPIServer {
     /// The Marketplaces screen before eBay is connected: the health summary, nothing needing
@@ -45,4 +47,14 @@ extension StubAPIServer {
         + #""updateDetails":"automation","delist":"automation","relist":"automation","#
         + #""markSold":"automation","verifyRead":"automation","importListings":"none","#
         + #""saleDetection":["poll"],"imageTransport":"upload"},"availableActions":[]}"#
+
+    /// The app tells Listora of this device (`registerDevice`) before it claims work or sends a
+    /// marketplace sign-in; the stub knows every device.
+    func respondToDevices(method: String, path: String) -> Data? {
+        let devices = "/v1/devices/"
+        guard method == "PUT", path.hasPrefix(devices) else { return nil }
+        let device = #"{"installationId":"\#(path.dropFirst(devices.count))","name":"Test iPhone","#
+            + #""platform":"ios","pushEnabled":false,"lastSeenAt":"2026-07-01T12:00:00.000Z"}"#
+        return Self.http(status: "200 OK", body: device)
+    }
 }

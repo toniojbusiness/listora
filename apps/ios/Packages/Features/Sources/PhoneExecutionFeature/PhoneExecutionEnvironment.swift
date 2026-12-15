@@ -33,20 +33,45 @@ public final class PhoneExecutionEnvironment {
             service: APIPhoneWorkService(api: apiClient),
             sessions: sessions,
             isSignedIn: { accessTokens.grant != nil },
+            account: { Self.account(of: accessTokens.grant) },
             appVersion: version.marketing,
             photoHosts: photoHosts ?? { builtIn },
         )
-        // The sessions belong to the account that linked them, by its sign-in identity: signing
-        // in to another account on this phone removes them. An earlier build named the account by
-        // its email, which still names it once; a session that names no identity keeps nothing.
-        Task {
-            for await grant in accessTokens.changes() {
-                guard let grant else { continue }
+        let account = Self.account(of: accessTokens.grant)
+        let changes = accessTokens.changes()
+        Task { await self.follow(changes, from: account) }
+    }
+
+    /// Who a session belongs to: its sign-in identity, or its email for a session that names
+    /// none; `nil` while nobody is signed in.
+    static func account(of grant: AccessGrant?) -> String? {
+        grant.map { $0.identity ?? $0.email }
+    }
+
+    /// Follows the signed-in session from the account signed in at launch (`account`), for as
+    /// long as the app runs.
+    ///
+    /// The sessions belong to the account that linked them, by its sign-in identity: signing in
+    /// to another account on this phone removes them. An earlier build named the account by its
+    /// email, which still names it once; a session that names no identity keeps nothing.
+    ///
+    /// Then, whenever the account changes (it signed out, its session ended, or another account
+    /// signed in), the work of the one before stops and the device registers for the one signed
+    /// in now (`accountChanged`).
+    func follow(_ changes: AsyncStream<AccessGrant?>, from account: String?) async {
+        var account = account
+        for await grant in changes {
+            if let grant {
                 if let identity = grant.identity {
                     sessions.keep(onlyFor: identity, formerly: grant.email)
                 } else {
                     sessions.removeAll()
                 }
+            }
+            let now = Self.account(of: grant)
+            if now != account {
+                account = now
+                accountChanged()
             }
         }
     }
@@ -55,6 +80,7 @@ public final class PhoneExecutionEnvironment {
         service: any PhoneWorkService,
         sessions: any MarketplaceSessionStore,
         isSignedIn: @escaping @MainActor () -> Bool,
+        account: @escaping @MainActor () -> String? = { nil },
         appVersion: String,
         photoHosts: @escaping @Sendable () -> [URL] = { [] },
         installationID: @escaping @Sendable () -> String = Installation.id,
@@ -73,6 +99,7 @@ public final class PhoneExecutionEnvironment {
             runtime: runtime,
             installationID: installationID,
             isSignedIn: isSignedIn,
+            account: account,
             isAppOpen: { UIApplication.shared.applicationState == .active },
             device: {
                 DeviceRegistration(
@@ -88,11 +115,22 @@ public final class PhoneExecutionEnvironment {
     }
 
     /// The seller signed out of Listora (`SignInModel.onSignOut`): the marketplace sessions this
-    /// phone kept for them go, from the Keychain and from every web view. Which accounts this
-    /// phone holds read only stays, for when they sign in again.
+    /// phone kept for them go, from the Keychain and from every web view, and the work under way
+    /// for them stops. Which accounts this phone holds read only stays, for when they sign in
+    /// again.
     public func signedOut() {
         sessions.removeAll()
+        accountChanged()
+    }
+
+    /// The signed-in account changed: nothing of the account before acts for the next one. A
+    /// check handed to the seller closes, every marketplace page goes with the session it holds
+    /// (a call still running in one saves nothing), and the runner drops the runs under way and
+    /// registers this device for the account signed in now.
+    func accountChanged() {
+        handOff.cancel()
         runtime.signedOut()
+        runner.accountChanged()
     }
 
     /// The device's APNs token arrived (`didRegisterForRemoteNotificationsWithDeviceToken`).

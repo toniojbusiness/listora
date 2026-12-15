@@ -46,7 +46,7 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
     }
 
     /// Why the last claim didn't get through; `nil` once one does.
-    private var claimProblem: String?
+    var claimProblem: String?
     /// Why a marketplace's run last stopped early; `nil` once a run gets through.
     var runProblem: String?
     public private(set) var lastRunAt: Date?
@@ -59,32 +59,38 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
     private var wokeEarly = false
     /// When the last claims started: the open app claims after a wait that found nothing only
     /// once `safetyClaim` passed since.
-    private(set) var lastClaimAt: Date?
+    var lastClaimAt: Date?
     /// Whether the runtime was checked against the server's since the app came to the front (or
     /// since this background run started): once is enough, since the server's changes only with
     /// a deploy.
     private var runtimeChecked = false
 
     let service: any PhoneWorkService
-    private let runtime: any PhoneRuntime
+    let runtime: any PhoneRuntime
     let installationID: @Sendable () -> String
     let isSignedIn: @MainActor () -> Bool
+    /// The account signed in now, by its sign-in identity; `nil` while nobody is.
+    let account: @MainActor () -> String?
     private let isAppOpen: @MainActor () -> Bool
-    private let device: @MainActor () -> DeviceRegistration
+    let device: @MainActor () -> DeviceRegistration
     let sleep: @Sendable (Duration) async throws -> Void
     let now: @MainActor () -> Date
     private let keepAwake: @MainActor (Bool) -> Void
     let timings: StepTimings
-    private var pushToken: (token: String, environment: String)?
-    /// The registration the server has, so a run registers only when something changed.
-    var registered: DeviceRegistration?
-    /// The run each marketplace runs now.
+    var pushToken: (token: String, environment: String)?
+    /// The registration the server has, and the account it has it for (Listora knows a device
+    /// per account), so a run registers only when something changed.
+    var registered: (account: String?, device: DeviceRegistration)?
+    /// Counts the changes of the signed-in account (`accountChanged`): work started before one
+    /// was the account's before, and neither runs nor answers after it.
+    var accountEpoch = 0
+    /// The run each marketplace runs now, or still ends for the account before.
     private var lanes: [String: Lane] = [:]
     /// The claims under way, for every marketplace with no run.
     private var claiming: Task<Void, Never>?
     private var again = false
     /// Runs started since the phone was last idle: at most `maxRuns`, so a stretch of work ends.
-    private var started = 0
+    var started = 0
     private let maxRuns: Int
     private var claimsDone: [CheckedContinuation<Void, Never>] = []
     private var idle: [CheckedContinuation<Void, Never>] = []
@@ -95,6 +101,14 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
     private struct Lane {
         let run: PhoneRun
         let task: Task<Void, Never>
+        /// The `accountEpoch` the run was claimed in.
+        let epoch: Int
+    }
+
+    /// The runs of the account signed in now. A run of the account before still holds its
+    /// marketplace's lane until its call ends, so the next run there waits for it.
+    private var running: [Lane] {
+        lanes.values.filter { $0.epoch == accountEpoch }
     }
 
     public convenience init(
@@ -102,6 +116,7 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
         runtime: any PhoneRuntime,
         installationID: @escaping @Sendable () -> String = Installation.id,
         isSignedIn: @escaping @MainActor () -> Bool,
+        account: @escaping @MainActor () -> String? = { nil },
         isAppOpen: @escaping @MainActor () -> Bool = { false },
         device: @escaping @MainActor () -> DeviceRegistration,
         maxRuns: Int = 50,
@@ -113,6 +128,7 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
             runtime: runtime,
             installationID: installationID,
             isSignedIn: isSignedIn,
+            account: account,
             isAppOpen: isAppOpen,
             device: device,
             maxRuns: maxRuns,
@@ -127,6 +143,7 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
         runtime: any PhoneRuntime,
         installationID: @escaping @Sendable () -> String = Installation.id,
         isSignedIn: @escaping @MainActor () -> Bool,
+        account: @escaping @MainActor () -> String? = { nil },
         isAppOpen: @escaping @MainActor () -> Bool = { false },
         device: @escaping @MainActor () -> DeviceRegistration,
         maxRuns: Int = 50,
@@ -139,6 +156,7 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
         self.runtime = runtime
         self.installationID = installationID
         self.isSignedIn = isSignedIn
+        self.account = account
         self.isAppOpen = isAppOpen
         self.device = device
         self.maxRuns = maxRuns
@@ -201,29 +219,13 @@ public final class PhoneRunner: PhoneWorkTrigger, PhoneWorkProgressSource {
             followWait = nil
         }
     }
-
-    public func prepareForWork() async {
-        guard isSignedIn() else { return }
-        do {
-            let version = try await runtime.runtimeVersion()
-            try await register(installationID(), version)
-        } catch {
-            // Linking says why: Listora doesn't know this iPhone yet.
-        }
-    }
-
-    /// The device's APNs token changed: the server learns it on the next run.
-    public func pushTokenChanged(_ token: String, environment: String) {
-        pushToken = (token, environment)
-        start()
-    }
 }
 
 /// The claims, each marketplace's lane, and the calls of a run.
 extension PhoneRunner {
     /// Claims work for every marketplace with no run under way (a trigger during the claims
     /// makes them look again once they end).
-    private func start() {
+    func start() {
         if let followWait {
             wokeEarly = true
             followWait.cancel()
@@ -251,6 +253,7 @@ extension PhoneRunner {
         // Only a claim that found nothing says when to look next.
         nextLook = nil
         guard isSignedIn() else { return }
+        let epoch = accountEpoch
         lastClaimAt = now()
         // The scripts the server runs its answers through, when they changed since the app came
         // to the front; only while no marketplace runs, since a new runtime replaces their web
@@ -259,32 +262,23 @@ extension PhoneRunner {
             runtimeChecked = await runtime.refresh()
         }
         let id = installationID()
-        let version: Int
-        do {
-            version = try await runtime.runtimeVersion()
-        } catch {
-            claimProblem = "Listora couldn't start its marketplace runner on this \(ThisDevice.name)."
-            return
-        }
-        do {
-            try await register(id, version)
-        } catch {
-            claimProblem = error.message
-            return
-        }
-        while started < maxRuns {
+        guard let version = await readyToClaim(id) else { return }
+        while started < maxRuns, epoch == accountEpoch {
             let claimed: PhoneClaim
             do {
                 claimed = try await service.claim(
                     installationID: id,
                     runtimeVersion: version,
-                    running: lanes.values.map(\.run.id).sorted(),
+                    running: running.map(\.run.id).sorted(),
                     appOpen: isAppOpen(),
                 )
             } catch {
-                claimProblem = error.message
+                claimFailed(error, in: epoch)
                 return
             }
+            // The account changed while Listora answered: the run is not this account's to run,
+            // and the server recovers it.
+            guard epoch == accountEpoch else { return }
             guard let run = claimed.run else {
                 claimProblem = nil
                 nextLook = claimed.nextClaimIn
@@ -300,12 +294,15 @@ extension PhoneRunner {
     /// hand out another, that one waits for the first.
     private func startLane(_ run: PhoneRun, installationID id: String) {
         let before = lanes[run.marketplace]?.task
+        let epoch = accountEpoch
         let task = Task { @MainActor in
             await before?.value
-            let finished = await runCalls(of: run, installationID: id)
+            let finished = await runCalls(of: run, installationID: id, epoch: epoch)
             if lanes[run.marketplace]?.run.id == run.id {
                 lanes[run.marketplace] = nil
-                progressByMarketplace[run.marketplace] = nil
+                if epoch == accountEpoch {
+                    progressByMarketplace[run.marketplace] = nil
+                }
             }
             updateActivity()
             if finished {
@@ -314,12 +311,13 @@ extension PhoneRunner {
             }
             finishIfIdle()
         }
-        lanes[run.marketplace] = Lane(run: run, task: task)
+        lanes[run.marketplace] = Lane(run: run, task: task, epoch: epoch)
         updateActivity()
     }
 
-    private func updateActivity() {
-        activity = lanes.isEmpty ? .idle : .running(marketplaces: lanes.keys.sorted())
+    func updateActivity() {
+        let marketplaces = running.map(\.run.marketplace).sorted()
+        activity = marketplaces.isEmpty ? .idle : .running(marketplaces: marketplaces)
     }
 
     /// Returns once the claims under way (if any) ended.
@@ -344,10 +342,13 @@ extension PhoneRunner {
     }
 
     /// Runs each call of the run and answers it, until the run is over; `false` when a call
-    /// could not run on this phone (the run stops; the server recovers the work).
-    private func runCalls(of claimed: PhoneRun, installationID id: String) async -> Bool {
+    /// could not run on this phone (the run stops; the server recovers the work), and when the
+    /// account that claimed the run (in `epoch`) is no longer the one signed in: the run then
+    /// stops before its next call, and a call that ran meanwhile is not answered.
+    private func runCalls(of claimed: PhoneRun, installationID id: String, epoch: Int) async -> Bool {
         var run = claimed
         while let call = run.call {
+            guard epoch == accountEpoch else { return false }
             track(run)
             timings.begin(run.marketplace)
             let answer: Data
@@ -361,7 +362,9 @@ extension PhoneRunner {
                 ran = false
             }
             timings.finish(run.marketplace, completed: ran && Self.ranToTheEnd(answer))
-            let next = await send(answer, for: call, of: run, installationID: id)
+            guard epoch == accountEpoch else { return false }
+            let next = await send(answer, for: call, of: run, installationID: id, epoch: epoch)
+            guard epoch == accountEpoch else { return false }
             if !ran {
                 runProblem = "Listora couldn't run this on your \(ThisDevice.name)."
             }
@@ -369,17 +372,5 @@ extension PhoneRunner {
             run = next
         }
         return true
-    }
-
-    private func register(_ id: String, _ version: Int) async throws(APIFailure) {
-        var current = device()
-        current.runtimeVersion = version
-        if let pushToken {
-            current.pushToken = pushToken.token
-            current.pushEnvironment = pushToken.environment
-        }
-        guard current != registered else { return }
-        try await service.register(installationID: id, current)
-        registered = current
     }
 }

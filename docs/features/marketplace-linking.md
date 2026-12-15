@@ -102,7 +102,9 @@ does not read sessions from the marketplaces' own iPhone apps.
 - The sign-in page and cookie domains come from the server (`login`), so the app has no
   marketplace URLs of its own; in development they point at the fake site.
 - **On the phone.** Before it sends a sign-in, the model makes sure Listora knows this device
-  (`registerDevice`), and the link names this installation (`installationId`). It also keeps
+  for the account signed in (`registerDevice`), and the link names this installation
+  (`installationId`). When Listora could not be told, the sign-in is not sent: the row says why,
+  and Try again registers the device and sends the same sign-in. It also keeps
   the sign-in's own cookies on the phone, then has the phone run the session's check at once
   when the marketplace runs there ([phone-execution.md](phone-execution.md)). Each session's
   `execution` says where it runs.

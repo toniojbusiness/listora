@@ -90,6 +90,12 @@ public final class ChallengeHandOffModel: ChallengeHandOff {
         finish("declined")
     }
 
+    /// The account the check was for is no longer signed in: the browser closes, unanswered.
+    func cancel() {
+        guard answer != nil else { return }
+        finish("declined")
+    }
+
     private func finish(_ result: String) {
         if let page = request?.page {
             WebViewShelf.shared.keep(page)

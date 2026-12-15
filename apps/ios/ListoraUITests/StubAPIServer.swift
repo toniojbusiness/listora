@@ -199,6 +199,7 @@ final class StubAPIServer: @unchecked Sendable {
                 ?? respondToInvites(method: request.method, path: path, body: request.body)
                 ?? respondToDevSignIn(request, path: path)
                 ?? respondToScans(method: request.method, path: path)
+                ?? respondToDevices(method: request.method, path: path)
                 ?? Self.http(
                     status: "404 Not Found",
                     body: #"{"error":{"code":"not_found","message":"No stub for this request.","retryable":false,"#

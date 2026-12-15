@@ -72,11 +72,12 @@ extension Notification.Name {
 @MainActor
 public protocol PhoneWorkTrigger: AnyObject {
     func runPhoneWork(_ reason: PhoneWorkReason)
-    /// Makes sure Listora knows this phone (`registerDevice`), before the seller links a
-    /// marketplace from it; returns once it does, or once that failed (linking then says why).
-    func prepareForWork() async
+    /// Makes sure Listora knows this device for the account signed in (`registerDevice`), before
+    /// the seller links a marketplace from it. Returns once it does, and throws why when it
+    /// could not be told, so linking says that instead of sending a link Listora would refuse.
+    func prepareForWork() async throws
 }
 
 extension PhoneWorkTrigger {
-    public func prepareForWork() async {}
+    public func prepareForWork() async throws {}
 }

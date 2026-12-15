@@ -1,3 +1,4 @@
+import APIClient
 import Core
 import Foundation
 import Testing
@@ -40,6 +41,45 @@ struct LinkAccountsPhoneTests {
         let linked = try #require(model.links.first)
         #expect(linked.state == .linked)
         #expect(linked.runsOn?.text(thisInstallation: model.installationID) == "Runs on this \(ThisDevice.name)")
+    }
+
+    @Test
+    func `says why when Listora couldn't be told of this device, and sends the sign-in once it could`() async throws {
+        let here = RunsOn(
+            label: "Runs on your iPhone",
+            phone: true,
+            installationID: "install-1",
+            deviceName: nil,
+        )
+        let service = FakeSessionService(
+            list: [.depop(.notLinked)],
+            link: .depop(.checking, runsOn: here),
+            polls: [.depop(.linked, runsOn: here)],
+        )
+        let unreachable = APIFailure(
+            statusCode: nil, code: "network_unavailable", message: "Listora couldn't be reached.", retryable: true,
+        )
+        let trigger = FakePhoneWork()
+        trigger.failure = unreachable
+        let model = makeModel(service, sessions: InMemoryMarketplaceSessionStore(), phoneWork: trigger)
+        await model.load()
+        let depop = try #require(model.links.first)
+
+        await model.finishSignIn(depop, cookies: [cookie("access_token", "session-token", domain: ".depop.com")])
+
+        // Nothing was sent: Listora refuses a link from a device it doesn't know for this account.
+        #expect(await service.sentLinks.isEmpty)
+        #expect(model.progress["depop"] == .failed(unreachable))
+        #expect(trigger.reasons.isEmpty)
+
+        // Try again tells Listora of the device, then sends the same sign-in.
+        trigger.failure = nil
+        await model.retry("depop")
+
+        #expect(trigger.prepared == 2)
+        #expect(await service.sentLinks.map(\.installationID) == ["install-1"])
+        #expect(model.progress["depop"] == nil)
+        #expect(model.links.first?.state == .linked)
     }
 
     @Test
@@ -123,12 +163,17 @@ struct LinkAccountsPhoneTests {
 final class FakePhoneWork: PhoneWorkTrigger {
     private(set) var reasons: [PhoneWorkReason] = []
     private(set) var prepared = 0
+    /// Why Listora can't be told of this device now; `nil` when it can.
+    var failure: APIFailure?
 
     func runPhoneWork(_ reason: PhoneWorkReason) {
         reasons.append(reason)
     }
 
-    func prepareForWork() async {
+    func prepareForWork() async throws {
         prepared += 1
+        if let failure {
+            throw failure
+        }
     }
 }

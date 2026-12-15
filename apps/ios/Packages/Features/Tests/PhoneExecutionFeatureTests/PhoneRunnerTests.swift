@@ -235,12 +235,12 @@ struct PhoneRunnerTests {
     }
 
     @Test
-    func `registers this phone before a link names it, once`() async {
+    func `registers this phone before a link names it, once`() async throws {
         let service = FakeWorkService(claims: [.none])
         let runner = makeRunner(service, FakeRuntime())
 
-        await runner.prepareForWork()
-        await runner.prepareForWork()
+        try await runner.prepareForWork()
+        try await runner.prepareForWork()
         await runner.runUntilDone(.userAction)
 
         #expect(await service.registrations.count == 1)

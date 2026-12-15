@@ -17,7 +17,7 @@ extension PhoneRunner {
     /// Whether to claim now: when Listora said work is ready, when it couldn't say, and once
     /// `safetyClaim` passed since the last claims.
     func waitForWork() async throws -> Bool {
-        guard isSignedIn(), registered != nil else {
+        guard isSignedIn(), isRegistered else {
             try await sleep(nextLook ?? Self.fallbackLook)
             return true
         }

@@ -2,14 +2,18 @@ import Foundation
 
 extension PhoneRunner {
     /// Answers a call, trying again a few times while Listora can't be reached (the answer is
-    /// idempotent); `nil` when the run is over, or the answer could not be sent.
+    /// idempotent); `nil` when the run is over, or the answer could not be sent. An answer is
+    /// only ever sent for the account that claimed the run (in `epoch`): once another is signed
+    /// in, it would go out under that one's session.
     func send(
         _ answer: Data,
         for call: PhoneRun.Call,
         of run: PhoneRun,
         installationID: String,
+        epoch: Int,
     ) async -> PhoneRun? {
         for attempt in 1 ... 3 {
+            guard epoch == accountEpoch else { return nil }
             do {
                 let next = try await service.answer(
                     runID: run.id,

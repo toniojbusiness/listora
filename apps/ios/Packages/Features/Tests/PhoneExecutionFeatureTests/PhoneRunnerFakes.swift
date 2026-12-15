@@ -83,9 +83,28 @@ actor FakeWorkService: PhoneWorkService {
     private var waitReplies: [Bool] = []
     /// The longest each wait for work was asked to take.
     private(set) var waited: [Duration] = []
+    /// The account each request arrives under, as its session says, once a test names one
+    /// (`arrive`): Listora knows a device per account, so a claim under an account the device
+    /// has not registered for finds no device.
+    private var session: String?
+    /// The accounts the device registered for, in order.
+    private(set) var registeredFor: [String] = []
+    /// How each coming registration fails, in order; once none are left, it goes through.
+    private var registerFailures: [APIFailure] = []
+    /// How many registrations were asked for, the failed ones too.
+    private(set) var registerAttempts = 0
 
     init(claims: [Reply]) {
         claimReplies = claims
+    }
+
+    /// From now on requests arrive under `account`'s session.
+    func arrive(as account: String) {
+        session = account
+    }
+
+    func script(registerFailures: [APIFailure]) {
+        self.registerFailures = registerFailures
     }
 
     func script(waits: [Bool]) {
@@ -106,7 +125,14 @@ actor FakeWorkService: PhoneWorkService {
     }
 
     func register(installationID _: String, _ device: DeviceRegistration) async throws(APIFailure) {
+        registerAttempts += 1
+        if !registerFailures.isEmpty {
+            throw registerFailures.removeFirst()
+        }
         registrations.append(device)
+        if let session {
+            registeredFor.append(session)
+        }
     }
 
     func runtime(have _: String?) async throws(APIFailure) -> RemoteRuntime {
@@ -121,6 +147,9 @@ actor FakeWorkService: PhoneWorkService {
     ) async throws(APIFailure) -> PhoneClaim {
         #expect(installationID == "install-1")
         #expect(runtimeVersion == 1)
+        if let session, !registeredFor.contains(session) {
+            throw APIFailure(statusCode: 404, code: "not_found", message: "Device was not found.", retryable: false)
+        }
         claims += 1
         claimedWith.append((running, appOpen))
         guard !claimReplies.isEmpty else { return PhoneClaim(run: nil) }
