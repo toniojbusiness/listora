@@ -25,14 +25,13 @@ import type { ListedListing } from '@listora/marketplaces';
 import { remoteSnapshot } from '@listora/operations';
 import type { Logger } from '@listora/shared';
 
-import { listingClientCode } from './client-code.ts';
-
 import {
   fetchPhotos,
   fetchPhotoUrls,
   insertItemPhotos,
   type ImportApplyDependencies,
 } from './apply.ts';
+import { listingClientCode } from './client-code.ts';
 import {
   IMPORTED_TITLE_LIMIT,
   importedItem,
