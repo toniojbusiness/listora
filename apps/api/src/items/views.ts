@@ -1,4 +1,4 @@
-import type { Item, ItemSaleSummary, ItemSummary, ItemSummarySale } from '@listora/api-contract';
+import type { Item, ItemSaleSummary, ItemSummary } from '@listora/api-contract';
 import { loadDelistRuns, type DelistRunView } from '@listora/auto-delist';
 import type { DbExecutor, InventoryItem } from '@listora/db';
 
@@ -149,14 +149,12 @@ async function saleSummary(
   };
 }
 
-/** The item as lists show it; `sale` is a sold item's (`itemSummarySales`, ./sold.ts). */
 export function itemSummaryView(
   row: InventoryItem,
   cover: PhotoRow | undefined,
   urls: PublicUrls,
   listings: readonly ListingState[] = [],
   owner: ItemOwnerView = { ownership: row.ownership },
-  sale?: ItemSummarySale,
 ): ItemSummary {
   return {
     id: row.id,
@@ -171,7 +169,6 @@ export function itemSummaryView(
     ...(cover ? { coverPhoto: photoFromRow(cover, urls) } : {}),
     listings: listings.map(listingSummaryView),
     ...owner,
-    ...(sale ? { sale } : {}),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };

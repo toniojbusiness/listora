@@ -23,7 +23,7 @@ import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import { coverPhotoRows, findItem, itemRowsByIds, lockItem } from '../items/repository.ts';
-import { itemSummarySales } from '../items/sold.ts';
+import { itemSummarySales, withSale } from '../items/sold.ts';
 import { itemSummaryView, itemView } from '../items/views.ts';
 import { followItemReferences, itemListingRows } from '../listings/repository.ts';
 import { listingStates, type ListingViewContext } from '../listings/views.ts';
@@ -588,13 +588,15 @@ async function summaries(
     const row = rows.get(itemId);
     return row
       ? [
-          itemSummaryView(
-            row,
-            covers.get(row.id),
-            deps.storage,
-            listings.get(row.id),
-            owners.get(row.id),
-            sales.get(row.id),
+          withSale(
+            itemSummaryView(
+              row,
+              covers.get(row.id),
+              deps.storage,
+              listings.get(row.id),
+              owners.get(row.id),
+            ),
+            sales,
           ),
         ]
       : [];

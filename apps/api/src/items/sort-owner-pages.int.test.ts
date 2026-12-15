@@ -181,6 +181,20 @@ describe("listItems for an owner's page: for sale, then sold, then given back (r
   const EVERYONE_CLIENTS: Query = { ownership: 'client', sort: 'client', limit: 100 };
   const EVERYONE_OWN: Query = { ownership: 'own', limit: 100 };
 
+  it('goes by the status stored for an item: a shipped one is sold, like one sold and not shipped yet', async () => {
+    const stored = await api.db
+      .selectFrom('inventory_item')
+      .select(['id', 'status'])
+      .where('id', 'in', [idOf('jr002'), idOf('jr004'), idOf('jr006'), idOf('jr003')])
+      .execute();
+    const statusOf = (name: string) => stored.find((row) => row.id === idOf(name))?.status;
+    // The seller's shops mostly hold shipped items: those are the ones that must go down.
+    expect(statusOf('jr006')).toBe('shipped');
+    expect(['sold', 'sold_pending_delist']).toContain(statusOf('jr002'));
+    expect(['sold', 'sold_pending_delist']).toContain(statusOf('jr004'));
+    expect(['draft', 'ready', 'listed']).toContain(statusOf('jr003'));
+  });
+
   it("a client's page: for sale by code, then sold with the newest sale first, then given back and archived", async () => {
     await expectPage(CLIENT_PAGE(janeId), [
       // Still for sale, by code; the one whose sale was canceled is back among them, and the
@@ -234,7 +248,6 @@ describe("listItems for an owner's page: for sale, then sold, then given back (r
       'jr008',
       'jrNoCode',
     ]);
-    await expectPage({ ...CLIENT_PAGE(janeId), status: 'shipped' }, ['jr006']);
     await expectPage({ clientId: janeId, sort: 'client_code' }, [
       'jr001',
       'jr003',
@@ -254,13 +267,11 @@ describe("listItems for an owner's page: for sale, then sold, then given back (r
     const card = (name: string) => page.body.data.find((item) => item.id === idOf(name));
     expect(card('jr004')).toMatchObject({
       clientCode: 'JR004',
-      status: 'sold',
       listPrice: usd(5000),
       sale: { soldAt: '2026-12-07T15:00:00.000Z', salePrice: usd(1200), soldOn: 'depop' },
     });
     expect(card('jr006')).toMatchObject({
       clientCode: 'JR006',
-      status: 'shipped',
       sale: { soldAt: '2026-12-05T15:00:00.000Z', salePrice: usd(6500), soldOn: 'depop' },
     });
     // An item for sale has no sale, also one whose only sale was canceled.

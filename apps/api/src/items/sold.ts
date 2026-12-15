@@ -2,7 +2,7 @@
  * An item's sale as the lists know it: whether the item sold, when, and for how much. One rule
  * for the order of an owner's page (`./sort.ts`) and for what a card says (`ItemSummary.sale`).
  */
-import type { ItemSummarySale } from '@listora/api-contract';
+import type { ItemSummary, ItemSummarySale } from '@listora/api-contract';
 import type { DbExecutor, InventoryItem, SaleStatus } from '@listora/db';
 import { sql } from 'kysely';
 
@@ -29,8 +29,9 @@ export const SOLD_AT = sql`(
 
 /**
  * What a list says of each sold item's sale, by item id: the newest of its sales that stands.
- * One lookup for any number of items, sold or not, so a page reads in as many statements
- * whatever is on it.
+ * Sold is the item's stored status (sold, still being taken down elsewhere, or shipped),
+ * whatever a view words it as. One lookup for any number of items, sold or not, so a page reads
+ * in as many statements whatever is on it.
  */
 export async function itemSummarySales(
   db: DbExecutor,
@@ -79,4 +80,13 @@ export async function itemSummarySales(
         },
       ]),
   );
+}
+
+/** The summary with its sale, when its item sold and the sale is among `sales`. */
+export function withSale(
+  summary: ItemSummary,
+  sales: ReadonlyMap<string, ItemSummarySale>,
+): ItemSummary {
+  const sale = sales.get(summary.id);
+  return sale === undefined ? summary : { ...summary, sale };
 }

@@ -18,7 +18,7 @@ import type { DbExecutor } from '@listora/db';
 
 import { itemOwnerViews } from '../clients/views.ts';
 import { coverPhotoRows } from '../items/repository.ts';
-import { itemSummarySales } from '../items/sold.ts';
+import { itemSummarySales, withSale } from '../items/sold.ts';
 import { itemSummaryView, type ItemViewContext } from '../items/views.ts';
 import { itemListingRows } from '../listings/repository.ts';
 import { listingStates } from '../listings/views.ts';
@@ -96,13 +96,15 @@ async function batchItemViews(
     const interaction = interactionOf(row);
     const view: ItemBatchItem = {
       position: row.position,
-      item: itemSummaryView(
-        item,
-        covers.get(item.id),
-        context.storage,
-        listings.get(item.id),
-        owners.get(item.id),
-        sales.get(item.id),
+      item: withSale(
+        itemSummaryView(
+          item,
+          covers.get(item.id),
+          context.storage,
+          listings.get(item.id),
+          owners.get(item.id),
+        ),
+        sales,
       ),
       state: status.state,
       statusDisplay: status.display,

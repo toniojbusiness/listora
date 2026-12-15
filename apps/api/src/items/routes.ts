@@ -59,7 +59,7 @@ import {
   storageLocationSummary,
   updateItem,
 } from './repository.ts';
-import { itemSummarySales } from './sold.ts';
+import { itemSummarySales, withSale } from './sold.ts';
 import { DEFAULT_ITEM_SORT, itemListOrder } from './sort.ts';
 import { itemSummaryView, itemView } from './views.ts';
 
@@ -107,13 +107,15 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       status: 200,
       body: {
         data: page.map((row) =>
-          itemSummaryView(
-            row,
-            covers.get(row.id),
-            deps.storage,
-            listings.get(row.id),
-            owners.get(row.id),
-            sales.get(row.id),
+          withSale(
+            itemSummaryView(
+              row,
+              covers.get(row.id),
+              deps.storage,
+              listings.get(row.id),
+              owners.get(row.id),
+            ),
+            sales,
           ),
         ),
         ...(rows.length > limit && last
