@@ -89,8 +89,11 @@ function WrittenUpdate({
 
   const choose = (next: Channel): void => {
     setChosen(next);
-    // Shown either way; kept as the client's way only when they can be reached by it.
-    if (update.channel === next || addressFor(update, next) === undefined) return;
+    // Shown either way; kept as the client's way only when they can be reached by it. While a
+    // choice is still being saved, the way the server will hold is that one, not the answer
+    // read before it: a choice made meanwhile is kept too, after it.
+    const kept = setChannel.isPending ? setChannel.variables : update.channel;
+    if (kept === next || addressFor(update, next) === undefined) return;
     setChannel.mutate(next, {
       onError: (problem) => {
         toast(
