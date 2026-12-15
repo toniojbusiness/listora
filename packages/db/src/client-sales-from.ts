@@ -40,7 +40,9 @@ export interface ClientSalesFromRequest {
    */
   day: string | null;
   /** The seller's IANA time zone, which says when that day begins; needed with a day. */
-  timeZone?: string;
+  timeZone?: string | undefined;
+  /** Who moved it and why, for the account's record. */
+  by?: { actor: string; reason: string };
 }
 
 /** From when a client's sales count: the moment, and the day when one was set. */
@@ -154,7 +156,14 @@ export async function setClientSalesFrom(
         account_id: accountId,
         actor_kind: 'system',
         action: 'client.sales_count_from_changed',
-        changes: jsonb({ clientNumber, from: before.day, to: after.day }),
+        changes: jsonb({
+          clientNumber,
+          from: before.day,
+          to: after.day,
+          ...(request.by === undefined
+            ? {}
+            : { actor: request.by.actor, reason: request.by.reason }),
+        }),
       })
       .execute();
     return { clientNumber, before, after, salesCounted };

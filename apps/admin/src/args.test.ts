@@ -17,6 +17,56 @@ function usageError(...argv: string[]): string {
 }
 
 describe('parseCommand', () => {
+  it("reads the day a client's sales count from, and a move of it", () => {
+    expect(parse('client-sales-from', 'list', '--account', ACCOUNT)).toEqual({
+      name: 'client-sales-from-list',
+      accountId: ACCOUNT,
+      json: false,
+    });
+    const who = ['--actor', 'ops-alice', '--reason', 'the seller asked'];
+    expect(
+      parse(
+        'client-sales-from',
+        'set',
+        '--account',
+        ACCOUNT,
+        '--client',
+        '2',
+        '--day',
+        '2026-12-01',
+        '--time-zone',
+        'America/New_York',
+        ...who,
+      ),
+    ).toEqual({
+      name: 'client-sales-from-set',
+      accountId: ACCOUNT,
+      clientNumber: 2,
+      day: '2026-12-01',
+      timeZone: 'America/New_York',
+      change: { actor: 'ops-alice', reason: 'the seller asked' },
+    });
+    expect(
+      parse(
+        'client-sales-from',
+        'set',
+        '--account',
+        ACCOUNT,
+        '--client',
+        '2',
+        '--when-added',
+        ...who,
+      ),
+    ).toEqual({
+      name: 'client-sales-from-set',
+      accountId: ACCOUNT,
+      clientNumber: 2,
+      day: null,
+      timeZone: undefined,
+      change: { actor: 'ops-alice', reason: 'the seller asked' },
+    });
+  });
+
   it('reads an activity search by account, SKU, marketplace, and time', () => {
     expect(
       parse(
@@ -245,6 +295,60 @@ describe('parseCommand', () => {
     [['test-mode-access', 'grant', ACCOUNT], 'test-mode-access grant takes no arguments'],
     [['test-mode-access', 'list', '--account', ACCOUNT], 'does not take --account'],
     [['account-find'], '--shop is required'],
+    [['client-sales-from'], 'client-sales-from needs list or set'],
+    [['client-sales-from', 'list'], '--account is required'],
+    [
+      ['client-sales-from', 'list', '--account', ACCOUNT, '--client', '2'],
+      'does not take --client',
+    ],
+    [
+      ['client-sales-from', 'set', '--account', ACCOUNT, '--day', '2026-12-01'],
+      '--client is required',
+    ],
+    [
+      ['client-sales-from', 'set', '--account', ACCOUNT, '--client', 'two', '--when-added'],
+      '--client is required',
+    ],
+    [
+      ['client-sales-from', 'set', '--account', ACCOUNT, '--client', '2'],
+      'needs --day with --time-zone, or --when-added',
+    ],
+    [
+      ['client-sales-from', 'set', '--account', ACCOUNT, '--client', '2', '--day', '2026-12-01'],
+      '--time-zone is required with --day',
+    ],
+    [
+      [
+        'client-sales-from',
+        'set',
+        '--account',
+        ACCOUNT,
+        '--client',
+        '2',
+        '--day',
+        '2026-12-01',
+        '--when-added',
+      ],
+      'needs --day with --time-zone, or --when-added',
+    ],
+    [
+      [
+        'client-sales-from',
+        'set',
+        '--account',
+        ACCOUNT,
+        '--client',
+        '2',
+        '--when-added',
+        '--time-zone',
+        'UTC',
+      ],
+      '--when-added does not take --time-zone',
+    ],
+    [
+      ['client-sales-from', 'set', '--account', ACCOUNT, '--client', '2', '--when-added'],
+      '--actor is required',
+    ],
     [['ai-cost', 'accounts', '--verbose'], "Unknown option '--verbose'"],
     [['marketplace-purge'], 'marketplace-purge needs a marketplace'],
     [['marketplace-purge', 'etsy', '--mode', 'api'], 'marketplace must be one of ebay, depop'],
