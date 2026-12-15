@@ -156,7 +156,7 @@ async function isUnsortedByAnyone(
     .where('id', '=', itemId)
     .$if(lock, (query) => query.forUpdate())
     .executeTakeFirst();
-  if (item === undefined || item.client_code !== null) return false;
+  if (item?.client_code !== null) return false;
   if (item.ownership === 'unsorted') return true;
   if (item.ownership !== 'own') return false;
   const history = await trx

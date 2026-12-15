@@ -23,7 +23,7 @@ import { LocalTokenVault, SessionVault } from '@listora/connections';
 import { jsonb, type Db, type JsonObject } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import type { ListedListing } from '@listora/marketplaces';
-import type { PhotoJobPayload, PhotoJobQueue } from '@listora/photos';
+import type { PhotoJobQueue } from '@listora/photos';
 import { createLogger } from '@listora/shared';
 import { LocalDiskStorage } from '@listora/storage';
 
@@ -230,9 +230,8 @@ export function importHarness(name: string): ImportHarness {
   beforeEach(async () => {
     if (rootDir !== '') await rm(rootDir, { recursive: true, force: true });
     rootDir = await mkdtemp(join(tmpdir(), 'listora-imports-'));
-    const jobs: PhotoJobQueue = {
-      enqueue: (_executor, _job: PhotoJobPayload) => Promise.resolve(),
-    };
+    // The photo pipeline is not part of these tests: its jobs are taken and dropped.
+    const jobs: PhotoJobQueue = { enqueue: () => Promise.resolve() };
     harness.clock = new Date('2026-12-15T22:00:00Z');
     deps = {
       db: database.db,

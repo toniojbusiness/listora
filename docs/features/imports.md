@@ -9,6 +9,11 @@ flow. Listora only reads the marketplace: an import never changes or ends a list
 listings come in another way: each sale the marketplace's sale checks find becomes a sale, of a
 sold item made the same way when Listora had no listing for it ([sales.md](sales.md#sales-history)).
 
+A seller who sells for clients ([clients.md](clients.md)) writes each client's code into the
+listing on the marketplace. The import reads it there: the item arrives as that client's, with
+that code, and an item whose listing has no code arrives as the seller's own. Nothing imported
+waits to be sorted by hand ([Client codes](#client-codes)).
+
 | Where                                                            | What                                                                  |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `packages/automation/src/<marketplace>/scripts.ts` (`listings`)  | One page of the seller's listings for sale, each with its details     |
@@ -16,6 +21,8 @@ sold item made the same way when Listora had no listing for it ([sales.md](sales
 | `packages/automation/src/imports/`                               | Reading the pages where the connection runs, keeping what each showed |
 | `packages/automation/src/categories.ts` (`importedCategory`)     | A marketplace category in Listora's canonical vocabulary              |
 | `packages/imports`                                               | Starting an import, settling each listing, the match, photos, answers |
+| `packages/imports/src/client-code.ts`, `owner.ts`, `clients.ts`  | The client code a listing carries, and whose its item is              |
+| `packages/imports/src/sort-existing.ts`                          | The one sort of the items imported before client codes were read      |
 | `apps/api/src/imports/`                                          | The import endpoints                                                  |
 | `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                               |
 | `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen             |
@@ -81,7 +88,8 @@ its live import. Starting one elsewhere is refused.
      Listora; not while an operation on it is under way, after a newer read, or when Listora has
      it ended or sold (the operations and sale checks that know why keep those);
    - `merged`: a listing of the item it is the same as; the item keeps its own details and photos;
-   - `imported`: a new item, with the listing's photos;
+   - `imported`: a new item, with the listing's photos: the client's whose code the listing
+     carries, with that code, else the seller's own ([Client codes](#client-codes));
    - `needs_you`: a question for the seller (below);
    - `failed`: its photos could not be fetched ("Import again to try again"), or it was read
      from the list as one Listora had and its item was deleted before it settled ("Import again
@@ -95,6 +103,12 @@ its live import. Starting one elsewhere is refused.
    archived and have no live listing on that marketplace yet.
    - By the **SKU line**: a listing whose text ends with Listora's `SKU: AJ-000184` names the
      item with that SKU, or the item another listing with that line belongs to.
+   - By the **client code**: a listing that carries a client's code is the item with that code.
+     This is how stock the seller listed on two marketplaces by hand becomes one item: the
+     same code on both, whatever the two listings look like. It comes before title and photos
+     and overrules them: a listing with a code is never added to an item with another code,
+     however alike they look (two of the same shirt from two clients stay two items). A
+     listing without a code is still matched by title and photos as before, to any item.
    - By **title and photos**: titles alike (the share of telling words they have in common) and
      photos alike (the closest pair's perceptual-hash distance, 64 bits). It is the same item
      only when both say so (the same photo and a close title, or a nearly identical title and
@@ -123,13 +137,126 @@ its live import. Starting one elsewhere is refused.
    marketplace lands closest to it, so List on the others places it through the same maps and
    pre-fill as any item). Each detail it set has the provenance `marketplace`.
 
+## Client codes
+
+A client's item has a code the seller can read, the client's letters and a number: `JR001`
+([clients.md](clients.md#codes)). The seller writes it into the listing's text on the
+marketplace, on a line of its own under the text or under the hashtags, and Listora's own
+scripts end a client's listing with `SKU: JR044`.
+
+### Reading the code
+
+`listingClientCode` (`client-code.ts`, pure) reads it from the columns the listing is stored
+with: its title, its text, and the SKU its SKU line names. A code is the letters and number
+exactly as Listora stores them (2 to 4 letters; three digits, or four to six without a leading
+zero), in either letter case. It is never made to fit: `JR44` and `JR-044` are not codes here,
+because the item keeps the code its listing shows, unchanged.
+
+Letters and digits also spell things that are no code: a maker's style number (`GZ5896`), a
+model (`ZX750`), a season (`SS2019`). So the shape alone never decides. A code counts only in
+the places a seller puts one:
+
+1. **Listora's own line**, `SKU: JR044`.
+2. **A line of its own** in the text: the code and nothing else, apart from a label in front
+   (`SKU`, `Code`, `Item code`, `Client code`), marks around it (`(JR001)`, `JR001.`), and
+   hashtags on the same line.
+3. **Set apart in the title** (on Depop, whose listings have no title, the first line): the
+   whole title, its first or last word in brackets, or its first or last word with a separator
+   between it and the rest (`JR001 - Levi's 501 jeans`, `Levi's 501 jeans | JR001`). The title
+   is read only when the text has no code line.
+
+Anywhere else it is ordinary text: inside a sentence, as a bare word of a title, as a hashtag
+(`#JR001`), as a size (`XL2`, `PO2`, `US10`), a measurement (`PTP 21`), or part of a longer
+word (`DD1391-100`). A listing that carries two different codes names no item, and none is
+read. `client-code.test.ts` holds the golden cases both ways.
+
+Not read: a code the seller wrote inside a sentence or as a bare word of a title. Such an item
+arrives as the seller's own, and the seller moves it to its client by hand.
+
+### Whose the item is
+
+`ownerByCode` (`owner.ts`) decides it when an item is made, in the transaction that makes it:
+
+- **A code**: the item is the client's whose letters the code has, with exactly that code. The
+  client's counter moves past the number, so a code Listora gives out later never repeats one
+  a listing already shows.
+- **No client with those letters**: the import makes one (`clientForLetters` in `clients.ts`).
+  It has only what the code says of it: the letters, which also stand in for its name until
+  the seller says who it is (`details_needed`, `Client.needsDetails`). Listora never guesses a
+  name. It takes the account's next number and the color the fewest clients have, like a
+  client the seller adds. An account that already has its 200 clients gets no more: the item
+  is then the seller's own.
+- **No code**: the item is the seller's own, with no code.
+- **A code another item has** is never given twice, since a code names one item. Two listings
+  of one marketplace that carry the same code are both kept as two items, not merged and not
+  renumbered: the first has the code, the second is the same client's with no code. An item
+  of a client without a code leads that client's page, Everyone, and Check codes, as one that
+  needs the seller ([clients.md](clients.md#the-screens)), and its history line says which
+  code its listing carries (`codeTaken`). The same happens to a listing still for sale whose
+  code is on an item that sold: it is never added to the sold item.
+- **Sold items** made for the sales history (`createSoldItem`) are sorted the same way.
+
+An item Listora already has changes hands this way only while nobody has sorted it
+(`sortItemByCode`): when a listing with a code is added to an item that an import left as the
+seller's own, and the seller has not moved it or set a code on it since, the item takes the
+code and its client. That keeps the outcome the same whichever marketplace is imported first.
+An item the seller sorted by hand, one the seller added in the app, and a code the seller
+typed are never changed, and neither is anything of a listing Listora already has: importing
+it again settles it as `already_listed`, whatever its text says now.
+
+Every change takes the client's row lock first, then the item's, the order every change of an
+item's owner takes them. The history lines (`item.imported`, `item.owner_changed`) name a
+client by number only.
+
+### From when a client's sales count
+
+A sale counts for a client only when it sold at or after the moment the client was added
+([consignment.md](consignment.md#statements)). A client the seller adds is added the moment
+she adds it. A client the import makes is added at the **start of the month it is made in, in
+the seller's time zone** (`monthStartIn`, `month-start.ts`): that month's sales of its items
+count for it, and every earlier month stays the seller's own, as it was settled before
+Listora knew the client. `client.counts_sales_from` keeps the day, `client.created_at` is its
+first moment (the column the statements read, so no statement query changed), and the client's
+page says it in the server's words (`Client.salesNote`): "Listora added this client from the
+code on your listings. Their sales count from December 1, 2026; earlier sales stay yours."
+
+The seller's time zone is the one the app reports with the Today screen
+(`today_summary_setting.time_zone`, [today.md](today.md)), the zone Today counts the seller's
+day in; UTC for an account that has reported none. A client that already exists keeps its
+date, whoever added it and whatever is imported later.
+
+### Items imported before
+
+Before this, every imported item waited under "To sort". Those are sorted once, by the worker's
+`imported_item_sort` job (`sort-existing.ts`):
+
+- **Which accounts.** Migration `20261215225000_imported_client_codes` writes a row in
+  `imported_item_sort` for every account that has items under "To sort" when it runs. The
+  worker queues the job at every start; the job does the accounts whose row is not finished
+  and nothing once none is. An account made later has no row and is never sorted this way.
+- **Which items.** Only items still under "To sort", by the text of their own listings as the
+  import stored it. No listing with a code: the seller's own. One code: the client's with those
+  letters, with that code (or with none, when another item has it). Different codes on its
+  listings: it stays under "To sort", where the seller sees it. An item the seller has sorted
+  is not unsorted any more, so it is never read, and neither is a code the seller typed. A
+  draft of the item that was never posted follows its new code
+  ([clients.md](clients.md#the-code-in-a-listing)).
+- **Safe to run twice.** Each item is sorted in a transaction of its own that also counts it
+  on the account's row, under the account's import lock. A run that stops half way is picked
+  up by the next one, and no item is counted twice.
+- **What it did.** `imported_item_sort` holds the counts per account (`clients_made`,
+  `to_clients`, `codes_taken`, `to_own`, `left_unsorted`, `finished_at`), and the worker logs
+  one line per account, `imported_items_sorted`, with the same counts and the account's id.
+  Neither holds an item, a code, or a client.
+
 ## Questions
 
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
 cover photo on the marketplace's CDN, and link) and each item it may be, with why ("A photo looks
 the same"). `answerListingImportQuestion` takes `same_item` (one of the candidates: the listing
 becomes that item's listing there), `new_item` (the worker imports it as an item of its own, with
-its photos, and matches it no more), or `skip`.
+its photos, and matches it no more), or `skip`. Either way the item is sorted by the code the
+listing carries, as above.
 
 ## In the app
 
@@ -164,6 +291,18 @@ marketplace is configured.
   that Listora no longer has, photos that can't be fetched, and two imports at once.
 - The match, the details and category mapping (with the categories of the captain's own Mercari
   listings), and the API (`apps/api/src/imports/imports.int.test.ts`).
+- Client codes: the golden cases of what is and is not a code (`client-code.test.ts`), the
+  first of the month in a time zone (`month-start.test.ts`), and on Postgres
+  (`client-codes.int.test.ts`) the client made from a code, the seller's own without one, a
+  client the seller already has, one code on two listings of a marketplace, one code on two
+  marketplaces, a code against title and photos, an item the seller sorted, importing again,
+  two imports at once, a sold item, and the day a made client counts from.
+- The one sort of earlier items (`sort-existing.int.test.ts`): each kind of item, the ones it
+  leaves alone, its counts and log line, a second run, a run picked up half way, and the
+  migration's rows.
+- Through the API (`apps/api/src/imports/client-codes.int.test.ts`): what a made client's page
+  says, the mark that it needs its details, and its statements around the first of the month
+  in the seller's time zone, next to a client the seller added.
 - The app: `ImportFeatureTests` and `ListOnTheOthersTests`.
 
 ## Live verification (2026-10-27)
@@ -196,6 +335,15 @@ Migration `20261027194404_listing_imports`:
 - `phone_work.purpose` gains `listing_import`, one per connection, with its `import_id`;
   `automation_run.purpose` gains `import`.
 
+Migration `20261215225000_imported_client_codes`:
+
+- `client.details_needed` (the import made the client and it still has only its letters for a
+  name) and `client.counts_sales_from` (the day an import-made client's sales count from; null
+  for a client the seller added).
+- `listing_import_entry.match` gains `code`: the listing found its item by its client code.
+- `imported_item_sort`: an account owed the one sort of earlier items, and what the sort did,
+  in counts.
+
 ## Open items
 
 - eBay imports, once eBay's API (or Seller Hub's listing pages) gives photos and details.
@@ -206,3 +354,9 @@ Migration `20261027194404_listing_imports`:
   AWS (Mercari's was fetched from the Mac).
 - `listing_import_entry` keeps each listing's read until the import is deleted; a retention rule
   can follow.
+- The app does not yet show `Client.needsDetails` or `Client.salesNote`; until it does, a
+  client the import made shows under its letters as its name.
+- A listing's code line stays in the item's description, so a listing Listora posts for that
+  item elsewhere shows the code twice: the seller's line and Listora's `SKU:` line.
+- A listing whose code another item has is told apart only by having no code on its client's
+  page and by its history line; no screen says which code it carries.

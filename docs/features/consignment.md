@@ -77,6 +77,13 @@ like Reports' year).
   cost. So sorting old stock to a client (the items an [account import](account-import.md)
   leaves in To sort) never turns a past sale into money owed: that sale has no line and stays
   in the seller's own profit, as it was the day it sold.
+- **A client an import made is added at the start of its month.** A client the seller adds is
+  added the moment she adds it. A client an import makes from a code on her listings
+  ([imports.md](imports.md#from-when-a-clients-sales-count)) is added at the first moment of
+  the month the import made it in, in the seller's time zone: that month's sales of its items
+  have lines, and every earlier month stays the seller's own. Only the client's `created_at`
+  says so; `SOLD_FOR_CLIENT` and every query that reads it are as they were. The client's page
+  says the day (`Client.salesNote`).
 - **What a month holds.** Every line not paid yet that fell on or before the month's last day
   (`linesThrough`). What an earlier month left unpaid is carried onto it and marked
   `carriedOver`: a sale recorded late, a return after payout, a month whose total was nothing
