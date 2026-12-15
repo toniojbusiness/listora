@@ -12,7 +12,7 @@ import type {
   DbTransaction,
   ItemOwnership,
 } from '@listora/db';
-import { allocateClientNumber, CLIENT_COLORS } from '@listora/db';
+import { allocateClientNumber, leastUsedClientColor, MAX_CLIENTS } from '@listora/db';
 import type { Selectable } from 'kysely';
 
 import type { Tenant } from '../tenancy.ts';
@@ -21,7 +21,7 @@ export type ClientRow = Selectable<ClientTable>;
 export type ClientPickupRow = Selectable<ClientPickupTable>;
 
 /** An account has at most this many clients, so the list is always one answer. */
-export const MAX_CLIENTS = 200;
+export { MAX_CLIENTS };
 /** A client has at most this many pickups. */
 export const MAX_PICKUPS = 500;
 
@@ -96,12 +96,7 @@ export async function clientWithLetters(
 
 /** The shade the fewest of the account's clients have, the list's first among equals. */
 export function leastUsedColor(clients: readonly Pick<ClientRow, 'color'>[]): ClientColor {
-  const used = Map.groupBy(clients, (client) => client.color);
-  let best: ClientColor = CLIENT_COLORS[0];
-  for (const color of CLIENT_COLORS) {
-    if ((used.get(color)?.length ?? 0) < (used.get(best)?.length ?? 0)) best = color;
-  }
-  return best;
+  return leastUsedClientColor(clients);
 }
 
 /** Adds a client under the account's next number, in the caller's transaction. */

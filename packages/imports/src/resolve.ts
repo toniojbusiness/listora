@@ -9,7 +9,10 @@ import { queueImportApply } from '@listora/automation';
 import { inTransaction, jsonb, type DbExecutor } from '@listora/db';
 import { syncItemListedStatus } from '@listora/operations';
 
-import { insertListing, lockImportConnection, recount, settle } from './apply.ts';
+import { insertListing, listingAudit, lockImportConnection, recount, settle } from './apply.ts';
+import { listingClientCode } from './client-code.ts';
+import { importedListingColumns } from './details.ts';
+import { sortItemByCode } from './owner.ts';
 import { listedListing } from './read-entry.ts';
 
 export type ImportAnswer =
@@ -90,6 +93,15 @@ export async function answerImportQuestion(
             error: "Listora couldn't read this listing's details.",
           });
           return;
+        }
+        // The item is now one whose listing carries a code: it takes the code while nobody
+        // has sorted it (owner.ts), the client's lock and the item's before its new listing.
+        const code = listingClientCode(importedListingColumns(entry.marketplace, listing));
+        if (code !== null) {
+          await sortItemByCode(trx, entry.account_id, answer.itemId, code, {
+            actor: 'marketplace',
+            changes: listingAudit(entry),
+          });
         }
         const listingId = await insertListing(trx, entry, listing, answer.itemId);
         if (listingId === null) {

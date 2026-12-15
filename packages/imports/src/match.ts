@@ -5,15 +5,19 @@
  *
  * 1. **By its SKU line.** A listing whose text ends with Listora's SKU line names its item (the
  *    SKU is the item's, or another listing of the item carries the same line): that item.
- * 2. **By title and photos.** Otherwise each candidate is scored by how alike the titles are
+ * 2. **By its client code.** A listing that carries a client's code (client-code.ts) is the
+ *    item with that code: the seller wrote the same code on the item's listing elsewhere. And
+ *    it is never an item with another code, however alike the two look: the seller's codes
+ *    say they are two items.
+ * 3. **By title and photos.** Otherwise each candidate is scored by how alike the titles are
  *    (the share of words they have in common) and how alike the closest pair of photos is (the
  *    perceptual hashes' Hamming distance). It is the same item only when both say so: a photo
  *    this alike and a title this close, or a nearly identical title and photos that look alike.
  *    One such item is a match.
- * 3. **Ask when unsure.** Two such items, or an item that only one of them points to (the same
+ * 4. **Ask when unsure.** Two such items, or an item that only one of them points to (the same
  *    photo with another title, the same title with other photos), go to the seller as a
  *    question with the closest few, best first. Never merged without being sure.
- * 4. Otherwise it is a new item.
+ * 5. Otherwise it is a new item.
  */
 import { hammingDistance } from '@listora/photos';
 
@@ -21,6 +25,8 @@ import { hammingDistance } from '@listora/photos';
 export interface MatchCandidate {
   itemId: string;
   sku: string;
+  /** Its client code, when it is a client's item with one. */
+  clientCode?: string | null;
   title: string | null;
   brand: string | null;
   /** The SKU lines its listings carry (their `external_sku`). */
@@ -32,6 +38,8 @@ export interface MatchCandidate {
 /** The listing being imported, as the match reads it. */
 export interface MatchListing {
   sku: string | null;
+  /** The client code it carries, when it carries one. */
+  clientCode?: string | null;
   title: string | null;
   brand: string | null;
   photoHashes: readonly string[];
@@ -40,7 +48,7 @@ export interface MatchListing {
 export type MatchReason = 'sku' | 'photo_and_title' | 'title' | 'photo';
 
 export type MatchResult =
-  | { type: 'match'; itemId: string; match: 'sku' | 'title_photos' }
+  | { type: 'match'; itemId: string; match: 'sku' | 'code' | 'title_photos' }
   | { type: 'unsure'; candidates: { itemId: string; reason: MatchReason }[] }
   | { type: 'new' };
 
@@ -94,8 +102,15 @@ export function matchListing(
     );
     if (named !== undefined) return { type: 'match', itemId: named.itemId, match: 'sku' };
   }
+  const code = listing.clientCode ?? null;
+  if (code !== null) {
+    const named = candidates.find((candidate) => candidate.clientCode === code);
+    if (named !== undefined) return { type: 'match', itemId: named.itemId, match: 'code' };
+  }
   const words = titleWords(listing.title);
   const scored = candidates.flatMap((candidate) => {
+    // Another code: the seller's codes say it is another item.
+    if (code !== null && (candidate.clientCode ?? null) !== null) return [];
     const title = titleSimilarity(words, titleWords(candidate.title));
     const photo = closestPhotos(listing.photoHashes, candidate.photoHashes);
     const brandsDiffer =

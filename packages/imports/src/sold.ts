@@ -11,6 +11,11 @@
  * It never joins an item Listora has, even one that looks the same: a wrong match would delist
  * that item everywhere else. Nothing on the marketplace changes.
  *
+ * Like any imported item it is the client's whose code its listing carries, with that code, or
+ * the seller's own (owner.ts). Whether its sale then counts for that client is the statements'
+ * rule, not this one's: only a sale at or after the moment the client was added does
+ * (docs/features/consignment.md).
+ *
  * A sold item made without photos (its order line came without the listing) gets them when a
  * later check reads the sold listing with its photos (`soldItemPhotoMaker`).
  */
@@ -19,6 +24,8 @@ import type { SoldItemMaker, SoldItemPhotoMaker, SoldItemSource } from '@listora
 import type { ListedListing } from '@listora/marketplaces';
 import { remoteSnapshot } from '@listora/operations';
 import type { Logger } from '@listora/shared';
+
+import { listingClientCode } from './client-code.ts';
 
 import {
   fetchPhotos,
@@ -32,6 +39,7 @@ import {
   importedListingColumns,
   type ImportedItem,
 } from './details.ts';
+import { ownerAudit, ownerByCode } from './owner.ts';
 import type { ImportedPhoto } from './photos.ts';
 import { listedListing } from './read-entry.ts';
 
@@ -75,7 +83,14 @@ export async function createSoldItem(
 ): Promise<{ itemId: string; listingId: string | null }> {
   const { source, listing, photos } = prepared;
   const details = listing === null ? titledItem(source) : importedItem(source.marketplace, listing);
+  const columns = listing === null ? null : importedListingColumns(source.marketplace, listing);
+  const owner = await ownerByCode(
+    trx,
+    source.accountId,
+    listingClientCode(columns ?? { title: details.title, description: null, sku: null }),
+  );
   const item = await createInventoryItem(trx, source.accountId, {
+    ...owner.columns,
     title: details.title,
     description: details.description,
     brand: details.brand,
@@ -100,7 +115,6 @@ export async function createSoldItem(
   const externalListingId = listing?.externalListingId ?? source.externalListingId;
   let listingId: string | null = null;
   if (externalListingId !== null) {
-    const columns = listing === null ? null : importedListingColumns(source.marketplace, listing);
     const now = new Date();
     const inserted = await trx
       .insertInto('marketplace_listing')
@@ -139,6 +153,7 @@ export async function createSoldItem(
         externalListingId,
         sold: true,
         photos: photos.length,
+        owner: ownerAudit(owner),
       }),
     })
     .execute();

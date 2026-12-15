@@ -1679,6 +1679,20 @@ export interface ClientTable {
   payout_label: Nullable<string>;
   /** Their handle there; only with `payout_label`. */
   payout_handle: Nullable<string>;
+  /**
+   * The import made this client from a code in the seller's listings, and it still has only
+   * its letters for a name (docs/features/imports.md, "Client codes").
+   */
+  details_needed: Generated<boolean>;
+  /**
+   * The day an import-made client's sales count from: the first of the month the import made
+   * it in, whose first moment `created_at` is. Null for a client the seller added.
+   */
+  counts_sales_from: Nullable<DateString>;
+  /**
+   * When the client was added, which every statement reads: a sale counts for the client only
+   * when it sold at or after this (`SOLD_FOR_CLIENT` in @listora/sales).
+   */
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -1689,6 +1703,26 @@ export interface ClientPickupTable {
   account_id: string;
   client_id: string;
   picked_up_on: DateString;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/**
+ * The one sort of the items imported before client codes were read from listings
+ * (docs/features/imports.md, "Items imported before"): an account owed it, and what it did,
+ * in counts only.
+ */
+export interface ImportedItemSortTable {
+  account_id: string;
+  /** Null until the account's items are sorted. */
+  finished_at: NullableTimestamp;
+  clients_made: Generated<number>;
+  to_clients: Generated<number>;
+  /** Of `to_clients`: items whose code another item has, so they have none. */
+  codes_taken: Generated<number>;
+  to_own: Generated<number>;
+  /** Items whose listings name more than one client; they stay unsorted. */
+  left_unsorted: Generated<number>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -1931,6 +1965,7 @@ export interface Database {
   client: ClientTable;
   client_pickup: ClientPickupTable;
   client_agreement_page: ClientAgreementPageTable;
+  imported_item_sort: ImportedItemSortTable;
   // Slot: pickups and the 90-day clock (piece P2) ----------------------------------------------
   // (end of the pickups slot)
   //

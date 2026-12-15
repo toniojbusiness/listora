@@ -5,9 +5,10 @@
  * - `already_listed`: Listora already has that listing (by its id on the marketplace); one from
  *   an unlinked shop (`shop_unlinked_at`) joins the import's connection, since the linked shop
  *   showed it;
- * - `merged`: a listing of the item it is the same as (match.ts: its SKU line, else its title
- *   and photos), whose details stay as they are;
- * - `imported`: a new item with the listing's details and photos, listed there;
+ * - `merged`: a listing of the item it is the same as (match.ts: its SKU line, the client code
+ *   it carries, else its title and photos), whose details stay as they are;
+ * - `imported`: a new item with the listing's details and photos, listed there: the client's
+ *   whose code the listing carries, with that code, else the seller's own (owner.ts);
  * - `needs_you`: it may be an item Listora has, so the seller decides (resolve.ts);
  * - `failed`: its photos could not be fetched, and it is not imported (importing again tries
  *   again).
@@ -45,8 +46,10 @@ import { graphilePhotoJobs, storageKeys, type PhotoJobQueue } from '@listora/pho
 import type { Logger } from '@listora/shared';
 import type { ObjectStorage } from '@listora/storage';
 
+import { listingClientCode, type ListingClientCode } from './client-code.ts';
 import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
 import { matchListing, type MatchCandidate, type MatchResult } from './match.ts';
+import { ownerAudit, ownerByCode, sortItemByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
 import { listedListing } from './read-entry.ts';
 
@@ -170,20 +173,38 @@ async function decide(
     return 'settled';
   }
   const details = importedItem(entry.marketplace, listing);
+  // The client code the listing carries, read from the same columns the listing is stored with.
+  const code = listingClientCode(importedListingColumns(entry.marketplace, listing));
   // The seller said it is an item of its own.
   const candidates = current.new_item
     ? []
     : await matchCandidates(trx, entry.account_id, entry.marketplace);
-  const bySku = matchListing(
-    { sku: listing.details.sku, title: null, brand: null, photoHashes: [] },
-    candidates,
-  );
-  let result: MatchResult = bySku;
-  if (bySku.type !== 'match') {
+  // Its code is on an item this listing cannot join (one already listed here, or sold): two
+  // listings with one code are both kept, so it is an item of its own, never one that only
+  // looks like it.
+  const codeElsewhere =
+    code !== null &&
+    !current.new_item &&
+    (await codeHeldElsewhere(trx, entry.account_id, code.code, candidates));
+  const named: MatchResult = codeElsewhere
+    ? { type: 'new' }
+    : matchListing(
+        {
+          sku: listing.details.sku,
+          clientCode: code?.code ?? null,
+          title: null,
+          brand: null,
+          photoHashes: [],
+        },
+        candidates,
+      );
+  let result: MatchResult = named;
+  if (named.type !== 'match' && !codeElsewhere) {
     if (photos === null && listing.details.photoUrls.length > 0) return 'needs_photos';
     result = matchListing(
       {
         sku: null,
+        clientCode: code?.code ?? null,
         title: details.title,
         brand: details.brand,
         photoHashes: (photos ?? []).map((photo) => photo.phash),
@@ -193,12 +214,23 @@ async function decide(
   }
   switch (result.type) {
     case 'match': {
+      // The item is now one whose listing carries a code: it takes the code while nobody has
+      // sorted it (the client's lock, then the item's, before its new listing holds it).
+      if (code !== null && result.match !== 'code') {
+        await sortItemByCode(trx, entry.account_id, result.itemId, code, {
+          actor: 'marketplace',
+          changes: listingAudit(entry),
+        });
+      }
       const listingId = await insertListing(trx, entry, listing, result.itemId);
       if (listingId === null) {
         // The item got a listing there meanwhile: the seller decides.
         await settle(trx, entry, 'needs_you', {
           candidates: [
-            { itemId: result.itemId, reason: result.match === 'sku' ? 'sku' : 'photo_and_title' },
+            {
+              itemId: result.itemId,
+              reason: result.match === 'title_photos' ? 'photo_and_title' : 'sku',
+            },
           ],
         });
         return 'settled';
@@ -223,13 +255,16 @@ async function decide(
         });
         return 'settled';
       }
-      await createItem(deps, trx, entry, listing, details, photos ?? []);
+      await createItem(deps, trx, entry, listing, details, photos ?? [], code);
       return 'settled';
     }
   }
 }
 
-/** A new item from the listing, with its photos, listed there. */
+/**
+ * A new item from the listing, with its photos, listed there: the client's whose code the
+ * listing carries, with that code, else the seller's own.
+ */
 export async function createItem(
   deps: Pick<ImportApplyDependencies, 'storage' | 'photoJobs'>,
   trx: DbTransaction,
@@ -237,8 +272,11 @@ export async function createItem(
   listing: ListedListing,
   details: ImportedItem,
   photos: readonly ImportedPhoto[],
+  code: ListingClientCode | null,
 ): Promise<string> {
+  const owner = await ownerByCode(trx, entry.account_id, code);
   const item = await createInventoryItem(trx, entry.account_id, {
+    ...owner.columns,
     title: details.title,
     description: details.description,
     brand: details.brand,
@@ -263,7 +301,10 @@ export async function createItem(
   const listingId = await insertListing(trx, entry, listing, item.id);
   if (listingId === null) throw new Error('a new item already has a listing there');
   await syncItemListedStatus(trx, entry.account_id, item.id);
-  await audit(trx, entry, item.id, 'item.imported', { photos: photos.length });
+  await audit(trx, entry, item.id, 'item.imported', {
+    photos: photos.length,
+    owner: ownerAudit(owner),
+  });
   await settle(trx, entry, 'imported', { itemId: item.id, listingId });
   return item.id;
 }
@@ -435,8 +476,8 @@ export async function insertListing(
 
 /**
  * The items a listing on `marketplace` may be: not sold, shipped, or archived, and with no live
- * listing there yet, each with its SKU, title, brand, its listings' SKU lines, and its photos'
- * hashes.
+ * listing there yet, each with its SKU, client code, title, brand, its listings' SKU lines, and
+ * its photos' hashes.
  */
 export async function matchCandidates(
   trx: DbTransaction,
@@ -448,6 +489,7 @@ export async function matchCandidates(
     .select((eb) => [
       'item.id',
       'item.sku',
+      'item.client_code',
       'item.title',
       'item.brand',
       eb
@@ -488,11 +530,28 @@ export async function matchCandidates(
   return rows.map((row) => ({
     itemId: row.id,
     sku: row.sku,
+    clientCode: row.client_code,
     title: row.title,
     brand: row.brand,
     listingSkus: row.listingSkus ?? [],
     photoHashes: row.photoHashes ?? [],
   }));
+}
+
+/** Whether an item that is not one of `candidates` has this client code. */
+async function codeHeldElsewhere(
+  trx: DbTransaction,
+  accountId: string,
+  code: string,
+  candidates: readonly MatchCandidate[],
+): Promise<boolean> {
+  const holder = await trx
+    .selectFrom('inventory_item')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('client_code', '=', code)
+    .executeTakeFirst();
+  return holder !== undefined && !candidates.some((candidate) => candidate.itemId === holder.id);
 }
 
 /**
@@ -548,7 +607,7 @@ export async function settle(
   details: {
     itemId?: string;
     listingId?: string;
-    match?: 'sku' | 'title_photos' | 'seller';
+    match?: 'sku' | 'code' | 'title_photos' | 'seller';
     candidates?: { itemId: string; reason: string }[];
     error?: string;
   } = {},
@@ -633,14 +692,20 @@ async function audit(
       item_id: itemId,
       actor_kind: 'marketplace',
       action,
-      changes: jsonb({
-        marketplace: entry.marketplace,
-        externalListingId: entry.external_listing_id,
-        importId: entry.import_id,
-        ...changes,
-      }),
+      changes: jsonb({ ...listingAudit(entry), ...changes }),
     })
     .execute();
+}
+
+/** The listing an item's history line is about. */
+export function listingAudit(
+  entry: Pick<EntryRow, 'marketplace' | 'external_listing_id' | 'import_id'>,
+): JsonObject {
+  return {
+    marketplace: entry.marketplace,
+    externalListingId: entry.external_listing_id,
+    importId: entry.import_id,
+  };
 }
 
 function hostOf(url: string): string | null {

@@ -321,7 +321,7 @@ export const LISTING_IMPORT_OUTCOMES = [
 export type ListingImportOutcome = (typeof LISTING_IMPORT_OUTCOMES)[number];
 
 /** `listing_import_entry.match`: how a merged listing found its item. */
-export const LISTING_IMPORT_MATCHES = ['sku', 'title_photos', 'seller'] as const;
+export const LISTING_IMPORT_MATCHES = ['sku', 'title_photos', 'seller', 'code'] as const;
 export type ListingImportMatch = (typeof LISTING_IMPORT_MATCHES)[number];
 
 export const DEVICE_PLATFORMS = ['ios'] as const;

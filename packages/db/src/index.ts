@@ -12,10 +12,13 @@ export {
   CLIENT_CODE_PATTERN,
   clientCodeTaken,
   ClientCodeAllocationError,
+  followItemCodes,
   formatClientCode,
+  leastUsedClientColor,
   lockClientCodes,
   MAX_CLIENT_CODE_NUMBER,
   MAX_CLIENT_NUMBER,
+  MAX_CLIENTS,
   noteClientCodeUsed,
   parseClientCode,
 } from './client-codes.ts';

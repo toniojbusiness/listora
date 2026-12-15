@@ -1,9 +1,14 @@
 export { applyListingImport } from './apply.ts';
 export type { ImportApplyDependencies, ImportApplyPayload } from './apply.ts';
+export { listingClientCode } from './client-code.ts';
+export type { ListingClientCode, ListingText } from './client-code.ts';
+export { sellerTimeZone } from './clients.ts';
 export { importedItem, sizeSystem, titleFrom } from './details.ts';
 export type { ImportedItem } from './details.ts';
 export { matchListing, titleSimilarity, titleWords } from './match.ts';
 export type { MatchCandidate, MatchListing, MatchResult } from './match.ts';
+export { monthStartIn } from './month-start.ts';
+export type { MonthStart } from './month-start.ts';
 export { HttpImportPhotoFetcher, importedPhoto, isPrivateAddress } from './photos.ts';
 export type { ImportedPhoto, ImportPhotoFetcher } from './photos.ts';
 export { answerImportQuestion, AnswerRefusedError } from './resolve.ts';
@@ -20,3 +25,9 @@ export { importWords } from './summary.ts';
 export type { ImportWords } from './summary.ts';
 export { createSoldItem, SOLD_ITEM_PHOTOS, soldItemMaker, soldItemPhotoMaker } from './sold.ts';
 export type { PreparedSoldItem, SoldItemDependencies } from './sold.ts';
+export {
+  IMPORTED_ITEM_SORT_TASK,
+  queueImportedItemSort,
+  sortImportedItems,
+} from './sort-existing.ts';
+export type { ImportedItemSortCounts, ImportedItemSortDependencies } from './sort-existing.ts';

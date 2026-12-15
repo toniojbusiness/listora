@@ -4,6 +4,7 @@
  */
 import type { ListingVariant } from '@listora/api-contract';
 import {
+  followItemCodes,
   jsonb,
   type ConnectionMode,
   type ConnectionStatus,
@@ -336,35 +337,8 @@ export async function followItemReferences(
   tenant: Tenant,
   itemIds: readonly string[],
 ): Promise<void> {
-  if (itemIds.length === 0) return;
-  await trx
-    .updateTable('marketplace_listing')
-    .set({
-      external_sku: (eb) =>
-        eb
-          .selectFrom('inventory_item')
-          .select(itemReference)
-          .whereRef('inventory_item.account_id', '=', 'marketplace_listing.account_id')
-          .whereRef('inventory_item.id', '=', 'marketplace_listing.item_id'),
-    })
-    .where('account_id', '=', tenant.accountId)
-    .where('item_id', 'in', itemIds)
-    .where('status', '=', 'draft')
-    .where('external_listing_id', 'is', null)
-    .where('pending_external_listing_id', 'is', null)
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('marketplace_operation as operation')
-            .select('operation.id')
-            .whereRef('operation.account_id', '=', 'marketplace_listing.account_id')
-            .whereRef('operation.listing_id', '=', 'marketplace_listing.id')
-            .where('operation.status', '<>', 'canceled'),
-        ),
-      ),
-    )
-    .execute();
+  // The rule is @listora/db's, so the worker's sort of imported items applies the same one.
+  await followItemCodes(trx, tenant.accountId, itemIds);
 }
 
 /**

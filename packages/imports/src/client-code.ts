@@ -76,9 +76,7 @@ function lineCode(line: string): ListingClientCode | null {
 
 /** The code a title sets apart at its start or its end. */
 function titleCode(title: string): ListingClientCode | null {
-  const words = title
-    .split(/\s+/)
-    .filter((word) => word !== '' && !word.startsWith('#'));
+  const words = title.split(/\s+/).filter((word) => word !== '' && !word.startsWith('#'));
   const first = words[0];
   const last = words.at(-1);
   if (first === undefined || last === undefined) return null;
