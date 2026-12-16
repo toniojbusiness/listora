@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  candidateCode,
   closestPhotos,
+  codeHolders,
   matchListing,
   titleSimilarity,
   titleWords,
@@ -172,6 +174,74 @@ describe('matchListing', () => {
     ).toEqual({
       type: 'new',
     });
+  });
+});
+
+describe('the code an item is found by', () => {
+  const coded = { sku: null, title: 'Anything', brand: null, photoHashes: [] };
+
+  it('finds an item by the code its own listings carry when the seller set none on it', () => {
+    const items = [
+      candidate({ itemId: 'jacket', title: 'Blue denim jacket', listingCodes: ['JR001'] }),
+      candidate({ itemId: 'scarf', title: 'Wool scarf', listingCodes: ['JR002'] }),
+    ];
+    // Whatever the two look like.
+    expect(
+      matchListing({ ...coded, clientCode: 'JR002', photoHashes: [OTHER_PHOTO] }, items),
+    ).toEqual({ type: 'match', itemId: 'scarf', match: 'code' });
+    expect(candidateCode(items[0] ?? candidate())).toBe('JR001');
+  });
+
+  it('lets the code the seller set on an item win over the same code in listing text', () => {
+    const items = [
+      // Its listing says JR002; she typed JR001 on it.
+      candidate({ itemId: 'typed', clientCode: 'JR001', listingCodes: ['JR002'] }),
+      // Its listing says JR001, and it has no code.
+      candidate({ itemId: 'text', listingCodes: ['JR001'] }),
+    ];
+    expect(matchListing({ ...coded, clientCode: 'JR001' }, items)).toEqual({
+      type: 'match',
+      itemId: 'typed',
+      match: 'code',
+    });
+    expect(codeHolders('JR001', items).map((item) => item.itemId)).toEqual(['typed']);
+    // The code her item's listing carries names nothing while the item has another set.
+    expect(candidateCode(items[0] ?? candidate())).toBe('JR001');
+    expect(codeHolders('JR002', items)).toEqual([]);
+  });
+
+  it('asks when one code names several items, and names none by listings that carry two codes', () => {
+    const twice = [
+      candidate({ itemId: 'b', listingCodes: ['JR005'] }),
+      candidate({ itemId: 'a', listingCodes: ['JR005'] }),
+    ];
+    expect(matchListing({ ...coded, clientCode: 'JR005' }, twice)).toEqual({
+      type: 'unsure',
+      candidates: [
+        { itemId: 'a', reason: 'sku' },
+        { itemId: 'b', reason: 'sku' },
+      ],
+    });
+    const mixed = candidate({ itemId: 'mixed', listingCodes: ['JR005', 'TW009'] });
+    expect(candidateCode(mixed)).toBeNull();
+    expect(codeHolders('JR005', [mixed])).toEqual([]);
+  });
+
+  it('uses a code in listing text only to find an item, never to rule one out', () => {
+    // Her item's Depop listing says JR001; a Poshmark listing that looks the same says TW003.
+    const item = candidate({ listingCodes: ['JR001'] });
+    expect(
+      matchListing(
+        {
+          sku: null,
+          clientCode: 'TW003',
+          title: "Levi's 501 jeans",
+          brand: "Levi's",
+          photoHashes: [SAME_PHOTO],
+        },
+        [item],
+      ),
+    ).toEqual({ type: 'match', itemId: 'item-1', match: 'title_photos' });
   });
 });
 

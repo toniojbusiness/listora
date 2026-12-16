@@ -321,7 +321,7 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
 
   /** What she set on each item, without the status a sale moves: her setup. */
   const setup = async (seller: Seller) =>
-    (await items(seller)).map(({ status: _status, ...kept }) => kept);
+    (await items(seller)).map((item) => ({ ...item, status: undefined }));
 
   const listings = (seller: Seller) =>
     db
