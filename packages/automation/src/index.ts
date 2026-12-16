@@ -135,6 +135,24 @@ export {
   waitForPhoneWork,
 } from './phone/work.ts';
 export { listenForPhoneWork, PHONE_WORK_CHANNEL, PhoneWorkSignals } from './phone/signals.ts';
+export {
+  dueOpenAppReads,
+  notePhoneWaiting,
+  OPEN_APP_READ_INTERVAL_MS,
+  OPEN_APP_RUN_SHARE,
+  openAppReadDelayMs,
+  openAppReadDue,
+  openAppReadsThatFit,
+  PHONE_WAITING_WINDOW_MS,
+  runUsage,
+} from './phone/open-app-reads.ts';
+export type {
+  OpenAppRead,
+  OpenAppReadCost,
+  OpenAppReadOptions,
+  RunUsage,
+  WindowUsage,
+} from './phone/open-app-reads.ts';
 export type { PhoneWorkSubscription, PhoneWorkWake } from './phone/signals.ts';
 export type { PhoneRunState, PhoneWorkDependencies } from './phone/work.ts';
 export { createPoshmarkAutomationAdapter } from './poshmark/adapter.ts';
@@ -215,6 +233,7 @@ export type { SaleCheckOrderRecord } from './sale-checks/job.ts';
 export {
   isSaleOrderJobPayload,
   orderEventPayload,
+  queueSaleOrder,
   recordSaleOrder,
   SALE_ORDER_TASK,
 } from './sale-checks/orders.ts';

@@ -18,8 +18,13 @@ import {
 } from '@listora/automation';
 import { createOAuthClients, createTokenVault } from '@listora/connections';
 import { createDatabase } from '@listora/db';
+import { startListingImportIfIdle } from '@listora/imports';
 import { createMarketplaceAdapters, useMarketplaceFeatures } from '@listora/marketplaces';
-import { scaledRetryPolicy, startOperationWorker } from '@listora/operations';
+import {
+  scaledRetryPolicy,
+  startOperationWorker,
+  URGENT_TASK_CONCURRENCY,
+} from '@listora/operations';
 import { limitImageThreads } from '@listora/photos';
 import { createLogger, handleShutdownSignals } from '@listora/shared';
 import { createStorage } from '@listora/storage';
@@ -37,7 +42,7 @@ const logger = createLogger({ service: 'worker', level: config.logLevel });
 const db = createDatabase({
   connectionString: config.databaseUrl,
   connectionTimeoutMillis: config.databaseConnectTimeoutMs,
-  max: config.concurrency + config.taskConcurrency + 5,
+  max: config.concurrency + config.taskConcurrency + URGENT_TASK_CONCURRENCY + 5,
 });
 
 // The worker opens marketplace OAuth tokens: at use time, for the eBay adapter, the health
@@ -79,29 +84,35 @@ const dispatcher = new AutomationDispatcher({
   logger,
   adapters,
   deferUnsupportedMs: config.automation.saleChecks.maxIntervalMs,
+  profiles: config.automation.profiles,
+  startListingRead: (target) => startListingImportIfIdle(db, target),
 });
 
 try {
   // Every feature's jobs (features.ts), so a new feature never edits this file.
-  const { tasks, scheduledTasks, crontab, starts } = collectWorkerJobs(WORKER_FEATURES, {
-    config,
-    db,
-    storage,
-    ai: createAiClient(config.ai, {
-      usageStore: new PostgresUsageStore(db),
-      controls: new PostgresAiControls(db),
-      quota: new PostgresQuotaPolicy(db),
+  const { tasks, urgentTasks, scheduledTasks, crontab, starts } = collectWorkerJobs(
+    WORKER_FEATURES,
+    {
+      config,
+      db,
+      storage,
+      ai: createAiClient(config.ai, {
+        usageStore: new PostgresUsageStore(db),
+        controls: new PostgresAiControls(db),
+        quota: new PostgresQuotaPolicy(db),
+        logger,
+      }),
+      connections,
+      adapters,
       logger,
-    }),
-    connections,
-    adapters,
-    logger,
-  });
+    },
+  );
   const worker = await startOperationWorker({
     connectionString: config.databaseUrl,
     db,
     adapters,
     tasks,
+    urgentTasks,
     logger,
     policy: scaledRetryPolicy(config.operationRetryDelayScale),
     concurrency: config.concurrency,
@@ -141,6 +152,7 @@ try {
     {
       poolId: worker.poolId,
       taskPoolId: worker.taskPoolId,
+      urgentTaskPoolId: worker.urgentTaskPoolId,
       fakeMarketplace: config.marketplaces.fakeMarketplaceUrl !== undefined,
       ebay: config.marketplaces.ebay?.environment ?? null,
       tokenVault: config.marketplaces.tokenVault?.driver ?? null,

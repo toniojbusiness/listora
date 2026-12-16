@@ -1159,6 +1159,11 @@ export interface AppDeviceTable {
   last_seen_at: Generated<Date>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
+  /**
+   * When the open app last waited for work here (`waitForPhoneWork`): moments ago while the app
+   * is open on the device, which is when its marketplaces are read again (sync.md).
+   */
+  waiting_at: NullableTimestamp;
 }
 
 /** Work handed to the phone: an automated operation step or a session check, and its run. */

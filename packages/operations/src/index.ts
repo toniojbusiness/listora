@@ -123,7 +123,7 @@ export type {
   StatusDisplay,
   StatusTone,
 } from './status-display.ts';
-export { startOperationWorker } from './worker.ts';
+export { startOperationWorker, URGENT_TASK_CONCURRENCY } from './worker.ts';
 export type {
   OperationWorker,
   OperationWorkerOptions,

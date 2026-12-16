@@ -3,8 +3,11 @@
  * periodic recovery of stopped workers' jobs (recovery.ts). The other background jobs the
  * worker is given (`tasks`) and the host's scheduled tasks run on a second runner with its own,
  * smaller pool and its own liveness session, so slow AI calls and image work never hold the
- * slots an urgent delist needs. `apps/worker` starts it; tests start it in process with a short
- * retry schedule.
+ * slots an urgent delist needs. The jobs that must not wait behind those either (`urgentTasks`:
+ * recording a sale a check found, which starts its delists) run on a third runner, so an import's
+ * photos and its settling, which holds a slot for as long as the import has listings to settle,
+ * never stand between a sale and its delists. `apps/worker` starts it; tests start it in process
+ * with a short retry schedule.
  *
  * The browser runner (`apps/runner`) starts it in the `automation` role: one runner that takes
  * only automated operation steps (`AUTOMATION_OPERATION_TASK`) and its own `tasks` (sale checks),
@@ -69,6 +72,13 @@ export interface OperationWorkerOptions {
   concurrency?: number;
   /** `tasks` jobs run at the same time, apart from the operation steps (default 2). */
   taskConcurrency?: number;
+  /**
+   * Jobs that never wait behind `tasks`, by task name: they run on a runner of their own, with
+   * `URGENT_TASK_CONCURRENCY` slots. For work a delist waits on (recording a found sale), not for
+   * work that is merely wanted soon: whatever runs here can hold a sale back. Not in the
+   * `automation` role.
+   */
+  urgentTasks?: Readonly<Record<string, WorkerTask>>;
   policy?: RetryPolicy;
   /** Deadline for one marketplace call (default 60 s). */
   callTimeoutMs?: number;
@@ -101,9 +111,18 @@ export interface OperationWorker {
   readonly poolId: string;
   /** The pool id of the runner that runs `tasks` and `scheduledTasks`, when there are any. */
   readonly taskPoolId: string | undefined;
+  /** The pool id of the runner that runs `urgentTasks`, when there are any. */
+  readonly urgentTaskPoolId: string | undefined;
   /** Stops taking jobs, lets running steps finish (or aborts them), and closes the session. */
   stop(): Promise<void>;
 }
+
+/**
+ * `urgentTasks` jobs run at the same time: two, the slots these jobs shared with every other job
+ * before they had a runner of their own, so a first read of a seller's sales history (hundreds
+ * of orders at once) is recorded no slower than before.
+ */
+export const URGENT_TASK_CONCURRENCY = 2;
 
 export async function startOperationWorker(
   options: OperationWorkerOptions,
@@ -111,11 +130,20 @@ export async function startOperationWorker(
   const { logger } = options;
   const role = options.role ?? 'worker';
   const tasks = options.tasks ?? {};
+  const urgentTasks = options.urgentTasks ?? {};
   for (const name of RESERVED_TASKS) {
-    if (Object.hasOwn(tasks, name)) throw new Error(`task ${name} is the worker's own`);
+    if (Object.hasOwn(tasks, name) || Object.hasOwn(urgentTasks, name)) {
+      throw new Error(`task ${name} is the worker's own`);
+    }
+  }
+  for (const name of Object.keys(urgentTasks)) {
+    if (Object.hasOwn(tasks, name)) throw new Error(`task ${name} is given twice`);
+  }
+  if (role === 'automation' && Object.keys(urgentTasks).length > 0) {
+    throw new Error('the browser runner runs one job at a time; it has no urgent tasks');
   }
   const scheduledTasks = options.scheduledTasks ?? [];
-  validScheduledTasks(scheduledTasks, tasks);
+  validScheduledTasks(scheduledTasks, { ...tasks, ...urgentTasks });
   const crontab = [
     ...scheduledTasks.map(
       (task) => `${task.schedule} ${task.name} ?max=${String(task.maxAttempts ?? 1)}`,
@@ -158,21 +186,41 @@ export async function startOperationWorker(
       }
       await runOperationStep(deps, payload, helpers.abortSignal);
     };
-  const taskHandlers = Object.entries(tasks).map(([name, task]): [string, JobHandler] => [
-    name,
-    (payload, helpers) => task(payload, helpers.abortSignal),
-  ]);
+  const handlersOf = (given: Readonly<Record<string, WorkerTask>>): [string, JobHandler][] =>
+    Object.entries(given).map(([name, task]) => [
+      name,
+      (payload, helpers) => task(payload, helpers.abortSignal),
+    ]);
+  const taskHandlers = handlersOf(tasks);
+  const urgentHandlers = handlersOf(urgentTasks);
+
+  // A runner that fails to start takes the ones started before it down with it.
+  const runners: StartedRunner[] = [];
+  const start = async (
+    runner: Parameters<typeof startRunner>[0],
+    handlers: Readonly<Record<string, JobHandler>>,
+  ): Promise<StartedRunner> => {
+    try {
+      const started = await startRunner(runner, handlers);
+      runners.push(started);
+      return started;
+    } catch (error) {
+      stopping = true;
+      await Promise.allSettled(runners.map((earlier) => earlier.stop()));
+      throw error;
+    }
+  };
 
   const operations =
     role === 'automation'
-      ? await startRunner(
+      ? await start(
           { ...runnerOptions, concurrency: options.concurrency ?? 1 },
           Object.fromEntries([
             [AUTOMATION_OPERATION_TASK, operationStep(AUTOMATION_OPERATION_TASK)],
             ...taskHandlers,
           ]),
         )
-      : await startRunner(
+      : await start(
           { ...runnerOptions, concurrency: options.concurrency ?? 5, crontab: MAINTENANCE_CRONTAB },
           {
             [OPERATION_TASK]: operationStep(OPERATION_TASK),
@@ -183,26 +231,27 @@ export async function startOperationWorker(
         );
   let background: StartedRunner | undefined;
   if (role === 'worker' && (taskHandlers.length > 0 || crontab.length > 0)) {
-    try {
-      background = await startRunner(
-        {
-          ...runnerOptions,
-          concurrency: options.taskConcurrency ?? 2,
-          ...(crontab.length === 0 ? {} : { crontab: crontab.join('\n') }),
-        },
-        Object.fromEntries([
-          ...taskHandlers,
-          ...scheduledTasks.map((task): [string, JobHandler] => [
-            task.name,
-            (_payload, helpers) => task.run(helpers.abortSignal),
-          ]),
+    background = await start(
+      {
+        ...runnerOptions,
+        concurrency: options.taskConcurrency ?? 2,
+        ...(crontab.length === 0 ? {} : { crontab: crontab.join('\n') }),
+      },
+      Object.fromEntries([
+        ...taskHandlers,
+        ...scheduledTasks.map((task): [string, JobHandler] => [
+          task.name,
+          (_payload, helpers) => task.run(helpers.abortSignal),
         ]),
-      );
-    } catch (error) {
-      stopping = true;
-      await operations.stop();
-      throw error;
-    }
+      ]),
+    );
+  }
+  let urgent: StartedRunner | undefined;
+  if (urgentHandlers.length > 0) {
+    urgent = await start(
+      { ...runnerOptions, concurrency: URGENT_TASK_CONCURRENCY },
+      Object.fromEntries(urgentHandlers),
+    );
   }
 
   const graceMs = options.recoveryGraceMs ?? 5_000;
@@ -225,11 +274,12 @@ export async function startOperationWorker(
   return {
     poolId: operations.poolId,
     taskPoolId: background?.poolId,
+    urgentTaskPoolId: urgent?.poolId,
     async stop() {
       stopping = true;
       clearInterval(recovery);
       await recovering;
-      const stopped = await Promise.allSettled([operations.stop(), background?.stop()]);
+      const stopped = await Promise.allSettled(runners.map((runner) => runner.stop()));
       const failed = stopped.find((result) => result.status === 'rejected');
       if (failed !== undefined) throw failed.reason;
     },
