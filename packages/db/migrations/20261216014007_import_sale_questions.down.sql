@@ -1,0 +1,3 @@
+drop index listing_import_entry_sale_event_idx;
+alter table listing_import_entry drop constraint listing_import_entry_sale_event;
+alter table listing_import_entry drop column sale_event_id;

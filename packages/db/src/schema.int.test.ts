@@ -718,6 +718,7 @@ const COLUMNS = {
     'candidates',
     'error_message',
     'new_item',
+    'sale_event_id',
     'settled_at',
     'created_at',
     'updated_at',

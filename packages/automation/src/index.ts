@@ -56,6 +56,7 @@ export {
 } from './imports/read.ts';
 export type { ImportReadDependencies, PreparedImportPage } from './imports/read.ts';
 export {
+  listingsTheReadDidNotShow,
   MAX_LISTING_CHECKS,
   prepareListingChecks,
   queueListingChecks,
@@ -228,6 +229,7 @@ export type { SaleCheckOrderRecord } from './sale-checks/job.ts';
 export {
   isSaleOrderJobPayload,
   orderEventPayload,
+  queueSaleOrder,
   recordSaleOrder,
   SALE_ORDER_TASK,
 } from './sale-checks/orders.ts';

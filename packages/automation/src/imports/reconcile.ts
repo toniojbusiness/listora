@@ -190,9 +190,23 @@ export async function prepareListingChecks(
 }
 
 /**
+ * The ids of every listing the import's read of the whole list did not show (`absentListings`):
+ * the listings that left the shop, as far as that read tells. The import's match
+ * (@listora/imports) joins a new listing to the item of one of these: it was relisted by hand.
+ */
+export async function listingsTheReadDidNotShow(
+  executor: DbExecutor,
+  key: { accountId: string; importId: string; connectionId: string },
+): Promise<Set<string>> {
+  const absent = await absentListings(executor, key, null);
+  return new Set(absent.map((listing) => listing.id));
+}
+
+/**
  * The listings Listora holds as `active` on the import's connection that its read did not show,
- * the longest unchecked first. None unless the import read the whole list (reading over, with no
- * reason it stopped early: a failed page and the page limit both leave one). Only a listing
+ * the longest unchecked first (the first `limit`; all of them for `null`). None unless the
+ * import read the whole list (reading over, with no reason it stopped early: a failed page and
+ * the page limit both leave one). Only a listing
  *
  * - Listora held before the read began, and that no newer read confirmed since (one posted or
  *   relisted meanwhile was not on the pages yet);
@@ -201,7 +215,7 @@ export async function prepareListingChecks(
 async function absentListings(
   executor: DbExecutor,
   key: { accountId: string; importId: string; connectionId: string },
-  limit: number,
+  limit: number | null,
 ): Promise<ListingRow[]> {
   const read = await executor
     .selectFrom('listing_import')
@@ -255,7 +269,7 @@ async function absentListings(
     .orderBy(sql`listing.absent_checked_at asc nulls first`)
     .orderBy(sql`listing.last_verified_at asc nulls first`)
     .orderBy('listing.id')
-    .limit(limit)
+    .$if(limit !== null, (query) => query.limit(limit ?? 0))
     .execute();
 }
 

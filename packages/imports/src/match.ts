@@ -6,9 +6,14 @@
  * 1. **By its SKU line.** A listing whose text ends with Listora's SKU line names its item (the
  *    SKU is the item's, or another listing of the item carries the same line): that item.
  * 2. **By its client code.** A listing that carries a client's code (client-code.ts) is the
- *    item with that code: the seller wrote the same code on the item's listing elsewhere. And
- *    it is never an item with another code, however alike the two look: the seller's codes
- *    say they are two items.
+ *    item with that code: the seller wrote the same code on the item's listing elsewhere. The
+ *    item's code is the one the seller set on it, else the one code its own listings carry in
+ *    their text (`candidateCode`): an item the seller moved to its client by hand without typing
+ *    its code is still found by the code its listing shows. That code is a key only; the match
+ *    never writes it. And a listing with a code is never an item with another code, however
+ *    alike the two look: the seller's codes say they are two items. Several items that one code
+ *    names (two of the seller's listings carry it, and neither item has it set) go to the
+ *    seller as a question.
  * 3. **By title and photos.** Otherwise each candidate is scored by how alike the titles are
  *    (the share of words they have in common) and how alike the closest pair of photos is (the
  *    perceptual hashes' Hamming distance). It is the same item only when both say so: a photo
@@ -27,6 +32,8 @@ export interface MatchCandidate {
   sku: string;
   /** Its client code, when it is a client's item with one. */
   clientCode?: string | null;
+  /** The client codes its own listings carry in their stored text, each once. */
+  listingCodes?: readonly string[];
   title: string | null;
   brand: string | null;
   /** The SKU lines its listings carry (their `external_sku`). */
@@ -104,13 +111,24 @@ export function matchListing(
   }
   const code = listing.clientCode ?? null;
   if (code !== null) {
-    const named = candidates.find((candidate) => candidate.clientCode === code);
-    if (named !== undefined) return { type: 'match', itemId: named.itemId, match: 'code' };
+    const named = codeHolders(code, candidates);
+    const [only] = named;
+    if (only !== undefined && named.length === 1) {
+      return { type: 'match', itemId: only.itemId, match: 'code' };
+    }
+    if (named.length > 1) {
+      return {
+        type: 'unsure',
+        candidates: named
+          .slice(0, MAX_CANDIDATES)
+          .map((candidate) => ({ itemId: candidate.itemId, reason: 'sku' })),
+      };
+    }
   }
   const words = titleWords(listing.title);
   const scored = candidates.flatMap((candidate) => {
     // Another code: the seller's codes say it is another item.
-    if (code !== null && (candidate.clientCode ?? null) !== null) return [];
+    if (code !== null && candidateCode(candidate) !== null) return [];
     const title = titleSimilarity(words, titleWords(candidate.title));
     const photo = closestPhotos(listing.photoHashes, candidate.photoHashes);
     const brandsDiffer =
@@ -146,6 +164,33 @@ export function matchListing(
       .slice(0, MAX_CANDIDATES)
       .map((candidate) => ({ itemId: candidate.itemId, reason: candidate.reason })),
   };
+}
+
+/**
+ * The code that names an item to the match: the one the seller set on it, else the one code its
+ * own listings carry. An item whose listings carry different codes is named by none.
+ */
+export function candidateCode(
+  candidate: Pick<MatchCandidate, 'clientCode' | 'listingCodes'>,
+): string | null {
+  const set = candidate.clientCode ?? null;
+  if (set !== null) return set;
+  const [first, ...more] = candidate.listingCodes ?? [];
+  return first !== undefined && more.length === 0 ? first : null;
+}
+
+/**
+ * The items `code` names, by item id: the one that has it set, which wins over any whose
+ * listing text only carries it; else every item whose own listings carry it and no other.
+ */
+export function codeHolders<Candidate extends MatchCandidate>(
+  code: string,
+  candidates: readonly Candidate[],
+): Candidate[] {
+  const set = candidates.filter((candidate) => candidate.clientCode === code);
+  const named =
+    set.length > 0 ? set : candidates.filter((candidate) => candidateCode(candidate) === code);
+  return [...named].sort((a, b) => a.itemId.localeCompare(b.itemId));
 }
 
 /** A title's words that tell items apart, lowercased, without punctuation or stop words. */

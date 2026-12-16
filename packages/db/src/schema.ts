@@ -1250,6 +1250,11 @@ export interface ListingImportEntryTable {
   error_message: Nullable<string>;
   /** The seller said it is an item of its own: imported without matching it again. */
   new_item: Generated<boolean>;
+  /**
+   * The order's event, for a sold listing the seller is asked about (a sale check's, not a
+   * listing the import's pages read): the worker records the sale as the seller answers.
+   */
+  sale_event_id: Nullable<string>;
   settled_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
