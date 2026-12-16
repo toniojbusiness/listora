@@ -201,10 +201,54 @@ without internal codes:
   history), "2 new sales" or "No new sales", then ", 1 offer waiting" and what the newest read
   of the listings brought, each kind by its count: ", 3 new items, 2 joined to items you have,
   1 needs your answer" ([imports.md](imports.md#one-garment-one-item));
-- `failed`: "Couldn't check sales. Sync again to try again.", or a check the marketplace asked
-  for ("Asked to check it's you. Sync again with Listora open to finish the check.");
+- `failed`: what the last sync could not read: "Couldn't check sales. Sync again to try
+  again." (or "offers"), a check the marketplace asked for ("Asked to check it's you. Sync again
+  with Listora open to finish the check."), and what the seller can do when it is theirs to fix
+  ([What a sync could not read](#what-a-sync-could-not-read));
 - `not_synced`: "Not synced yet";
 - `lastSyncedAt`: when a sale check or offer read last got through.
+
+### What a sync could not read
+
+Until 2026-12-16 a read that failed said "Couldn't check sales. Sync again to try again."
+whatever stopped it, and a shop that had to be linked again was not in the answer at all: its
+line was gone, and with it its "Last synced". Now the line names what the seller can fix
+(`sellerFix`, `relinkWords`), and still nothing of a fault that is Listora's own:
+
+| What stopped the read                                                                                  | The line (after "Depop: ")                                                                               |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| The shop waits to be linked again (`reauth_required`, `revoked`) after its sign-in was ended           | "Signed out, so its sales aren't being checked. Link Depop again."                                       |
+| The shop waits to be linked again for another reason (a check Listora must not pass, access removed)   | "Needs linking again, so its sales aren't being checked. Link Depop again."                              |
+| A check the marketplace wants the seller to complete, with the shop still linked (`stopped_for_check`) | "Couldn't check sales. Depop asked to check it's you. Sync again with Listora open to finish the check." |
+| No sign-in to read with on a shop still linked (`no_session`, `session_rejected`)                      | "Couldn't check sales. Listora is signed out of Depop. Link Depop again."                                |
+| A check Listora must not pass on a shop still linked (`captcha`, `bot_check`, `login_challenge`)       | "Couldn't check sales. Depop asked to check it's you. Link Depop again."                                 |
+| Anything else: a page Listora could not read, a timeout, its browser, the marketplace's own error      | "Couldn't check sales. Sync again to try again."                                                         |
+
+- **Which read.** The line says what was not read: "Couldn't check sales", "Couldn't check
+  offers", or, for a read of the listings that stopped partway at something the seller can fix,
+  "Couldn't read all your listings", each followed by the same words for what to do. A read of
+  the listings that stopped at a fault of Listora's own says what it brought, as before; the
+  import's own screen says the rest ([imports.md](imports.md)).
+- **A shop that waits to be linked again** is in the answer of `GET /v1/sync` and of
+  `POST /v1/sync` as `failed`, with when a read last got through, so Link accounts keeps its
+  "Last synced 2 days ago". For a marketplace whose sales Listora does not check it says "its
+  listings aren't being read". A sync still asks nothing of it: no sale check, no offer read,
+  no import, and nothing waits for the device. The first read after the seller links it again
+  makes the line the shop's own sync again.
+- **Listora's own faults stay unnamed.** The code, the step, and the reader's words go to the
+  owner ([read-health.md](read-health.md)); the seller's line says only that the read didn't
+  get through, with Try again. A code added later is unnamed too, until someone decides the
+  seller can fix it.
+- **Only Listora's records.** The words come from what the reads already recorded
+  (`sale_check_run.error_code`, `offer_check.last_error_code`, `listing_import.error_code`, the
+  connection's status and `last_error_code`). Nothing more is read on a marketplace.
+- **The installed app** shows it with no change: it puts the marketplace's name before the
+  server's words and keeps a `failed` line, with Try again, until the next sync. Its Sync code
+  at commit `a4e732bd` was given the answer for a signed-out shop and showed "Depop: Signed
+  out, so its sales aren't being checked. Link Depop again."
+- **On Today**, a working shop whose sales were last checked more than a day ago has a card
+  ([today.md](today.md#sales-not-checked-for-a-day)), and a shop to link again its `reconnect`
+  card.
 
 In the app (`SyncModel`):
 
@@ -231,8 +275,10 @@ In the app (`SyncModel`):
 - API (`apps/api/src/sync/sync.int.test.ts`): the checks a sync asks for, on the phone and in
   the cloud; nothing again within 2 minutes; a read-only account synced with nothing that could
   change it queued; listings imported on the first sync when none were, never twice at once, and
-  again once the last import finished; the words of what a sync found and of a failure; another
-  account sees nothing.
+  again once the last import finished; the words of what a sync found and of a failure; what a
+  sync could not read: each code the seller can fix in its words for sales, offers, and
+  listings, every other code unnamed, and a shop signed out or to link again told with its last
+  sync while a sync queues nothing for it; another account sees nothing.
 - Offers only when asked (`packages/automation/src/phone/work.int.test.ts`).
 - While the app stays open:
   - the rule (`packages/automation/src/phone/open-app-reads.test.ts`): each wait within 10 to 15
@@ -306,3 +352,6 @@ schedule's own reason (`scheduled`, or `retry` after a failed one), never `sync`
 - Nothing is read while the app is closed. Forwarded sale emails and notifications are how
   Listora reaches the seller then ([email-sales.md](email-sales.md), [push.md](push.md)).
 - eBay through its API has no "Last synced" yet: its order poll keeps no record per connection.
+  So it has no "sales last checked" card on Today either.
+- A `failed` line always has Try again in the app, also where only linking the shop again
+  helps; the words say so. A button that opens Marketplaces there needs the next app build.

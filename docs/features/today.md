@@ -21,13 +21,14 @@ not done, so it is gone from the next summary once the work is finished.
 | `ship`            | An item sold in a sale not yet shipped (`detected`, `confirmed`) whose item is `sold` or `sold_pending_delist`, never one from the sales history ([sales.md](sales.md#sales-history)); Mark shipped on the sale screen finishes it | `urgent` with the ship-by date a day away or past, `high` within 3 days (or undated after 2) | The sale screen           |
 | `sold_unrecorded` | A listing its marketplace shows as sold while Listora has no sale of its item ([imports.md](imports.md#listings-that-left-the-shop)): the seller marked it as sold there by hand, because it sold somewhere else                   | `high`                                                                                       | The item screen           |
 | `reconnect`       | A connection only the seller can fix: `reauth_required` or `revoked` ([connections.md](connections.md))                                                                                                                            | `high`                                                                                       | The marketplaces screen   |
+| `sales_unchecked` | A working shop whose sales Listora last checked more than a day ago, or never, a day after it was linked ([below](#sales-not-checked-for-a-day)); one card per shop, gone with the next check that gets through                    | `high`                                                                                       | The marketplaces screen   |
 | `review_drafts`   | Items in `draft` not given back to a client, as one card with the count                                                                                                                                                            | `normal`                                                                                     | The drafts (Add Item tab) |
 
 A client's pickup has cards of its own, one per pickup: `give_back` (items still unsold when
 its 90 days ended, `high`), `finish_listing` (items not listed yet as its 2 weeks run out,
 `normal` then `high`), and `pickup_heads_up` (unsold items from day 75, `normal`). Each opens
 that client's pickups. Their rules are in [pickups.md](pickups.md#todays-cards); within one
-urgency they come after `reconnect` and before `review_drafts`, in that order.
+urgency they come after `sales_unchecked` and before `review_drafts`, in that order.
 
 - **Sold, with no sale.** "Where did Plaid skirt sell?", with "Depop shows its listing as sold,
   but Listora has no sale for it. Open it and tap Mark as sold to say where it sold. If it didn't
@@ -51,10 +52,12 @@ urgency they come after `reconnect` and before `review_drafts`, in that order.
   runner or the phone's work) are never a card: they go to the owner's alerts
   ([alerts.md](alerts.md)) and the support views ([activity.md](activity.md)). When one truly
   needs the seller, it is the action it needs (a marketplace that signed them out is a
-  `reconnect` card), not its internal cause.
+  `reconnect` card), not its internal cause. The one fact a problem leaves that the seller can
+  act on is a card of its own, without its cause: a shop's sales have not been checked for a
+  day ([below](#sales-not-checked-for-a-day)).
 - **Order.** Most urgent first; within one urgency by kind in the order of the table; within one
-  kind, soonest ship-by, oldest delist, the listing sold longest, and the pickup that goes back
-  soonest first.
+  kind, soonest ship-by, oldest delist, the listing sold longest, the shops in marketplace
+  order, and the pickup that goes back soonest first.
 - **The seller's day.** A pickup's days count from the seller's own calendar day, so `getToday`
   takes the device's `timeZone`. Without one it uses the zone the morning summary's setting
   keeps, and UTC for an account that has none yet ([pickups.md](pickups.md#the-clock)).
@@ -82,6 +85,51 @@ urgency they come after `reconnect` and before `review_drafts`, in that order.
   the day it came back, in the app's time zone (else the morning summary's, else UTC), each week
   being the seven days that end on its last one.
 
+### Sales not checked for a day
+
+Listora shows a sale only once a sale check read it ([sync.md](sync.md)). When no check of a
+shop has got through for more than a day (`TODAY_RULES.salesUncheckedAfterMs`), a sale made
+there since is not in Listora, and its item is still for sale on every other shop. Until
+2026-12-16 nothing on Today or Sales said so: the time of the last sync showed only under each
+marketplace in Link accounts, and a failing check reached the owner alone
+([read-health.md](read-health.md)). Now each such shop has a card, so a missing sale can be
+looked for where it is:
+
+- **The words** (`salesUncheckedCard`): "Depop sales were last checked 2 days ago", with "A sale
+  on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to
+  see if Depop needs you." Whole days, rounded down ("1 day ago" from 24 hours and a moment). A
+  shop no check ever got through for reads "Depop sales haven't been checked yet", from a day
+  after it was linked, so a shop linked this morning has no card while its first check is on
+  its way.
+- **Which shops** (`saleCheckFacts`): linked by signing in (an automation connection), working
+  (`connected` or `degraded`), and with sale checks shown to the seller
+  ([verified-features.md](verified-features.md)). Read-only or not: a sale check only reads, so
+  a read-only shop is checked like any other. Not a shop that waits for the seller
+  (`reauth_required`, `revoked`): its `reconnect` card is the one thing to do, and the sync line
+  says its sales are not being checked ([sync.md](sync.md#what-the-seller-sees)). Not eBay
+  through its API, whose order poll keeps no record per connection.
+- **No cause.** The card says the same whatever stopped the checks: the app was closed for two
+  days, a check the marketplace wants completed, or a fault of Listora's own, which still goes
+  to the owner. What the seller can do is the same in each: sync again (the sync line then
+  says what it could not read, when that is theirs to fix), look at the marketplaces screen,
+  which shows each shop's status, and look at the shop itself for sales meanwhile.
+- **Only Listora's records.** It reads `sale_check_schedule.last_succeeded_at`, which every
+  check already keeps, and when the connection was made. It reads no marketplace and asks for
+  no check, so showing Today costs no run.
+- **`high`**, like `reconnect`: an item sold there can sell again elsewhere. One card per shop,
+  `sales_unchecked:<connectionId>`, with the same id for as long as it lasts while its words
+  count the days. It is gone from the first summary after a check gets through.
+- **After a few days away.** Opening the app syncs at once, and Today may be read a moment
+  before that check ends, so the card can show for the seconds the check takes and then leave.
+  It says what was true, and its leaving says the shop is checked again.
+- **The installed app.** The card has no property of its own: its words and an action that
+  opens the marketplaces screen (`connectionId` names the shop). An app built before the kind
+  shows it as it shows every kind it does not know: the server's title and detail, the
+  urgency's badge, a generic icon, and the button. The app installed at commit `a4e732bd` was
+  proved to: its own Today code, built from that commit, was given the card's JSON as the API
+  answers it and showed exactly that, with the button opening Marketplaces. The app and the web
+  built after it draw a clock for it.
+
 ### The screen
 
 The Today tab is the first of the five tabs (Today, Inventory, Add in the center, Tasks, Sales)
@@ -108,7 +156,9 @@ was down sends it late within the window, and turning it on in the evening sends
 next morning. The notification is built from the same `loadToday` summary ("Ship 2 items (1 due
 soon), reconnect eBay, and review 3 drafts. This week: 4 sold for $180."; a listing sold with no
 sale adds "say where 1 item sold"), category
-`today_summary`, opening Today. A day with nothing to do is claimed but sends nothing.
+`today_summary`, opening Today. A day with nothing to do is claimed but sends nothing. A
+`sales_unchecked` card adds no words to it yet: with the app closed, the notification that asks
+the seller to open Listora is the sale checks' own ([activity.md](activity.md)).
 
 The setting is one per account (the notification goes to every device signed in to it):
 `getTodaySettings` and `replaceTodaySettings` (`/v1/today/settings`). It defaults to on at 08:00

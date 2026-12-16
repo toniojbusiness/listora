@@ -5,10 +5,11 @@
  *
  * A card exists only while its work is not done, so a card disappears by itself once the seller
  * (or Listora) finishes it: a shipped item, a completed delist, a sale recorded for a listing
- * that left its shop sold, a working connection, a reviewed draft, a pickup's items listed or
- * given back (pickup-cards.ts). Every card is something the seller can do: Listora's own
- * background problems (sale checks that fail or stall) go to the owner's alerts and the support
- * views, never to Today.
+ * that left its shop sold, a working connection, a shop's sales checked again, a reviewed draft,
+ * a pickup's items listed or given back (pickup-cards.ts). Every card is something the seller
+ * can do: Listora's own background problems (sale checks that fail or stall) go to the owner's
+ * alerts and the support views, never to Today. What Today does say is the fact the seller can
+ * act on, whatever its cause: a shop's sales were last checked more than a day ago.
  */
 import { DONE_STATES, type DelistResultState, type DelistRunView } from '@listora/auto-delist';
 import type { Marketplace } from '@listora/db';
@@ -24,6 +25,7 @@ export const TODAY_CARD_KINDS = [
   'ship',
   'sold_unrecorded',
   'reconnect',
+  'sales_unchecked',
   'give_back',
   'finish_listing',
   'pickup_heads_up',
@@ -46,6 +48,8 @@ export const TODAY_RULES = {
   shipSoonWithinMs: 72 * 60 * 60_000,
   /** A sale without a ship-by date is high once it is this old. */
   shipUndatedHighAfterMs: 2 * 24 * 60 * 60_000,
+  /** A linked shop whose sales were last checked longer ago than this is told to the seller. */
+  salesUncheckedAfterMs: 24 * 60 * 60_000,
 } as const;
 
 /** The item a card is about, as the seller knows it. */
@@ -112,6 +116,14 @@ export interface ReconnectCard extends CardBase {
   status: 'reauth_required' | 'revoked';
 }
 
+export interface SalesUncheckedCard extends CardBase {
+  kind: 'sales_unchecked';
+  connectionId: string;
+  marketplace: Marketplace;
+  /** When a check of its sales last got through; null when none has yet. */
+  lastCheckedAt: Date | null;
+}
+
 export interface ReviewDraftsCard extends CardBase {
   kind: 'review_drafts';
   count: number;
@@ -119,7 +131,13 @@ export interface ReviewDraftsCard extends CardBase {
 }
 
 export type TodayCard =
-  ShipCard | DelistCard | SoldUnrecordedCard | ReconnectCard | ReviewDraftsCard | PickupCard;
+  | ShipCard
+  | DelistCard
+  | SoldUnrecordedCard
+  | ReconnectCard
+  | SalesUncheckedCard
+  | ReviewDraftsCard
+  | PickupCard;
 
 const LABEL_MAX_LENGTH = 60;
 
@@ -300,6 +318,68 @@ export function reconnectCard(fact: ConnectionFact): ReconnectCard {
     displayName: fact.displayName,
     status: fact.status,
   };
+}
+
+// Sales not checked for a day ----------------------------------------------------------------
+
+/**
+ * A working shop Listora checks the sales of (linked by signing in, its sale checks shown), with
+ * when a check last got through. Only what the existing checks recorded: the card reads no
+ * marketplace and asks for no check.
+ */
+export interface SaleCheckFact {
+  connectionId: string;
+  marketplace: Marketplace;
+  /** When the shop was linked: one never checked counts from here. */
+  linkedAt: Date;
+  lastCheckedAt: Date | null;
+}
+
+/**
+ * Tells the seller a shop's sales were last checked more than a day ago
+ * (`salesUncheckedAfterMs`), or not once since it was linked that long ago; none for a shop
+ * checked within the day. Listora shows a sale only once a check read it, so a sale made there
+ * since is not in Listora, and the item is still for sale everywhere else: high, like the
+ * reconnect card. Why the checks stopped is not said: what the seller can do is check again, and
+ * see on the marketplaces screen whether the shop needs them (a sign-in that ran out); a fault
+ * of Listora's own goes to the owner. The card is gone with the next check that gets through.
+ */
+export function salesUncheckedCard(fact: SaleCheckFact, now: Date): SalesUncheckedCard | null {
+  const since = fact.lastCheckedAt ?? fact.linkedAt;
+  const age = now.getTime() - since.getTime();
+  if (age <= TODAY_RULES.salesUncheckedAfterMs) return null;
+  const name = MARKETPLACE_NAMES[fact.marketplace];
+  const next = `Tap Sync now to check again, or open Marketplaces to see if ${name} needs you.`;
+  return {
+    kind: 'sales_unchecked',
+    id: `sales_unchecked:${fact.connectionId}`,
+    urgency: 'high',
+    title:
+      fact.lastCheckedAt === null
+        ? `${name} sales haven't been checked yet`
+        : `${name} sales were last checked ${daysAgo(age)}`,
+    detail:
+      fact.lastCheckedAt === null
+        ? `Your ${name} sales aren't in Listora yet. ${next}`
+        : `A sale on ${name} since then isn't in Listora yet. ${next}`,
+    action: {
+      label: 'Open Marketplaces',
+      destination: 'marketplaces',
+      itemId: null,
+      saleId: null,
+      connectionId: fact.connectionId,
+      clientId: null,
+    },
+    connectionId: fact.connectionId,
+    marketplace: fact.marketplace,
+    lastCheckedAt: fact.lastCheckedAt,
+  };
+}
+
+/** "1 day ago", "2 days ago": whole days, rounded down, of a time more than a day back. */
+function daysAgo(ms: number): string {
+  const days = Math.floor(ms / (24 * 60 * 60_000));
+  return days === 1 ? '1 day ago' : `${String(days)} days ago`;
 }
 
 // Drafts --------------------------------------------------------------------------------------

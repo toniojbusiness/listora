@@ -8,8 +8,9 @@ KnownSyncState:
   type: string
   description: |
     `syncing`: a read of the marketplace waits or runs (on the seller's iPhone, or in the cloud).
-    `synced`: the last reads got through. `failed`: the last read didn't; syncing again tries
-    again. `not_synced`: nothing was read yet.
+    `synced`: the last reads got through. `failed`: the last read didn't, or nothing is read
+    until the seller links the marketplace again; `statusText` says what they can do, and
+    otherwise syncing again tries again. `not_synced`: nothing was read yet.
   enum: [syncing, synced, failed, not_synced]
 SyncMarketplace:
   type: object
@@ -28,7 +29,9 @@ SyncMarketplace:
       description: |
         In the seller's words, without the marketplace's name: what it is doing while `syncing`
         ("Checking sales..."), what the last sync found ("52 sales found", "No new sales, 1 offer
-        waiting"), or why it didn't get through ("Couldn't check sales. Sync again to try again.").
+        waiting"), or what it could not read ("Couldn't check sales. Sync again to try again."),
+        with what the seller can do when they can fix it ("Signed out, so its sales aren't being
+        checked. Link Depop again."). A fault of Listora's own is never named.
     lastSyncedAt:
       $ref: './common.yaml#/Timestamp'
       description: When a read of the marketplace last got through.
@@ -37,7 +40,9 @@ SyncMarketplace:
       description: Listora only reads this account (read-only connection); a sync reads it like any other.
 SyncStatus:
   type: object
-  description: Each linked marketplace Listora reads by signing in, in marketplace order.
+  description: |
+    Each linked marketplace Listora reads by signing in, in marketplace order: also one that
+    waits for the seller to link it again (`failed`, with when a read last got through).
   required: [data]
   properties:
     data:

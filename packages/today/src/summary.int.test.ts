@@ -1,8 +1,9 @@
-import { jsonb } from '@listora/db';
+import { jsonb, type ConnectionStatus, type Marketplace } from '@listora/db';
+import { useMarketplaceFeatures } from '@listora/marketplaces';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 
-import type { DelistCard, ShipCard, SoldUnrecordedCard } from './cards.ts';
+import type { DelistCard, SalesUncheckedCard, ShipCard, SoldUnrecordedCard } from './cards.ts';
 import { saveSummarySettings } from './settings.ts';
 import { loadToday } from './summary.ts';
 import { createTodayHarness, type TodayHarness } from './test-support.ts';
@@ -232,6 +233,191 @@ describe('the Today summary (real Postgres)', () => {
       .execute();
     const summary = await loadToday(harness.db, accountId, now());
     expect(summary.cards).toEqual([]);
+  });
+
+  describe('sales not checked for a day', () => {
+    /** A shop linked by signing in, 30 days ago unless said, with what its checks recorded. */
+    async function shop(
+      accountId: string,
+      marketplace: Marketplace,
+      options: {
+        checked?: Date | null;
+        linked?: Date;
+        status?: ConnectionStatus;
+        readOnly?: boolean;
+        /** The newest check failed with this code, this many times in a row. */
+        failing?: { code: string; times: number };
+      } = {},
+    ): Promise<string> {
+      const status = options.status ?? 'connected';
+      const working = status === 'connected' || status === 'degraded';
+      const { id } = await harness.db
+        .insertInto('marketplace_connection')
+        .values({
+          account_id: accountId,
+          marketplace,
+          mode: 'automation',
+          status,
+          token_ciphertext: working ? Buffer.from('sealed session') : null,
+          read_only: options.readOnly ?? false,
+          created_at: options.linked ?? ago(30 * DAY),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      if (options.checked === undefined) return id;
+      const failing = options.failing;
+      await harness.db
+        .insertInto('sale_check_schedule')
+        .values({
+          account_id: accountId,
+          connection_id: id,
+          marketplace,
+          next_check_at: ago(HOUR),
+          next_reason: failing === undefined ? 'scheduled' : 'retry',
+          last_succeeded_at: options.checked,
+          ...(failing === undefined
+            ? {}
+            : {
+                last_started_at: ago(2 * HOUR),
+                last_finished_at: ago(2 * HOUR),
+                last_outcome: 'failed' as const,
+                failures_in_a_row: failing.times,
+                last_error_code: failing.code,
+                last_error_message: `internal words for ${failing.code}`,
+                health: 'failing' as const,
+                unhealthy_since: ago(2 * DAY),
+              }),
+        })
+        .execute();
+      return id;
+    }
+
+    const unchecked = async (accountId: string) =>
+      (await loadToday(harness.db, accountId, now())).cards.filter(
+        (card): card is SalesUncheckedCard => card.kind === 'sales_unchecked',
+      );
+
+    it('is one card per shop last checked more than a day ago, read-only or not, and none for a shop checked since', async () => {
+      const accountId = await harness.account();
+      const depop = await shop(accountId, 'depop', { checked: ago(2 * DAY + HOUR) });
+      const poshmark = await shop(accountId, 'poshmark', {
+        checked: ago(5 * DAY + HOUR),
+        readOnly: true,
+      });
+      await shop(accountId, 'mercari', { checked: ago(23 * HOUR) });
+
+      const cards = await unchecked(accountId);
+      expect(cards.map((card) => [card.id, card.title, card.urgency])).toEqual([
+        [`sales_unchecked:${depop}`, 'Depop sales were last checked 2 days ago', 'high'],
+        [`sales_unchecked:${poshmark}`, 'Poshmark sales were last checked 5 days ago', 'high'],
+      ]);
+      expect(cards[0]).toMatchObject({
+        detail:
+          "A sale on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+        action: { label: 'Open Marketplaces', destination: 'marketplaces', connectionId: depop },
+        connectionId: depop,
+        marketplace: 'depop',
+      });
+      // They are the only cards: nothing else of these shops needs the seller.
+      expect((await loadToday(harness.db, accountId, now())).cards).toHaveLength(2);
+
+      // Gone as soon as a check gets through, each shop by itself.
+      await harness.db
+        .updateTable('sale_check_schedule')
+        .set({ last_succeeded_at: new Date() })
+        .where('connection_id', '=', depop)
+        .execute();
+      expect((await unchecked(accountId)).map((card) => card.id)).toEqual([
+        `sales_unchecked:${poshmark}`,
+      ]);
+      await harness.db
+        .updateTable('sale_check_schedule')
+        .set({ last_succeeded_at: new Date() })
+        .where('connection_id', '=', poshmark)
+        .execute();
+      expect((await loadToday(harness.db, accountId, now())).cards).toEqual([]);
+    });
+
+    it('says a shop was never checked once it has been linked for a day, not before', async () => {
+      const accountId = await harness.account();
+      // Linked two days ago: one with no check on record at all, one whose checks never got through.
+      const depop = await shop(accountId, 'depop', { linked: ago(2 * DAY) });
+      const poshmark = await shop(accountId, 'poshmark', { linked: ago(2 * DAY), checked: null });
+      // Linked this morning: its first check may still be on its way.
+      await shop(accountId, 'mercari', { linked: ago(3 * HOUR), checked: null });
+
+      const cards = await unchecked(accountId);
+      expect(cards.map((card) => [card.id, card.title, card.lastCheckedAt])).toEqual([
+        [`sales_unchecked:${depop}`, "Depop sales haven't been checked yet", null],
+        [`sales_unchecked:${poshmark}`, "Poshmark sales haven't been checked yet", null],
+      ]);
+      expect(cards[0]?.detail).toBe(
+        "Your Depop sales aren't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+      );
+    });
+
+    it("says the fact and never Listora's own problem behind it", async () => {
+      const accountId = await harness.account();
+      const failing = await shop(accountId, 'depop', {
+        checked: ago(3 * DAY + HOUR),
+        failing: { code: 'element_missing', times: 40 },
+      });
+      const working = await harness.account();
+      const fine = await shop(working, 'depop', { checked: ago(3 * DAY + HOUR) });
+
+      const [told] = await unchecked(accountId);
+      const [same] = await unchecked(working);
+      expect(told).toMatchObject({
+        id: `sales_unchecked:${failing}`,
+        title: 'Depop sales were last checked 3 days ago',
+      });
+      // Word for word the card of a shop whose checks simply have not run.
+      expect([told?.title, told?.detail, told?.action.label]).toEqual([
+        same?.title,
+        same?.detail,
+        same?.action.label,
+      ]);
+      expect(same?.id).toBe(`sales_unchecked:${fine}`);
+      expect(JSON.stringify(told)).not.toMatch(/element_missing|internal words|failing|40/);
+    });
+
+    it('has none for a shop that waits for the seller, one not linked by signing in, or sales Listora does not check', async () => {
+      const accountId = await harness.account();
+      const old = { checked: ago(4 * DAY) };
+      // Its reconnect card already says what to do.
+      await shop(accountId, 'depop', { ...old, status: 'reauth_required' });
+      await shop(accountId, 'poshmark', { ...old, status: 'revoked' });
+      // eBay through its API: polled on the server, with no record per connection.
+      await harness.connection(accountId, 'ebay', { mode: 'api', status: 'connected' });
+      await harness.connection(accountId, 'mercari', { mode: 'assisted', status: 'connected' });
+      // Vinted's sales are not checked for sellers (its sale checks have not passed live).
+      const vinted = await shop(accountId, 'vinted', old);
+
+      useMarketplaceFeatures('verified');
+      onTestFinished(() => {
+        useMarketplaceFeatures('all');
+      });
+      const { cards } = await loadToday(harness.db, accountId, now());
+      expect(cards.map((card) => card.title)).toEqual(['Reconnect Depop', 'Reconnect Poshmark']);
+
+      // The owner's account in Test mode is shown every built read, Vinted's too.
+      await harness.db
+        .updateTable('account')
+        .set({ test_mode: true })
+        .where('id', '=', accountId)
+        .execute();
+      expect((await unchecked(accountId)).map((card) => card.id)).toEqual([
+        `sales_unchecked:${vinted}`,
+      ]);
+    });
+
+    it("never shows another account's shops", async () => {
+      const accountId = await harness.account();
+      await shop(accountId, 'depop', { checked: ago(2 * DAY + HOUR) });
+      const stranger = await harness.account();
+      expect(await unchecked(stranger)).toEqual([]);
+      expect(await unchecked(accountId)).toHaveLength(1);
+    });
   });
 
   describe('sold, with no sale', () => {

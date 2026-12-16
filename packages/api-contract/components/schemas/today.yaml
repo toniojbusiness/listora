@@ -14,19 +14,24 @@ KnownTodayCardKind:
     as sold while Listora has no sale of it (the seller marked it as sold there by hand, because
     it sold somewhere else); the seller says where it sold with Mark as sold on the item, or
     relists it. `reconnect`: a marketplace connection only the
-    seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
+    seller can fix (`reauth_required` or `revoked`). `sales_unchecked`: a working shop whose
+    sales Listora last checked more than a day ago (or not once, a day after it was linked), so
+    a sale made there since is not in Listora; gone with the next check that gets through.
+    `review_drafts`: items still in `draft`.
     The cards about a client's pickup (docs/features/pickups.md), one per pickup:
     `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
     `pickup_heads_up`: unsold items from day 75. `give_back`: unsold items whose 90 days ended.
     Every card is something the seller can do: Listora's
     own background problems (sale checks that fail or stall) are for the owner's alerts and the
-    support views, never a card.
+    support views, never a card. `sales_unchecked` says the fact the seller can act on, never
+    its cause.
   enum:
     [
       delist,
       ship,
       sold_unrecorded,
       reconnect,
+      sales_unchecked,
       review_drafts,
       give_back,
       finish_listing,
@@ -224,7 +229,8 @@ TodayCard:
     One thing that needs the seller. A card exists only while its work is not done, so it is
     gone from the next summary once the work is finished. The kind's own property (`shipment`,
     `delist`, `connection`, `drafts`, or `pickup`) carries its facts; a `sold_unrecorded` card
-    has its `item` and says the rest in its `title` and `detail`.
+    has its `item` and says the rest in its `title` and `detail`, and a `sales_unchecked` card
+    says everything there, with the shop's connection named by its action.
   required: [id, kind, urgency, title, action]
   properties:
     id:

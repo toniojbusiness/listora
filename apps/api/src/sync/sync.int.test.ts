@@ -3,12 +3,15 @@
  * of every linked marketplace (its sales, its offers, its listings) on the phone or
  * in the cloud where it runs, never twice within minutes; a read-only connection is synced like
  * any other and nothing that could change it is queued; and the status says what each one is
- * doing and what its last sync found, in the seller's words.
+ * doing and what its last sync found, in the seller's words; what a sync could not read is
+ * named when the seller can fix it (a shop signed out or to link again, a check to complete),
+ * and a fault of Listora's own is not.
  */
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
 
 import type { Marketplace } from '@listora/db';
+import { useMarketplaceFeatures } from '@listora/marketplaces';
 
 import { createTestApi, type TestApi } from '../test-support.ts';
 
@@ -345,6 +348,299 @@ describe('sync (real Postgres)', () => {
     expect(checking.body.data[0]).toMatchObject({
       state: 'syncing',
       statusText: 'Reading your listings...',
+    });
+  });
+
+  describe('what a sync could not read', () => {
+    const TWO_DAYS_AGO = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+
+    /** A finished sale check of the connection, the newest so far. */
+    async function saleCheck(
+      shop: { accountId: string; ids: Partial<Record<Marketplace, string>> },
+      marketplace: Marketplace,
+      fields: Record<string, unknown>,
+    ) {
+      sequence += 1;
+      await api.db
+        .insertInto('sale_check_run')
+        .values({
+          account_id: shop.accountId,
+          connection_id: shop.ids[marketplace] ?? '',
+          marketplace,
+          kind: 'scheduled',
+          reason: 'sync',
+          host: 'phone',
+          started_at: sql<Date>`now() + make_interval(secs => ${sequence})`,
+          finished_at: sql<Date>`now() + make_interval(secs => ${sequence})`,
+          ...fields,
+        })
+        .execute();
+    }
+
+    const statusOf = async (token: string, marketplace: Marketplace) =>
+      (await api.call('getSyncStatus', { token })).body.data.find(
+        (row) => row.marketplace === marketplace,
+      );
+
+    it("names what the seller can fix about a sale check, and nothing of a fault that is Listora's own", async () => {
+      const shop = await seller([{ marketplace: 'depop', runsOn: 'phone' }]);
+      const line = async (code: string) => {
+        await saleCheck(shop, 'depop', {
+          outcome: 'failed',
+          error_code: code,
+          error_message: `internal words for ${code}`,
+        });
+        return statusOf(shop.token, 'depop');
+      };
+
+      // A check the marketplace wants the seller to complete, in the app.
+      expect(await line('stopped_for_check')).toEqual({
+        marketplace: 'depop',
+        state: 'failed',
+        statusText:
+          "Couldn't check sales. Depop asked to check it's you. Sync again with Listora open to finish the check.",
+        readOnly: false,
+      });
+      // A sign-in that ran out, or that this device never held.
+      for (const code of ['session_rejected', 'no_session']) {
+        expect((await line(code))?.statusText).toBe(
+          "Couldn't check sales. Listora is signed out of Depop. Link Depop again.",
+        );
+      }
+      for (const code of ['captcha', 'bot_check', 'login_challenge']) {
+        expect((await line(code))?.statusText).toBe(
+          "Couldn't check sales. Depop asked to check it's you. Link Depop again.",
+        );
+      }
+
+      // Listora's own faults: the line says the read didn't get through, and never why.
+      const own = [
+        'element_missing',
+        'step_timeout',
+        'timeout',
+        'rate_limited',
+        'server_error',
+        'unreachable',
+        'browser_unavailable',
+        'script_error',
+        'interrupted',
+        'phone_stopped',
+        'unsupported',
+        'error',
+        'a_code_added_later',
+      ];
+      for (const code of own) {
+        expect(await line(code)).toEqual({
+          marketplace: 'depop',
+          state: 'failed',
+          statusText: "Couldn't check sales. Sync again to try again.",
+          readOnly: false,
+        });
+      }
+
+      // The next check that gets through ends it.
+      await saleCheck(shop, 'depop', {
+        outcome: 'succeeded',
+        since: sql<Date>`now() - interval '1 hour'`,
+        orders_seen: 0,
+        items_seen: 0,
+        new_orders: 0,
+      });
+      expect(await statusOf(shop.token, 'depop')).toMatchObject({
+        state: 'synced',
+        statusText: 'No new sales',
+      });
+    });
+
+    it('names what the seller can fix about a read of the offers and of the listings', async () => {
+      const shop = await seller([{ marketplace: 'depop', runsOn: 'phone' }]);
+      const { accountId, ids, token } = shop;
+      await saleCheck(shop, 'depop', {
+        outcome: 'succeeded',
+        since: sql<Date>`now() - interval '1 hour'`,
+        orders_seen: 0,
+        items_seen: 0,
+        new_orders: 0,
+      });
+      await api.db
+        .insertInto('offer_check')
+        .values({
+          account_id: accountId,
+          connection_id: ids.depop ?? '',
+          marketplace: 'depop',
+          last_outcome: 'failed',
+          last_error_code: 'stopped_for_check',
+          last_error_message: 'internal words',
+        })
+        .execute();
+      const offers = (code: string) =>
+        api.db
+          .updateTable('offer_check')
+          .set({ last_error_code: code })
+          .where('connection_id', '=', ids.depop ?? '')
+          .execute();
+      expect((await statusOf(token, 'depop'))?.statusText).toBe(
+        "Couldn't check offers. Depop asked to check it's you. Sync again with Listora open to finish the check.",
+      );
+      await offers('no_session');
+      expect((await statusOf(token, 'depop'))?.statusText).toBe(
+        "Couldn't check offers. Listora is signed out of Depop. Link Depop again.",
+      );
+      await offers('element_missing');
+      expect((await statusOf(token, 'depop'))?.statusText).toBe(
+        "Couldn't check offers. Sync again to try again.",
+      );
+
+      // The offers read again; the newest read of the listings stopped partway.
+      await api.db
+        .updateTable('offer_check')
+        .set({ last_outcome: 'succeeded', last_error_code: null, offers_seen: 0 })
+        .where('connection_id', '=', ids.depop ?? '')
+        .execute();
+      const read = await api.db
+        .insertInto('listing_import')
+        .values({
+          account_id: accountId,
+          connection_id: ids.depop ?? '',
+          marketplace: 'depop',
+          host: 'phone',
+          status: 'finished',
+          imported: 3,
+          error_code: 'stopped_for_check',
+          error_message: 'internal words',
+          read_at: sql<Date>`now()`,
+          finished_at: sql<Date>`now()`,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      expect(await statusOf(token, 'depop')).toMatchObject({
+        state: 'failed',
+        statusText:
+          "Couldn't read all your listings. Depop asked to check it's you. Sync again with Listora open to finish the check.",
+      });
+      // One that stopped at a fault of Listora's own says what it brought, as before.
+      await api.db
+        .updateTable('listing_import')
+        .set({ error_code: 'element_missing' })
+        .where('id', '=', read.id)
+        .execute();
+      expect(await statusOf(token, 'depop')).toMatchObject({
+        state: 'synced',
+        statusText: 'No new sales, 3 new items',
+      });
+    });
+
+    it('tells the seller of a shop that is signed out or has to be linked again, and since when, and reads nothing of it', async () => {
+      const shop = await seller([
+        { marketplace: 'depop', runsOn: 'phone' },
+        { marketplace: 'poshmark', runsOn: 'phone', readOnly: true },
+        // Vinted has no read that is shown: it is no part of a sync, linked or not.
+        { marketplace: 'vinted', runsOn: 'phone' },
+      ]);
+      const { accountId, ids, token, phoneWork } = shop;
+      await api.db
+        .insertInto('sale_check_schedule')
+        .values({
+          account_id: accountId,
+          connection_id: ids.depop ?? '',
+          marketplace: 'depop',
+          next_check_at: new Date(),
+          next_reason: 'retry',
+          last_succeeded_at: TWO_DAYS_AGO,
+          last_started_at: sql<Date>`now()`,
+          last_finished_at: sql<Date>`now()`,
+          last_outcome: 'challenge',
+        })
+        .execute();
+      // The check that met Depop's sign-in page, which left the shop waiting for a new link.
+      await saleCheck(shop, 'depop', {
+        outcome: 'challenge',
+        error_code: 'session_rejected',
+        error_message: 'Depop asked Listora to sign in again.',
+      });
+      const relink = (
+        marketplace: Marketplace,
+        status: 'reauth_required' | 'revoked',
+        code: string,
+      ) =>
+        api.db
+          .updateTable('marketplace_connection')
+          .set({
+            status,
+            last_error_code: code,
+            last_error: 'internal words',
+            last_error_at: sql<Date>`now()`,
+            token_ciphertext: null,
+          })
+          .where('id', '=', ids[marketplace] ?? '')
+          .execute();
+      await relink('depop', 'reauth_required', 'session_rejected');
+      await relink('poshmark', 'revoked', 'captcha');
+      await relink('vinted', 'reauth_required', 'session_rejected');
+      // As every seller's server runs: only the reads that passed live are shown.
+      useMarketplaceFeatures('verified');
+      onTestFinished(() => {
+        useMarketplaceFeatures('all');
+      });
+
+      const expected = [
+        {
+          marketplace: 'depop',
+          state: 'failed',
+          statusText: "Signed out, so its sales aren't being checked. Link Depop again.",
+          lastSyncedAt: TWO_DAYS_AGO.toISOString(),
+          readOnly: false,
+        },
+        {
+          marketplace: 'poshmark',
+          state: 'failed',
+          statusText:
+            "Needs linking again, so its sales aren't being checked. Link Poshmark again.",
+          readOnly: true,
+        },
+      ];
+      expect((await api.call('getSyncStatus', { token })).body.data).toEqual(expected);
+
+      // Sync now says the same, and asks for no read of a shop that cannot be read.
+      const synced = await api.call('requestSync', { token });
+      expect(synced.status).toBe(200);
+      expect(synced.body.data).toEqual(expected);
+      expect(await phoneWork()).toEqual([]);
+      const { rows } = await sql<{ key: string }>`
+        select key from graphile_worker.jobs
+        where key = any(${Object.values(ids).map((id) => `sale-check:${id}`)}::text[])
+      `.execute(api.db);
+      expect(rows).toEqual([]);
+      const imports = await api.db
+        .selectFrom('listing_import')
+        .select('id')
+        .where('account_id', '=', accountId)
+        .execute();
+      expect(imports).toEqual([]);
+
+      // Linked again: the line is the shop's own sync once more.
+      await api.db
+        .updateTable('marketplace_connection')
+        .set({
+          status: 'connected',
+          token_ciphertext: Buffer.from('sealed'),
+          last_error_code: null,
+          last_error: null,
+          last_error_at: null,
+        })
+        .where('id', '=', ids.depop ?? '')
+        .execute();
+      await saleCheck(shop, 'depop', {
+        outcome: 'succeeded',
+        since: sql<Date>`now() - interval '2 days'`,
+        orders_seen: 2,
+        items_seen: 2,
+        new_orders: 2,
+      });
+      expect(await statusOf(token, 'depop')).toMatchObject({
+        state: 'synced',
+        statusText: '2 new sales',
+      });
     });
   });
 

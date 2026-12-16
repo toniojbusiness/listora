@@ -135,6 +135,9 @@ function kindContent(card: TodayCard, options: ContentOptions): KindContent {
             ? []
             : [{ text: card.connection.displayName, icon: 'own' }],
       };
+    case 'sales_unchecked':
+      // The server's words say the rest: which shop, how long ago, and what to do.
+      return { icon: 'clock', iconAttention: true };
     case 'review_drafts':
       return {
         icon: 'edit',

@@ -12445,13 +12445,17 @@ extension Components {
         /// as sold while Listora has no sale of it (the seller marked it as sold there by hand, because
         /// it sold somewhere else); the seller says where it sold with Mark as sold on the item, or
         /// relists it. `reconnect`: a marketplace connection only the
-        /// seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
+        /// seller can fix (`reauth_required` or `revoked`). `sales_unchecked`: a working shop whose
+        /// sales Listora last checked more than a day ago (or not once, a day after it was linked), so
+        /// a sale made there since is not in Listora; gone with the next check that gets through.
+        /// `review_drafts`: items still in `draft`.
         /// The cards about a client's pickup (docs/features/pickups.md), one per pickup:
         /// `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
         /// `pickup_heads_up`: unsold items from day 75. `give_back`: unsold items whose 90 days ended.
         /// Every card is something the seller can do: Listora's
         /// own background problems (sale checks that fail or stall) are for the owner's alerts and the
-        /// support views, never a card.
+        /// support views, never a card. `sales_unchecked` says the fact the seller can act on, never
+        /// its cause.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownTodayCardKind`.
@@ -12460,6 +12464,7 @@ extension Components {
             case ship = "ship"
             case soldUnrecorded = "sold_unrecorded"
             case reconnect = "reconnect"
+            case salesUnchecked = "sales_unchecked"
             case reviewDrafts = "review_drafts"
             case giveBack = "give_back"
             case finishListing = "finish_listing"
@@ -12861,7 +12866,8 @@ extension Components {
         /// One thing that needs the seller. A card exists only while its work is not done, so it is
         /// gone from the next summary once the work is finished. The kind's own property (`shipment`,
         /// `delist`, `connection`, `drafts`, or `pickup`) carries its facts; a `sold_unrecorded` card
-        /// has its `item` and says the rest in its `title` and `detail`.
+        /// has its `item` and says the rest in its `title` and `detail`, and a `sales_unchecked` card
+        /// says everything there, with the shop's connection named by its action.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/TodayCard`.
@@ -17038,8 +17044,9 @@ extension Components {
             }
         }
         /// `syncing`: a read of the marketplace waits or runs (on the seller's iPhone, or in the cloud).
-        /// `synced`: the last reads got through. `failed`: the last read didn't; syncing again tries
-        /// again. `not_synced`: nothing was read yet.
+        /// `synced`: the last reads got through. `failed`: the last read didn't, or nothing is read
+        /// until the seller links the marketplace again; `statusText` says what they can do, and
+        /// otherwise syncing again tries again. `not_synced`: nothing was read yet.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownSyncState`.
@@ -17061,7 +17068,9 @@ extension Components {
             public var state: Components.Schemas.SyncState
             /// In the seller's words, without the marketplace's name: what it is doing while `syncing`
             /// ("Checking sales..."), what the last sync found ("52 sales found", "No new sales, 1 offer
-            /// waiting"), or why it didn't get through ("Couldn't check sales. Sync again to try again.").
+            /// waiting"), or what it could not read ("Couldn't check sales. Sync again to try again."),
+            /// with what the seller can do when they can fix it ("Signed out, so its sales aren't being
+            /// checked. Link Depop again."). A fault of Listora's own is never named.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/SyncMarketplace/statusText`.
@@ -17103,7 +17112,9 @@ extension Components {
                 case readOnly
             }
         }
-        /// Each linked marketplace Listora reads by signing in, in marketplace order.
+        /// Each linked marketplace Listora reads by signing in, in marketplace order: also one that
+        /// waits for the seller to link it again (`failed`, with when a read last got through).
+        ///
         ///
         /// - Remark: Generated from `#/components/schemas/SyncStatus`.
         public struct SyncStatus: Codable, Hashable, Sendable {
