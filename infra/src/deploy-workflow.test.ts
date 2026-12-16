@@ -105,7 +105,9 @@ describe('deploy workflow', () => {
       ),
     );
     expect([...deployed].sort()).toEqual([...expected].sort());
-  });
+    // It synthesizes each environment in its own body: seconds on a busy runner (3.5 seen),
+    // against the default limit of 5.
+  }, 30_000);
 
   it('builds and pushes both images, application and browser runner, tagged with the commit', () => {
     const run = job.steps[stepIndex('Build and push the application image')]?.run ?? '';

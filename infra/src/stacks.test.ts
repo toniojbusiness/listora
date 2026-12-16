@@ -50,6 +50,15 @@ function runnerImageStage(): { volumes: string[]; owned: string[] } {
   return { volumes, owned };
 }
 
+/**
+ * The time limit of a test that synthesizes the whole app in its own body rather than reading
+ * `synthesized`. A synth takes about 2 seconds on a CI runner and reached 4.7, against the test
+ * runner's default limit of 5; on 2026-12-16 two of them took 10 and 13 seconds on a busy runner
+ * and failed on the limit alone, with nothing wrong in what they check. The snapshot tests have
+ * the same limit for the same reason (snapshot.test.ts).
+ */
+const SYNTH_TEST_TIMEOUT_MS = 30_000;
+
 /** Each environment, plus personal with a domain (it deploys without one until then). */
 const synthesized = new Map(
   PLACEHOLDER_SHAPES.map((shape) => [shape.name, synthesize(shape.environment, shape.overrides)]),
@@ -1755,54 +1764,58 @@ describe.each(PLACEHOLDER_SHAPES)('$name', ({ name: shape, environment, override
       });
     });
 
-    it('emails every alert and a weekly summary through SES when there is an alarm email', () => {
-      const { stacks: withEmail, target: emailTarget } = synthesize(environment, {
-        ...overrides,
-        alarmEmail: 'ops@example.com',
-      });
-      const e = Template.fromStack(withEmail.observability);
-      const sender =
-        emailTarget.dns === undefined
-          ? { address: String(emailTarget.ownerEmail), identity: String(emailTarget.ownerEmail) }
-          : { address: `alerts@${emailTarget.dns.domain}`, identity: emailTarget.dns.domain };
-      const env = {
-        LISTORA_ENV: environment,
-        ALERT_FROM: sender.address,
-        ALERT_TO: 'ops@example.com',
-        MARKETPLACES: ALARMED_MARKETPLACES.join(','),
-        MONTHLY_COST_THRESHOLD_USD: String(settings.monthlyCostAlarmUsd),
-      };
-      for (const [name, handler] of [
-        ['alert-email', 'index.alert'],
-        ['weekly-summary', 'index.weeklySummary'],
-      ] as const) {
-        e.hasResourceProperties('AWS::Lambda::Function', {
-          FunctionName: `listora-${environment}-${name}`,
-          Handler: handler,
-          Runtime: 'nodejs24.x',
-          Architectures: ['arm64'],
-          Environment: { Variables: Match.objectLike(env) },
+    it(
+      'emails every alert and a weekly summary through SES when there is an alarm email',
+      () => {
+        const { stacks: withEmail, target: emailTarget } = synthesize(environment, {
+          ...overrides,
+          alarmEmail: 'ops@example.com',
         });
-      }
-      // Every message on the topic goes to the alert function, and no raw SNS email goes out.
-      e.resourceCountIs('AWS::SNS::Subscription', 1);
-      e.hasResourceProperties('AWS::SNS::Subscription', {
-        Protocol: 'lambda',
-        TopicArn: { Ref: Match.stringLikeRegexp('^Alarms') },
-      });
-      e.hasResourceProperties('AWS::Events::Rule', {
-        Name: `listora-${environment}-weekly-summary`,
-        ScheduleExpression: 'cron(0 14 ? * MON *)',
-      });
-      // Sending only from the sender, to identities of the sender and the recipient (sandbox).
-      const identity = (name: string) =>
-        `arn:aws:ses:${emailTarget.region}:${emailTarget.account}:identity/${name}`;
-      const policies = JSON.stringify(resources(e, 'AWS::IAM::Policy'));
-      expect(policies).toContain(JSON.stringify(identity(sender.identity)));
-      expect(policies).toContain(JSON.stringify(identity('ops@example.com')));
-      expect(policies).toContain(`"ses:FromAddress":"${sender.address}"`);
-      expect(policies).not.toContain('"ses:*"');
-    });
+        const e = Template.fromStack(withEmail.observability);
+        const sender =
+          emailTarget.dns === undefined
+            ? { address: String(emailTarget.ownerEmail), identity: String(emailTarget.ownerEmail) }
+            : { address: `alerts@${emailTarget.dns.domain}`, identity: emailTarget.dns.domain };
+        const env = {
+          LISTORA_ENV: environment,
+          ALERT_FROM: sender.address,
+          ALERT_TO: 'ops@example.com',
+          MARKETPLACES: ALARMED_MARKETPLACES.join(','),
+          MONTHLY_COST_THRESHOLD_USD: String(settings.monthlyCostAlarmUsd),
+        };
+        for (const [name, handler] of [
+          ['alert-email', 'index.alert'],
+          ['weekly-summary', 'index.weeklySummary'],
+        ] as const) {
+          e.hasResourceProperties('AWS::Lambda::Function', {
+            FunctionName: `listora-${environment}-${name}`,
+            Handler: handler,
+            Runtime: 'nodejs24.x',
+            Architectures: ['arm64'],
+            Environment: { Variables: Match.objectLike(env) },
+          });
+        }
+        // Every message on the topic goes to the alert function, and no raw SNS email goes out.
+        e.resourceCountIs('AWS::SNS::Subscription', 1);
+        e.hasResourceProperties('AWS::SNS::Subscription', {
+          Protocol: 'lambda',
+          TopicArn: { Ref: Match.stringLikeRegexp('^Alarms') },
+        });
+        e.hasResourceProperties('AWS::Events::Rule', {
+          Name: `listora-${environment}-weekly-summary`,
+          ScheduleExpression: 'cron(0 14 ? * MON *)',
+        });
+        // Sending only from the sender, to identities of the sender and the recipient (sandbox).
+        const identity = (name: string) =>
+          `arn:aws:ses:${emailTarget.region}:${emailTarget.account}:identity/${name}`;
+        const policies = JSON.stringify(resources(e, 'AWS::IAM::Policy'));
+        expect(policies).toContain(JSON.stringify(identity(sender.identity)));
+        expect(policies).toContain(JSON.stringify(identity('ops@example.com')));
+        expect(policies).toContain(`"ses:FromAddress":"${sender.address}"`);
+        expect(policies).not.toContain('"ses:*"');
+      },
+      SYNTH_TEST_TIMEOUT_MS,
+    );
   });
 
   describe('deploy access', () => {
@@ -1923,7 +1936,7 @@ describe.each(PLACEHOLDER_SHAPES)('$name', ({ name: shape, environment, override
   });
 });
 
-describe('the owner email identity', () => {
+describe('the owner email identity', { timeout: SYNTH_TEST_TIMEOUT_MS }, () => {
   const identities = (overrides: Record<string, unknown>) =>
     resources(
       Template.fromStack(synthesize('personal', overrides).stacks.email),
@@ -1939,7 +1952,7 @@ describe('the owner email identity', () => {
   });
 });
 
-describe('the GitHub OIDC provider', () => {
+describe('the GitHub OIDC provider', { timeout: SYNTH_TEST_TIMEOUT_MS }, () => {
   const deployAccess = (overrides: Record<string, unknown>) =>
     Template.fromStack(synthesize('personal', overrides).stacks.deployAccess);
 
@@ -1977,7 +1990,7 @@ describe('the GitHub OIDC provider', () => {
   });
 });
 
-describe('the photo CDN domain', () => {
+describe('the photo CDN domain', { timeout: SYNTH_TEST_TIMEOUT_MS }, () => {
   it('stays the CloudFront default, with a warning, outside the region CloudFront takes certificates from', () => {
     const { stacks } = synthesize('prod', { region: 'us-west-2' });
     const t = Template.fromStack(stacks.storage);
