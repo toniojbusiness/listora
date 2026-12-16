@@ -108,8 +108,8 @@ IOS_TEST_SUMMARY_FILE ?=
 # UI test classes by their recorded running time. Empty runs every UI test.
 IOS_UI_SHARD ?=
 # The tests ios-unit-test and ios-ui-test run, as xcodebuild -only-testing or -skip-testing flags
-# (an IOS_UI_SHARD replaces IOS_UI_TESTS). CI's phone runtime job narrows both to the tests that
-# read the bundled phone runtime (README, CI section).
+# (an IOS_UI_SHARD replaces IOS_UI_TESTS). Narrow them to run a few tests, for example the ones
+# that read the bundled phone runtime: IOS_UNIT_TESTS='-only-testing:PhoneExecutionFeatureTests'.
 IOS_UNIT_TESTS ?= -skip-testing:ListoraUITests
 IOS_UI_TESTS ?= -only-testing:ListoraUITests
 # IOS_PREBUILT=1 runs ios-unit-test and ios-ui-test on the products already in DerivedData

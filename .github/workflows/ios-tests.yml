@@ -1,0 +1,217 @@
+name: iOS tests
+
+# The iOS jobs that need a macOS runner, as one workflow other workflows call: one job builds,
+# then hands the built tests (the products and their .xctestrun) to the test jobs. One build per
+# run keeps the macOS minutes down: GitHub runs only about two macOS jobs at once for this
+# repository, shared by every open pull request.
+#
+# Who calls it (the CI section of README.md):
+# - ci.yml, on a pull request or a push to main that changed app source: the build and the unit
+#   and package tests, never the UI tests;
+# - ios-nightly.yml, every night on main and when started by hand: the build, the unit and
+#   package tests, and the UI tests in IOS_UI_SHARDS shards split by running time
+#   (scripts/ios-ui-shard.sh), each with its own local stack.
+on:
+  workflow_call:
+    inputs:
+      unit:
+        description: Run the unit and package tests after the build.
+        type: boolean
+        default: false
+      ui:
+        description: Run the UI test shards after the unit tests, one at a time.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (macOS)
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      # Pinned to the Xcode used for local development (README prerequisites).
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      IOS_COMPILATION_CACHE: ${{ github.workspace }}/.build/ios/CompilationCache
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install XcodeGen
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+      # SwiftPM checkouts for the app's package graph, and the compilation cache (Makefile,
+      # IOS_COMPILATION_CACHE): Xcode keys it on file contents, so it stays valid in a fresh
+      # checkout, where DerivedData would not (Xcode keys that on timestamps). Only `main` saves
+      # them; a pull request restores `main`'s, which keeps the repository's cache space for
+      # the caches every run uses.
+      - name: Restore SwiftPM checkouts for the iOS app
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/ios/SourcePackages
+            .build/ios/PackageCache
+          key: ios-swiftpm-${{ runner.os }}-xcode-26.3-${{ hashFiles('apps/ios/project.yml', 'apps/ios/Packages/*/Package.swift', 'apps/ios/**/Package.resolved') }}
+      - name: Restore the Xcode compilation cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/ios/CompilationCache
+          key: ios-compilation-${{ runner.os }}-xcode-26.3-${{ github.sha }}
+          restore-keys: ios-compilation-${{ runner.os }}-xcode-26.3-
+      # Each save adds what changed, so the cache only grows; past 4 GB it starts over (one
+      # cold build), which keeps the restore quick and the saved entry small.
+      - name: Start the compilation cache over when it has grown past 4 GB
+        run: |
+          size_kb=$(du -sk "$IOS_COMPILATION_CACHE" 2>/dev/null | cut -f1)
+          echo "Compilation cache: $(( ${size_kb:-0} / 1024 )) MB"
+          if (( ${size_kb:-0} > 4 * 1024 * 1024 )); then rm -rf "$IOS_COMPILATION_CACHE"; echo 'Starting it over.'; fi
+      - run: make ios-check-ats
+      # The exact device the build targets (scripts/ios-ci-simulator.sh): a name alone can
+      # match one device per installed iOS runtime.
+      - name: Pick the iPhone 17 simulator
+        run: scripts/ios-ci-simulator.sh pick
+      - id: build
+        run: make ios-build-for-testing
+      # Everything the tests run from: the app, the extension, every test bundle, and the
+      # .xctestrun that lists them (about 1 GB). A tar keeps the executables' modes and the
+      # frameworks' symlinks, which an artifact alone drops. Kept a day; the test jobs read it
+      # right away.
+      - name: Pack the built tests
+        run: tar -cf .build/ios/built-tests.tar -C .build/ios/DerivedData/Build Products
+      - name: Hand the built tests to the test jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-built-tests
+          path: .build/ios/built-tests.tar
+          retention-days: 1
+          compression-level: 1
+          if-no-files-found: error
+      - name: Save SwiftPM checkouts for the iOS app
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .build/ios/SourcePackages
+            .build/ios/PackageCache
+          key: ios-swiftpm-${{ runner.os }}-xcode-26.3-${{ hashFiles('apps/ios/project.yml', 'apps/ios/Packages/*/Package.swift', 'apps/ios/**/Package.resolved') }}
+      - name: Save the Xcode compilation cache
+        if: ${{ github.event_name == 'push' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build/ios/CompilationCache
+          key: ios-compilation-${{ runner.os }}-xcode-26.3-${{ github.sha }}
+
+  unit:
+    name: Unit and package tests (macOS)
+    needs: build
+    if: ${{ inputs.unit }}
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # One clean boot of the test simulator: every other simulator is shut down and the test
+      # one erased first. It boots (about two minutes) while the built tests download; the
+      # tests start only once it has finished booting.
+      - name: Start booting a clean iPhone 17 simulator
+        run: scripts/ios-ci-simulator.sh start
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-built-tests
+          path: .build/ios
+      - name: Unpack the built tests
+        run: |
+          mkdir -p .build/ios/DerivedData/Build
+          tar -xf .build/ios/built-tests.tar -C .build/ios/DerivedData/Build
+          rm .build/ios/built-tests.tar
+      - name: Wait until the simulator has booted and Xcode lists it
+        run: scripts/ios-ci-simulator.sh wait
+      # Retries a failing test up to twice. It ends by naming the tests that failed and the ones
+      # that passed only on a retry; the same summary goes into .build/ios/test-summary.txt.
+      - run: make ios-unit-test IOS_PREBUILT=1 IOS_TEST_SUMMARY_FILE=.build/ios/test-summary.txt
+      - name: Show the failing-test summary
+        if: ${{ always() && hashFiles('.build/ios/test-summary.txt') != '' }}
+        run: |
+          { echo '### iOS unit and package tests'; echo '```'; cat .build/ios/test-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-unit-test-results
+          path: |
+            .build/ios/Unit.xcresult
+            .build/ios/test-summary.txt
+          retention-days: 7
+
+  # After the unit tests, whatever their result, and one shard at a time (max-parallel): a run
+  # then never asks for more than one macOS runner at once. Four test jobs side by side on the
+  # two or so runners GitHub gives this repository left two of them queued, and GitHub cancels
+  # a job no runner took within 15 minutes.
+  ui:
+    name: UI tests (macOS, shard ${{ matrix.shard }} of 3)
+    needs: [build, unit]
+    if: ${{ !cancelled() && inputs.ui && needs.build.result == 'success' }}
+    runs-on: macos-26
+    # A shard takes about 15 to 25 minutes of tests. The rest is room for the re-runs of failed
+    # tests: a test that runs out its 5-minute allowance takes about 6.5 minutes a try, and a
+    # job cut off by its timeout uploads no summary of what failed.
+    timeout-minutes: 60
+    strategy:
+      # Every shard reports its own failures, not only the first one's.
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        # 1 to IOS_UI_SHARDS.
+        shard: [1, 2, 3]
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      IOS_UI_SHARDS: '3'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The UI tests that go through the backend run against the local stack (packages/e2e):
+      # the API and worker from this checkout, on the scripts/dev-db.sh cluster.
+      - name: Install PostgreSQL 18
+        run: brew install postgresql@18
+      - uses: ./.github/actions/npm-ci
+      # As in ios-unit: it boots while the built tests download. Started after the installs,
+      # which it slowed down by as much as it saved.
+      - name: Start booting a clean iPhone 17 simulator
+        run: scripts/ios-ci-simulator.sh start
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-built-tests
+          path: .build/ios
+      - name: Unpack the built tests
+        run: |
+          mkdir -p .build/ios/DerivedData/Build
+          tar -xf .build/ios/built-tests.tar -C .build/ios/DerivedData/Build
+          rm .build/ios/built-tests.tar
+      - name: Wait until the simulator has booted and Xcode lists it
+        run: scripts/ios-ci-simulator.sh wait
+      # Runs the failed tests again, up to twice, and ends with the summary
+      # (scripts/ios-test-run.sh).
+      - run: make ios-ui-test IOS_PREBUILT=1 IOS_UI_SHARD="${{ matrix.shard }}/$IOS_UI_SHARDS" IOS_TEST_SUMMARY_FILE=.build/ios/test-summary.txt
+      - name: Show the failing-test summary
+        if: ${{ always() && hashFiles('.build/ios/test-summary.txt') != '' }}
+        run: |
+          { echo '### iOS UI tests, shard ${{ matrix.shard }}'; echo '```'; cat .build/ios/test-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # Uploads on success too, so the UI tests' kept screenshots (Review, Cost, Price, Saved)
+      # are available as evidence, not only when a run fails.
+      - name: Upload test results, screenshots, and the stack's logs
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-ui-test-results-${{ matrix.shard }}
+          # The Postgres log names slow statements and lock waits (scripts/dev-db.sh).
+          path: |
+            .build/ios/UI*.xcresult
+            .build/ios/e2e-logs
+            .build/ios/test-summary.txt
+            .local/pg/server.log
+          retention-days: 7

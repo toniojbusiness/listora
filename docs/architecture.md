@@ -570,11 +570,11 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 - CI runs the same fresh-clone path as local development; see the CI section of the
   [README](../README.md#ci). A Linux job builds the application image and smoke-tests it
   (`scripts/container-smoke.sh`) when an image input changed. A Linux job runs `make ios-lint`;
-  once it passes, one macOS job builds and hands the built tests to jobs that run the unit tests and three UI test
-  shards side by side, but only when a file
-  the iOS build reads changed (macOS runners are the scarce ones); `iOS checks` sums them up.
-  A change whose one iOS file is the bundled phone runtime runs only the phone runtime tests, and
-  a push to `main` whose tree already passed as a pull request's head runs only the build.
+  once it passes, one macOS job builds and hands the built tests to the job that runs the unit
+  tests, but only when app source changed (macOS runners are the scarce ones; a regenerated API
+  contract does not count); `iOS checks` sums them up. The three UI test shards run once a night
+  on `main`, not per pull request (the installed app rule in the README).
+  A push to `main` whose tree already passed as a pull request's head runs only the build.
   The Linux backend check runs on every non-draft pull request, as parallel jobs (static checks,
   unit tests, two integration shards) that `Backend check (Linux)` sums up.
 
