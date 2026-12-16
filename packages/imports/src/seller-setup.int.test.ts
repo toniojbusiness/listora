@@ -51,13 +51,27 @@ describe('what the seller set up stays as it is (real Postgres)', () => {
 
   /** Everything of the seller's clients but the counter and the time of the last change. */
   async function clients() {
-    const rows = await harness.db
+    return harness.db
       .selectFrom('client')
-      .selectAll()
+      .select([
+        'id',
+        'number',
+        'name',
+        'code_letters',
+        'color',
+        'phone',
+        'email',
+        'update_cadence',
+        'payout_label',
+        'payout_handle',
+        'details_needed',
+        'sales_count_from',
+        'sales_count_from_day',
+        'created_at',
+      ])
       .where('account_id', '=', harness.accountId)
       .orderBy('number')
       .execute();
-    return rows.map(({ next_code_number: _counter, updated_at: _changed, ...kept }) => kept);
   }
 
   async function items() {
