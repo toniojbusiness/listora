@@ -171,7 +171,10 @@ from the app
 - **Sale checks** (`sale-checks/`). Each automation connection has a `sale_check_schedule` row.
   A check reads the seller's sold orders through their session and hands each new one to the
   sale intake: in one transaction, an `inbound_event` (source `poll`, one per order) and the
-  worker's `automation_sale_order` job (`sale-checks/orders.ts`). The worker records the sale
+  worker's `automation_sale_order` job (`sale-checks/orders.ts`). That job runs in a pool of its
+  own on the worker, apart from photos, analyses, and an import's settling, and a sale to act on
+  is queued ahead of the orders of the sales history, so a found sale and its delists never wait
+  behind an import ([performance.md](performance.md#worker)). The worker records the sale
   there (`recordSale`, [ebay-notifications.md](ebay-notifications.md)) when a line is a Listora
   listing, which starts its auto-delist ([auto-delist.md](auto-delist.md)); a sale of a listing
   Listora doesn't have becomes a sold item of its own (the seller's sales history,
@@ -182,8 +185,9 @@ from the app
   fan-out decides from each listing's capabilities whether it is marked sold or ended, and only
   the worker's adapters include the API adapters. A connection that runs on the seller's iPhone is
   checked when the seller syncs (opening the app, Sync now, a pull to refresh,
-  [sync.md](sync.md)), never on a timer; its schedule's due time still says when its checks
-  become overdue. In the cloud, the next check is due when the expected sales since now reach what an average
+  [sync.md](sync.md)) and every 10 to 15 minutes while the app stays open
+  ([sync.md](sync.md#while-the-app-stays-open)), never while it is closed; its schedule's due
+  time still says when its checks become overdue. In the cloud, the next check is due when the expected sales since now reach what an average
   default interval holds (`interval.ts`): every 12 hours by default, sooner over the hours and
   days the seller's sales on that marketplace usually happen and while items are hot, later when
   idle, within `SALE_CHECK_MIN_HOURS` and `SALE_CHECK_MAX_HOURS`. A forwarded sale email that

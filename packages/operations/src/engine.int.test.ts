@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { addJob } from '@listora/db';
+import { addJob, inTransaction } from '@listora/db';
 import { FakeMarketplaceAdapter, type FakeAction } from '@listora/marketplaces';
 import { contentWith, sampleListingContent } from '@listora/marketplaces/testing';
 
@@ -1085,6 +1085,86 @@ describe('operation engine (real Postgres, fake marketplace)', () => {
     } finally {
       release();
     }
+  });
+
+  it('runs an urgent task at once while hundreds of other jobs wait for their pool', async () => {
+    await worker?.stop();
+    let release: () => void = () => undefined;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const PHOTOS = 300;
+    let photosStarted = 0;
+    let recorded: (payload: unknown) => void = () => undefined;
+    const sale = new Promise<unknown>((resolve) => {
+      recorded = resolve;
+    });
+    worker = await harness.startWorker({
+      taskConcurrency: 2,
+      tasks: {
+        import_photo: async () => {
+          photosStarted += 1;
+          await blocked;
+        },
+      },
+      urgentTasks: {
+        found_sale: async (payload) => {
+          recorded(payload);
+        },
+      },
+    });
+    const until = async (done: () => boolean, what: string) => {
+      for (let tries = 0; !done(); tries += 1) {
+        if (tries > 500) throw new Error(`${what} (${String(photosStarted)} photo jobs started)`);
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+    };
+    try {
+      // An import's photos, every job at once, and both slots of their pool held by them.
+      await inTransaction(harness.db, async (trx) => {
+        for (let n = 0; n < PHOTOS; n += 1) {
+          const job = String(n);
+          await addJob(trx, { task: 'import_photo', payload: { n: job }, jobKey: `photo:${job}` });
+        }
+      });
+      await until(() => photosStarted === 2, 'the photo pool never filled');
+
+      // The sale is queued last, at the same priority as every photo job before it.
+      await addJob(harness.db, { task: 'found_sale', payload: { n: '1' }, jobKey: 'sale:1' });
+      const timeout = new Promise<never>((_resolve, reject) => {
+        setTimeout(() => {
+          reject(new Error('the sale waited behind the photo jobs'));
+        }, 5_000);
+      });
+      expect(await Promise.race([sale, timeout])).toEqual({ n: '1' });
+      // The photo pool is still full: the sale did not wait for a slot of it.
+      expect(photosStarted).toBe(2);
+      expect(worker.urgentTaskPoolId).toBeDefined();
+      expect(new Set([worker.poolId, worker.taskPoolId, worker.urgentTaskPoolId]).size).toBe(3);
+    } finally {
+      release();
+    }
+    // Every photo job still runs.
+    await until(() => photosStarted === PHOTOS, 'the photo jobs never finished');
+  });
+
+  it('refuses an urgent task that is an engine task, given twice, scheduled, or the browser runner', async () => {
+    const run = () => Promise.resolve();
+    await expect(
+      harness.startWorker({ urgentTasks: { marketplace_operation: run } }),
+    ).rejects.toThrow("task marketplace_operation is the worker's own");
+    await expect(
+      harness.startWorker({ tasks: { found_sale: run }, urgentTasks: { found_sale: run } }),
+    ).rejects.toThrow('task found_sale is given twice');
+    await expect(
+      harness.startWorker({
+        urgentTasks: { found_sale: run },
+        scheduledTasks: [{ name: 'found_sale', schedule: '7 * * * *', run }],
+      }),
+    ).rejects.toThrow('already taken');
+    await expect(
+      harness.startWorker({ role: 'automation', urgentTasks: { found_sale: run } }),
+    ).rejects.toThrow('it has no urgent tasks');
   });
 
   it('also runs the other jobs it is given, and refuses one named like an engine task', async () => {

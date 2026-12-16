@@ -14,6 +14,7 @@ export {
   ImportRefusedError,
   importsFrom,
   startListingImport,
+  startListingImportIfIdle,
 } from './start.ts';
 export type { ImportRefusal, ListingImportRow } from './start.ts';
 export { importWords } from './summary.ts';

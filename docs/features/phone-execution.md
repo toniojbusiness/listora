@@ -256,7 +256,10 @@ photos, and hands checks to the seller. Every rule stays in the runtime.
   price, ending, relisting, retrying, recording a sale, and choosing what to relist.
 - **A sync** ([sync.md](sync.md)): opening the app, Sync now, and a pull to refresh on Today or
   Sales hand the marketplaces' read-only checks (sales, offers, listings) to the phone, which
-  claims them at once. Nothing reads a marketplace that runs here on a timer.
+  claims them at once. While the app then stays open, the worker asks it for a sale check and a
+  read of the listings every 10 to 15 minutes, inside the run limits
+  ([sync.md](sync.md#while-the-app-stays-open)): each of the app's waits notes its time on the
+  device, which is how the worker knows the app is open.
 - **A push.** A sale whose delists run on the phone sends a visible, time-sensitive notification
   that says what sold and "Tap to delist it on Depop from your iPhone."; tapping it opens the app,
   which runs the delists. The same notification also asks iOS to wake the app
@@ -353,8 +356,8 @@ side in 11 to 13 s.
 ## Data
 
 - `app_device`: the seller's devices: installation id, name, app version, runtime version, the
-  APNs token and environment. One row per account and installation: a device two accounts use
-  has a row under each.
+  APNs token and environment, and when the open app last waited for work there (`waiting_at`).
+  One row per account and installation: a device two accounts use has a row under each.
 - `marketplace_connection.runs_on` and `phone_device_id`: where a connection's automated steps
   run.
 - `phone_work`: work handed to the phone (an operation step, a session check, a sale check, a

@@ -33,6 +33,8 @@ its live import. Starting one elsewhere is refused.
    (`linkMarketplaceSession`, after the session check and the first sale check on the phone), so
    a seller's listings for sale come in with their sales history without a tap; and every sync
    starts another ([sync.md](sync.md)), the first when the marketplace was linked before this.
+   While the app stays open, the worker starts one every 10 to 15 minutes where the seller's
+   run limits leave room for all its pages ([sync.md](sync.md#while-the-app-stays-open)).
 2. **Reading** (automation `imports/`): one page per browser session, where the connection runs:
    on the seller's iPhone as `listing_import` phone work (behind routine changes, with the pause
    between sessions and the per-seller rate limits like any run), or in the cloud as the browser

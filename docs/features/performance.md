@@ -100,9 +100,10 @@ Checked and left as they are:
 
 ## Worker
 
-The worker runs operation steps on Graphile Worker with 5 slots and its other jobs (photos,
-analyses, scheduled tasks) with 2 more. Each of the two runners polls the queue once per
-interval for all its slots (Graphile Worker's local queue, `LOCAL_QUEUE_SIZE` in
+The worker runs operation steps on Graphile Worker with 5 slots, its other jobs (photos,
+analyses, an import's settling, scheduled tasks) with 2 more, and the recording of the sales a
+sale check found with 2 of their own (below, "A found sale"). Each of the three runners polls the
+queue once per interval for all its slots (Graphile Worker's local queue, `LOCAL_QUEUE_SIZE` in
 `packages/operations/src/worker.ts`); before 2026-10-29 every slot polled on its own. New jobs
 don't wait for a poll: Graphile Worker hears of them through LISTEN/NOTIFY (below: when they
 did). Only jobs dated in the future (retries, read-backs, rechecks) are found by polling, and in
@@ -144,6 +145,21 @@ or read-back starts at most 5 s late, and still 2 s on the local stack, whose de
 of production's. The rest of the idle traffic is the stopped-worker check (12 a minute) and the
 minute-by-minute scheduled tasks (the automation dispatch and the delist SLA); nothing else
 polls.
+
+**A found sale** (2026-12-15). The job that records a sale a sale check found
+(`automation_sale_order`) runs on a runner of its own with 2 slots (`urgentTasks`,
+`URGENT_TASK_CONCURRENCY` in `packages/operations/src/worker.ts`), and among those jobs a sale
+to act on goes ahead of the orders of the seller's sales history (`SALE_ORDER_PRIORITY` in
+`packages/automation/src/sale-checks/orders.ts`). Before, it shared the other jobs' 2 slots at
+their priority: during the live account's first import a sale found at 19:22:53 UTC was recorded
+at 19:27:59, behind the import's photo jobs, and its delists elsewhere start only once it is
+recorded. A priority alone would not have been enough: an import's settling is one job that
+holds a slot for as long as the import has listings to settle, so two imports at once (Depop and
+Poshmark) hold both slots. The worker's process test (`apps/worker/src/main.int.test.ts`) queues
+300 photo jobs and then a found sale: before, 299 of the photos were processed first; now none
+is, and the delist on the other marketplace is confirmed with 2 to 6 of the 300 processed. The
+third runner costs an idle worker one more queue poll per interval, one LISTEN connection, and
+one liveness session.
 
 Throughput is bounded by the marketplaces, not the worker: an operation step is a marketplace
 call followed by a read-back one retry delay later, so 5 slots keep 5 marketplace calls in

@@ -124,6 +124,9 @@ async function preflight(route: Route): Promise<boolean> {
   return true;
 }
 
+/** How many documents in a row the clock is read in before a read that keeps failing is an error. */
+const NOW_ATTEMPTS = 5;
+
 export class FakePool {
   /** How long an ID token lasts: the app client's setting, 15 minutes for the web. */
   tokenSeconds = 900;
@@ -146,8 +149,27 @@ export class FakePool {
 
   /** Starts answering for the pool and the API on this page. */
   async install(): Promise<void> {
-    await this.#page.route(POOL_ENDPOINT, (route) => this.#pool(route));
-    await this.#page.route(`${POOL.apiBaseUrl}/**`, (route) => this.#api(route));
+    await this.#page.route(POOL_ENDPOINT, (route) => this.#answer(() => this.#pool(route)));
+    await this.#page.route(`${POOL.apiBaseUrl}/**`, (route) =>
+      this.#answer(() => this.#api(route)),
+    );
+  }
+
+  /**
+   * Answers one request. A request still being answered when the test ends or its page closes
+   * has nobody left to answer, and Playwright reports its failed answer as the test's: that
+   * one failure is not an error. Anything else still is.
+   */
+  async #answer(respond: () => Promise<void>): Promise<void> {
+    try {
+      await respond();
+    } catch (error) {
+      const over =
+        error instanceof Error &&
+        (error.message.includes('Test ended') ||
+          error.message.includes('Target page, context or browser has been closed'));
+      if (!over) throw error;
+    }
   }
 
   /** The API stops accepting the newest bearer, as when its life ran out before the page knew. */
@@ -160,9 +182,22 @@ export class FakePool {
     return this.calls.map((call) => call.operation);
   }
 
-  /** The page's clock, which a test moves with `page.clock`. */
+  /**
+   * The page's clock, which a test moves with `page.clock`. A request can be answered while the
+   * page goes to another address: the document the clock was being read in is gone, and that
+   * read fails ("Execution context was destroyed"), which ended the test on a busy runner. The
+   * clock is then read in the document that replaced it, which the same `page.clock` drives.
+   */
   async #now(): Promise<number> {
-    return this.#page.evaluate(() => Date.now());
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.#page.evaluate(() => Date.now());
+      } catch (error) {
+        const navigated =
+          error instanceof Error && error.message.includes('Execution context was destroyed');
+        if (!navigated || attempt === NOW_ATTEMPTS) throw error;
+      }
+    }
   }
 
   async #issue(): Promise<Record<string, unknown>> {

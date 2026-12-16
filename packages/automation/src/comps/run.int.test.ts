@@ -78,7 +78,7 @@ describe('the comparison lane', () => {
     context = await browser.newContext();
   });
 
-  // Closing Chromium can take a while on a busy machine.
+  // Closing Chromium can take a while on a busy machine (phone/work.int.test.ts does the same).
   afterAll(async () => {
     await context.close();
     await browser.close();
