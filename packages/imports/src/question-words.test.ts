@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { IMPORT_MARKETPLACES } from './start.ts';
-import { candidateWhy, WHY_MAX_LENGTH, type CandidateFacts } from './question-words.ts';
+import {
+  candidateWhy,
+  doubleWhy,
+  WHY_MAX_LENGTH,
+  type CandidateFacts,
+  type DoubleFacts,
+} from './question-words.ts';
 
 const asked: CandidateFacts = {
   reason: 'sku',
@@ -103,6 +109,67 @@ describe('what a question says under each item', () => {
                 expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
                 expect(why).not.toMatch(/iphone/i);
               }
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
+describe('what a question about a second copy says under the item she had first', () => {
+  const double: DoubleFacts = {
+    reason: 'near',
+    marketplace: 'poshmark',
+    soldListing: false,
+    standing: 'free',
+    readOnly: false,
+  };
+
+  it('says that both are in Listora, and that choosing it makes them one', () => {
+    expect(doubleWhy(double)).toBe(
+      'The title and a photo are close. Listora has this Poshmark listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.',
+    );
+    expect(doubleWhy({ ...double, reason: 'title' })).toMatch(
+      /^The title is the same or nearly\. Listora has this Poshmark listing as an item of its own\./,
+    );
+  });
+
+  it('says when choosing it takes a listing down: only for an item that sold, never on a read-only shop', () => {
+    expect(doubleWhy({ ...double, standing: 'sold' })).toBe(
+      'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and Listora takes the listing down.',
+    );
+    expect(doubleWhy({ ...double, standing: 'sold', readOnly: true })).toBe(
+      'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and take the listing down yourself: Poshmark is read only.',
+    );
+  });
+
+  it('says what a listing she marked as sold becomes', () => {
+    expect(
+      doubleWhy({ ...double, marketplace: 'depop', soldListing: true, standing: 'sold' }),
+    ).toBe(
+      'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment, and Listora counts it once.',
+    );
+    expect(doubleWhy({ ...double, marketplace: 'depop', soldListing: true })).toBe(
+      'The title and a photo are close. You marked this Depop listing as sold. Choose it if they are one garment: Listora makes them one item and asks you where it sold.',
+    );
+  });
+
+  it('says to keep them apart when the item has a listing there of its own', () => {
+    expect(doubleWhy({ ...double, standing: 'listed_there' })).toBe(
+      "The title and a photo are close. It has a Poshmark listing of its own, so tap It's a different item.",
+    );
+  });
+
+  it('fits the contract for every marketplace, reason, and standing, and never says iPhone', () => {
+    for (const marketplace of IMPORT_MARKETPLACES) {
+      for (const reason of ['sku', 'photo_and_title', 'photo', 'title', 'near'] as const) {
+        for (const standing of ['free', 'unseen', 'listed_there', 'sold'] as const) {
+          for (const soldListing of [false, true]) {
+            for (const readOnly of [false, true]) {
+              const why = doubleWhy({ reason, marketplace, soldListing, standing, readOnly });
+              expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
+              expect(why).not.toMatch(/iphone/i);
             }
           }
         }

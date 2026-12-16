@@ -554,4 +554,232 @@ describe('the questions that keep one garment one item, for the installed app (r
     // No answer made an item, and none of hers is gone.
     expect(await count()).toBe(5);
   });
+
+  it('asks about a second copy with the same question, says both are in Listora, and makes them one on her answer', async () => {
+    const connectionOf = async (marketplace: 'depop' | 'poshmark') =>
+      (
+        await api.db
+          .selectFrom('marketplace_connection')
+          .select('id')
+          .where('account_id', '=', tenant.accountId)
+          .where('marketplace', '=', marketplace)
+          .executeTakeFirstOrThrow()
+      ).id;
+    const depop = await connectionOf('depop');
+    const poshmark = await connectionOf('poshmark');
+    // A skirt she had on Depop, and the item an import made of its Poshmark listing; a coat
+    // that sold on Poshmark, and the sold item made of the Depop listing she marked as sold.
+    const skirt = await held('Plaid wool skirt', null, 'listed', {
+      marketplace: 'depop',
+      id: 'd-skirt',
+      connectionId: depop,
+    });
+    const skirtCopy = await held('Plaid wool skirt lined', null, 'listed', {
+      marketplace: 'poshmark',
+      id: 'p-skirt',
+      connectionId: poshmark,
+    });
+    const camel = await held('Camel wool coat', null, 'sold', {
+      marketplace: 'poshmark',
+      id: 'p-camel',
+      connectionId: poshmark,
+    });
+    const camelCopy = await held('Camel wool coat belted', null, 'sold', {
+      marketplace: 'depop',
+      id: 'd-camel',
+      connectionId: depop,
+    });
+    // The sold copy's own cover, processed: its question has no photo of the listing's own.
+    const stored = (kind: string) => ({
+      key: `public/0123456789abcdef0123456789abcdef/${kind}.jpg`,
+      width: 640,
+      height: 640,
+      byteSize: 1000,
+      sha256: 'a'.repeat(64),
+    });
+    await api.db
+      .insertInto('photo')
+      .values({
+        account_id: tenant.accountId,
+        item_id: camelCopy.id,
+        position: 0,
+        role: 'front',
+        storage_key: 'uploads/invented/camel',
+        status: 'ready',
+        processed_at: new Date(),
+        width: 640,
+        height: 640,
+        sha256: 'a'.repeat(64),
+        phash: '0000000000000000',
+        derivatives: jsonb({
+          original: stored('original'),
+          ai: stored('ai'),
+          thumbnail: stored('thumbnail'),
+          listing: stored('listing'),
+        }),
+      })
+      .execute();
+    await api.db
+      .insertInto('import_double')
+      .values([
+        {
+          account_id: tenant.accountId,
+          item_id: skirtCopy.id,
+          candidate_item_id: skirt.id,
+          reason: 'near',
+          position: 0,
+        },
+        {
+          account_id: tenant.accountId,
+          item_id: camelCopy.id,
+          candidate_item_id: camel.id,
+          reason: 'near',
+          position: 0,
+        },
+      ])
+      .execute();
+    const importOf = (marketplace: 'depop' | 'poshmark', connectionId: string) =>
+      api.db
+        .insertInto('listing_import')
+        .values({
+          account_id: tenant.accountId,
+          connection_id: connectionId,
+          marketplace,
+          host: 'phone',
+          status: 'finished',
+          read_at: new Date(),
+          finished_at: new Date(),
+          pages_read: 1,
+          listings_read: 1,
+          needs_you: 1,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+    const closet = await importOf('poshmark', poshmark);
+    const shop = await importOf('depop', depop);
+    const question = (
+      importId: string,
+      marketplace: 'depop' | 'poshmark',
+      id: string,
+      listing: JsonObject,
+      second: string,
+      first: string,
+    ) =>
+      api.db
+        .insertInto('listing_import_entry')
+        .values({
+          account_id: tenant.accountId,
+          import_id: importId,
+          marketplace,
+          external_listing_id: id,
+          outcome: 'needs_you',
+          settled_at: new Date(),
+          item_id: second,
+          candidates: jsonb([{ itemId: first, reason: 'near' }]),
+          listing: jsonb(listing),
+          double_item_id: second,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+    // The closet's read showed the skirt's listing, which Listora already has.
+    const aboutSkirt = await question(
+      closet.id,
+      'poshmark',
+      'p-skirt',
+      read('p-skirt', 'Plaid wool skirt lined'),
+      skirtCopy.id,
+      skirt.id,
+    );
+    // No page shows a sold listing: its question carries what Listora holds of it.
+    const aboutCamel = await question(
+      shop.id,
+      'depop',
+      'd-camel',
+      {
+        externalListingId: 'd-camel',
+        status: 'sold',
+        title: 'Camel wool coat belted',
+        priceCents: 3000,
+        currency: 'USD',
+      },
+      camelCopy.id,
+      camel.id,
+    );
+
+    const questionsOf = async (importId: string) =>
+      (await api.call('listListingImportQuestions', { token, params: { importId } })).body
+        .questions;
+    const [skirtQuestion] = await questionsOf(closet.id);
+    const [camelQuestion] = await questionsOf(shop.id);
+    for (const asked of [skirtQuestion, camelQuestion]) {
+      expect(asked).toBeDefined();
+      if (asked === undefined) continue;
+      // Exactly what the installed build decodes, with a reason it knows.
+      expect(onlyKnown(asked, INSTALLED_APP.questionFields)).toBe(true);
+      expect(INSTALLED_APP.questionRequired.every((key) => key in asked)).toBe(true);
+      for (const candidate of asked.candidates) {
+        expect(onlyKnown(candidate, INSTALLED_APP.candidateFields)).toBe(true);
+        expect(INSTALLED_APP.knownReasons).toContain(candidate.reason);
+        expect(candidate.why.length).toBeLessThanOrEqual(200);
+      }
+    }
+    expect(skirtQuestion).toMatchObject({
+      id: aboutSkirt.id,
+      title: 'Plaid wool skirt lined',
+      price: { amountCents: 3100, currency: 'USD' },
+      photoUrl: 'https://di2ponv0v5otw.cloudfront.net/posts/p-skirt.jpg',
+      candidates: [
+        {
+          itemId: skirt.id,
+          title: 'Plaid wool skirt',
+          reason: 'photo_and_title',
+          why: 'The title and a photo are close. Listora has this Poshmark listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.',
+        },
+      ],
+    });
+    expect(camelQuestion).toMatchObject({
+      id: aboutCamel.id,
+      title: 'Camel wool coat belted',
+      price: { amountCents: 3000, currency: 'USD' },
+      candidates: [
+        {
+          itemId: camel.id,
+          why: 'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment, and Listora counts it once.',
+        },
+      ],
+    });
+    // The sold copy's own cover stands in for the listing's photo.
+    expect(camelQuestion?.photoUrl).toContain(
+      'public/0123456789abcdef0123456789abcdef/thumbnail.jpg',
+    );
+
+    // "It is that item": one skirt, on both shops, and the copy out of her stock.
+    const joined = await api.call('answerListingImportQuestion', {
+      token,
+      params: { importId: closet.id, questionId: aboutSkirt.id },
+      body: { answer: 'same_item', itemId: skirt.id },
+    });
+    expect(joined).toMatchObject({ status: 200, body: { counts: { needsYou: 0 } } });
+    const shown = await api.call('getItem', { token, params: { itemId: skirt.id } });
+    expect(shown.body.status).toBe('listed');
+    expect(shown.body.listings.map((listing) => listing.marketplace).sort()).toEqual([
+      'depop',
+      'poshmark',
+    ]);
+    expect(
+      (await api.call('getItem', { token, params: { itemId: skirtCopy.id } })).body.status,
+    ).toBe('archived');
+
+    // "It's a different item": both sold items stay, and the question is gone.
+    const kept = await api.call('answerListingImportQuestion', {
+      token,
+      params: { importId: shop.id, questionId: aboutCamel.id },
+      body: { answer: 'new_item' },
+    });
+    expect(kept).toMatchObject({ status: 200, body: { counts: { needsYou: 0 } } });
+    expect(await questionsOf(shop.id)).toEqual([]);
+    expect(
+      (await api.call('getItem', { token, params: { itemId: camelCopy.id } })).body.status,
+    ).toBe('sold');
+  });
 });

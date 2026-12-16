@@ -31,15 +31,13 @@ import {
   type ListingImportEntryTable,
 } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
-import {
-  enqueueOperation,
-  readOnlyListing,
-  readOnlySource,
-  syncItemListedStatus,
-} from '@listora/operations';
+import { syncItemListedStatus } from '@listora/operations';
 import type { Selectable } from 'kysely';
 
+import { AnswerRefusedError, type ImportAnswer } from './answers.ts';
 import { insertListing, listingNotShown, lockImportConnection, recount, settle } from './apply.ts';
+import { answerDoubleQuestion } from './doubles.ts';
+import { endSoldElsewhere } from './end-sold-elsewhere.ts';
 import { listedListing } from './read-entry.ts';
 
 type EntryRow = Selectable<ListingImportEntryTable>;
@@ -47,20 +45,8 @@ type EntryRow = Selectable<ListingImportEntryTable>;
 /** The statuses of an item that sold. */
 const SOLD = ['sold_pending_delist', 'sold', 'shipped'];
 
-export type ImportAnswer =
-  { answer: 'same_item'; itemId: string } | { answer: 'new_item' } | { answer: 'skip' };
-
-export type AnswerRefusal = 'not_found' | 'answered' | 'not_a_candidate' | 'listed_there';
-
-export class AnswerRefusedError extends Error {
-  readonly code: AnswerRefusal;
-
-  constructor(code: AnswerRefusal, message: string) {
-    super(message);
-    this.name = 'AnswerRefusedError';
-    this.code = code;
-  }
-}
+export { AnswerRefusedError } from './answers.ts';
+export type { AnswerRefusal, ImportAnswer } from './answers.ts';
 
 /** Applies the seller's answer to the entry's question. */
 export async function answerImportQuestion(
@@ -88,6 +74,11 @@ export async function answerImportQuestion(
     }
     if (entry.sale_event_id !== null) {
       await answerSaleQuestion(trx, entry, entry.sale_event_id, answer);
+      return;
+    }
+    // A question about a second copy: both items are in Listora already (doubles.ts).
+    if (entry.double_item_id !== null) {
+      await answerDoubleQuestion(trx, entry, entry.double_item_id, question.userId, answer);
       return;
     }
     switch (answer.answer) {
@@ -183,7 +174,13 @@ export async function answerImportQuestion(
           })
           .execute();
         if (SOLD.includes(item.status)) {
-          await endSoldElsewhere(trx, entry, item.id, listingId, question.userId);
+          await endSoldElsewhere(trx, {
+            accountId: entry.account_id,
+            entryId: entry.id,
+            itemId: item.id,
+            listingId,
+            userId: question.userId,
+          });
         }
         await settle(trx, entry, 'merged', {
           itemId: answer.itemId,
@@ -194,43 +191,6 @@ export async function answerImportQuestion(
       }
     }
   });
-}
-
-/**
- * A listing the seller said is an item that sold: it is still up for a garment that is gone, so
- * it is ended, as the seller's own End listing with "sold elsewhere" ends one. Nothing is
- * queued for a listing on a read-only connection, or of an item from one: Listora never changes
- * that account, and the seller takes the listing down.
- */
-async function endSoldElsewhere(
-  trx: DbTransaction,
-  entry: EntryRow,
-  itemId: string,
-  listingId: string,
-  userId: string,
-): Promise<void> {
-  const listing = await readOnlyListing(trx, { accountId: entry.account_id, listingId });
-  if (listing === undefined || listing.readOnly) return;
-  if ((await readOnlySource(trx, { accountId: entry.account_id, itemId })) !== undefined) return;
-  const { operation } = await enqueueOperation(trx, {
-    accountId: entry.account_id,
-    listingId,
-    kind: 'end',
-    desired: { status: 'ended' },
-    idempotencyKey: `import.sold_elsewhere:${entry.id}`,
-    origin: 'user',
-  });
-  await trx
-    .insertInto('audit_log')
-    .values({
-      account_id: entry.account_id,
-      item_id: itemId,
-      actor_kind: 'user',
-      actor_user_id: userId,
-      action: 'listing.end_requested',
-      changes: jsonb({ listingId, operationId: operation.id, reason: 'sold_elsewhere' }),
-    })
-    .execute();
 }
 
 /**

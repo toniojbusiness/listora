@@ -1275,7 +1275,51 @@ export interface ListingImportEntryTable {
    * listing the import's pages read): the worker records the sale as the seller answers.
    */
   sale_event_id: Nullable<string>;
+  /**
+   * The second copy this question is about (`import_double`): the entry's listing is already
+   * that item's, and the seller is asked whether the item is one she had first.
+   */
+  double_item_id: Nullable<string>;
   settled_at: NullableTimestamp;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/** What points from a second copy to the item it may be (match.ts in @listora/imports). */
+export type ImportDoubleReason = 'sku' | 'photo_and_title' | 'photo' | 'title' | 'near';
+
+/**
+ * A pair of items that may be one garment (docs/features/imports.md, "Second copies"): the
+ * second copy an import made, and an item the seller had first. Open until she answers.
+ */
+export interface ImportDoubleTable {
+  id: Id;
+  account_id: string;
+  /** The second copy. */
+  item_id: string;
+  /** The item the seller had first. */
+  candidate_item_id: string;
+  reason: ImportDoubleReason;
+  /** The closest first, as the question lists them. */
+  position: number;
+  /** `same`: joined. `different`: both stay, never asked again. Null while open. */
+  answer: Nullable<'same' | 'different'>;
+  answered_at: NullableTimestamp;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/**
+ * An account owed the one look for second copies among the items imports made before the match
+ * asked about near listings, and what the look found, in counts only.
+ */
+export interface ImportDoublePassTable {
+  account_id: string;
+  /** Null until the account's items are looked through. */
+  finished_at: NullableTimestamp;
+  items_checked: Generated<number>;
+  items_asked: Generated<number>;
+  pairs_asked: Generated<number>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -2004,6 +2048,8 @@ export interface Database {
   client_pickup: ClientPickupTable;
   client_agreement_page: ClientAgreementPageTable;
   imported_item_sort: ImportedItemSortTable;
+  import_double: ImportDoubleTable;
+  import_double_pass: ImportDoublePassTable;
   // Slot: pickups and the 90-day clock (piece P2) ----------------------------------------------
   // (end of the pickups slot)
   //

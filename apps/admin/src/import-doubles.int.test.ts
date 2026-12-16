@@ -380,6 +380,72 @@ describe('import-doubles (real Postgres)', () => {
     }
   });
 
+  it('says what the look for second copies found and how her answers stand, in counts', async () => {
+    expect((await report()).secondCopies).toEqual({
+      look: null,
+      items: { open: 0, joined: 0, keptApart: 0 },
+    });
+    const items = await db
+      .selectFrom('inventory_item')
+      .select('id')
+      .where('account_id', '=', account)
+      .orderBy('id')
+      .limit(4)
+      .execute();
+    const [first, second, third, fourth] = items.map((item) => item.id);
+    if (
+      first === undefined ||
+      second === undefined ||
+      third === undefined ||
+      fourth === undefined
+    ) {
+      throw new Error('the account has four items');
+    }
+    await db
+      .insertInto('import_double_pass')
+      .values({
+        account_id: account,
+        finished_at: new Date('2026-12-16T22:00:00Z'),
+        items_checked: 5,
+        items_asked: 3,
+        pairs_asked: 4,
+      })
+      .execute();
+    const pair = (item: string, candidate: string, answer: 'same' | 'different' | null) => ({
+      account_id: account,
+      item_id: item,
+      candidate_item_id: candidate,
+      reason: 'near' as const,
+      position: 0,
+      answer,
+      answered_at: answer === null ? null : new Date('2026-12-16T23:00:00Z'),
+    });
+    await db
+      .insertInto('import_double')
+      .values([
+        // One still open, one joined to the first of its two, one kept apart.
+        pair(second, first, null),
+        pair(third, first, 'same'),
+        { ...pair(third, second, 'different'), position: 1 },
+        pair(fourth, first, 'different'),
+      ])
+      .execute();
+    expect((await report()).secondCopies).toEqual({
+      look: {
+        finishedAt: '2026-12-16T22:00:00.000Z',
+        itemsChecked: 5,
+        itemsAsked: 3,
+        pairsAsked: 4,
+      },
+      items: { open: 1, joined: 1, keptApart: 1 },
+    });
+    const text = await run(['import-doubles', '--account', account, '--since', SINCE]);
+    expect(text).toContain(
+      'The look finished at 2026-12-16T22:00:00.000Z: 5 items an import made and she never touched, 3 that may be an item she had first, 4 pairs asked about.',
+    );
+    expect(text).toContain('Her answers: 1 still open, 1 joined, 1 kept apart.');
+  });
+
   it('reads one account, and says so when it has nothing', async () => {
     const quiet = await run(['import-doubles', '--account', account, '--since', '2027-01-01']);
     expect(quiet).toContain('No import made or joined an item since then.');
@@ -396,6 +462,7 @@ describe('import-doubles (real Postgres)', () => {
       'audit_log',
       'listing_import_entry',
       'client',
+      'import_double',
     ] as const;
     const snapshot = async () =>
       Promise.all(tables.map((table) => db.selectFrom(table).selectAll().orderBy('id').execute()));

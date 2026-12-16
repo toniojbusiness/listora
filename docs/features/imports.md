@@ -26,6 +26,7 @@ waits to be sorted by hand ([Client codes](#client-codes)).
 | `packages/imports/src/match.ts`, `apply.ts`, `sold.ts`           | One garment, one item: the match, where an item stands, a sold listing |
 | `packages/imports/src/question-words.ts`, `summary.ts`           | The words under each item of a question, and the import's result       |
 | `packages/imports/src/sort-existing.ts`                          | The one sort of the items imported before client codes were read       |
+| `packages/imports/src/doubles.ts`, `double-pairs.ts`             | Second copies: the one look, the question, and the seller's answer     |
 | `apps/admin/src/import-doubles.ts`                               | Measuring whether imports made second items of one garment, in counts  |
 | `apps/api/src/imports/`                                          | The import endpoints                                                   |
 | `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                                |
@@ -127,6 +128,13 @@ until its live import. Starting one elsewhere is refused.
      become a question with the closest three, best first. Nothing is merged below that bar.
      Nor on looks alone when the listing carries a code and the item's own listings carry
      another: that too is a question ([One garment, one item](#one-garment-one-item)).
+   - **Ask when near**: two shops show one photograph differently (Depop square, Poshmark
+     upright), so the hash of the whole frame lands past the bar for alike photos even for the
+     same picture. A listing whose title names the same thing as an item's (half of their
+     telling words) and whose closest photo is within 18 bits of one of the item's is a
+     question too, "The title and a photo are close", never a join, and not when the brands
+     differ. The bars are the measured ones ([Measuring doubles](#measuring-doubles)): on a
+     seller's two shops, second copies sat there more often than different garments do.
      Every entry is settled under the account's import lock, so imports of two marketplaces at once
      never make two items of one item.
 6. **Photos** (`photos.ts`): the server fetches each listing photo from the marketplace's own
@@ -466,6 +474,54 @@ the server's (`candidateWhy`): what points to the item, where it stands, and wha
 does. `apps/api/src/imports/one-garment.int.test.ts` holds them against what the build at
 commit a4e732bd decodes and draws.
 
+### Second copies
+
+Before the match asked about near listings, a garment listed on two shops by hand could come in
+as two items, and one sold on one shop and marked as sold by hand on the other as two sold
+items. Nothing says for sure that two such items are one garment, so nothing is joined by
+itself: the seller is asked, with the import's own question, and only her answer joins them
+(`doubles.ts`).
+
+- **The one look** (the worker's `import_doubles_pass` job, queued at every start). Migration
+  `20261216215318_import_doubles` writes a row in `import_double_pass` for every account that
+  has an item an import made; each is looked through once, under its import lock, and an
+  account made later never is. A second copy can only be an item an import made that nothing
+  of the seller's has touched: no change of hers in its history, no answer of hers that it is
+  an item of its own, no sale, one listing (for sale, or sold) with nothing under way on it.
+  An item she made, sorted, coded, priced, or renamed is never one. Each is set against the
+  items she had before it that are on other shops only, with the match's own rules; a pair
+  the match would join or ask about becomes an open pair in `import_double`, three at most,
+  the closest first. Two items whose codes differ are never a pair. The look changes no item,
+  listing, or code, records counts only on its row (`items_checked`, `items_asked`,
+  `pairs_asked`), and logs one line per account, `import_doubles_found`, with the same.
+- **The question.** While a pair is open, every import of the second copy's shop settles its
+  listing as a question instead of "already in Listora" (`apply.ts`), and a listing that is
+  sold, which no page shows, is asked about when an import of its shop starts
+  (`askSoldDoubles`). So the question is in the newest import, where the app shows it, and
+  the sync line counts it. The words under the item she had first say that both are in
+  Listora and what choosing it does (`doubleWhy`): "The title and a photo are close. Listora
+  has this Poshmark listing as an item of its own. Choose this one if they are one garment,
+  and Listora makes them one item."
+- **"It is that item."** The second copy's listing becomes a listing of the item she had
+  first, which keeps its client, code, price, title, text, and photos; its offers and tasks go
+  with it. The second copy is archived with the status it had (so it never returns to her
+  stock), keeps its own details and photos, and gives back the code an import read for it.
+  Nothing is ended on a shop, with one exception: a listing still up for an item that sold is
+  ended as the same answer to any import question ends one (her own End listing, sold
+  elsewhere), never on a read-only connection. A listing she marked as sold that joins an item
+  with a sale is explained by that sale, so Today asks nothing about it.
+- **"It's a different item"** (or "Don't import"): both stay as they are, and the pair is
+  never asked about again, by any import or any later look.
+- **Refused, with nothing changed**: the item she names already has a listing on that shop,
+  the second copy's listing sold since she was asked (its sale stays on its own item), or a
+  change to that listing is under way.
+- **Not asked about**: a second copy that holds a sale of its own (moving a sale between items
+  is not built), and one she has touched.
+
+The installed app needs no update: the question, its fields, and its answers are the import's
+own. A near match goes out with the contract's reason `photo_and_title`, and the server's words
+say what it is.
+
 ### Measuring doubles
 
 Two listings of one garment on two shops, with no code and a title or photos that differ past
@@ -497,7 +553,16 @@ background, her titles a brand). **The same garment**: the listings that joined 
 then, by how (her code, title and photos, her answer), each with how alike its title and text
 are to its item's. New items that sit where real pairs sit and different garments do not are
 likely doubles. The photos' shapes (square, upright, on their side) are counted per group too:
-a shop that crops a photo changes its hash.
+a shop that crops a photo changes its hash. Last it says what the look for
+[second copies](#second-copies) found and how her answers stand: items still open, joined, and
+kept apart.
+
+Measured on one seller's two shops (2026-12-16, 48 new Poshmark items against 180 items on
+Depop only): none had a title 80% alike (those had been asked about), 18 had one 50 to 79%
+alike, where chance alone gives about 19; but 8 of them also had a photo 13 to 18 bits away,
+where chance gives 3 to 4. Every Depop photo was square and every Poshmark photo upright, and
+the ten listings she had joined by her answer all had titles 80% alike with photos the hash did
+not call alike. Hence the near rule's two bars.
 
 ## Questions
 
@@ -598,6 +663,18 @@ marketplace is configured.
 - The one sort of earlier items (`sort-existing.int.test.ts`): each kind of item, the ones it
   leaves alone, its counts and log line, a second run, a run picked up half way, and the
   migration's rows.
+- Second copies: the near rule's golden cases both ways (`match.test.ts`: asked at both bars,
+  a new item past either, with no photo, or with another brand; never against a code she set;
+  a sure match turned into a question by a near item), which items the look pairs
+  (`doubles.test.ts`), every sentence within the contract (`question-words.test.ts`), and on
+  Postgres (`doubles.int.test.ts`) the look (an untouched imported item against the item she
+  had first; never one she touched, called its own, or sold; never against her codes; once),
+  the question in every import until she answers, "It is that item" with a snapshot of her
+  item before and after and the second copy archived, a listing ended only for an item that
+  sold and never on a read-only shop, "It's a different item" never asked again, a listing
+  marked as sold joining its garment's sale, and each refusal. As the installed app meets it
+  (`apps/api/src/imports/one-garment.int.test.ts`), and a real worker running the look at its
+  start (`apps/worker/src/listing-import-codes.int.test.ts`).
 - Measuring doubles (`apps/admin/src/import-doubles.test.ts`, `import-doubles.int.test.ts`):
   the bands, an item's nearest among others and what the match says of it today; and on
   Postgres an account whose imports made a second copy of a skirt, a jacket just outside both
@@ -665,8 +742,27 @@ Migration `20261216054628_import_sale_questions`: `listing_import_entry.sale_eve
 order's inbound event for a question about a sold listing a sale check found (null for every
 entry an import's pages read).
 
+Migration `20261216215318_import_doubles` ([Second copies](#second-copies)):
+
+- `import_double`: a second copy (`item_id`) and an item the seller had first
+  (`candidate_item_id`), what points from one to the other (`reason`), its place in the
+  question (`position`), and her answer (`same`, `different`, or null while open). Deleted with
+  either item.
+- `import_double_pass`: an account owed the one look for second copies, and what the look
+  found, in counts.
+- `listing_import_entry.double_item_id`: the second copy a question is about (null for every
+  other entry, and again once she has answered). A second copy she deletes takes its open
+  questions with it.
+
 ## Open items
 
+- Photos are compared by the hash of the whole frame, so one photograph cropped two ways is
+  only near, never the same: the near rule asks, where a hash of the frame's centre square
+  could tell. It needs each stored photo's bytes hashed again.
+- A second copy that holds a sale of its own is not asked about: joining it means moving a
+  sale between items and delisting the other item's listing as after any sale.
+- The look for second copies runs once per account. A later look (after crop-tolerant hashes,
+  for one) needs its own row, and never re-asks a pair she answered.
 - A listing whose code is on an archived item is still a new item of that client without the
   code, with no question.
 - A relisted listing waits for the listing check, which reads a few old listings per import
