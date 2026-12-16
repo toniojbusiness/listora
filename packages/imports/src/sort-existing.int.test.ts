@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { sortImportedItems } from './sort-existing.ts';
 import { importHarness, type HeldListing } from './test-support.ts';
 
-const MIGRATION = '20261215225000_imported_client_codes';
+const MIGRATION = '20261216053717_imported_client_codes';
 const silent = createLogger({ service: 'imports-test', level: 'silent' });
 
 describe('sorting the items imported before client codes (real Postgres)', () => {

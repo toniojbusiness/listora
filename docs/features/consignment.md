@@ -138,7 +138,7 @@ calendar had it, and the client's page says it in the server's words (`Client.sa
 yours." `created_at` stays the moment the client was added, which the client updates count a
 client's time from ([client-updates.md](client-updates.md)).
 
-The migration (`20261215225000_imported_client_codes`) set no day on any client: every client
+The migration (`20261216053717_imported_client_codes`) set no day on any client: every client
 that existed counts sales exactly as before.
 
 ### Estimated fees
@@ -336,7 +336,7 @@ Migration `20261214022756_consignment`.
   `method_label` and `method_handle` that day, and a `note`.
 - The trigger `inventory_item_paid_out_stays` on `inventory_item.client_id`.
 - `client.sales_count_from` and `client.sales_count_from_day` (migration
-  `20261215225000_imported_client_codes`): the moment a client's sales count from and its day,
+  `20261216053717_imported_client_codes`): the moment a client's sales count from and its day,
   both null for a client that counts from the moment it was added.
 
 Everything goes with the account when it is deleted (foreign-key cascade). A payout's method is
