@@ -9,11 +9,11 @@
  *    item with that code: the seller wrote the same code on the item's listing elsewhere. The
  *    item's code is the one the seller set on it, else the one code its own listings carry in
  *    their text (`candidateCode`): an item the seller moved to its client by hand without typing
- *    its code is still found by the code its listing shows. That code is a key only; the match
- *    never writes it. And a listing with a code is never an item with another code, however
- *    alike the two look: the seller's codes say they are two items. Several items that one code
- *    names (two of the seller's listings carry it, and neither item has it set) go to the
- *    seller as a question.
+ *    its code is still found by the code its listing shows. That code is a key only: it finds
+ *    an item, the match never writes it, and it rules no item out. A listing with a code is
+ *    never an item the seller set another code on, however alike the two look: her codes say
+ *    they are two items. Several items that one code names (two of the seller's listings carry
+ *    it, and neither item has it set) go to the seller as a question.
  * 3. **By title and photos.** Otherwise each candidate is scored by how alike the titles are
  *    (the share of words they have in common) and how alike the closest pair of photos is (the
  *    perceptual hashes' Hamming distance). It is the same item only when both say so: a photo
@@ -127,8 +127,9 @@ export function matchListing(
   }
   const words = titleWords(listing.title);
   const scored = candidates.flatMap((candidate) => {
-    // Another code: the seller's codes say it is another item.
-    if (code !== null && candidateCode(candidate) !== null) return [];
+    // Another code the seller set on the item: her codes say it is another item. A code its
+    // listing text carries only finds an item (above), and never rules one out.
+    if (code !== null && (candidate.clientCode ?? null) !== null) return [];
     const title = titleSimilarity(words, titleWords(candidate.title));
     const photo = closestPhotos(listing.photoHashes, candidate.photoHashes);
     const brandsDiffer =

@@ -10,8 +10,16 @@
  * - `imported`: a new item with the listing's details and photos, listed there: the client's
  *   whose code the listing carries, with that code, else the seller's own (owner.ts);
  * - `needs_you`: it may be an item Listora has, so the seller decides (resolve.ts);
- * - `failed`: its photos could not be fetched, and it is not imported (importing again tries
+ * - `failed`: its photos could not be fetched, or the read stopped before it could tell whether
+ *   the listing is one the seller relisted, and it is not imported (importing again tries
  *   again).
+ *
+ * One garment stays one item ("One garment, one item" in the doc). The items a listing may be
+ * are every item the seller has for sale, and where each stands on the listing's marketplace
+ * decides what a match does (`CandidateStanding`): it joins an item with no listing there, takes
+ * the place of a listing that left the shop (relisted by hand), and asks the seller when its
+ * code names an item that sold or one whose listing there is still up. It never makes a second
+ * item of a garment whose code Listora knows without asking.
  *
  * A listing that is imported or merged is `active` on its marketplace as the import's read showed
  * it: the read through the seller's session is its read-back (`last_verified_at`,
@@ -27,6 +35,7 @@ import { randomUUID } from 'node:crypto';
 
 import { sql, type Selectable } from 'kysely';
 
+import { listingsTheReadDidNotShow } from '@listora/automation';
 import {
   createInventoryItem,
   inTransaction,
@@ -38,7 +47,6 @@ import {
   type JsonObject,
   type ListingImportEntryTable,
   type ListingImportOutcome,
-  type Marketplace,
 } from '@listora/db';
 import { MARKETPLACE_NAMES, type ListedListing } from '@listora/marketplaces';
 import { remoteSnapshot, syncItemListedStatus, UNFINISHED_STATUSES } from '@listora/operations';
@@ -46,9 +54,14 @@ import { graphilePhotoJobs, storageKeys, type PhotoJobQueue } from '@listora/pho
 import type { Logger } from '@listora/shared';
 import type { ObjectStorage } from '@listora/storage';
 
-import { listingClientCode, type ListingClientCode } from './client-code.ts';
+import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
-import { matchListing, type MatchCandidate, type MatchResult } from './match.ts';
+import {
+  codeHolders,
+  MAX_CANDIDATES,
+  matchListing,
+  type MatchCandidate,
+} from './match.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
 import { listedListing } from './read-entry.ts';
@@ -90,6 +103,8 @@ export async function applyListingImport(
       .where('account_id', '=', payload.accountId)
       .where('import_id', '=', payload.importId)
       .where('outcome', '=', 'pending')
+      // A sold listing the seller is asked about is the sale's to settle (sold.ts).
+      .where('sale_event_id', 'is', null)
       .$if(after !== null, (query) => query.where('id', '>', after ?? ''))
       .orderBy('id')
       .limit(BATCH)
@@ -130,7 +145,10 @@ async function settleEntry(
 
 /**
  * Settles the entry under the account's import lock, or says it needs the listing's photos first
- * (for the photo match, or for a new item).
+ * (for the photo match, or for a new item), or that it waits for the rest of the read
+ * (`deferred`): it may be an item whose listing here the pages read so far have not shown, and
+ * only the whole read tells whether that listing is still up or was relisted as this one. The
+ * entry stays pending and is settled once the reading is over.
  */
 async function decide(
   deps: ImportApplyDependencies,
@@ -138,7 +156,7 @@ async function decide(
   entry: EntryRow,
   listing: ListedListing,
   photos: ImportedPhoto[] | null,
-): Promise<'settled' | 'needs_photos'> {
+): Promise<'settled' | 'needs_photos' | 'deferred'> {
   await lockAccount(trx, entry.account_id);
   await lockImportConnection(trx, entry.account_id, entry.import_id);
   const current = await trx
@@ -177,31 +195,43 @@ async function decide(
   const details = importedItem(entry.marketplace, listing);
   // The client code the listing carries, read from the same columns the listing is stored with.
   const code = listingClientCode(importedListingColumns(entry.marketplace, listing));
-  // The seller said it is an item of its own.
-  const candidates = current.new_item
-    ? []
-    : await matchCandidates(trx, entry.account_id, entry.marketplace);
-  // Its code is on an item this listing cannot join (one already listed here, or sold): two
+  const read = await importRead(trx, entry);
+  // None when the seller said it is an item of its own.
+  const candidates = current.new_item ? [] : await matchCandidates(trx, entry, read);
+  const standing = new Map(candidates.map((candidate) => [candidate.itemId, candidate]));
+  // The items it can become a listing of: for sale, and not already listed here for all the
+  // read tells (a listing that left the shop gives its place to this one).
+  const joinable = candidates.filter(
+    (candidate) => candidate.standing !== 'sold' && candidate.standing !== 'listed_there',
+  );
+  let result = matchListing(
+    { sku: listing.details.sku, clientCode: null, title: null, brand: null, photoHashes: [] },
+    joinable,
+  );
+  // Its code is another item's, and that item is none the match may offer (it is archived): two
   // listings with one code are both kept, so it is an item of its own, never one that only
   // looks like it.
-  const codeElsewhere =
-    code !== null &&
-    !current.new_item &&
-    (await codeHeldElsewhere(trx, entry.account_id, code.code, candidates));
-  const named: MatchResult = codeElsewhere
-    ? { type: 'new' }
-    : matchListing(
-        {
-          sku: listing.details.sku,
-          clientCode: code?.code ?? null,
-          title: null,
-          brand: null,
-          photoHashes: [],
-        },
-        candidates,
-      );
-  let result: MatchResult = named;
-  if (named.type !== 'match' && !codeElsewhere) {
+  let ownItem = false;
+  if (result.type !== 'match' && code !== null && !current.new_item) {
+    // Whatever the two look like: the code names the item, wherever that item stands.
+    const holders = codeHolders(code.code, candidates);
+    const [only] = holders;
+    if (holders.length === 1 && only !== undefined && joinable.includes(only)) {
+      result = { type: 'match', itemId: only.itemId, match: 'code' };
+    } else if (holders.length > 0) {
+      // The item sold, or its listing here is still up, or the code names several: never a new
+      // item by itself, and never joined by itself. The seller says whether it is that garment.
+      result = {
+        type: 'unsure',
+        candidates: holders
+          .slice(0, MAX_CANDIDATES)
+          .map((candidate) => ({ itemId: candidate.itemId, reason: 'sku' })),
+      };
+    } else {
+      ownItem = await codeHeldElsewhere(trx, entry.account_id, code.code);
+    }
+  }
+  if (result.type === 'new' && !ownItem && !current.new_item) {
     if (photos === null && listing.details.photoUrls.length > 0) return 'needs_photos';
     result = matchListing(
       {
@@ -211,16 +241,40 @@ async function decide(
         brand: details.brand,
         photoHashes: (photos ?? []).map((photo) => photo.phash),
       },
-      candidates,
+      joinable,
     );
+  }
+  // An item whose listing here the read has not shown: whether that listing is still up or was
+  // relisted as this one is only known once the whole list is read.
+  const named =
+    result.type === 'match'
+      ? [result.itemId]
+      : result.type === 'unsure'
+        ? result.candidates.map((candidate) => candidate.itemId)
+        : [];
+  if (named.some((itemId) => standing.get(itemId)?.standing === 'unread')) {
+    if (read.status === 'reading') return 'deferred';
+    // The read stopped early: Listora neither adds what may be a second item of a garment the
+    // seller has, nor asks about a listing it could not look for. The next import reads again.
+    await settle(trx, entry, 'failed', {
+      error: `Listora couldn't read all of your ${MARKETPLACE_NAMES[entry.marketplace]} listings this time, so it can't tell yet whether this is a listing you relisted. Import again to bring it in.`,
+    });
+    return 'settled';
   }
   switch (result.type) {
     case 'match': {
       // The item is one Listora already has: it keeps its owner and its code, whatever code
       // this listing carries. Only a new item is sorted by its listing's code.
+      const item = standing.get(result.itemId);
+      // Relisted by hand: the item's listing here left the shop, and this one takes its place.
+      const replaced =
+        item?.standing === 'left' && item.liveListingId !== null
+          ? await retireLeftListing(trx, entry.account_id, item.liveListingId)
+          : null;
       const listingId = await insertListing(trx, entry, listing, result.itemId);
       if (listingId === null) {
-        // The item got a listing there meanwhile: the seller decides.
+        // The item has a listing there after all (a change began on it meanwhile): the seller
+        // decides.
         await settle(trx, entry, 'needs_you', {
           candidates: [
             {
@@ -232,7 +286,10 @@ async function decide(
         return 'settled';
       }
       await syncItemListedStatus(trx, entry.account_id, result.itemId);
-      await audit(trx, entry, result.itemId, 'listing.imported', { match: result.match });
+      await audit(trx, entry, result.itemId, 'listing.imported', {
+        match: result.match,
+        ...(replaced === null ? {} : { replaces: replaced }),
+      });
       await settle(trx, entry, 'merged', {
         itemId: result.itemId,
         listingId,
@@ -471,15 +528,75 @@ export async function insertListing(
 }
 
 /**
- * The items a listing on `marketplace` may be: not sold, shipped, or archived, and with no live
- * listing there yet, each with its SKU, client code, title, brand, its listings' SKU lines, and
- * its photos' hashes.
+ * Where an item stands for a listing an import read on a marketplace, which decides what a
+ * match with it does.
+ */
+export type CandidateStanding =
+  /** For sale, with no live listing there: the listing can join it. */
+  | 'free'
+  /**
+   * For sale, and its live listing there left the shop: the import read the seller's whole
+   * list and did not show it (`listingsTheReadDidNotShow`). The seller relisted it by hand, and
+   * the new listing takes its place.
+   */
+  | 'left'
+  /**
+   * For sale, with a live listing there that the import's pages have not shown, while the read
+   * is not whole (still reading, or stopped early): still up or gone, nobody knows yet.
+   */
+  | 'unread'
+  /** For sale, with a live listing there that is still up: an item has one per marketplace. */
+  | 'listed_there'
+  /** Sold or shipped. */
+  | 'sold';
+
+/** An item a listing may be, and where it stands on the listing's marketplace. */
+export interface ImportCandidate extends MatchCandidate {
+  standing: CandidateStanding;
+  /** Its live listing on the marketplace, when it has one. */
+  liveListingId: string | null;
+}
+
+/** The import's read, as far as it has come. */
+interface ImportRead {
+  importId: string;
+  connectionId: string;
+  status: 'reading' | 'importing' | 'finished';
+  /** Whether the read reached the end of the seller's list (reconcile.ts: no early stop). */
+  whole: boolean;
+  startedAt: Date;
+}
+
+async function importRead(trx: DbTransaction, entry: EntryRow): Promise<ImportRead> {
+  const row = await trx
+    .selectFrom('listing_import')
+    .select(['id', 'connection_id', 'status', 'error_code', 'created_at'])
+    .where('account_id', '=', entry.account_id)
+    .where('id', '=', entry.import_id)
+    .executeTakeFirstOrThrow();
+  return {
+    importId: row.id,
+    connectionId: row.connection_id,
+    status: row.status,
+    whole: row.status !== 'reading' && row.error_code === null,
+    startedAt: row.created_at,
+  };
+}
+
+/** The statuses of an item the seller still has for sale. */
+const FOR_SALE = ['draft', 'ready', 'listed'] as const;
+
+/**
+ * The items a listing the import read may be: every item of the account that is not archived,
+ * each with its SKU, client code, the codes its own listings carry in their stored text (the
+ * same reader, client-code.ts), its title, brand, its listings' SKU lines, its photos' hashes,
+ * and where it stands on the import's marketplace (`CandidateStanding`).
  */
 export async function matchCandidates(
   trx: DbTransaction,
-  accountId: string,
-  marketplace: Marketplace,
-): Promise<MatchCandidate[]> {
+  entry: Pick<EntryRow, 'account_id' | 'marketplace' | 'import_id'>,
+  read: ImportRead,
+): Promise<ImportCandidate[]> {
   const rows = await trx
     .selectFrom('inventory_item as item')
     .select((eb) => [
@@ -488,6 +605,7 @@ export async function matchCandidates(
       'item.client_code',
       'item.title',
       'item.brand',
+      'item.status',
       eb
         .selectFrom('marketplace_listing as listing')
         .select(sql<string[]>`coalesce(array_agg(listing.external_sku), '{}')`.as('skus'))
@@ -495,6 +613,16 @@ export async function matchCandidates(
         .whereRef('listing.item_id', '=', 'item.id')
         .where('listing.external_sku', 'is not', null)
         .as('listingSkus'),
+      eb
+        .selectFrom('marketplace_listing as written')
+        .select(
+          sql<ListingText[]>`coalesce(jsonb_agg(jsonb_build_object(
+            'title', written.title, 'description', written.description, 'sku', written.external_sku
+          )), '[]')`.as('texts'),
+        )
+        .whereRef('written.account_id', '=', 'item.account_id')
+        .whereRef('written.item_id', '=', 'item.id')
+        .as('listingTexts'),
       eb
         .selectFrom('photo')
         .select(
@@ -507,47 +635,216 @@ export async function matchCandidates(
         .where('photo.phash', 'is not', null)
         .as('photoHashes'),
     ])
-    .where('item.account_id', '=', accountId)
-    .where('item.status', 'in', ['draft', 'ready', 'listed'])
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('marketplace_listing as live')
-            .select('live.id')
-            .whereRef('live.account_id', '=', 'item.account_id')
-            .whereRef('live.item_id', '=', 'item.id')
-            .where('live.marketplace', '=', marketplace)
-            .where('live.status', 'not in', ['ended', 'sold']),
-        ),
-      ),
-    )
+    .where('item.account_id', '=', entry.account_id)
+    .where('item.status', '<>', 'archived')
     .execute();
-  return rows.map((row) => ({
-    itemId: row.id,
-    sku: row.sku,
-    clientCode: row.client_code,
-    title: row.title,
-    brand: row.brand,
-    listingSkus: row.listingSkus ?? [],
-    photoHashes: row.photoHashes ?? [],
-  }));
+  // Each item's live listing on the marketplace (one at most, `marketplace_listing_one_live_idx`).
+  const live = await trx
+    .selectFrom('marketplace_listing')
+    .select(['id', 'item_id', 'external_listing_id', 'connection_id', 'created_at'])
+    .where('account_id', '=', entry.account_id)
+    .where('marketplace', '=', entry.marketplace)
+    .where('status', 'not in', ['ended', 'sold'])
+    .execute();
+  const liveOf = new Map(live.map((listing) => [listing.item_id, listing]));
+  const left =
+    live.length > 0 && read.whole
+      ? await listingsTheReadDidNotShow(trx, {
+          accountId: entry.account_id,
+          importId: read.importId,
+          connectionId: read.connectionId,
+        })
+      : new Set<string>();
+  const shown = read.whole ? new Set<string>() : await shownListings(trx, entry, live);
+  return rows.map((row) => {
+    const listing = liveOf.get(row.id);
+    const forSale = (FOR_SALE as readonly string[]).includes(row.status);
+    const standing: CandidateStanding = !forSale
+      ? 'sold'
+      : listing === undefined
+        ? 'free'
+        : left.has(listing.id)
+          ? 'left'
+          : !read.whole &&
+              listing.connection_id === read.connectionId &&
+              listing.external_listing_id !== null &&
+              listing.created_at < read.startedAt &&
+              !shown.has(listing.external_listing_id)
+            ? 'unread'
+            : 'listed_there';
+    return {
+      itemId: row.id,
+      sku: row.sku,
+      clientCode: row.client_code,
+      listingCodes: codesOf(row.listingTexts ?? []),
+      title: row.title,
+      brand: row.brand,
+      listingSkus: row.listingSkus ?? [],
+      photoHashes: row.photoHashes ?? [],
+      standing,
+      liveListingId: listing?.id ?? null,
+    };
+  });
 }
 
-/** Whether an item that is not one of `candidates` has this client code. */
+/**
+ * The items the seller still has for sale that `code` names: the one it is set on, else every
+ * one whose own listings carry it and no other (match.ts, `codeHolders`). For a sold listing a
+ * sale check found, which is never matched by its looks (sold.ts).
+ */
+export async function forSaleCodeHolders(
+  trx: DbTransaction,
+  accountId: string,
+  code: string,
+): Promise<string[]> {
+  const rows = await trx
+    .selectFrom('inventory_item as item')
+    .select((eb) => [
+      'item.id',
+      'item.sku',
+      'item.client_code',
+      eb
+        .selectFrom('marketplace_listing as written')
+        .select(
+          sql<ListingText[]>`coalesce(jsonb_agg(jsonb_build_object(
+            'title', written.title, 'description', written.description, 'sku', written.external_sku
+          )), '[]')`.as('texts'),
+        )
+        .whereRef('written.account_id', '=', 'item.account_id')
+        .whereRef('written.item_id', '=', 'item.id')
+        .as('listingTexts'),
+    ])
+    .where('item.account_id', '=', accountId)
+    .where('item.status', 'in', [...FOR_SALE])
+    .execute();
+  return codeHolders(
+    code,
+    rows.map((row) => ({
+      itemId: row.id,
+      sku: row.sku,
+      clientCode: row.client_code,
+      listingCodes: codesOf(row.listingTexts ?? []),
+      title: null,
+      brand: null,
+      listingSkus: [],
+      photoHashes: [],
+    })),
+  ).map((holder) => holder.itemId);
+}
+
+/** The client codes an item's own listings carry, each once. */
+function codesOf(texts: readonly ListingText[]): string[] {
+  const codes = texts.flatMap((text) => {
+    const code = listingClientCode(text);
+    return code === null ? [] : [code.code];
+  });
+  return [...new Set(codes)];
+}
+
+/** Which of these listings the import's pages have shown so far, by their marketplace id. */
+async function shownListings(
+  trx: DbTransaction,
+  entry: Pick<EntryRow, 'account_id' | 'import_id'>,
+  live: readonly { external_listing_id: string | null }[],
+): Promise<Set<string>> {
+  const ids = live.flatMap((listing) =>
+    listing.external_listing_id === null ? [] : [listing.external_listing_id],
+  );
+  if (ids.length === 0) return new Set();
+  const rows = await trx
+    .selectFrom('listing_import_entry')
+    .select('external_listing_id')
+    .where('account_id', '=', entry.account_id)
+    .where('import_id', '=', entry.import_id)
+    .where('external_listing_id', 'in', ids)
+    .execute();
+  return new Set(rows.map((row) => row.external_listing_id));
+}
+
+/**
+ * Whether the item's live listing on the import's marketplace left the shop: the import read
+ * the seller's whole list and did not show it. For the seller's answer that a listing is that
+ * item (resolve.ts).
+ */
+export async function listingLeftShop(
+  trx: DbTransaction,
+  entry: Pick<EntryRow, 'account_id' | 'import_id'>,
+  listingId: string,
+): Promise<boolean> {
+  const read = await trx
+    .selectFrom('listing_import')
+    .select(['connection_id'])
+    .where('account_id', '=', entry.account_id)
+    .where('id', '=', entry.import_id)
+    .executeTakeFirst();
+  if (read === undefined) return false;
+  const left = await listingsTheReadDidNotShow(trx, {
+    accountId: entry.account_id,
+    importId: entry.import_id,
+    connectionId: read.connection_id,
+  });
+  return left.has(listingId);
+}
+
+/**
+ * The item's listing that left the shop gives its place to the one the seller relisted it as:
+ * the row says `ended` from now, and keeps its marketplace id, so a sale of the old listing
+ * that is read later is still this item's. `null` when a change began on it meanwhile, which
+ * owns the row's truth; otherwise its marketplace id, for the item's history.
+ */
+export async function retireLeftListing(
+  trx: DbTransaction,
+  accountId: string,
+  listingId: string,
+): Promise<string | null> {
+  const row = await trx
+    .selectFrom('marketplace_listing')
+    .select(['status', 'external_listing_id', 'pending_external_listing_id'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', listingId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (
+    row?.status !== 'active' ||
+    row.external_listing_id === null ||
+    row.pending_external_listing_id !== null
+  ) {
+    return null;
+  }
+  const busy = await trx
+    .selectFrom('marketplace_operation')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('listing_id', '=', listingId)
+    .where('status', 'in', [...UNFINISHED_STATUSES])
+    .executeTakeFirst();
+  if (busy !== undefined) return null;
+  await trx
+    .updateTable('marketplace_listing')
+    .set({ status: 'ended', ended_at: sql<Date>`coalesce(ended_at, now())` })
+    .where('account_id', '=', accountId)
+    .where('id', '=', listingId)
+    .execute();
+  return row.external_listing_id;
+}
+
+/**
+ * Whether an item the match is not offered has this client code set: an archived one. (An item
+ * for sale, sold, or shipped that the code names is one of the candidates.)
+ */
 async function codeHeldElsewhere(
   trx: DbTransaction,
   accountId: string,
   code: string,
-  candidates: readonly MatchCandidate[],
 ): Promise<boolean> {
   const holder = await trx
     .selectFrom('inventory_item')
     .select('id')
     .where('account_id', '=', accountId)
     .where('client_code', '=', code)
+    .where('status', '=', 'archived')
     .executeTakeFirst();
-  return holder !== undefined && !candidates.some((candidate) => candidate.itemId === holder.id);
+  return holder !== undefined;
 }
 
 /**
@@ -589,7 +886,7 @@ export async function fetchPhotoUrls(
 }
 
 /** Serializes the account's import decisions, across imports and workers. */
-async function lockAccount(trx: DbTransaction, accountId: string): Promise<void> {
+export async function lockAccount(trx: DbTransaction, accountId: string): Promise<void> {
   await sql`select pg_advisory_xact_lock(hashtextextended(${`listing_import:${accountId}`}, 0))`.execute(
     trx,
   );

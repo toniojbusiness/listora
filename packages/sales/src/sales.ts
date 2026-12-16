@@ -27,6 +27,8 @@
  *   when the marketplace reports them (fees.ts).
  * - **The sales history is recorded only.** A sale from before Listora watched the marketplace
  *   (detection source `history`) marks its items sold and starts no delist, run, or notification.
+ *   The one exception is a past sale the seller said is an item she still has listed elsewhere
+ *   (`delistOthers`, docs/features/imports.md): those listings are delisted as after any sale.
  * - **Auto-delist in the same transaction.** Recording the sale starts its delist fan-out
  *   (`startAutoDelist` in `@listora/auto-delist`): each sold item is marked
  *   `sold_pending_delist` and every other listing gets its delist, or the item gets a
@@ -88,6 +90,13 @@ export interface NewSale {
   saleCheckRunId?: string | null;
   shipBy: Date | null;
   lines: readonly SaleLine[];
+  /**
+   * For a sale from the sales history: its items are ones the seller still has listed
+   * elsewhere (she said a past sale's listing is an item Listora holds for sale), so their
+   * other listings are delisted as after any sale. The sale itself stays history: nothing asks
+   * to ship it.
+   */
+  delistOthers?: boolean;
 }
 
 export type RecordSaleResult =
@@ -187,9 +196,9 @@ export async function recordSale(
       deps.adapters,
     );
     // A sale from the seller's sales history is recorded only: its items are sold, and nothing
-    // is delisted or announced.
+    // is delisted or announced. Unless its items are still listed elsewhere (`delistOthers`).
     const delists =
-      sale.detectionSource === 'history'
+      sale.detectionSource === 'history' && sale.delistOthers !== true
         ? await markSoldFromHistory(trx, sale, inserted.id, [...items.keys()])
         : await startAutoDelist(
             trx,
