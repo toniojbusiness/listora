@@ -4,7 +4,12 @@
  * leaves owed, an unsorted item going to the client its listing's code names or to the seller's
  * own, the items it leaves alone, its counts, and a second run that changes nothing.
  */
-import { createInventoryItem, SchemaMigrator, type ItemOwnership } from '@listora/db';
+import {
+  createInventoryItem,
+  nextClientCodes,
+  SchemaMigrator,
+  type ItemOwnership,
+} from '@listora/db';
 import { createMigratedDatabase, insertAccount } from '@listora/db/testing';
 import { createLogger, type Logger } from '@listora/shared';
 import { describe, expect, it } from 'vitest';
@@ -88,9 +93,14 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
       name: 'JR',
       code_letters: 'JR',
       details_needed: true,
-      next_code_number: 3,
     });
-    expect(tw).toMatchObject({ number: 2, name: 'TW', code_letters: 'TW', next_code_number: 15 });
+    expect(tw).toMatchObject({ number: 2, name: 'TW', code_letters: 'TW' });
+    // Each client's next code is the one after the highest the sort gave its items.
+    const next = await nextClientCodes(harness.db, harness.accountId, [
+      { id: jr?.id ?? '', code_letters: 'JR' },
+      { id: tw?.id ?? '', code_letters: 'TW' },
+    ]);
+    expect([next.get(jr?.id ?? ''), next.get(tw?.id ?? '')]).toEqual(['JR003', 'TW015']);
     expect(await item(jacket)).toEqual({
       ownership: 'client',
       client_id: jr?.id,
@@ -150,7 +160,6 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
         name: 'Jane Roe',
         code_letters: 'JR',
         color: 'teal',
-        next_code_number: 31,
         created_at: new Date('2026-06-01T15:00:00Z'),
       })
       .returningAll()
@@ -188,7 +197,7 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
       client_id: jane.id,
       client_code: 'JR007',
     });
-    // The seller's client is as it was: its name, its date, and a counter that only goes up.
+    // The seller's client is as it was: its name and its date.
     const [client, ...more] = await clients();
     expect(more).toEqual([]);
     expect(client).toMatchObject({
@@ -196,9 +205,14 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
       details_needed: false,
       sales_count_from: null,
       sales_count_from_day: null,
-      next_code_number: 31,
     });
     expect(client?.created_at.toISOString()).toBe('2026-06-01T15:00:00.000Z');
+    // Its next code still follows the code she typed, the highest its items have.
+    expect(
+      (
+        await nextClientCodes(harness.db, harness.accountId, [{ id: jane.id, code_letters: 'JR' }])
+      ).get(jane.id),
+    ).toBe('JR031');
   });
 
   it('gives a code to one item only, and leaves an item whose listings name two codes under To sort', async () => {

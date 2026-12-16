@@ -49,7 +49,6 @@ describe('listings sold with no order (real Postgres)', () => {
         name,
         code_letters: letters,
         color: 'teal',
-        next_code_number: 900,
         created_at: new Date('2026-06-01T15:00:00Z'),
       })
       .returningAll()
@@ -364,7 +363,7 @@ describe('listings sold with no order (real Postgres)', () => {
       { provider_event_id: 'sold-elsewhere:lamp', result: 'processed', error_message: null },
       { provider_event_id: 'sold-elsewhere:skirt', result: 'processed', error_message: null },
     ]);
-    // Her client is who she said it is; only its counter moved, past the code's number.
+    // Her client is who she said it is: nothing of it changed.
     expect(
       await harness.db
         .selectFrom('client')

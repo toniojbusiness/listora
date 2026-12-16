@@ -125,7 +125,6 @@ describe('second copies (real Postgres)', () => {
         name,
         code_letters: letters,
         color: 'teal',
-        next_code_number: 900,
         created_at: new Date('2026-06-01T15:00:00Z'),
       })
       .returningAll()

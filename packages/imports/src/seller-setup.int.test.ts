@@ -11,7 +11,7 @@
  *
  * Every client, listing, and code is invented.
  */
-import { inTransaction } from '@listora/db';
+import { inTransaction, nextClientCodes } from '@listora/db';
 import { createLogger } from '@listora/shared';
 import { describe, expect, it } from 'vitest';
 
@@ -43,14 +43,13 @@ describe('what the seller set up stays as it is (real Postgres)', () => {
         phone: '555 0100',
         payout_label: 'Venmo',
         payout_handle: '@invented',
-        next_code_number: 500,
         created_at: new Date('2026-06-01T15:00:00Z'),
       })
       .returningAll()
       .executeTakeFirstOrThrow();
   }
 
-  /** Everything of the seller's clients but the counter and the time of the last change. */
+  /** Everything of the seller's clients but the time of the last change. */
   async function clients() {
     return harness.db
       .selectFrom('client')
@@ -133,7 +132,7 @@ describe('what the seller set up stays as it is (real Postgres)', () => {
     const tess = await sellerClient(2, 'TW', 'Tess Wren', 'violet');
     const before = await clients();
 
-    // A new listing, in capitals and in small letters, and a code past the client's counter.
+    // A new listing, in capitals and in small letters, and a code far past the others.
     const { entries } = await harness.run('depop', [
       depop('new-a', 'JR101'),
       depop('new-b', 'tw005'),
@@ -178,17 +177,12 @@ describe('what the seller set up stays as it is (real Postgres)', () => {
       [jane.id, 'Jane Roe', false],
       [tess.id, 'Tess Wren', false],
     ]);
-    // Only a counter moved, and only up: past a code a listing shows that it had not reached.
-    const counters = await harness.db
-      .selectFrom('client')
-      .select(['code_letters', 'next_code_number'])
-      .where('account_id', '=', harness.accountId)
-      .orderBy('number')
-      .execute();
-    expect(counters).toEqual([
-      { code_letters: 'JR', next_code_number: 613 },
-      { code_letters: 'TW', next_code_number: 500 },
+    // Each client's next code is the one after the highest its items now have.
+    const next = await nextClientCodes(harness.db, harness.accountId, [
+      { id: jane.id, code_letters: 'JR' },
+      { id: tess.id, code_letters: 'TW' },
     ]);
+    expect([next.get(jane.id), next.get(tess.id)]).toEqual(['JR613', 'TW007']);
   });
 
   describe('her items and codes', () => {

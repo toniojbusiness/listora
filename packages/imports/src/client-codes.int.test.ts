@@ -14,6 +14,7 @@ import {
   createInventoryItem,
   inTransaction,
   jsonb,
+  nextClientCodes,
   type ItemOwnership,
 } from '@listora/db';
 import type { ListedListing } from '@listora/marketplaces';
@@ -52,6 +53,13 @@ describe('client codes on imported listings (real Postgres)', () => {
       .where('account_id', '=', harness.accountId)
       .orderBy('number')
       .execute();
+  }
+
+  /** The code each client's next item takes, by the client's letters. */
+  async function nextCodes(): Promise<Record<string, string | undefined>> {
+    const all = await clients();
+    const next = await nextClientCodes(harness.db, harness.accountId, all);
+    return Object.fromEntries(all.map((client) => [client.code_letters, next.get(client.id)]));
   }
 
   async function history(itemId: string) {
@@ -120,20 +128,20 @@ describe('client codes on imported listings (real Postgres)', () => {
       code_letters: 'JR',
       color: 'coral',
       details_needed: true,
-      next_code_number: 2,
       phone: null,
       email: null,
       payout_label: null,
     });
-    // The next free color, and a counter past the number its listing shows.
+    // The next free color.
     expect(tw).toMatchObject({
       number: 2,
       name: 'TW',
       code_letters: 'TW',
       color: 'tangerine',
       details_needed: true,
-      next_code_number: 15,
     });
+    // Each client's next code is the one after the number its listing shows.
+    expect(await nextCodes()).toEqual({ JR: 'JR002', TW: 'TW015' });
 
     const byListing = new Map(entries.map((entry) => [entry.external_listing_id, entry.item_id]));
     const found = await items();
@@ -176,7 +184,8 @@ describe('client codes on imported listings (real Postgres)', () => {
       harness.listing('cap', { title: null, description: 'Wool cap\n\nSKU: JR071\n\n#cap #wool' }),
     ]);
     expect((await items()).map((item) => item.client_code)).toEqual(['JR070', 'JR071']);
-    expect(await clients()).toMatchObject([{ code_letters: 'JR', next_code_number: 72 }]);
+    expect(await clients()).toMatchObject([{ code_letters: 'JR' }]);
+    expect(await nextCodes()).toEqual({ JR: 'JR072' });
   });
 
   it('never reads a style number or a size in ordinary listing text as a code', async () => {
@@ -190,7 +199,7 @@ describe('client codes on imported listings (real Postgres)', () => {
     expect(await items()).toMatchObject([{ ownership: 'own', client_code: null }]);
   });
 
-  it('joins the client the seller already has, and moves its counter past the highest number seen', async () => {
+  it('joins the client the seller already has, whose next code follows the highest number seen', async () => {
     const jane = await sellerAddsClient('JR', 'Jane Roe');
     await harness.run('depop', [coded('dress', 'JR010'), coded('skirt', 'JR007')]);
     expect((await items()).map((item) => [item.client_id, item.client_code])).toEqual([
@@ -208,7 +217,6 @@ describe('client codes on imported listings (real Postgres)', () => {
       // Its sales count from the moment the seller added it, as they did.
       sales_count_from: null,
       sales_count_from_day: null,
-      next_code_number: 11,
     });
     expect(client?.created_at.toISOString()).toBe('2026-06-01T15:00:00.000Z');
     // The next code Listora gives out follows the highest one a listing shows.
@@ -258,7 +266,8 @@ describe('client codes on imported listings (real Postgres)', () => {
       ['client', client?.id, 'JR005'],
       ['client', client?.id, null],
     ]);
-    expect(client).toMatchObject({ next_code_number: 6 });
+    // The item without the code moves nothing: the next code is the one after the code in use.
+    expect(await nextCodes()).toEqual({ JR: 'JR006' });
     // Its history says which code its listing carries.
     expect(await history(found[1]?.id ?? '')).toMatchObject([
       {
@@ -522,7 +531,8 @@ describe('client codes on imported listings (real Postgres)', () => {
     await Promise.all([harness.settled(depop), harness.settled(poshmark)]);
     const [client, ...more] = await clients();
     expect(more).toEqual([]);
-    expect(client).toMatchObject({ number: 1, code_letters: 'JR', next_code_number: 84 });
+    expect(client).toMatchObject({ number: 1, code_letters: 'JR' });
+    expect(await nextCodes()).toEqual({ JR: 'JR084' });
     expect((await items()).map((item) => item.client_code).sort()).toEqual([
       'JR080',
       'JR081',
@@ -581,8 +591,8 @@ describe('client codes on imported listings (real Postgres)', () => {
       expect(client).toMatchObject({
         code_letters: 'JR',
         details_needed: true,
-        next_code_number: 61,
       });
+      expect(await nextCodes()).toEqual({ JR: 'JR061' });
       const found = await items();
       const item = (id: string) => found.find((row) => row.id === id);
       expect(item(first.itemId)).toMatchObject({
