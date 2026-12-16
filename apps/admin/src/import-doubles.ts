@@ -308,8 +308,26 @@ export interface SecondCopies {
     itemsAsked: number;
     pairsAsked: number;
   } | null;
-  /** Items with a question still open, items she joined, and items she kept apart. */
-  items: { open: number; joined: number; keptApart: number };
+  /**
+   * Second copies with a question still open, the ones she joined to the item she had first,
+   * and the ones she kept apart; each split by whether the copy is for sale or sold.
+   */
+  items: { open: SecondCopyCount; joined: SecondCopyCount; keptApart: SecondCopyCount };
+}
+
+/** Second copies, by what the copy is: a listing for sale, or one that is sold. */
+export interface SecondCopyCount {
+  forSale: number;
+  sold: number;
+}
+
+/** What the account holds, to see that nothing moves until she answers. */
+export interface AccountTotals {
+  /** Every item, by its status (`archived` too). */
+  itemsByStatus: Record<string, number>;
+  listings: number;
+  /** Items with listings on two or more shops: one garment, cross-listed. */
+  itemsOnSeveralShops: number;
 }
 
 export interface ImportDoubles {
@@ -317,6 +335,7 @@ export interface ImportDoubles {
   since: string;
   shops: ShopDoubles[];
   secondCopies: SecondCopies;
+  account: AccountTotals;
 }
 
 /** A listing of an item, as the measure reads it. */
@@ -394,10 +413,39 @@ export async function importDoubles(
         .where('account_id', '=', accountId)
         .executeTakeFirst(),
       pairs: await trx
-        .selectFrom('import_double')
-        .select(['item_id', 'answer'])
-        .where('account_id', '=', accountId)
+        .selectFrom('import_double as pair')
+        .innerJoin('inventory_item as copy', (join) =>
+          join
+            .onRef('copy.account_id', '=', 'pair.account_id')
+            .onRef('copy.id', '=', 'pair.item_id'),
+        )
+        .select(['pair.item_id', 'pair.answer', 'copy.status', 'copy.pre_archive_status'])
+        .where('pair.account_id', '=', accountId)
         .execute(),
+      itemsByStatus: await trx
+        .selectFrom('inventory_item')
+        .select((eb) => ['status', eb.fn.countAll<string>().as('count')])
+        .where('account_id', '=', accountId)
+        .groupBy('status')
+        .orderBy('status')
+        .execute(),
+      listingCount: await trx
+        .selectFrom('marketplace_listing')
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .where('account_id', '=', accountId)
+        .executeTakeFirstOrThrow(),
+      severalShops: await trx
+        .selectFrom(
+          trx
+            .selectFrom('marketplace_listing')
+            .select('item_id')
+            .where('account_id', '=', accountId)
+            .groupBy('item_id')
+            .having((eb) => eb.fn.count('marketplace').distinct(), '>=', 2)
+            .as('cross_listed'),
+        )
+        .select((eb) => eb.fn.countAll<string>().as('count'))
+        .executeTakeFirstOrThrow(),
     }));
 
   const listingsOf = new Map<string, (LoadedListing & { code: string | null })[]>();
@@ -554,15 +602,24 @@ export async function importDoubles(
         ),
       };
     });
-  // An item is joined when one of its pairs is, open while any is unanswered, else kept apart.
-  const answersOf = Map.groupBy(read.pairs, (pair) => pair.item_id);
-  const asked = [...answersOf.values()].map((pairs) =>
-    pairs.some((pair) => pair.answer === 'same')
+  // A second copy is joined when one of its pairs is, open while any is unanswered, else kept
+  // apart; and sold when it is, or was when its listing joined the item she had first.
+  const counts: SecondCopies['items'] = {
+    open: { forSale: 0, sold: 0 },
+    joined: { forSale: 0, sold: 0 },
+    keptApart: { forSale: 0, sold: 0 },
+  };
+  for (const pairs of Map.groupBy(read.pairs, (pair) => pair.item_id).values()) {
+    const [copy] = pairs;
+    if (copy === undefined) continue;
+    const state = pairs.some((pair) => pair.answer === 'same')
       ? 'joined'
       : pairs.some((pair) => pair.answer === null)
         ? 'open'
-        : 'keptApart',
-  );
+        : 'keptApart';
+    const was = copy.status === 'archived' ? copy.pre_archive_status : copy.status;
+    counts[state][was !== null && SOLD_STATUSES.includes(was) ? 'sold' : 'forSale'] += 1;
+  }
   return {
     accountId,
     since: since.toISOString(),
@@ -577,11 +634,14 @@ export async function importDoubles(
               itemsAsked: read.look.items_asked,
               pairsAsked: read.look.pairs_asked,
             },
-      items: {
-        open: asked.filter((state) => state === 'open').length,
-        joined: asked.filter((state) => state === 'joined').length,
-        keptApart: asked.filter((state) => state === 'keptApart').length,
-      },
+      items: counts,
+    },
+    account: {
+      itemsByStatus: Object.fromEntries(
+        read.itemsByStatus.map((row) => [row.status, Number(row.count)]),
+      ),
+      listings: Number(read.listingCount.count),
+      itemsOnSeveralShops: Number(read.severalShops.count),
     },
   };
 }
@@ -729,6 +789,14 @@ function reportText(report: ImportDoubles): string {
     }
   }
   const { look, items } = report.secondCopies;
+  const split = (count: SecondCopyCount) =>
+    `${formatCount(count.forSale + count.sold)} (${formatCount(count.forSale)} for sale, ` +
+    `${formatCount(count.sold)} sold)`;
+  const statuses = Object.entries(report.account.itemsByStatus);
+  const totalItems = statuses.reduce((sum, [, count]) => sum + count, 0);
+  const byStatus = statuses
+    .map(([status, count]) => `${formatCount(count)} ${status.replaceAll('_', ' ')}`)
+    .join(', ');
   lines.push(
     '',
     '== Second copies she is asked about ==',
@@ -740,8 +808,14 @@ function reportText(report: ImportDoubles): string {
         : `The look finished at ${look.finishedAt}: ${formatQuantity(look.itemsChecked, 'item')} ` +
           `an import made and she never touched, ${formatCount(look.itemsAsked)} that may be an ` +
           `item she had first, ${formatQuantity(look.pairsAsked, 'pair')} asked about.`,
-    `Her answers: ${formatCount(items.open)} still open, ${formatCount(items.joined)} joined, ` +
-      `${formatCount(items.keptApart)} kept apart.`,
+    `Her answers: ${split(items.open)} still open, ${split(items.joined)} joined, ` +
+      `${split(items.keptApart)} kept apart.`,
+    '',
+    "== The account's totals ==",
+    '',
+    `Items: ${formatCount(totalItems)}${byStatus === '' ? '' : ` (${byStatus})`}. ` +
+      `Listings: ${formatCount(report.account.listings)}. ` +
+      `Items on two or more shops: ${formatCount(report.account.itemsOnSeveralShops)}.`,
     '',
   );
   return lines.join('\n');
