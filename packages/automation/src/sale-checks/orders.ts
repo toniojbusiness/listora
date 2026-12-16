@@ -170,6 +170,24 @@ export async function queueSaleOrder(
   });
 }
 
+/**
+ * Queues the worker's job again for an order whose event is stored and not finished: one that
+ * waited for the seller's answer about a sold listing, or for an import to ask her with
+ * (@listora/imports). It runs ahead of the sales history like a sale a check found, since the
+ * seller is waiting for it, and what she said may delist a listing that is still up.
+ */
+export async function requeueSaleOrder(
+  executor: DbExecutor,
+  payload: SaleOrderJobPayload,
+): Promise<void> {
+  await addJob(executor, {
+    task: SALE_ORDER_TASK,
+    payload: { ...payload },
+    jobKey: `inbound:${payload.inboundEventId}`,
+    priority: SALE_ORDER_PRIORITY.poll,
+  });
+}
+
 /** An order line of a listing Listora doesn't have, to make a sold item of. */
 export interface SoldItemSource {
   accountId: string;

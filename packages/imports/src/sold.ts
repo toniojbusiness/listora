@@ -35,7 +35,7 @@
 import { sql } from 'kysely';
 
 import {
-  queueSaleOrder,
+  requeueSaleOrder,
   type SoldItemMaker,
   type SoldItemPhotoMaker,
   type SoldItemSource,
@@ -297,7 +297,7 @@ export async function adoptSaleQuestions(
     .limit(MAX_WAITING_SALES)
     .execute();
   for (const event of waiting) {
-    await queueSaleOrder(trx, { accountId: started.accountId, inboundEventId: event.id });
+    await requeueSaleOrder(trx, { accountId: started.accountId, inboundEventId: event.id });
   }
 }
 

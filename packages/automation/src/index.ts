@@ -231,6 +231,7 @@ export {
   orderEventPayload,
   queueSaleOrder,
   recordSaleOrder,
+  requeueSaleOrder,
   SALE_ORDER_TASK,
 } from './sale-checks/orders.ts';
 export type {

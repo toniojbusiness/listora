@@ -22,7 +22,7 @@
  */
 import { sql } from 'kysely';
 
-import { queueImportApply, queueSaleOrder } from '@listora/automation';
+import { queueImportApply, requeueSaleOrder } from '@listora/automation';
 import {
   inTransaction,
   jsonb,
@@ -272,5 +272,5 @@ async function answerSaleQuestion(
       break;
     }
   }
-  await queueSaleOrder(trx, { accountId: entry.account_id, inboundEventId: saleEventId });
+  await requeueSaleOrder(trx, { accountId: entry.account_id, inboundEventId: saleEventId });
 }
