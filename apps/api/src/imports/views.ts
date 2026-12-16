@@ -17,6 +17,7 @@ import {
   questionWords,
   titleFrom,
   type ListingImportRow,
+  type MatchReason,
 } from '@listora/imports';
 import { loadFeatureGate, MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { parsePhotoDerivatives } from '@listora/photos';
@@ -153,8 +154,24 @@ export async function importQuestions(
           .execute();
   // Where each item stands now, for the server's words under it (`questionWords`).
   const facts = await questionFacts(db, { accountId: tenant.accountId, importId }, itemIds);
+  // A question about a second copy shows that item's own cover when its entry has no photo.
+  const doubleIds = [
+    ...new Set(
+      entries.flatMap((entry) => (entry.double_item_id === null ? [] : [entry.double_item_id])),
+    ),
+  ];
+  const doubleCovers =
+    doubleIds.length === 0
+      ? []
+      : await db
+          .selectFrom('photo')
+          .select(['item_id', 'derivatives', 'status'])
+          .where('account_id', '=', tenant.accountId)
+          .where('item_id', 'in', doubleIds)
+          .where('position', '=', 0)
+          .execute();
   const coverUrl = (itemId: string): string | null => {
-    const cover = covers.find((photo) => photo.item_id === itemId);
+    const cover = [...covers, ...doubleCovers].find((photo) => photo.item_id === itemId);
     if (cover?.status !== 'ready') return null;
     const derivatives = parsePhotoDerivatives(cover.derivatives);
     return derivatives === undefined ? null : urls.publicUrl(derivatives.thumbnail.key);
@@ -171,20 +188,29 @@ export async function importQuestions(
           ...(item.client_code === null ? {} : { clientCode: item.client_code }),
           ...(item.title === null ? {} : { title: item.title }),
           ...(cover === null ? {} : { coverPhotoUrl: cover }),
-          reason: candidate.reason,
+          // The contract has no word for a near match; the server's words under it say it.
+          reason: candidate.reason === 'near' ? 'photo_and_title' : candidate.reason,
           why: questionWords(entry, candidate, facts),
         },
       ];
     });
     // An item deleted since the question was asked is no longer one of its answers.
     if (candidates.length === 0) return [];
-    return [questionView(entry, candidates)];
+    return [
+      questionView(
+        entry,
+        candidates,
+        entry.double_item_id === null ? null : coverUrl(entry.double_item_id),
+      ),
+    ];
   });
 }
 
 function questionView(
   entry: EntryRow,
   candidates: ListingImportCandidate[],
+  /** The cover of the listing's own item, for a question about a second copy. */
+  ownCover: string | null,
 ): ListingImportQuestion {
   const listing = entry.listing as {
     title?: unknown;
@@ -200,7 +226,8 @@ function questionView(
         ? titleFrom(listing.description)
         : null;
   const photos: unknown = listing.details?.photoUrls;
-  const photo: unknown = Array.isArray(photos) ? photos[0] : undefined;
+  const read: unknown = Array.isArray(photos) ? photos[0] : undefined;
+  const photo: unknown = typeof read === 'string' ? read : (ownCover ?? undefined);
   return {
     id: entry.id,
     marketplace: entry.marketplace,
@@ -215,8 +242,8 @@ function questionView(
   };
 }
 
-type Reason = ListingImportCandidate['reason'];
-const REASONS: readonly Reason[] = ['sku', 'photo_and_title', 'photo', 'title'];
+type Reason = MatchReason;
+const REASONS: readonly Reason[] = ['sku', 'photo_and_title', 'photo', 'title', 'near'];
 
 function candidatesOf(entry: EntryRow): { itemId: string; reason: Reason }[] {
   return (entry.candidates as unknown[]).flatMap((candidate) => {

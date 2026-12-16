@@ -7,7 +7,10 @@ import {
 import {
   applyListingImport,
   fillListingPhotos,
+  findImportDoubles,
+  IMPORT_DOUBLES_TASK,
   IMPORTED_ITEM_SORT_TASK,
+  queueImportDoublesPass,
   queueImportedItemSort,
   sortImportedItems,
 } from '@listora/imports';
@@ -29,6 +32,11 @@ import { importPhotoFetcher } from '../import-photos.ts';
  * And the one sort of the items imported before client codes were read from listings
  * (`imported_item_sort`, queued at every start): it sorts the accounts the migration left owed
  * and does nothing once none is.
+ *
+ * And the one look for second copies among the items imports made before the match asked about
+ * near listings (`import_doubles_pass`, queued at every start, docs/features/imports.md,
+ * "Second copies"): it only records the pairs the seller is then asked about, and does nothing
+ * once no account is owed it.
  */
 export const feature: WorkerFeature = {
   jobs: ({ config, db, storage, logger }) => ({
@@ -62,7 +70,13 @@ export const feature: WorkerFeature = {
       [IMPORTED_ITEM_SORT_TASK]: async () => {
         await sortImportedItems({ db, logger });
       },
+      [IMPORT_DOUBLES_TASK]: async () => {
+        await findImportDoubles({ db, logger });
+      },
     },
-    start: () => queueImportedItemSort(db),
+    start: async () => {
+      await queueImportedItemSort(db);
+      await queueImportDoublesPass(db);
+    },
   }),
 };

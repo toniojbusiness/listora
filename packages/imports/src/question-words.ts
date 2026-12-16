@@ -48,6 +48,7 @@ const POINTS: Readonly<Record<MatchReason, string>> = {
   photo_and_title: 'A photo and the title look the same',
   photo: 'A photo looks the same',
   title: 'The title is the same or nearly',
+  near: 'The title and a photo are close',
 };
 
 /** The longest sentence the contract takes (`ListingImportCandidate.why`). */
@@ -96,6 +97,45 @@ export function candidateWhy(facts: CandidateFacts): string {
   }
 }
 
+/** What the words of a question about a second copy need to know (doubles.ts). */
+export interface DoubleFacts {
+  reason: MatchReason;
+  /** The marketplace the second copy's listing is on. */
+  marketplace: Marketplace;
+  /** That listing is sold: the seller marked it as sold there by hand. */
+  soldListing: boolean;
+  /** Where the item she had first stands on that marketplace. */
+  standing: QuestionStanding;
+  readOnly: boolean;
+}
+
+/**
+ * The words under an item a second copy may be: what points to it, that both are in Listora,
+ * and what choosing it does. Nothing of the item she had first changes, and nothing is ended
+ * unless that item sold and this listing is still up.
+ */
+export function doubleWhy(facts: DoubleFacts): string {
+  const name = MARKETPLACE_NAMES[facts.marketplace];
+  const points = POINTS[facts.reason];
+  if (facts.soldListing) {
+    const marked = `${points}. You marked this ${name} listing as sold.`;
+    return facts.standing === 'sold'
+      ? `${marked} This item sold too. Choose it if they are one garment, and Listora counts it once.`
+      : `${marked} Choose it if they are one garment: Listora makes them one item and asks you where it sold.`;
+  }
+  switch (facts.standing) {
+    case 'sold':
+      return facts.readOnly
+        ? `${points}. It already sold. Choose it if this ${name} listing is the same garment, and take the listing down yourself: ${name} is read only.`
+        : `${points}. It already sold. Choose it if this ${name} listing is the same garment, and Listora takes the listing down.`;
+    case 'listed_there':
+    case 'unseen':
+      return `${points}. It has a ${name} listing of its own, so tap It's a different item.`;
+    case 'free':
+      return `${points}. Listora has this ${name} listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.`;
+  }
+}
+
 /** What a question's words need to know of the items it names. */
 export interface QuestionFacts {
   /** The import's marketplace is read only for the account. */
@@ -122,11 +162,24 @@ export interface QuestionFacts {
  * the codes the question's listing and the item's own listings carry.
  */
 export function questionWords(
-  entry: Pick<Selectable<ListingImportEntryTable>, 'marketplace' | 'listing' | 'sale_event_id'>,
+  entry: Pick<
+    Selectable<ListingImportEntryTable>,
+    'marketplace' | 'listing' | 'sale_event_id' | 'double_item_id'
+  >,
   candidate: { itemId: string; reason: MatchReason },
   facts: QuestionFacts,
 ): string {
   const item = facts.items.get(candidate.itemId);
+  // Both the listing's item and this one are in Listora: is it a second copy (doubles.ts)?
+  if (entry.double_item_id !== null) {
+    return doubleWhy({
+      reason: candidate.reason,
+      marketplace: entry.marketplace,
+      soldListing: (entry.listing as { status?: unknown }).status === 'sold',
+      standing: item?.standing ?? 'free',
+      readOnly: facts.marketplaceReadOnly || item?.fromReadOnly === true,
+    });
+  }
   // A question about a listing that sold (a sale check's order), not one for sale.
   const soldListing = entry.sale_event_id !== null;
   const code = questionListingCode(entry);
