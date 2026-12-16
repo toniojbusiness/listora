@@ -5,7 +5,8 @@
  * the worker is asked to settle them, and the next page is asked for, until the marketplace
  * says there are no more. A page that could not be read ends the reading with the reason: the
  * listings read before it still import, and importing again reads from the start (listings
- * Listora already has settle at once).
+ * Listora already has settle at once). A read that reached the end of the list also asks for a
+ * check of the listings Listora holds that it did not show (reconcile.ts).
  *
  * The browser runner runs `runImportPage`; the phone runs the same prepare and record around its
  * own run of the call (phone/work.ts).
@@ -31,6 +32,7 @@ import type { Logger } from '@listora/shared';
 
 import { AutomationReadError } from '../adapter/automation-adapter.ts';
 import { readFailure, recordReadFailed, recordReadSucceeded } from '../read-health/health.ts';
+import { queueListingChecks } from './reconcile.ts';
 import { queueImportApply, queueImportPage, type ListingImportJobPayload } from './schedule.ts';
 
 export interface ImportReadDependencies {
@@ -226,6 +228,9 @@ export async function recordImportPage(
       .execute();
     await queueImportApply(trx, prepared.key);
     if (!last) await queueImportPage(trx, target(prepared));
+    // The read reached the end of the seller's list: a listing Listora holds that it did not
+    // show left the shop, or will say so when its own page is read (reconcile.ts).
+    if (page.next === null) await queueListingChecks(trx, target(prepared));
     await recordReadSucceeded(trx, readTarget(prepared));
     deps.logger.info(
       {

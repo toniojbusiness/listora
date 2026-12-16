@@ -48,6 +48,7 @@ import { loadPrefill } from '../prefill/service.ts';
 import type { Tenant } from '../tenancy.ts';
 import { listingContent } from './content.ts';
 import {
+  answerSoldUnrecorded,
   findListing,
   hasLiveListingOn,
   hasSentOperations,
@@ -55,6 +56,7 @@ import {
   itemListingRows,
   listListingRows,
   lockListing,
+  soldUnrecordedListings,
   updateVariant,
   updateVariantPrice,
   type ListingRow,
@@ -174,6 +176,7 @@ export function registerListingActionRoutes(
       const item = await lockItem(trx, tenant, params.itemId);
       if (!item) throw notFound('Item');
       assertListable(item, 'listed');
+      await assertSaleExplained(trx, tenant, item, 'listed');
       const { marketplace } = body;
       const name = marketplaceName(marketplace);
       await assertNotFromReadOnly(trx, tenant, item.id, marketplace);
@@ -261,6 +264,7 @@ export function registerListingActionRoutes(
   contractRoute(app, deps, 'publishListing', async ({ tenant, db, params, request }) => {
     const { trx, row, item } = await prepareAction(db, tenant, params.listingId, 'publish', views);
     assertListable(item, 'published');
+    await assertSaleExplained(trx, tenant, item, 'published');
     await assertNotFromReadOnly(trx, tenant, item.id, row.marketplace);
     const variant = variantView(row);
     if (variant === undefined)
@@ -408,7 +412,9 @@ export async function endListing(
  * Relists an ended or sold listing (the item's screen, and the seller's answer to "Relist it?"
  * after a canceled or returned sale): the same checks as every action, then a `relist`
  * operation with the listing's content, keyed by `key`. A listing whose marketplace listing is
- * gone is posted again as a new listing (the executor sends its relist as a create).
+ * gone is posted again as a new listing (the executor sends its relist as a create). Relisting a
+ * listing its marketplace shows as sold with no sale is the seller's answer that it did not
+ * sell, so nothing asks where it sold from then on.
  */
 export async function relistListing(
   trx: DbTransaction,
@@ -420,6 +426,8 @@ export async function relistListing(
   const views: ListingViewContext = { adapters: deps.connections.adapters };
   const { row, item } = await prepareAction(trx, tenant, listingId, 'relist', views);
   assertListable(item, 'relisted');
+  // Relisting a listing that shows as sold is the seller's answer that it did not sell.
+  await assertSaleExplained(trx, tenant, item, 'relisted', row.id);
   const variant = variantView(row);
   if (variant === undefined) {
     throw new ApiError(
@@ -429,6 +437,7 @@ export async function relistListing(
   }
   const content = await listingContent(trx, tenant, item, variant, deps.storage);
   assertValidContent(row, content, deps);
+  await answerSoldUnrecorded(trx, tenant, row.id);
   return queue(
     trx,
     tenant,
@@ -458,6 +467,29 @@ async function assertNotFromReadOnly(
   if (source !== undefined && source !== marketplace) {
     throw new ApiError('connection_read_only', readOnlyItemMessage(source));
   }
+}
+
+/**
+ * Refuses putting the item on a marketplace while one of its listings shows as sold there with
+ * no sale to explain it (docs/features/imports.md, "Listings that left the shop"): it most
+ * likely sold, so it goes nowhere else until the seller says where it sold (Mark as sold) or,
+ * if it did not, relists that listing (`relistingId`: the listing a relist is for).
+ */
+async function assertSaleExplained(
+  trx: DbTransaction,
+  tenant: Tenant,
+  item: InventoryItem,
+  verb: string,
+  relistingId: string | null = null,
+): Promise<void> {
+  const listings = await soldUnrecordedListings(trx, tenant, item.id);
+  const sold = listings[0];
+  if (sold === undefined || listings.some((listing) => listing.id === relistingId)) return;
+  const name = marketplaceName(sold.marketplace);
+  throw new ApiError(
+    'invalid_state_transition',
+    `${name} shows ${item.client_code ?? 'this item'} as sold, so it can't be ${verb} yet. Tap Mark as sold to say where it sold, or relist it on ${name} if it didn't sell.`,
+  );
 }
 
 /** The request's Idempotency-Key, which `contractRoute` requires on every POST. */

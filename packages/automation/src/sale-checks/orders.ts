@@ -10,7 +10,11 @@
  * history, docs/features/sales.md): its line becomes a sold item, made from the sold listing as
  * the marketplace's pages showed it (`SoldItemMaker`, @listora/imports), and the sale is recorded
  * on it. Its photos are fetched between two transactions, never inside one. A sold listing never
- * joins an item Listora has: a wrong match would delist that item everywhere else.
+ * joins an item Listora has by itself: a wrong match would delist that item everywhere else. One
+ * that carries the client code of an item the seller still has for sale waits instead
+ * (`SoldItemMaker.waits`): the seller is asked whether it is that item, the order's event stays
+ * unfinished, and this job runs again with the answer. Said to be that item, the sale is recorded
+ * on it, and its other listings are delisted as after any sale, also for a sale from the history.
  *
  * An order that sold before the connection's sales history ends (when it was linked, or the
  * deploy that brought sales history in) is the seller's sales history (detection source
@@ -166,9 +170,32 @@ export async function queueSaleOrder(
   });
 }
 
+/**
+ * Queues the worker's job again for an order whose event is stored and not finished: one that
+ * waited for the seller's answer about a sold listing, or for an import to ask her with
+ * (@listora/imports). It runs ahead of the sales history like a sale a check found, since the
+ * seller is waiting for it, and what she said may delist a listing that is still up.
+ */
+export async function requeueSaleOrder(
+  executor: DbExecutor,
+  payload: SaleOrderJobPayload,
+): Promise<void> {
+  await addJob(executor, {
+    task: SALE_ORDER_TASK,
+    payload: { ...payload },
+    jobKey: `inbound:${payload.inboundEventId}`,
+    priority: SALE_ORDER_PRIORITY.poll,
+  });
+}
+
 /** An order line of a listing Listora doesn't have, to make a sold item of. */
 export interface SoldItemSource {
   accountId: string;
+  /**
+   * The order's inbound event, which a question to the seller about the line names. A line
+   * without one is never asked about.
+   */
+  inboundEventId?: string;
   /** The connection whose sale check found it, which the sold listing belongs to. */
   connectionId: string | null;
   marketplace: Marketplace;
@@ -184,13 +211,19 @@ export interface SoldItemSource {
  * the worker). `prepare` fetches what it needs from outside (the listing's photos) before any
  * transaction; `create`, in the sale's transaction, makes the item and its sold listing. Null
  * from `prepare`: the line shows too little to make an item of (no listing and no title).
+ *
+ * `waits` says whether the line waits for the seller: it may be an item Listora has for sale,
+ * so the seller is asked, and nothing is made of the order until the answer. `create` then
+ * gives the item the seller said it is (`joined`), a sold item of its own, or `null` when the
+ * seller left the line out.
  */
 export interface SoldItemMaker<Prepared = unknown> {
   prepare(source: SoldItemSource): Promise<Prepared | null>;
+  waits?(trx: DbTransaction, prepared: Prepared): Promise<boolean>;
   create(
     trx: DbTransaction,
     prepared: Prepared,
-  ): Promise<{ itemId: string; listingId: string | null }>;
+  ): Promise<{ itemId: string; listingId: string | null; joined?: boolean } | null>;
 }
 
 export interface SaleOrderDependencies {
@@ -271,7 +304,7 @@ async function settleOrder(
     return null;
   }
   const order = parsed.data;
-  const record = (lines: readonly SaleLine[], source: 'poll' | 'history') =>
+  const record = (lines: readonly SaleLine[], source: 'poll' | 'history', delistOthers = false) =>
     recordSale(
       trx,
       {
@@ -287,6 +320,7 @@ async function settleOrder(
         saleCheckRunId: order.saleCheckRunId ?? null,
         shipBy: null,
         lines,
+        delistOthers,
       },
       { adapters: deps.adapters },
     );
@@ -305,13 +339,37 @@ async function settleOrder(
     source,
   );
   if (sale.type === 'not_listora' && deps.soldItems !== undefined) {
-    if (prepared === null) return soldItemSources(payload.accountId, event.marketplace, order);
+    if (prepared === null) {
+      return soldItemSources(payload.accountId, event.id, event.marketplace, order);
+    }
+    // A line that may be an item the seller has for sale waits for her answer, and the whole
+    // order with it: the event stays unfinished, and the answer asks for this job again.
+    let waiting = false;
+    for (const line of prepared) {
+      if ((await deps.soldItems.waits?.(trx, line.made)) === true) waiting = true;
+    }
+    if (waiting) {
+      deps.logger.info(
+        { inboundEventId: event.id, marketplace: event.marketplace, detectionSource: source },
+        'automated sale check order waits for the seller',
+      );
+      return null;
+    }
     const lines: SaleLine[] = [];
+    // An item the seller said a line is: it is still listed elsewhere, so the sale delists.
+    let joined = false;
     for (const line of prepared) {
       const item = await deps.soldItems.create(trx, line.made);
-      lines.push({ ...item, quantity: 1, priceCents: line.priceCents });
+      if (item === null) continue;
+      joined = joined || item.joined === true;
+      lines.push({
+        itemId: item.itemId,
+        listingId: item.listingId,
+        quantity: 1,
+        priceCents: line.priceCents,
+      });
     }
-    if (lines.length > 0) sale = await record(lines, source);
+    if (lines.length > 0) sale = await record(lines, source, joined);
   }
   // The fees the marketplace showed take the place of the estimate.
   if (sale.type === 'recorded' && order.fees !== undefined) {
@@ -580,11 +638,13 @@ export function canceledOrderNotification(input: {
 
 function soldItemSources(
   accountId: string,
+  inboundEventId: string,
   marketplace: Marketplace,
   order: OrderEvent,
 ): SoldItemSource[] {
   return order.items.map((item) => ({
     accountId,
+    inboundEventId,
     connectionId: order.connectionId ?? null,
     marketplace,
     externalListingId: item.externalListingId,

@@ -22,7 +22,12 @@ import {
 } from '@listora/automation';
 import { inTransaction, lockConnections, type DbExecutor, type Marketplace } from '@listora/db';
 import { loadFeatureGate, type FeatureGate } from '@listora/marketplaces';
-import { ImportRefusedError, importsFrom, startListingImport } from '@listora/imports';
+import {
+  ImportRefusedError,
+  importFindings,
+  importsFrom,
+  startListingImport,
+} from '@listora/imports';
 
 /**
  * A marketplace synced this recently is not read again (its sales, its offers, its listings). A
@@ -174,7 +179,7 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     db
       .selectFrom('listing_import')
       .distinctOn('connection_id')
-      .select(['connection_id', 'status', 'imported', 'created_at'])
+      .select(['connection_id', 'status', 'imported', 'merged', 'needs_you', 'created_at'])
       .where('account_id', '=', accountId)
       .where('connection_id', 'in', ids)
       .orderBy('connection_id')
@@ -185,7 +190,7 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
       .select(['connection_id', 'purpose'])
       .where('account_id', '=', accountId)
       .where('connection_id', 'in', ids)
-      .where('purpose', 'in', ['sale_check', 'offer_check', 'listing_import'])
+      .where('purpose', 'in', ['sale_check', 'offer_check', 'listing_import', 'listing_check'])
       .execute(),
     sql<{ key: string }>`
       select key from graphile_worker.jobs
@@ -206,7 +211,10 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     const reading = {
       sales: shown.sales && (work.has('sale_check') || queuedJobs.has(saleCheckJobKey(id))),
       offers: shown.offers && work.has('offer_check'),
-      listings: listings !== undefined && listings.status !== 'finished',
+      // The check of the listings the import no longer showed is part of reading them.
+      listings:
+        (listings !== undefined && listings.status !== 'finished') ||
+        (shown.listings && work.has('listing_check')),
     };
     const lastSyncedAt = latest(
       shown.sales
@@ -250,9 +258,9 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     if (offer?.last_outcome === 'succeeded' && (offer.offers_seen ?? 0) > 0) {
       found.push(count(offer.offers_seen ?? 0, 'offer') + ' waiting');
     }
-    if (listings !== undefined && listings.imported > 0) {
-      found.push(count(listings.imported, 'new listing') + ' imported');
-    }
+    // What the newest read of the listings brought, none of it unseen: new items, listings
+    // joined to items the seller has, and the ones Listora asks about (imports.md).
+    if (listings !== undefined) found.push(...importFindings(listings));
     return {
       ...base,
       state: 'synced',

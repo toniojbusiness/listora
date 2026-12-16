@@ -13,6 +13,8 @@ import type { DbExecutor, ListingImportEntryTable } from '@listora/db';
 import {
   importableMarketplaces,
   importWords,
+  questionFacts,
+  questionWords,
   titleFrom,
   type ListingImportRow,
 } from '@listora/imports';
@@ -109,13 +111,6 @@ export async function importMarketplaces(
 
 type EntryRow = Selectable<ListingImportEntryTable>;
 
-const WHY: Readonly<Record<Reason, string>> = {
-  sku: 'Its code line names this item',
-  photo_and_title: 'A photo and the title look the same',
-  photo: 'A photo looks the same',
-  title: 'The title is the same or nearly',
-};
-
 /** The import's open questions, oldest first, each with the items it may be. */
 export async function importQuestions(
   db: DbExecutor,
@@ -156,6 +151,8 @@ export async function importQuestions(
           .where('item_id', 'in', itemIds)
           .where('position', '=', 0)
           .execute();
+  // Where each item stands now, for the server's words under it (`questionWords`).
+  const facts = await questionFacts(db, { accountId: tenant.accountId, importId }, itemIds);
   const coverUrl = (itemId: string): string | null => {
     const cover = covers.find((photo) => photo.item_id === itemId);
     if (cover?.status !== 'ready') return null;
@@ -175,7 +172,7 @@ export async function importQuestions(
           ...(item.title === null ? {} : { title: item.title }),
           ...(cover === null ? {} : { coverPhotoUrl: cover }),
           reason: candidate.reason,
-          why: WHY[candidate.reason],
+          why: questionWords(entry, candidate, facts),
         },
       ];
     });

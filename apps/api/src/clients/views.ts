@@ -40,9 +40,33 @@ export function clientView(row: ClientRow, itemCount: number): Client {
       row.code_letters,
       Math.min(row.next_code_number, MAX_CLIENT_CODE_NUMBER),
     ),
+    ...(row.details_needed ? { needsDetails: true } : {}),
+    ...(row.sales_count_from_day === null
+      ? {}
+      : {
+          salesCountFrom: row.sales_count_from_day,
+          salesNote: salesNote(row.sales_count_from_day),
+        }),
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
+}
+
+const LONG_DAY = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'UTC',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+});
+
+/**
+ * What a client's page says of a client whose sales count from a day of their own
+ * (docs/features/consignment.md, "From when a client's sales count"), `day` as `YYYY-MM-DD`:
+ * a sale before it stays the seller's own.
+ */
+export function salesNote(day: string): string {
+  const shown = LONG_DAY.format(new Date(`${day}T00:00:00Z`));
+  return `This client's sales count from ${shown}. Earlier sales stay yours.`;
 }
 
 export function pickupView(row: ClientPickupRow, itemCount: number): ClientPickup {

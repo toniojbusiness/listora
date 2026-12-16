@@ -254,7 +254,7 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       needs_you: 0,
       failed: 0,
     });
-    expect(importWords(row)).toEqual({ progress: 'Done', summary: 'Imported 1 from Depop' });
+    expect(importWords(row)).toEqual({ progress: 'Done', summary: 'From Depop: 1 new item' });
     const [item] = await items();
     expect(item).toMatchObject({
       status: 'listed',
@@ -341,7 +341,7 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       ]),
     );
     expect(row).toMatchObject({ status: 'finished', imported: 0, merged: 2 });
-    expect(importWords(row).summary).toBe('Imported 2 from Poshmark');
+    expect(importWords(row).summary).toBe('From Poshmark: 2 joined to items you have');
     expect(entries.map((entry) => [entry.external_listing_id, entry.outcome, entry.match])).toEqual(
       [
         ['posh-dress', 'merged', 'title_photos'],
@@ -382,7 +382,7 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     ]);
     const first = await settled(importId);
     expect(first.row).toMatchObject({ status: 'finished', needs_you: 3 });
-    expect(importWords(first.row).summary).toBe('Imported 0 from Mercari, 3 need you');
+    expect(importWords(first.row).summary).toBe('From Mercari: 3 need your answer');
     const [same, different, skipped] = first.entries;
     expect(same?.candidates).toEqual([{ itemId: dress?.id, reason: 'photo' }]);
 
@@ -419,7 +419,7 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     const before = await items();
     const { row, entries } = await settled(await imported('depop', listings));
     expect(row).toMatchObject({ status: 'finished', imported: 0, already_listed: 1 });
-    expect(importWords(row).summary).toBe('Imported 0 from Depop, 1 already in Listora');
+    expect(importWords(row).summary).toBe('From Depop: 1 already in Listora');
     expect(entries[0]?.item_id).toBe(before[0]?.id);
     expect(await items()).toHaveLength(1);
   });
@@ -562,7 +562,7 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       ]),
     );
     expect(row).toMatchObject({ status: 'finished', imported: 1, failed: 1 });
-    expect(importWords(row).summary).toBe("Imported 1 from Depop, 1 couldn't be imported");
+    expect(importWords(row).summary).toBe("From Depop: 1 new item, 1 couldn't be imported");
     expect(entries[0]).toMatchObject({
       outcome: 'failed',
       error_message:

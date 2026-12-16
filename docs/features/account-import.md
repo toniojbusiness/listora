@@ -90,7 +90,10 @@ Every row keeps the id it had, so a record means the same thing on both servers.
 
 **Consignment.** Every item arrives `unsorted`, so it waits in To sort
 ([clients.md](clients.md)): no client, no client code, no pickup, and no client, pickup, terms,
-or statement is made up. Its sales are the seller's own. A sale from before a client was added
+or statement is made up. (A marketplace import sorts its items itself, by the client code each
+listing carries; the items of accounts that had some in To sort when that began were sorted
+once, [imports.md](imports.md#items-imported-before). A copy loaded after that waits in To
+sort as described here.) Its sales are the seller's own. A sale from before a client was added
 stays the seller's own even after its item is sorted to that client
 ([consignment.md](consignment.md#statements)), so sorting old stock never makes a past sale
 owed.

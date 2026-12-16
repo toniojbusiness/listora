@@ -6226,10 +6226,12 @@ export interface components {
          *     listings for sale, for an import. `label_read`: a read-only read of the shipping labels of
          *     orders that still need a package, for Pack check. `offer_check`: a read-only read of the
          *     offers on the seller's listings. `offer_response`: the seller's confirmed answer to an
-         *     offer, and the read of the offer that confirms it.
+         *     offer, and the read of the offer that confirms it. `listing_check`: a read-only read of the
+         *     own pages of a few listings that an import's read of the seller's listings for sale no
+         *     longer showed, to record whether each sold, ended, or is still for sale.
          * @enum {string}
          */
-        KnownPhoneWorkPurpose: "operation" | "session_check" | "sale_check" | "sale_history" | "listing_import" | "label_read" | "offer_check" | "offer_response";
+        KnownPhoneWorkPurpose: "operation" | "session_check" | "sale_check" | "sale_history" | "listing_import" | "label_read" | "offer_check" | "offer_response" | "listing_check";
         PhoneRunClaim: {
             installationId: components["schemas"]["Id"];
             /** Format: int32 */
@@ -7451,7 +7453,10 @@ export interface components {
         TodayCardKind: components["schemas"]["KnownTodayCardKind"];
         /**
          * @description `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
-         *     `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
+         *     `ship`: a sold item that is not shipped. `sold_unrecorded`: a listing its marketplace shows
+         *     as sold while Listora has no sale of it (the seller marked it as sold there by hand, because
+         *     it sold somewhere else); the seller says where it sold with Mark as sold on the item, or
+         *     relists it. `reconnect`: a marketplace connection only the
          *     seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
          *     The cards about a client's pickup (docs/features/pickups.md), one per pickup:
          *     `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
@@ -7461,7 +7466,7 @@ export interface components {
          *     support views, never a card.
          * @enum {string}
          */
-        KnownTodayCardKind: "delist" | "ship" | "reconnect" | "review_drafts" | "give_back" | "finish_listing" | "pickup_heads_up";
+        KnownTodayCardKind: "delist" | "ship" | "sold_unrecorded" | "reconnect" | "review_drafts" | "give_back" | "finish_listing" | "pickup_heads_up";
         /**
          * @description A `KnownTodayUrgency`, or a level added after this client was built, which clients show
          *     like `normal`.
@@ -7546,7 +7551,8 @@ export interface components {
         /**
          * @description One thing that needs the seller. A card exists only while its work is not done, so it is
          *     gone from the next summary once the work is finished. The kind's own property (`shipment`,
-         *     `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
+         *     `delist`, `connection`, `drafts`, or `pickup`) carries its facts; a `sold_unrecorded` card
+         *     has its `item` and says the rest in its `title` and `detail`.
          */
         TodayCard: {
             /** @description Stable while the card's work is the same, for example `ship:<saleItemId>`. */
@@ -8303,7 +8309,7 @@ export interface components {
             counts: components["schemas"]["ListingImportCounts"];
             /** @description Where it is, in the seller's words ("Reading your Depop listings on your iPhone... 48 so far"). */
             progress: string;
-            /** @description What it did once reading is over ("Imported 42 from Depop, 3 need you"). */
+            /** @description What it did once reading is over, each kind by its count ("From Depop: 39 new items, 2 joined to items you have, 3 need your answer"). */
             summary?: string;
             /** @description Why reading stopped before the last page; the listings read before it still import. */
             stoppedReason?: string;
@@ -9629,6 +9635,25 @@ export interface components {
             itemCount: number;
             /** @description The code this client's next item takes, such as `JR045`. */
             nextCode: components["schemas"]["ClientCode"];
+            /**
+             * @description Present and `true` for a client Listora made from a code on the seller's listings
+             *     (docs/features/imports.md) that still has only its letters for a name: the app asks
+             *     the seller to say who it is. Saving the client under a name of its own ends it.
+             */
+            needsDetails?: boolean;
+            /**
+             * Format: date
+             * @description The day this client's sales count from, in the seller's calendar, when one was set: the
+             *     first of the month for a client Listora made from a code, or the day the client was
+             *     moved to. A sale before it is the seller's own. Left out for a client whose sales count
+             *     from the moment it was added (`createdAt`), as for every client the seller adds.
+             */
+            salesCountFrom?: string;
+            /**
+             * @description A sentence the app shows as given on the client's page, present with `salesCountFrom`:
+             *     `This client's sales count from December 1, 2026. Earlier sales stay yours.`
+             */
+            salesNote?: string;
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
         };
@@ -17882,7 +17907,7 @@ export const sessionCookieSameSiteValues: ReadonlyArray<FlattenedDeepRequired<co
 export const knownExecutionLocationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownExecutionLocation"]> = ["cloud", "phone"];
 export const devicePlatformValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DevicePlatform"]> = ["ios"];
 export const pushEnvironmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PushEnvironment"]> = ["sandbox", "production"];
-export const knownPhoneWorkPurposeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPhoneWorkPurpose"]> = ["operation", "session_check", "sale_check", "sale_history", "listing_import", "label_read", "offer_check", "offer_response"];
+export const knownPhoneWorkPurposeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPhoneWorkPurpose"]> = ["operation", "session_check", "sale_check", "sale_history", "listing_import", "label_read", "offer_check", "offer_response", "listing_check"];
 export const knownSaleStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleStatus"]> = ["detected", "confirmed", "shipped", "canceled", "returned"];
 export const saleSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SaleSort"]> = ["sold_newest", "sold_oldest", "price_high", "price_low", "profit_high"];
 export const knownSaleDetectionSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleDetectionSource"]> = ["webhook", "poll", "email", "manual", "history"];
@@ -17901,7 +17926,7 @@ export const knownInviteStatusValues: ReadonlyArray<FlattenedDeepRequired<compon
 export const knownInviteActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownInviteAction"]> = ["revoke", "restore"];
 export const knownInviteRedemptionStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownInviteRedemptionStatus"]> = ["ready", "email_verification_sent"];
 export const knownSaleEmailStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleEmailStatus"]> = ["unavailable", "not_set_up", "confirming", "working"];
-export const knownTodayCardKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayCardKind"]> = ["delist", "ship", "reconnect", "review_drafts", "give_back", "finish_listing", "pickup_heads_up"];
+export const knownTodayCardKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayCardKind"]> = ["delist", "ship", "sold_unrecorded", "reconnect", "review_drafts", "give_back", "finish_listing", "pickup_heads_up"];
 export const knownTodayUrgencyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayUrgency"]> = ["urgent", "high", "normal"];
 export const knownTodayDestinationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayDestination"]> = ["item", "sale", "marketplaces", "drafts", "pickups"];
 export const knownRefreshCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownRefreshCadence"]> = ["off", "every_72_hours", "daily", "every_few_days", "weekly", "custom"];

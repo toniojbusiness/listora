@@ -503,6 +503,7 @@ describe('activity and sale detection (real Postgres)', () => {
       ['sale_check', 7],
       ['listing_import', 0],
       ['offer_check', 0],
+      ['listing_check', 0],
     ]);
   });
 

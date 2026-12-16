@@ -4,9 +4,9 @@
  * queries in summary.ts load the facts, so every rule is tested without a database.
  *
  * A card exists only while its work is not done, so a card disappears by itself once the seller
- * (or Listora) finishes it: a shipped item, a completed delist, a working connection, a reviewed
- * draft, a pickup's items listed or given back (pickup-cards.ts). Every card is something the
- * seller can do: Listora's own
+ * (or Listora) finishes it: a shipped item, a completed delist, a sale recorded for a listing
+ * that left its shop sold, a working connection, a reviewed draft, a pickup's items listed or
+ * given back (pickup-cards.ts). Every card is something the seller can do: Listora's own
  * background problems (sale checks that fail or stall) go to the owner's alerts and the support
  * views, never to Today.
  */
@@ -22,6 +22,7 @@ import type { PickupCard } from './pickup-cards.ts';
 export const TODAY_CARD_KINDS = [
   'delist',
   'ship',
+  'sold_unrecorded',
   'reconnect',
   'give_back',
   'finish_listing',
@@ -95,6 +96,14 @@ export interface DelistCard extends CardBase {
   remaining: Marketplace[];
 }
 
+export interface SoldUnrecordedCard extends CardBase {
+  kind: 'sold_unrecorded';
+  item: TodayItemRef;
+  /** The listing its marketplace shows as sold. */
+  listingId: string;
+  marketplace: Marketplace;
+}
+
 export interface ReconnectCard extends CardBase {
   kind: 'reconnect';
   connectionId: string;
@@ -109,7 +118,8 @@ export interface ReviewDraftsCard extends CardBase {
   oldestCreatedAt: Date;
 }
 
-export type TodayCard = ShipCard | DelistCard | ReconnectCard | ReviewDraftsCard | PickupCard;
+export type TodayCard =
+  ShipCard | DelistCard | SoldUnrecordedCard | ReconnectCard | ReviewDraftsCard | PickupCard;
 
 const LABEL_MAX_LENGTH = 60;
 
@@ -215,6 +225,46 @@ export function delistCard(run: DelistRunView, item: TodayItemRef): DelistCard |
 
 function isDone(state: DelistResultState): boolean {
   return (DONE_STATES as readonly DelistResultState[]).includes(state);
+}
+
+// Sold, with no sale -------------------------------------------------------------------------
+
+/**
+ * A listing its marketplace shows as sold, of an item that is not sold in Listora, once the
+ * marketplace's own sales were checked and none is the listing's: the seller marked it as sold
+ * there by hand (it sold somewhere else), so only they know where and for how much.
+ */
+export interface SoldUnrecordedFact {
+  listingId: string;
+  marketplace: Marketplace;
+  item: TodayItemRef;
+}
+
+/**
+ * Asks the seller where the item sold, and opens it: Mark as sold there records the sale (and
+ * delists it everywhere else), and relisting it says it did not sell. High, not normal: the
+ * item may still be for sale on another marketplace, and a client's earnings wait on the sale.
+ */
+export function soldUnrecordedCard(fact: SoldUnrecordedFact): SoldUnrecordedCard {
+  const name = MARKETPLACE_NAMES[fact.marketplace];
+  return {
+    kind: 'sold_unrecorded',
+    id: `sold_unrecorded:${fact.listingId}`,
+    urgency: 'high',
+    title: `Where did ${itemLabel(fact.item)} sell?`,
+    detail: `${name} shows its listing as sold, but Listora has no sale for it. Open it and tap Mark as sold to say where it sold. If it didn't sell, relist it on ${name}.`,
+    action: {
+      label: 'Open item',
+      destination: 'item',
+      itemId: fact.item.id,
+      saleId: null,
+      connectionId: null,
+      clientId: null,
+    },
+    item: fact.item,
+    listingId: fact.listingId,
+    marketplace: fact.marketplace,
+  };
 }
 
 // Reconnect -----------------------------------------------------------------------------------

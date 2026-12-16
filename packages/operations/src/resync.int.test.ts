@@ -19,7 +19,7 @@ import {
 import { sampleListingContent } from '@listora/marketplaces/testing';
 
 import { remoteSnapshot } from './evidence.ts';
-import { runListingResync, type ListingResyncPayload } from './resync.ts';
+import { recordListingRead, runListingResync, type ListingResyncPayload } from './resync.ts';
 import { createEngineHarness, type EngineHarness, type ListingRow } from './test-support.ts';
 
 describe('listing drift resync on eBay', () => {
@@ -165,5 +165,130 @@ describe('listing drift resync on eBay', () => {
     // The earlier read said "ended", this one shows it active as the row does.
     expect(await runListingResync(deps(), payload, signal())).toBe('unchanged');
     expect(await harness.listing(listing.id)).toMatchObject({ status: 'active' });
+  });
+});
+
+describe('a read made elsewhere, recorded as the resync records its own (real Postgres)', () => {
+  let harness: EngineHarness;
+
+  beforeAll(async () => {
+    harness = await createEngineHarness('resync_read');
+  });
+
+  afterAll(async () => {
+    await harness.close();
+  });
+
+  /** An active listing on a listed item, last read at revision 10. */
+  async function activeListing(): Promise<ListingRow> {
+    const listing = await harness.createListing('depop');
+    await harness.db
+      .updateTable('inventory_item')
+      .set({ status: 'listed' })
+      .where('id', '=', listing.item_id)
+      .execute();
+    return harness.db
+      .updateTable('marketplace_listing')
+      .set({
+        status: 'active',
+        external_listing_id: `shop-item-${listing.id}`,
+        listed_at: new Date('2026-12-01T12:00:00.000Z'),
+        last_verified_at: new Date('2026-12-10T12:00:00.000Z'),
+        remote_revision: 10,
+        remote_snapshot: jsonb(remoteSnapshot(shown(`shop-item-${listing.id}`, 'active', 10))),
+      })
+      .where('id', '=', listing.id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+  }
+
+  /** The listing as a read shows it. */
+  function shown(slug: string, status: 'active' | 'sold' | 'ended', revision: number) {
+    return {
+      found: true as const,
+      externalListingId: slug,
+      externalUrl: `https://www.depop.com/products/${slug}/`,
+      status,
+      title: null,
+      description: 'Plaid skirt.',
+      priceCents: 2400,
+      currency: 'USD' as const,
+      revision,
+      refreshedAt: null,
+    };
+  }
+
+  const itemStatus = async (listing: ListingRow) =>
+    (
+      await harness.db
+        .selectFrom('inventory_item')
+        .select('status')
+        .where('id', '=', listing.item_id)
+        .executeTakeFirstOrThrow()
+    ).status;
+
+  it('records a listing that reads sold, and leaves its item neither sold nor ready', async () => {
+    const listing = await activeListing();
+    const slug = listing.external_listing_id ?? '';
+    expect(await recordListingRead(harness.db, listing, shown(slug, 'sold', 20))).toBe('updated');
+    const updated = await harness.listing(listing.id);
+    expect(updated).toMatchObject({ status: 'sold', remote_revision: 20 });
+    expect(updated.remote_snapshot).toMatchObject({ status: 'sold' });
+    expect(updated.ended_at).toBeInstanceOf(Date);
+    expect(updated.last_verified_at?.getTime()).toBeGreaterThan(
+      listing.last_verified_at?.getTime() ?? 0,
+    );
+    // Only a sale decides that an item sold; a listing that shows it sold keeps it off "ready".
+    expect(await itemStatus(listing)).toBe('listed');
+  });
+
+  it('ends a listing the marketplace says is gone, and its item is ready to list again', async () => {
+    const listing = await activeListing();
+    expect(
+      await recordListingRead(harness.db, listing, { found: false, authoritative: true }),
+    ).toBe('updated');
+    expect(await harness.listing(listing.id)).toMatchObject({ status: 'ended' });
+    expect(await itemStatus(listing)).toBe('ready');
+  });
+
+  it('decides nothing from a listing that was not found without the marketplace saying it is gone', async () => {
+    const listing = await activeListing();
+    expect(
+      await recordListingRead(harness.db, listing, { found: false, authoritative: false }),
+    ).toBe('inconclusive');
+    expect(await harness.listing(listing.id)).toMatchObject({
+      status: 'active',
+      ended_at: null,
+      last_verified_at: listing.last_verified_at,
+    });
+    expect(await itemStatus(listing)).toBe('listed');
+  });
+
+  it('only confirms a listing that reads as the row says', async () => {
+    const listing = await activeListing();
+    const slug = listing.external_listing_id ?? '';
+    expect(await recordListingRead(harness.db, listing, shown(slug, 'active', 10))).toBe(
+      'unchanged',
+    );
+    const confirmed = await harness.listing(listing.id);
+    expect(confirmed).toMatchObject({ status: 'active', remote_revision: 10 });
+    expect(confirmed.last_verified_at?.getTime()).toBeGreaterThan(
+      listing.last_verified_at?.getTime() ?? 0,
+    );
+  });
+
+  it('never records a read older than the newest it has seen, or one of a listing with a change under way', async () => {
+    const stale = await activeListing();
+    expect(
+      await recordListingRead(harness.db, stale, shown(stale.external_listing_id ?? '', 'sold', 5)),
+    ).toBe('stale');
+    expect(await harness.listing(stale.id)).toMatchObject({ status: 'active' });
+
+    const busy = await activeListing();
+    await harness.enqueue(busy, 'price', { priceCents: 3100, currency: 'USD' });
+    expect(
+      await recordListingRead(harness.db, busy, shown(busy.external_listing_id ?? '', 'sold', 20)),
+    ).toBe('busy');
+    expect(await harness.listing(busy.id)).toMatchObject({ status: 'active' });
   });
 });

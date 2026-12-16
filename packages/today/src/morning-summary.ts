@@ -133,6 +133,9 @@ function summaryParts(cards: readonly TodayCard[]): string[] {
     );
   }
 
+  const unrecorded = of('sold_unrecorded').length;
+  if (unrecorded > 0) parts.push(`say where ${plural(unrecorded, 'item')} sold`);
+
   const reconnect = of('reconnect');
   if (reconnect.length > 0) {
     const names = [...new Set(reconnect.map((card) => MARKETPLACE_NAMES[card.marketplace]))];

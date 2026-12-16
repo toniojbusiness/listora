@@ -7,7 +7,10 @@
  * codes of one client are handed out one after another: unique, and gapless unless the seller
  * types a code that skips ahead.
  */
+import { sql } from 'kysely';
+
 import type { DbTransaction } from './database.ts';
+import { CLIENT_COLORS, type ClientColor } from './values.ts';
 
 /** The letters a client's codes start with: 2 to 4 capitals. */
 export const CLIENT_CODE_LETTERS_PATTERN = /^[A-Z]{2,4}$/;
@@ -17,6 +20,8 @@ export const CLIENT_CODE_PATTERN = /^([A-Z]{2,4})([0-9]{3}|[1-9][0-9]{3,5})$/;
 export const MAX_CLIENT_CODE_NUMBER = 999_999;
 /** The last number an account's client counter can give out. */
 export const MAX_CLIENT_NUMBER = 999_999;
+/** An account has at most this many clients, so the list of them is always one answer. */
+export const MAX_CLIENTS = 200;
 
 export class ClientCodeAllocationError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -178,6 +183,63 @@ export async function clientCodeTaken(
     .where('client_code', '=', code);
   if (exceptItemId !== undefined) query = query.where('id', '<>', exceptItemId);
   return (await query.executeTakeFirst()) !== undefined;
+}
+
+/** The shade the fewest of the account's clients have, the list's first among equals. */
+export function leastUsedClientColor(clients: readonly { color: ClientColor }[]): ClientColor {
+  const used = Map.groupBy(clients, (client) => client.color);
+  let best: ClientColor = CLIENT_COLORS[0];
+  for (const color of CLIENT_COLORS) {
+    if ((used.get(color)?.length ?? 0) < (used.get(best)?.length ?? 0)) best = color;
+  }
+  return best;
+}
+
+/**
+ * Brings the reference of these items' listings that were never posted in step with the items'
+ * codes, after a code changed (docs/features/clients.md, "The code in a listing"): the client
+ * code, else the system code. A listing is never posted while it is a `draft` no marketplace
+ * listing was ever named for, and none of its operations but canceled ones exists (a canceled
+ * one never reached the marketplace). Every other listing keeps the reference it was posted
+ * with, whatever happens to the item's code: that line is how the scripts find it again, so
+ * changing it could post the item twice.
+ */
+export async function followItemCodes(
+  trx: DbTransaction,
+  accountId: string,
+  itemIds: readonly string[],
+): Promise<void> {
+  if (itemIds.length === 0) return;
+  await trx
+    .updateTable('marketplace_listing')
+    .set({
+      external_sku: (eb) =>
+        eb
+          .selectFrom('inventory_item')
+          .select(
+            sql<string>`coalesce(inventory_item.client_code, inventory_item.sku)`.as('reference'),
+          )
+          .whereRef('inventory_item.account_id', '=', 'marketplace_listing.account_id')
+          .whereRef('inventory_item.id', '=', 'marketplace_listing.item_id'),
+    })
+    .where('account_id', '=', accountId)
+    .where('item_id', 'in', itemIds)
+    .where('status', '=', 'draft')
+    .where('external_listing_id', 'is', null)
+    .where('pending_external_listing_id', 'is', null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('marketplace_operation as operation')
+            .select('operation.id')
+            .whereRef('operation.account_id', '=', 'marketplace_listing.account_id')
+            .whereRef('operation.listing_id', '=', 'marketplace_listing.id')
+            .where('operation.status', '<>', 'canceled'),
+        ),
+      ),
+    )
+    .execute();
 }
 
 function isCheckViolation(error: unknown, constraint: string): boolean {

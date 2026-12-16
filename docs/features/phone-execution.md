@@ -361,7 +361,9 @@ side in 11 to 13 s.
 - `marketplace_connection.runs_on` and `phone_device_id`: where a connection's automated steps
   run.
 - `phone_work`: work handed to the phone (an operation step, a session check, a sale check, a
-  history read, an import page with its `import_id`, a read of the offers, or an answer to one
+  history read, an import page with its `import_id`, the check of the listings that import no
+  longer showed (`listing_check`, [imports.md](imports.md#listings-that-left-the-shop)), a read
+  of the offers, or an answer to one
   with its `offer_response_id`), since when it waits, its lease, and the
   answered calls of the run under way. A trigger (`phone_work_notify`, migration
   `20261027195355_phone_work_notify`) notifies the `phone_work` channel with the account's id when

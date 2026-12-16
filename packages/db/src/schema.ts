@@ -631,6 +631,17 @@ export interface MarketplaceListingTable {
    * it (docs/features/marketplace-linking.md#relinking-another-shop). Only without a connection.
    */
   shop_unlinked_at: NullableTimestamp;
+  /**
+   * When the listing's own page was last read because its shop's list of listings for sale no
+   * longer showed it (docs/features/imports.md, "Listings that left the shop"); null until then.
+   */
+  absent_checked_at: NullableTimestamp;
+  /**
+   * When such a read found the listing sold while Listora had no sale of its item. The seller is
+   * asked where it sold while the listing still says sold since then and no sale of the item was
+   * recorded since (`listingSoldUnrecorded` in `@listora/sales`).
+   */
+  sold_unrecorded_at: NullableTimestamp;
 }
 
 export interface MarketplaceOperationTable {
@@ -1189,7 +1200,10 @@ export interface PhoneWorkTable {
   pending_call: NullableJsonb<JsonObject>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
-  /** The import a `listing_import` reads the next page of. */
+  /**
+   * The import a `listing_import` reads the next page of, or whose read showed a
+   * `listing_check` its listings missing.
+   */
   import_id: Nullable<string>;
   /** The seller's answer to an offer that an `offer_response` sends. */
   offer_response_id: Nullable<string>;
@@ -1241,6 +1255,11 @@ export interface ListingImportEntryTable {
   error_message: Nullable<string>;
   /** The seller said it is an item of its own: imported without matching it again. */
   new_item: Generated<boolean>;
+  /**
+   * The order's event, for a sold listing the seller is asked about (a sale check's, not a
+   * listing the import's pages read): the worker records the sale as the seller answers.
+   */
+  sale_event_id: Nullable<string>;
   settled_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
@@ -1684,6 +1703,19 @@ export interface ClientTable {
   payout_label: Nullable<string>;
   /** Their handle there; only with `payout_label`. */
   payout_handle: Nullable<string>;
+  /**
+   * The import made this client from a code in the seller's listings, and it still has only
+   * its letters for a name (docs/features/imports.md, "Client codes").
+   */
+  details_needed: Generated<boolean>;
+  /**
+   * From when the client's sales count for it: a sale is the client's only when it sold at or
+   * after this moment (`SOLD_FOR_CLIENT` in @listora/sales). Null: from the moment the client
+   * was added (`created_at`), as for every client the seller adds.
+   */
+  sales_count_from: NullableTimestamp;
+  /** The day `sales_count_from` begins, in the seller's time zone; set exactly when it is. */
+  sales_count_from_day: Nullable<DateString>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -1694,6 +1726,26 @@ export interface ClientPickupTable {
   account_id: string;
   client_id: string;
   picked_up_on: DateString;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/**
+ * The one sort of the items imported before client codes were read from listings
+ * (docs/features/imports.md, "Items imported before"): an account owed it, and what it did,
+ * in counts only.
+ */
+export interface ImportedItemSortTable {
+  account_id: string;
+  /** Null until the account's items are sorted. */
+  finished_at: NullableTimestamp;
+  clients_made: Generated<number>;
+  to_clients: Generated<number>;
+  /** Of `to_clients`: items whose code another item has, so they have none. */
+  codes_taken: Generated<number>;
+  to_own: Generated<number>;
+  /** Items whose listings name more than one client; they stay unsorted. */
+  left_unsorted: Generated<number>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -1936,6 +1988,7 @@ export interface Database {
   client: ClientTable;
   client_pickup: ClientPickupTable;
   client_agreement_page: ClientAgreementPageTable;
+  imported_item_sort: ImportedItemSortTable;
   // Slot: pickups and the 90-day clock (piece P2) ----------------------------------------------
   // (end of the pickups slot)
   //

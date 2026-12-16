@@ -67,16 +67,17 @@ like Reports' year).
   `sale_item`, and `fee_line` each time (`loadOpenLines`), so the sales code has no hook and an
   open statement always shows today's fees. Only sales that stand count (detected, confirmed,
   or shipped); a sale canceled or returned before it was paid simply has no line.
-- **A sale from before the client was added is the seller's own.** A sale counts for a client
-  only when it sold on or after the moment the client was added (`SOLD_FOR_CLIENT` in
-  `store.ts`: the client's `created_at` is not after the sale's `sold_at`). Every query that
-  says whose a sale is selects `SALE_CLIENT_ID`, never the item's `client_id` alone:
-  `loadSaleRows` here (the split on a sale, statements, payday, take-home, the backup's money
-  columns, the client update) and the sold items of the profit dashboard, Today's money, and
-  Reports (`soldItemRows`, `salesExportRows`), where such a sale also keeps the item's own
-  cost. So sorting old stock to a client (the items an [account import](account-import.md)
-  leaves in To sort) never turns a past sale into money owed: that sale has no line and stays
-  in the seller's own profit, as it was the day it sold.
+- **A sale from before the client's sales count is the seller's own.** A sale counts for a
+  client only when it sold at or after the moment the client's sales count from
+  (`SOLD_FOR_CLIENT` in `@listora/sales`, [below](#from-when-a-clients-sales-count)): for a
+  client the seller adds, the moment it was added. Every query that says whose a sale is
+  selects `SALE_CLIENT_ID`, never the item's `client_id` alone: `loadSaleRows` here (the split
+  on a sale, statements, payday, take-home, the backup's money columns, the client update) and
+  the sold items of the profit dashboard, Today's money, and Reports (`soldItemRows`,
+  `salesExportRows`), where such a sale also keeps the item's own cost. So sorting old stock to
+  a client (the items an [account import](account-import.md) leaves in To sort) never turns a
+  past sale into money owed: that sale has no line and stays in the seller's own profit, as it
+  was the day it sold.
 - **What a month holds.** Every line not paid yet that fell on or before the month's last day
   (`linesThrough`). What an earlier month left unpaid is carried onto it and marked
   `carriedOver`: a sale recorded late, a return after payout, a month whose total was nothing
@@ -98,6 +99,47 @@ like Reports' year).
 - **Lists.** `listClientStatements` gives a client's open months (from the first month with an
   unpaid line through the current one) and the paid ones; `getPayday` gives every client's
   statement for a month, by client number, with the totals owed and already paid.
+
+### From when a client's sales count
+
+Each client has its own moment its sales count from, and one rule reads it
+(`SOLD_FOR_CLIENT`: `coalesce(client.sales_count_from, client.created_at) <= sale.sold_at`).
+
+- **A client the seller adds** has none of its own (`sales_count_from` is null): its sales
+  count from the moment it was added, to the second. A sale an hour before she added the
+  client is hers.
+- **A client an import makes** from a code on her listings
+  ([imports.md](imports.md#from-when-a-clients-sales-count)) counts from the first of the
+  month the import made it in, in the seller's time zone: that month's sales of its items have
+  lines, and every earlier month stays the seller's own.
+- **Moved by the operator**, for a seller who asks: `setClientSalesFrom` (`@listora/db`,
+  `client-sales-from.ts`) sets a day on the seller's calendar, or puts the client back to the
+  moment it was added. Nothing else is written: the statements are computed from the sales
+  each time they are read, so from the next read the sales from that day on are on the
+  client's open statements, and the ones before it are not. One move is refused: to a day
+  after a sale already paid out to the client, whose payout would then be for a sale the
+  client no longer has (undo the payout first).
+
+  ```sh
+  npm run admin -- client-sales-from list --account <account id>
+  npm run admin -- client-sales-from set --account <account id> --client 2 \
+    --day 2026-12-01 --time-zone America/New_York --actor <name> --reason <text>
+  npm run admin -- client-sales-from set --account <account id> --client 2 --when-added \
+    --actor <name> --reason <text>
+  ```
+
+  The commands name a client by number and print days and counts only (how many of the
+  client's sold items count before and after). Each move is in the account's audit log
+  (`client.sales_count_from_changed`) and the operator log (`client_sales_from_changed`).
+
+When a client has a day of its own, `client.sales_count_from_day` keeps it as the seller's
+calendar had it, and the client's page says it in the server's words (`Client.salesCountFrom`,
+`Client.salesNote`): "This client's sales count from December 1, 2026. Earlier sales stay
+yours." `created_at` stays the moment the client was added, which the client updates count a
+client's time from ([client-updates.md](client-updates.md)).
+
+The migration (`20261216053717_imported_client_codes`) set no day on any client: every client
+that existed counts sales exactly as before.
 
 ### Estimated fees
 
@@ -241,6 +283,14 @@ iPhone, and later the web.
 
 Nothing to switch on and no credential.
 
+- `apps/api/src/clients/sales-from.int.test.ts`, on Postgres through the API: a client the
+  seller added counts from the moment it was added; its day moved to the first of the month
+  (the sale earlier that day counts, 6:30 pm on the last day of the month before in the
+  seller's time zone does not), moved again, and put back; another client untouched; a move
+  past a paid-out sale refused until the payout is undone.
+  `apps/admin/src/client-sales-from.int.test.ts` has the commands, and
+  `packages/shared/src/zoned-time.test.ts` the first moment of a day and of a month in a time
+  zone (clock changes, a skipped midnight).
 - `packages/consignment/src/*.test.ts`: the golden cases. The $100 and $200 examples, exactly
   $150.00 and $150.01, a bundle, rounding that always adds up (every net and rate), a negative
   net, estimated fees flagged and a typed payout standing in for them, a return after payout
@@ -285,6 +335,9 @@ Migration `20261214022756_consignment`.
 - `consignment_payout`: the statement's `paid_on`, `amount_cents` (more than zero), the client's
   `method_label` and `method_handle` that day, and a `note`.
 - The trigger `inventory_item_paid_out_stays` on `inventory_item.client_id`.
+- `client.sales_count_from` and `client.sales_count_from_day` (migration
+  `20261216053717_imported_client_codes`): the moment a client's sales count from and its day,
+  both null for a client that counts from the moment it was added.
 
 Everything goes with the account when it is deleted (foreign-key cascade). A payout's method is
 a label and a handle, never an account or card number, as on the client's profile.
@@ -298,8 +351,9 @@ a label and a handle, never an account or card number, as on the client's profil
   yet seen at the largest text size or on an iPad simulator.
 - **A client who owes and has nothing left to sell.** A return after payout with no later sale
   stays on the open statement; there is no way to mark it settled by hand.
-- **A sale from before its client was added** has no line, and there is no way to give it
-  one: a seller who owes a client for such a sale settles it outside Listora.
+- **A sale from before its client's sales count** has no line. The operator can move the
+  client's day back ([above](#from-when-a-clients-sales-count)); the app has no screen for it
+  yet (`Client.salesCountFrom` is read only).
 - **Supplies in the expenses list.** `listExpenses` takes no category yet; the supplies log has
   its own endpoint.
 - **Legal and tax** (sales tax, year-end forms for clients) are out of scope: Listora keeps

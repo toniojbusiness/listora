@@ -1,6 +1,8 @@
+import { jsonb } from '@listora/db';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import type { DelistCard, ShipCard } from './cards.ts';
+import type { DelistCard, ShipCard, SoldUnrecordedCard } from './cards.ts';
 import { saveSummarySettings } from './settings.ts';
 import { loadToday } from './summary.ts';
 import { createTodayHarness, type TodayHarness } from './test-support.ts';
@@ -230,6 +232,201 @@ describe('the Today summary (real Postgres)', () => {
       .execute();
     const summary = await loadToday(harness.db, accountId, now());
     expect(summary.cards).toEqual([]);
+  });
+
+  describe('sold, with no sale', () => {
+    const MINUTE = 60_000;
+
+    /** A linked Depop shop, and an item listed there whose listing was read as sold then. */
+    async function soldListing(accountId: string, title: string, readAt: Date, ofItemId?: string) {
+      const existing = await harness.db
+        .selectFrom('marketplace_connection')
+        .select('id')
+        .where('account_id', '=', accountId)
+        .where('marketplace', '=', 'depop')
+        .executeTakeFirst();
+      const connectionId =
+        existing?.id ??
+        (
+          await harness.db
+            .insertInto('marketplace_connection')
+            .values({
+              account_id: accountId,
+              marketplace: 'depop',
+              mode: 'automation',
+              status: 'connected',
+              token_ciphertext: Buffer.from('sealed session'),
+            })
+            .returning('id')
+            .executeTakeFirstOrThrow()
+        ).id;
+      const itemId = ofItemId ?? (await harness.item(accountId, { status: 'listed', title })).id;
+      const listingId = await harness.listing(accountId, itemId, 'depop', {
+        status: 'sold',
+        connectionId,
+      });
+      await harness.db
+        .updateTable('marketplace_listing')
+        .set({ ended_at: readAt, sold_unrecorded_at: readAt })
+        .where('id', '=', listingId)
+        .execute();
+      return { connectionId, itemId, listingId };
+    }
+
+    /** A sale check of the connection that got through, started at `startedAt`. */
+    async function saleCheck(
+      accountId: string,
+      connectionId: string,
+      startedAt: Date,
+      outcome: 'succeeded' | 'failed' = 'succeeded',
+    ): Promise<void> {
+      await harness.db
+        .insertInto('sale_check_run')
+        .values({
+          account_id: accountId,
+          connection_id: connectionId,
+          marketplace: 'depop',
+          kind: 'scheduled',
+          reason: 'sync',
+          host: 'phone',
+          started_at: startedAt,
+          finished_at: startedAt,
+          outcome,
+          ...(outcome === 'succeeded'
+            ? { orders_seen: 0, items_seen: 0, new_orders: 0 }
+            : { error_code: 'element_missing', error_message: "Depop's page changed." }),
+        })
+        .execute();
+    }
+
+    const asked = async (accountId: string) =>
+      (await loadToday(harness.db, accountId, now())).cards.filter(
+        (card): card is SoldUnrecordedCard => card.kind === 'sold_unrecorded',
+      );
+
+    it("asks where it sold only once the marketplace's own sales were checked since and none waits to be recorded", async () => {
+      const accountId = await harness.account();
+      const skirt = await soldListing(accountId, 'Plaid skirt', ago(10 * MINUTE));
+      // Depop's sales were last looked at before its page read sold: a buyer may have bought it.
+      await saleCheck(accountId, skirt.connectionId, ago(20 * MINUTE));
+      expect(await asked(accountId)).toEqual([]);
+      // A check that did not get through says nothing either.
+      await saleCheck(accountId, skirt.connectionId, ago(8 * MINUTE), 'failed');
+      expect(await asked(accountId)).toEqual([]);
+      // One that got through since found no sale of it: only the seller knows.
+      await saleCheck(accountId, skirt.connectionId, ago(5 * MINUTE));
+      expect(await asked(accountId)).toEqual([
+        expect.objectContaining({
+          id: `sold_unrecorded:${skirt.listingId}`,
+          urgency: 'high',
+          title: 'Where did Plaid skirt sell?',
+          marketplace: 'depop',
+          listingId: skirt.listingId,
+          action: expect.objectContaining({ destination: 'item', itemId: skirt.itemId }) as unknown,
+        }),
+      ]);
+
+      // A Depop sale a check handed over still waits to be recorded: it may be this one.
+      const event = await harness.db
+        .insertInto('inbound_event')
+        .values({
+          account_id: accountId,
+          source: 'poll',
+          marketplace: 'depop',
+          provider_event_id: 'order:1001',
+          payload: jsonb({}),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      expect(await asked(accountId)).toEqual([]);
+      // One that has waited for over an hour no longer holds the question back.
+      await sql`
+        update inbound_event set created_at = ${ago(2 * HOUR)} where id = ${event.id}
+      `.execute(harness.db);
+      expect(await asked(accountId)).toHaveLength(1);
+    });
+
+    it('stops asking once the seller answers, or the listing or its item moves on', async () => {
+      const accountId = await harness.account();
+      const read = ago(10 * MINUTE);
+      const answered = await soldListing(accountId, 'Answered tee', read);
+      const relisted = await soldListing(accountId, 'Relisted tee', read);
+      const endedSince = await soldListing(accountId, 'Sold again tee', read);
+      const pickup = await harness.clientPickup(accountId, '2026-09-01');
+      const clientItem = await harness.pickupItem(accountId, pickup, 'listed');
+      const givenBack = await soldListing(accountId, 'Given back tee', read, clientItem.id);
+      const archived = await soldListing(accountId, 'Archived tee', read);
+      const open = await soldListing(accountId, 'Open tee', new Date(read.getTime() + MINUTE));
+      await saleCheck(accountId, open.connectionId, ago(5 * MINUTE));
+      // The longest sold first.
+      expect((await asked(accountId)).map((card) => card.item.id)).toEqual([
+        answered.itemId,
+        relisted.itemId,
+        endedSince.itemId,
+        givenBack.itemId,
+        archived.itemId,
+        open.itemId,
+      ]);
+
+      // Mark as sold: a sale of the item recorded since, here on another marketplace.
+      await harness.sale(accountId, 'poshmark', [{ itemId: answered.itemId }]);
+      // Relisted: the listing is for sale again.
+      await harness.db
+        .updateTable('marketplace_listing')
+        .set({ status: 'active', ended_at: null })
+        .where('id', '=', relisted.listingId)
+        .execute();
+      // For sale again and sold since by a sale Listora recorded: the old read says nothing now.
+      await harness.db
+        .updateTable('marketplace_listing')
+        .set({ ended_at: ago(MINUTE) })
+        .where('id', '=', endedSince.listingId)
+        .execute();
+      await harness.db
+        .updateTable('inventory_item')
+        .set({ returned_on: '2026-12-01' })
+        .where('id', '=', givenBack.itemId)
+        .execute();
+      await harness.db
+        .updateTable('inventory_item')
+        .set({ status: 'archived', pre_archive_status: 'listed' })
+        .where('id', '=', archived.itemId)
+        .execute();
+      expect((await asked(accountId)).map((card) => card.item.id)).toEqual([open.itemId]);
+
+      // A sale recorded since that was canceled still answered it: its own "Relist it?" asks.
+      await harness.sale(accountId, 'poshmark', [{ itemId: open.itemId }]);
+      await harness.db
+        .updateTable('sale')
+        .set({ status: 'canceled', canceled_at: new Date() })
+        .where('account_id', '=', accountId)
+        .execute();
+      await harness.setItemStatus(accountId, open.itemId, 'ready');
+      expect(await asked(accountId)).toEqual([]);
+    });
+
+    it('never asks about a listing Listora took down for a sale, or one no read found sold', async () => {
+      const accountId = await harness.account();
+      const connectionId = (await soldListing(accountId, 'Marker tee', ago(HOUR))).connectionId;
+      await harness.db
+        .deleteFrom('marketplace_listing')
+        .where('account_id', '=', accountId)
+        .execute();
+      // Sold with no read that found it so (Listora marked it sold itself after a sale elsewhere,
+      // and that sale was canceled since): the sale's own "Relist it?" covers it.
+      const item = await harness.item(accountId, { status: 'ready', title: 'Delisted jeans' });
+      const listingId = await harness.listing(accountId, item.id, 'depop', {
+        status: 'sold',
+        connectionId,
+      });
+      await harness.db
+        .updateTable('marketplace_listing')
+        .set({ ended_at: ago(HOUR) })
+        .where('id', '=', listingId)
+        .execute();
+      await saleCheck(accountId, connectionId, ago(5 * MINUTE));
+      expect(await asked(accountId)).toEqual([]);
+    });
   });
 
   it('counts the drafts into one card', async () => {

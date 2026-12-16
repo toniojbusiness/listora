@@ -316,6 +316,36 @@ describe('sync (real Postgres)', () => {
     });
     const later = await api.call('getSyncStatus', { token });
     expect(later.body.data[0]?.statusText).toBe('No new sales, 1 offer waiting');
+
+    // The check of the listings the last import no longer showed is part of reading them.
+    const read = await api.db
+      .insertInto('listing_import')
+      .values({
+        account_id: accountId,
+        connection_id: ids.depop ?? '',
+        marketplace: 'depop',
+        host: 'phone',
+        status: 'finished',
+        read_at: sql<Date>`now()`,
+        finished_at: sql<Date>`now()`,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await api.db
+      .insertInto('phone_work')
+      .values({
+        account_id: accountId,
+        connection_id: ids.depop ?? '',
+        marketplace: 'depop',
+        purpose: 'listing_check',
+        import_id: read.id,
+      })
+      .execute();
+    const checking = await api.call('getSyncStatus', { token });
+    expect(checking.body.data[0]).toMatchObject({
+      state: 'syncing',
+      statusText: 'Reading your listings...',
+    });
   });
 
   it('shows another account nothing', async () => {
