@@ -104,6 +104,7 @@ import {
   DEFAULT_PHONE_QUEUE,
   PACED_ERROR_CODES,
   PHONE_UNAVAILABLE_ERROR,
+  phoneOperationPriority,
   phoneWorkOf,
   queueOperationForPhone,
   removePhoneWork,
@@ -632,7 +633,7 @@ async function claimStep(
       const waitingSince = await queueOperationForPhone(trx, op, {
         connectionId,
         marketplace: listing.marketplace,
-        priority: operationPriority(op),
+        priority: phoneOperationPriority(op),
       });
       const waited = Date.now() - waitingSince.getTime();
       if (waited >= settings.maxWaitMs) {

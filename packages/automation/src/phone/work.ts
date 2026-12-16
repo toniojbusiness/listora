@@ -81,7 +81,8 @@ import { assertNever, createLogger, type Logger } from '@listora/shared';
 import { AutomationReadError } from '../adapter/automation-adapter.ts';
 
 import type { AutomationSessions, SessionRequest } from '../adapter/sessions.ts';
-import { rateLimitWait, runOutcome, runSteps } from '../adapter/runner-sessions.ts';
+import { rateLimitWait, runUseOf } from '../adapter/run-budget.ts';
+import { runOutcome, runSteps } from '../adapter/runner-sessions.ts';
 import {
   isAutomatedMarketplace,
   standInProfile,
@@ -839,6 +840,7 @@ async function advance(
       return state(work, null);
     }
     const pending = explored.pending;
+    const key = { accountId: work.account_id, connectionId: work.connection_id };
     const readOnly = await isReadOnlyConnection(trx, work);
     if (readOnly && isWriteCall(pending.request.call)) {
       // Answered by the server: Listora never changes a read-only account
@@ -861,8 +863,10 @@ async function advance(
       ? null
       : await rateLimitWait(
           trx,
-          { accountId: work.account_id, connectionId: work.connection_id },
+          key,
           profileFor(deps, pending.request).limits,
+          // How far the run may fill the limits depends on who it is for (run-budget.ts).
+          await runUseOf(trx, key, pending.request),
         );
     if (limited !== null) {
       // Answered by the server: the seller's account had its share of runs for now.

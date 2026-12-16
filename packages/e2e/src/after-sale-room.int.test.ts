@@ -269,7 +269,7 @@ describe('room for the delist after a sale (the local stack: real API and worker
       .orderBy('id')
       .execute();
 
-  it('ends the Depop listing of an item that sold on eBay at once in a full hour, ahead of what waits for the device, and leaves every item, code and client as she set them', async () => {
+  it('ends the Depop listing of an item that sold on eBay at once in a full hour, ahead of the read that waits for the device, and leaves every item, code and client as she set them', async () => {
     onTestFailed(() => {
       process.stderr.write(`the app ran: ${JSON.stringify(app.ran)}\n`);
     });
@@ -344,13 +344,34 @@ describe('room for the delist after a sale (the local stack: real API and worker
     };
     const full = await countedRuns();
 
-    // The jacket sells on eBay. Listora learns of it from eBay's orders and records the sale.
+    // The second read of her listings still has a page to read, which waits for the device.
+    // While the app is busy elsewhere for a moment, the jacket sells on eBay: Listora learns of
+    // it from eBay's orders, records the sale, and hands the device the delist on Depop.
+    app.pause();
     stack.fakeEbay.sell(onEbay.external_listing_id ?? '');
     await addJob(stack.db, {
       task: 'ebay_order_poll',
       payload: {},
       jobKey: `test-order-poll:${randomUUID()}`,
     });
+    const waiting = () =>
+      stack.db
+        .selectFrom('phone_work')
+        .select(['purpose', 'operation_id', 'priority'])
+        .where('account_id', '=', accountId)
+        .orderBy('priority')
+        .execute();
+    await waitFor(
+      waiting,
+      (rows) => rows.some((row) => row.purpose === 'operation'),
+      'the delist on Depop to reach the device',
+    );
+    await sql`update phone_work set due_at = now() where account_id = ${accountId}`.execute(
+      stack.db,
+    );
+    expect((await waiting()).map((row) => row.purpose)).toEqual(['operation', 'listing_import']);
+    const ranBefore = app.ran.length;
+    app.resume();
     const delist = await waitFor(
       () =>
         stack.db
@@ -361,8 +382,19 @@ describe('room for the delist after a sale (the local stack: real API and worker
           .where('origin', '=', 'auto_delist')
           .executeTakeFirst(),
       (op) => op !== undefined && op.status !== 'queued' && op.status !== 'running',
-      'the delist on Depop to start',
+      'the delist on Depop to run',
     );
+    await settled();
+
+    // The device took the delist first, ahead of the page that had waited longer. The page was
+    // not handed to it at all: asked for again, it was put off again, without a run.
+    expect(app.ran.slice(ranBefore)).toEqual([{ purpose: 'operation', operationId: delist?.id }]);
+    const putOff = await stack.db
+      .selectFrom('phone_work')
+      .select(['purpose', sql<boolean>`due_at > now()`.as('later')])
+      .where('account_id', '=', accountId)
+      .execute();
+    expect(putOff).toEqual([{ purpose: 'listing_import', later: true }]);
 
     // Its Depop listing is ended now, in this same hour: not put off until a run ages out.
     expect(delist).toMatchObject({ status: 'succeeded', error_code: null });
@@ -375,12 +407,12 @@ describe('room for the delist after a sale (the local stack: real API and worker
     expect(after).toHaveLength(full.length + 1);
     expect(after.length).toBeLessThanOrEqual(RUNS_PER_HOUR);
 
-    // What else waited for the device still waits: the rest of the second read of her listings,
-    // which takes its pages once the hour turns, and finishes.
+    // The page still waits (asked again, it was put off again): the read takes it once the
+    // hour turns, and finishes.
     await theHourTurns();
-    await sql`
-      update phone_work set due_at = now() where account_id = ${accountId}
-    `.execute(stack.db);
+    await sql`update phone_work set due_at = now() where account_id = ${accountId}`.execute(
+      stack.db,
+    );
     await settled(60_000);
     const reads = await stack.db
       .selectFrom('listing_import')
@@ -423,6 +455,7 @@ class OpenApp {
   readonly #phone: TestPhone;
   readonly #installationId: string;
   #closed = false;
+  #paused = false;
   #loop: Promise<void> | undefined;
   /** The runs it took, in order. */
   readonly ran: { purpose: string; operationId: string | null }[] = [];
@@ -446,6 +479,15 @@ class OpenApp {
     });
   }
 
+  /** The app looks away: it claims nothing until `resume`. */
+  pause(): void {
+    this.#paused = true;
+  }
+
+  resume(): void {
+    this.#paused = false;
+  }
+
   async close(): Promise<void> {
     this.#closed = true;
     await this.#loop;
@@ -459,6 +501,11 @@ class OpenApp {
       call?: { index: number; input: unknown };
     }
     while (!this.#closed) {
+      if (this.#paused) {
+        this.idle = true;
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        continue;
+      }
       const claimed = await this.#call<{ run?: Run }>('POST', '/v1/phone-runs', {
         installationId: this.#installationId,
         runtimeVersion: PHONE_RUNTIME_VERSION,

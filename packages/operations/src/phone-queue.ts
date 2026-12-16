@@ -28,6 +28,20 @@ export const DEFAULT_PHONE_QUEUE: PhoneQueueSettings = {
   maxWaitMs: 24 * 3_600_000,
 };
 
+/**
+ * A delist after a sale goes ahead of everything else that waits for the device: the item is
+ * still for sale there. The check of a session the seller just linked comes next (-20), then
+ * sale checks (-5), routine changes (0), and reads that decide nothing (5 and up); phone work
+ * runs lowest first, as jobs do. In the job queue the same delist is `OPERATION_PRIORITY.urgent`
+ * (-10), behind the trust metrics' job, whose minute no queue of operations may delay.
+ */
+export const PHONE_AFTER_SALE_PRIORITY = -30;
+
+/** Where the operation's step goes among the work that waits for the device. */
+export function phoneOperationPriority(op: Pick<OperationRow, 'origin'>): number {
+  return op.origin === 'auto_delist' ? PHONE_AFTER_SALE_PRIORITY : OPERATION_PRIORITY.normal;
+}
+
 /** The error of an operation that waited for the phone too long. */
 export const PHONE_UNAVAILABLE_ERROR = 'phone_unavailable';
 
