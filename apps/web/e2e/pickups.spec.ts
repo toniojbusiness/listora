@@ -11,6 +11,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 
+import { askForTheCode } from './support/sign-in.ts';
 import {
   requireStack,
   STACK_API_URL,
@@ -54,8 +55,7 @@ async function seedGiveBack(request: APIRequestContext): Promise<SeededGiveBack>
 async function signIn(page: Page, request: APIRequestContext, path: string): Promise<void> {
   await page.goto(`${STACK_ORIGIN}${path}`);
   await page.getByLabel('Email').fill(STACK_EMAIL);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await expect(page.getByLabel('Code from the email')).toBeVisible();
+  await askForTheCode(page);
   const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
     params: { email: STACK_EMAIL },
   });
@@ -114,7 +114,13 @@ async function scan(page: Page): Promise<string[]> {
 const overflows = (page: Page): Promise<boolean> =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
 
+/**
+ * A picture of the whole page, for a person to look at. Chromium takes it, as in the screen
+ * pass (e2e/pass): the lists hold every pickup the run has seeded so far, and WebKit on Linux
+ * cannot take a picture taller than 32,767 pixels.
+ */
 async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
+  if (testInfo.project.name !== 'chromium') return;
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
 }
 

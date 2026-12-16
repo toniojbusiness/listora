@@ -25,7 +25,7 @@ test('Today is the first page: the cards as the server wrote and ordered them, e
   await drawSignedIn(app);
 
   expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeDefined();
-  expect(screen.getByText('2 things need you')).toBeDefined();
+  expect(await screen.findByText('2 things need you')).toBeDefined();
   const side = screen.getByRole('navigation', { name: 'Listora' });
   expect(within(side).getByRole('link', { name: 'Today' }).getAttribute('href')).toBe('/today');
   // The app's root opened Today, under its own address.

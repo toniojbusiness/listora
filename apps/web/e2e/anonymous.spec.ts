@@ -94,16 +94,18 @@ test('after sign-out, Back shows the sign-in, nothing is kept, and the old refre
   // The bearer is nowhere but the page's memory.
   expect(kept).not.toContain('eyJ');
 
-  const requestsBefore = pool.apiRequests.length;
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expectOnlyTheSignIn(page);
   await expect(page.getByRole('status')).toHaveText('You are signed out.');
 
   // The pool was told, with the token this tab held.
-  expect(pool.calls.at(-1)).toEqual({
-    operation: 'RevokeToken',
-    body: { ClientId: POOL.clientId, Token: 'refresh-1' },
-  });
+  await expect
+    .poll(() => pool.calls.at(-1))
+    .toEqual({ operation: 'RevokeToken', body: { ClientId: POOL.clientId, Token: 'refresh-1' } });
+  // What the API was asked before the sign-out, counted once the pool has heard of the
+  // sign-out: the test hears of each request a moment after the page sends it, in the order
+  // they were sent, and the client's page may still have been sending its own at the click.
+  const requestsBefore = pool.apiRequests.length;
 
   // Back, Forward, and a reload: the addresses of the pages she had open show the sign-in only.
   await page.goBack();

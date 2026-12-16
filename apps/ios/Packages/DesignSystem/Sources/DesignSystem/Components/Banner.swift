@@ -154,7 +154,9 @@ private struct ToastView: View {
 
 extension View {
     /// Shows `toast` over the bottom of the view for a few seconds, announces it to VoiceOver, then
-    /// clears it.
+    /// clears it. A tap on it clears it, so it takes the taps meant for what it covers: on a screen
+    /// with a ``bottomActionBar(_:)``, attach the toast before the bar, and it shows above the bar
+    /// instead of over its buttons.
     public func toast(_ toast: Binding<Toast?>) -> some View {
         modifier(ToastModifier(toast: toast))
     }
