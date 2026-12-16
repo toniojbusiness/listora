@@ -5,6 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { askForTheCode } from './support/sign-in.ts';
 import {
   requireStack,
   STACK_API_URL,
@@ -35,8 +36,7 @@ const dollars = (money: Money): string =>
 async function signIn(page: Page, request: APIRequestContext, path: string): Promise<void> {
   await page.goto(`${STACK_ORIGIN}${path}`);
   await page.getByLabel('Email').fill(STACK_EMAIL);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await expect(page.getByLabel('Code from the email')).toBeVisible();
+  await askForTheCode(page);
   const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
     params: { email: STACK_EMAIL },
   });

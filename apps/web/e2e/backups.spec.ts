@@ -11,6 +11,7 @@ import { promisify } from 'node:util';
 
 import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
 
+import { askForTheCode } from './support/sign-in.ts';
 import { downloadedAs } from './support/downloads.ts';
 import {
   requireStack,
@@ -21,6 +22,12 @@ import {
 } from './support/sites.ts';
 
 const run = promisify(execFile);
+
+// A backup's name carries the seller's day, in the zone the browser sends, and the test asks the
+// API for the same backup itself. In one zone, the two agree at every hour the tests run (in the
+// evening west of UTC they were a day apart).
+const ZONE = 'UTC';
+test.use({ timezoneId: ZONE });
 
 /** A password of the English keyboard that is no word of any page, request, or sheet. */
 const PASSWORD = 'Quill-and-7-Lanterns!';
@@ -107,7 +114,7 @@ async function seed(request: APIRequestContext): Promise<readonly SeededClient[]
 async function fullBackup(request: APIRequestContext): Promise<FullBackup> {
   const answer = await request.get(`${STACK_API_URL}/v1/backups/full`, {
     headers: seller(),
-    params: { timeZone: 'UTC' },
+    params: { timeZone: ZONE },
   });
   expect(answer.ok()).toBe(true);
   return (await answer.json()) as FullBackup;
@@ -117,8 +124,7 @@ async function fullBackup(request: APIRequestContext): Promise<FullBackup> {
 async function openBackup(page: Page, request: APIRequestContext): Promise<void> {
   await page.goto(`${STACK_ORIGIN}/`);
   await page.getByLabel('Email').fill(STACK_EMAIL);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await expect(page.getByLabel('Code from the email')).toBeVisible();
+  await askForTheCode(page);
   const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
     params: { email: STACK_EMAIL },
   });
@@ -233,7 +239,10 @@ async function expectPasswordNowhere(
 const ordinary = test.extend({
   context: async ({ playwright, browserName, contextOptions }, use) => {
     const profile = await mkdtemp(join(tmpdir(), 'listora-web-profile-'));
-    const context = await playwright[browserName].launchPersistentContext(profile, contextOptions);
+    const context = await playwright[browserName].launchPersistentContext(profile, {
+      ...contextOptions,
+      timezoneId: ZONE,
+    });
     await use(context);
     await context.close();
     await rm(profile, { recursive: true, force: true });
