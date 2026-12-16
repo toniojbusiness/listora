@@ -439,6 +439,15 @@ export interface MarketplaceAdapter<P extends ListingPayload = ListingPayload> {
     held?: readonly string[],
   ): Promise<ListingsPage>;
   /**
+   * The own pages of the listings named (their marketplace ids), for sale or sold, each with
+   * what an import needs: for a marketplace whose list of listings shows less than a listing's
+   * page does (Poshmark's closet list shows only the cover photo). `ownPages` names the ones
+   * whose page was read, whether or not it still shows a listing; none when the scripts that
+   * ran are older than the question. Only reads. Only adapters whose list shows less have it.
+   * Throws when the marketplace cannot be read.
+   */
+  readListingPages?(ids: readonly string[], ctx: AdapterContext): Promise<ListingsPage>;
+  /**
    * The shipping labels of the seller's orders, from each order's own page, for Pack check
    * (docs/features/pack-check.md): its tracking number and the buyer's first name. Only reads.
    * Only adapters that can read order pages have it. Throws when the marketplace cannot be
@@ -552,6 +561,13 @@ export interface ListingsPage {
   listings: ListedListing[];
   /** The cursor of the next page; `null` after the last one. */
   next: string | null;
+  /**
+   * The ids of the listings whose own page this read opened, on a marketplace whose list shows
+   * less than a listing's page does: what it returns of them is all the listing shows. In a
+   * read of named listings' own pages (`readListingPages`), one of them that is not among
+   * `listings` has a page that shows no listing any more.
+   */
+  ownPages?: string[];
 }
 
 /** One item of a marketplace order, as a sale check reads it. */

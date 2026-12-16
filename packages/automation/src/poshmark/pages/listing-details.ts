@@ -3,7 +3,11 @@
  * listing, and browse pages embed it (read on a public category page, 2026-10-27):
  *
  * - photos: `cover_shot` and then `pictures`, each with its `url_large` (else `url`), on
- *   Poshmark's image CDN;
+ *   Poshmark's image CDN. A listing's own page and the browse pages carry both. A closet's list
+ *   showed only the cover: the first import of a real closet with listings (2026-12-16) brought
+ *   one photo for each of its 62 listings, so a record that shows no more than its cover says
+ *   nothing of the others (`showsOnlyCover`), and the listing's own page is read for them
+ *   (scripts.ts);
  * - `brand` and `size` as the listing shows them (the size also as the first of
  *   `inventory.size_quantities[].size_obj.display`);
  * - `condition`, Poshmark's code (`nwt`, `uln`, `ug`, `uf`, or `ret` for a boutique listing);
@@ -89,6 +93,15 @@ export function listingDetails(record: ListingRecord): ListingDetails {
     originalPriceCents: null,
     sku: splitSkuLine(record.description).sku,
   };
+}
+
+/**
+ * Whether the record shows no photo besides its cover. A listing's own page shows every photo
+ * it has, so there it is a listing with one photo; in a closet's list it may be all the list
+ * carries, whatever the listing has.
+ */
+export function showsOnlyCover(record: ListingRecord): boolean {
+  return photoUrls(record).length <= 1;
 }
 
 function photoUrls(record: ListingRecord): string[] {

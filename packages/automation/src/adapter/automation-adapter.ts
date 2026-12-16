@@ -452,6 +452,29 @@ export class AutomationAdapter<
     return this.#readValue(run, 'read your listings');
   }
 
+  /** Whether these scripts read named listings' own pages (their `listingPages` script). */
+  readsListingPages(): boolean {
+    return this.#options.scripts.listingPages !== undefined;
+  }
+
+  async readListingPages(ids: readonly string[], ctx: AdapterContext): Promise<ListingsPage> {
+    if (this.#options.scripts.listingPages === undefined) {
+      throw new Error(`Listora doesn't read ${this.#name} listings' own pages`);
+    }
+    const connection = this.#connection(ctx);
+    // A read Listora makes on its own, like an import's pages: it counts as one
+    // (`runUseOf`), inside the run limits and behind the part kept for the delist after a sale.
+    const run = await this.#use<ListingsPage>(
+      connection,
+      'import',
+      null,
+      'read listings',
+      { script: 'listings', cursor: null, only: [...ids] },
+      ctx.signal,
+    );
+    return this.#readValue(run, 'read your listings');
+  }
+
   #writeOutcome(op: OperationRequest<P>, run: SessionRun<WriteResult>): Promise<Outcome> | Outcome {
     switch (run.type) {
       case 'no_session':

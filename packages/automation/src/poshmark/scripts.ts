@@ -52,7 +52,7 @@ import {
 import { readSale, readSales, type PoshmarkSale } from './pages/sales-page.ts';
 import { poshmarkOfferPages, readOffers } from './pages/offers-page.ts';
 import { answerOnOfferPage, readOfferPage } from '../adapter/offer-page.ts';
-import { listingDetails } from './pages/listing-details.ts';
+import { listingDetails, showsOnlyCover } from './pages/listing-details.ts';
 import { cents, remoteListing, revision, type ListingRecord } from './pages/state.ts';
 import { type PoshmarkListingPayload } from './payload.ts';
 import type { PoshmarkSite } from './site.ts';
@@ -81,6 +81,32 @@ const SOLD_PAGES = 5;
 const HISTORY_SOLD_PAGES = 25;
 /** Order pages one label read opens at most, for labels the sales list does not show. */
 export const MAX_SALE_PAGES = 5;
+
+/**
+ * Listings whose own pages one call reads at most (an import's page, or a read of named
+ * listings). A page is a load of a few seconds and a call has five minutes, so 20 stay well
+ * inside it on a slow connection; an import's call that stops there hands the rest of its
+ * closet page to the next call.
+ */
+export const MAX_OWN_PAGES_PER_CALL = 20;
+
+/**
+ * Between a closet page's `max_id` and the place in it a `listings` call goes on from
+ * (`<max_id>#<index>`, the first page's as `#<index>`). Poshmark's cursors are numbers.
+ */
+const CURSOR_FROM = '#';
+
+/** Where a `listings` call reads: the closet page (`null` for the first) and from which record. */
+function closetCursor(cursor: string | null): { maxId: string | null; from: number } {
+  if (cursor === null) return { maxId: null, from: 0 };
+  const split = cursor.lastIndexOf(CURSOR_FROM);
+  if (split === -1) return { maxId: cursor, from: 0 };
+  const from = Number(cursor.slice(split + 1));
+  if (!Number.isSafeInteger(from) || from < 0) {
+    throw new Error(`a Poshmark listings cursor ends with a place in its page, not ${cursor}`);
+  }
+  return { maxId: split === 0 ? null : cursor.slice(0, split), from };
+}
 
 /**
  * Fills in the details of a new or changed listing, one step per part of the form (a create, a
@@ -203,6 +229,36 @@ export function createPoshmarkScripts(
       async (page) =>
         (await openForm(page, site.editListing(id))) && (await privateSku(page)) === sku,
     );
+  }
+
+  /**
+   * What a listing's own page shows of it, or `null` when the page has no data Listora reads
+   * (a `PageChangedError`): the read of one listing's page never ends the read of the others.
+   * A check, a sign-in page, or an answer the marketplace refuses still ends the visit, as for
+   * any step.
+   */
+  function ownPage(step: StepRunner, id: string): Promise<ListingPage | null> {
+    return step('read a listing', { mutates: false }, async (page) => {
+      try {
+        return await openListingPage(page, site, id);
+      } catch (error) {
+        if (error instanceof PageChangedError) return null;
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * The listing as its own page's record shows it, with every photo it has; `null` when the
+   * record doesn't read as one (a status or a price Listora doesn't know).
+   */
+  function pageListing(record: ListingRecord): ListedListing | null {
+    try {
+      return { ...remoteListing(record, site, 'listing page'), details: listingDetails(record) };
+    } catch (error) {
+      if (error instanceof PageChangedError) return null;
+      throw error;
+    }
   }
 
   /** The logged-in seller's username (closets are addressed by it). */
@@ -591,23 +647,79 @@ export function createPoshmarkScripts(
       }
       return labels;
     },
-    listings: async (cursor, step) => {
-      // One closet page of the listings for sale (48), newest first: the cursor is its
-      // `max_id`.
+    listings: async (cursor, step, held) => {
+      // One closet page of the listings for sale (48), newest first. The closet's list showed
+      // only each listing's cover photo (listing-details.ts), so a listing Listora doesn't have
+      // yet is read on its own page, which shows every photo, in the same visit. One Listora
+      // has settles by its id, so the list's record is all it needs: no read of its page.
+      const at = closetCursor(cursor);
       const username = await seller(step);
       const shown = await step('read your listings for sale', { mutates: false }, (page) =>
         readClosetPage(page, site, username, {
           availability: 'available',
           newestFirst: true,
-          ...(cursor === null ? {} : { maxId: cursor }),
+          ...(at.maxId === null ? {} : { maxId: at.maxId }),
         }),
       );
-      const listings = shown.listings.flatMap((record) => {
-        if (record.status !== 'published') return [];
-        const listing = remoteListing(record, site, 'closet page');
-        return listing.status === 'active' ? [{ ...listing, details: listingDetails(record) }] : [];
-      });
-      return { listings, next: shown.next };
+      const listings: ListedListing[] = [];
+      // The listings this call read on their own pages: each shows every photo it has.
+      const ownPages: string[] = [];
+      let opened = 0;
+      let index = at.from;
+      for (; index < shown.listings.length; index += 1) {
+        const record = shown.listings[index];
+        if (record?.status !== 'published') continue;
+        const listed = remoteListing(record, site, 'closet page');
+        if (listed.status !== 'active') continue;
+        const fromList = { ...listed, details: listingDetails(record) };
+        if (held.has(record.id) || !showsOnlyCover(record)) {
+          listings.push(fromList);
+          continue;
+        }
+        // The rest of this closet page is the next call's: a call stays well inside its time.
+        if (opened === MAX_OWN_PAGES_PER_CALL) break;
+        opened += 1;
+        const own = await ownPage(step, record.id);
+        if (own === null || own.type === 'none' || own.type === 'hidden') {
+          // Its page can't be read, or doesn't show it yet: it imports as the list shows it.
+          listings.push(fromList);
+        } else if (own.type === 'listing') {
+          const read = pageListing(own.record);
+          if (read === null) {
+            listings.push(fromList);
+          } else if (read.status === 'active') {
+            listings.push(read);
+            ownPages.push(record.id);
+          }
+          // Sold or ended since the list was read: nothing to import.
+        }
+        // Deleted, or under Poshmark's review since the list was read: not for sale now.
+      }
+      return {
+        listings,
+        next:
+          index < shown.listings.length
+            ? `${at.maxId ?? ''}${CURSOR_FROM}${String(index)}`
+            : shown.next,
+        ...(ownPages.length === 0 ? {} : { ownPages }),
+      };
+    },
+    listingPages: async (ids, step) => {
+      const listings: ListedListing[] = [];
+      const ownPages: string[] = [];
+      for (const id of ids.slice(0, MAX_OWN_PAGES_PER_CALL)) {
+        const own = await ownPage(step, id);
+        // A page Listora can't read, and one that shows no listing without saying what became
+        // of it (Poshmark's did for minutes after a change), says nothing of the listing: it
+        // is not among the pages read.
+        if (own === null || own.type === 'none' || own.type === 'hidden') continue;
+        // Deleted: its page was read, and shows no listing any more.
+        const read = own.type === 'deleted' ? undefined : pageListing(own.record);
+        if (read === null) continue;
+        ownPages.push(id);
+        if (read !== undefined) listings.push(read);
+      }
+      return { listings, next: null, ownPages };
     },
     offers: (step) =>
       step('read your offers', { mutates: false }, (page) => readOffers(page, site)),

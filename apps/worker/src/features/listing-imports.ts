@@ -1,6 +1,12 @@
-import { isListingImportJobPayload, LISTING_IMPORT_APPLY_TASK } from '@listora/automation';
+import {
+  isListingImportJobPayload,
+  isListingPhotoFillJobPayload,
+  LISTING_IMPORT_APPLY_TASK,
+  LISTING_PHOTO_FILL_TASK,
+} from '@listora/automation';
 import {
   applyListingImport,
+  fillListingPhotos,
   IMPORTED_ITEM_SORT_TASK,
   queueImportedItemSort,
   sortImportedItems,
@@ -15,6 +21,10 @@ import { importPhotoFetcher } from '../import-photos.ts';
  * they are, or asks the seller, and finishes the import once every listing is settled. Photos
  * come from the marketplaces' own image CDNs; plain http only from a local fake marketplace,
  * which development configures (`FAKE_*_URL`).
+ *
+ * The photos a marketplace's list did not show (`listing_photo_fill`): once the seller's device
+ * has read a listing's own page, the photos it showed are added to the item an import made
+ * from that listing with only its cover, and to no other item.
  *
  * And the one sort of the items imported before client codes were read from listings
  * (`imported_item_sort`, queued at every start): it sorts the accounts the migration left owed
@@ -32,6 +42,19 @@ export const feature: WorkerFeature = {
           return;
         }
         await applyListingImport(
+          { db, storage, photos: importPhotoFetcher(config), logger },
+          payload,
+        );
+      },
+      [LISTING_PHOTO_FILL_TASK]: async (payload) => {
+        if (!isListingPhotoFillJobPayload(payload)) {
+          logger.error(
+            { task: LISTING_PHOTO_FILL_TASK },
+            'job with an invalid payload; dropping it',
+          );
+          return;
+        }
+        await fillListingPhotos(
           { db, storage, photos: importPhotoFetcher(config), logger },
           payload,
         );

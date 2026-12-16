@@ -17,6 +17,8 @@ export {
   titleWords,
 } from './match.ts';
 export type { MatchCandidate, MatchListing, MatchResult } from './match.ts';
+export { fillListingPhotos } from './photo-fill.ts';
+export type { ListingPhotoFill, ListingPhotoFillDependencies } from './photo-fill.ts';
 export { HttpImportPhotoFetcher, importedPhoto, isPrivateAddress } from './photos.ts';
 export type { ImportedPhoto, ImportPhotoFetcher } from './photos.ts';
 export { candidateWhy, questionFacts, questionWords, WHY_MAX_LENGTH } from './question-words.ts';

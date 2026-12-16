@@ -98,6 +98,12 @@ export interface AutomationScripts<P extends AssistedListingPayload> {
     step: StepRunner,
     held: ReadonlySet<string>,
   ) => Promise<ListingsPage>;
+  /**
+   * The own pages of the listings named, for sale or sold, each with what an import needs, and
+   * the ids whose page was read (`ListingsPage.ownPages`). It runs for a `listings` call that
+   * names listings (`only`); a set without it runs `listings` for that call. Only reads.
+   */
+  listingPages?: (ids: readonly string[], step: StepRunner) => Promise<ListingsPage>;
   /** The orders' shipping labels from their order pages, for Pack check. Only reads. */
   labels?: (orders: readonly LabelReadRequest[], step: StepRunner) => Promise<RemoteOrderLabel[]>;
   /** The offers on the seller's listings that wait on the seller or the buyer. Only reads. */
@@ -159,9 +165,14 @@ export type ScriptCall<P extends AssistedListingPayload = AssistedListingPayload
   | { script: 'orders'; since: string | null; soldElsewhere?: true }
   /**
    * `cursor`: `null` for the first page, else the `next` of the page before. `held`: the ids of
-   * the listings Listora already has there (none when absent).
+   * the listings Listora already has there (none when absent). `only`: these listings' own
+   * pages instead of a page of the list, where the scripts read them (their `listingPages`
+   * script): the answer then names the pages read (`ownPages`), which the answer of scripts
+   * that don't (or of a runtime older than this, which ignores it) never does. It is the
+   * `listings` script under either answer, so an app that knows its scripts by name runs it as
+   * the read it is.
    */
-  | { script: 'listings'; cursor: string | null; held?: string[] }
+  | { script: 'listings'; cursor: string | null; held?: string[]; only?: string[] }
   | { script: 'labels'; orders: LabelReadRequest[] }
   | { script: 'offers' }
   | { script: 'offer'; ref: OfferRef }
@@ -269,6 +280,9 @@ export async function runScriptCall<P extends AssistedListingPayload>(
     }
     case 'listings': {
       const listings = scripts.listings;
+      if (call.only !== undefined && scripts.listingPages !== undefined) {
+        return scripts.listingPages(call.only, step);
+      }
       if (listings === undefined) throw new Error('these scripts list no listings');
       return listings(call.cursor, step, new Set(call.held ?? []));
     }

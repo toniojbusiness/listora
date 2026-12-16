@@ -99,7 +99,9 @@ iPhone...` while its check waits for the phone (saying so when it tries again af
 1. **Handing over.** When the engine would enqueue a browser runner step for a connection that
    runs on the phone, it writes a `phone_work` row instead and keeps the operation's status and
    job. Session checks, sale checks, read-only reads of the sold history
-   ([activity.md](activity.md)), the pages of a listing import ([imports.md](imports.md)), reads
+   ([activity.md](activity.md)), the pages of a listing import, its check of the listings that
+   left the shop, and its read of a few listings' own pages for the photos their list did not
+   show ([imports.md](imports.md)), reads
    of the buyers' offers and the seller's answers to them ([offers.md](offers.md)) do the same. A delist after a sale goes first, ahead of everything else that waits for the device
    (`PHONE_AFTER_SALE_PRIORITY`), and a history read and an import page wait behind routine
    changes.
@@ -369,7 +371,9 @@ side in 11 to 13 s.
   run.
 - `phone_work`: work handed to the phone (an operation step, a session check, a sale check, a
   history read, an import page with its `import_id`, the check of the listings that import no
-  longer showed (`listing_check`, [imports.md](imports.md#listings-that-left-the-shop)), a read
+  longer showed (`listing_check`, [imports.md](imports.md#listings-that-left-the-shop)), the
+  read of listings' own pages for the photos their list did not show (`listing_photos`,
+  [imports.md](imports.md#photos-the-list-does-not-show)), a read
   of the offers, or an answer to one
   with its `offer_response_id`), since when it waits, its lease, and the
   answered calls of the run under way. A trigger (`phone_work_notify`, migration

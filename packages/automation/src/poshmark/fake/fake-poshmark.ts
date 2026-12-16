@@ -166,6 +166,12 @@ export interface FakePoshmarkOptions {
   pageSize?: number;
   /** Rotate the session cookie every this many requests of a session (default: never). */
   rotateSessionEvery?: number;
+  /**
+   * What a closet's list shows of a listing's photos: only its cover (the default, as the first
+   * import of a real closet with listings found, 2026-12-16), or every one, as browse pages do.
+   * A listing's own page always shows them all.
+   */
+  closetPhotos?: 'cover' | 'all';
 }
 
 export type FakePoshmarkSeed = Partial<Omit<FakePoshmarkListing, 'id'>> &
@@ -749,7 +755,9 @@ export class FakePoshmark {
           $_closet: {
             closetUserInfo: { data: { username } },
             listingsPostData: {
-              data: shown.map((listing) => listingRecord(listing, this.url)),
+              data: shown.map((listing) =>
+                listingRecord(listing, this.url, this.#options.closetPhotos ?? 'cover'),
+              ),
               more: {
                 total: all.length,
                 is_next_max_id_present: hasMore,
@@ -1501,9 +1509,14 @@ const EDITOR_SCRIPT = `(() => {
 
 /**
  * A listing as Poshmark's pages embed it, with its photos on the fake's own image CDN
- * (`/media/`, fake-photos.ts) as `cover_shot` and `pictures`.
+ * (`/media/`, fake-photos.ts) as `cover_shot` and `pictures`: every one on its own page, and
+ * only the cover (`photos` `cover`) in a closet's list.
  */
-function listingRecord(listing: FakePoshmarkListing, origin: string): Record<string, unknown> {
+function listingRecord(
+  listing: FakePoshmarkListing,
+  origin: string,
+  photos: 'cover' | 'all' = 'all',
+): Record<string, unknown> {
   const photo = (index: number) => {
     const url = `${origin}/media/${fakeMediaName(`${listing.id}-${String(index)}`)}.jpg`;
     return { id: `${listing.id}-${String(index)}`, url, url_small: url, url_large: url };
@@ -1537,7 +1550,7 @@ function listingRecord(listing: FakePoshmarkListing, origin: string): Record<str
     creator_username: listing.seller,
     picture_url: cover?.url ?? null,
     cover_shot: cover ?? null,
-    pictures: rest,
+    pictures: photos === 'all' ? rest : [],
   };
 }
 

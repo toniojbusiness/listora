@@ -6228,10 +6228,12 @@ export interface components {
          *     offers on the seller's listings. `offer_response`: the seller's confirmed answer to an
          *     offer, and the read of the offer that confirms it. `listing_check`: a read-only read of the
          *     own pages of a few listings that an import's read of the seller's listings for sale no
-         *     longer showed, to record whether each sold, ended, or is still for sale.
+         *     longer showed, to record whether each sold, ended, or is still for sale. `listing_photos`:
+         *     a read-only read of the own pages of a few listings whose items lack the photos the
+         *     marketplace's list of listings did not show.
          * @enum {string}
          */
-        KnownPhoneWorkPurpose: "operation" | "session_check" | "sale_check" | "sale_history" | "listing_import" | "label_read" | "offer_check" | "offer_response" | "listing_check";
+        KnownPhoneWorkPurpose: "operation" | "session_check" | "sale_check" | "sale_history" | "listing_import" | "label_read" | "offer_check" | "offer_response" | "listing_check" | "listing_photos";
         PhoneRunClaim: {
             installationId: components["schemas"]["Id"];
             /** Format: int32 */
@@ -17918,7 +17920,7 @@ export const sessionCookieSameSiteValues: ReadonlyArray<FlattenedDeepRequired<co
 export const knownExecutionLocationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownExecutionLocation"]> = ["cloud", "phone"];
 export const devicePlatformValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["DevicePlatform"]> = ["ios"];
 export const pushEnvironmentValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["PushEnvironment"]> = ["sandbox", "production"];
-export const knownPhoneWorkPurposeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPhoneWorkPurpose"]> = ["operation", "session_check", "sale_check", "sale_history", "listing_import", "label_read", "offer_check", "offer_response", "listing_check"];
+export const knownPhoneWorkPurposeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPhoneWorkPurpose"]> = ["operation", "session_check", "sale_check", "sale_history", "listing_import", "label_read", "offer_check", "offer_response", "listing_check", "listing_photos"];
 export const knownSaleStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleStatus"]> = ["detected", "confirmed", "shipped", "canceled", "returned"];
 export const saleSortValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["SaleSort"]> = ["sold_newest", "sold_oldest", "price_high", "price_low", "profit_high"];
 export const knownSaleDetectionSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleDetectionSource"]> = ["webhook", "poll", "email", "manual", "history"];

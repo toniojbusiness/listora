@@ -59,6 +59,8 @@ function row(overrides: Partial<ListingRow> = {}): ListingRow {
     absent_checked_at: null,
     sold_unrecorded_at: null,
     marked_sold_at: null,
+    photos_read_at: null,
+    photos_tried_at: null,
     ...overrides,
   };
 }

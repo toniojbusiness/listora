@@ -44,7 +44,11 @@ A marketplace with no verified read is not part of a sync, and its status is not
   the end of the list is followed by a check of the listings Listora holds that it no longer
   showed: each one's own page is read, a few per sync, and recorded as sold, ended, or still
   active ([imports.md](imports.md#listings-that-left-the-shop)). One that reads sold with no
-  sale asks for a second sale check in the same sync.
+  sale asks for a second sale check in the same sync. On Poshmark, whose closet list shows only
+  each listing's cover photo, the read is also followed by a read of a few listings' own pages
+  for the photos their items lack, behind everything else that waits for the device and only
+  where the runs leave room; a sync's status does not wait for it
+  ([imports.md](imports.md#photos-the-list-does-not-show)).
 
 A marketplace whose sale check started in the last 2 minutes (`SYNC_MIN_GAP_MS`) is not checked
 again, and neither are offers read nor listings imported in that time, so repeated taps and pulls

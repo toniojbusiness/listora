@@ -297,6 +297,8 @@ const COLUMNS = {
     'absent_checked_at',
     'sold_unrecorded_at',
     'marked_sold_at',
+    'photos_read_at',
+    'photos_tried_at',
   ],
   marketplace_operation: [
     'id',

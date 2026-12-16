@@ -302,6 +302,7 @@ export const PHONE_WORK_PURPOSES = [
   'offer_check',
   'offer_response',
   'listing_check',
+  'listing_photos',
 ] as const;
 export type PhoneWorkPurpose = (typeof PHONE_WORK_PURPOSES)[number];
 
