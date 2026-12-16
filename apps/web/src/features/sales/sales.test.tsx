@@ -284,7 +284,9 @@ test('no sales yet says what puts one here; a failure is in the API’s words', 
 
 test('a client’s sale: the fees taken off and the profit before the split', async () => {
   const app = await open('/sales/sale-client');
-  expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Linen Blend Blazer');
+  // By its name: until the sale has loaded, the page's heading is "Sale".
+  await screen.findByRole('heading', { level: 1, name: 'Linen Blend Blazer' });
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   expect(screen.getByText('Sold on Poshmark · Dec 14, 2026')).toBeDefined();
   expect(screen.getByText('New')).toBeDefined();
 

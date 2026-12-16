@@ -2,6 +2,7 @@
 // frame drawn from what the API answers.
 import { expect, test } from '@playwright/test';
 
+import { askForTheCode } from './support/sign-in.ts';
 import {
   requireStack,
   STACK_API_URL,
@@ -29,8 +30,7 @@ test('sign in with the emailed code, see the clients, reload, and sign out', asy
 
   await page.goto(`${STACK_ORIGIN}/clients/${clients[0]?.id ?? ''}`);
   await page.getByLabel('Email').fill(STACK_EMAIL);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await expect(page.getByLabel('Code from the email')).toBeVisible();
+  await askForTheCode(page);
 
   // What she reads from her email: the newest code the dev sign-in printed for her.
   const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
