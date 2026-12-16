@@ -590,6 +590,10 @@ test('To sort: a typed code that clashes is warned about, and the next code can 
   });
   expect(codes.queryByRole('button', { name: 'Give it the next code' })).toBeNull();
   expect(server.item('Flare dress').clientCode).toBe('JR002');
+  // Done is off until the page has read the items again after the code was given.
+  await waitFor(() => {
+    expect(isDisabled(codes.getByRole('button', { name: 'Done' }))).toBe(false);
+  });
   await user.click(codes.getByRole('button', { name: 'Done' }));
   await waitFor(() => {
     expect(screen.queryByRole('dialog', { name: 'Codes for Client 1' })).toBeNull();
