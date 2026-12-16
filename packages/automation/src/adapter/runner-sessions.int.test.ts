@@ -8,6 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { createInventoryItem } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import type { ConnectionRef } from '@listora/marketplaces';
 import { LocalTokenVault, SessionVault } from '@listora/connections';
@@ -205,6 +206,68 @@ describe('RunnerSessions (real Postgres, headless Chromium)', () => {
     expect(wait).toBeGreaterThan(3_500_000);
     expect(wait).toBeLessThanOrEqual(3_600_000);
     expect(await runs()).toHaveLength(2);
+  });
+
+  it('keeps the last tenth of those runs from background work, for the delist after a sale', async () => {
+    // 10 runs an hour: the last one is not for a read nobody waits for (run-budget.ts).
+    const limited = sessions({ limits: { runsPerHour: 10, runsPerDay: 100 } });
+    for (let run = 0; run < 9; run += 1) {
+      await database.db
+        .insertInto('automation_run')
+        .values({
+          account_id: accountId,
+          connection_id: connection.id,
+          marketplace: 'mercari',
+          purpose: 'import',
+          script: 'list listings',
+        })
+        .execute();
+    }
+    const use = (asked: SessionRequest) =>
+      limited.use(asked, (session, s) => session.read('account', account, s), signal());
+    // A page of a listing read is held back, and nothing is opened for it.
+    const requests = site.requests.length;
+    expect(await use({ ...request(), purpose: 'import' })).toMatchObject({ type: 'rate_limited' });
+    expect(site.requests).toHaveLength(requests);
+    expect(await runs()).toHaveLength(9);
+
+    // A step of the delist of an item that sold elsewhere takes the run.
+    const item = await createInventoryItem(database.db, accountId, { title: 'Trucker jacket' });
+    const listing = await database.db
+      .insertInto('marketplace_listing')
+      .values({
+        account_id: accountId,
+        item_id: item.id,
+        marketplace: 'mercari',
+        connection_id: connection.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const delist = await database.db
+      .insertInto('marketplace_operation')
+      .values({
+        account_id: accountId,
+        listing_id: listing.id,
+        kind: 'end',
+        idempotency_key: crypto.randomUUID(),
+        desired: sql`'{}'::jsonb`,
+        origin: 'auto_delist',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    expect(await use({ ...request(), purpose: 'operation', operationId: delist.id })).toMatchObject(
+      { type: 'ran' },
+    );
+    expect(await runs()).toHaveLength(10);
+
+    // The limit is what it was: at 10, nothing more runs, whoever it is for.
+    for (const asked of [
+      { ...request(), purpose: 'operation' as const, operationId: delist.id },
+      request(),
+    ]) {
+      expect(await use(asked)).toMatchObject({ type: 'rate_limited' });
+    }
+    expect(await runs()).toHaveLength(10);
   });
 
   it("never opens two sessions in one seller's account at once", async () => {
