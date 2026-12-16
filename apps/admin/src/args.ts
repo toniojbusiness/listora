@@ -99,6 +99,13 @@ Account import (docs/features/account-import.md):
                        what the run recorded (checked, loaded, or refused and why), whether its
                        job still waits, and what the account holds now: counts and totals only
 
+Imports (docs/features/imports.md, "Measuring doubles"):
+  import-doubles --account ID --since T [--marketplace M]
+                       whether imports made second items of garments the account already has:
+                       for the items imports made new on each shop since T, how many carry a
+                       code and how close each one's nearest item on another shop is, by photos,
+                       title, and text; a read, counts only
+
 Options:
   --day YYYY-MM-DD    a UTC day (for client-sales-from: a day on the seller's calendar)
   --since, --until    a time (ISO 8601, for example 2026-10-26T18:00:00Z); --until excludes it
@@ -228,6 +235,15 @@ export type Command =
       readonly name: 'import-copy-status';
       readonly runId: string;
       readonly accountId: string;
+      readonly json: boolean;
+    }
+  | {
+      readonly name: 'import-doubles';
+      readonly accountId: string;
+      /** Items and listings imports made from this moment on. */
+      readonly since: Date;
+      /** The shop the new items are on; every shop when undefined. */
+      readonly marketplace: Marketplace | undefined;
       readonly json: boolean;
     }
   | {
@@ -561,6 +577,23 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
         accountId: account,
         mode: action,
         manifestSha256: manifest,
+      };
+    }
+    case 'import-doubles': {
+      expectArgs('import-doubles', action === undefined ? rest : [action, ...rest], 0);
+      allowOnly('import-doubles', values, ['account', 'since', 'marketplace', 'json']);
+      const account = optionalAccount(values);
+      if (account === undefined) throw new UsageError('--account is required: the account id');
+      const since = optionalTime(values, 'since');
+      if (since === undefined) {
+        throw new UsageError('--since is required: the moment the imports to measure began');
+      }
+      return {
+        name: 'import-doubles',
+        accountId: account,
+        since,
+        marketplace: optionalMarketplace(values),
+        json: values.json === true,
       };
     }
     case 'sale-history': {

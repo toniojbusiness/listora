@@ -5,7 +5,17 @@ export type { ListingClientCode, ListingText } from './client-code.ts';
 export { sellerTimeZone } from './clients.ts';
 export { importedItem, sizeSystem, titleFrom } from './details.ts';
 export type { ImportedItem } from './details.ts';
-export { matchListing, titleSimilarity, titleWords } from './match.ts';
+export {
+  ALIKE_PHOTO_BITS,
+  candidateCode,
+  closestPhotos,
+  matchListing,
+  NEARLY_SAME_TITLE,
+  SAME_PHOTO_BITS,
+  SAME_TITLE,
+  titleSimilarity,
+  titleWords,
+} from './match.ts';
 export type { MatchCandidate, MatchListing, MatchResult } from './match.ts';
 export { HttpImportPhotoFetcher, importedPhoto, isPrivateAddress } from './photos.ts';
 export type { ImportedPhoto, ImportPhotoFetcher } from './photos.ts';

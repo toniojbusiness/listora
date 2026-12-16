@@ -102,7 +102,8 @@ apps/
                 (@listora/worker)
   admin/        Operator CLI (`npm run admin`): AI cost reports, spend check, AI kill switch
                 and account blocks, marketplace data purges, the activity search, sale-check
-                health, background read health, and the account import (@listora/admin)
+                health, background read health, the account import, and the count of
+                imports' doubles (@listora/admin)
   ios/          iPhone app: XcodeGen project.yml, app and Share Extension targets, Packages/
                 (Core, DesignSystem, APIClient, Features); not an npm workspace
   web/          Web app: a static single-page app (React, Vite) that talks to the API; its

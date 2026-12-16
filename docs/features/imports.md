@@ -26,6 +26,7 @@ waits to be sorted by hand ([Client codes](#client-codes)).
 | `packages/imports/src/match.ts`, `apply.ts`, `sold.ts`           | One garment, one item: the match, where an item stands, a sold listing |
 | `packages/imports/src/question-words.ts`, `summary.ts`           | The words under each item of a question, and the import's result       |
 | `packages/imports/src/sort-existing.ts`                          | The one sort of the items imported before client codes were read       |
+| `apps/admin/src/import-doubles.ts`                               | Measuring whether imports made second items of one garment, in counts  |
 | `apps/api/src/imports/`                                          | The import endpoints                                                   |
 | `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                                |
 | `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen              |
@@ -465,6 +466,39 @@ the server's (`candidateWhy`): what points to the item, where it stands, and wha
 does. `apps/api/src/imports/one-garment.int.test.ts` holds them against what the build at
 commit a4e732bd decodes and draws.
 
+### Measuring doubles
+
+Two listings of one garment on two shops, with no code and a title or photos that differ past
+the match's bars, come in as two items. Whether that happened in an account, and how often, is
+measured, not guessed: `npm run admin -- import-doubles --account <account-id> --since <time>`
+(in AWS, `scripts/admin-remote.sh <env> -- import-doubles ...`; `apps/admin/src/import-doubles.ts`).
+It reads only, in a read-only transaction, and prints counts only: no title, text, price, code,
+or name.
+
+For the items imports made new on each shop since that time (`item.imported` in their history:
+from the list of listings for sale, from a sale in the sales history, or from a listing marked
+as sold by hand), it counts how many carry a code, how many have no photo to compare, and how
+many she already said are a different item. Then, for each one, its nearest among the items on
+other shops only, for sale and sold apart (an item with a listing on the same shop is not the
+one it doubles: a garment has one listing per shop):
+
+- what the match says of the pair today (`matchListing`): the same by code, the same by title
+  and photos, a question, or a new item;
+- the closest pair of photos, in bands of bits apart that start with the match's two bars (0-6
+  the same photo, 7-12 alike, then 13-18, 19-24, 25+, or none to compare);
+- the closest title, in bands of shared words that start with its two bars (80%+, 50-79%,
+  then 25-49%, 1-24%, 0%), and the closest text the same way (every word of the title, the
+  description, and the listings' text);
+- the photo band by the title band at the one item closest by both together.
+
+Two more counts say how to read those. **Different garments**: the other shops' items, each
+against the rest of them, which is what chance alone looks like (a seller's photos share a
+background, her titles a brand). **The same garment**: the listings that joined an item since
+then, by how (her code, title and photos, her answer), each with how alike its title and text
+are to its item's. New items that sit where real pairs sit and different garments do not are
+likely doubles. The photos' shapes (square, upright, on their side) are counted per group too:
+a shop that crops a photo changes its hash.
+
 ## Questions
 
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
@@ -564,6 +598,11 @@ marketplace is configured.
 - The one sort of earlier items (`sort-existing.int.test.ts`): each kind of item, the ones it
   leaves alone, its counts and log line, a second run, a run picked up half way, and the
   migration's rows.
+- Measuring doubles (`apps/admin/src/import-doubles.test.ts`, `import-doubles.int.test.ts`):
+  the bands, an item's nearest among others and what the match says of it today; and on
+  Postgres an account whose imports made a second copy of a skirt, a jacket just outside both
+  bars, a coded item, a past sale, and a listing marked as sold by hand, counted per shop with
+  both comparisons, printing no word of any listing, reading one account, and writing nothing.
 - Through the API (`apps/api/src/imports/client-codes.int.test.ts`): what a made client's page
   says, the mark that it needs its details, and its statements around the first of the month
   in the seller's time zone, next to a client the seller added.

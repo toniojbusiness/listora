@@ -120,6 +120,27 @@ describe('parseCommand', () => {
       marketplace: 'mercari',
       json: false,
     });
+    expect(
+      parse('import-doubles', '--account', ACCOUNT, '--since', '2026-12-16T08:26:00Z'),
+    ).toEqual({
+      name: 'import-doubles',
+      accountId: ACCOUNT,
+      since: new Date('2026-12-16T08:26:00Z'),
+      marketplace: undefined,
+      json: false,
+    });
+    expect(
+      parse(
+        'import-doubles',
+        '--account',
+        ACCOUNT,
+        '--since',
+        '2026-12-16',
+        '--marketplace',
+        'poshmark',
+        '--json',
+      ),
+    ).toMatchObject({ name: 'import-doubles', marketplace: 'poshmark', json: true });
   });
 
   it('defaults cost reports to today in UTC', () => {
@@ -361,6 +382,20 @@ describe('parseCommand', () => {
     [['activity', '--marketplace', 'etsy'], '--marketplace must be one of'],
     [['sale-why'], 'sale id must be a UUID'],
     [['sale-history', 'read', 'mercari'], 'sale-history read needs --account'],
+    [['import-doubles', '--since', '2026-12-16'], '--account is required'],
+    [['import-doubles', '--account', ACCOUNT], '--since is required'],
+    [
+      ['import-doubles', '--account', ACCOUNT, '--since', 'yesterday'],
+      '--since must be an ISO 8601',
+    ],
+    [
+      ['import-doubles', 'run', '--account', ACCOUNT, '--since', '2026-12-16'],
+      'takes no arguments',
+    ],
+    [
+      ['import-doubles', '--account', ACCOUNT, '--since', '2026-12-16', '--limit', '5'],
+      'does not take --limit',
+    ],
     [['sale-history', 'delete', 'mercari'], 'sale-history needs read or show'],
     [['sale-history', 'read', 'mercari', '--account', ACCOUNT, '--json'], 'does not take --json'],
   ])('rejects %j', (argv, message) => {
