@@ -4515,6 +4515,10 @@ export interface components {
          *     `ready` only if it was `draft` or `ready` when it was archived and has never been sold;
          *     otherwise the server answers `409 invalid_state_transition` and the item stays
          *     archived.
+         *     `Item` and `ItemSummary` report an item whose sale shipped as `sold`: a sold item reads
+         *     sold wherever it is listed or opened, and its sale says whether it shipped
+         *     (`saleSummary.saleStatus`). `shipped` is still what the server stores, and what the
+         *     `listItems` `status` filter goes by.
          * @enum {string}
          */
         KnownItemStatus: "draft" | "ready" | "listed" | "sold_pending_delist" | "sold" | "shipped" | "archived";
@@ -11739,7 +11743,9 @@ export interface operations {
                 /**
                  * @description Only items in one of these statuses. An item given back to its client (`returnedOn`)
                  *     is not stock, so it is in none of `draft`, `ready`, and `listed`, whatever its own
-                 *     `status` says; without this filter it is listed like any other item.
+                 *     `status` says; without this filter it is listed like any other item. The filter goes
+                 *     by the stored status, so `shipped` picks the items whose sale shipped, which the
+                 *     answer reports as `sold` (`KnownItemStatus`).
                  */
                 status?: components["schemas"]["KnownItemStatus"][];
                 /** @description Free-text search over the client code, SKU, title, brand, and keywords. */

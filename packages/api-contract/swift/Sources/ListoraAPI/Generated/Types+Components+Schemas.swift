@@ -871,6 +871,10 @@ extension Components {
         /// `ready` only if it was `draft` or `ready` when it was archived and has never been sold;
         /// otherwise the server answers `409 invalid_state_transition` and the item stays
         /// archived.
+        /// `Item` and `ItemSummary` report an item whose sale shipped as `sold`: a sold item reads
+        /// sold wherever it is listed or opened, and its sale says whether it shipped
+        /// (`saleSummary.saleStatus`). `shipped` is still what the server stores, and what the
+        /// `listItems` `status` filter goes by.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownItemStatus`.
