@@ -16,9 +16,10 @@ import {
   requestAnalysis,
   type ItemAnalysisOutput,
 } from '@listora/analysis';
-import { orderEventPayload, queueSaleOrder } from '@listora/automation';
+import { orderEventPayload, queueSaleOrder, SALE_ORDER_TASK } from '@listora/automation';
 import { CONNECTION_HEALTH_TASK, LocalTokenVault } from '@listora/connections';
 import {
+  allocateClientNumber,
   createInventoryItem,
   inTransaction,
   JOB_QUEUE_SCHEMA,
@@ -500,6 +501,42 @@ describe('worker process (real Postgres)', () => {
       })
       .execute();
 
+    // The seller sorted the item to a client and typed its code by hand.
+    const client = await inTransaction(database.db, async (trx) =>
+      trx
+        .insertInto('client')
+        .values({
+          account_id: accountId,
+          number: await allocateClientNumber(trx, accountId),
+          name: 'A client',
+          code_letters: 'QZ',
+          color: 'coral',
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow(),
+    );
+    await database.db
+      .updateTable('inventory_item')
+      .set({ ownership: 'client', client_id: client.id, client_code: 'QZ007' })
+      .where('id', '=', onEbay.item_id)
+      .execute();
+    const itemRow = () =>
+      database.db
+        .selectFrom('inventory_item')
+        .selectAll()
+        .where('id', '=', onEbay.item_id)
+        .executeTakeFirstOrThrow();
+    const listingIds = async () => {
+      const rows = await database.db
+        .selectFrom('marketplace_listing')
+        .select('id')
+        .where('item_id', '=', onEbay.item_id)
+        .orderBy('id')
+        .execute();
+      return rows.map((row) => row.id);
+    };
+    const sorted = { item: await itemRow(), listings: await listingIds() };
+
     // An import's photos: 75 listings of 4 photos each, every photo with its job, at once.
     const upload = new Uint8Array(
       await sharp({
@@ -552,23 +589,28 @@ describe('worker process (real Postgres)', () => {
       shipped: false,
       items: [{ externalListingId: sold, title: null, priceCents: 5500, currency: 'USD' as const }],
     };
-    await inTransaction(database.db, async (trx) => {
-      const event = await recordInboundEvent(trx, {
-        accountId,
-        source: 'poll',
-        marketplace: 'mercari',
-        providerEventId: `order:${order.externalOrderId}`,
-        signatureOk: null,
-        payload: orderEventPayload(mercari.id, order),
-        externalUserId: null,
+    const handOver = () =>
+      inTransaction(database.db, async (trx) => {
+        const event = await recordInboundEvent(trx, {
+          accountId,
+          source: 'poll',
+          marketplace: 'mercari',
+          providerEventId: `order:${order.externalOrderId}`,
+          signatureOk: null,
+          payload: orderEventPayload(mercari.id, order),
+          externalUserId: null,
+        });
+        // A check that reads an order it handed over before queues nothing for it.
+        if (event.duplicate) return event;
+        await queueSaleOrder(
+          trx,
+          { accountId, inboundEventId: event.id },
+          { connectionId: mercari.id, soldAt: order.soldAt, shipped: order.shipped },
+        );
+        return event;
       });
-      if (event.duplicate) throw new Error('the order was handed over before');
-      await queueSaleOrder(
-        trx,
-        { accountId, inboundEventId: event.id },
-        { connectionId: mercari.id, soldAt: order.soldAt, shipped: order.shipped },
-      );
-    });
+    const handedOver = await handOver();
+    expect(handedOver.duplicate).toBe(false);
 
     // The sale is recorded while the photos still wait: none of them is ahead of it.
     const sale = await waitFor(
@@ -605,6 +647,69 @@ describe('worker process (real Postgres)', () => {
     expect(delist).toMatchObject({ kind: 'mark_sold' });
     expect((await photos()).some((photo) => photo.status === 'processing')).toBe(true);
     expect(fake.listings('ebay', onEbay.id)).toMatchObject([{ status: 'sold' }]);
+
+    // The order read a second time, and its job run a second time (as after a worker that
+    // stopped before the job was marked done): still one sale, one delist, nothing added.
+    expect(await handOver()).toEqual({ duplicate: true, id: handedOver.id });
+    await queueSaleOrder(
+      database.db,
+      { accountId, inboundEventId: handedOver.id },
+      { connectionId: mercari.id, soldAt: order.soldAt, shipped: order.shipped },
+    );
+    await waitFor(
+      async () => {
+        const { rows } = await sql<{ id: string }>`
+          select id from graphile_worker.jobs
+          where task_identifier = ${SALE_ORDER_TASK} and key = ${`inbound:${handedOver.id}`}
+        `.execute(database.db);
+        return rows;
+      },
+      (rows) => rows.length === 0,
+      'the second run of the sale order job',
+    );
+    const recorded = await Promise.all([
+      database.db
+        .selectFrom('sale')
+        .select('id')
+        .where('account_id', '=', accountId)
+        .where('external_order_id', '=', order.externalOrderId)
+        .execute(),
+      database.db
+        .selectFrom('sale_item')
+        .select(['sale_id', 'listing_id'])
+        .where('item_id', '=', onEbay.item_id)
+        .execute(),
+      database.db
+        .selectFrom('delist_run')
+        .select('id')
+        .where('item_id', '=', onEbay.item_id)
+        .execute(),
+      database.db
+        .selectFrom('marketplace_operation')
+        .select('id')
+        .where('listing_id', 'in', sorted.listings)
+        .where('origin', '=', 'auto_delist')
+        .execute(),
+    ]);
+    expect(recorded.map((rows) => rows.length)).toEqual([1, 1, 1, 1]);
+    expect(recorded[0]).toEqual([{ id: sale?.id }]);
+    // The item is as the seller set it up: her client, her code, every other field. Only what a
+    // sale changes changed: its status (`sold` once the minute's delist check sees the delist
+    // confirmed), with the row's own version and time.
+    expect(await itemRow()).toEqual({
+      ...sorted.item,
+      status: expect.stringMatching(/^sold(_pending_delist)?$/) as unknown,
+      version: expect.any(Number) as unknown,
+      updated_at: expect.any(Date) as unknown,
+    });
+    expect(await listingIds()).toEqual(sorted.listings);
+    expect(
+      await database.db
+        .selectFrom('client')
+        .selectAll()
+        .where('id', '=', client.id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual(client);
 
     // The import's photos are all processed after it.
     await waitFor(
