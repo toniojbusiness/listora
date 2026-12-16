@@ -7,11 +7,24 @@ import { ListoraStack, type ListoraStackProps } from './common.ts';
 /** The sender of the sign-in emails: `no-reply@<domain>` with a domain, else the owner. */
 export const SIGN_IN_SENDER_LOCAL_PART = 'no-reply';
 
-/** Outputs the deploy prints for the iPhone app's Prod configuration (apps/ios/README.md). */
+/**
+ * Outputs the deploy prints for the iPhone app's Prod configuration (apps/ios/README.md), and
+ * the web app client's id, which the deploy writes into the website's `config.json`.
+ */
 export const AUTH_OUTPUTS = {
   userPoolId: 'UserPoolId',
   appClientId: 'AppClientId',
+  webClientId: 'WebClientId',
 } as const;
+
+/**
+ * Seconds a refresh token of the web client still works after it was used, so a refresh whose
+ * answer was lost on the way can be asked for again. After that only the new one works.
+ */
+export const WEB_REFRESH_GRACE_SECONDS = 10;
+
+/** The longest the web client's ID and access tokens may last (docs/features/infra.md). */
+export const WEB_TOKEN_MINUTES_MAX = 60;
 
 /**
  * The owner pool (`signIn.via === 'owner-pool'`, docs/features/auth.md): a Cognito user pool
@@ -30,12 +43,22 @@ export const AUTH_OUTPUTS = {
  *   refreshes its tokens), and keeps ID and access tokens for an hour and the refresh token for
  *   30 days. The API refuses tokens older than a day, so neither may exceed that.
  *
+ * - Where the environment hosts the website (`web`), the pool has a second client, the web
+ *   app's, which a browser signs in with. It is public too and signs in the same way, so the
+ *   same person is the same Listora account in the app and on the website. It differs where a
+ *   browser is the weaker place to hold a sign-in: its tokens last minutes (`webSession`), its
+ *   refresh token is replaced on every use (rotation, so a copied one stops working, and so
+ *   `REFRESH_TOKEN_AUTH` is off and the page refreshes with `GetTokensFromRefreshToken`), and it
+ *   is its own client, so removing it signs every browser out and leaves the app alone.
+ *
  * Users are state: the pool keeps deletion protection and is retained in a protected
  * environment, since a new pool means a new `sub`, and so a new, empty Listora account.
  */
 export class AuthStack extends ListoraStack {
   readonly userPool: cognito.UserPool;
   readonly appClient: cognito.UserPoolClient;
+  /** The web app's client, where the environment hosts the website; absent elsewhere. */
+  readonly webClient: cognito.UserPoolClient | undefined;
 
   constructor(scope: Construct, id: string, props: ListoraStackProps) {
     super(scope, id, props);
@@ -82,6 +105,40 @@ export class AuthStack extends ListoraStack {
       // Time to open the email and type the code before the sign-in has to start over.
       authSessionValidity: Duration.minutes(10),
     });
+
+    if (target.web === 'on') {
+      const { tokenMinutes, refreshTokenHours } = settings.webSession;
+      // Cognito's own limits are wider; these are Listora's for a sign-in held by a browser.
+      if (tokenMinutes < 5 || tokenMinutes > WEB_TOKEN_MINUTES_MAX) {
+        throw new Error(
+          `webSession.tokenMinutes must be 5 to ${String(WEB_TOKEN_MINUTES_MAX)}, not ${String(tokenMinutes)}`,
+        );
+      }
+      if (refreshTokenHours < 1) {
+        throw new Error(
+          `webSession.refreshTokenHours must be at least 1, not ${String(refreshTokenHours)}`,
+        );
+      }
+      this.webClient = this.userPool.addClient('WebApp', {
+        userPoolClientName: 'web-app',
+        generateSecret: false,
+        authFlows: { user: true },
+        disableOAuth: true,
+        preventUserExistenceErrors: true,
+        enableTokenRevocation: true,
+        // As for the iPhone app's client: no signed-in person may change their own email.
+        writeAttributes: new cognito.ClientAttributes().withStandardAttributes({ locale: true }),
+        idTokenValidity: Duration.minutes(tokenMinutes),
+        accessTokenValidity: Duration.minutes(tokenMinutes),
+        refreshTokenValidity: Duration.hours(refreshTokenHours),
+        // Rotation: CDK leaves ALLOW_REFRESH_TOKEN_AUTH out with it, as Cognito requires.
+        refreshTokenRotationGracePeriod: Duration.seconds(WEB_REFRESH_GRACE_SECONDS),
+        authSessionValidity: Duration.minutes(10),
+      });
+      new CfnOutput(this, AUTH_OUTPUTS.webClientId, {
+        value: this.webClient.userPoolClientId,
+      });
+    }
 
     new cognito.CfnUserPoolUser(this, 'Owner', {
       userPoolId: this.userPool.userPoolId,

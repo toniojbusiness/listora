@@ -237,6 +237,83 @@ describe('container environment', () => {
     );
   });
 
+  it("gives the API the website's exact origin where there is one, and no key at all elsewhere", () => {
+    // No website: the API gets no such key, so it answers no page, as before there was one.
+    for (const resources of [RESOURCES, { ...RESOURCES, webOrigins: [] }]) {
+      expect(containerEnvironment('api', DATABASE_URL, resources)).not.toHaveProperty(
+        'WEB_ORIGINS',
+      );
+    }
+    const WEB_CLIENT = '2example23456789abcdefghij';
+    const signIn = {
+      ...RESOURCES.signIn,
+      clientIds: [...USER_POOL.clientIds, WEB_CLIENT],
+      webClientIds: [WEB_CLIENT],
+    };
+    const web = { ...RESOURCES, signIn, webOrigins: ['https://app.example.com'] };
+    expect(containerEnvironment('api', DATABASE_URL, web)).toMatchObject({
+      WEB_ORIGINS: 'https://app.example.com',
+      // Both clients are accepted, and the web's is named apart: a browser's token is refused
+      // what only a device may do.
+      COGNITO_CLIENT_IDS: `${String(USER_POOL.clientIds[0])},${WEB_CLIENT}`,
+      COGNITO_WEB_CLIENT_IDS: WEB_CLIENT,
+    });
+    expect(containerEnvironment('api', DATABASE_URL, RESOURCES)).not.toHaveProperty(
+      'COGNITO_WEB_CLIENT_IDS',
+    );
+    // The API refuses to start with a web origin and no web client named, so the stacks never
+    // give it one without the other; nor a web client it would not accept.
+    expect(() =>
+      containerEnvironment('api', DATABASE_URL, {
+        ...RESOURCES,
+        webOrigins: ['https://app.example.com'],
+      }),
+    ).toThrow('an environment with a web origin must name its web app client');
+    expect(() =>
+      signInResources(
+        { via: 'owner-pool', inviteEmailVerification: 'ses' },
+        { ...USER_POOL, webClientIds: [WEB_CLIENT] },
+      ),
+    ).toThrow('a web app client must be one of the app clients the API accepts');
+    // Only the API answers pages.
+    for (const container of ['worker', 'runner', 'migrate'] as const) {
+      expect(containerEnvironment(container, DATABASE_URL, web)).not.toHaveProperty('WEB_ORIGINS');
+    }
+    // The API's own loader reads them as meant: the one origin, both clients accepted, and the
+    // web's named apart (it refuses to start with the origin and no web client).
+    const api = loadApiConfig({ NODE_ENV: 'production', ...taskEnvironmentOf('api', web) });
+    expect(api.webOrigins).toEqual(['https://app.example.com']);
+    expect(api.auth).toEqual({
+      driver: 'cognito',
+      cognito: {
+        region: 'us-east-1',
+        userPoolId: USER_POOL.userPoolId,
+        clientIds: [...USER_POOL.clientIds, WEB_CLIENT],
+        webClientIds: [WEB_CLIENT],
+      },
+    });
+    // Without a website it answers no browser and every client is the app's, as before.
+    expect(loadApiConfig(taskEnvironment('api'))).toMatchObject({
+      webOrigins: [],
+      auth: { cognito: { clientIds: USER_POOL.clientIds } },
+    });
+    expect(loadApiConfig(taskEnvironment('api')).auth).not.toHaveProperty('cognito.webClientIds');
+    // An exact https origin: never a pattern, a path, plain http, or a bare host.
+    for (const origin of [
+      '*',
+      'https://*.example.com',
+      'https://app.example.com/',
+      'https://app.example.com/path',
+      'http://app.example.com',
+      'app.example.com',
+      'null',
+    ]) {
+      expect(() =>
+        containerEnvironment('api', DATABASE_URL, { ...web, webOrigins: [origin] }),
+      ).toThrow(`a web origin must be an exact https origin, not ${origin}`);
+    }
+  });
+
   it('gets the database password only from the injected secret', () => {
     for (const container of CONTAINER_NAMES) {
       const environment = containerEnvironment(container, DATABASE_URL, RESOURCES);

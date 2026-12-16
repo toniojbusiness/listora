@@ -47,12 +47,19 @@ export interface PhotoStorage {
 }
 
 /**
- * The Cognito user pool the API verifies tokens of, the app clients it accepts, and its owner,
- * who signs up without an invite.
+ * The Cognito user pool the API verifies tokens of, the app clients it accepts (the iPhone
+ * app's, and the web app's where the environment hosts the website), and its owner, who signs up
+ * without an invite.
  */
 export interface UserPoolResources {
   readonly userPoolId: string;
   readonly clientIds: readonly string[];
+  /**
+   * Which of `clientIds` are the web app's (`COGNITO_WEB_CLIENT_IDS`), where the environment
+   * hosts the website: a token of one of them is a browser's, which the API refuses what only a
+   * device may do. Absent elsewhere, and then every client is the iPhone and iPad app's.
+   */
+  readonly webClientIds?: readonly string[];
   readonly ownerEmail: string;
 }
 
@@ -81,6 +88,9 @@ export function signInResources(
     case 'owner-pool':
       if (userPool === undefined) throw new Error('an owner-pool environment needs its user pool');
       if (userPool.clientIds.length === 0) throw new Error('the user pool needs an app client');
+      if (userPool.webClientIds?.every((id) => userPool.clientIds.includes(id)) === false) {
+        throw new Error('a web app client must be one of the app clients the API accepts');
+      }
       return {
         driver: 'cognito',
         ...userPool,
@@ -127,6 +137,12 @@ export interface ServiceResources {
   };
   /** The worker's `BUYER_DATA_RETENTION`, the environment's `buyerDataRetention` setting. */
   readonly buyerDataRetention: BuyerDataRetention;
+  /**
+   * The origins whose pages the API answers across origins (`WEB_ORIGINS`): the website's exact
+   * address, where the environment hosts it. Absent or empty elsewhere, and then the API gets no
+   * such key and answers no page, as before there was a website.
+   */
+  readonly webOrigins?: readonly string[];
 }
 
 /**
@@ -207,6 +223,7 @@ export function containerEnvironment(
         API_HOST: '0.0.0.0',
         API_PORT: String(API_PORT),
         ...apiAuth(deployed().signIn),
+        ...webOrigins(deployed()),
         ...services(),
       };
     // With a user pool, the worker deletes the Cognito users of deleted accounts (its task role
@@ -247,6 +264,10 @@ function apiAuth(signIn: SignInResources): Record<string, string> {
         AUTH_DRIVER: 'cognito',
         COGNITO_USER_POOL_ID: signIn.userPoolId,
         COGNITO_CLIENT_IDS: signIn.clientIds.join(','),
+        // Named apart, so a token read out of a browser can never pass for the app's.
+        ...(signIn.webClientIds === undefined || signIn.webClientIds.length === 0
+          ? {}
+          : { COGNITO_WEB_CLIENT_IDS: signIn.webClientIds.join(',') }),
         // The pool's users are the owner and the people they invite; nobody else gets an account.
         SIGN_UP: 'invite',
         SIGN_UP_OWNER_EMAIL: signIn.ownerEmail,
@@ -255,6 +276,27 @@ function apiAuth(signIn: SignInResources): Record<string, string> {
     default:
       return assertNever(signIn);
   }
+}
+
+/**
+ * The API's `WEB_ORIGINS`: an exact, comma-separated list. An origin is a scheme and a host with
+ * no path, and never a pattern: a wildcard would let any site's page read the API's answers.
+ */
+function webOrigins({
+  webOrigins: origins = [],
+  signIn,
+}: ServiceResources): Record<string, string> {
+  // The API refuses to start otherwise: an environment that lets a browser in must say which
+  // tokens are a browser's.
+  if (origins.length > 0 && signIn.driver === 'cognito' && !signIn.webClientIds?.length) {
+    throw new Error('an environment with a web origin must name its web app client');
+  }
+  for (const origin of origins) {
+    if (!/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?$/.test(origin)) {
+      throw new Error(`a web origin must be an exact https origin, not ${origin}`);
+    }
+  }
+  return origins.length === 0 ? {} : { WEB_ORIGINS: origins.join(',') };
 }
 
 /** How the worker emails the owner about failing background reads. */

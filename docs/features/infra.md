@@ -93,6 +93,23 @@ app in `infra/` and documented in [infra/README.md](../../infra/README.md). In s
   HTTP API's VPC link, which learns of it from Cloud Map, stops routing to it. The next full
   deploy puts the services
   back on the stacks' own task definitions. Details: infra/README.md, Code-only deploys.
+- **The website** (`https://app.<domain>`, the web app's built files) is off unless the deploy
+  target turns it on (`LISTORA_WEB=on`, which needs a domain): off, there is no web stack, no
+  web app client in the pool, and no origin the API answers, and every template is what it was
+  before there was a website. On, a private bucket (all public access blocked, read only by
+  its own CloudFront distribution) serves the files over HTTPS only, TLS 1.2 or later, with a
+  content security policy and the other security headers on every answer; the pool gets a
+  second, public client for browsers with 15-minute tokens and a 12-hour refresh token that is
+  replaced on every use (`webSession`, settings so the owner can choose to stay signed in
+  longer); the API answers that one exact origin; and the photo CDN lets a page of that origin
+  read a photo's bytes for the browser's backup. The files are public and hold no data: a shop
+  is answered only by the API, to a signed-in request. The deploy's order is fixed: the hosting
+  with no file in it, then the API allowing the origin, then proof from outside that a stranger
+  is refused (the API's own `401` with `WWW-Authenticate: Bearer`, also for the website's page;
+  S3's `403` at the bucket's own address), and only then the files and the `config.json` the
+  deploy writes, followed by a check of the live site. A deploy that leaves the setting out on
+  an environment that hosts the website stops, so it is never taken down by accident. Details:
+  infra/README.md, The website.
 
 ### Deploy times
 
