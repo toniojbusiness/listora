@@ -22,7 +22,12 @@ import {
 } from '@listora/automation';
 import { inTransaction, lockConnections, type DbExecutor, type Marketplace } from '@listora/db';
 import { loadFeatureGate, type FeatureGate } from '@listora/marketplaces';
-import { ImportRefusedError, importsFrom, startListingImport } from '@listora/imports';
+import {
+  ImportRefusedError,
+  importFindings,
+  importsFrom,
+  startListingImport,
+} from '@listora/imports';
 
 /**
  * A marketplace synced this recently is not read again (its sales, its offers, its listings). A
@@ -191,7 +196,7 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     db
       .selectFrom('listing_import')
       .distinctOn('connection_id')
-      .select(['connection_id', 'status', 'imported', 'created_at'])
+      .select(['connection_id', 'status', 'imported', 'merged', 'needs_you', 'created_at'])
       .where('account_id', '=', accountId)
       .where('connection_id', 'in', ids)
       .orderBy('connection_id')
@@ -271,9 +276,9 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     if (offer?.last_outcome === 'succeeded' && (offer.offers_seen ?? 0) > 0) {
       found.push(count(offer.offers_seen ?? 0, 'offer') + ' waiting');
     }
-    if (listings !== undefined && listings.imported > 0) {
-      found.push(count(listings.imported, 'new listing') + ' imported');
-    }
+    // What the newest read of the listings brought, none of it unseen: new items, listings
+    // joined to items the seller has, and the ones Listora asks about (imports.md).
+    if (listings !== undefined) found.push(...importFindings(listings));
     return {
       ...base,
       state: 'synced',

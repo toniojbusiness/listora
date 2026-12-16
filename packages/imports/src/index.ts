@@ -9,6 +9,8 @@ export { matchListing, titleSimilarity, titleWords } from './match.ts';
 export type { MatchCandidate, MatchListing, MatchResult } from './match.ts';
 export { HttpImportPhotoFetcher, importedPhoto, isPrivateAddress } from './photos.ts';
 export type { ImportedPhoto, ImportPhotoFetcher } from './photos.ts';
+export { candidateWhy, questionFacts, WHY_MAX_LENGTH } from './question-words.ts';
+export type { CandidateFacts, QuestionFacts, QuestionStanding } from './question-words.ts';
 export { answerImportQuestion, AnswerRefusedError } from './resolve.ts';
 export type { AnswerRefusal, ImportAnswer } from './resolve.ts';
 export {
@@ -19,7 +21,7 @@ export {
   startListingImport,
 } from './start.ts';
 export type { ImportRefusal, ListingImportRow } from './start.ts';
-export { importWords } from './summary.ts';
+export { importFindings, importWords } from './summary.ts';
 export type { ImportWords } from './summary.ts';
 export { createSoldItem, SOLD_ITEM_PHOTOS, soldItemMaker, soldItemPhotoMaker } from './sold.ts';
 export type { PreparedSoldItem, SoldItemDependencies } from './sold.ts';
