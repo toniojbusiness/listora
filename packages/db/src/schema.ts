@@ -1094,6 +1094,15 @@ export interface SaleCheckScheduleTable {
    * it is recorded only (detection source `history`), one after it is acted on.
    */
   history_until: Generated<Date>;
+  /**
+   * When the connection's listings sold with no order were read through (docs/features/sales.md,
+   * "Sold outside the marketplace"): once, in the visit of a sale check. Null while it is owed.
+   */
+  sold_elsewhere_read_at: NullableTimestamp;
+  /** How many such listings that read found; null until it ran. */
+  sold_elsewhere_found: Nullable<number>;
+  /** Sale checks that asked for the read and failed; after a few it is given up. */
+  sold_elsewhere_attempts: Generated<number>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }

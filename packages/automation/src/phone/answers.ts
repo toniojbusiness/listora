@@ -142,6 +142,29 @@ const orders = z
   )
   .max(1_000);
 
+/**
+ * What an `orders` call that asks for the listings sold with no order answers
+ * (`ScriptCall.soldElsewhere`): the orders alone from scripts that read no such listings or
+ * from a runtime older than the question, which the server takes as not read (`null`).
+ */
+const soldRead = z
+  .object({
+    orders,
+    soldElsewhere: z
+      .array(
+        z.object({
+          listing: listedListing,
+          markedSoldAt: z.iso
+            .datetime({ offset: true })
+            .transform((time) => new Date(time))
+            .nullable(),
+        }),
+      )
+      .max(1_000)
+      .nullable(),
+  })
+  .or(orders.transform((read) => ({ orders: read, soldElsewhere: null })));
+
 const labelTime = z.iso
   .datetime({ offset: true })
   .transform((time) => new Date(time))
@@ -239,7 +262,7 @@ function valueSchema(call: ScriptCall): z.ZodType {
             .transform(() => null),
         );
     case 'orders':
-      return orders;
+      return call.soldElsewhere === true ? soldRead : orders;
     case 'listings':
       return z.object({
         listings: z.array(listedListing).max(200),

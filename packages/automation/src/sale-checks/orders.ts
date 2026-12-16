@@ -29,6 +29,9 @@
  * handed over; a sale Listora recorded of it no longer stands (`settleCanceledOrder`): canceled
  * before it shipped, returned after, as the seller would record it, and the seller is told.
  *
+ * A listing the marketplace shows as sold with no order (the seller marked it as sold by hand)
+ * is handed over the same way and settled by this job too, as no sale at all (sold-elsewhere.ts).
+ *
  * The runner hands the sale over instead of recording it, because the auto-delist fan-out
  * decides from each listing's capabilities whether it is marked sold or ended, and only the
  * worker's adapters include the API adapters (eBay, Depop) that decide it.
@@ -62,6 +65,7 @@ import {
 import type { Logger } from '@listora/shared';
 
 import { queueLabelReads } from '../label-reads/queue.ts';
+import { isSoldElsewhereEvent, recordSoldElsewhere } from './sold-elsewhere.ts';
 
 /** The worker task that records the sale of an order an automated sale check found. */
 export const SALE_ORDER_TASK = 'automation_sale_order';
@@ -201,10 +205,34 @@ export interface SoldItemSource {
   marketplace: Marketplace;
   externalListingId: string | null;
   title: string | null;
+  /**
+   * What the line sold for. Of a listing sold with no order (`soldElsewhere`), the price its
+   * listing shows: what it was listed for, which is never recorded as a sale price.
+   */
   priceCents: number;
   /** The sold listing as the sale check stored it (a `ListedListing`), when its pages showed it. */
   listing: unknown;
+  /**
+   * The listing sold with no order: the seller marked it as sold on the marketplace by hand,
+   * because the garment sold somewhere else (sold-elsewhere.ts). No sale is recorded of it.
+   * `markedSoldAt`: when the marketplace last changed it, which is when she marked it.
+   */
+  soldElsewhere?: { markedSoldAt: Date | null };
 }
+
+/** What became of a listing sold with no order (`SoldItemMaker.settleSoldElsewhere`). */
+export type SoldElsewhereSettled =
+  /** The seller is asked whether it is an item she has; the answer asks for the job again. */
+  | { type: 'waits' }
+  /** A sold item of its own, with no sale. */
+  | { type: 'made'; itemId: string }
+  /** A listing of an item Listora has, which changes in nothing else. */
+  | { type: 'joined'; itemId: string }
+  /**
+   * Nothing was made: the seller said not to import it (`answered`), or Listora has that
+   * garment with a listing on the marketplace already (`garment_held`).
+   */
+  | { type: 'left_out'; reason: 'answered' | 'garment_held' };
 
 /**
  * Makes the sold item of an order line Listora has no listing for (@listora/imports, wired by
@@ -224,6 +252,12 @@ export interface SoldItemMaker<Prepared = unknown> {
     trx: DbTransaction,
     prepared: Prepared,
   ): Promise<{ itemId: string; listingId: string | null; joined?: boolean } | null>;
+  /**
+   * Makes of a listing sold with no order (`SoldItemSource.soldElsewhere`) what it is, in one
+   * transaction: a sold item with no sale, a listing of the item Listora has of that garment,
+   * a question to the seller, or nothing. Without it, such listings are left out.
+   */
+  settleSoldElsewhere?(trx: DbTransaction, prepared: Prepared): Promise<SoldElsewhereSettled>;
 }
 
 export interface SaleOrderDependencies {
@@ -240,6 +274,11 @@ export async function recordSaleOrder(
   deps: SaleOrderDependencies,
   payload: SaleOrderJobPayload,
 ): Promise<void> {
+  // A listing sold with no order rides on this job too, and is no sale (sold-elsewhere.ts).
+  if (await isSoldElsewhereEvent(deps.db, payload)) {
+    await recordSoldElsewhere(deps, payload);
+    return;
+  }
   const first = await inTransaction(deps.db, (trx) => settleOrder(deps, trx, payload, null));
   if (first === null) return;
   // No line is a listing Listora has: each becomes a sold item, its photos fetched first.

@@ -30,6 +30,7 @@ import type {
   ListingsPage,
   RemoteOrder,
   RemoteOrderLabel,
+  SoldRead,
   ValidationIssue,
 } from './adapter.ts';
 import type { ItemSnapshot, ListingVariant } from './content.ts';
@@ -156,6 +157,18 @@ export class ConnectionAwareAdapter implements MarketplaceAdapter {
       );
     }
     return adapter.listOrdersSince(since, ctx);
+  }
+
+  /** Whether the serving adapter reads the listings sold with no order. */
+  readsSoldElsewhere(connection: ConnectionRef): boolean {
+    return this.adapterFor(connection).readsSoldElsewhere?.(connection) === true;
+  }
+
+  /** The serving adapter's orders, and the listings sold with no order when it reads those. */
+  async listSoldSince(since: Date | null, ctx: AdapterContext): Promise<SoldRead> {
+    const adapter = this.adapterFor(ctx.connection);
+    if (adapter.listSoldSince !== undefined) return adapter.listSoldSince(since, ctx);
+    return { orders: await this.listOrdersSince(since, ctx), soldElsewhere: null };
   }
 
   /** The serving adapter's listings; throws when it can't read them (an assisted one never can). */

@@ -419,6 +419,9 @@ export function itemChangeTitle(action: string, changes: JsonObject): string {
       return 'Item deleted';
     case 'item.sold':
       return `Sold${on}`;
+    // A listing the seller marked as sold by hand: it sold somewhere else (sales.md).
+    case 'item.sold_elsewhere':
+      return `Marked as sold${on}`;
     case 'item.delisted':
       return 'Delisted everywhere else';
     case 'item.double_sale':

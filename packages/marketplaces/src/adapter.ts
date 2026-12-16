@@ -414,6 +414,18 @@ export interface MarketplaceAdapter<P extends ListingPayload = ListingPayload> {
    */
   listOrdersSince?(since: Date | null, ctx: AdapterContext): Promise<RemoteOrder[]>;
   /**
+   * Whether `listSoldSince` also reads, for the connection, the listings the marketplace shows
+   * as sold with no order (`SoldElsewhereListing`): only where its pages tell a listing the
+   * seller marked as sold from one a buyer bought (Depop). Absent: it doesn't.
+   */
+  readsSoldElsewhere?(connection: ConnectionRef): boolean;
+  /**
+   * `listOrdersSince`, and in the same visit every listing the marketplace shows as sold with
+   * no order, up to the adapter's limit (`SoldRead`). Only reads. Only adapters whose
+   * `readsSoldElsewhere` may say yes have it.
+   */
+  listSoldSince?(since: Date | null, ctx: AdapterContext): Promise<SoldRead>;
+  /**
    * One page of the seller's listings for sale on the marketplace, newest first, each with what
    * an import needs (`ListedListing`): the first page for a `null` cursor, the next one for the
    * `next` a page returned. `held`: the ids of the listings Listora already holds there; an
@@ -584,6 +596,32 @@ export interface RemoteOrder {
    * when the order stands, or the pages don't say.
    */
   canceled?: boolean;
+}
+
+/**
+ * A listing the marketplace shows as sold with no order: the seller marked it as sold there by
+ * hand, because the garment sold somewhere else (docs/features/sales.md, "Sold outside the
+ * marketplace"). There is no buyer, no sale price, and no fee to read: the listing's own price
+ * is what it was listed for.
+ */
+export interface SoldElsewhereListing {
+  /** The listing as the marketplace's sold pages show it (status `sold`), with its photos. */
+  listing: ListedListing;
+  /**
+   * When the marketplace last changed the listing. A sold listing can't be changed any more, so
+   * this is when it was marked as sold; `null` when its pages don't say.
+   */
+  markedSoldAt: Date | null;
+}
+
+/** What a sale check read: the seller's orders, and the listings sold with no order. */
+export interface SoldRead {
+  orders: RemoteOrder[];
+  /**
+   * `null` when the read did not look for them: the marketplace doesn't tell them apart, or the
+   * scripts that ran are older than this read (an app that has not taken the server's yet).
+   */
+  soldElsewhere: SoldElsewhereListing[] | null;
 }
 
 /** Finds the adapter for a marketplace; `undefined` when Listora has none configured. */

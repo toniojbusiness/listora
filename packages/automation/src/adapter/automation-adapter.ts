@@ -45,6 +45,7 @@ import {
   type RemoteListingState,
   type RemoteOrder,
   type RemoteOrderLabel,
+  type SoldRead,
   type ValidationIssue,
   type WriteOperationKind,
 } from '@listora/marketplaces';
@@ -317,6 +318,33 @@ export class AutomationAdapter<
       ctx.signal,
     );
     return this.#readValue(run, 'check sales');
+  }
+
+  /** Whether these scripts read the listings sold with no order (their `sold` script). */
+  readsSoldElsewhere(): boolean {
+    return this.#options.scripts.sold !== undefined;
+  }
+
+  async listSoldSince(since: Date | null, ctx: AdapterContext): Promise<SoldRead> {
+    if (this.#options.scripts.sold === undefined) {
+      return { orders: await this.listOrdersSince(since, ctx), soldElsewhere: null };
+    }
+    const connection = this.#connection(ctx);
+    const run = await this.#use<SoldRead | RemoteOrder[]>(
+      connection,
+      'sale_check',
+      null,
+      'sold orders',
+      {
+        script: 'orders',
+        since: since === null ? null : since.toISOString(),
+        soldElsewhere: true,
+      },
+      ctx.signal,
+    );
+    const read = this.#readValue(run, 'check sales');
+    // The orders alone: a phone whose scripts are older than the question ran `orders`.
+    return Array.isArray(read) ? { orders: read, soldElsewhere: null } : read;
   }
 
   async readOrderLabels(

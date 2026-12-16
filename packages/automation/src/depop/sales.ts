@@ -9,8 +9,22 @@
  * lists them (pages/api.ts), give each line its listing: its slug (the listing id Listora keeps),
  * its text, photos, and size, for a sold item Listora would make of it. A bundle's receipt is
  * read once more for what each of its items sold for. Only reads.
+ *
+ * The same list says which listings the seller marked as sold by hand (`MARKED_AS_SOLD`, where
+ * a buyer's purchase says `PURCHASED`). A read that asks for them (`soldElsewhere`, once per
+ * connection, docs/features/sales.md, "Sold outside the marketplace") goes through the whole
+ * list instead of stopping at the receipts' products, and returns each such listing that no
+ * receipt of the read names, as the list shows it: nothing of a sale, since there was none on
+ * Depop.
  */
-import type { ListedListing, OrderFee, RemoteOrder, RemoteOrderItem } from '@listora/marketplaces';
+import type {
+  ListedListing,
+  OrderFee,
+  RemoteOrder,
+  RemoteOrderItem,
+  SoldElsewhereListing,
+  SoldRead,
+} from '@listora/marketplaces';
 
 import type { StepRunner } from '../runner/types.ts';
 import { onDepop, readOwnListings, type ApiProduct } from './pages/api.ts';
@@ -27,6 +41,9 @@ export const SOLD_LISTING_PAGES = 30;
 /** The longest title a sale's line gets from its text (Depop's listings have none). */
 const TITLE_LIMIT = 80;
 
+/** Depop's status of a listing its seller marked as sold by hand (pages/page-data.ts). */
+const MARKED_AS_SOLD = 'MARKED_AS_SOLD';
+
 export interface SalesRead {
   site: DepopSite;
   step: StepRunner;
@@ -34,13 +51,25 @@ export interface SalesRead {
   since: Date | null;
 }
 
-export async function readSales({ site, step, since }: SalesRead): Promise<RemoteOrder[]> {
+export async function readSales(read: SalesRead): Promise<RemoteOrder[]> {
+  return (await readSold({ ...read, soldElsewhere: false })).orders;
+}
+
+/**
+ * The seller's sales, and with `soldElsewhere` every listing Depop says she marked as sold by
+ * hand, in the one pass over her sold listings the sales need anyway.
+ */
+export async function readSold({
+  site,
+  step,
+  since,
+  soldElsewhere,
+}: SalesRead & { soldElsewhere: boolean }): Promise<SoldRead> {
   const receipts = await readSaleReceipts({ site, step, since });
-  if (receipts.length === 0) return [];
-  const products = await soldListings(
-    { site, step },
-    new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId))),
-  );
+  const wanted = new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId)));
+  if (receipts.length === 0 && !soldElsewhere) return { orders: [], soldElsewhere: null };
+  const sold = await readSoldList({ site, step }, wanted, soldElsewhere);
+  const products = sold.byId;
   const orders: RemoteOrder[] = [];
   for (const receipt of receipts) {
     const prices =
@@ -72,7 +101,15 @@ export async function readSales({ site, step, since }: SalesRead): Promise<Remot
       ...(receipt.sellerCents === null ? {} : { fees: receiptFees(receipt, receipt.sellerCents) }),
     });
   }
-  return orders;
+  return {
+    orders,
+    soldElsewhere: soldElsewhere
+      ? sold.marked
+          // A sale that stands is a sale, whatever the listing says.
+          .filter((product) => !wanted.has(product.record['id'] as number))
+          .map(markedSold)
+      : null,
+  };
 }
 
 /** The receipts of sales that stand, newest first, back to `since`. */
@@ -102,24 +139,44 @@ async function readSaleReceipts({ site, step, since }: SalesRead): Promise<Recei
 
 /** The seller's sold listings with these product ids, newest first, by id. */
 export async function soldListings(
-  { site, step }: Pick<SalesRead, 'site' | 'step'>,
+  read: Pick<SalesRead, 'site' | 'step'>,
   wanted: Set<number>,
 ): Promise<Map<number, ApiProduct>> {
-  const found = new Map<number, ApiProduct>();
+  return (await readSoldList(read, wanted, false)).byId;
+}
+
+/**
+ * One pass over the seller's sold listings, newest first: the ones with the `wanted` product
+ * ids, by id, and with `whole` the ones she marked as sold by hand. It stops once every wanted
+ * product is found, unless `whole`: then it reads the list to its end (or the page limit).
+ */
+async function readSoldList(
+  { site, step }: Pick<SalesRead, 'site' | 'step'>,
+  wanted: Set<number>,
+  whole: boolean,
+): Promise<{ byId: Map<number, ApiProduct>; marked: ApiProduct[] }> {
+  const byId = new Map<number, ApiProduct>();
+  const marked: ApiProduct[] = [];
   let cursor: string | null = null;
-  for (let number = 1; number <= SOLD_LISTING_PAGES && found.size < wanted.size; number += 1) {
+  for (
+    let number = 1;
+    number <= SOLD_LISTING_PAGES && (whole || byId.size < wanted.size);
+    number += 1
+  ) {
     const shown = await step('read your sold items', { mutates: false }, async (page) => {
       await onDepop(page, site);
       return readOwnListings(page, site, 'sold', cursor);
     });
     for (const product of shown.products) {
       const id = product.record['id'];
-      if (typeof id === 'number' && wanted.has(id)) found.set(id, product);
+      if (typeof id !== 'number') continue;
+      if (wanted.has(id)) byId.set(id, product);
+      if (whole && product.record['status'] === MARKED_AS_SOLD) marked.push(product);
     }
     if (shown.next === null) break;
     cursor = shown.next;
   }
-  return found;
+  return { byId, marked };
 }
 
 /**
@@ -137,6 +194,19 @@ function receiptFees(receipt: Receipt, sellerCents: number): OrderFee[] {
 /** A sold listing as the list of sold listings shows it: its text, photos, and size. */
 function soldListing(product: ApiProduct): ListedListing {
   return { ...product.state, details: listingDetails({}, product.record, product.sku) };
+}
+
+/**
+ * A listing the seller marked as sold, as the list shows it. Depop keeps a product's last
+ * change to the second, and a sold product can't be changed any more, so that is when she
+ * marked it.
+ */
+function markedSold(product: ApiProduct): SoldElsewhereListing {
+  const { revision } = product.state;
+  return {
+    listing: soldListing(product),
+    markedSoldAt: revision === null ? null : new Date(revision),
+  };
 }
 
 /** A line's title: the first line of its text, within the title limit. */

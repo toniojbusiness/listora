@@ -606,6 +606,9 @@ const COLUMNS = {
     'unhealthy_since',
     'alerted_at',
     'history_until',
+    'sold_elsewhere_read_at',
+    'sold_elsewhere_found',
+    'sold_elsewhere_attempts',
   ],
   sale_check_run: [
     'id',

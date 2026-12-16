@@ -401,7 +401,9 @@ describe('listings marked as sold by hand (processes, the fake Depop and Poshmar
     // Each with its photo and its text.
     const all = await items(seller);
     expect(all.every((item) => (item.photos ?? []).length === 1)).toBe(true);
-    expect(all.find((item) => item.title === 'Plaid skirt')?.description).toBe('Pleated, lined.');
+    expect(all.find((item) => item.title === 'Plaid skirt')?.description).toBe(
+      'Plaid skirt\nPleated, lined.\n\nJR003',
+    );
     // One sale, the one Depop has a receipt for. Nothing was invented for the other three: no
     // sale, so no sale price, no fee, and no sold day.
     expect(
@@ -447,7 +449,7 @@ describe('listings marked as sold by hand (processes, the fake Depop and Poshmar
     // Linked before this existed: its first sale check read her receipts and nothing else.
     await db
       .updateTable('sale_check_schedule')
-      .set({ sold_elsewhere_read_at: new Date() })
+      .set({ sold_elsewhere_read_at: new Date(), sold_elsewhere_found: 0 })
       .where('account_id', '=', seller.accountId)
       .execute();
     await sync(seller, 'depop');
@@ -494,7 +496,7 @@ describe('listings marked as sold by hand (processes, the fake Depop and Poshmar
     // The deploy: every connection that exists is owed the read, once.
     await db
       .updateTable('sale_check_schedule')
-      .set({ sold_elsewhere_read_at: null })
+      .set({ sold_elsewhere_read_at: null, sold_elsewhere_found: null })
       .where('account_id', '=', seller.accountId)
       .execute();
     await sync(seller, 'depop');
@@ -540,7 +542,7 @@ describe('listings marked as sold by hand (processes, the fake Depop and Poshmar
     expect(await items(seller)).toEqual(after);
     await db
       .updateTable('sale_check_schedule')
-      .set({ sold_elsewhere_read_at: null })
+      .set({ sold_elsewhere_read_at: null, sold_elsewhere_found: null })
       .where('account_id', '=', seller.accountId)
       .execute();
     await sync(seller, 'depop');

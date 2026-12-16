@@ -111,7 +111,9 @@
 			case "orders": {
 				const orders = scripts.orders;
 				if (orders === void 0) throw new Error("these scripts read no orders");
-				return orders(call.since === null ? null : new Date(call.since), step);
+				const since = call.since === null ? null : new Date(call.since);
+				if (call.soldElsewhere === true && scripts.sold !== void 0) return scripts.sold(since, step);
+				return orders(since, step);
 			}
 			case "listings": {
 				const listings = scripts.listings;
@@ -11584,17 +11586,34 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 	const SOLD_LISTING_PAGES = 30;
 	/** The longest title a sale's line gets from its text (Depop's listings have none). */
 	const TITLE_LIMIT = 80;
-	async function readSales$1({ site, step, since }) {
+	/** Depop's status of a listing its seller marked as sold by hand (pages/page-data.ts). */
+	const MARKED_AS_SOLD = "MARKED_AS_SOLD";
+	async function readSales$1(read) {
+		return (await readSold({
+			...read,
+			soldElsewhere: false
+		})).orders;
+	}
+	/**
+	* The seller's sales, and with `soldElsewhere` every listing Depop says she marked as sold by
+	* hand, in the one pass over her sold listings the sales need anyway.
+	*/
+	async function readSold({ site, step, since, soldElsewhere }) {
 		const receipts = await readSaleReceipts({
 			site,
 			step,
 			since
 		});
-		if (receipts.length === 0) return [];
-		const products = await soldListings({
+		const wanted = new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId)));
+		if (receipts.length === 0 && !soldElsewhere) return {
+			orders: [],
+			soldElsewhere: null
+		};
+		const sold = await readSoldList({
 			site,
 			step
-		}, new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId))));
+		}, wanted, soldElsewhere);
+		const products = sold.byId;
 		const orders = [];
 		for (const receipt of receipts) {
 			const prices = receipt.lines.length === 1 ? null : await step("read a sale", { mutates: false }, (page) => readReceiptLines(page, site, receipt.purchaseId));
@@ -11619,7 +11638,10 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				...receipt.sellerCents === null ? {} : { fees: receiptFees(receipt, receipt.sellerCents) }
 			});
 		}
-		return orders;
+		return {
+			orders,
+			soldElsewhere: soldElsewhere ? sold.marked.filter((product) => !wanted.has(product.record["id"])).map(markedSold) : null
+		};
 	}
 	/** The receipts of sales that stand, newest first, back to `since`. */
 	async function readSaleReceipts({ site, step, since }) {
@@ -11645,22 +11667,36 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 		return receipts;
 	}
 	/** The seller's sold listings with these product ids, newest first, by id. */
-	async function soldListings({ site, step }, wanted) {
-		const found = /* @__PURE__ */ new Map();
+	async function soldListings(read, wanted) {
+		return (await readSoldList(read, wanted, false)).byId;
+	}
+	/**
+	* One pass over the seller's sold listings, newest first: the ones with the `wanted` product
+	* ids, by id, and with `whole` the ones she marked as sold by hand. It stops once every wanted
+	* product is found, unless `whole`: then it reads the list to its end (or the page limit).
+	*/
+	async function readSoldList({ site, step }, wanted, whole) {
+		const byId = /* @__PURE__ */ new Map();
+		const marked = [];
 		let cursor = null;
-		for (let number = 1; number <= 30 && found.size < wanted.size; number += 1) {
+		for (let number = 1; number <= 30 && (whole || byId.size < wanted.size); number += 1) {
 			const shown = await step("read your sold items", { mutates: false }, async (page) => {
 				await onDepop$1(page, site);
 				return readOwnListings(page, site, "sold", cursor);
 			});
 			for (const product of shown.products) {
 				const id = product.record["id"];
-				if (typeof id === "number" && wanted.has(id)) found.set(id, product);
+				if (typeof id !== "number") continue;
+				if (wanted.has(id)) byId.set(id, product);
+				if (whole && product.record["status"] === MARKED_AS_SOLD) marked.push(product);
 			}
 			if (shown.next === null) break;
 			cursor = shown.next;
 		}
-		return found;
+		return {
+			byId,
+			marked
+		};
 	}
 	/**
 	* Depop's fees on a purchase, as its receipt shows them: what the items sold for less what the
@@ -11681,6 +11717,18 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 		return {
 			...product.state,
 			details: listingDetails$3({}, product.record, product.sku)
+		};
+	}
+	/**
+	* A listing the seller marked as sold, as the list shows it. Depop keeps a product's last
+	* change to the second, and a sold product can't be changed any more, so that is when she
+	* marked it.
+	*/
+	function markedSold(product) {
+		const { revision } = product.state;
+		return {
+			listing: soldListing(product),
+			markedSoldAt: revision === null ? null : new Date(revision)
 		};
 	}
 	/** A line's title: the first line of its text, within the title limit. */
@@ -12004,6 +12052,12 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				site,
 				step,
 				since
+			}),
+			sold: (since, step) => readSold({
+				site,
+				step,
+				since,
+				soldElsewhere: true
 			}),
 			labels: async (orders, step) => {
 				const receipts = [];
