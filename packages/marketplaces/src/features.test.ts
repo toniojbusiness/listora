@@ -36,6 +36,41 @@ describe('marketplace features (docs/features/verified-features.md)', () => {
         expect(MARKETPLACE_FEATURES).toContain(feature);
         expect(evidence.passedOn).toMatch(/^2\d{3}-\d{2}-\d{2}$/);
         expect(evidence.run.length).toBeGreaterThan(20);
+        // On ahead of its full live run: it says what no run has shown yet, in a sentence.
+        if (evidence.stillToProve !== undefined) {
+          expect(evidence.stillToProve).toMatch(/^[A-Z].{20,}\.$/);
+        }
+      }
+    }
+  });
+
+  it("turns on Poshmark's three reads and nothing that writes there by itself", () => {
+    useMarketplaceFeatures('verified');
+    expect(verifiedFeatures('poshmark')).toEqual([
+      'sales_history',
+      'sale_checks',
+      'listing_import',
+    ]);
+    for (const feature of [
+      'offers',
+      'offer_answers',
+      'listing_refresh',
+      'revise',
+      'market_comps',
+      'price_drops',
+    ] as const) {
+      expect(isFeatureVerified('poshmark', feature), feature).toBe(false);
+    }
+    // The two that are on ahead of their full live run say so, and the history read does not.
+    const { sales_history, sale_checks, listing_import } = VERIFIED_FEATURES.poshmark;
+    expect(sales_history?.stillToProve).toBeUndefined();
+    expect(sale_checks?.stillToProve).toMatch(/new Poshmark sale/);
+    expect(listing_import?.stillToProve).toMatch(/closet with listings/);
+    // No other marketplace is on ahead of a live run.
+    for (const marketplace of MARKETPLACES) {
+      if (marketplace === 'poshmark') continue;
+      for (const evidence of Object.values(VERIFIED_FEATURES[marketplace])) {
+        expect(evidence.stillToProve).toBeUndefined();
       }
     }
   });
@@ -55,9 +90,10 @@ describe('marketplace features (docs/features/verified-features.md)', () => {
 
   it('hides what has not passed live, and shows every built feature on the fakes', () => {
     useMarketplaceFeatures('verified');
-    // Poshmark has no account with offers or sales to test on yet; no answer or refresh ran live.
-    expect(verifiedFeatures('poshmark')).toEqual([]);
+    // Poshmark's reads are on (below); no offer read, answer, or refresh of its has run live.
+    expect(isFeatureVerified('poshmark', 'offers')).toBe(false);
     expect(verifiedFeatures('ebay')).toEqual([]);
+    expect(verifiedFeatures('vinted')).toEqual([]);
     expect(isFeatureVerified('depop', 'offers')).toBe(true);
     // Depop's refresh (a relist) passed live; Mercari's and Poshmark's have not run live.
     expect(isFeatureVerified('depop', 'listing_refresh')).toBe(true);

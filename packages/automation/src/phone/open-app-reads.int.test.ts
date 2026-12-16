@@ -321,11 +321,11 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
 
   it('asks for no read that is not live for the seller, and for every built one in Test mode', async () => {
     const depop = await linked('depop');
-    const poshmark = await linked('poshmark');
+    const vinted = await linked('vinted');
     await waiting();
     useMarketplaceFeatures('verified');
     try {
-      // Depop's sales and listings passed live; nothing of Poshmark's is read yet.
+      // Depop's sales and listings passed live; nothing of Vinted's is read yet.
       expect(await due(MAX)).toEqual([
         { accountId, connectionId: depop, marketplace: 'depop', sales: true, listings: true },
       ]);
@@ -340,7 +340,7 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
         .set({ test_mode: true })
         .where('id', '=', accountId)
         .execute();
-      expect((await due(MAX)).map((read) => read.connectionId)).toContain(poshmark);
+      expect((await due(MAX)).map((read) => read.connectionId)).toContain(vinted);
     } finally {
       useMarketplaceFeatures('all');
     }

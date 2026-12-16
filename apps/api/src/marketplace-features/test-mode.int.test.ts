@@ -152,9 +152,13 @@ describe('Test mode (real Postgres, verified features)', () => {
     expect(listed.status).toBe(200);
     expect(listed.body.testMode).toBeUndefined();
     expect(listed.body.data.every((entry) => entry.testing === undefined)).toBe(true);
-    expect(listed.body.data.find((entry) => entry.marketplace === 'poshmark')?.features).toEqual(
-      [],
-    );
+    // None of Vinted's features passed live, and of Poshmark's only its three reads.
+    expect(listed.body.data.find((entry) => entry.marketplace === 'vinted')?.features).toEqual([]);
+    expect(listed.body.data.find((entry) => entry.marketplace === 'poshmark')?.features).toEqual([
+      'sales_history',
+      'sale_checks',
+      'listing_import',
+    ]);
     const refused = await setTestMode(token, true);
     expect(refused.status).toBe(404);
     const account = await api.db
@@ -174,9 +178,10 @@ describe('Test mode (real Postgres, verified features)', () => {
       .execute();
     const listed = await api.call('listMarketplaceFeatures', { token });
     expect(listed.body.testMode).toBeUndefined();
-    expect(listed.body.data.find((entry) => entry.marketplace === 'poshmark')?.features).toEqual(
-      [],
-    );
+    expect(listed.body.data.find((entry) => entry.marketplace === 'vinted')?.features).toEqual([]);
+    expect(
+      listed.body.data.find((entry) => entry.marketplace === 'poshmark')?.features,
+    ).not.toContain('offers');
     const account = await api.db
       .selectFrom('account')
       .select('test_mode')
@@ -192,9 +197,10 @@ describe('Test mode (real Postgres, verified features)', () => {
   it('shows the owner the switch, off by default, and every built feature once it is on', async () => {
     const before = await api.call('listMarketplaceFeatures', { token: owner });
     expect(before.body.testMode).toEqual({ on: false });
-    expect(before.body.data.find((entry) => entry.marketplace === 'poshmark')?.features).toEqual(
-      [],
-    );
+    expect(before.body.data.find((entry) => entry.marketplace === 'vinted')?.features).toEqual([]);
+    expect(
+      before.body.data.find((entry) => entry.marketplace === 'poshmark')?.features,
+    ).not.toContain('offers');
 
     const turned = await setTestMode(owner, true);
     expect(turned.status).toBe(200);
@@ -203,8 +209,20 @@ describe('Test mode (real Postgres, verified features)', () => {
     expect(depop?.features).toEqual([...MARKETPLACE_FEATURES]);
     // The verified ones are not tagged; the rest are.
     expect(depop?.testing).toEqual(['offer_answers', 'revise', 'market_comps']);
+    // Poshmark's three reads are on for every seller; the rest of it is a test.
     const poshmark = turned.body.data.find((entry) => entry.marketplace === 'poshmark');
-    expect(poshmark?.testing).toEqual([...MARKETPLACE_FEATURES]);
+    expect(poshmark?.features).toEqual([...MARKETPLACE_FEATURES]);
+    expect(poshmark?.testing).toEqual([
+      'offers',
+      'offer_answers',
+      'listing_refresh',
+      'revise',
+      'market_comps',
+      'price_drops',
+    ]);
+    // Nothing of Vinted passed live: every feature of it is a test.
+    const vinted = turned.body.data.find((entry) => entry.marketplace === 'vinted');
+    expect(vinted?.testing).toEqual([...MARKETPLACE_FEATURES]);
     // Listora's own hidden features too, the thrift scan among them.
     expect(turned.body.app).toEqual({ features: ['thrift_scan'], testing: ['thrift_scan'] });
 
@@ -285,7 +303,8 @@ describe('Test mode (real Postgres, verified features)', () => {
       expect(refused.error).toMatchObject({ code: 'marketplace_action_unavailable' });
       expect(await operations(someone.accountId)).toEqual([]);
 
-      // A sync reads Poshmark's hidden checks for the owner, never for the customer.
+      // A sync reads Poshmark's hidden offers for the owner, never for the customer, who gets
+      // the reads that are on for every seller.
       await liveListing(owner, ownerAccount, 'poshmark');
       await liveListing(someone.token, someone.accountId, 'poshmark');
       expect((await api.call('requestSync', { token: owner })).status).toBe(200);
@@ -300,10 +319,8 @@ describe('Test mode (real Postgres, verified features)', () => {
             .orderBy('purpose')
             .execute()
         ).map((row) => row.purpose);
-      expect(await work(ownerAccount)).toEqual(
-        expect.arrayContaining(['offer_check', 'sale_check']),
-      );
-      expect(await work(someone.accountId)).toEqual([]);
+      expect(await work(ownerAccount)).toEqual(['listing_import', 'offer_check', 'sale_check']);
+      expect(await work(someone.accountId)).toEqual(['listing_import', 'sale_check']);
     } finally {
       await setTestMode(owner, false);
     }
@@ -366,6 +383,7 @@ describe('Test mode (real Postgres, verified features)', () => {
     const { connectionId } = await liveListing(owner, ownerAccount, 'poshmark');
     const theirs = await liveListing(someone.token, someone.accountId, 'poshmark');
     const depop = await liveListing(owner, ownerAccount, 'depop');
+    const vinted = await liveListing(owner, ownerAccount, 'vinted');
     const runs = async (accountId: string) =>
       (
         await api.db
@@ -396,11 +414,18 @@ describe('Test mode (real Postgres, verified features)', () => {
       );
       await recordReadSucceeded(api.db, {
         accountId: ownerAccount,
+        connectionId: vinted.connectionId,
+        marketplace: 'vinted',
+        read: 'sale_check',
+      });
+      // Poshmark's sale checks are on for every seller, and Depop's offers passed live: a
+      // verified read is no test.
+      await recordReadSucceeded(api.db, {
+        accountId: ownerAccount,
         connectionId,
         marketplace: 'poshmark',
         read: 'sale_check',
       });
-      // Depop's offers passed live: a verified read is no test.
       await recordReadSucceeded(api.db, {
         accountId: ownerAccount,
         connectionId: depop.connectionId,
@@ -426,7 +451,7 @@ describe('Test mode (real Postgres, verified features)', () => {
           detail: 'read the offers: no offer rows',
         },
         {
-          marketplace: 'poshmark',
+          marketplace: 'vinted',
           feature: 'sale_checks',
           outcome: 'passed',
           error_code: null,
