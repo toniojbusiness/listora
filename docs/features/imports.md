@@ -248,7 +248,7 @@ it makes.
 Before this, every imported item waited under "To sort". Those are sorted once, by the worker's
 `imported_item_sort` job (`sort-existing.ts`):
 
-- **Which accounts.** Migration `20261215225000_imported_client_codes` writes a row in
+- **Which accounts.** Migration `20261216053717_imported_client_codes` writes a row in
   `imported_item_sort` for every account that has items under "To sort" when it runs. The
   worker queues the job at every start; the job does the accounts whose row is not finished
   and nothing once none is. An account made later has no row and is never sorted this way.
@@ -360,7 +360,7 @@ Migration `20261027194404_listing_imports`:
 - `phone_work.purpose` gains `listing_import`, one per connection, with its `import_id`;
   `automation_run.purpose` gains `import`.
 
-Migration `20261215225000_imported_client_codes`:
+Migration `20261216053717_imported_client_codes`:
 
 - `client.details_needed` (the import made the client and it still has only its letters for a
   name), and `client.sales_count_from` with `client.sales_count_from_day` (the moment a

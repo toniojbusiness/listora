@@ -391,7 +391,7 @@ Migrations `20261214013633_clients` and `20261214060809_client_agreement`.
   `CLIENT_COLORS`), `phone`, `email`, `update_cadence` (`CLIENT_UPDATE_CADENCES`), `payout_label`,
   and `payout_handle` (only with a label). `details_needed` is set for a client the import
   made, and `sales_count_from` with `sales_count_from_day` for a client whose sales count from
-  a day of its own (migration `20261215225000_imported_client_codes`,
+  a day of its own (migration `20261216053717_imported_client_codes`,
   [consignment.md](consignment.md#from-when-a-clients-sales-count)); `created_at` is when the
   client was added.
 - `client_pickup`: `client_id` and `picked_up_on`. Deleting a client deletes its pickups.
