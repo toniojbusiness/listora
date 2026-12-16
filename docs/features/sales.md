@@ -181,9 +181,9 @@ seller marked as sold comes in with what Depop still shows of it. Code:
   - no code: a sold item of its own. It never joins anything by its looks.
 - **What she sees.** The item reads "Sold" on every list, with no sale on its card, and sits
   with its client's sold items at the bottom of the client's page. On its own screen the Depop
-  listing reads "Marked as sold on Depop" (`listingMarkedSold` in `@listora/sales`: sold there,
-  found sold with no sale, and no sale went through that listing), never "Sold on Depop", and
-  its history says "Marked as sold on Depop". Today asks nothing about it, and nothing of it can
+  listing reads "Marked as sold on Depop" (`marketplace_listing.marked_sold_at`, the day she
+  marked it), never "Sold on Depop", whatever sale is recorded on the item later, and its
+  history says "Marked as sold on Depop". Today asks nothing about it, and nothing of it can
   be listed again. Activity names the read's events "A Depop listing you marked as sold, seen by
   a sale check".
 - **Money.** Every figure comes from sales, so an item with no sale counts for nothing: it has
@@ -369,7 +369,9 @@ next check is a full read that brings their photos. Down does nothing.
 Migration `20261216091200_sold_elsewhere_read`: `sale_check_schedule.sold_elsewhere_read_at`,
 `sold_elsewhere_found`, and `sold_elsewhere_attempts`, for the one read of a connection's listings
 sold with no order ([Sold outside the marketplace](#sold-outside-the-marketplace)). Null on every
-row, so every connection that exists is owed the read once. Down drops the columns.
+row, so every connection that exists is owed the read once. And
+`marketplace_listing.marked_sold_at`: when the seller marked the listing as sold by hand, null
+for every listing that exists. Down drops the columns.
 
 ## Open items
 

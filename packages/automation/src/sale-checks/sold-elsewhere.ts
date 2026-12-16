@@ -148,12 +148,12 @@ export async function recordSoldElsewhere(
   await inTransaction(deps.db, async (trx) => {
     // Settled meanwhile (the job ran twice), or the listing came in another way.
     if ((await openEvent(deps, trx, payload)) === null) return;
-    const settle = deps.soldItems?.settleSoldElsewhere;
-    if (prepared === null || settle === undefined) {
+    const maker = deps.soldItems;
+    if (prepared === null || maker?.settleSoldElsewhere === undefined) {
       await finishInboundEvent(trx, payload.accountId, payload.inboundEventId, 'ignored');
       return;
     }
-    const settled = await settle(trx, prepared);
+    const settled = await maker.settleSoldElsewhere(trx, prepared);
     if (settled.type !== 'waits') {
       await finishInboundEvent(
         trx,

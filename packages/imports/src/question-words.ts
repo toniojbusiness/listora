@@ -65,9 +65,17 @@ export function candidateWhy(facts: CandidateFacts): string {
       : `It looks the same, but its own listing says ${other.item}, not ${other.listing}`;
   if (facts.soldListing && facts.soldElsewhere === true) {
     // No sale to record: the listing joins the item, and what follows depends on the item.
-    return facts.standing === 'sold'
-      ? `${points}. You marked this ${name} listing as sold. It already sold. Choose it if this is the same garment.`
-      : `${points}. You marked this ${name} listing as sold. Choose it if this is the same garment, and Listora asks you where it sold.`;
+    const marked = `${points}. You marked this ${name} listing as sold.`;
+    switch (facts.standing) {
+      case 'sold':
+        return `${marked} It already sold. Choose it if this is the same garment.`;
+      // It got a listing there since she was asked: this one is an earlier listing of it.
+      case 'listed_there':
+      case 'unseen':
+        return `${marked} It has a ${name} listing now, so tap Don't import if this is an earlier listing of it.`;
+      case 'free':
+        return `${marked} Choose it if this is the same garment, and Listora asks you where it sold.`;
+    }
   }
   if (facts.soldListing) {
     return facts.readOnly

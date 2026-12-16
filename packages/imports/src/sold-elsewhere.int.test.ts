@@ -221,6 +221,7 @@ describe('listings sold with no order (real Postgres)', () => {
         'external_listing_id',
         'status',
         'price_cents',
+        'marked_sold_at',
         'ended_at',
         'sold_unrecorded_at',
       ])
@@ -347,6 +348,7 @@ describe('listings sold with no order (real Postgres)', () => {
         external_listing_id: 'skirt',
         status: 'sold',
         price_cents: 2800,
+        marked_sold_at: MARKED,
         ended_at: MARKED,
         sold_unrecorded_at: expect.any(Date) as unknown,
       },
@@ -433,6 +435,7 @@ describe('listings sold with no order (real Postgres)', () => {
         external_listing_id: 'd-blouse',
         status: 'sold',
         price_cents: 2800,
+        marked_sold_at: MARKED,
         ended_at: MARKED,
         // The Poshmark sale explains it: nothing asks where it sold.
         sold_unrecorded_at: null,
@@ -442,6 +445,7 @@ describe('listings sold with no order (real Postgres)', () => {
         external_listing_id: 'p-blouse',
         status: 'sold',
         price_cents: 5200,
+        marked_sold_at: null,
         ended_at: null,
         sold_unrecorded_at: null,
       },
@@ -545,6 +549,7 @@ describe('listings sold with no order (real Postgres)', () => {
           external_listing_id: 'd-vase',
           status: 'sold',
           price_cents: 2800,
+          marked_sold_at: MARKED,
           ended_at: MARKED,
           // No sale explains it: Today asks where it sold.
           sold_unrecorded_at: expect.any(Date) as unknown,

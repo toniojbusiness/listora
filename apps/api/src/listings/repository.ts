@@ -17,15 +17,15 @@ import {
   type MarketplaceOperationTable,
 } from '@listora/db';
 import { listingIsReadOnly, REFUSED_CONTENT_ERROR } from '@listora/operations';
-import { listingMarkedSold, listingSoldUnrecorded } from '@listora/sales';
+import { listingSoldUnrecorded } from '@listora/sales';
 import { sql, type NotNull, type Selectable } from 'kysely';
 
 import type { Tenant } from '../tenancy.ts';
 
 /**
  * A listing with the mode and status of its connection (null when it has none), whether it is
- * read only (docs/features/read-only.md), its item's status, whether its account is in Test
- * mode (docs/features/test-mode.md), and whether the seller marked it as sold by hand.
+ * read only (docs/features/read-only.md), its item's status, and whether its account is in Test
+ * mode (docs/features/test-mode.md).
  */
 export type ListingRow = Selectable<MarketplaceListingTable> & {
   connection_mode: ConnectionMode | null;
@@ -33,11 +33,6 @@ export type ListingRow = Selectable<MarketplaceListingTable> & {
   read_only: boolean;
   item_status: ItemStatus;
   test_mode: boolean;
-  /**
-   * It is sold on its marketplace without having sold there: the seller marked it as sold by
-   * hand (`listingMarkedSold`).
-   */
-  marked_sold: boolean;
 };
 
 /** An operation on a listing Listora tracks; a deleted item's operations are never served. */
@@ -64,7 +59,6 @@ function listingQuery(db: DbExecutor, tenant: Tenant) {
       listingIsReadOnly('listing').as('read_only'),
       'item.status as item_status',
       'account.test_mode',
-      listingMarkedSold('listing').as('marked_sold'),
     ])
     .where('listing.account_id', '=', tenant.accountId);
 }

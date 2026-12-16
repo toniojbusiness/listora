@@ -31,7 +31,6 @@ function row(overrides: Partial<ListingRow> = {}): ListingRow {
     read_only: false,
     item_status: 'listed',
     test_mode: false,
-    marked_sold: false,
     status: 'active',
     external_listing_id: null,
     external_sku: null,
@@ -59,6 +58,7 @@ function row(overrides: Partial<ListingRow> = {}): ListingRow {
     shop_unlinked_at: null,
     absent_checked_at: null,
     sold_unrecorded_at: null,
+    marked_sold_at: null,
     ...overrides,
   };
 }
@@ -138,7 +138,7 @@ describe('listing views', () => {
     );
     // Sold there without a buyer there: she marked it as sold because it sold somewhere else.
     expect(
-      listingStatusDisplay(row({ marketplace: 'depop', status: 'sold', marked_sold: true })),
+      listingStatusDisplay(row({ marketplace: 'depop', status: 'sold', marked_sold_at: AT })),
     ).toEqual({ tone: 'neutral', label: 'Marked as sold on Depop' });
     expect(
       listingStatusDisplay(row({ marketplace: 'poshmark', status: 'needs_user_action' })),

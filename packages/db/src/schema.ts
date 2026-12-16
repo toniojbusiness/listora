@@ -642,6 +642,12 @@ export interface MarketplaceListingTable {
    * recorded since (`listingSoldUnrecorded` in `@listora/sales`).
    */
   sold_unrecorded_at: NullableTimestamp;
+  /**
+   * When the seller marked the listing as sold on its marketplace by hand, because the garment
+   * sold somewhere else (docs/features/sales.md, "Sold outside the marketplace"); null for a
+   * listing a buyer bought, and for one Listora knows nothing of the kind about.
+   */
+  marked_sold_at: NullableTimestamp;
 }
 
 export interface MarketplaceOperationTable {

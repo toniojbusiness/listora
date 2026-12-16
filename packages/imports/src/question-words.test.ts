@@ -61,6 +61,26 @@ describe('what a question says under each item', () => {
     );
   });
 
+  it('says that she marked the listing as sold, and that choosing the item records no sale', () => {
+    const marked = {
+      ...asked,
+      marketplace: 'depop',
+      soldListing: true,
+      soldElsewhere: true,
+    } as const;
+    expect(candidateWhy(marked)).toBe(
+      'Its code line names this item. You marked this Depop listing as sold. Choose it if this is the same garment, and Listora asks you where it sold.',
+    );
+    expect(candidateWhy({ ...marked, standing: 'sold' })).toBe(
+      'Its code line names this item. You marked this Depop listing as sold. It already sold. Choose it if this is the same garment.',
+    );
+    expect(candidateWhy({ ...marked, standing: 'listed_there' })).toBe(
+      "Its code line names this item. You marked this Depop listing as sold. It has a Depop listing now, so tap Don't import if this is an earlier listing of it.",
+    );
+    // The same words on a read-only shop: nothing is changed there either way.
+    expect(candidateWhy({ ...marked, readOnly: true })).toBe(candidateWhy(marked));
+  });
+
   it('never says "iPhone", and fits what the contract takes, for every marketplace', () => {
     const reasons = ['sku', 'photo_and_title', 'photo', 'title'] as const;
     const standings = ['free', 'unseen', 'listed_there', 'sold'] as const;
@@ -69,17 +89,20 @@ describe('what a question says under each item', () => {
         for (const standing of standings) {
           for (const soldListing of [false, true]) {
             for (const readOnly of [false, true]) {
-              const why = candidateWhy({
-                reason,
-                marketplace,
-                soldListing,
-                standing,
-                readOnly,
-                // The longest codes there are.
-                otherCode: { listing: 'ABCD123456', item: 'WXYZ654321' },
-              });
-              expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
-              expect(why).not.toMatch(/iphone/i);
+              for (const soldElsewhere of [false, true]) {
+                const why = candidateWhy({
+                  reason,
+                  marketplace,
+                  soldListing,
+                  soldElsewhere,
+                  standing,
+                  readOnly,
+                  // The longest codes there are.
+                  otherCode: { listing: 'ABCD123456', item: 'WXYZ654321' },
+                });
+                expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
+                expect(why).not.toMatch(/iphone/i);
+              }
             }
           }
         }

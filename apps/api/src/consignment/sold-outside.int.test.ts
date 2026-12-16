@@ -280,7 +280,7 @@ describe('a client garment that sold outside Depop, for the installed app (real 
       'Marked as sold on Depop',
     ]);
     // Nothing of it can be put back on a marketplace.
-    expect(shown.body.listings.flatMap((listing) => listing.availableActions ?? [])).toEqual([]);
+    expect(shown.body.listings.flatMap((listing) => listing.availableActions)).toEqual([]);
 
     // Today asks nothing about it.
     const today = await api.call('getToday', { token, query: ZONE });

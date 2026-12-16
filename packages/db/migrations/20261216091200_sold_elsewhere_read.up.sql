@@ -19,3 +19,9 @@ alter table sale_check_schedule
     check (sold_elsewhere_attempts >= 0),
   add constraint sale_check_schedule_sold_elsewhere_read
     check ((sold_elsewhere_read_at is null) = (sold_elsewhere_found is null));
+
+-- When the seller marked the listing as sold on its marketplace by hand, as far as the
+-- marketplace shows: set for a listing that read found, null for every other one (a listing a
+-- buyer bought, or one Listora knows nothing of the kind about). Its row says "Marked as sold
+-- on Depop" rather than "Sold on Depop", whatever sale of its item is recorded later.
+alter table marketplace_listing add column marked_sold_at timestamptz;

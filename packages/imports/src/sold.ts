@@ -28,8 +28,8 @@
  *
  * - No code, or a code no item of hers has: a sold item of its own, made like the one above,
  *   with the price its listing shows as the price it was listed for. It is sold from the
- *   start, with no sale, and its listing says since when (`ended_at`, when she marked it) and
- *   that no sale explains it (`sold_unrecorded_at`).
+ *   start, with no sale, and its listing says that she marked it and when (`marked_sold_at`,
+ *   `ended_at`) and that no sale explains it (`sold_unrecorded_at`).
  * - Its code names an item that sold (another marketplace's sale of the same garment, or a
  *   sold item made here): the listing joins that item, and nothing else of the item changes.
  *   The sale Listora has of it says where and for how much it sold.
@@ -599,9 +599,10 @@ export async function createSoldItem(
  * The sold listing on its marketplace, as the sale check's sold pages showed it, a listing of
  * `itemId`; `null` when the order line shows no listing id.
  *
- * One sold with no order says since when it is sold (`ended_at`: when the seller marked it, as
- * far as the marketplace shows, never later than now), and, with `unexplained`, that no sale of
- * its item explains it (`sold_unrecorded_at`, `listingSoldUnrecorded` in @listora/sales).
+ * One sold with no order says that the seller marked it as sold and when (`marked_sold_at`, as
+ * far as the marketplace shows, never later than now), is sold since then (`ended_at`), and,
+ * with `unexplained`, says that no sale of its item explains it (`sold_unrecorded_at`,
+ * `listingSoldUnrecorded` in @listora/sales).
  */
 async function insertSoldListing(
   trx: DbTransaction,
@@ -637,16 +638,19 @@ async function insertSoldListing(
       ...(marked === undefined
         ? {}
         : {
-            ended_at:
-              marked.markedSoldAt === null
-                ? sql<Date>`now()`
-                : sql<Date>`least(${marked.markedSoldAt}::timestamptz, now())`,
+            marked_sold_at: markedAt(marked.markedSoldAt),
+            ended_at: markedAt(marked.markedSoldAt),
             sold_unrecorded_at: unexplained ? sql<Date>`now()` : null,
           }),
     })
     .returning('id')
     .executeTakeFirstOrThrow();
   return inserted.id;
+}
+
+/** When the seller marked a listing as sold, as the marketplace shows it; never later than now. */
+function markedAt(shown: Date | null) {
+  return shown === null ? sql<Date>`now()` : sql<Date>`least(${shown}::timestamptz, now())`;
 }
 
 /**
