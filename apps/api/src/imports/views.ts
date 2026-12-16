@@ -180,8 +180,7 @@ export async function importQuestions(
             marketplace: entry.marketplace,
             soldListing,
             standing: stands?.standing ?? 'free',
-            readOnly:
-              facts.marketplaceReadOnly || (!soldListing && stands?.fromReadOnly === true),
+            readOnly: facts.marketplaceReadOnly || (!soldListing && stands?.fromReadOnly === true),
           }),
         },
       ];

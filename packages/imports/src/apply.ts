@@ -56,12 +56,7 @@ import type { ObjectStorage } from '@listora/storage';
 
 import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
-import {
-  codeHolders,
-  MAX_CANDIDATES,
-  matchListing,
-  type MatchCandidate,
-} from './match.ts';
+import { codeHolders, MAX_CANDIDATES, matchListing, type MatchCandidate } from './match.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
 import { listedListing } from './read-entry.ts';
