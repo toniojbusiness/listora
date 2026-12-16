@@ -4,19 +4,13 @@
  * leaves owed, an unsorted item going to the client its listing's code names or to the seller's
  * own, the items it leaves alone, its counts, and a second run that changes nothing.
  */
-import type { AutomatedMarketplace } from '@listora/automation';
-import {
-  createInventoryItem,
-  SchemaMigrator,
-  type ItemOwnership,
-  type ListingStatus,
-} from '@listora/db';
+import { createInventoryItem, SchemaMigrator, type ItemOwnership } from '@listora/db';
 import { createMigratedDatabase, insertAccount } from '@listora/db/testing';
 import { createLogger, type Logger } from '@listora/shared';
 import { describe, expect, it } from 'vitest';
 
 import { sortImportedItems } from './sort-existing.ts';
-import { importHarness } from './test-support.ts';
+import { importHarness, type HeldListing } from './test-support.ts';
 
 const MIGRATION = '20261215225000_imported_client_codes';
 const silent = createLogger({ service: 'imports-test', level: 'silent' });
@@ -24,51 +18,14 @@ const silent = createLogger({ service: 'imports-test', level: 'silent' });
 describe('sorting the items imported before client codes (real Postgres)', () => {
   const harness = importHarness('import_sort');
 
-  interface Listed {
-    marketplace: AutomatedMarketplace;
-    /** The listing's text as the import stored it. */
-    description: string;
-    title?: string | null;
-    sku?: string | null;
-    status?: ListingStatus;
-  }
-
   /** An item as an import left it before this change, with its listings. */
-  async function imported(
-    listings: Listed[],
-    owner: { ownership: ItemOwnership; client_id?: string; client_code?: string } = {
-      ownership: 'unsorted',
-    },
-    account = harness.accountId,
-  ): Promise<string> {
-    const item = await createInventoryItem(harness.db, account, {
-      title: 'Invented item',
-      status: 'listed',
-      ...owner,
-    });
-    for (const [index, listing] of listings.entries()) {
-      const status = listing.status ?? 'active';
-      await harness.db
-        .insertInto('marketplace_listing')
-        .values({
-          account_id: account,
-          item_id: item.id,
-          marketplace: listing.marketplace,
-          connection_id: await harness.link(listing.marketplace, account),
-          status,
-          external_listing_id:
-            status === 'draft' ? null : `${item.id}-${listing.marketplace}-${String(index)}`,
-          external_sku: listing.sku ?? null,
-          title: listing.title ?? null,
-          description: listing.description,
-          price_cents: 3400,
-        })
-        .execute();
-    }
-    return item.id;
-  }
+  const imported = (
+    listings: HeldListing[],
+    owner?: { ownership: ItemOwnership; client_id?: string; client_code?: string },
+    account?: string,
+  ): Promise<string> => harness.held(listings, owner, account === undefined ? {} : { account });
 
-  const depop = (description: string): Listed => ({ marketplace: 'depop', description });
+  const depop = (description: string): HeldListing => ({ marketplace: 'depop', description });
 
   /** What the migration does for an account with items under "To sort". */
   async function owed(account = harness.accountId) {
@@ -206,10 +163,21 @@ describe('sorting the items imported before client codes (real Postgres)', () =>
       client_id: jane.id,
       client_code: 'JR030',
     });
+    // Sorted to a client by the seller, who has not given it a code yet.
+    const uncoded = await imported([depop('Wool hat\n\nJR008')], {
+      ownership: 'client',
+      client_id: jane.id,
+    });
     const waiting = await imported([depop('Leather boots\n\nJR007')]);
 
     expect(await sort()).toMatchObject({ clientsMade: 0, toClients: 1, toOwn: 0 });
     expect(await item(mine)).toEqual({ ownership: 'own', client_id: null, client_code: null });
+    // Not given the code its listing carries either: the seller's items are not read at all.
+    expect(await item(uncoded)).toEqual({
+      ownership: 'client',
+      client_id: jane.id,
+      client_code: null,
+    });
     expect(await item(typed)).toEqual({
       ownership: 'client',
       client_id: jane.id,

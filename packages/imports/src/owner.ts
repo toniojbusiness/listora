@@ -1,6 +1,6 @@
 /**
  * Whose an imported item is (docs/features/imports.md, "Client codes"). A listing that carries
- * a client's code makes its item that client's, with that exact code; a listing without one
+ * a client's code makes its new item that client's, with that exact code; a listing without one
  * makes it the seller's own, with no code. Nothing imported waits under "To sort".
  *
  * - **The code is kept as it is.** It is never renumbered, and the client's counter moves past
@@ -8,9 +8,12 @@
  * - **A code another item has** is not given twice (a code names one item): the item is still
  *   the client's, but has no code, so it leads the client's lists as one that needs the seller,
  *   and its history says which code its listing carries.
- * - **An item Listora already has** is only sorted this way while nobody has sorted it: one
- *   still under "To sort", or one an import left as the seller's own that the seller has not
- *   moved since. An item the seller sorted, or a code the seller set, is never changed.
+ * - **An item Listora already has is never changed here.** What the seller set up stays: an
+ *   import decides whose an item is only when it makes the item. A listing that joins an item
+ *   Listora has, by its code, its title and photos, or the seller's answer, leaves the item's
+ *   owner and code as they are. The one exception is the one sort of the items imported before
+ *   client codes were read (sort-existing.ts), which sorts items still under "To sort", the
+ *   only items nobody has sorted.
  *
  * Every change takes the client's row lock first, then the item's, the order every change of an
  * item's owner takes them (docs/features/clients.md).
@@ -86,17 +89,17 @@ export function ownerAudit(owner: ImportedOwner): JsonObject {
   };
 }
 
-/** Who sorted the item: the import that read the listing, or the one sort of earlier items. */
+/** What sorted the item, for its history line. */
 export interface SortedBy {
-  actor: 'marketplace' | 'system';
-  /** What the history line adds: the listing, or the sort. */
+  actor: 'system';
+  /** What the history line adds: which sort it was. */
   changes: JsonObject;
 }
 
 /**
- * Sorts an item Listora already has by the code a listing of it carries, when nobody has sorted
- * it (see above); `null` when it is left as it is. The item's never-posted drafts follow its
- * new code.
+ * Sorts an item still under "To sort" to the client the code names; `null` when the item no
+ * longer waits there (the seller sorted it meanwhile) or the account can have no more clients,
+ * and it is left as it is. The item's never-posted drafts follow its new code.
  */
 export async function sortItemByCode(
   trx: DbTransaction,
@@ -107,11 +110,11 @@ export async function sortItemByCode(
   now: Date = new Date(),
 ): Promise<ImportedOwner | null> {
   // Looked at before the client is made, so an item that stays as it is makes no client.
-  if (!(await isUnsortedByAnyone(trx, accountId, itemId, false))) return null;
+  if (!(await isUnsorted(trx, accountId, itemId, false))) return null;
   const owner = await ownerByCode(trx, accountId, code, now);
   if (owner.client === null) return null;
   // The client's lock is held; now the item's, and a second look under it.
-  if (!(await isUnsortedByAnyone(trx, accountId, itemId, true))) return null;
+  if (!(await isUnsorted(trx, accountId, itemId, true))) return null;
   const before = await setOwner(trx, accountId, itemId, owner.columns);
   await followItemCodes(trx, accountId, [itemId]);
   await auditOwnerChange(trx, accountId, itemId, before, owner, by);
@@ -125,25 +128,17 @@ export async function sortItemToOwn(
   itemId: string,
   by: SortedBy,
 ): Promise<boolean> {
-  const item = await trx
-    .selectFrom('inventory_item')
-    .select('ownership')
-    .where('account_id', '=', accountId)
-    .where('id', '=', itemId)
-    .forUpdate()
-    .executeTakeFirst();
-  if (item?.ownership !== 'unsorted') return false;
+  if (!(await isUnsorted(trx, accountId, itemId, true))) return false;
   const before = await setOwner(trx, accountId, itemId, OWN.columns);
   await auditOwnerChange(trx, accountId, itemId, before, OWN, by);
   return true;
 }
 
 /**
- * Whether nobody has said whose the item is: it has no client and no code, and it is still
- * under "To sort", or it is the seller's own only because an import left it so (it came in by
- * an import, and the seller has not moved it or set a code on it since).
+ * Whether the item still waits under "To sort": nobody has said whose it is. Anything else is
+ * the seller's doing, or an import's when it made the item, and stays.
  */
-async function isUnsortedByAnyone(
+async function isUnsorted(
   trx: DbTransaction,
   accountId: string,
   itemId: string,
@@ -151,25 +146,12 @@ async function isUnsortedByAnyone(
 ): Promise<boolean> {
   const item = await trx
     .selectFrom('inventory_item')
-    .select(['ownership', 'client_code'])
+    .select(['ownership', 'client_id', 'client_code'])
     .where('account_id', '=', accountId)
     .where('id', '=', itemId)
     .$if(lock, (query) => query.forUpdate())
     .executeTakeFirst();
-  if (item?.client_code !== null) return false;
-  if (item.ownership === 'unsorted') return true;
-  if (item.ownership !== 'own') return false;
-  const history = await trx
-    .selectFrom('audit_log')
-    .select(['action', 'actor_kind'])
-    .where('account_id', '=', accountId)
-    .where('item_id', '=', itemId)
-    .where('action', 'in', ['item.imported', 'item.owner_changed', 'item.code_changed'])
-    .execute();
-  return (
-    history.some((line) => line.action === 'item.imported') &&
-    !history.some((line) => line.action !== 'item.imported' && line.actor_kind === 'user')
-  );
+  return item?.ownership === 'unsorted' && item.client_id === null && item.client_code === null;
 }
 
 /** Writes the item's owner and gives back the ownership it had. */

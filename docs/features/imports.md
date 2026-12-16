@@ -196,13 +196,28 @@ arrives as the seller's own, and the seller moves it to its client by hand.
   code is on an item that sold: it is never added to the sold item.
 - **Sold items** made for the sales history (`createSoldItem`) are sorted the same way.
 
-An item Listora already has changes hands this way only while nobody has sorted it
-(`sortItemByCode`): when a listing with a code is added to an item that an import left as the
-seller's own, and the seller has not moved it or set a code on it since, the item takes the
-code and its client. That keeps the outcome the same whichever marketplace is imported first.
-An item the seller sorted by hand, one the seller added in the app, and a code the seller
-typed are never changed, and neither is anything of a listing Listora already has: importing
-it again settles it as `already_listed`, whatever its text says now.
+### What an import never changes
+
+What the seller set up stays as it is. An import decides whose an item is only when it makes
+the item; it never changes one Listora already has:
+
+- **Her clients.** A code whose letters a client of hers has uses that client: never a second
+  one, and nothing of the client changes but its counter, which only goes up, past a number a
+  listing shows.
+- **Her sorting and her codes.** An item she sorted to a client or to her own stock, and a code
+  she typed, are never moved, replaced, or cleared: not when its listing is read again
+  (whatever its text says by then), not when a listing of it on another marketplace joins it
+  (by its code, its title and photos, or her answer to a question), and not by the one sort of
+  earlier items, which reads only items still under "To sort". A listing that joins an item
+  leaves the item's owner and code alone even when the listing carries a code and the item has
+  none: she moves that one herself.
+- **Her listings.** A listing Listora already has is that listing, however often it is read:
+  it settles as `already_listed` and is never added again as a new item.
+- **A code she typed** stays on her item when a new listing carries the same code: the new
+  item is the same client's and waits without a code.
+
+`seller-setup.int.test.ts` and the API's `client-codes.int.test.ts` hold each of these, the
+second through the app's own routes (`createClient`, `setItemsOwner`, `setItemClientCode`).
 
 Every change takes the client's row lock first, then the item's, the order every change of an
 item's owner takes them. The history lines (`item.imported`, `item.owner_changed`) name a
@@ -256,8 +271,8 @@ Before this, every imported item waited under "To sort". Those are sorted once, 
 cover photo on the marketplace's CDN, and link) and each item it may be, with why ("A photo looks
 the same"). `answerListingImportQuestion` takes `same_item` (one of the candidates: the listing
 becomes that item's listing there), `new_item` (the worker imports it as an item of its own, with
-its photos, and matches it no more), or `skip`. Either way the item is sorted by the code the
-listing carries, as above.
+its photos, and matches it no more), or `skip`. An item made by `new_item` is sorted by the
+code its listing carries, like any new item; `same_item` leaves the item it joins as it is.
 
 ## In the app
 
@@ -298,6 +313,10 @@ marketplace is configured.
   client the seller already has, one code on two listings of a marketplace, one code on two
   marketplaces, a code against title and photos, an item the seller sorted, importing again,
   two imports at once, a sold item, and the day a made client counts from.
+- What the seller set up (`seller-setup.int.test.ts`): a code with the letters of a client she
+  has, in an import, a sold item, and the one sort; her sorted items and typed codes through a
+  re-read, changed listing text, the same items on another marketplace, a new listing with a
+  code she typed, and the one sort; and her listings read three times over.
 - The one sort of earlier items (`sort-existing.int.test.ts`): each kind of item, the ones it
   leaves alone, its counts and log line, a second run, a run picked up half way, and the
   migration's rows.
@@ -366,3 +385,6 @@ Migration `20261215225000_imported_client_codes`:
   item elsewhere shows the code twice: the seller's line and Listora's `SKU:` line.
 - A listing whose code another item has is told apart only by having no code on its client's
   page and by its history line; no screen says which code it carries.
+- A listing with a code that joins an item Listora already has does not give that item its
+  code or its client. So an item whose first listing had no code stays the seller's own even
+  when its listing elsewhere carries one, until she moves it.

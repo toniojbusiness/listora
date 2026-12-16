@@ -20,7 +20,14 @@ import {
   type AutomatedMarketplace,
 } from '@listora/automation';
 import { LocalTokenVault, SessionVault } from '@listora/connections';
-import { jsonb, type Db, type JsonObject } from '@listora/db';
+import {
+  createInventoryItem,
+  jsonb,
+  type Db,
+  type ItemOwnership,
+  type JsonObject,
+  type ListingStatus,
+} from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import type { ListedListing } from '@listora/marketplaces';
 import type { PhotoJobQueue } from '@listora/photos';
@@ -29,6 +36,19 @@ import { LocalDiskStorage } from '@listora/storage';
 
 import { applyListingImport, type ImportApplyDependencies } from './apply.ts';
 import { HttpImportPhotoFetcher } from './photos.ts';
+
+/** A listing of an item Listora already has, as an import stored it. */
+export interface HeldListing {
+  marketplace: AutomatedMarketplace;
+  /** The listing's text. */
+  description: string;
+  title?: string | null;
+  /** The SKU its SKU line names. */
+  sku?: string | null;
+  status?: ListingStatus;
+  /** Its id on the marketplace (made up when left out). */
+  externalListingId?: string;
+}
 
 export interface ImportHarness {
   readonly db: Db;
@@ -67,6 +87,15 @@ export interface ImportHarness {
     marketplace: AutomatedMarketplace,
     listings: ListedListing[],
   ): ReturnType<ImportHarness['settled']>;
+  /**
+   * An item Listora already has, with its listings, as an import from before client codes left
+   * it (under "To sort") or as the seller has sorted it since (`owner`); its id.
+   */
+  held(
+    listings: HeldListing[],
+    owner?: { ownership: ItemOwnership; client_id?: string; client_code?: string },
+    more?: { account?: string; title?: string },
+  ): Promise<string>;
 }
 
 /** Sets the harness up for the tests of the `describe` it is called in. */
@@ -224,6 +253,37 @@ export function importHarness(name: string): ImportHarness {
     },
     async run(marketplace, listings) {
       return harness.settled(await harness.imported(marketplace, listings));
+    },
+    async held(listings, owner = { ownership: 'unsorted' }, more = {}) {
+      const account = more.account ?? accountId;
+      const item = await createInventoryItem(database.db, account, {
+        title: more.title ?? 'Invented item',
+        status: 'listed',
+        ...owner,
+      });
+      for (const [index, listing] of listings.entries()) {
+        const status = listing.status ?? 'active';
+        await database.db
+          .insertInto('marketplace_listing')
+          .values({
+            account_id: account,
+            item_id: item.id,
+            marketplace: listing.marketplace,
+            connection_id: await harness.link(listing.marketplace, account),
+            status,
+            external_listing_id:
+              status === 'draft'
+                ? null
+                : (listing.externalListingId ??
+                  `${item.id}-${listing.marketplace}-${String(index)}`),
+            external_sku: listing.sku ?? null,
+            title: listing.title ?? null,
+            description: listing.description,
+            price_cents: 3400,
+          })
+          .execute();
+      }
+      return item.id;
     },
   };
 
