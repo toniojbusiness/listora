@@ -554,8 +554,9 @@ then, by how (her code, title and photos, her answer), each with how alike its t
 are to its item's. New items that sit where real pairs sit and different garments do not are
 likely doubles. The photos' shapes (square, upright, on their side) are counted per group too:
 a shop that crops a photo changes its hash. Last it says what the look for
-[second copies](#second-copies) found and how her answers stand: items still open, joined, and
-kept apart.
+[second copies](#second-copies) found and how her answers stand (second copies still open,
+joined, and kept apart, each split into for sale and sold), and the account's totals (items by
+status, listings, items on two or more shops), which do not move until she answers.
 
 Measured on one seller's two shops (2026-12-16, 48 new Poshmark items against 180 items on
 Depop only): none had a title 80% alike (those had been asked about), 18 had one 50 to 79%

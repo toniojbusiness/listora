@@ -381,9 +381,17 @@ describe('import-doubles (real Postgres)', () => {
   });
 
   it('says what the look for second copies found and how her answers stand, in counts', async () => {
-    expect((await report()).secondCopies).toEqual({
+    const none = { forSale: 0, sold: 0 };
+    const before = await report();
+    expect(before.secondCopies).toEqual({
       look: null,
-      items: { open: 0, joined: 0, keptApart: 0 },
+      items: { open: none, joined: none, keptApart: none },
+    });
+    // What the account holds: ten items, one of them on both shops.
+    expect(before.account).toEqual({
+      itemsByStatus: { listed: 7, sold: 3 },
+      listings: 11,
+      itemsOnSeveralShops: 1,
     });
     const items = await db
       .selectFrom('inventory_item')
@@ -423,27 +431,44 @@ describe('import-doubles (real Postgres)', () => {
     await db
       .insertInto('import_double')
       .values([
-        // One still open, one joined to the first of its two, one kept apart.
+        // One for sale still open, one sold joined to the first of its two, one kept apart.
         pair(second, first, null),
         pair(third, first, 'same'),
         { ...pair(third, second, 'different'), position: 1 },
         pair(fourth, first, 'different'),
       ])
       .execute();
-    expect((await report()).secondCopies).toEqual({
+    // The joined copy is archived, as her answer leaves it: it counts as the sold item it was.
+    await db
+      .updateTable('inventory_item')
+      .set({ status: 'archived', pre_archive_status: 'sold' })
+      .where('id', '=', third)
+      .execute();
+    const after = await report();
+    expect(after.secondCopies).toEqual({
       look: {
         finishedAt: '2026-12-16T22:00:00.000Z',
         itemsChecked: 5,
         itemsAsked: 3,
         pairsAsked: 4,
       },
-      items: { open: 1, joined: 1, keptApart: 1 },
+      items: {
+        open: { forSale: 1, sold: 0 },
+        joined: { forSale: 0, sold: 1 },
+        keptApart: { forSale: 1, sold: 0 },
+      },
     });
+    expect(after.account.itemsByStatus).toEqual({ archived: 1, listed: 7, sold: 2 });
     const text = await run(['import-doubles', '--account', account, '--since', SINCE]);
     expect(text).toContain(
       'The look finished at 2026-12-16T22:00:00.000Z: 5 items an import made and she never touched, 3 that may be an item she had first, 4 pairs asked about.',
     );
-    expect(text).toContain('Her answers: 1 still open, 1 joined, 1 kept apart.');
+    expect(text).toContain(
+      'Her answers: 1 (1 for sale, 0 sold) still open, 1 (0 for sale, 1 sold) joined, 1 (1 for sale, 0 sold) kept apart.',
+    );
+    expect(text).toContain(
+      'Items: 10 (1 archived, 7 listed, 2 sold). Listings: 11. Items on two or more shops: 1.',
+    );
   });
 
   it('reads one account, and says so when it has nothing', async () => {
