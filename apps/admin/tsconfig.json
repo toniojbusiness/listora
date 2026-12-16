@@ -13,6 +13,7 @@
     { "path": "../../packages/ai" },
     { "path": "../../packages/connections" },
     { "path": "../../packages/db" },
+    { "path": "../../packages/imports" },
     { "path": "../../packages/marketplaces" },
     { "path": "../../packages/operations" },
     { "path": "../../packages/shared" },

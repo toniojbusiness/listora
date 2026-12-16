@@ -20,6 +20,7 @@ import { USAGE, type Command } from './args.ts';
 import { runClientSalesFromCommand } from './client-sales-from.ts';
 import { runFeatureTestsCommand } from './feature-tests.ts';
 import { runImportCopyCommand } from './import-copy.ts';
+import { runImportDoublesCommand } from './import-doubles.ts';
 import { runReadHealthCommand } from './read-health.ts';
 import { runTestModeAccessCommand } from './test-mode-access.ts';
 import {
@@ -435,6 +436,10 @@ export async function runCommand(command: Command, context: CommandContext): Pro
     case 'import-copy-queue':
     case 'import-copy-status':
       await runImportCopyCommand(command, context);
+      return;
+
+    case 'import-doubles':
+      await runImportDoublesCommand(command, context);
       return;
 
     default:
