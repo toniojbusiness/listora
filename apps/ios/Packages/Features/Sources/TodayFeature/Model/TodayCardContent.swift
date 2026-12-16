@@ -65,6 +65,8 @@ struct TodayCardContent: Equatable, Identifiable {
         let kind: KindContent = switch card.kind.value1 {
         case .ship: Self.ship(card, now: now, calendar: calendar)
         case .delist: Self.delist(card)
+        // The server's words say the rest: which marketplace shows it sold, and what to do.
+        case .soldUnrecorded: KindContent(systemImage: "questionmark.circle.fill", iconTone: .actionNeeded)
         case .reconnect: Self.reconnect(card)
         case .reviewDrafts: Self.drafts(card, calendar: calendar)
         case .giveBack, .finishListing, .pickupHeadsUp: Self.pickup(card, now: now, calendar: calendar)

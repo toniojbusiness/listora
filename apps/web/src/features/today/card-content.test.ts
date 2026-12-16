@@ -143,6 +143,29 @@ test('reconnect and drafts cards', () => {
   expect(drafts.action?.to).toBe('/items?status=draft');
 });
 
+test('a listing that shows as sold with no sale asks where it sold, and opens the item', () => {
+  const content = cardContent(
+    {
+      id: 'sold_unrecorded:listing-1',
+      kind: 'sold_unrecorded',
+      urgency: 'high',
+      title: 'Where did Plaid skirt sell?',
+      detail: 'Depop shows its listing as sold, but Listora has no sale for it.',
+      action: { label: 'Open item', destination: 'item', itemId: 'item-1' },
+      item: { id: 'item-1', sku: 'AJ-000001', title: 'Plaid skirt' },
+    },
+    options,
+  );
+  expect(content).toMatchObject({
+    title: 'Where did Plaid skirt sell?',
+    detail: 'Depop shows its listing as sold, but Listora has no sale for it.',
+    icon: 'info',
+    iconAttention: true,
+    facts: [],
+  });
+  expect(content.action).toMatchObject({ label: 'Open item', to: '/items/item-1' });
+});
+
 test('a card of a kind added later shows generically, with its level shown like normal', () => {
   const content = cardContent(
     {

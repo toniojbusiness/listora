@@ -294,6 +294,8 @@ const COLUMNS = {
     'condition',
     'hashtags',
     'shop_unlinked_at',
+    'absent_checked_at',
+    'sold_unrecorded_at',
   ],
   marketplace_operation: [
     'id',

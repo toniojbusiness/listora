@@ -19,6 +19,10 @@
  *   seller SKU; a line a person or a parser tied to an item names it directly. An order with no
  *   line Listora knows is not a sale of a Listora item and is not recorded. A bundle line for an
  *   item sold twice in one order adds up on its one sale item.
+ * - **The listing it sold through is sold.** The row of each item's listing on the sale's
+ *   marketplace says `sold` from then on (it said `active` until now: the marketplace took it
+ *   off sale itself), so the item's screen shows "Sold on Depop" there, never a live listing.
+ *   A sale canceled or returned later gives the row back (`changeSale`).
  * - **Fees.** The sale gets its estimated fee lines at once, and a check for the actual fees
  *   when the marketplace reports them (fees.ts).
  * - **The sales history is recorded only.** A sale from before Listora watched the marketplace
@@ -34,6 +38,8 @@ import {
   type AutoDelistDependencies,
   type ItemDelistStart,
 } from '@listora/auto-delist';
+import { sql } from 'kysely';
+
 import {
   inTransaction,
   jsonb,
@@ -157,6 +163,11 @@ export async function recordSale(
         })),
       )
       .execute();
+    await markListingsSold(
+      trx,
+      sale,
+      [...items.values()].flatMap((item) => (item.listingId === null ? [] : [item.listingId])),
+    );
     await recordEstimatedFees(trx, {
       accountId: sale.accountId,
       saleId: inserted.id,
@@ -193,6 +204,28 @@ export async function recordSale(
           );
     return { type: 'recorded', saleId: inserted.id, itemIds: [...items.keys()], delists };
   });
+}
+
+/**
+ * The listings the sale's items sold through (each on the sale's marketplace, as `sale_item`
+ * requires) are sold there: each row that says `active` says `sold` from the sale's time. A row
+ * in any other state is left to what put it there (a change under way, a listing already ended,
+ * a failure the seller sees). Its `ended_at` is the sale's time exactly, which is how a sale
+ * undone later knows the row is its own to give back (lifecycle.ts).
+ */
+async function markListingsSold(
+  trx: DbTransaction,
+  sale: NewSale,
+  listingIds: readonly string[],
+): Promise<void> {
+  if (listingIds.length === 0) return;
+  await trx
+    .updateTable('marketplace_listing')
+    .set({ status: 'sold', ended_at: sql<Date>`coalesce(ended_at, ${sale.soldAt})` })
+    .where('account_id', '=', sale.accountId)
+    .where('id', 'in', [...listingIds])
+    .where('status', '=', 'active')
+    .execute();
 }
 
 /**

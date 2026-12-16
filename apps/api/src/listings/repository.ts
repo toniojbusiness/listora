@@ -17,6 +17,7 @@ import {
   type MarketplaceOperationTable,
 } from '@listora/db';
 import { listingIsReadOnly, REFUSED_CONTENT_ERROR } from '@listora/operations';
+import { listingSoldUnrecorded } from '@listora/sales';
 import { sql, type NotNull, type Selectable } from 'kysely';
 
 import type { Tenant } from '../tenancy.ts';
@@ -164,6 +165,44 @@ export async function hasLiveListingOn(
     .limit(1)
     .executeTakeFirst();
   return row !== undefined;
+}
+
+/**
+ * The item's listings their marketplace shows as sold with no sale to explain it
+ * (docs/features/imports.md, "Listings that left the shop"), the longest sold first.
+ */
+export async function soldUnrecordedListings(
+  db: DbExecutor,
+  tenant: Tenant,
+  itemId: string,
+): Promise<{ id: string; marketplace: Marketplace }[]> {
+  return db
+    .selectFrom('marketplace_listing as listing')
+    .select(['listing.id', 'listing.marketplace'])
+    .where('listing.account_id', '=', tenant.accountId)
+    .where('listing.item_id', '=', itemId)
+    .where(listingSoldUnrecorded('listing'))
+    .orderBy('listing.sold_unrecorded_at')
+    .orderBy('listing.id')
+    .execute();
+}
+
+/**
+ * The seller answered that the listing did not sell (they are relisting it): nothing asks where
+ * it sold any more, whether or not the relist goes through.
+ */
+export async function answerSoldUnrecorded(
+  db: DbExecutor,
+  tenant: Tenant,
+  listingId: string,
+): Promise<void> {
+  await db
+    .updateTable('marketplace_listing')
+    .set({ sold_unrecorded_at: null })
+    .where('account_id', '=', tenant.accountId)
+    .where('id', '=', listingId)
+    .where('sold_unrecorded_at', 'is not', null)
+    .execute();
 }
 
 /**

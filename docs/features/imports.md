@@ -19,6 +19,7 @@ waits to be sorted by hand ([Client codes](#client-codes)).
 | `packages/automation/src/<marketplace>/scripts.ts` (`listings`)  | One page of the seller's listings for sale, each with its details     |
 | `packages/automation/src/<marketplace>/pages/listing-details.ts` | What each marketplace's data says of a listing's photos and details   |
 | `packages/automation/src/imports/`                               | Reading the pages where the connection runs, keeping what each showed |
+| `packages/automation/src/imports/reconcile.ts`                   | Checking the listings a complete read no longer shows                 |
 | `packages/automation/src/categories.ts` (`importedCategory`)     | A marketplace category in Listora's canonical vocabulary              |
 | `packages/imports`                                               | Starting an import, settling each listing, the match, photos, answers |
 | `packages/imports/src/client-code.ts`, `owner.ts`, `clients.ts`  | The client code a listing carries, and whose its item is              |
@@ -250,6 +251,70 @@ Before this, every imported item waited under "To sort". Those are sorted once, 
   one line per account, `imported_items_sorted`, with the same counts and the account's id.
   Neither holds an item, a code, or a client.
 
+## Listings that left the shop
+
+An import settles the listings its read shows. A listing Listora holds as `active` that stops
+being for sale without a sale Listora saw (the seller marked it as sold on Depop by hand because
+it sold somewhere else, deleted it there, or relisted it by hand) is simply not on the list any
+more, and used to stay "Listed" in Listora for good. Now each such listing's own page is read,
+and what it shows is recorded (`imports/reconcile.ts`).
+
+- **When.** When an import has read the seller's whole list of listings for sale: to its last
+  page, with no early stop and not at the page limit. A partial read shows only part of the
+  list, so it checks nothing. Each sync imports ([sync.md](sync.md)), so each sync checks.
+- **Which.** Every listing Listora holds as `active` on that connection that the read did not
+  show, that Listora held before the read began and no newer read confirmed since, and that has
+  no change under way (no unfinished operation, no id waiting for its read-back: that
+  operation's own read-back records the truth). On a marketplace whose reads carry a revision
+  (Depop, Mercari), since one read is recorded.
+- **How.** The reads wait for the phone as `listing_check` work, after the import's pages. Its
+  run reads each listing's own page with the marketplace's `read` script, the one every
+  read-back runs: a few per import (`MAX_LISTING_CHECKS`, 5), the longest unchecked first
+  (`marketplace_listing.absent_checked_at`), in one visit. The first read takes its place in the
+  seller's pacing and run limits like any run, and the others continue that visit, as a
+  read-back continues its send. Every read is a GET. A connection that runs in the cloud is not
+  checked (no marketplace with an import may run there).
+- **What is recorded.** Exactly what the drift resync records for eBay (`recordListingRead` in
+  `@listora/operations`, [operations.md](operations.md)):
+  - **sold**: the listing is `sold`. Its item stays as it is: only a sale makes an item sold,
+    and a listing that shows it sold keeps it off "ready";
+  - **ended** (deleted, or the marketplace says it is gone): the listing is `ended`, and its item
+    is `ready` to list again when it has no other live listing;
+  - **still active**: nothing changes but `last_verified_at`;
+  - **not found, without the marketplace saying it is gone** (a plain 404): nothing. An absence
+    alone decides nothing, and the listing is looked at again later.
+- **A sale Listora already has explains a sold read**, and nothing more happens: a sale of the
+  item that stands (it sold on another marketplace), or a sale recorded of this very listing
+  since a read last confirmed it for sale (an order canceled or returned since, whose listing
+  the marketplace kept as sold; that sale's own "Relist it?" asks the seller).
+- **A listing that reads sold with no such sale** is marked
+  (`marketplace_listing.sold_unrecorded_at`), and a sale check is asked for at once, so a sale
+  the marketplace has a record of (a buyer bought it between the sync's sale check and its read
+  of the listings) is recorded as a sale like any other. When that check finds none, only the
+  seller knows where it sold:
+  - Today asks ([today.md](today.md), the `sold_unrecorded` card): "Where did Plaid skirt
+    sell?", which opens the item, where **Mark as sold** records the sale and delists it
+    everywhere else;
+  - until she answers, the item goes on no other marketplace: creating, publishing, or relisting
+    a listing of it elsewhere is refused in plain words ("Depop shows this item as sold, so it
+    can't be listed yet. Tap Mark as sold to say where it sold, or relist it on Depop if it
+    didn't sell.");
+  - her answers are a sale of the item recorded since (`listingSoldUnrecorded` in
+    `@listora/sales`), or relisting that listing, which says it did not sell.
+- **Reads only.** Nothing on the marketplace is changed, so a read-only connection
+  ([read-only.md](read-only.md)) is checked like any other, at its gentler pace.
+- **A read that fails** (a page Listora no longer understands, a check, a sign-in the
+  marketplace ended) ends that visit, moves its listing to the back so it never holds up the
+  rest, and counts for the owner's alerts as its own read (`listing_check`,
+  [read-health.md](read-health.md)). The seller is shown nothing. A read Listora's own pacing
+  held back waits a minute and checks nothing.
+- **The installed app needs no update.** The app runs the call's script by name and keeps a
+  run's purpose as a string, so an app built before the checks runs them (its sync line reads
+  "Working on Depop...") and shows the card with the server's words.
+
+Not covered: a listing the seller relisted by hand still comes in as a second item, since the
+match does not yet count an item whose listing the read no longer showed as a candidate.
+
 ## Questions
 
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
@@ -286,6 +351,15 @@ marketplace is configured.
 - The phone: an import's pages read one session each, read-only, the call naming the listings
   Listora has so their own pages are not read, and a check or a declined sign-in stopping it with
   the reason (`phone/work.int.test.ts`).
+- Listings that left the shop (`imports/reconcile.int.test.ts`), on the fake Depop through the
+  phone runtime: marked as sold by hand, deleted, and not served, each read and recorded, and
+  Today asking only about the first; bought, recorded as a sale and never asked about, also when
+  it sold between the sale check and the read; a partial import checking nothing; a read-only
+  shop read and never changed; a few per import, the longest unchecked first; a page that cannot
+  be read; a sold read a sale already explains (one that stands, or a canceled order); and the
+  app installed before the checks. Over the API as that app meets it
+  (`apps/api/src/phone/listing-checks.int.test.ts`), with the refusal to list elsewhere and both
+  answers.
 - Settling (`packages/imports/src/apply.int.test.ts`): new items with photos and details listed
   there, merges by SKU line and by title and photos across marketplaces, questions and their
   answers, listings Listora already has (read in full or from the list), one read from the list
@@ -349,8 +423,17 @@ Migration `20261215225000_imported_client_codes`:
 - `imported_item_sort`: an account owed the one sort of earlier items, and what the sort did,
   in counts.
 
+Migration `20261215234008_listing_checks`: `marketplace_listing.absent_checked_at` (when its
+own page was last read because the list no longer showed it) and `sold_unrecorded_at` (when such
+a read found it sold while its item had no sale); `phone_work.purpose` gains `listing_check`, one
+per connection, which names its import; `background_read_health.read` gains `listing_check`.
+
 ## Open items
 
+- A listing relisted by hand joins its item (the match counts an item whose listing the read no
+  longer showed).
+- A listing Listora holds as sold or ended that the shop shows for sale again stays as it is
+  (settling refreshes only active listings).
 - eBay imports, once eBay's API (or Seller Hub's listing pages) gives photos and details.
 - Depop's live keys, once a session gets past Depop's check (see above).
 - Poshmark's private SKU is only on its edit form, so Poshmark matches by a SKU line in the text,

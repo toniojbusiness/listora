@@ -33,7 +33,11 @@ A marketplace with no verified read is not part of a sync, and its status is not
   since and gives each listing Listora has the price the marketplace shows now. The first one
   when none ran yet (a marketplace linked before linking imported its listings), then once the
   last one finished. It reads the listings Listora has from the marketplace's list pages only
-  (#192), so every sync reads them; one under way is never started twice.
+  (#192), so every sync reads them; one under way is never started twice. A read that reached
+  the end of the list is followed by a check of the listings Listora holds that it no longer
+  showed: each one's own page is read, a few per sync, and recorded as sold, ended, or still
+  active ([imports.md](imports.md#listings-that-left-the-shop)). One that reads sold with no
+  sale asks for a second sale check in the same sync.
 
 A marketplace whose sale check started in the last 2 minutes (`SYNC_MIN_GAP_MS`) is not checked
 again, and neither are offers read nor listings imported in that time, so repeated taps and pulls
@@ -55,9 +59,10 @@ order poll runs every 5 minutes on the server ([ebay-notifications.md](ebay-noti
 without internal codes:
 
 - `syncing` while a read waits or runs: "Checking sales...", "Checking offers...", "Reading your
-  listings...";
+  listings..." (also while the check of the listings the import no longer showed waits or runs);
 - `synced`: what the last reads found: "52 sales found" (the first check, which reads the sales
-  history), "2 new sales" or "No new sales", then ", 1 offer waiting" and ", 3 new listings
+  history), "2 new sales" or "No new sales" (the checks of one sync count together: a second
+  check that a listing sold with no sale asks for adds to the first), then ", 1 offer waiting" and ", 3 new listings
   imported";
 - `failed`: "Couldn't check sales. Sync again to try again.", or a check the marketplace asked
   for ("Asked to check it's you. Sync again with Listora open to finish the check.");
@@ -68,7 +73,9 @@ In the app (`SyncModel`):
 
 - **The indicator** shows over the bottom of Today and Sales, one line per marketplace: what the
   phone is doing, from the run's purpose ("Checking Depop sales...", "Checking Depop offers...",
-  "Reading your Depop listings...", "Updating your Depop listing..."), or "Syncing Mercari..."
+  "Reading your Depop listings...", "Checking your Depop listings...", "Updating your Depop
+  listing..."; a purpose the app has no words for reads "Working on Depop...", as the check of
+  listings that left the shop does in an app built before it), or "Syncing Mercari..."
   for reads that wait or run elsewhere. Once a marketplace's reads end (Listora no longer says
   `syncing` and the phone no longer runs them), it shows what they found ("Depop: 52 sales
   found") for 6 seconds, or a failure with **Try again**, which syncs again, until the next sync.

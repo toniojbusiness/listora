@@ -17,7 +17,13 @@ in the future), and an optional order number. It stores an `inbound_event` (sour
 calls `recordSale`, exactly as eBay's webhook and the order poll do
 ([auto-delist.md](auto-delist.md)), so the sale's auto-delist starts in the same transaction:
 every other listing that may be live gets its delist operation or an urgent assisted task, and
-an item that already sold opens a double-sale incident. It answers `422` for an item listed twice,
+an item that already sold opens a double-sale incident. The listing the item sold through, on
+the sale's marketplace, is `sold` from the sale's time (`recordSale` sets its row, whatever
+reported the sale), so the item's screen shows "Sold on Depop" there rather than a live listing.
+A sale canceled or returned later gives that row back (`active` again, as before the sale:
+Listora never took the listing down), unless a read found the listing sold in the meantime; what
+the marketplace did with it since is a read's to say
+([imports.md](imports.md#listings-that-left-the-shop)). It answers `422` for an item listed twice,
 a listing that is not that item's on the marketplace, or a negative amount; `404` for another
 account's item; and `409 already_exists` for an order number Listora already recorded.
 

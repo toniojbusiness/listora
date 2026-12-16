@@ -111,6 +111,10 @@ function cardView(
           remaining: card.remaining,
         },
       };
+    case 'sold_unrecorded':
+      // Its title and detail say the rest: no property of its own, so an app built before the
+      // card shows it as it is.
+      return { ...base, item: item(card.item) };
     case 'reconnect':
       return {
         ...base,
