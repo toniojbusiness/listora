@@ -145,8 +145,7 @@ without internal codes:
 - `syncing` while a read waits or runs: "Checking sales...", "Checking offers...", "Reading your
   listings..." (also while the check of the listings the import no longer showed waits or runs);
 - `synced`: what the last reads found: "52 sales found" (the first check, which reads the sales
-  history), "2 new sales" or "No new sales" (the checks of one sync count together: a second
-  check that a listing sold with no sale asks for adds to the first), then ", 1 offer waiting" and ", 3 new listings
+  history), "2 new sales" or "No new sales", then ", 1 offer waiting" and ", 3 new listings
   imported";
 - `failed`: "Couldn't check sales. Sync again to try again.", or a check the marketplace asked
   for ("Asked to check it's you. Sync again with Listora open to finish the check.");

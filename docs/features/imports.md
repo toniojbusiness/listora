@@ -136,19 +136,27 @@ and what it shows is recorded (`imports/reconcile.ts`).
 
 - **When.** When an import has read the seller's whole list of listings for sale: to its last
   page, with no early stop and not at the page limit. A partial read shows only part of the
-  list, so it checks nothing. Each sync imports ([sync.md](sync.md)), so each sync checks.
+  list, so it checks nothing. Each sync imports, and so does an app that stays open, every 10 to
+  15 minutes where the run limits leave room ([sync.md](sync.md#while-the-app-stays-open)); each
+  such read is followed by a check when it left something out.
 - **Which.** Every listing Listora holds as `active` on that connection that the read did not
   show, that Listora held before the read began and no newer read confirmed since, and that has
   no change under way (no unfinished operation, no id waiting for its read-back: that
   operation's own read-back records the truth). On a marketplace whose reads carry a revision
-  (Depop, Mercari), since one read is recorded.
+  (Depop, Mercari), since one read is recorded. Never one that a sale waiting to be recorded
+  names: the sale check of the same sync found its order and handed it to the sale intake, the
+  worker records it moments later, and that sale says the listing sold. So a sale a sync finds
+  costs no read here.
 - **How.** The reads wait for the phone as `listing_check` work, after the import's pages. Its
   run reads each listing's own page with the marketplace's `read` script, the one every
   read-back runs: a few per import (`MAX_LISTING_CHECKS`, 5), the longest unchecked first
   (`marketplace_listing.absent_checked_at`), in one visit. The first read takes its place in the
   seller's pacing and run limits like any run, and the others continue that visit, as a
-  read-back continues its send. Every read is a GET. A connection that runs in the cloud is not
-  checked (no marketplace with an import may run there).
+  read-back continues its send. A listing still `active` in Listora after its page was read (it
+  said for sale, decided nothing, or could not be read) is read again a day later at the soonest
+  (`RECHECK_AFTER_MS`), so a lingering one costs one run a day however often the listings are
+  read. Every read is a GET. A connection that runs in the cloud is not checked (no marketplace
+  with an import may run there).
 - **What is recorded.** Exactly what the drift resync records for eBay (`recordListingRead` in
   `@listora/operations`, [operations.md](operations.md)):
   - **sold**: the listing is `sold`. Its item stays as it is: only a sale makes an item sold,
@@ -230,8 +238,11 @@ marketplace is configured.
   Today asking only about the first; bought, recorded as a sale and never asked about, also when
   it sold between the sale check and the read; a partial import checking nothing; a read-only
   shop read and never changed; a few per import, the longest unchecked first; a page that cannot
-  be read; a sold read a sale already explains (one that stands, or a canceled order); and the
-  app installed before the checks. Over the API as that app meets it
+  be read; a sold read a sale already explains (one that stands, or a canceled order); a
+  listing a sale waiting to be recorded names, whose page is not opened; a page read again only
+  a day later; the seller's setup left as it is (her shop only read, no item's client, code,
+  price, or words changed, no item added, a listing still for sale untouched); and the app
+  installed before the checks. Over the API as that app meets it
   (`apps/api/src/phone/listing-checks.int.test.ts`), with the refusal to list elsewhere and both
   answers.
 - Settling (`packages/imports/src/apply.int.test.ts`): new items with photos and details listed
@@ -272,7 +283,7 @@ Migration `20261027194404_listing_imports`:
 - `phone_work.purpose` gains `listing_import`, one per connection, with its `import_id`;
   `automation_run.purpose` gains `import`.
 
-Migration `20261215234008_listing_checks`: `marketplace_listing.absent_checked_at` (when its
+Migration `20261216053932_listing_checks`: `marketplace_listing.absent_checked_at` (when its
 own page was last read because the list no longer showed it) and `sold_unrecorded_at` (when such
 a read found it sold while its item had no sale); `phone_work.purpose` gains `listing_check`, one
 per connection, which names its import; `background_read_health.read` gains `listing_check`.
