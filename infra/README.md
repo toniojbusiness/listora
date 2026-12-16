@@ -24,6 +24,7 @@ staging and prod; personal swaps a few pieces for cheaper ones (below).
 | `data`          | RDS PostgreSQL 18: encrypted, private, TLS required, daily backups (7 days staging, 30 prod), storage autoscaling, Multi-AZ and deletion protection in prod, a final snapshot on removal. The password is generated into `listora/<env>/database`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `migrate`       | The schema migration task `listora-<env>-migrate` (its own cluster, log group `/listora/<env>/migrate`, and roles): the worker's database access running `node packages/db/src/cli.ts latest` from the deployed image. Outputs the task subnets, worker security group, and public IP setting for `ecs run-task`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `storage`       | Private photo bucket (versioned, TLS only, old versions expire after 30 days, the browser runner's `automation/` screenshots after 30 days at most) and a CloudFront distribution that serves only `public/` objects by exact key, for marketplace image fetch (at `photos.<domain>`, TLS 1.2 or later, with a domain).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `web`           | Only where the website is turned on (personal, with a domain; [The website](#the-website)): a private bucket of the web app's built files and a CloudFront distribution that serves them at `app.<domain>`, HTTPS only, TLS 1.2 or later, with the security headers on every answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `email`         | SES domain identity (Easy DKIM), MX for `in.<domain>`, a receipt rule that scans each message, stores it under `inbound/` in a private bucket, and notifies an SNS topic that feeds the worker's encrypted SQS queue (with a dead-letter queue); the worker deletes each message once processed, and a lifecycle rule removes any left after 14 days. Without a domain, only the empty bucket. See docs/features/email-sales.md.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `compute`       | ECS cluster with Fargate services `api` and `worker` (one image, private subnets, CPU autoscaling, rollback on a failed deploy), an HTTPS ALB at `api.<domain>` health-checked on `/health/live`, service log groups, and a task role per service; and the browser runner's `runner` service (its own image, 0 tasks while idle, at most 1, `/listora/<env>/runner` logs).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `observability` | Alarm topic, emailed through SES by the alert function with a weekly health summary (with an alarm email; docs/features/alerts.md), and baseline alarms: API 5xx, ALB 5xx, unhealthy tasks, p95 latency, running tasks (below desired with Container Insights, below the minimum without), CPU, and memory per service, database CPU, storage, and memory, plus RDS low-storage events (including storage autoscaling at its ceiling) and EventBridge rules that send unplanned ECS task stops (crash loops) and failed deploys (stack rollbacks, ECS deployment rollbacks, failed migrations) to the topic, plus the account's monthly AWS Budget (`monthlyCostAlarmUsd`). A `worker-heartbeat` alarm fires when the worker publishes no trust metrics for 15 minutes. Trust alarms on the worker's metrics (namespace `Listora`): an operation unverified for 30 minutes, any failed delist, an account's AI cost today over `aiDailyCostAlarmUsd`, a connection that needs relinking (a level alarm that suits one seller; multi-seller environments should switch to alarming on increases), and per marketplace, p95 delist latency over an hour above `delistLatencyAlarmMinutes` and a verified-success rate below 90% over a day. Behind the HTTP API (personal), `api-5xx` fires on any server error in 2 of 3 five-minute periods. Log groups sit with the stacks that write them; retention is 30 days in staging and 90 in prod. |
@@ -132,6 +133,158 @@ them breaks; turning it off is a separate, later step:
    (`src/config.ts`), refresh the snapshots, and deploy, so only `https://api.<domain>`
    serves the API. A URL still registered at the execute-api URL fails from that deploy on.
 
+#### The website
+
+Listora in a browser at `https://app.<domain>`: the web app's built files (`apps/web`,
+[docs/features/web.md](../docs/features/web.md)) in a private bucket behind CloudFront, signed in
+to through the same user pool, calling the same API. The same person with the same email is the
+same Listora account in the app and on the website.
+
+**Off unless it is turned on.** Nothing of the website exists unless the deploy target says
+`web=on` (`LISTORA_WEB=on`), so nothing about it is reachable until the owner decides it should
+be. With it off, every template is byte for byte what it was before there was a website (a test
+compares them with the committed snapshots), and adding a domain does not put a site up. Turning
+it on needs an owner pool (so personal), a domain (the site is `app.<domain>`, held to TLS 1.2 or
+later), and the region CloudFront takes certificates from (`us-east-1`); `loadDeployTarget`
+refuses it otherwise. On adds, and off removes, all of these together (a test checks they come
+and go together):
+
+| Stack           | What the website adds                                                                                                                                                                                                                                                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `web` (new)     | The bucket of the built files, its CloudFront distribution with a certificate and `A`/`AAAA` records for `app.<domain>`, two response headers policies, and one CloudFront function. No role, no Lambda, and no reference to another stack, so it deploys on top of an environment that is already running                                                                                                               |
+| `auth`          | A second app client, `web-app`, in the same pool: public (no secret), `USER_AUTH` only, no hosted page or OAuth, token revocation on, existence errors hidden, `locale` the only writable attribute, and refresh-token rotation, so each refresh replaces the refresh token and the page refreshes with `GetTokensFromRefreshToken` (rotation and `REFRESH_TOKEN_AUTH` do not go together)                               |
+| `compute`       | The web client's id in the API's `COGNITO_CLIENT_IDS`, named apart in `COGNITO_WEB_CLIENT_IDS` so a browser's token is refused what only a device may do, and `WEB_ORIGINS=https://app.<domain>`: the one origin whose pages the API answers. It is an exact origin (the container environment refuses a pattern, a path, or plain HTTP), and without the website none of the three is there, so the API answers no page |
+| `storage`       | A response headers policy on the photo CDN that lets a page of that one origin read a photo's bytes (`GET` and `HEAD`, no credentials, `Vary: Origin`), which the browser's backup needs to put photos in a zip. Showing a photo needs nothing. The bucket itself gets no cross-origin rule: no browser uploads to it                                                                                                    |
+| `deploy-access` | Three statements on the GitHub deploy role, naming the web stack's one bucket and one distribution: list the bucket, write and delete its objects (never read them), and create and watch a cache invalidation. Deploy this stack again, as an administrator, after the website is first turned on; until then a GitHub deploy cannot upload the site, and a deploy from a Mac does it (see below)                       |
+
+**What is public, and what is not.** The site's files are public by design and hold nothing to
+protect: code, fonts, icons, and one `config.json`. Everything about a shop (clients, items,
+money, photo addresses) is answered only by the API, only to a request with a valid token of the
+pool. The website adds no way around that: cross-origin rules admit a page, never a person, so
+the API refuses the website's own page without a token exactly as it refuses anyone
+(`401` with `WWW-Authenticate: Bearer`).
+
+- **The bucket** blocks all public access, takes TLS only, has no ACL and no website endpoint,
+  and its policy has one `Allow`: `s3:GetObject` for CloudFront, only as this one distribution
+  (origin access control). There is no list permission, so a file that does not exist answers
+  `403`, the same as on the photo CDN. The deploy refuses to go on unless the synthesized
+  template says all of this, and checks the deployed bucket's own address from outside.
+- **Viewers** get HTTPS only (plain HTTP is redirected), TLS 1.2 or later, at `app.<domain>`.
+- **Every answer** carries the security headers, set at CloudFront so they hold for every file
+  however it was uploaded: the content security policy (`contentSecurityPolicy` in
+  `src/stacks/web-stack.ts`: nothing loads or runs but the site's own files, no inline script
+  or style, no `eval`, Trusted Types required, no framing, and the page may connect only to
+  itself, `api.<domain>`, the pool's regional endpoint, and `photos.<domain>`), two years of
+  `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, and a
+  `Permissions-Policy` that turns off the camera, microphone, location, and payment. They are
+  the headers the web app's local preview serves (`apps/web/tools/security-headers.ts`), which
+  a test keeps equal, so the app's browser tests run under the policy the site ships with.
+- **Addresses.** An address whose last part has no dot is a page of the app and gets
+  `index.html` (a CloudFront function), so a bookmark of a client's page opens. An address with
+  a dot is a file and is passed on as asked: a missing file never answers as the app.
+- **Caching.** Files under `assets/` (the build's content-hashed scripts and styles) may be kept
+  by the browser for a year. Every other file (`index.html`, `config.json`, fonts) is `no-cache`:
+  the browser checks it on each visit, so a release shows at once. The deploy also clears the
+  distribution's own cache after each upload.
+
+**Sign-in lifetimes are settings**, `webSession` in `ENVIRONMENT_SETTINGS` (`src/config.ts`),
+because how long a computer stays signed in is the owner's decision:
+
+| Setting              | Value | Meaning                                                                                                                                                              |
+| -------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tokenMinutes`       | 15    | How long the web client's ID and access tokens last. The stack refuses more than 60                                                                                  |
+| `refreshTokenHours`  | 12    | How long an open tab stays signed in before it asks for a new emailed code. The page keeps the refresh token for the tab only, so a new tab or a closed one asks too |
+| `idleSignOutMinutes` | 30    | Minutes without use before the page signs out. It reaches the page through `config.json`                                                                             |
+
+These values are "a code each time the page is opened". Staying signed in for a week is
+`refreshTokenHours: 168` and nothing else: the tokens stay short and the refresh token is still
+replaced on every use. The iPhone app's client is untouched by any of it, and since the web
+client is its own client, removing it signs every browser out and leaves the app alone.
+
+**`config.json`** is written by the deploy, not by the build, from the deployed stacks' outputs,
+in the shape the page reads (docs/features/web.md, config.json). It holds exactly these keys
+(`WEB_CONFIG_KEYS` in `src/deploy/smoke.ts`), all public:
+
+| Key                  | Value                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apiBaseUrl`         | The compute stack's `ApiUrl`, `https://api.<domain>`                                                                                                                     |
+| `photoBaseUrl`       | `https://` and the storage stack's `PhotoCdnDomain`, `photos.<domain>`                                                                                                   |
+| `signIn`             | `{ "driver": "cognito", "region": <the deploy's region>, "clientId": <the auth stack's WebClientId> }`: a public client's id, which has no secret. Never the dev sign-in |
+| `idleSignOutMinutes` | `webSession.idleSignOutMinutes`, from the web stack's `WebIdleSignOutMinutes`                                                                                            |
+
+**The deploy order is fixed**, and `scripts/deploy-personal.sh` encodes it (`--dry-run` prints
+it). Denial is checked, not assumed, and nothing is uploaded before it is seen:
+
+1. **Build**, before the run changes anything: `npm run web:build` (the production build into
+   `apps/web/dist`, never with the dev sign-in), or the already built folder
+   `LISTORA_WEB_DIST`. Either way the deploy runs the web app's bundle guard
+   (`apps/web/tools/bundle-guard.ts`) on the very folder it uploads and refuses it otherwise: no
+   `index.html`, a source map, the dev sign-in, a key, a data file (a `config.json` of the
+   build's own included), or anything loaded from another site.
+2. **The hosting, with no file in it**: the `web` stack. A new bucket is empty, so the site
+   answers `403` for everything.
+3. **The gate**: the `auth` stack (the web client) and the `compute` stack (the API allowing
+   the website's origin), then the health check.
+4. **The denial**, from outside with no credentials. The smoke test requires the API to refuse
+   a request without a token with its own `401` (`WWW-Authenticate: Bearer`, as the API sent it
+   or under the name API Gateway can give a header of what is behind it,
+   `X-Amzn-Remapped-WWW-Authenticate`; a `401` without it could be a gateway's and proves
+   nothing), the same for a request from the website's origin,
+   in an answer the page can read (`Access-Control-Allow-Origin` is that origin, never `*`, and
+   never with credentials), the page's preflight to be answered, and a request and a preflight
+   from another site to get no cross-origin header at all. A release that fails any of it is
+   rolled back like any failed release. Then the bucket's own address must answer a stranger
+   with S3's `403 AccessDenied`.
+5. **Only then the content**: `aws s3 sync --delete` of the built files (never `config.json`
+   or a `*.map`, never following a symlink), then the `config.json` the deploy wrote, then a
+   cache invalidation the deploy waits for.
+6. **The live site**: the page and a bookmarked address answer the app with every security
+   header, a file that does not exist is not the app, no answer is readable by another site's
+   page, the bucket's own address still refuses, the content security policy lets the page
+   reach the API and photo host in `config.json`, and the served `config.json` is exactly the
+   one the deploy wrote, with no key but the four above and the user pool as its sign-in.
+
+A failure at step 4 uploads nothing; a failure at any step fails the deploy, which is then
+never reported as deployed. These checks come with the website: an environment that does not
+host it keeps the smoke test it always had (a `401` without a token, redirects followed), and
+its deploy asks AWS nothing more than before. `--code-only` runs steps 1 and 4 to 6 after its own rollout, so a
+change to the web app alone deploys without CloudFormation.
+
+**Turning it on**, on an environment that is already deployed:
+
+1. Give the environment a domain first, if it has none
+   ([Adding a domain later](#without-a-domain), step 1), and check the app still works.
+2. Have a commit on `main` that holds the web app (`apps/web`) and an API that answers
+   browsers (`WEB_ORIGINS`, `apps/api/src/cors.ts`). Without the second, step 4 above fails,
+   the release is rolled back, and nothing is uploaded.
+3. Export `LISTORA_WEB=on` beside `LISTORA_DOMAIN`, `LISTORA_HOSTED_ZONE_ID`, and the settings
+   of every deploy, run `scripts/deploy-personal.sh --dry-run --profile <profile>` (it must end
+   `dry run ok` and list the website steps), then the same without `--dry-run`. It is a full
+   deploy, since it changes infrastructure. The first one also waits for the certificate to
+   be validated in DNS and for the distribution to be created.
+4. Keep `LISTORA_WEB=on` for every later deploy. A deploy that leaves it out on an
+   environment that hosts the website (its user pool has the web app client) stops before it
+   changes anything, so the website is never taken down by a forgotten setting.
+5. For deploys from GitHub, straight after step 3. Until both halves are done, a deploy from
+   GitHub stops before it changes anything, because it does not say `LISTORA_WEB=on`:
+   - Deploy `deploy-access` again as an administrator, with the commands of
+     [Deploying from GitHub](#deploying-from-github) and three more settings on the synthesis:
+     `-c domain=<domain>`, `-c hostedZoneId=<zone id>`, and `-c web=on`. The role gains the
+     three statements above, which name the bucket and the distribution step 3 made.
+   - Set the `personal` environment's `WEB` variable to `on`, beside `DOMAIN` and
+     `HOSTED_ZONE_ID`. The Deploy personal workflow passes it to the script as `LISTORA_WEB`;
+     unset, the website is off.
+
+   A narrower access level made by hand for deploys from a Mac needs the same three
+   statements.
+
+**Switching it off** is a deploy with `LISTORA_WEB=off` said out loud: it removes the web
+client (every browser's tokens stop working at once), the allowed origin, and the photo rule.
+The `web` stack and its files stay, still served but unable to sign anyone in, until the stack
+is deleted by hand (turn off its termination protection first; the bucket is retained and is
+then emptied and deleted by hand).
+
 ### How the pieces connect
 
 - **Database credentials.** `DATABASE_URL` names the host, port, database, and user but no
@@ -184,7 +337,7 @@ Run from the repository root.
 
 | Command                                            | What it does                                                                                                                                |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run infra:synth`                              | `cdk synth` for every environment, plus personal with a domain, with placeholder settings and AWS credentials hidden (offline)              |
+| `npm run infra:synth`                              | `cdk synth` of every environment, of personal with a domain, and with the website: placeholder settings, AWS credentials hidden (offline)   |
 | `npx vitest run --project unit infra`              | Infra tests: config, assertions per stack and environment, template snapshots, deploy and TestFlight workflows                              |
 | `npx vitest run --project unit infra -u`           | Refresh the template snapshots in `src/__snapshots__/` after an intended change; review the diff                                            |
 | `scripts/deploy-personal.sh --dry-run`             | The personal deploy's offline checks and the steps it would run ([Deploying the personal environment](#deploying-the-personal-environment)) |
@@ -215,6 +368,7 @@ and fails fast, naming the missing or invalid key without printing its value.
 | `githubRepositoryId` | `LISTORA_GITHUB_REPOSITORY_ID` | no       | Its numeric id; default the default repository's                  |
 | `githubOidcProvider` | `LISTORA_GITHUB_OIDC_PROVIDER` | no       | `create` (default) or `existing`: the account's GitHub provider   |
 | `availabilityZones`  | `LISTORA_AVAILABILITY_ZONES`   | no       | Two zones of the region, comma-separated; default: the first two  |
+| `web`                | `LISTORA_WEB`                  | no       | `on` hosts [the website](#the-website); default `off`             |
 
 ## Deploying the personal environment
 

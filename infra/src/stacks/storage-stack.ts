@@ -8,7 +8,10 @@ import * as route53Targets from 'aws-cdk-lib/aws-route53-targets';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 
+import { CLOUDFRONT_CERTIFICATE_REGION, webOrigin } from '../config.ts';
 import { ListoraStack, type ListoraStackProps } from './common.ts';
+
+export { CLOUDFRONT_CERTIFICATE_REGION };
 
 /**
  * Objects under this prefix are reachable through CloudFront; nothing else in the bucket is.
@@ -28,9 +31,6 @@ export const PACK_PHOTO_PREFIX = 'pack/';
 /** With a domain, listing photos are served at `photos.<domain>`. */
 export const PHOTO_CDN_SUBDOMAIN = 'photos';
 
-/** CloudFront takes its viewer certificates only from this region. */
-export const CLOUDFRONT_CERTIFICATE_REGION = 'us-east-1';
-
 /**
  * The photo bucket and the CloudFront distribution marketplaces fetch listing images from.
  *
@@ -48,6 +48,12 @@ export const CLOUDFRONT_CERTIFICATE_REGION = 'us-east-1';
  * working, so URLs handed out before stay valid, but AWS serves that name with its default
  * certificate, whose security policy is always TLSv1 and cannot be changed: without a domain
  * there is no minimum TLS version to set.
+ *
+ * Where the environment hosts the website (`web`), the distribution also lets a page of that
+ * one origin read a photo's bytes: the browser's backup fetches each photo into a zip, and a
+ * script may read another site's file only when that site allows its origin. Showing a photo
+ * needs nothing. The rule is the exact origin, GET and HEAD, no credentials; the bucket itself
+ * gets no cross-origin rule, since nothing uploads to it from a browser.
  */
 export class StorageStack extends ListoraStack {
   readonly photoBucket: s3.Bucket;
@@ -107,6 +113,28 @@ export class StorageStack extends ListoraStack {
       signing: cloudfront.Signing.SIGV4_ALWAYS,
     });
     const domain = this.photoDomain(props);
+    const pageOrigin = webOrigin(target);
+    const crossOrigin =
+      pageOrigin === undefined
+        ? undefined
+        : new cloudfront.ResponseHeadersPolicy(this, 'PhotoCdnCrossOrigin', {
+            responseHeadersPolicyName: `listora-${target.environment}-photo-cdn-web-origin`,
+            comment: `listora-${target.environment}: the website may read listing photos`,
+            corsBehavior: {
+              accessControlAllowOrigins: [pageOrigin],
+              accessControlAllowMethods: ['GET', 'HEAD'],
+              // Sent only in answer to a preflight, which this distribution refuses (it takes
+              // GET and HEAD only), so a page can read a photo only with a plain request.
+              accessControlAllowHeaders: ['*'],
+              accessControlAllowCredentials: false,
+              originOverride: true,
+            },
+            // A browser keeps a photo it showed (asked for without an Origin) and must not hand
+            // that copy, which carries no allow header, to the page's cross-origin read.
+            customHeadersBehavior: {
+              customHeaders: [{ header: 'Vary', value: 'Origin', override: false }],
+            },
+          });
     this.photoDistribution = new cloudfront.Distribution(this, 'PhotoCdn', {
       comment: `listora-${target.environment} listing photos`,
       defaultBehavior: {
@@ -119,6 +147,7 @@ export class StorageStack extends ListoraStack {
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         // JPEG and WebP are already compressed.
         compress: false,
+        ...(crossOrigin === undefined ? {} : { responseHeadersPolicy: crossOrigin }),
       },
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,

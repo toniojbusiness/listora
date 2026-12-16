@@ -1,5 +1,6 @@
 import { CfnOutput, Duration } from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
+import type * as s3 from 'aws-cdk-lib/aws-s3';
 import type { Construct } from 'constructs';
 
 import { CDK_BOOTSTRAP_QUALIFIER, CDK_TOOLKIT_STACK_NAME } from '../bootstrap.ts';
@@ -74,6 +75,14 @@ export function roleBoundaryName(environment: string): string {
  */
 export const DEPLOY_BOOTSTRAP_ROLES = ['deploy', 'file-publishing', 'image-publishing'] as const;
 
+export interface DeployAccessStackProps extends ListoraStackProps {
+  /**
+   * The web stack's bucket and distribution, where the environment hosts the website: a deploy
+   * uploads the built files and clears the distribution's cache.
+   */
+  readonly website?: { readonly bucket: s3.IBucket; readonly distributionId: string };
+}
+
 /**
  * The role GitHub Actions assumes through OIDC to deploy one environment; no long-lived AWS
  * keys exist anywhere. Only a job of the environment's deploy workflow (`deployWorkflowFile`) of
@@ -86,7 +95,9 @@ export const DEPLOY_BOOTSTRAP_ROLES = ['deploy', 'file-publishing', 'image-publi
  * image repositories, read this environment's stacks and Listora's bootstrap stack and
  * execution policy (to check them, never to change them), run and watch the schema migration
  * task, and read and roll the services of this environment's cluster (to put a release that
- * fails its health check back on the task definitions it replaced). Through the bootstrap roles
+ * fails its health check back on the task definitions it replaced). Where the environment hosts
+ * the website, it can also write the built files to the web stack's one bucket and clear that
+ * one distribution's cache, and nothing else of S3 or CloudFront. Through the bootstrap roles
  * it can deploy only this environment's stacks (Listora's bootstrap template), and only what the
  * bootstrap's restricted CloudFormation execution policy allows, which excludes this stack: the trust boundary is the GitHub environment's protection rules plus
  * that policy (infra/README.md). An administrator deploys this stack once per account, before
@@ -95,7 +106,7 @@ export const DEPLOY_BOOTSTRAP_ROLES = ['deploy', 'file-publishing', 'image-publi
 export class DeployAccessStack extends ListoraStack {
   readonly deployRole: iam.Role;
 
-  constructor(scope: Construct, id: string, props: ListoraStackProps) {
+  constructor(scope: Construct, id: string, props: DeployAccessStackProps) {
     super(scope, id, props);
     const { target } = props;
 
@@ -269,6 +280,38 @@ export class DeployAccessStack extends ListoraStack {
         conditions: { StringEquals: { 'iam:PassedToService': 'ecs-tasks.amazonaws.com' } },
       }),
     );
+
+    // The website's files (scripts/deploy-personal.sh, the website steps): `aws s3 sync --delete`
+    // lists the bucket, writes the new files, and deletes the ones the build no longer has. It
+    // never reads an object back, and the role has no other bucket.
+    if (props.website !== undefined) {
+      const { bucket, distributionId } = props.website;
+      this.deployRole.addToPolicy(
+        new iam.PolicyStatement({
+          sid: 'ListWebsiteFiles',
+          actions: ['s3:ListBucket'],
+          resources: [bucket.bucketArn],
+        }),
+      );
+      this.deployRole.addToPolicy(
+        new iam.PolicyStatement({
+          sid: 'UploadWebsiteFiles',
+          actions: ['s3:PutObject', 's3:DeleteObject'],
+          resources: [bucket.arnForObjects('*')],
+        }),
+      );
+      // So the new index.html shows at once instead of when the edge's copy runs out; the deploy
+      // waits until the cache is clear before it checks the live site.
+      this.deployRole.addToPolicy(
+        new iam.PolicyStatement({
+          sid: 'ClearWebsiteCache',
+          actions: ['cloudfront:CreateInvalidation', 'cloudfront:GetInvalidation'],
+          resources: [
+            `arn:${this.partition}:cloudfront::${this.account}:distribution/${distributionId}`,
+          ],
+        }),
+      );
+    }
 
     new CfnOutput(this, 'DeployRoleArn', { value: this.deployRole.roleArn });
   }

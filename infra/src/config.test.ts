@@ -14,6 +14,7 @@ import {
   ENVIRONMENT_NAMES,
   ENVIRONMENT_SETTINGS,
   loadDeployTarget,
+  webOrigin,
   type ServiceSize,
 } from './config.ts';
 
@@ -66,6 +67,7 @@ describe('loadDeployTarget', () => {
       ownerEmail: undefined,
       ownerEmailIdentity: 'create',
       availabilityZones: undefined,
+      web: 'off',
     });
   });
 
@@ -320,6 +322,40 @@ describe('loadDeployTarget', () => {
     expect(loadDeployTarget(fromRecord(VALID), { LISTORA_OWNER_EMAIL: '' }).ownerEmail).toBe(
       undefined,
     );
+  });
+
+  it("hosts no website unless told to, and then only with an owner pool, a domain, and CloudFront's certificate region", () => {
+    const web = 'web (context) or LISTORA_WEB (environment)';
+    const personal = { ...VALID, ...PERSONAL };
+    // Off by default, with or without a domain: adding a domain never puts a website up.
+    expect(loadDeployTarget(fromRecord(personal), {}).web).toBe('off');
+    expect(loadDeployTarget(fromRecord({ ...NO_DOMAIN, ...PERSONAL }), {}).web).toBe('off');
+    expect(webOrigin(loadDeployTarget(fromRecord(personal), {}))).toBeUndefined();
+    // The deploy workflow passes an unset GitHub variable as an empty string.
+    expect(loadDeployTarget(fromRecord(personal), { LISTORA_WEB: '' }).web).toBe('off');
+
+    const on = loadDeployTarget(fromRecord({ ...personal, web: 'on' }), {});
+    expect(on.web).toBe('on');
+    // A fixed name, so the API can allow exactly it.
+    expect(webOrigin(on)).toBe('https://app.staging.example.com');
+    expect(loadDeployTarget(fromRecord(personal), { LISTORA_WEB: 'on' }).web).toBe('on');
+    expect(
+      loadDeployTarget(fromRecord({ ...personal, web: 'off' }), { LISTORA_WEB: 'on' }).web,
+    ).toBe('off');
+
+    expect(issuesOf({ ...personal, web: 'yes' })).toEqual([`${web} must be on or off`]);
+    expect(issuesOf({ ...NO_DOMAIN, ...PERSONAL, web: 'on' })).toEqual([
+      `${web} needs a domain: domain (context) or LISTORA_DOMAIN (environment) and ` +
+        'hostedZoneId (context) or LISTORA_HOSTED_ZONE_ID (environment)',
+    ]);
+    expect(issuesOf({ ...personal, web: 'on', region: 'us-west-2' })).toEqual([
+      `${web} needs the region us-east-1, where CloudFront takes certificates from`,
+    ]);
+    // Staging and prod sign in with the dev driver, which must never serve a website.
+    expect(issuesOf({ ...VALID, web: 'on' })).toEqual([
+      `${web} can be on only in an environment with an owner pool`,
+    ]);
+    expect(loadDeployTarget(fromRecord({ ...VALID, web: 'off' }), {}).web).toBe('off');
   });
 
   it('refuses the mutable latest tag, so a deploy always names the image it runs', () => {

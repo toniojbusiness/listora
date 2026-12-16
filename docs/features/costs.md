@@ -117,6 +117,25 @@ worker's once-a-minute poll is about 45,000 SQS requests a month, inside the fre
 With browser automation as well, the total is $43.41. The domain's registration is billed by
 its registrar and is not included.
 
+## With the website
+
+The website (infra/README.md, The website) needs a domain, and beyond the domain it adds less
+than a cent a month at one reseller's use, so the totals above stand:
+
+- **The bucket** holds only the built files, a few megabytes at $0.023 per GB, and each
+  release uploads them once.
+- **CloudFront** serves them inside the same always-free 1 TB and 10 million requests as the
+  photos, and the function that gives a page address the app is inside the always-free 2
+  million invocations a month.
+- **The certificate** for `app.<domain>` is free, alias queries to CloudFront are free, and
+  the hosted zone is the domain's own.
+- **Sign-in.** The website's client is in the same user pool, so a person who signs in on both
+  is still one monthly active user. A code each time the page is opened is a few more sign-in
+  emails a day, still under a cent at $0.10 per 1,000.
+- **The API.** A browser asks before it calls another origin (a preflight), and keeps the
+  answer for up to two hours, so the website adds a small share to the 250,000 requests
+  already counted.
+
 ## Browser automation
 
 Since marketplace actions and sale checks run on the seller's iPhone

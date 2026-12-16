@@ -239,6 +239,14 @@ describe('deploy personal workflow', () => {
     expect(deploy.steps.at(-1)?.run?.trim()).toBe('scripts/deploy-personal.sh --ci');
     expect(deploy.env?.['LISTORA_OWNER_EMAIL']).toBe('${{ secrets.OWNER_EMAIL }}');
   });
+
+  it("hosts the website only when the environment's WEB variable says so", () => {
+    // Unset, the script gets an empty LISTORA_WEB, which is off (deploy-personal.test.ts).
+    expect(deploy.env?.['LISTORA_WEB']).toBe('${{ vars.WEB }}');
+    // With the website comes its domain, from the same environment's variables.
+    expect(deploy.env?.['LISTORA_DOMAIN']).toBe('${{ vars.DOMAIN }}');
+    expect(deploy.env?.['LISTORA_HOSTED_ZONE_ID']).toBe('${{ vars.HOSTED_ZONE_ID }}');
+  });
 });
 
 // A job that calls another workflow (`uses`) has no steps of its own: the workflow it calls is

@@ -34,6 +34,17 @@
 # LISTORA_AVAILABILITY_ZONES, LISTORA_ALARM_EMAIL, LISTORA_DOMAIN with LISTORA_HOSTED_ZONE_ID,
 # and LISTORA_CONTAINER_CLI (docker).
 #
+# The website (infra/README.md, The website) is off unless LISTORA_WEB=on, which needs
+# LISTORA_DOMAIN: off, nothing of it exists (no web stack, no web app client, no allowed
+# origin). On, the order is fixed: the hosting is deployed with no file in it; the API is
+# deployed allowing the website's origin; the smoke test sees the API refuse that origin's page
+# without a token (401 with WWW-Authenticate: Bearer) and the bucket's own address refuse a
+# stranger; only then are the files uploaded, with the config.json the deploy writes; and the
+# live site is checked. The files are apps/web's build (npm run web:build), or the built folder
+# LISTORA_WEB_DIST, and either must pass the web app's bundle guard.
+# Once an environment hosts the website, a deploy that leaves LISTORA_WEB unset stops: say on
+# to keep it, or off to switch it off on purpose.
+#
 # A release that fails the health check or the smoke test is rolled back: every service moves
 # back to the task definition it ran before the deploy (old tasks serve until the new ones are
 # healthy, as in every rollout), the health check runs again, and the deploy fails.
@@ -45,13 +56,13 @@
 # image; deploy the state stacks and the migration task; wait until SES has verified the
 # owner's address (the first deploy emails them a link to click); deploy the user pool; store
 # the Anthropic key; run the migrations; deploy the services and alarms; wait for health; run
-# the smoke test; print the API URL and the command that signs the app's settings file
-# (docs/features/server-discovery.md). It never deletes or replaces anything that already
-# exists: a stack in a failed state or a bootstrap it did not make stops it with the reason.
-# With --code-only, the steps after the bootstrap check are: compare with what is deployed;
-# build and push the images; run the migrations if the commit adds any; register task definition
-# revisions with the new images and move the services to them; then the same health wait and
-# smoke test.
+# the smoke test; with the website on, its steps above; print the API URL and the command that
+# signs the app's settings file (docs/features/server-discovery.md). It never deletes or
+# replaces anything that already exists: a stack in a failed state or a bootstrap it did not
+# make stops it with the reason. With --code-only, the steps after the bootstrap check are:
+# compare with what is deployed; build and push the images; run the migrations if the commit
+# adds any; register task definition revisions with the new images and move the services to
+# them; then the same health wait and smoke test.
 set -euo pipefail
 
 # The captain's personal AWS account, its 12 digits. Deploying anywhere else is refused.
@@ -112,7 +123,19 @@ readonly boundary_name="listora-$ENVIRONMENT-role-boundary"
 readonly boundary_arn="arn:aws:iam::$EXPECTED_ACCOUNT:policy/$boundary_name"
 readonly registry="$EXPECTED_ACCOUNT.dkr.ecr.$region.amazonaws.com"
 readonly api_log_group="/listora/$ENVIRONMENT/api"
-readonly stacks=(registry network secrets data storage email auth migrate compute observability)
+# The website: on, off, or not said (off, unless the environment already hosts it: step 3).
+readonly web=${LISTORA_WEB:-}
+case "$web" in
+  on | off | "") ;;
+  *)
+    echo "deploy-personal: LISTORA_WEB must be on or off" >&2
+    exit 2
+    ;;
+esac
+readonly web_origin="https://app.${LISTORA_DOMAIN:-}"
+stacks=(registry network secrets data storage email auth migrate compute observability)
+[[ "$web" != on ]] || stacks+=(web)
+readonly stacks
 owner_email=$(tr '[:upper:]' '[:lower:]' <<<"${LISTORA_OWNER_EMAIL:-}")
 readonly owner_email
 readonly code_only ci
@@ -213,6 +236,22 @@ fi
 [[ -z "${GITHUB_ACTIONS:-}" ]] || echo "::add-mask::$owner_email"
 info "owner (who invites everyone else): $owner_email"
 
+# The website's files: a folder already built (LISTORA_WEB_DIST), or apps/web, built below.
+web_dist=${LISTORA_WEB_DIST:-}
+if [[ "$web" == on ]]; then
+  [[ -n "${LISTORA_DOMAIN:-}" && -n "${LISTORA_HOSTED_ZONE_ID:-}" ]] ||
+    fail "LISTORA_WEB=on needs LISTORA_DOMAIN and LISTORA_HOSTED_ZONE_ID: the website is app.<domain>"
+  [[ -f apps/web/tools/bundle-guard.ts ]] || fail "LISTORA_WEB=on, but this checkout has no web app (apps/web)"
+  if [[ -n "$web_dist" ]]; then
+    [[ -f "$web_dist/index.html" ]] || fail "LISTORA_WEB_DIST ($web_dist) has no index.html: it is not a built website"
+    info "website: on, at $web_origin, from the built folder $web_dist"
+  else
+    info "website: on, at $web_origin, built from apps/web"
+  fi
+else
+  info "website: off (LISTORA_WEB is not on): no web stack, no web app client, no allowed origin"
+fi
+
 anthropic_key=""
 if [[ "$ci" == true ]]; then
   info "Anthropic key: the one stored in listora/$ENVIRONMENT/anthropic-api-key is kept (--ci)"
@@ -303,6 +342,19 @@ else
     [[ "$name" != compute ]] || compute_existed=true
     info "$stack: $status"
   done
+  # The website is never taken down by leaving a setting out: without LISTORA_WEB=on this deploy
+  # would remove the web app client and the allowed origin of an environment that hosts it. An
+  # environment hosts it when its user pool has the web app client (the auth stack's WebClientId
+  # output), which is read from the description fetched above: a deploy without the website
+  # asks AWS nothing it did not ask before there was one.
+  if [[ "$web" != on && -s "$workdir/stack-auth.json" ]]; then
+    hosted_client=$(jq -r '[.Stacks[0].Outputs // [] | .[] | select(.OutputKey == "WebClientId") | .OutputValue][0] // empty' "$workdir/stack-auth.json")
+    if [[ -n "$hosted_client" ]]; then
+      [[ "$web" == off ]] ||
+        fail "this environment hosts the website (listora-$ENVIRONMENT-auth has its app client), but LISTORA_WEB is not set: set LISTORA_WEB=on (with LISTORA_DOMAIN and LISTORA_HOSTED_ZONE_ID) to keep the website, or LISTORA_WEB=off to switch it off on purpose (infra/README.md, The website); nothing was changed"
+      info "this environment hosts the website and LISTORA_WEB=off: this deploy removes the web app client and the allowed origin, so nobody can sign in on the website; the web stack and its files stay until they are deleted by hand"
+    fi
+  fi
   if aws_ sesv2 get-email-identity --email-identity "$owner_email" >/dev/null 2>"$workdir/err"; then
     owned=$(aws_ cloudformation list-stack-resources --stack-name "listora-$ENVIRONMENT-email" \
       --query "StackResourceSummaries[?ResourceType=='AWS::SES::EmailIdentity'].PhysicalResourceId" \
@@ -328,6 +380,7 @@ context=(--context "env=$ENVIRONMENT" --context "account=$EXPECTED_ACCOUNT" --co
 [[ -z "${LISTORA_ALARM_EMAIL:-}" ]] || context+=(--context "alarmEmail=$LISTORA_ALARM_EMAIL")
 [[ -z "${LISTORA_DOMAIN:-}" ]] || context+=(--context "domain=$LISTORA_DOMAIN")
 [[ -z "${LISTORA_HOSTED_ZONE_ID:-}" ]] || context+=(--context "hostedZoneId=$LISTORA_HOSTED_ZONE_ID")
+[[ "$web" != on ]] || context+=(--context "web=on")
 # As npm run infra:synth does: no AWS credentials or configuration, so nothing can call AWS.
 (cd infra && env -i PATH="$PATH" HOME="$HOME" AWS_CONFIG_FILE=/dev/null \
   AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_EC2_METADATA_DISABLED=true \
@@ -366,6 +419,31 @@ info "api: AUTH_DRIVER=$auth_driver, AI_PROVIDER=$ai_provider (the fake AI is of
 [[ "$(jq '[.Resources[] | select(.Type == "AWS::RDS::DBInstance") | .Properties.DeletionProtection] | all' "$(template data)")" == true ]] ||
   fail "the database would deploy without deletion protection"
 info "database: deletion protection on"
+# The website: the API answers its exact origin and no pattern, and the bucket of its files
+# answers nobody but its own distribution. Off, the API answers no page at all.
+allowed_origins=$(container_env api WEB_ORIGINS)
+if [[ "$web" == on ]]; then
+  [[ "$allowed_origins" == "$web_origin" ]] ||
+    fail "the api container would answer the origins '$allowed_origins', not exactly $web_origin"
+  # The API refuses to start with a web origin unless it is told which tokens are a browser's.
+  [[ -n "$(container_env api COGNITO_WEB_CLIENT_IDS)" ]] ||
+    fail "the api container would answer the website's origin without naming the web app client (COGNITO_WEB_CLIENT_IDS)"
+  jq -e '[.Resources[] | select(.Type == "AWS::S3::Bucket") | .Properties.PublicAccessBlockConfiguration
+      | (.BlockPublicAcls and .BlockPublicPolicy and .IgnorePublicAcls and .RestrictPublicBuckets)]
+    | length == 1 and all' "$(template web)" >/dev/null ||
+    fail "the website bucket would deploy without all public access blocked"
+  jq -e '[.Resources[] | select(.Type == "AWS::S3::BucketPolicy") | .Properties.PolicyDocument.Statement[]
+      | select(.Effect == "Allow")]
+    | length == 1 and .[0].Action == "s3:GetObject"
+      and .[0].Principal == {"Service": "cloudfront.amazonaws.com"}
+      and (.[0].Condition.StringEquals["AWS:SourceArn"] | tostring | test("distribution/"))' \
+    "$(template web)" >/dev/null ||
+    fail "the website bucket's policy would let more than its own distribution read it"
+  info "website: $web_origin; its bucket blocks all public access and only its distribution reads it; the API answers that origin only"
+else
+  [[ -z "$allowed_origins" && -z "$(container_env api COGNITO_WEB_CLIENT_IDS)" ]] ||
+    fail "the api container would answer the origins '$allowed_origins' or accept a web app client, but the website is off"
+fi
 
 node infra/src/deploy/execution-policy.ts "$ENVIRONMENT" "$EXPECTED_ACCOUNT" >"$workdir/policy.json"
 info "restricted CDK execution policy $policy_name: $(jq '.Statement | length' "$workdir/policy.json") statements, $(jq -c '[.Statement[0].Action[] | sub(":\\*$"; "")]' "$workdir/policy.json")"
@@ -382,6 +460,29 @@ node infra/src/deploy/bootstrap-template.ts "$ENVIRONMENT" >"$workdir/bootstrap.
 template_hash=$(node infra/src/deploy/bootstrap-template.ts "$ENVIRONMENT" hash)
 readonly template_hash
 info "bootstrap template $template_hash: the deploy role changes only listora-$ENVIRONMENT-* stacks"
+
+# What may be uploaded as the website: only a folder the web app's own bundle guard passes
+# (docs/features/web.md, What must never be in the built files): no source map, no dev sign-in,
+# no key, no data file, and nothing loaded from another site. The build runs the guard too; the
+# deploy runs it on the very folder it uploads.
+check_web_files() {
+  node apps/web/tools/bundle-guard.ts "$1" ||
+    fail "the web app's bundle guard refused $1 (see above), so it is not uploaded; nothing was changed"
+}
+if [[ "$web" == on ]]; then
+  # Here, before this run changes anything in AWS, so a build that fails changes nothing.
+  step "Build the website's files"
+  if [[ -n "$web_dist" ]]; then
+    info "the built folder $web_dist (LISTORA_WEB_DIST) is uploaded as it is"
+  elif [[ "$dry_run" == true ]]; then
+    would "npm run web:build  (the production build into apps/web/dist, without the dev sign-in, then the bundle guard on it)"
+    would "node apps/web/tools/bundle-guard.ts apps/web/dist  (refuse a source map, the dev sign-in, a key, a data file, or anything loaded from another site)"
+  else
+    npm run web:build || fail "the website build failed; nothing was changed"
+    web_dist=apps/web/dist
+  fi
+  [[ -z "$web_dist" ]] || check_web_files "$web_dist"
+fi
 
 # --- 5. Restricted CDK bootstrap -------------------------------------------------------------
 # Listora's own bootstrap (infra/src/bootstrap.ts; infra/cdk.json makes every cdk command use
@@ -794,6 +895,13 @@ else
   step "Deploy the state stacks and the migration task"
   deploy_stacks network secrets registry data storage email migrate
 
+  if [[ "$web" == on ]]; then
+    # First, and empty the first time: no file is uploaded until the API has been seen to refuse
+    # a stranger (the website steps at the end).
+    step "Deploy the website's hosting (a private bucket and its CloudFront distribution; this uploads no file)"
+    deploy_stacks web
+  fi
+
   # The user pool emails the sign-in codes through SES, which (in its sandbox) sends only to
   # verified addresses. The email stack made the owner's address an SES identity, and SES emailed
   # them a link; until it is clicked, no code can reach them. With a domain, the codes come from
@@ -921,6 +1029,9 @@ fi
 step "Smoke test (health, no access without a token, the dev sign-in off; with LISTORA_SMOKE_ID_TOKEN, create and delete an item)"
 smoke=(node infra/src/deploy/smoke.ts --api-url)
 smoke_auth=(--auth cognito)
+# With the website: its page is refused without a token like anyone, in an answer it can read,
+# and no other site's page is answered. A release that fails this is rolled back like any other.
+[[ "$web" != on ]] || smoke_auth+=(--web-origin "$web_origin")
 if [[ "$dry_run" == true ]]; then
   would "${aws_env[*]} ${smoke[*]} <ApiUrl> ${smoke_auth[*]}"
   [[ "$code_only" == true ]] ||
@@ -928,6 +1039,71 @@ if [[ "$dry_run" == true ]]; then
 else
   env "${aws_env[@]}" "${smoke[@]}" "$api_url" "${smoke_auth[@]}" ||
     release_failed "the smoke test failed against $api_url (see above)"
+fi
+
+# --- The website: denial first, then the files ---------------------------------------------------
+# The order is fixed (docs/features/infra.md, The website). The hosting was deployed with no file
+# in it, the API allows the website's origin, and the smoke test above saw the API refuse that
+# origin's page without a token. Here the bucket's own address must refuse a stranger too; only
+# then are the files uploaded; then the live site is checked. A failure at any point stops the
+# deploy, which is then not reported as deployed.
+if [[ "$web" == on ]]; then
+  site_smoke=(node infra/src/deploy/smoke.ts --site)
+  step "Website: see the bucket refuse a stranger, before any file is uploaded"
+  if [[ "$dry_run" == true ]]; then
+    would "aws cloudformation describe-stacks --stack-name listora-$ENVIRONMENT-web  (the WebUrl, WebBucketName, WebBucketDomainName, WebDistributionId, and WebIdleSignOutMinutes outputs)"
+    would "${site_smoke[*]} before-upload --bucket-url https://<WebBucketDomainName>  (refuse to upload unless it answers 403 AccessDenied)"
+  else
+    web_bucket=$(stack_output web WebBucketName) || fail "cannot read listora-$ENVIRONMENT-web"
+    web_bucket_host=$(stack_output web WebBucketDomainName)
+    web_distribution=$(stack_output web WebDistributionId)
+    web_idle_minutes=$(stack_output web WebIdleSignOutMinutes)
+    for value in "$web_bucket" "$web_bucket_host" "$web_distribution" "$web_idle_minutes"; do
+      [[ -n "$value" && "$value" != None ]] || fail "listora-$ENVIRONMENT-web lacks an output the upload needs"
+    done
+    [[ "$(stack_output web WebUrl)" == "$web_origin" ]] ||
+      fail "listora-$ENVIRONMENT-web serves another address than $web_origin; no file was uploaded"
+    # The page may reach only what its content security policy names: api.<domain>.
+    [[ "$api_url" == "https://api.$LISTORA_DOMAIN" ]] ||
+      fail "the API answers at $api_url, not https://api.$LISTORA_DOMAIN, which the website's pages are allowed to call; no file was uploaded"
+    "${site_smoke[@]}" before-upload --bucket-url "https://$web_bucket_host" ||
+      fail "the website bucket did not refuse a stranger (see above); no file was uploaded"
+  fi
+
+  step "Website: upload the files and config.json, and clear the distribution's cache"
+  if [[ "$dry_run" == true ]]; then
+    would "aws s3 sync ${web_dist:-apps/web/dist} s3://<WebBucketName> --delete --exclude config.json --exclude '*.map' --no-follow-symlinks"
+    would "aws s3 cp <config.json: apiBaseUrl, photoBaseUrl, signIn (cognito, the region, the WebClientId output), idleSignOutMinutes> s3://<WebBucketName>/config.json"
+    would "aws cloudfront create-invalidation --distribution-id <WebDistributionId> --paths '/*'  (and wait until it is done)"
+  else
+    photo_host=$(stack_output storage PhotoCdnDomain) || fail "cannot read listora-$ENVIRONMENT-storage"
+    web_client_id=$(stack_output auth WebClientId) || fail "cannot read listora-$ENVIRONMENT-auth"
+    [[ -n "$web_client_id" && "$web_client_id" != None ]] || fail "listora-$ENVIRONMENT-auth has no web app client; no file was uploaded"
+    # Public settings only, in the shape the page reads (docs/features/web.md, config.json):
+    # where the API and the photos are, and the pool's public client to sign in with.
+    jq -n --arg api "$api_url" --arg photos "https://$photo_host" --arg region "$region" \
+      --arg client "$web_client_id" --argjson idle "$web_idle_minutes" \
+      '{apiBaseUrl: $api, photoBaseUrl: $photos, signIn: {driver: "cognito", region: $region, clientId: $client}, idleSignOutMinutes: $idle}' \
+      >"$workdir/config.json" || fail "cannot write the website's config.json"
+    aws_ s3 sync "$web_dist" "s3://$web_bucket" --delete --exclude config.json --exclude '*.map' \
+      --no-follow-symlinks --only-show-errors || fail "the upload of the website's files failed"
+    aws_ s3 cp "$workdir/config.json" "s3://$web_bucket/config.json" --content-type application/json \
+      --only-show-errors || fail "the upload of the website's config.json failed"
+    invalidation=$(aws_ cloudfront create-invalidation --distribution-id "$web_distribution" --paths '/*' \
+      --query Invalidation.Id --output text) || fail "cannot clear the website distribution's cache"
+    aws_ cloudfront wait invalidation-completed --distribution-id "$web_distribution" --id "$invalidation" ||
+      fail "the website distribution's cache was not cleared in time"
+    info "uploaded $web_dist and config.json to s3://$web_bucket, and cleared $web_distribution's cache"
+  fi
+
+  step "Website: check the live site (the app with its security headers, config.json, and the bucket still closed)"
+  if [[ "$dry_run" == true ]]; then
+    would "${site_smoke[*]} live --bucket-url https://<WebBucketDomainName> --site-url $web_origin --config <the config.json uploaded>"
+  else
+    "${site_smoke[@]}" live --bucket-url "https://$web_bucket_host" --site-url "$web_origin" \
+      --config "$workdir/config.json" ||
+      fail "the website's files are uploaded, but the live site failed its check (see above)"
+  fi
 fi
 
 elapsed="$((SECONDS / 60))m $((SECONDS % 60))s"
@@ -940,6 +1116,7 @@ if [[ "$dry_run" == true ]]; then
   fi
 elif [[ "$code_only" == true ]]; then
   printf '\ndeploy-personal: deployed %s (code only) in %s\n\n  API URL: %s\n' "$image_tag" "$elapsed" "$api_url"
+  [[ "$web" != on ]] || printf '  Website: %s\n' "$web_origin"
 else
   printf '\ndeploy-personal: deployed %s in %s\n\n  API URL: %s\n\n' "$image_tag" "$elapsed" "$api_url"
   # The release app carries no server address: it finds this one in a signed settings file
@@ -962,4 +1139,5 @@ else
   printf '  node scripts/app-config/app-config.ts verify --published\n\n'
   printf 'No new build is needed: an installed app picks the file up the next time it comes forward.\n'
   printf 'Sign in with %s: the app emails you a one-time code.\n' "$owner_email"
+  [[ "$web" != on ]] || printf '\nThe website is at %s: the same sign-in, with a code each time.\n' "$web_origin"
 fi

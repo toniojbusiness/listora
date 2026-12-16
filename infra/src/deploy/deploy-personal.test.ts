@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
 import { listoraBootstrapTemplate } from './bootstrap-template.ts';
 import { roleBoundaryPolicy } from './execution-policy.ts';
+import { WEB_CONFIG_KEYS } from './smoke.ts';
 
 const script = fileURLToPath(new URL('../../../scripts/deploy-personal.sh', import.meta.url));
 /**
@@ -65,7 +66,9 @@ afterAll(() => {
  * inputs (default 1, so the images build). `curl` answers healthy unless
  * `curlScript`, bash run first with the call's words in `$*`, exits. `sleep` returns at once.
  * With `smokeOk` the smoke test, which cannot reach the fake API, only records its call and
- * passes. `env` adds to the script's environment.
+ * passes; with `smokeScript` it is recorded and is that bash, run with the test's arguments in
+ * `$*`, which may exit otherwise (smoke.test.ts covers what the real one checks). Every other
+ * `node` runs for real. `env` adds to the script's environment.
  */
 function deploy(
   args: string[],
@@ -80,6 +83,7 @@ function deploy(
     deployOk = false,
     curlScript = '',
     smokeOk = false,
+    smokeScript = undefined as string | undefined,
     env = {},
   } = {},
 ) {
@@ -125,10 +129,14 @@ echo "unexpected aws call: \${args[*]}" >&2; exit 99`,
     `echo "curl $*" >>"${calls}"\n${curlScript}\necho '{"status":"ok","checks":{"database":"ok"}}'`,
   );
   stub('sleep', 'exit 0');
-  if (smokeOk) {
+  if (smokeOk || smokeScript !== undefined) {
     stub(
       'node',
-      `if [[ "$1" == infra/src/deploy/smoke.ts ]]; then echo "node $*" >>"${calls}"; exit 0; fi
+      `if [[ "$1" == infra/src/deploy/smoke.ts ]]; then
+  echo "node $*" >>"${calls}"; shift
+  ${smokeScript ?? ''}
+  exit 0
+fi
 exec "${process.execPath}" "$@"`,
     );
   }
@@ -207,7 +215,7 @@ describe('scripts/deploy-personal.sh', () => {
     const present = deploy(['--profile', 'p'], { 'sts get-caller-identity': identity('1') });
     expect(present.output).toContain('Anthropic key found');
     expect(present.output).not.toContain('not-a-real-test-key');
-  });
+  }, 30_000);
 
   it('refuses zones that include use1-az3 and suggests two others', () => {
     const run = deploy(['--profile', 'p'], {
@@ -460,8 +468,13 @@ describe('scripts/deploy-personal.sh --dry-run with the real cdk', () => {
       `--target runner --tag ${ACCOUNT}.dkr.ecr.us-east-1.amazonaws.com/listora/runner:`,
       'node infra/src/deploy/smoke.ts --api-url <ApiUrl> --auth cognito',
       'dry run ok; nothing was sent to AWS',
+      // Unless it is turned on, nothing of the website is deployed.
+      'website: off (LISTORA_WEB is not on): no web stack, no web app client, no allowed origin',
     ]) {
       expect(output).toContain(expected);
+    }
+    for (const website of ['Website:', 'listora-personal-web:', '--web-origin', 'web=on']) {
+      expect(output).not.toContain(website);
     }
     expect(output).not.toContain('not-a-real-dry-run-key');
     // The steps run in the deploy order of .github/workflows/deploy.yml.
@@ -1053,6 +1066,330 @@ esac` + environment(),
       expect(
         run.calls.some((call) => call.startsWith('npx cdk deploy') && call.includes('-auth')),
       ).toBe(false);
+    }, 120_000);
+  });
+  describe('the website (LISTORA_WEB)', () => {
+    const SITE = 'https://app.personal.example.com';
+    const BUCKET = 'listora-personal-web-site0000';
+    const BUCKET_URL = `https://${BUCKET}.s3.us-east-1.amazonaws.com`;
+    const DISTRIBUTION = 'E2WEBSITE000001';
+    /** How the harness records a smoke test the script ran. */
+    const SMOKE = 'node infra/src/deploy/smoke\\.ts';
+    /** An environment that hosts the website: its user pool has the web app client. */
+    const hostsWebsite: Record<string, Answer> = {
+      'cloudformation describe-stacks listora-personal-auth': {
+        stdout: JSON.stringify({
+          Stacks: [
+            {
+              StackStatus: 'UPDATE_COMPLETE',
+              Outputs: [
+                { OutputKey: 'UserPoolId', OutputValue: 'us-east-1_AbCdEf123' },
+                { OutputKey: 'WebClientId', OutputValue: '2webclient3456789abcdefghi' },
+              ],
+            },
+          ],
+        }),
+      },
+    };
+
+    /** A built website: a page, one hashed asset, and whatever `files` adds. */
+    const built = (files: Record<string, string> = {}) => {
+      const dir = mkdtempSync(join(tmpdir(), 'deploy-personal-site-'));
+      dirs.push(dir);
+      mkdirSync(join(dir, 'assets'));
+      const site = {
+        'index.html': '<!doctype html><title>Listora</title>',
+        'assets/index-abc123.js': 'export {};',
+        ...files,
+      };
+      for (const [name, text] of Object.entries(site)) writeFileSync(join(dir, name), text);
+      return dir;
+    };
+    const settings = (dist: string) => ({
+      LISTORA_WEB: 'on',
+      LISTORA_DOMAIN: 'personal.example.com',
+      LISTORA_HOSTED_ZONE_ID: 'Z000000000PERSONAL',
+      LISTORA_WEB_DIST: dist,
+    });
+    /**
+     * What AWS answers about the website: the outputs of its stack, of the photo CDN, and of the
+     * web app client, and S3 and CloudFront taking the upload (the uploaded config.json is kept).
+     */
+    const source = '${args[2]}';
+    const hosting = `
+case "$all" in
+  *describe-stacks*--query*ApiUrl*) echo https://api.personal.example.com; exit 0 ;;
+  *describe-stacks*WebBucketName*) echo ${BUCKET}; exit 0 ;;
+  *describe-stacks*WebBucketDomainName*) echo ${BUCKET}.s3.us-east-1.amazonaws.com; exit 0 ;;
+  *describe-stacks*WebDistributionId*) echo ${DISTRIBUTION}; exit 0 ;;
+  *describe-stacks*WebIdleSignOutMinutes*) echo 30; exit 0 ;;
+  *describe-stacks*WebUrl*) echo ${SITE}; exit 0 ;;
+  *describe-stacks*PhotoCdnDomain*) echo photos.personal.example.com; exit 0 ;;
+  *describe-stacks*WebClientId*) echo 2webclient3456789abcdefghi; exit 0 ;;
+  *describe-stacks*UserPoolId*) echo us-east-1_AbCdEf123; exit 0 ;;
+  *describe-stacks*AppClientId*) echo 1example23456789; exit 0 ;;
+  *" s3 sync "*) exit 0 ;;
+  *" s3 cp "*) cp "${source}" "$(dirname "$0")/config.json"; exit 0 ;;
+  *" cloudfront create-invalidation "*) echo I2INVALIDATION01; exit 0 ;;
+  *" cloudfront wait "*) exit 0 ;;
+esac`;
+    const websiteCalls = (calls: string[]) =>
+      calls.filter(
+        (call) =>
+          / (s3|cloudfront) /.test(call) ||
+          call.startsWith('node infra/src/deploy/smoke.ts --site'),
+      );
+    const at = (calls: string[], pattern: RegExp) => calls.findIndex((call) => pattern.test(call));
+
+    it('is off unless asked for, and then needs a domain and a built site, before any call to AWS', () => {
+      const unknown = deploy(['--profile', 'p'], {}, { env: { LISTORA_WEB: 'maybe' } });
+      expect(unknown.status).toBe(2);
+      expect(unknown.output).toContain('LISTORA_WEB must be on or off');
+      const noDomain = deploy(['--profile', 'p'], {}, { env: { LISTORA_WEB: 'on' } });
+      expect(noDomain.status).toBe(1);
+      expect(noDomain.output).toContain(
+        'LISTORA_WEB=on needs LISTORA_DOMAIN and LISTORA_HOSTED_ZONE_ID: the website is app.<domain>',
+      );
+      const empty = mkdtempSync(join(tmpdir(), 'deploy-personal-site-'));
+      dirs.push(empty);
+      const notBuilt = deploy(['--profile', 'p'], {}, { env: settings(empty) });
+      expect(notBuilt.status).toBe(1);
+      expect(notBuilt.output).toContain('has no index.html: it is not a built website');
+      for (const run of [unknown, noDomain, notBuilt]) expect(run.calls).toEqual([]);
+    }, 30_000);
+
+    it('is off with an empty setting, which the Deploy personal workflow passes until the WEB variable is set', () => {
+      const run = deploy(['--dry-run', '--profile', 'p'], {}, { env: { LISTORA_WEB: '' } });
+      expect(run.output).toContain(
+        'website: off (LISTORA_WEB is not on): no web stack, no web app client, no allowed origin',
+      );
+      // The one call is the synthesis (npx is the fake here), and it is not told of a website.
+      expect(run.calls).toHaveLength(1);
+      expect(run.calls[0]).toMatch(/^npx cdk synth /);
+      expect(run.calls[0]).not.toContain('web=');
+    });
+
+    it('never takes the website down because the setting was left out', () => {
+      const hosted = { ...deployed, ...hostsWebsite };
+      for (const mode of [['--profile', 'p'], ['--ci']]) {
+        const unset = deploy(mode, hosted);
+        expect(unset.status).toBe(1);
+        expect(unset.output).toContain(
+          'this environment hosts the website (listora-personal-auth has its app client), but LISTORA_WEB is not set: set LISTORA_WEB=on',
+        );
+        expect(unset.output).toContain('nothing was changed');
+        expect(changes(unset.calls)).toEqual([]);
+        expect(unset.calls.some((call) => call.startsWith('npx'))).toBe(false);
+      }
+      // Said out loud, it is switched off: the deploy goes on (to the synthesis, faked here).
+      const off = deploy(['--profile', 'p'], hosted, { env: { LISTORA_WEB: 'off' } });
+      expect(off.output).toContain(
+        'this environment hosts the website and LISTORA_WEB=off: this deploy removes the web app client and the allowed origin',
+      );
+      expect(off.output).toContain('cdk synth failed');
+      // An environment that does not host it is not held up, and is asked nothing about a
+      // website: no call names the web stack, with the setting left out or empty.
+      for (const env of [{}, { LISTORA_WEB: '' }]) {
+        const plain = deploy(['--profile', 'p'], deployed, { env });
+        expect(plain.output).not.toContain('hosts the website');
+        expect(plain.output).toContain('cdk synth failed');
+        expect(plain.calls.filter((call) => /listora-personal-web\b/.test(call))).toEqual([]);
+      }
+    }, 60_000);
+
+    it("refuses a built folder the web app's bundle guard refuses (a source map, the dev sign-in, a data file), before it changes anything", () => {
+      for (const [files, reason] of [
+        [
+          { 'assets/index-abc123.js.map': '{}' },
+          'bundle guard: assets/index-abc123.js.map is a .map file, which the app never ships',
+        ],
+        [
+          { 'assets/dev-sign-in-9f8e7d.js': 'fetch(api + "/dev/auth/sessions")' },
+          'bundle guard: assets/dev-sign-in-9f8e7d.js holds the dev sign-in',
+        ],
+        // The one config.json is the deploy's own, written from the stacks' outputs.
+        [
+          { 'config.json': '{"apiBaseUrl":"https://elsewhere.example"}' },
+          'bundle guard: config.json is a .json file, which the app never ships',
+        ],
+      ] as const) {
+        const run = deploy(['--profile', 'p'], deployed, {
+          realSynth: true,
+          deployOk: true,
+          awsScript: hosting + environment(),
+          smokeScript: '',
+          env: settings(built(files)),
+        });
+        expect(run.status).toBe(1);
+        expect(run.output).toContain(reason);
+        expect(run.output).toContain("the web app's bundle guard refused");
+        expect(changes(run.calls)).toEqual([]);
+        expect(run.calls.some((call) => /^npx cdk (bootstrap|deploy)/.test(call))).toBe(false);
+        expect(websiteCalls(run.calls)).toEqual([]);
+      }
+    }, 240_000);
+
+    it('deploys the hosting with no file, then the API, sees a stranger refused, and only then uploads the files and config.json', () => {
+      const dist = built();
+      // The environment is deployed and has never hosted the website: it is added on top.
+      const run = deploy(
+        ['--profile', 'p'],
+        { ...deployed, 'sesv2 get-email-identity': { stdout: 'True\n' } },
+        {
+          realSynth: true,
+          deployOk: true,
+          awsScript: hosting + environment(),
+          smokeScript: '',
+          env: settings(dist),
+        },
+      );
+      expect(run.output).toContain(`website: on, at ${SITE}, from the built folder ${dist}`);
+      expect(run.output).toContain(
+        `website: ${SITE}; its bucket blocks all public access and only its distribution reads it; the API answers that origin only`,
+      );
+      expect(run.status).toBe(0);
+      expect(run.calls.find((call) => call.startsWith('npx cdk synth'))).toContain(
+        '--context web=on',
+      );
+      // The fixed order: the empty hosting, the gate, the denial, then the content.
+      const order = [
+        /^npx cdk deploy .* listora-personal-web /,
+        /^npx cdk deploy .* listora-personal-auth /,
+        /^npx cdk deploy .* listora-personal-compute listora-personal-observability /,
+        new RegExp(
+          `^${SMOKE} --api-url https://api\\.personal\\.example\\.com --auth cognito --web-origin ${SITE}$`,
+        ),
+        new RegExp(`^${SMOKE} --site before-upload --bucket-url ${BUCKET_URL}$`),
+        new RegExp(
+          ` s3 sync ${dist} s3://${BUCKET} --delete --exclude config\\.json --exclude \\*\\.map --no-follow-symlinks --only-show-errors$`,
+        ),
+        new RegExp(
+          ` s3 cp \\S+/config\\.json s3://${BUCKET}/config\\.json --content-type application/json --only-show-errors$`,
+        ),
+        new RegExp(
+          ` cloudfront create-invalidation --distribution-id ${DISTRIBUTION} --paths /\\* `,
+        ),
+        new RegExp(
+          ` cloudfront wait invalidation-completed --distribution-id ${DISTRIBUTION} --id I2INVALIDATION01$`,
+        ),
+        new RegExp(
+          `^${SMOKE} --site live --bucket-url ${BUCKET_URL} --site-url ${SITE} --config \\S+/config\\.json$`,
+        ),
+      ].map((pattern) => at(run.calls, pattern));
+      expect(
+        order.every((index) => index >= 0),
+        JSON.stringify(order),
+      ).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      // Nothing touches the bucket or the cache before the denial was seen, or apart from these.
+      expect(websiteCalls(run.calls)).toHaveLength(6);
+      // config.json: public settings only, named as the page reads them.
+      const config = JSON.parse(readFileSync(join(run.dir, 'config.json'), 'utf8')) as object;
+      expect(config).toEqual({
+        apiBaseUrl: 'https://api.personal.example.com',
+        photoBaseUrl: 'https://photos.personal.example.com',
+        signIn: { driver: 'cognito', region: 'us-east-1', clientId: '2webclient3456789abcdefghi' },
+        idleSignOutMinutes: 30,
+      });
+      expect(Object.keys(config)).toEqual([...WEB_CONFIG_KEYS]);
+      expect(run.output).toContain(`The website is at ${SITE}: the same sign-in`);
+    }, 240_000);
+
+    describe('on an environment that hosts it', () => {
+      const hosted = { ...deployed, ...hostsWebsite };
+      const codeOnly = (smokeScript: string) =>
+        deploy(['--code-only', '--profile', 'p'], hosted, {
+          realSynth: true,
+          awsScript: hosting + environment(),
+          smokeScript,
+          env: settings(built()),
+        });
+
+      it('--code-only uploads the files too, after the same refusals', () => {
+        const run = codeOnly('');
+        expect(run.status).toBe(0);
+        expect(
+          websiteCalls(run.calls).map((call) => call.replace(/^.* (s3|cloudfront) /, '$1 ')),
+        ).toEqual([
+          expect.stringContaining('smoke.ts --site before-upload '),
+          expect.stringMatching(/^s3 sync /),
+          expect.stringMatching(/^s3 cp /),
+          expect.stringMatching(/^cloudfront create-invalidation /),
+          expect.stringMatching(/^cloudfront wait /),
+          expect.stringContaining('smoke.ts --site live '),
+        ]);
+        expect(at(run.calls, /smoke\.ts --api-url .* --web-origin /)).toBeLessThan(
+          at(run.calls, /smoke\.ts --site before-upload /),
+        );
+        expect(run.output).toContain(`Website: ${SITE}`);
+      }, 120_000);
+
+      it("uploads nothing when the API does not refuse the website's page, and rolls the release back", () => {
+        const run = codeOnly('if [[ "$*" == --api-url* ]]; then exit 1; fi');
+        expect(run.status).toBe(1);
+        expect(run.output).toContain(
+          'the smoke test failed against https://api.personal.example.com',
+        );
+        expect(rollouts(run.calls)).toEqual([...released, ...previous]);
+        expect(websiteCalls(run.calls)).toEqual([]);
+        expect(run.output).not.toContain('deploy-personal: deployed');
+      }, 120_000);
+
+      it("uploads nothing when the bucket's own address does not refuse a stranger", () => {
+        const run = codeOnly('if [[ "$*" == "--site before-upload"* ]]; then exit 1; fi');
+        expect(run.status).toBe(1);
+        expect(run.output).toContain(
+          'the website bucket did not refuse a stranger (see above); no file was uploaded',
+        );
+        expect(websiteCalls(run.calls)).toEqual([
+          `node infra/src/deploy/smoke.ts --site before-upload --bucket-url ${BUCKET_URL}`,
+        ]);
+        expect(run.output).not.toContain('deploy-personal: deployed');
+      }, 120_000);
+
+      it('is not reported as deployed when the live site fails its check', () => {
+        const run = codeOnly('if [[ "$*" == "--site live"* ]]; then exit 1; fi');
+        expect(run.status).toBe(1);
+        expect(run.output).toContain(
+          "the website's files are uploaded, but the live site failed its check (see above)",
+        );
+        expect(run.output).not.toContain('deploy-personal: deployed');
+      }, 120_000);
+    });
+
+    it('dry run: prints the website steps in their order, and calls nothing', () => {
+      for (const mode of [[], ['--code-only']]) {
+        const run = deploy(
+          ['--dry-run', ...mode, '--profile', 'p'],
+          {},
+          {
+            realSynth: true,
+            env: settings(built()),
+          },
+        );
+        expect(run.status).toBe(0);
+        expect(run.calls.filter((call) => !call.startsWith('npx cdk synth'))).toEqual([]);
+        expect(run.output).toContain(
+          `node infra/src/deploy/smoke.ts --api-url <ApiUrl> --auth cognito --web-origin ${SITE}`,
+        );
+        const titles = [
+          "Build the website's files",
+          ...(mode.length === 0 ? ["Deploy the website's hosting", 'Deploy the services'] : []),
+          'Smoke test',
+          'Website: see the bucket refuse a stranger, before any file is uploaded',
+          'node infra/src/deploy/smoke.ts --site before-upload',
+          'Website: upload the files and config.json',
+          'aws s3 sync',
+          'Website: check the live site',
+          'node infra/src/deploy/smoke.ts --site live',
+          'dry run ok',
+        ].map((title) => run.output.indexOf(title));
+        expect(
+          titles.every((index) => index > 0),
+          JSON.stringify(titles),
+        ).toBe(true);
+        expect([...titles].sort((a, b) => a - b)).toEqual(titles);
+      }
     }, 120_000);
   });
 });

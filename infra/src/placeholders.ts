@@ -41,7 +41,8 @@ export interface PlaceholderShape {
 
 /**
  * Every shape the tests, template snapshots, and `npm run infra:synth` cover: each
- * environment as placed above, plus personal once a domain is added.
+ * environment as placed above, plus personal once a domain is added, and once the website is
+ * turned on with it.
  */
 export const PLACEHOLDER_SHAPES: readonly PlaceholderShape[] = [
   ...ENVIRONMENT_NAMES.map((environment) => ({ name: environment, environment, overrides: {} })),
@@ -49,6 +50,11 @@ export const PLACEHOLDER_SHAPES: readonly PlaceholderShape[] = [
     name: 'personal-domain',
     environment: 'personal',
     overrides: { domain: 'personal.example.com', hostedZoneId: 'Z000000000PERSONAL' },
+  },
+  {
+    name: 'personal-web',
+    environment: 'personal',
+    overrides: { domain: 'personal.example.com', hostedZoneId: 'Z000000000PERSONAL', web: 'on' },
   },
 ];
 

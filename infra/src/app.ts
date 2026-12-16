@@ -14,6 +14,7 @@ import { ObservabilityStack } from './stacks/observability-stack.ts';
 import { RegistryStack } from './stacks/registry-stack.ts';
 import { SecretsStack } from './stacks/secrets-stack.ts';
 import { StorageStack } from './stacks/storage-stack.ts';
+import { WebStack } from './stacks/web-stack.ts';
 
 export interface ListoraStacks {
   readonly deployAccess: DeployAccessStack;
@@ -28,6 +29,8 @@ export interface ListoraStacks {
   readonly auth: AuthStack | undefined;
   readonly compute: ComputeStack;
   readonly observability: ObservabilityStack;
+  /** The website's hosting, where the environment hosts it (`web`); absent elsewhere. */
+  readonly web: WebStack | undefined;
 }
 
 export function stackName(target: DeployTarget, name: string): string {
@@ -38,7 +41,9 @@ export function stackName(target: DeployTarget, name: string): string {
  * Defines one environment's stacks in `app`. Stacks are split by lifecycle: long-lived state
  * (data, storage, email, secrets, registry) changes rarely and is protected, while compute and
  * observability change on every deploy and can be replaced freely. The migrate stack holds
- * the schema migration task, which the deploy workflow runs before it deploys compute.
+ * the schema migration task, which the deploy workflow runs before it deploys compute. The web
+ * stack, only where the target turns the website on, holds its bucket and distribution and
+ * refers to no other stack, so it deploys on top of an environment that is already running.
  */
 export function defineListora(app: App, target: DeployTarget): ListoraStacks {
   const settings = ENVIRONMENT_SETTINGS[target.environment];
@@ -53,11 +58,18 @@ export function defineListora(app: App, target: DeployTarget): ListoraStacks {
   });
   const id = (name: string): string => stackName(target, name);
 
-  const deployAccess = new DeployAccessStack(
-    app,
-    id('deploy-access'),
-    props('deploy-access', 'GitHub OIDC deploy role (bootstrap)'),
-  );
+  // Off unless the deploy target turns it on: without it no stack, app client, or allowed
+  // origin of the website exists, and every other stack is as it was before there was one.
+  const web =
+    target.web === 'on'
+      ? new WebStack(app, id('web'), props('web', 'website bucket and CloudFront'))
+      : undefined;
+  const deployAccess = new DeployAccessStack(app, id('deploy-access'), {
+    ...props('deploy-access', 'GitHub OIDC deploy role (bootstrap)'),
+    ...(web === undefined
+      ? {}
+      : { website: { bucket: web.bucket, distributionId: web.distribution.distributionId } }),
+  });
   const registry = new RegistryStack(
     app,
     id('registry'),
@@ -110,7 +122,15 @@ export function defineListora(app: App, target: DeployTarget): ListoraStacks {
     inboundMailBucket: email.inboundMailBucket,
     ...(email.saleEmail === undefined ? {} : { saleEmail: email.saleEmail }),
     tokenKey: secrets.tokenKey,
-    ...(auth === undefined ? {} : { userPool: { pool: auth.userPool, appClient: auth.appClient } }),
+    ...(auth === undefined
+      ? {}
+      : {
+          userPool: {
+            pool: auth.userPool,
+            appClient: auth.appClient,
+            ...(auth.webClient === undefined ? {} : { webClient: auth.webClient }),
+          },
+        }),
   });
   // App secrets are referenced by name, which CDK cannot see as a dependency.
   compute.addStackDependency(secrets, 'app secrets must exist before tasks read them');
@@ -124,7 +144,7 @@ export function defineListora(app: App, target: DeployTarget): ListoraStacks {
   // Every role of the stacks a deploy changes carries the role boundary, which the restricted
   // execution policy requires (deploy/execution-policy.ts; infra/README.md, Trust boundary). The
   // deploy-access stack, which an administrator deploys, is outside the bootstrap.
-  const deployed = [registry, network, secrets, data, migrate, storage, email, auth, compute];
+  const deployed = [registry, network, secrets, data, migrate, storage, email, auth, compute, web];
   for (const stack of [...deployed, observability]) {
     if (stack === undefined) continue;
     const boundary = roleBoundaryName(target.environment);
@@ -145,5 +165,6 @@ export function defineListora(app: App, target: DeployTarget): ListoraStacks {
     auth,
     compute,
     observability,
+    web,
   };
 }
