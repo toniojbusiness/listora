@@ -53,6 +53,8 @@ struct SortingView: View {
         .background(Palette.background)
         .navigationTitle(ClientScope.unsorted.title)
         .navigationBarTitleDisplayMode(.inline)
+        // Above the bar, not over it: "2 items moved" must not cover Move while she ticks the next ones.
+        .toast($toast)
         .bottomActionBar {
             Button(chosen.isEmpty ? "Move" : chosen.count == 1 ? "Move 1 item" : "Move \(chosen.count) items") {
                 move = ItemMoveModel(items: chosen, directory: directory, service: environment.service)
@@ -61,7 +63,6 @@ struct SortingView: View {
             .disabled(chosen.isEmpty)
             .accessibilityIdentifier("clients.sort.move")
         }
-        .toast($toast)
         .sheet(item: $move) {
             codes = codesAfterMove
             codesAfterMove = nil

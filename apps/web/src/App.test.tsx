@@ -122,9 +122,11 @@ test('after the idle time the page signs out by itself and says why', async () =
   await signInThroughTheScreen(app);
   app.clock.advance(30 * 60_000);
   app.services.session.checkIdle();
-  expect((await screen.findByRole('status')).textContent).toBe(
+  // By its words: "Loading your clients" is a status too, while the clients are still loading.
+  const said = await screen.findByText(
     'You were signed out because Listora was not used for 30 minutes.',
   );
+  expect(said.closest('[role="status"]')).not.toBeNull();
   expect(screen.queryByRole('navigation')).toBeNull();
 });
 

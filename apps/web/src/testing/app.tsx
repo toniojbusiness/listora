@@ -53,6 +53,14 @@ export interface TestApp {
 }
 
 /**
+ * How long the fake API holds each answer back, in milliseconds: `LISTORA_WEB_TEST_API_DELAY_MS`,
+ * nothing by default. A test that reads what an answer brings before waiting for it passes on a
+ * fast computer and fails on a busy CI runner; `LISTORA_WEB_TEST_API_DELAY_MS=150 npm run
+ * test:web` shows every such test (docs/features/web.md, "Commands").
+ */
+const ANSWER_DELAY_MS = Number(process.env['LISTORA_WEB_TEST_API_DELAY_MS'] ?? '0');
+
+/**
  * The app's services over fakes: the sign-in service of session/testing/fakes.ts, and an API
  * that is `handler` (a request it does not answer is `404`).
  */
@@ -82,6 +90,7 @@ export function testApp(
     fetch: async (request) => {
       requests.push(request);
       const answer = await options.handler?.(request);
+      if (ANSWER_DELAY_MS > 0) await new Promise((done) => setTimeout(done, ANSWER_DELAY_MS));
       return answer ?? errorResponse(404, 'not_found', 'There is no such endpoint.');
     },
   });

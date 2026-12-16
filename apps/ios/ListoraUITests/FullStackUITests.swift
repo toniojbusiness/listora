@@ -39,10 +39,10 @@ final class FullStackUITests: XCTestCase {
         try await signIn(full)
         try await linkOnThisPhone(full, ["poshmark", "mercari"])
 
-        let sku = createItemFromPhotos()
-        openItem(sku: sku)
-        listEverywhere()
-        waitForActiveEverywhere()
+        let sku = try createItemFromPhotos()
+        try openItem(sku: sku)
+        try listEverywhere()
+        try waitForActiveEverywhere()
         keepScreenshot("Listed everywhere")
 
         try await full.sellOnEbay(sku: sku)
@@ -53,11 +53,11 @@ final class FullStackUITests: XCTestCase {
             "poshmark": "Delisted (confirmed by Poshmark)",
             "mercari": "Delisted (confirmed by Mercari)",
         ]
-        XCTAssertTrue(reopenUntil(sku: sku, timeout: 240) {
+        try require(reopenUntil(sku: sku, timeout: 240) {
             truth.allSatisfy { self.statusLabel($0.key) == $0.value }
                 && self.element("item.delistRun").label == "Delisted everywhere"
         }, statuses())
-        XCTAssertTrue(element("item.sale").label.contains("On eBay"), element("item.sale").label)
+        try require(element("item.sale").label.contains("On eBay"), element("item.sale").label)
         keepScreenshot("Sold on eBay, delisted everywhere")
     }
 
@@ -69,8 +69,8 @@ final class FullStackUITests: XCTestCase {
         try launch(token: full.stack.token, email: full.stack.email, full: full)
         try await linkOnThisPhone(full, ["poshmark", "mercari"])
         let item = try await full.seedListedItem(on: Self.marketplaces, details: Self.tee)
-        openItem(sku: item.sku)
-        waitForActiveEverywhere()
+        try openItem(sku: item.sku)
+        try waitForActiveEverywhere()
 
         try await full.injectSiteFault(
             marketplace: "poshmark",
@@ -79,22 +79,23 @@ final class FullStackUITests: XCTestCase {
             message: "This listing can't be changed right now.",
         )
         try await full.sellOnEbay(sku: item.sku)
-        XCTAssertTrue(reopenUntil(sku: item.sku, timeout: 240) {
+        try require(reopenUntil(sku: item.sku, timeout: 240) {
             self.statusLabel("poshmark") == "Delist failed - Retry"
                 && self.statusLabel("mercari") == "Delisted (confirmed by Mercari)"
                 && self.statusLabel("depop") == "Marked sold (confirmed by Depop)"
         }, statuses())
-        XCTAssertEqual(element("item.delistRun").label, "Delist failed on Poshmark - Retry")
+        let run = element("item.delistRun")
+        try require(run.label == "Delist failed on Poshmark - Retry", run.label)
         let detail = scrolledTo(element("marketplace.poshmark.detail"))
-        XCTAssertTrue(detail.label.contains("can't be changed right now"), detail.label)
+        try require(detail.label.contains("can't be changed right now"), detail.label)
         keepScreenshot("Delist failed on Poshmark")
 
         scrolledTo(app.buttons["marketplace.poshmark.action.retry"]).tap()
-        XCTAssertTrue(
+        try require(
             waitForLabel(of: scrolledTo(status("poshmark")), "Delisted (confirmed by Poshmark)", timeout: 120),
             statusLabel("poshmark"),
         )
-        XCTAssertTrue(waitForLabel(of: element("item.delistRun"), "Delisted everywhere", timeout: 30))
+        try require(waitForLabel(of: run, "Delisted everywhere", timeout: 30), run.label)
         keepScreenshot("Retry delisted it")
     }
 
@@ -109,14 +110,14 @@ final class FullStackUITests: XCTestCase {
         let item = try await full.seedListedItem(on: ["mercari"], details: Self.tee)
 
         let banner = element("handOff.banner")
-        XCTAssertTrue(banner.waitForExistence(timeout: 90), "no hand-off\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["Mercari wants to check it's you"].exists)
+        try require(banner.waitForExistence(timeout: 90), "no hand-off\n\(app.debugDescription)")
+        try require(app.staticTexts["Mercari wants to check it's you"].exists, "the hand-off does not say why")
         keepScreenshot("Mercari's check handed to the seller")
         app.buttons["handOff.notNow"].tap()
-        XCTAssertTrue(waitForAbsence(of: banner, timeout: 10))
+        try require(waitForAbsence(of: banner, timeout: 10), "Not now did not close the hand-off")
 
-        openItem(sku: item.sku)
-        XCTAssertTrue(
+        try openItem(sku: item.sku)
+        try require(
             waitForLabel(of: scrolledTo(status("mercari")), "Active (confirmed by Mercari)", timeout: 180),
             statusLabel("mercari"),
         )
@@ -135,18 +136,18 @@ final class FullStackUITests: XCTestCase {
         try await full.injectSiteFault(marketplace: "ebay", action: "form", type: "captcha")
         try launch(token: full.secondToken, email: full.secondEmail, full: full)
 
-        openItem(sku: item.sku)
+        try openItem(sku: item.sku)
         scrolledTo(app.buttons["marketplace.ebay.action.list"]).tap()
         let next = app.buttons["listing.next"]
-        XCTAssertTrue(next.waitForExistence(timeout: 10))
-        XCTAssertTrue(waitForEnabled(next), "eBay is not offered")
+        try require(next.waitForExistence(timeout: 10), "the listing sheet did not open")
+        try require(waitForEnabled(next), "eBay is not offered")
         next.tap()
         let publish = app.buttons["listing.publish"]
-        XCTAssertTrue(waitForLabel(of: publish, "Publish to eBay", timeout: 10), publish.label)
+        try require(waitForLabel(of: publish, "Publish to eBay", timeout: 10), publish.label)
         publish.tap()
 
         // The runner met the CAPTCHA and stopped: the listing waits for the seller instead.
-        XCTAssertTrue(
+        try require(
             waitForLabel(of: scrolledTo(status("ebay")), "Action needed - list on eBay", timeout: 120),
             statusLabel("ebay"),
         )
@@ -154,31 +155,32 @@ final class FullStackUITests: XCTestCase {
 
         app.areaButton("Tasks").tap()
         let task = app.buttons["tasks.row.list_manually.ebay.\(item.sku)"]
-        XCTAssertTrue(task.waitForExistence(timeout: 15), "the list task is not in the inbox")
-        XCTAssertTrue(app.buttons["tasks.row.reconnect.ebay.none"].exists, "no reconnect task")
+        try require(task.waitForExistence(timeout: 15), "the list task is not in the inbox")
+        try require(app.buttons["tasks.row.reconnect.ebay.none"].exists, "no reconnect task")
         keepScreenshot("Tasks: list by hand, reconnect")
 
         // The health screen says eBay needs relinking, in the server's words.
-        openSettings()
+        try openSettings()
         let marketplaces = app.buttons["settings.marketplaces"]
-        XCTAssertTrue(marketplaces.waitForExistence(timeout: 10))
+        try require(marketplaces.waitForExistence(timeout: 10), "no Marketplaces in Settings")
         marketplaces.tap()
         let health = element("marketplaces.ebay.status")
-        XCTAssertTrue(waitForLabel(of: health, "Sign in again", timeout: 15), health.label)
-        XCTAssertTrue(element("marketplaces.ebay.detail").label.contains("CAPTCHA"))
+        try require(waitForLabel(of: health, "Sign in again", timeout: 15), health.label)
+        let healthDetail = element("marketplaces.ebay.detail").label
+        try require(healthDetail.contains("CAPTCHA"), healthDetail)
         keepScreenshot("Marketplaces: eBay needs relinking")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
         // Relink: sign in on eBay again in Link accounts; the cloud's check passes.
         app.buttons["settings.linkAccounts"].tap()
         let linkStatus = element("linkAccounts.status.ebay")
-        XCTAssertTrue(waitForLabel(of: linkStatus, "Sign in again", timeout: 15), linkStatus.label)
+        try require(waitForLabel(of: linkStatus, "Sign in again", timeout: 15), linkStatus.label)
         let relink = app.buttons["linkAccounts.link.ebay"]
-        XCTAssertEqual(relink.label, "Relink")
+        try require(relink.label == "Relink", relink.label)
         try await full.clearAllFaults()
         relink.tap()
-        signInOnFakeSite(username: "e2e_second_seller")
-        XCTAssertTrue(waitForLabel(of: linkStatus, "Linked", timeout: 120), linkStatus.label)
+        try signInOnFakeSite(username: "e2e_second_seller")
+        try require(waitForLabel(of: linkStatus, "Linked", timeout: 120), linkStatus.label)
         keepScreenshot("Relinked")
     }
 
@@ -189,20 +191,20 @@ final class FullStackUITests: XCTestCase {
         try launch(token: full.stack.token, email: full.stack.email, full: full)
         try await linkOnThisPhone(full, ["poshmark", "mercari"])
         let item = try await full.seedListedItem(on: Self.marketplaces, details: Self.tee)
-        openItem(sku: item.sku)
-        waitForActiveEverywhere()
+        try openItem(sku: item.sku)
+        try waitForActiveEverywhere()
 
         scrolledTo(app.buttons["item.markSold"]).tap()
         let mercari = app.buttons["markSold.marketplace.mercari"]
-        XCTAssertTrue(mercari.waitForExistence(timeout: 5))
+        try require(mercari.waitForExistence(timeout: 5), "Mercari is not offered to mark sold on")
         mercari.tap()
         let save = app.buttons["markSold.save"]
-        XCTAssertTrue(waitForEnabled(save), app.staticTexts["markSold.hint"].label)
+        try require(waitForEnabled(save), app.staticTexts["markSold.hint"].label)
         save.tap()
 
         let soldOn = app.staticTexts["sale.soldOn"]
-        XCTAssertTrue(soldOn.waitForExistence(timeout: 15))
-        XCTAssertTrue(soldOn.label.hasPrefix("Sold on Mercari"), soldOn.label)
+        try require(soldOn.waitForExistence(timeout: 15), "the sale did not open")
+        try require(soldOn.label.hasPrefix("Sold on Mercari"), soldOn.label)
         let delists = [
             "ebay": "Delisted (confirmed by eBay)",
             "depop": "Marked sold (confirmed by Depop)",
@@ -210,9 +212,9 @@ final class FullStackUITests: XCTestCase {
         ]
         for (marketplace, label) in delists {
             let delist = scrolledTo(element("sale.delist.\(marketplace)"))
-            XCTAssertTrue(waitForLabel(of: delist, label, timeout: 180), "\(marketplace): \(delist.label)")
+            try require(waitForLabel(of: delist, label, timeout: 180), "\(marketplace): \(delist.label)")
         }
-        XCTAssertFalse(element("sale.delist.mercari").exists, "the marketplace it sold on is not delisted")
+        try require(!element("sale.delist.mercari").exists, "the marketplace it sold on is not delisted")
         keepScreenshot("Marked sold on Mercari")
     }
 }

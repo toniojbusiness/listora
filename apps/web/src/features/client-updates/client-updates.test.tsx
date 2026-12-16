@@ -243,6 +243,50 @@ test('the update: the words as a text, then as an email kept as the client’s w
   });
 });
 
+test('a way chosen while the last one is still being kept is kept too, after it', async () => {
+  let current = update();
+  // The server answers each choice when the test lets it.
+  const answers: (() => void)[] = [];
+  const asked: Channel[] = [];
+  const { user } = await open('/updates/c7', async (request) => {
+    switch (path(request)) {
+      case `GET /v1/client-updates/c7?timeZone=${encodeURIComponent(ZONE)}`:
+        return Response.json(current);
+      case `PUT /v1/client-updates/c7/channel?timeZone=${encodeURIComponent(ZONE)}`: {
+        const { channel } = (await request.clone().json()) as { channel: Channel };
+        asked.push(channel);
+        await new Promise<void>((answer) => {
+          answers.push(answer);
+        });
+        current = update({ channel });
+        return Response.json(current);
+      }
+      default:
+        return undefined;
+    }
+  });
+  await screen.findByRole('heading', { level: 1, name: 'Client 7 - Invented Dana - WNX' });
+
+  // She looks at the email and goes straight back to the text, before the server has answered.
+  await user.click(screen.getByRole('radio', { name: 'Email' }));
+  await waitFor(() => {
+    expect(asked).toEqual(['email']);
+  });
+  await user.click(screen.getByRole('radio', { name: 'Text' }));
+  // One at a time: the text is asked for once the email has been answered, so the server ends
+  // with the way she chose last.
+  expect(asked).toEqual(['email']);
+  answers[0]?.();
+  await waitFor(() => {
+    expect(asked).toEqual(['email', 'text']);
+  });
+  answers[1]?.();
+  await waitFor(() => {
+    expect(current.channel).toBe('text');
+  });
+  expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Text' }).checked).toBe(true);
+});
+
 test('Copy copies the words shown, and says to mark the update as sent', async () => {
   const { user } = await open('/updates/c7', (request) =>
     request.method === 'GET' ? Response.json(update()) : undefined,
