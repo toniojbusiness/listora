@@ -125,6 +125,11 @@ function cardView(
           status: card.status,
         },
       };
+    case 'sales_unchecked':
+      // Its title and detail say it all, and its action names the connection: no property of
+      // its own, so an app built before the card shows it as it is (docs/features/today.md,
+      // "Sales not checked for a day").
+      return base;
     case 'review_drafts':
       return {
         ...base,

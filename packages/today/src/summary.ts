@@ -6,6 +6,7 @@
 import { loadDelistRuns } from '@listora/auto-delist';
 import { listingSoldUnrecorded, saleMoney, SOLD_ITEM_COST } from '@listora/sales';
 import type { DbExecutor } from '@listora/db';
+import { isFeatureOn, loadFeatureGate } from '@listora/marketplaces';
 import { sql } from 'kysely';
 
 import {
@@ -13,10 +14,12 @@ import {
   orderCards,
   reconnectCard,
   reviewDraftsCard,
+  salesUncheckedCard,
   shipCard,
   soldUnrecordedCard,
   type ConnectionFact,
   type DraftsFact,
+  type SaleCheckFact,
   type ShipFact,
   type SoldUnrecordedFact,
   type TodayCard,
@@ -61,20 +64,24 @@ export async function loadToday(
   now: Date,
   options: TodayOptions = {},
 ): Promise<TodaySummary> {
-  const [ship, delist, unrecorded, connections, drafts, sales, pickups] = await Promise.all([
-    shipFacts(executor, accountId),
-    delistCards(executor, accountId),
-    soldUnrecordedFacts(executor, accountId, now),
-    connectionFacts(executor, accountId),
-    draftsFact(executor, accountId),
-    saleMoneyFacts(executor, accountId, now),
-    pickupCardsOn(executor, accountId, now, options.timeZone),
-  ]);
+  const [ship, delist, unrecorded, connections, checks, drafts, sales, pickups] = await Promise.all(
+    [
+      shipFacts(executor, accountId),
+      delistCards(executor, accountId),
+      soldUnrecordedFacts(executor, accountId, now),
+      connectionFacts(executor, accountId),
+      saleCheckFacts(executor, accountId),
+      draftsFact(executor, accountId),
+      saleMoneyFacts(executor, accountId, now),
+      pickupCardsOn(executor, accountId, now, options.timeZone),
+    ],
+  );
   const cards: TodayCard[] = [
     ...delist,
     ...ship.map((fact) => shipCard(fact, now)),
     ...unrecorded.map(soldUnrecordedCard),
     ...connections.map(reconnectCard),
+    ...checks.flatMap((fact) => salesUncheckedCard(fact, now) ?? []),
     ...pickups,
     ...[reviewDraftsCard(drafts)].filter((card) => card !== null),
   ];
@@ -297,6 +304,54 @@ async function connectionFacts(executor: DbExecutor, accountId: string): Promise
         ]
       : [],
   );
+}
+
+/**
+ * The working shops whose sales Listora checks, each with when a check last got through
+ * (docs/features/today.md, "Sales not checked for a day"), in marketplace order. Listora's
+ * records only (`sale_check_schedule`): nothing is read on a marketplace and no check is asked
+ * for. A shop is one when:
+ *
+ * - it is linked by signing in (an automation connection): eBay through its API is polled on the
+ *   server and keeps no record per connection (docs/features/sync.md);
+ * - it works (`connected`, `degraded`): one only the seller can fix has its reconnect card;
+ * - its sale checks are shown to this seller (docs/features/verified-features.md): a marketplace
+ *   whose sales Listora does not check has none to be late.
+ *
+ * Read-only or not: a sale check only reads, so a read-only shop is checked like any other.
+ */
+async function saleCheckFacts(executor: DbExecutor, accountId: string): Promise<SaleCheckFact[]> {
+  const [gate, rows] = await Promise.all([
+    loadFeatureGate(executor, accountId),
+    executor
+      .selectFrom('marketplace_connection as connection')
+      .leftJoin('sale_check_schedule as schedule', (join) =>
+        join
+          .onRef('schedule.account_id', '=', 'connection.account_id')
+          .onRef('schedule.connection_id', '=', 'connection.id'),
+      )
+      .select([
+        'connection.id',
+        'connection.marketplace',
+        'connection.created_at',
+        'schedule.last_succeeded_at',
+      ])
+      .where('connection.account_id', '=', accountId)
+      .where('connection.mode', '=', 'automation')
+      .where('connection.status', 'in', ['connected', 'degraded'])
+      .orderBy('connection.marketplace')
+      .orderBy('connection.id')
+      .limit(MAX_CARDS_PER_KIND)
+      .execute(),
+  ]);
+  return rows
+    .filter((row) => isFeatureOn(row.marketplace, 'sale_checks', gate))
+    .map((row) => ({
+      connectionId: row.id,
+      marketplace: row.marketplace,
+      linkedAt: row.created_at,
+      lastCheckedAt: row.last_succeeded_at,
+    }));
 }
 
 async function draftsFact(executor: DbExecutor, accountId: string): Promise<DraftsFact> {

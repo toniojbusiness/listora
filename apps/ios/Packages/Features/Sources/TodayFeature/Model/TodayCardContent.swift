@@ -62,16 +62,7 @@ struct TodayCardContent: Equatable, Identifiable {
         case .normal, nil: nil
         }
         action = Self.action(card.action, opensPickups: opensPickups)
-        let kind: KindContent = switch card.kind.value1 {
-        case .ship: Self.ship(card, now: now, calendar: calendar)
-        case .delist: Self.delist(card)
-        // The server's words say the rest: which marketplace shows it sold, and what to do.
-        case .soldUnrecorded: KindContent(systemImage: "questionmark.circle.fill", iconTone: .actionNeeded)
-        case .reconnect: Self.reconnect(card)
-        case .reviewDrafts: Self.drafts(card, calendar: calendar)
-        case .giveBack, .finishListing, .pickupHeadsUp: Self.pickup(card, now: now, calendar: calendar)
-        case nil: KindContent(systemImage: "sparkles")
-        }
+        let kind = Self.kind(card, now: now, calendar: calendar)
         systemImage = kind.systemImage
         iconTone = kind.iconTone
         status = kind.status
@@ -86,6 +77,22 @@ struct TodayCardContent: Equatable, Identifiable {
         var iconTone: StatusTone?
         var status: Badge?
         var facts: [Fact] = []
+    }
+
+    /// The kind's own icon, status, and facts; a kind this app does not know has the generic icon.
+    private static func kind(_ card: TodayCard, now: Date, calendar: Calendar) -> KindContent {
+        switch card.kind.value1 {
+        case .ship: ship(card, now: now, calendar: calendar)
+        case .delist: delist(card)
+        // The server's words say the rest: which marketplace shows it sold, and what to do.
+        case .soldUnrecorded: KindContent(systemImage: "questionmark.circle.fill", iconTone: .actionNeeded)
+        case .reconnect: reconnect(card)
+        // The server's words say the rest: which shop, how long ago, and what to do.
+        case .salesUnchecked: KindContent(systemImage: "clock.badge.exclamationmark", iconTone: .actionNeeded)
+        case .reviewDrafts: drafts(card, calendar: calendar)
+        case .giveBack, .finishListing, .pickupHeadsUp: pickup(card, now: now, calendar: calendar)
+        case nil: KindContent(systemImage: "sparkles")
+        }
     }
 
     private static func ship(_ card: TodayCard, now: Date, calendar: Calendar) -> KindContent {

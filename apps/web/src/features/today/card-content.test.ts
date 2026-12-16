@@ -166,6 +166,36 @@ test('a listing that shows as sold with no sale asks where it sold, and opens th
   expect(content.action).toMatchObject({ label: 'Open item', to: '/items/item-1' });
 });
 
+test("a shop last checked days ago says so in the server's words, and opens the marketplaces", () => {
+  const content = cardContent(
+    {
+      id: 'sales_unchecked:connection-1',
+      kind: 'sales_unchecked',
+      urgency: 'high',
+      title: 'Depop sales were last checked 2 days ago',
+      detail: "A sale on Depop since then isn't in Listora yet.",
+      action: {
+        label: 'Open Marketplaces',
+        destination: 'marketplaces',
+        connectionId: 'connection-1',
+      },
+    },
+    options,
+  );
+  expect(content).toMatchObject({
+    title: 'Depop sales were last checked 2 days ago',
+    detail: "A sale on Depop since then isn't in Listora yet.",
+    icon: 'clock',
+    iconAttention: true,
+    urgency: { label: 'Soon', tone: 'neutral' },
+    facts: [],
+  });
+  expect(content.action).toMatchObject({
+    label: 'Open Marketplaces',
+    to: '/settings/marketplaces',
+  });
+});
+
 test('a card of a kind added later shows generically, with its level shown like normal', () => {
   const content = cardContent(
     {

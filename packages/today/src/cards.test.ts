@@ -7,10 +7,12 @@ import {
   orderCards,
   reconnectCard,
   reviewDraftsCard,
+  salesUncheckedCard,
   shipCard,
   shipUrgency,
   soldUnrecordedCard,
   TODAY_RULES,
+  type SaleCheckFact,
   type ShipFact,
   type TodayCard,
 } from './cards.ts';
@@ -210,6 +212,100 @@ describe('reconnect cards', () => {
   });
 });
 
+describe('sales not checked for a day', () => {
+  const MINUTE = 60_000;
+  const fact: SaleCheckFact = {
+    connectionId: 'connection-1',
+    marketplace: 'depop',
+    linkedAt: ago(30 * DAY),
+    lastCheckedAt: ago(2 * DAY + 3 * HOUR),
+  };
+
+  it('says how long ago the shop was last checked, soon, and opens the marketplaces', () => {
+    expect(salesUncheckedCard(fact, NOW)).toEqual({
+      kind: 'sales_unchecked',
+      id: 'sales_unchecked:connection-1',
+      urgency: 'high',
+      title: 'Depop sales were last checked 2 days ago',
+      detail:
+        "A sale on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+      action: {
+        label: 'Open Marketplaces',
+        destination: 'marketplaces',
+        itemId: null,
+        saleId: null,
+        connectionId: 'connection-1',
+        clientId: null,
+      },
+      connectionId: 'connection-1',
+      marketplace: 'depop',
+      lastCheckedAt: fact.lastCheckedAt,
+    });
+  });
+
+  it('has no card for a shop checked within the day', () => {
+    for (const checked of [ago(MINUTE), ago(12 * HOUR), ago(DAY - MINUTE), ago(DAY)]) {
+      expect(salesUncheckedCard({ ...fact, lastCheckedAt: checked }, NOW)).toBeNull();
+    }
+    expect(TODAY_RULES.salesUncheckedAfterMs).toBe(DAY);
+  });
+
+  it('counts whole days from the moment a day has passed', () => {
+    const title = (checked: Date) =>
+      salesUncheckedCard({ ...fact, lastCheckedAt: checked }, NOW)?.title;
+    expect(title(ago(DAY + MINUTE))).toBe('Depop sales were last checked 1 day ago');
+    expect(title(ago(2 * DAY - MINUTE))).toBe('Depop sales were last checked 1 day ago');
+    expect(title(ago(2 * DAY))).toBe('Depop sales were last checked 2 days ago');
+    expect(title(ago(9 * DAY + HOUR))).toBe('Depop sales were last checked 9 days ago');
+  });
+
+  it('says a shop was never checked only once it has been linked for a day', () => {
+    const never = { ...fact, lastCheckedAt: null };
+    expect(salesUncheckedCard({ ...never, linkedAt: ago(5 * MINUTE) }, NOW)).toBeNull();
+    expect(salesUncheckedCard({ ...never, linkedAt: ago(DAY) }, NOW)).toBeNull();
+    expect(salesUncheckedCard({ ...never, linkedAt: ago(DAY + MINUTE) }, NOW)).toMatchObject({
+      id: 'sales_unchecked:connection-1',
+      urgency: 'high',
+      title: "Depop sales haven't been checked yet",
+      detail:
+        "Your Depop sales aren't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+      action: { label: 'Open Marketplaces', destination: 'marketplaces' },
+      lastCheckedAt: null,
+    });
+  });
+
+  it('is one card per shop, each named and stable while it lasts', () => {
+    const poshmark: SaleCheckFact = {
+      connectionId: 'connection-2',
+      marketplace: 'poshmark',
+      linkedAt: ago(30 * DAY),
+      lastCheckedAt: ago(4 * DAY),
+    };
+    const cards = [fact, poshmark].map((shop) => salesUncheckedCard(shop, NOW));
+    expect(cards.map((card) => [card?.id, card?.title])).toEqual([
+      ['sales_unchecked:connection-1', 'Depop sales were last checked 2 days ago'],
+      ['sales_unchecked:connection-2', 'Poshmark sales were last checked 4 days ago'],
+    ]);
+    // The same card a day later: its id holds while its words move on.
+    const tomorrow = salesUncheckedCard(fact, later(DAY));
+    expect(tomorrow?.id).toBe('sales_unchecked:connection-1');
+    expect(tomorrow?.title).toBe('Depop sales were last checked 3 days ago');
+    // One shop checked again leaves the other's card alone.
+    expect(salesUncheckedCard({ ...fact, lastCheckedAt: NOW }, NOW)).toBeNull();
+    expect(salesUncheckedCard(poshmark, NOW)).not.toBeNull();
+  });
+
+  it("never says why: a card's words are the same whatever stopped the checks", () => {
+    const card = salesUncheckedCard(fact, NOW);
+    const words = `${card?.title ?? ''} ${card?.detail ?? ''} ${card?.action.label ?? ''}`;
+    expect(words).not.toMatch(/fail|error|retry|runner|timed? ?out|page|Listora couldn't/i);
+    expect(words.length).toBeLessThan(700);
+    expect(card?.title.length).toBeLessThanOrEqual(200);
+    expect(card?.detail?.length).toBeLessThanOrEqual(500);
+    expect(card?.action.label.length).toBeLessThanOrEqual(60);
+  });
+});
+
 describe('drafts', () => {
   it('is one card for every draft, which opens the drafts', () => {
     expect(reviewDraftsCard({ count: 3, oldestCreatedAt: ago(DAY) })).toEqual({
@@ -247,6 +343,7 @@ describe('order', () => {
       card('list-soon', 'finish_listing', 'normal'),
       card('list-late', 'finish_listing', 'high'),
       card('give-back', 'give_back', 'high'),
+      card('unchecked', 'sales_unchecked', 'high'),
       card('reconnect', 'reconnect', 'high'),
       card('where-sold', 'sold_unrecorded', 'high'),
       card('ship-first', 'ship', 'urgent'),
@@ -259,6 +356,7 @@ describe('order', () => {
       'ship-second',
       'where-sold',
       'reconnect',
+      'unchecked',
       'give-back',
       'list-late',
       'ship-later',

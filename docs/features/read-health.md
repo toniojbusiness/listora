@@ -4,7 +4,10 @@ Listora reads each automation connection in the background: its sale checks, its
 its offer checks, and its checks of listings that left the shop. When one of those reads fails again and again, the owner gets an email that
 names the marketplace, the read, the step it stopped at, and its last error, and an admin view
 lists when each read last worked. The seller sees none of it: a working connection whose reads
-fail is Listora's to fix, not theirs (customers see only what they can act on).
+fail is Listora's to fix, not theirs (customers see only what they can act on). What they are
+told is what they can act on: on Today, that a shop's sales were last checked more than a day
+ago ([today.md](today.md#sales-not-checked-for-a-day)), and in the sync line, a read that
+stopped at something theirs to fix ([sync.md](sync.md#what-a-sync-could-not-read)).
 
 Code: `packages/automation/src/read-health/health.ts` (recording, the thresholds, the email, the
 alert task), the hooks in `sale-checks/job.ts`, `imports/read.ts`, `imports/reconcile.ts`, and

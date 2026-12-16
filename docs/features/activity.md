@@ -72,7 +72,10 @@ A connection only the seller can fix (`reauth_required`, `revoked`) has its own 
 and notification instead. A problem with a working connection is Listora's to fix, so it is
 the owner's, not the seller's:
 
-- **The seller** sees nothing on Today, in the morning summary, or on any screen. The one case
+- **The seller** sees nothing of the problem itself on Today, in the morning summary, or on any
+  screen. What Today does say is the fact they can act on, without its cause: a shop whose
+  sales were last checked more than a day ago
+  ([today.md](today.md#sales-not-checked-for-a-day)). The one case
   they can fix is checks that run on their iPhone and are overdue because Listora has not been
   opened there: a notification (`sale_checks_need_attention`, "Open Listora to keep Depop in
   sync") asks them to open it, once per problem. The schedule's `alerted_at` settles every

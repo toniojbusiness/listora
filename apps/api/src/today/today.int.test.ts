@@ -1,4 +1,5 @@
 import { createInventoryItem, jsonb } from '@listora/db';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createTestApi, fieldsOf, type TestApi } from '../test-support.ts';
@@ -212,6 +213,207 @@ describe('today (real Postgres)', () => {
       .execute();
     const after = await api.call('getToday', { token });
     expect(after.body.cards.map((card) => card.kind)).toEqual(['review_drafts']);
+  });
+
+  describe('sales not checked for a day', () => {
+    const HOUR = 60 * 60_000;
+
+    /** A new seller with a Depop shop linked by signing in a month ago. */
+    async function sellerWithDepop(email: string, lastChecked: Date | null) {
+      const sellerToken = await api.signIn(email);
+      const seller = await api.tenantOf(email);
+      const connection = await api.db
+        .insertInto('marketplace_connection')
+        .values({
+          account_id: seller.accountId,
+          marketplace: 'depop',
+          mode: 'automation',
+          status: 'connected',
+          token_ciphertext: Buffer.from('sealed'),
+          runs_on: 'phone',
+          created_at: new Date(api.clock.now - 30 * DAY),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await api.db
+        .insertInto('sale_check_schedule')
+        .values({
+          account_id: seller.accountId,
+          connection_id: connection.id,
+          marketplace: 'depop',
+          next_check_at: new Date(api.clock.now - HOUR),
+          next_reason: 'scheduled',
+          last_succeeded_at: lastChecked,
+        })
+        .execute();
+      return { token: sellerToken, accountId: seller.accountId, connectionId: connection.id };
+    }
+
+    it('shows the card with the words and the target an app built before it needs, until a check gets through', async () => {
+      const shop = await sellerWithDepop(
+        'today.unchecked@example.com',
+        new Date(api.clock.now - 2 * DAY - HOUR),
+      );
+      const response = await api.call('getToday', { token: shop.token });
+      expect(response.status).toBe(200);
+      // The whole card: its words and its action, and no property of its own, so the installed
+      // app (which does not know the kind) shows it as a generic card that opens Marketplaces.
+      expect(response.body.cards).toEqual([
+        {
+          id: `sales_unchecked:${shop.connectionId}`,
+          kind: 'sales_unchecked',
+          urgency: 'high',
+          title: 'Depop sales were last checked 2 days ago',
+          detail:
+            "A sale on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+          action: {
+            label: 'Open Marketplaces',
+            destination: 'marketplaces',
+            connectionId: shop.connectionId,
+          },
+        },
+      ]);
+
+      // A check got through: the card is gone from the next answer.
+      await api.db
+        .updateTable('sale_check_schedule')
+        .set({ last_succeeded_at: new Date(api.clock.now) })
+        .where('connection_id', '=', shop.connectionId)
+        .execute();
+      const after = await api.call('getToday', { token: shop.token });
+      expect(after.body.cards).toEqual([]);
+    });
+
+    it('only reads: every item, client, code, listing and shop she set up is as she left it, and no read is asked for', async () => {
+      const shop = await sellerWithDepop(
+        'today.setup@example.com',
+        new Date(api.clock.now - 3 * DAY - HOUR),
+      );
+      const { token: sellerToken, accountId: sellerId, connectionId } = shop;
+      // What she set up by hand: a client, an item of theirs with the code she typed and her own
+      // words and price, listed on Depop, and an item of her own with no code.
+      const client = await api.call('createClient', {
+        token: sellerToken,
+        body: { name: 'Ada Vale', codeLetters: 'AV' },
+      });
+      expect(client.status).toBe(201);
+      const theirs = await createInventoryItem(api.db, sellerId, {
+        title: 'Corduroy overshirt',
+        description: 'Her own words about the overshirt.',
+        status: 'listed',
+        list_price_cents: 42_00,
+      });
+      const own = await createInventoryItem(api.db, sellerId, {
+        title: 'Linen trousers',
+        status: 'listed',
+        list_price_cents: 30_00,
+      });
+      const moved = await api.call('setItemsOwner', {
+        token: sellerToken,
+        body: { itemIds: [theirs.id], owner: { ownership: 'client', clientId: client.body.id } },
+      });
+      expect(moved.status).toBe(200);
+      const coded = await api.call('setItemClientCode', {
+        token: sellerToken,
+        params: { itemId: theirs.id },
+        body: { code: 'AV003' },
+      });
+      expect(coded.status).toBe(200);
+      for (const [item, external] of [
+        [theirs, 'depop-listing-1'],
+        [own, 'depop-listing-2'],
+      ] as const) {
+        await api.db
+          .insertInto('marketplace_listing')
+          .values({
+            account_id: sellerId,
+            item_id: item.id,
+            marketplace: 'depop',
+            connection_id: connectionId,
+            status: 'active',
+            external_listing_id: external,
+            price_cents: 42_00,
+            listed_at: new Date(api.clock.now - 20 * DAY),
+          })
+          .execute();
+      }
+
+      // Everything Listora holds of her setup and of its own checks, row for row.
+      const all = async (
+        table:
+          | 'inventory_item'
+          | 'client'
+          | 'marketplace_listing'
+          | 'marketplace_connection'
+          | 'sale_check_schedule'
+          | 'sale_check_run'
+          | 'listing_import'
+          | 'offer_check'
+          | 'phone_work'
+          | 'sale',
+      ) =>
+        api.db
+          .selectFrom(table)
+          .selectAll()
+          .where('account_id', '=', sellerId)
+          .orderBy('created_at')
+          .execute();
+      const snapshot = async () => ({
+        items: await all('inventory_item'),
+        clients: await all('client'),
+        listings: await all('marketplace_listing'),
+        connections: await all('marketplace_connection'),
+        schedules: await all('sale_check_schedule'),
+        checks: await all('sale_check_run'),
+        imports: await all('listing_import'),
+        offers: await all('offer_check'),
+        phoneWork: await all('phone_work'),
+        sales: await all('sale'),
+        jobs: (
+          await sql<{ count: string }>`select count(*) from graphile_worker.jobs`.execute(api.db)
+        ).rows[0]?.count,
+      });
+      const before = await snapshot();
+      expect(before.items).toHaveLength(2);
+      expect(before.items.find((item) => item.id === theirs.id)).toMatchObject({
+        client_id: client.body.id,
+        client_code: 'AV003',
+        title: 'Corduroy overshirt',
+        description: 'Her own words about the overshirt.',
+        list_price_cents: 42_00,
+      });
+      expect(before.items.find((item) => item.id === own.id)).toMatchObject({
+        client_id: null,
+        client_code: null,
+      });
+
+      // Today shows the card, and the sync line says when Depop last synced, again and again.
+      for (let round = 0; round < 3; round += 1) {
+        const today = await api.call('getToday', { token: sellerToken });
+        expect(today.body.cards.map((card) => [card.kind, card.title])).toEqual([
+          ['sales_unchecked', 'Depop sales were last checked 3 days ago'],
+        ]);
+        const status = await api.call('getSyncStatus', { token: sellerToken });
+        expect(status.body.data).toEqual([
+          {
+            marketplace: 'depop',
+            state: 'not_synced',
+            statusText: 'Not synced yet',
+            lastSyncedAt: new Date(api.clock.now - 3 * DAY - HOUR).toISOString(),
+            readOnly: false,
+          },
+        ]);
+      }
+
+      // Nothing moved, re-coded, renamed, cleared, re-added or duplicated, and nothing queued:
+      // no phone work, no job, no check, no import.
+      const after = await snapshot();
+      expect(after).toEqual(before);
+      expect(after.phoneWork).toEqual([]);
+      expect(after.checks).toEqual([]);
+      expect(after.imports).toEqual([]);
+      expect(after.jobs).toBe(before.jobs);
+    });
   });
 
   it("never shows another account's cards", async () => {
