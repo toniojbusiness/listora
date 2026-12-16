@@ -9,7 +9,10 @@ export type Client = components['schemas']['Client'];
 export type ItemSummary = components['schemas']['ItemSummary'];
 export type ItemClient = components['schemas']['ItemClient'];
 
-/** Which items a list is of, and so the order the server sends them in. */
+/**
+ * Which items a list is of, and so the order the server sends them in: what is still for sale,
+ * then what sold with the newest sale first, then what was given back or archived.
+ */
 export type ItemsFilter =
   | { readonly kind: 'clients' }
   | { readonly kind: 'client'; readonly clientId: string }
@@ -98,22 +101,83 @@ function returnedLabel(returnedOn: string, thisYear: number): string {
     : `Returned ${name} ${String(day)}, ${String(year)}`;
 }
 
+/** Still for sale: a draft, ready, or listed, and not given back to its client. */
+export function isForSale(item: Pick<ItemSummary, 'status' | 'returnedOn'>): boolean {
+  return ['draft', 'ready', 'listed'].includes(item.status) && item.returnedOn === undefined;
+}
+
+/**
+ * "Dec 7", or "Dec 7, 2025" in another year than this one, for the moment an item sold, on the
+ * computer's own calendar (`timeZone` is for tests); undefined when it is not a moment.
+ */
+function soldDay(soldAt: string, thisYear: number, timeZone?: string): string | undefined {
+  const moment = new Date(soldAt);
+  if (Number.isNaN(moment.getTime())) return undefined;
+  const zone = timeZone === undefined ? {} : { timeZone };
+  const year = new Intl.DateTimeFormat('en-US', { year: 'numeric', ...zone }).format(moment);
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    ...(year === String(thisYear) ? {} : { year: 'numeric' }),
+    ...zone,
+  }).format(moment);
+}
+
+/** The day a sold item's sale says it sold; undefined for one that did not sell, or has no sale. */
+function soldDayOf(
+  item: Pick<ItemSummary, 'status' | 'sale'>,
+  thisYear: number,
+  timeZone?: string,
+): string | undefined {
+  return isSold(item) && item.sale !== undefined
+    ? soldDay(item.sale.soldAt, thisYear, timeZone)
+    : undefined;
+}
+
+/**
+ * A sold item's tag: "Sold Dec 7", whatever came after (delisting, shipping), with the day its
+ * sale says; "Sold" while no sale is recorded for it.
+ */
+export function soldLabel(
+  item: Pick<ItemSummary, 'status' | 'sale'>,
+  thisYear: number = new Date().getFullYear(),
+  timeZone?: string,
+): string {
+  const day = soldDayOf(item, thisYear, timeZone);
+  return day === undefined ? 'Sold' : `Sold ${day}`;
+}
+
+/** The price an item shows: what it sold for once it sold, until then what it is listed at. */
+export function shownPrice(
+  item: Pick<ItemSummary, 'status' | 'sale' | 'listPrice'>,
+): ItemSummary['listPrice'] {
+  return isSold(item) && item.sale !== undefined ? item.sale.salePrice : item.listPrice;
+}
+
 /**
  * "Ready to list", "Sold"; a status this build does not know shows as sent. An unsold item
- * given back to its client says so instead, with the day: "Returned Mar 1".
+ * given back to its client says so instead, with the day: "Returned Mar 1". A sold item says
+ * the day it sold beside where it stands: "Sold Dec 7", "Sold Dec 7, delisting", "Shipped, sold
+ * Dec 7".
  */
 export function statusLabel(
-  item: Pick<ItemSummary, 'status' | 'returnedOn'>,
+  item: Pick<ItemSummary, 'status' | 'returnedOn' | 'sale'>,
   thisYear: number = new Date().getFullYear(),
+  timeZone?: string,
 ): string {
   if (!isSold(item) && item.returnedOn !== undefined) {
     return returnedLabel(item.returnedOn, thisYear);
+  }
+  const day = soldDayOf(item, thisYear, timeZone);
+  if (day !== undefined) {
+    if (item.status === 'shipped') return `Shipped, sold ${day}`;
+    return item.status === 'sold_pending_delist' ? `Sold ${day}, delisting` : `Sold ${day}`;
   }
   return STATUS_LABELS[item.status] ?? item.status;
 }
 
 /** The item's status as the design language draws one: only a sold item looks done. */
-export function statusDisplay(item: Pick<ItemSummary, 'status' | 'returnedOn'>): {
+export function statusDisplay(item: Pick<ItemSummary, 'status' | 'returnedOn' | 'sale'>): {
   readonly tone: string;
   readonly label: string;
 } {
@@ -143,15 +207,20 @@ export function cardHeightRatio(item: Pick<ItemSummary, 'coverPhoto'>): number {
 }
 
 /**
- * One client's items line up by code, the ones still without a code first, since those need
- * her: the server's order with the uncoded ones brought up from its end. Every other list keeps
- * the server's order.
+ * A page's items as the server sends them (for sale, then sold, then given back), with the ones
+ * for sale that still wait for a code brought up from the end of the ones for sale: those need
+ * her. Only a client's item waits for a code, so every other list is the server's order.
  */
-export function linedUp(
-  items: readonly ItemSummary[],
-  filter: ItemsFilter,
-): readonly ItemSummary[] {
-  if (filter.kind !== 'client') return items;
+export function uncodedFirst(items: readonly ItemSummary[]): readonly ItemSummary[] {
+  const waits = (item: ItemSummary): boolean => needsCode(item) && isForSale(item);
+  return [...items.filter(waits), ...items.filter((item) => !waits(item))];
+}
+
+/**
+ * Check codes: one client's items by the number in their code, sold or not, the ones still
+ * without a code first, since those need her.
+ */
+export function byCode(items: readonly ItemSummary[]): readonly ItemSummary[] {
   return items
     .map((item, index) => ({ item, index, number: codeNumber(item.clientCode) }))
     .toSorted((left, right) => {

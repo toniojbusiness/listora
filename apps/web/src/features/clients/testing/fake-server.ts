@@ -1,9 +1,10 @@
 // An in-memory clients API that behaves as the server does, for the screens' tests: numbers
 // kept for good, letters unique, codes given in order and refused when taken, moves that take
-// a code away (the iPad's FakeClientsService; docs/features/clients.md, "Codes").
+// a code away, and an owner's page with what sold under what is still for sale (the iPad's
+// FakeClientsService; docs/features/clients.md, "Codes" and "The order of a page").
 import { errorResponse, type ApiHandler } from '../../../testing/app.tsx';
 import type { Client, ItemSummary } from '../items.ts';
-import { belongs, type ItemsFilter } from '../items.ts';
+import { belongs, isForSale, isSold, type ItemsFilter } from '../items.ts';
 import { checkTypedCode, codeNumber, formatCode } from '../rules.ts';
 import { client as clientFixture } from './fixtures.ts';
 
@@ -174,16 +175,26 @@ export function fakeServer(seed: {
       const sort = url.searchParams.get('sort');
       const byCode = (left: ItemSummary, right: ItemSummary): number =>
         (codeNumber(left.clientCode) ?? Infinity) - (codeNumber(right.clientCode) ?? Infinity);
+      // An owner's page: what is still for sale, then what sold with the newest sale first (one
+      // with no sale recorded after the dated ones), then what was given back or archived.
+      const standing = (entry: ItemSummary): number =>
+        isForSale(entry) ? 0 : isSold(entry) ? 1 : 2;
+      const soldAt = (entry: ItemSummary): number =>
+        isSold(entry) ? Date.parse(entry.sale?.soldAt ?? '') || -Infinity : 0;
+      const byStanding = (left: ItemSummary, right: ItemSummary): number =>
+        standing(left) - standing(right) || soldAt(right) - soldAt(left);
       const found = server.items.filter((item) => belongs(item, filter));
       const sorted =
         sort === 'client'
           ? found.toSorted(
               (left, right) =>
-                (left.client?.number ?? 0) - (right.client?.number ?? 0) || byCode(left, right),
+                (left.client?.number ?? 0) - (right.client?.number ?? 0) ||
+                byStanding(left, right) ||
+                byCode(left, right),
             )
           : sort === 'client_code'
-            ? found.toSorted(byCode)
-            : found;
+            ? found.toSorted((left, right) => byStanding(left, right) || byCode(left, right))
+            : found.toSorted(byStanding);
       // Pages of the size asked for, so a list longer than one page is read to its end.
       const limit = Number(url.searchParams.get('limit') ?? '25');
       const start = Number(url.searchParams.get('cursor') ?? '0');

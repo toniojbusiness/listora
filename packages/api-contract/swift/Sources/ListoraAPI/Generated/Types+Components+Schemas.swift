@@ -910,6 +910,11 @@ extension Components {
         /// client code; then the seller's own items, then the ones not sorted yet. `client_code`: by
         /// client code, its letters A to Z and then its number (`JR999` before `JR1000`); items without
         /// a code come last.
+        /// An owner's page: a list held to an owner (`ownership` or `clientId`) in `client_code`,
+        /// `client`, or `added_newest` keeps what is still for sale first, in that order; then what
+        /// sold, the newest sale first; then what was given back to its client or archived, in that
+        /// order again. Under `client` each client's items stay together. The other orders, and a list
+        /// of every owner's items, are as described above.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/ItemSort`.
@@ -1855,6 +1860,12 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemSummary/returnedOn`.
             public var returnedOn: Swift.String?
+            /// What the item sold for and when, once it has sold (status `sold_pending_delist`, `sold`,
+            /// or `shipped`) and its sale is recorded.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSummary/sale`.
+            public var sale: Components.Schemas.ItemSummarySale?
             /// - Remark: Generated from `#/components/schemas/ItemSummary/createdAt`.
             public var createdAt: Components.Schemas.Timestamp
             /// - Remark: Generated from `#/components/schemas/ItemSummary/updatedAt`.
@@ -1876,6 +1887,7 @@ extension Components {
             ///   - clientCode: The code the seller sees, once the item has one (`setItemClientCode`). Only
             ///   - pickup: The pickup the item came in, when the seller named one.
             ///   - returnedOn: The day the seller gave the unsold item back to its client. From then on the item is
+            ///   - sale: What the item sold for and when, once it has sold (status `sold_pending_delist`, `sold`,
             ///   - createdAt:
             ///   - updatedAt:
             public init(
@@ -1893,6 +1905,7 @@ extension Components {
                 clientCode: Components.Schemas.ClientCode? = nil,
                 pickup: Components.Schemas.ItemPickup? = nil,
                 returnedOn: Swift.String? = nil,
+                sale: Components.Schemas.ItemSummarySale? = nil,
                 createdAt: Components.Schemas.Timestamp,
                 updatedAt: Components.Schemas.Timestamp
             ) {
@@ -1910,6 +1923,7 @@ extension Components {
                 self.clientCode = clientCode
                 self.pickup = pickup
                 self.returnedOn = returnedOn
+                self.sale = sale
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
             }
@@ -1928,8 +1942,44 @@ extension Components {
                 case clientCode
                 case pickup
                 case returnedOn
+                case sale
                 case createdAt
                 case updatedAt
+            }
+        }
+        /// A sold item's sale as a list shows it: the newest of its sales that stands (not canceled,
+        /// not returned by the buyer). The item's own answer says the rest (`Item.saleSummary`).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/ItemSummarySale`.
+        public struct ItemSummarySale: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/ItemSummarySale/soldOn`.
+            public var soldOn: Components.Schemas.Marketplace?
+            /// - Remark: Generated from `#/components/schemas/ItemSummarySale/soldAt`.
+            public var soldAt: Components.Schemas.Timestamp
+            /// What this item sold for, before fees and shipping.
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSummarySale/salePrice`.
+            public var salePrice: Components.Schemas.Money
+            /// Creates a new `ItemSummarySale`.
+            ///
+            /// - Parameters:
+            ///   - soldOn:
+            ///   - soldAt:
+            ///   - salePrice: What this item sold for, before fees and shipping.
+            public init(
+                soldOn: Components.Schemas.Marketplace? = nil,
+                soldAt: Components.Schemas.Timestamp,
+                salePrice: Components.Schemas.Money
+            ) {
+                self.soldOn = soldOn
+                self.soldAt = soldAt
+                self.salePrice = salePrice
+            }
+            public enum CodingKeys: String, CodingKey {
+                case soldOn
+                case soldAt
+                case salePrice
             }
         }
         /// - Remark: Generated from `#/components/schemas/ItemPage`.
