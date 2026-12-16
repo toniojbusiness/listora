@@ -102,6 +102,49 @@ describe('the seller a write expects', () => {
   });
 });
 
+describe('an orders call that asks for the listings sold with no order', () => {
+  const read = {
+    read: () => Promise.reject(new Error('not read')),
+    health: () => Promise.resolve(null),
+  };
+  const call: ScriptCall = {
+    script: 'orders',
+    since: '2026-12-01T00:00:00.000Z',
+    soldElsewhere: true,
+  };
+
+  it('runs the sold script where the set has one, and the orders script as ever where it has none or the call does not ask', async () => {
+    const ran: string[] = [];
+    const orders = (since: Date | null) => {
+      ran.push(`orders since ${since?.toISOString() ?? 'ever'}`);
+      return Promise.resolve([]);
+    };
+    const sold = (since: Date | null) => {
+      ran.push(`sold since ${since?.toISOString() ?? 'ever'}`);
+      return Promise.resolve({ orders: [], soldElsewhere: [] });
+    };
+    // Depop's set: the answer is the orders and the listings.
+    expect(await runScriptCall({ ...read, orders, sold }, call, step)).toEqual({
+      orders: [],
+      soldElsewhere: [],
+    });
+    // A set that reads no such listings answers the orders alone, which the server reads as
+    // not read.
+    expect(await runScriptCall({ ...read, orders }, call, step)).toEqual([]);
+    // A sale check that does not ask is what it always was.
+    expect(
+      await runScriptCall({ ...read, orders, sold }, { script: 'orders', since: null }, step),
+    ).toEqual([]);
+    expect(ran).toEqual([
+      'sold since 2026-12-01T00:00:00.000Z',
+      'orders since 2026-12-01T00:00:00.000Z',
+      'orders since ever',
+    ]);
+    // It is the orders script either way: a read, on a read-only shop too.
+    expect(isWriteCall(call)).toBe(false);
+  });
+});
+
 describe('which calls write', () => {
   it('names the reads; every other script, known or not, is a write', () => {
     expect([...READ_SCRIPTS].sort()).toEqual(

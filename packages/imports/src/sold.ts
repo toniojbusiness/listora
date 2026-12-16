@@ -245,7 +245,9 @@ async function settleSoldElsewhere(
     const [holder] = await standingsOf(trx, prepared, [item]);
     if (holder === undefined) return make();
     // It got a listing there since she was asked: Listora has the garment with that one.
-    return holder.listedThere ? { type: 'left_out', reason: 'garment_held' } : join(holder, 'seller');
+    return holder.listedThere
+      ? { type: 'left_out', reason: 'garment_held' }
+      : join(holder, 'seller');
   }
   // "It's a different item", or a question no longer open in any other way.
   if (answered !== undefined) return make();
@@ -253,7 +255,8 @@ async function settleSoldElsewhere(
   if (code === null) return make();
   const holders = await codeHolderStandings(trx, prepared, code.code, KEPT);
   if (holders.length === 0) return make();
-  if (holders.some((holder) => holder.listedThere)) return { type: 'left_out', reason: 'garment_held' };
+  if (holders.some((holder) => holder.listedThere))
+    return { type: 'left_out', reason: 'garment_held' };
   const [only, ...others] = holders;
   if (only !== undefined && others.length === 0 && only.sold) return join(only, 'code');
   // An item still for sale, or more than one item: only the seller knows.

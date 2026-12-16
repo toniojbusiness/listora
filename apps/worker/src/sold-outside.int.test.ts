@@ -635,9 +635,7 @@ describe('listings marked as sold by hand (processes, the fake Depop and Poshmar
       detection_source: 'history',
       sale_price_cents: 3500,
     });
-    expect(sale?.sold_at.getTime()).toBe(
-      poshmark.listing(later)?.inventoryChangedAt.getTime(),
-    );
+    expect(sale?.sold_at.getTime()).toBe(poshmark.listing(later)?.inventoryChangedAt.getTime());
     expect((await fees(second, sale?.id ?? '')).length).toBeGreaterThan(0);
     // The listed price stays the Depop listing's, apart from what it sold for.
     expect(

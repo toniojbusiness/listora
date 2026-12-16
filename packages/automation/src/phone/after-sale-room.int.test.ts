@@ -501,7 +501,11 @@ describe('room for the delist after a sale on the device (real Postgres, the pho
       true,
     );
     await runPhone();
-    expect(await lastSaleCheck()).toEqual({ reason: 'sync', outcome: 'succeeded', error_code: null });
+    expect(await lastSaleCheck()).toEqual({
+      reason: 'sync',
+      outcome: 'succeeded',
+      error_code: null,
+    });
     expect(await counted()).toHaveLength(BACKGROUND_CEILING + 1);
     expect(await owed()).toEqual({ sold_elsewhere_read_at: null, sold_elsewhere_found: null });
     expect(await handedOver()).toEqual([]);
@@ -513,7 +517,11 @@ describe('room for the delist after a sale on the device (real Postgres, the pho
       true,
     );
     await runPhone();
-    expect(await lastSaleCheck()).toEqual({ reason: 'sync', outcome: 'succeeded', error_code: null });
+    expect(await lastSaleCheck()).toEqual({
+      reason: 'sync',
+      outcome: 'succeeded',
+      error_code: null,
+    });
     expect(await counted()).toEqual([{ purpose: 'sale_check', operation_id: null }]);
     expect(await owed()).toMatchObject({ sold_elsewhere_found: 1 });
     expect((await owed()).sold_elsewhere_read_at).toBeInstanceOf(Date);

@@ -521,13 +521,13 @@ describe('listings sold with no order (real Postgres)', () => {
         expect.objectContaining({ provider_event_id: 'sold-elsewhere:d-vase', result: null }),
       ]);
       // The words under the item say what the listing is and what choosing it does.
-      const facts = await questionFacts(
-        harness.db,
-        { accountId: harness.accountId, importId },
-        [vase],
-      );
+      const facts = await questionFacts(harness.db, { accountId: harness.accountId, importId }, [
+        vase,
+      ]);
       const why =
-        question === undefined ? '' : questionWords(question, { itemId: vase, reason: 'sku' }, facts);
+        question === undefined
+          ? ''
+          : questionWords(question, { itemId: vase, reason: 'sku' }, facts);
       expect(why).toBe(
         'Its code line names this item. You marked this Depop listing as sold. Choose it if this is the same garment, and Listora asks you where it sold.',
       );
@@ -553,7 +553,10 @@ describe('listings sold with no order (real Postgres)', () => {
       ]);
       expect(await sales()).toEqual([]);
       expect(await events()).toEqual([
-        expect.objectContaining({ provider_event_id: 'sold-elsewhere:d-vase', result: 'processed' }),
+        expect.objectContaining({
+          provider_event_id: 'sold-elsewhere:d-vase',
+          result: 'processed',
+        }),
       ]);
     });
 

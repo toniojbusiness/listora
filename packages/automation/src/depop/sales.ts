@@ -66,7 +66,9 @@ export async function readSold({
   soldElsewhere,
 }: SalesRead & { soldElsewhere: boolean }): Promise<SoldRead> {
   const receipts = await readSaleReceipts({ site, step, since });
-  const wanted = new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId)));
+  const wanted = new Set(
+    receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId)),
+  );
   if (receipts.length === 0 && !soldElsewhere) return { orders: [], soldElsewhere: null };
   const sold = await readSoldList({ site, step }, wanted, soldElsewhere);
   const products = sold.byId;
