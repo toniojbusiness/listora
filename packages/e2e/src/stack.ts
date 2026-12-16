@@ -58,6 +58,11 @@ export interface LocalStackOptions {
    * browser, as before there was a web app.
    */
   readonly webOrigin?: string;
+  /**
+   * Settings of the API and the worker on top of the stack's own (an automation run limit, for
+   * a test that needs a full hour to be a few runs), which they replace.
+   */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** A signed-in user of the stack. */
@@ -88,6 +93,13 @@ export interface LocalStack {
    * the web app's in production.
    */
   readonly webSeller?: StackSeller;
+  /**
+   * The stack's database and its fakes, for a test in this process: what the simulator's UI
+   * tests reach through the control endpoint instead.
+   */
+  readonly db: Db;
+  readonly fakeDepop: FakeDepopSite;
+  readonly fakeEbay: FakeEbay;
   /** Stops every process, writes their logs, and drops the database and the stored files. */
   stop(): Promise<void>;
 }
@@ -160,6 +172,7 @@ export async function startLocalStack(options: LocalStackOptions): Promise<Local
       MARKET_COMPARISONS: 'off',
       TOKEN_ENCRYPTION_KEY: tokenKey.toString('base64'),
       ...(fakes === undefined ? {} : { ...fakes.env, ...ebayNotificationEnv(apiUrl) }),
+      ...options.env,
     });
 
     // The API must know its own URL before it listens (stored photos and eBay's callbacks point
@@ -270,6 +283,9 @@ export async function startLocalStack(options: LocalStackOptions): Promise<Local
         ? {}
         : { secondSeller: { email: E2E_SECOND_EMAIL, accessToken: second.accessToken } }),
       ...(webOrigin === undefined || webSeller === undefined ? {} : { webOrigin, webSeller }),
+      db: database.db,
+      fakeDepop,
+      fakeEbay,
       stop,
     };
   } catch (error) {
