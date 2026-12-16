@@ -414,6 +414,19 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     return { seller, d, p };
   }
 
+  /**
+   * Links her closet once the blouse's sale there is in the past, as it is for a seller who
+   * links a shop she has sold on. The fake Poshmark stamps each change a second after the one
+   * before, so a sale made in the same moment as the seeding can carry a time a few seconds
+   * ahead, which would make it a sale found after linking rather than one of her history.
+   */
+  async function linkCloset(seller: Seller, soldListing: string): Promise<string> {
+    const soldAt = poshmark.listing(soldListing)?.inventoryChangedAt.getTime() ?? 0;
+    const wait = soldAt + 1_500 - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    return link(seller, 'poshmark');
+  }
+
   /** Depop first: linked, its history and listings read, then sorted by hand as she did. */
   async function depopInListora(seller: Seller) {
     await link(seller, 'depop');
@@ -446,14 +459,14 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
   }
 
   it('reads a read-only Poshmark closet into the items she has: joined by code, asked where it must, one new item, and neither shop written', async () => {
-    const { seller } = await herShops('invented_one');
+    const { seller, p } = await herShops('invented_one');
     await depopInListora(seller);
     const before = await setup(seller);
     const depopFrom = depop.requests.length;
     const poshmarkFrom = poshmark.requests.length;
 
     // Her closet, linked and read only from the start.
-    const connectionId = await link(seller, 'poshmark');
+    const connectionId = await linkCloset(seller, p.blouse);
     await db
       .updateTable('marketplace_connection')
       .set({ read_only: true })
@@ -636,7 +649,7 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     const { seller, d, p } = await herShops('invented_two');
     await depopInListora(seller);
     const before = await setup(seller);
-    await link(seller, 'poshmark');
+    await linkCloset(seller, p.blouse);
     const first = await sync(seller, 'poshmark');
     expect(first).toMatchObject({ imported: 1, merged: 2, needs_you: 2 });
     // Asked, and nothing ended by itself: both listings are still up.
