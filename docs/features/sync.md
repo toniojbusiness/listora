@@ -186,7 +186,9 @@ In the app (`SyncModel`):
   - end to end as the installed app (`apps/api/src/sync/open-app.int.test.ts`, the API's routes,
     the fake Depop site, the phone runtime in headless Chromium, the dispatcher on the test's
     clock, the worker's jobs): a sale made on Depop and a listing added there while the app
-    waits are in Listora within one interval with no tap; nothing for an app that was closed;
+    waits are in Listora within one interval with no tap; a re-read of listings Listora has
+    settles each as already listed, makes no second item, and leaves every item's row (its
+    client, code, words, price) exactly as the seller set it; nothing for an app that was closed;
     with 12 runs an hour, the reads stop at 6 and the seller's Sync now still reads everything.
 - App (`SyncFeatureTests`): the indicator's lines while the phone works and after, a result that
   goes and a failure that stays with Try again, Listora unreachable, one sync on opening, none

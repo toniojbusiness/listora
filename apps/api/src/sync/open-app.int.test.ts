@@ -7,8 +7,9 @@
  * The app here does what the installed build does (`PhoneRunner.follow`): it claims what waits
  * for it, then waits for work (`waitForPhoneWork`), and claims again only when a wait says work
  * is ready. Nobody taps Sync now after the app opened. A sale made on Depop meanwhile is
- * recorded, and a listing added there comes in, within one interval; nothing is queued for an
- * app that was closed; and with the run limits tight, the dispatcher's reads stop at half of
+ * recorded, and a listing added there comes in, within one interval; a timed re-read of
+ * listings Listora already has makes no second item and leaves what the seller sorted (client,
+ * code, words, price) exactly as she set it; nothing is queued for an app that was closed; and with the run limits tight, the dispatcher's reads stop at half of
  * them, and the seller's own Sync now still reads everything.
  */
 import { randomUUID } from 'node:crypto';
@@ -351,6 +352,130 @@ describe('an app that stays open (real Postgres, the fake Depop site, the phone 
     api.clock.now = Date.now() + MIN - 1;
     await shop.dispatch();
     expect(await shop.work()).toEqual([]);
+  }, 120_000);
+
+  it('leaves what she sorted as she set it: a timed re-read settles the listings Listora has as already known', async () => {
+    const { api, site, app, token, accountId } = shop;
+    // She sorts the jacket: a client she adds by hand, a code she types, her own words and price.
+    const listed = await api.call('listItems', { token, query: { status: 'listed' } });
+    const jacket = listed.body.data.find((item) => item.title === 'Denim jacket.');
+    if (jacket === undefined) throw new Error('the jacket is listed');
+    const client = await api.call('createClient', {
+      token,
+      body: { name: 'Jo Roe', codeLetters: 'JR' },
+    });
+    expect(client.status).toBe(201);
+    const moved = await api.call('setItemsOwner', {
+      token,
+      body: { itemIds: [jacket.id], owner: { ownership: 'client', clientId: client.body.id } },
+    });
+    expect(moved.status).toBe(200);
+    const coded = await api.call('setItemClientCode', {
+      token,
+      params: { itemId: jacket.id },
+      body: { code: 'JR007' },
+    });
+    expect(coded.status).toBe(200);
+    const edited = await api.call('replaceItem', {
+      token,
+      params: { itemId: jacket.id },
+      body: {
+        expectedVersion: coded.body.version,
+        details: {
+          ...coded.body.details,
+          title: 'Vintage denim jacket',
+          description: 'Her own words about the jacket.',
+          listPrice: { amountCents: 55_00, currency: 'USD' },
+        },
+      },
+    });
+    expect(edited.status).toBe(200);
+    await shop.settle();
+
+    // Everything Listora holds of her items, before the read: every item's row as stored
+    // (its client, code, text, price, status, and when it last changed), and what the app shows.
+    const rows = () =>
+      api.db
+        .selectFrom('inventory_item')
+        .selectAll()
+        .where('account_id', '=', accountId)
+        .orderBy('id')
+        .execute();
+    const shown = async () => {
+      const item = await api.call('getItem', { token, params: { itemId: jacket.id } });
+      expect(item.status).toBe(200);
+      const { clientCode, client: owner, details, status, version, sku } = item.body;
+      return { clientCode, owner, details, status, version, sku };
+    };
+    /** Her listings as Listora holds them: which item each is, and what it is listed for. */
+    const listings = () =>
+      api.db
+        .selectFrom('marketplace_listing')
+        .select(['id', 'item_id', 'external_listing_id', 'status', 'price_cents'])
+        .where('account_id', '=', accountId)
+        .orderBy('id')
+        .execute();
+    const rowsBefore = await rows();
+    const shownBefore = await shown();
+    const listingsBefore = await listings();
+    expect(rowsBefore).toHaveLength(3);
+    expect(listingsBefore).toHaveLength(3);
+    expect(shownBefore).toMatchObject({
+      clientCode: 'JR007',
+      owner: { id: client.body.id },
+      details: {
+        title: 'Vintage denim jacket',
+        description: 'Her own words about the jacket.',
+        listPrice: { amountCents: 55_00, currency: 'USD' },
+      },
+    });
+    const before = site.requests.length;
+
+    // The app stays open; a quarter of an hour later the device reads the shop again.
+    const waiting = await app.startWaiting();
+    api.clock.now = Date.now() + MAX;
+    await shop.dispatch();
+    expect(await waiting.answer).toBe(true);
+    expect((await shop.settle()).sort()).toEqual(['listing_import', 'sale_check']);
+
+    // The read found the two listings for sale and knew both: nothing imported, nothing merged,
+    // no question for her, each settled on the item it already was.
+    const read = await api.db
+      .selectFrom('listing_import')
+      .selectAll()
+      .where('account_id', '=', accountId)
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirstOrThrow();
+    expect(read).toMatchObject({
+      status: 'finished',
+      listings_read: 2,
+      imported: 0,
+      merged: 0,
+      already_listed: 2,
+      needs_you: 0,
+      failed: 0,
+      error_code: null,
+    });
+    const entries = await api.db
+      .selectFrom('listing_import_entry')
+      .select(['outcome', 'item_id'])
+      .where('import_id', '=', read.id)
+      .execute();
+    expect(entries.map((entry) => entry.outcome)).toEqual(['already_listed', 'already_listed']);
+    expect(entries.map((entry) => entry.item_id).sort()).toEqual(
+      rowsBefore
+        .filter((row) => row.status === 'listed')
+        .map((row) => row.id)
+        .sort(),
+    );
+    // No second item, and no item touched: every row is exactly as it was, and the jacket shows
+    // her client, her code, her words, and her price, on the same version.
+    expect(await rows()).toEqual(rowsBefore);
+    expect(await shown()).toEqual(shownBefore);
+    expect(await listings()).toEqual(listingsBefore);
+    expect(await sales()).toHaveLength(1);
+    expect(site.requests.slice(before).filter((request) => request.method !== 'GET')).toEqual([]);
   }, 120_000);
 
   it('asks nothing of the device once the app was closed', async () => {
