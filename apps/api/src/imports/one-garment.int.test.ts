@@ -1,0 +1,494 @@
+/**
+ * The questions that keep one garment one item, as the app installed on the seller's iPad
+ * meets them over the API (docs/features/imports.md, "One garment, one item"; real Postgres).
+ * That app was built before these questions (commit a4e732bd) and cannot be updated for now,
+ * so everything here is what that build reads and sends, taken from its source:
+ *
+ * - Settings > Import your listings shows each marketplace's newest import with the server's
+ *   `summary`, and "Answer N questions" when its `counts.needsYou` is above zero
+ *   (`ImportsView.swift`, `ImportsModel.swift`);
+ * - the questions screen draws each question's title, price, and photo, then each candidate
+ *   with its title, its code, and the server's `why` under it, and three buttons: the
+ *   candidate ("same item"), "It's a different item", and "Don't import"
+ *   (`ImportQuestionsView.swift`);
+ * - an answer the server refuses shows the server's message in a banner and keeps the
+ *   question; after a 404 or a 409 it also reads the questions again
+ *   (`ImportQuestionsModel.swift`);
+ * - its generated client decodes exactly the fields below, and takes a reason it does not know
+ *   as a plain string (`ImportMatchReason` is "a known reason, or one added after this client
+ *   was built").
+ *
+ * The contract of these routes is the one that build was generated from: nothing was added to
+ * a question or an answer. How the questions arise is in @listora/imports
+ * (one-garment.int.test.ts) and, through the phone runtime on the fake shops, in the worker
+ * (one-garment-shops.int.test.ts). Every listing, code, and client is invented.
+ */
+import { createInventoryItem, jsonb, type JsonObject } from '@listora/db';
+import { sql } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { createTestApi, type TestApi } from '../test-support.ts';
+import type { Tenant } from '../tenancy.ts';
+
+const SELLER = 'one-garment.seller@example.com';
+
+/** What the installed build (a4e732bd) decodes and draws, from its generated client and views. */
+const INSTALLED_APP = {
+  questionFields: [
+    'id',
+    'marketplace',
+    'externalListingId',
+    'externalUrl',
+    'title',
+    'price',
+    'photoUrl',
+    'candidates',
+  ],
+  questionRequired: ['id', 'marketplace', 'externalListingId', 'candidates'],
+  candidateFields: ['itemId', 'sku', 'clientCode', 'title', 'coverPhotoUrl', 'reason', 'why'],
+  candidateRequired: ['itemId', 'sku', 'reason', 'why'],
+  knownReasons: ['sku', 'photo_and_title', 'photo', 'title'],
+  importFields: [
+    'id',
+    'marketplace',
+    'status',
+    'runsOn',
+    'counts',
+    'progress',
+    'summary',
+    'stoppedReason',
+    'startedAt',
+    'finishedAt',
+  ],
+  answers: ['same_item', 'new_item', 'skip'],
+  /** It offers at most this many candidates' buttons on a card without scrolling past them. */
+  maxCandidates: 3,
+} as const;
+
+/** Whether every key of `value` is one of `known`. */
+const onlyKnown = (value: object, known: readonly string[]) =>
+  Object.keys(value).every((key) => known.includes(key));
+
+const cookie = (name: string, domain: string) => ({
+  name,
+  value: 'signed-in',
+  domain,
+  path: '/',
+  expires: Math.floor(Date.now() / 1000) + 86_400,
+  httpOnly: false,
+  secure: true,
+  sameSite: 'lax' as const,
+});
+
+describe('the questions that keep one garment one item, for the installed app (real Postgres)', () => {
+  let api: TestApi;
+  let token: string;
+  let tenant: Tenant;
+
+  beforeAll(async () => {
+    api = await createTestApi('imports_one_garment');
+    token = await api.signIn(SELLER);
+    tenant = await api.tenantOf(SELLER);
+  });
+
+  afterAll(async () => {
+    await api.close();
+  });
+
+  /** Links a shop, and settles the import linking starts, as the worker leaves an empty one. */
+  async function link(marketplace: 'depop' | 'poshmark', session: ReturnType<typeof cookie>) {
+    const linked = await api.call('linkMarketplaceSession', {
+      token,
+      params: { marketplace },
+      body: { cookies: [session] },
+    });
+    expect(linked.status).toBeLessThan(300);
+    await sql`
+      update listing_import set status = 'finished', read_at = now(), finished_at = now()
+      where account_id = ${tenant.accountId} and status <> 'finished'
+    `.execute(api.db);
+    await sql`delete from graphile_worker._private_jobs`.execute(api.db);
+    await sql`delete from phone_work where account_id = ${tenant.accountId}`.execute(api.db);
+    const connection = await api.db
+      .selectFrom('marketplace_connection')
+      .select('id')
+      .where('account_id', '=', tenant.accountId)
+      .where('marketplace', '=', marketplace)
+      .executeTakeFirstOrThrow();
+    return connection.id;
+  }
+
+  /** An item she has, with a listing as Listora holds it. */
+  async function held(
+    title: string,
+    code: string | null,
+    status: 'listed' | 'sold',
+    listing: { marketplace: 'depop' | 'poshmark'; id: string; connectionId: string },
+  ) {
+    const item = await createInventoryItem(api.db, tenant.accountId, { title, status });
+    if (code !== null) {
+      const client = await api.db
+        .selectFrom('client')
+        .select('id')
+        .where('account_id', '=', tenant.accountId)
+        .executeTakeFirstOrThrow();
+      await api.db
+        .updateTable('inventory_item')
+        .set({ ownership: 'client', client_id: client.id, client_code: code })
+        .where('id', '=', item.id)
+        .execute();
+    }
+    await api.db
+      .insertInto('marketplace_listing')
+      .values({
+        account_id: tenant.accountId,
+        item_id: item.id,
+        marketplace: listing.marketplace,
+        connection_id: listing.connectionId,
+        status: status === 'sold' ? 'sold' : 'active',
+        external_listing_id: listing.id,
+        title,
+        description: `${title}.${code === null ? '' : `\n\n${code}`}`,
+        price_cents: 3000,
+        created_at: sql<Date>`now() - interval '2 days'`,
+      })
+      .execute();
+    return item;
+  }
+
+  /** A listing as the import read it on Poshmark. */
+  const read = (id: string, title: string, status: 'active' | 'sold' = 'active'): JsonObject => ({
+    found: true,
+    externalListingId: id,
+    externalUrl: `https://poshmark.com/listing/${id}`,
+    status,
+    title,
+    description: 'Barely used.',
+    priceCents: 3100,
+    currency: 'USD',
+    revision: 1_761_000_000_000,
+    details: {
+      photoUrls: [`https://di2ponv0v5otw.cloudfront.net/posts/${id}.jpg`],
+      brand: null,
+      size: 'M',
+      condition: 'pre_owned_good',
+      categoryRef: null,
+      categoryPath: [],
+      colors: [],
+      originalPriceCents: null,
+      sku: null,
+    },
+  });
+
+  it('lists each question with words that say where the item stands and what choosing it does, and takes her answers', async () => {
+    await api.call('createClient', { token, body: { name: 'Jane Roe', codeLetters: 'JR' } });
+    const depop = await link('depop', cookie('access_token', '.depop.com'));
+    const poshmark = await link('poshmark', cookie('_web_session', '.poshmark.com'));
+
+    // What she has: a coat that sold on Depop, a bag listed on Poshmark, a tee whose Poshmark
+    // listing she since deleted, and a vase for sale on Depop.
+    const coat = await held('Rain coat', 'JR301', 'sold', {
+      marketplace: 'depop',
+      id: 'd-coat',
+      connectionId: depop,
+    });
+    const bag = await held('Tan leather bag', 'JR401', 'listed', {
+      marketplace: 'poshmark',
+      id: 'p-bag',
+      connectionId: poshmark,
+    });
+    const tee = await held('Band tee', null, 'listed', {
+      marketplace: 'poshmark',
+      id: 'p-tee-old',
+      connectionId: poshmark,
+    });
+    const vase = await held('Tall ceramic vase', 'JR501', 'listed', {
+      marketplace: 'depop',
+      id: 'd-vase',
+      connectionId: depop,
+    });
+
+    // A read of her whole closet, settled: the bag's own listing, and four questions.
+    const importRow = await api.db
+      .insertInto('listing_import')
+      .values({
+        account_id: tenant.accountId,
+        connection_id: poshmark,
+        marketplace: 'poshmark',
+        host: 'phone',
+        status: 'finished',
+        read_at: new Date(),
+        finished_at: new Date(),
+        pages_read: 1,
+        listings_read: 4,
+        already_listed: 1,
+        needs_you: 4,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    // The order a sale check found: the vase's Poshmark listing sold there.
+    const saleEvent = await api.db
+      .insertInto('inbound_event')
+      .values({
+        account_id: tenant.accountId,
+        source: 'poll',
+        marketplace: 'poshmark',
+        provider_event_id: 'history:order:P-7001',
+        signature_ok: null,
+        payload: jsonb({ connectionId: poshmark, externalOrderId: 'P-7001' }),
+        external_user_id: null,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const entry = (
+      id: string,
+      listing: JsonObject,
+      outcome: 'needs_you' | 'already_listed',
+      candidates: { itemId: string; reason: string }[],
+      saleEventId: string | null = null,
+    ) =>
+      api.db
+        .insertInto('listing_import_entry')
+        .values({
+          account_id: tenant.accountId,
+          import_id: importRow.id,
+          marketplace: 'poshmark',
+          external_listing_id: id,
+          outcome,
+          settled_at: new Date(),
+          candidates: jsonb(candidates),
+          listing: jsonb(listing),
+          sale_event_id: saleEventId,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+    await entry('p-bag', read('p-bag', 'Tan leather bag'), 'already_listed', []);
+    const aboutCoat = await entry('p-coat', read('p-coat', 'Slicker'), 'needs_you', [
+      { itemId: coat.id, reason: 'sku' },
+    ]);
+    const aboutBag = await entry('p-bag-twice', read('p-bag-twice', 'Leather tote'), 'needs_you', [
+      { itemId: bag.id, reason: 'sku' },
+    ]);
+    const aboutTee = await entry('p-tee-new', read('p-tee-new', 'Band tee'), 'needs_you', [
+      { itemId: tee.id, reason: 'title' },
+    ]);
+    const aboutVase = await entry(
+      'p-vase-sold',
+      read('p-vase-sold', 'Ivory vase', 'sold'),
+      'needs_you',
+      [{ itemId: vase.id, reason: 'sku' }],
+      saleEvent.id,
+    );
+
+    // Settings > Import your listings: the newest import of her closet needs her, in a
+    // sentence the server writes, so the installed app shows "Answer 4 questions".
+    const imports = await api.call('listListingImports', { token });
+    const latest = imports.body.marketplaces.find(
+      (entry) => entry.marketplace === 'poshmark',
+    )?.latest;
+    expect(latest).toMatchObject({
+      id: importRow.id,
+      status: 'finished',
+      counts: { needsYou: 4, alreadyListed: 1 },
+      summary: 'From Poshmark: 4 need your answer, 1 already in Listora',
+    });
+    expect(onlyKnown(latest ?? {}, INSTALLED_APP.importFields)).toBe(true);
+
+    const questions = async () =>
+      (await api.call('listListingImportQuestions', { token, params: { importId: importRow.id } }))
+        .body.questions;
+    const asked = await questions();
+    // Exactly what that build decodes: every field it requires, and none it does not know.
+    for (const question of asked) {
+      expect(onlyKnown(question, INSTALLED_APP.questionFields)).toBe(true);
+      expect(INSTALLED_APP.questionRequired.every((key) => key in question)).toBe(true);
+      expect(question.candidates.length).toBeGreaterThan(0);
+      expect(question.candidates.length).toBeLessThanOrEqual(INSTALLED_APP.maxCandidates);
+      for (const candidate of question.candidates) {
+        expect(onlyKnown(candidate, INSTALLED_APP.candidateFields)).toBe(true);
+        expect(INSTALLED_APP.candidateRequired.every((key) => key in candidate)).toBe(true);
+        expect(INSTALLED_APP.knownReasons).toContain(candidate.reason);
+        // The device may be an iPad.
+        expect(candidate.why).not.toMatch(/iphone/i);
+      }
+    }
+    // The card: the listing on Poshmark, then the item it may be with the server's words.
+    expect(
+      asked.map((question) => [
+        question.id,
+        question.title,
+        question.price,
+        question.candidates.map((candidate) => [
+          candidate.title,
+          candidate.clientCode,
+          candidate.why,
+        ]),
+      ]),
+    ).toEqual([
+      [
+        aboutCoat.id,
+        'Slicker',
+        { amountCents: 3100, currency: 'USD' },
+        [
+          [
+            'Rain coat',
+            'JR301',
+            'Its code line names this item. It already sold. Choose it if this is the same garment, and Listora takes this listing down.',
+          ],
+        ],
+      ],
+      [
+        aboutBag.id,
+        'Leather tote',
+        { amountCents: 3100, currency: 'USD' },
+        [
+          [
+            'Tan leather bag',
+            'JR401',
+            'Its code line names this item. It already has a Poshmark listing that is still up.',
+          ],
+        ],
+      ],
+      [
+        aboutTee.id,
+        'Band tee',
+        { amountCents: 3100, currency: 'USD' },
+        [
+          [
+            'Band tee',
+            undefined,
+            'The title is the same or nearly. Its Poshmark listing is no longer in your shop, so this may be the same item, listed again.',
+          ],
+        ],
+      ],
+      [
+        aboutVase.id,
+        'Ivory vase',
+        { amountCents: 3100, currency: 'USD' },
+        [
+          [
+            'Tall ceramic vase',
+            'JR501',
+            'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it and takes its other listings down.',
+          ],
+        ],
+      ],
+    ]);
+
+    // While her closet is read only, the words say what Listora will not do.
+    await api.db
+      .updateTable('marketplace_connection')
+      .set({ read_only: true })
+      .where('id', '=', poshmark)
+      .execute();
+    const readOnly = await questions();
+    expect(readOnly.map((question) => question.candidates[0]?.why)).toEqual([
+      'Its code line names this item. It already sold. Choose it if this is the same garment, and take this listing down yourself: Poshmark is read only.',
+      'Its code line names this item. It already has a Poshmark listing that is still up.',
+      'The title is the same or nearly. Its Poshmark listing is no longer in your shop, so this may be the same item, listed again.',
+      'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it. Poshmark is read only, so end its other listings yourself.',
+    ]);
+    await api.db
+      .updateTable('marketplace_connection')
+      .set({ read_only: false })
+      .where('id', '=', poshmark)
+      .execute();
+
+    const answer = (questionId: string, body: unknown) =>
+      api.call('answerListingImportQuestion', {
+        token,
+        params: { importId: importRow.id, questionId },
+        body,
+      });
+    const count = async () =>
+      Number(
+        (
+          await api.db
+            .selectFrom('inventory_item')
+            .select((eb) => eb.fn.countAll<string>().as('count'))
+            .where('account_id', '=', tenant.accountId)
+            .executeTakeFirstOrThrow()
+        ).count,
+      );
+    expect(await count()).toBe(4);
+
+    // The bag: an item has one listing per shop. Refused in words the app shows in its
+    // banner (it then reads the questions again), and the question stays.
+    const refused = await answer(aboutBag.id, { answer: 'same_item', itemId: bag.id });
+    expect(refused).toMatchObject({
+      status: 409,
+      error: {
+        code: 'marketplace_action_unavailable',
+        message:
+          "That item already has a Poshmark listing that is still up, and an item has one listing on Poshmark. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.",
+      },
+    });
+    expect((await questions()).map((question) => question.id)).toContain(aboutBag.id);
+    // "Don't import".
+    expect(await answer(aboutBag.id, { answer: 'skip' })).toMatchObject({
+      status: 200,
+      body: { counts: { needsYou: 3 } },
+    });
+
+    // The tee: relisted by hand. The new listing takes the old one's place on her item.
+    expect(await answer(aboutTee.id, { answer: 'same_item', itemId: tee.id })).toMatchObject({
+      status: 200,
+      body: {
+        counts: { merged: 1, needsYou: 2 },
+        summary:
+          'From Poshmark: 1 joined to items you have, 2 need your answer, 1 already in Listora',
+      },
+    });
+    const teeShown = await api.call('getItem', { token, params: { itemId: tee.id } });
+    expect(
+      teeShown.body.listings
+        .filter((listing) => listing.marketplace === 'poshmark')
+        .map((listing) => [listing.externalUrl ?? null, listing.status]),
+    ).toEqual(expect.arrayContaining([['https://poshmark.com/listing/p-tee-new', 'active']]));
+    expect(teeShown.body.status).toBe('listed');
+
+    // The coat: it sold, so the listing joins it and its end is queued, as her own End listing.
+    expect(await answer(aboutCoat.id, { answer: 'same_item', itemId: coat.id })).toMatchObject({
+      status: 200,
+      body: { counts: { merged: 2, needsYou: 1 } },
+    });
+    const ending = await api.db
+      .selectFrom('marketplace_operation as operation')
+      .innerJoin('marketplace_listing as listing', 'listing.id', 'operation.listing_id')
+      .select([
+        'operation.kind',
+        'operation.origin',
+        'listing.external_listing_id',
+        'listing.item_id',
+      ])
+      .where('operation.account_id', '=', tenant.accountId)
+      .execute();
+    expect(ending).toEqual([
+      { kind: 'end', origin: 'user', external_listing_id: 'p-coat', item_id: coat.id },
+    ]);
+    expect((await api.call('getItem', { token, params: { itemId: coat.id } })).body.status).toBe(
+      'sold',
+    );
+
+    // The vase's past sale: her answer is taken, and the worker is asked to record the sale.
+    expect(await answer(aboutVase.id, { answer: 'same_item', itemId: vase.id })).toMatchObject({
+      status: 200,
+      body: { counts: { merged: 3, needsYou: 0 } },
+    });
+    const { rows: saleJobs } = await sql<{ payload: { inboundEventId: string } }>`
+      select payload from graphile_worker._private_jobs where task_id =
+        (select id from graphile_worker._private_tasks where identifier = 'automation_sale_order')
+    `.execute(api.db);
+    expect(saleJobs.map((job) => job.payload.inboundEventId)).toEqual([saleEvent.id]);
+    // Answered twice: the app reads the questions again.
+    expect(await answer(aboutVase.id, { answer: 'skip' })).toMatchObject({
+      status: 409,
+      error: { code: 'invalid_state_transition' },
+    });
+    // Every answer the app can send is one the server takes.
+    expect(INSTALLED_APP.answers).toEqual(['same_item', 'new_item', 'skip']);
+    expect(await questions()).toEqual([]);
+    // No answer made an item, and none of hers is gone.
+    expect(await count()).toBe(4);
+  });
+});
