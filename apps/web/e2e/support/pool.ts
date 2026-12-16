@@ -6,6 +6,7 @@
 import type { components } from '@listora/api-contract/types';
 import type { Page, Route } from '@playwright/test';
 
+import { askForTheCode } from './sign-in.ts';
 import { POOL, POOL_ENDPOINT, POOL_ORIGIN } from './sites.ts';
 
 type Schemas = components['schemas'];
@@ -252,7 +253,7 @@ export class FakePool {
 export async function signInOnPoolSite(page: Page, path = NO_SCREEN_PATH): Promise<void> {
   await page.goto(`${POOL_ORIGIN}${path}`);
   await page.getByLabel('Email').fill(POOL_EMAIL);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await askForTheCode(page);
   await page.getByLabel('Code from the email').fill(POOL_CODE);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('navigation', { name: 'Listora' }).waitFor();

@@ -13,6 +13,7 @@ import {
   signInOnPoolSite,
   standInAnswer,
 } from './support/pool.ts';
+import { askForTheCode } from './support/sign-in.ts';
 import { POOL, POOL_ENDPOINT, POOL_ORIGIN } from './support/sites.ts';
 
 const MINUTE = 60_000;
@@ -69,7 +70,7 @@ test('signing in with the emailed code, on the production build under its header
   );
 
   await page.getByLabel('Email').fill(`  ${POOL_EMAIL.toUpperCase()} `);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
+  await askForTheCode(page);
   await expect(
     page.getByText(`If ${POOL_EMAIL} can sign in to Listora, a code is on its way to that inbox.`),
   ).toBeVisible();

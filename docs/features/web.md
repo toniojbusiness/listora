@@ -66,6 +66,11 @@ Tests sit next to the code, as everywhere. A component test draws on jsdom with 
 service and an API that live in the test. A tool's test starts with
 `// @vitest-environment node`.
 
+That API answers at once, so a test that reads what an answer brings without waiting for it
+(`getByText` where `findByText` is meant) passes on a fast computer and fails now and then on a
+busy CI runner. `LISTORA_WEB_TEST_API_DELAY_MS=150 npm run test:web` holds every answer back
+that long and shows each such test; run it when a web test is added or flakes.
+
 ## TypeScript
 
 `apps/web/tsconfig.json` points at two projects, so the root `tsc --build` checks both:

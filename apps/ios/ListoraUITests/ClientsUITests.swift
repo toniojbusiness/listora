@@ -111,14 +111,16 @@ final class ClientsUITests: XCTestCase {
         try shot("to-sort")
         try move(to: client, typingCodes: false)
         try require(secondRow.waitForNonExistence(timeout: 15), "the moved items stayed under To sort")
-        try await requireCode("\(letters)001", of: second.id, api)
-        try await requireCode("\(letters)002", of: first.id, api)
 
-        // The third goes without a code: the one the seller wrote down is typed.
+        // The third goes without a code: the one the seller wrote down is typed. She ticks it and
+        // taps Move while "2 items moved" is still up: the confirmation shows above Move, where
+        // it does not take the tap (over Move it did; CI run 49663748254).
         app.buttons["clients.item.\(third.id)"].tap()
         try move(to: client, typingCodes: true)
         let field = app.textFields["clients.code.field.\(third.id)"]
         try require(field.waitForExistence(timeout: 15), "the codes were not asked for after the move")
+        try await requireCode("\(letters)001", of: second.id, api)
+        try await requireCode("\(letters)002", of: first.id, api)
 
         // A code another item has is refused with a warning.
         try require(field.typeChecked("\(letters)001"))
