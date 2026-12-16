@@ -148,7 +148,9 @@ seller marked as sold comes in with what Depop still shows of it. Code:
   (`sold_elsewhere_found`), the worker logs `sold_elsewhere_read` with the same counts, and it
   never runs again.
 - **A read that fails does not hold up the sales.** A check that asked for the marked listings
-  and failed counts (`sold_elsewhere_attempts`), except one that needs a relink. After three,
+  and failed counts (`sold_elsewhere_attempts`) when the failure may be the sold list's: a page
+  Listora could not read, one that took too long, Depop's own error. A check that never
+  reached Depop, was put off or stopped, or needs a relink does not count. After three,
   the read is given up (`sold_elsewhere_given_up`, an error line for the operator) and the
   checks read the sales alone again. An operator sets the count back to 0 to try again. An app
   whose scripts are older than the question answers the orders alone: the read stays owed, not

@@ -71,6 +71,7 @@ import {
   type ItemStatus,
   type JsonArray,
   type JsonObject,
+  type ListingStatus,
   type SaleStatus,
 } from '@listora/db';
 import type { ListedListing } from '@listora/marketplaces';
@@ -157,6 +158,8 @@ export function soldItemMaker(deps: SoldItemDependencies): SoldItemMaker<Prepare
 const SOLD: readonly ItemStatus[] = ['sold_pending_delist', 'sold', 'shipped'];
 /** A sale that was undone is no sale of its items any more. */
 const UNDONE_SALE_STATUSES = ['canceled', 'returned'] as const satisfies readonly SaleStatus[];
+/** A listing in these states is not up on its marketplace: ended, or never posted. */
+const NEVER_UP: readonly ListingStatus[] = ['ended', 'draft'];
 /** Every item that is not archived: the ones a code can name. */
 const KEPT = ITEM_STATUSES.filter((status) => status !== 'archived');
 
@@ -165,8 +168,9 @@ interface CodeHolder {
   itemId: string;
   sold: boolean;
   /**
-   * It has a listing on the sold listing's marketplace: any at all for an item that sold, one
-   * that is not ended for an item still for sale.
+   * It has a listing on the sold listing's marketplace: any at all for an item that sold; for
+   * an item still for sale, one that is or was up there and has not ended (a draft never
+   * posted is no listing of the garment yet).
    */
   listedThere: boolean;
   /** A sale of it stands. */
@@ -277,28 +281,26 @@ async function standingsOf(
   const { source } = prepared;
   const ids = items.map((item) => item.id);
   if (ids.length === 0) return [];
-  const [listings, sales] = await Promise.all([
-    trx
-      .selectFrom('marketplace_listing')
-      .select(['item_id', 'status'])
-      .where('account_id', '=', source.accountId)
-      .where('item_id', 'in', ids)
-      .where('marketplace', '=', source.marketplace)
-      .execute(),
-    trx
-      .selectFrom('sale_item')
-      .innerJoin('sale', (on) =>
-        on
-          .onRef('sale.account_id', '=', 'sale_item.account_id')
-          .onRef('sale.id', '=', 'sale_item.sale_id'),
-      )
-      .select('sale_item.item_id')
-      .distinct()
-      .where('sale_item.account_id', '=', source.accountId)
-      .where('sale_item.item_id', 'in', ids)
-      .where('sale.status', 'not in', UNDONE_SALE_STATUSES)
-      .execute(),
-  ]);
+  const listings = await trx
+    .selectFrom('marketplace_listing')
+    .select(['item_id', 'status'])
+    .where('account_id', '=', source.accountId)
+    .where('item_id', 'in', ids)
+    .where('marketplace', '=', source.marketplace)
+    .execute();
+  const sales = await trx
+    .selectFrom('sale_item')
+    .innerJoin('sale', (on) =>
+      on
+        .onRef('sale.account_id', '=', 'sale_item.account_id')
+        .onRef('sale.id', '=', 'sale_item.sale_id'),
+    )
+    .select('sale_item.item_id')
+    .distinct()
+    .where('sale_item.account_id', '=', source.accountId)
+    .where('sale_item.item_id', 'in', ids)
+    .where('sale.status', 'not in', UNDONE_SALE_STATUSES)
+    .execute();
   const withSale = new Set(sales.map((sale) => sale.item_id));
   return items.map((item) => {
     const sold = SOLD.includes(item.status);
@@ -306,7 +308,7 @@ async function standingsOf(
       itemId: item.id,
       sold,
       listedThere: listings.some(
-        (listing) => listing.item_id === item.id && (sold || listing.status !== 'ended'),
+        (listing) => listing.item_id === item.id && (sold || !NEVER_UP.includes(listing.status)),
       ),
       hasSale: withSale.has(item.id),
     };

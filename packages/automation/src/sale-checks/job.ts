@@ -78,7 +78,7 @@ export interface SaleCheckDependencies {
   logger: Logger;
   /** The deadline of one check (default 5 minutes). */
   timeoutMs?: number;
-  /** Where the check runs, for `prepareSaleCheck`. */
+  /** Whether a check may carry the read of the listings sold with no order (`BackgroundRoom`). */
   backgroundRoom?: BackgroundRoom;
 }
 
@@ -97,6 +97,25 @@ export type BackgroundRoom = (
  * a sold list Listora cannot read must not keep the connection's sale checks from working.
  */
 export const SOLD_ELSEWHERE_MAX_ATTEMPTS = 3;
+
+/**
+ * Failures that say nothing of the sold list, so they never count toward giving its read up:
+ * the marketplace was not reached, or the check was put off or stopped before it finished. A
+ * session to relink is another (`challenged`). What does count is the reader's own trouble: a
+ * page it could not read, one that took too long, or the marketplace's error for it.
+ */
+const SAYS_NOTHING_OF_THE_READ: ReadonlySet<string> = new Set([
+  'unreachable',
+  'browser_unavailable',
+  'rate_limited',
+  'automation_paced',
+  'automation_busy',
+  'aborted',
+  'phone_stopped',
+  'interrupted',
+  'no_session',
+  'stopped_for_check',
+]);
 
 /** Orders from a little before the last check, in case one showed up late. */
 const OVERLAP_MS = 24 * 3_600_000;
@@ -372,8 +391,10 @@ export async function recordSaleCheckFailure(
   const outcome = challenged ? 'challenge' : 'failed';
   await finishRun(db, prepared, { outcome, error: failure });
   if (prepared.kind === 'history') return;
-  // A session to relink says nothing of the sold list: the read is asked for again after it.
-  if (prepared.soldElsewhere && !challenged) await countSoldElsewhereAttempt(deps, prepared);
+  // Only a failure the sold list may have caused counts toward giving its read up.
+  if (prepared.soldElsewhere && !challenged && !SAYS_NOTHING_OF_THE_READ.has(failure.code)) {
+    await countSoldElsewhereAttempt(deps, prepared);
+  }
   await recordReadFailed(db, readTarget(prepared), readFailure(error));
   await finish(db, prepared.key, {
     outcome,

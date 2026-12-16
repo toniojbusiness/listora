@@ -22,6 +22,7 @@ import type {
   SoldRead,
 } from '@listora/marketplaces';
 
+import { AutomationReadError } from '../adapter/automation-adapter.ts';
 import { linkAutomationSession } from '../link.ts';
 import { automationProfile } from '../profiles.ts';
 import { loadAutomationSettings } from '../settings.ts';
@@ -67,7 +68,7 @@ describe('the read of the listings sold with no order (real Postgres)', () => {
   /** What the marketplace shows, and what the adapter was asked. */
   let shop: {
     orders: RemoteOrder[];
-    soldElsewhere: SoldElsewhereListing[] | null | 'fails';
+    soldElsewhere: SoldElsewhereListing[] | null | 'fails' | 'unreachable';
     asked: { read: 'orders' | 'sold'; since: Date | null }[];
   };
   const vault = new SessionVault({
@@ -91,6 +92,11 @@ describe('the read of the listings sold with no order (real Postgres)', () => {
               shop.asked.push({ read: 'sold', since });
               if (shop.soldElsewhere === 'fails') {
                 return Promise.reject(new Error('the sold list could not be read'));
+              }
+              if (shop.soldElsewhere === 'unreachable') {
+                return Promise.reject(
+                  new AutomationReadError('unreachable', 'read your sales', 'no network'),
+                );
               }
               return Promise.resolve({ orders: shop.orders, soldElsewhere: shop.soldElsewhere });
             },
@@ -288,6 +294,12 @@ describe('the read of the listings sold with no order (real Postgres)', () => {
   });
 
   it('is given up after a few checks that failed with it, so her sale checks work again', async () => {
+    // A check that could not reach Depop says nothing of her sold list: it is not counted.
+    shop.soldElsewhere = 'unreachable';
+    for (let offline = 0; offline < SOLD_ELSEWHERE_MAX_ATTEMPTS + 1; offline += 1) await check();
+    expect(await schedule()).toMatchObject({ last_outcome: 'failed', sold_elsewhere_attempts: 0 });
+    shop.asked = [];
+
     shop.soldElsewhere = 'fails';
     for (let attempt = 1; attempt <= SOLD_ELSEWHERE_MAX_ATTEMPTS; attempt += 1) {
       await check();
