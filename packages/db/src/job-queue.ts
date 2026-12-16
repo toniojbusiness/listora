@@ -30,6 +30,8 @@ export interface BackgroundJob {
   readonly jobKey: string;
   /** When the job may run; now when absent. */
   readonly runAt?: Date;
+  /** Graphile runs lower numbers first among the jobs a runner can take; 0 when absent. */
+  readonly priority?: number;
 }
 
 /**
@@ -43,7 +45,8 @@ export async function addJob(executor: DbExecutor, job: BackgroundJob): Promise<
       payload => ${JSON.stringify(job.payload)}::json,
       max_attempts => ${JOB_MAX_ATTEMPTS},
       job_key => ${job.jobKey},
-      run_at => ${job.runAt ?? null}::timestamptz
+      run_at => ${job.runAt ?? null}::timestamptz,
+      priority => ${job.priority ?? 0}::integer
     )
   `.execute(executor);
 }

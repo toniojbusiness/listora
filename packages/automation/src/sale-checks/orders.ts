@@ -133,15 +133,40 @@ const orderEventSchema = z.object({
 });
 type OrderEvent = z.infer<typeof orderEventSchema>;
 
-/** Queues the worker's job for an order's new inbound event, in the caller's transaction. */
+/**
+ * Graphile runs lower numbers first. A sale a check found (`poll`) is recorded ahead of the
+ * orders of the seller's sales history: its delists elsewhere start only once it is recorded,
+ * and until then the item can sell a second time there. A history order starts none, and a
+ * first read hands over hundreds of them, each with its sold listing's photos to fetch: a found
+ * sale waits only for the few already being recorded.
+ */
+export const SALE_ORDER_PRIORITY = { poll: -10, history: 0 } as const;
+
+/** What of an order says whether it is a sale to act on or the seller's sales history. */
+export interface OrderTiming {
+  /** The connection whose sale check found it. */
+  connectionId: string | undefined;
+  soldAt: Date;
+  /** Whether the marketplace shows it shipped; undefined when its pages don't say. */
+  shipped: boolean | undefined;
+}
+
+/**
+ * Queues the worker's job for an order's new inbound event, in the caller's transaction. The
+ * worker runs these jobs on a runner of their own (`urgentTasks`, @listora/operations), so a
+ * sale never waits behind an import's photos or its settling.
+ */
 export async function queueSaleOrder(
   executor: DbExecutor,
   payload: SaleOrderJobPayload,
+  order: OrderTiming,
 ): Promise<void> {
+  const source = await detectedBy(executor, payload.accountId, order);
   await addJob(executor, {
     task: SALE_ORDER_TASK,
     payload: { ...payload },
     jobKey: `inbound:${payload.inboundEventId}`,
+    priority: SALE_ORDER_PRIORITY[source],
   });
 }
 
@@ -281,7 +306,11 @@ async function settleOrder(
       },
       { adapters: deps.adapters },
     );
-  const source = await detectedBy(trx, payload.accountId, order);
+  const source = await detectedBy(trx, payload.accountId, {
+    connectionId: order.connectionId,
+    soldAt: new Date(order.soldAt),
+    shipped: order.shipped,
+  });
   let sale = await record(
     order.items.map((item) => ({
       externalListingId: item.externalListingId,
@@ -383,19 +412,19 @@ export const UNSHIPPED_BEFORE_HISTORY_MS = 7 * 24 * 3_600_000;
  * the sale check's: the seller ships it now.
  */
 async function detectedBy(
-  trx: DbTransaction,
+  executor: DbExecutor,
   accountId: string,
-  order: OrderEvent,
+  order: OrderTiming,
 ): Promise<'poll' | 'history'> {
   if (order.connectionId === undefined) return 'poll';
-  const schedule = await trx
+  const schedule = await executor
     .selectFrom('sale_check_schedule')
     .select('history_until')
     .where('account_id', '=', accountId)
     .where('connection_id', '=', order.connectionId)
     .executeTakeFirst();
   if (schedule === undefined) return 'poll';
-  const soldAt = new Date(order.soldAt).getTime();
+  const soldAt = order.soldAt.getTime();
   const historyEnds = schedule.history_until.getTime();
   if (soldAt >= historyEnds) return 'poll';
   const toShip = order.shipped === false && soldAt >= historyEnds - UNSHIPPED_BEFORE_HISTORY_MS;

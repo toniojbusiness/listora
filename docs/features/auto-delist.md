@@ -93,6 +93,10 @@ The target: every other listing of the item delisted and confirmed **under a min
 Listora sees the sale (the delist run starts in the transaction that records it). How it gets
 there:
 
+- **Recorded at once.** The target's clock starts when the sale is recorded, so the time before
+  that is time the item can sell a second time. A sale a check found is recorded in a pool of
+  its own on the worker, never behind an import's photos or its settling, and ahead of the
+  orders of the sales history ([performance.md](performance.md#worker)).
 - **Delists first, side by side.** Each delist is urgent: on the worker's own pool, ahead of
   routine changes on the seller's iPhone (`priority`), and each marketplace in a lane of its own
   on the phone, so Depop, Mercari, and Poshmark delist at once while eBay ends through its API.

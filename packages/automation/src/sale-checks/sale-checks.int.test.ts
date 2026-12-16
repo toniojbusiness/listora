@@ -455,6 +455,38 @@ describe('sale checks (real Postgres, headless Chromium)', () => {
     expect(await pushes()).toEqual([]);
   });
 
+  it('queues a sale it found ahead of the orders of the sales history', async () => {
+    const { connectionId } = await link();
+    await connectedSinceYesterday(connectionId);
+    // One order from before Listora was connected, read in the same check as a sale since.
+    const before = site.sell(
+      site.seed({
+        seller: accountId,
+        sku: `SKU-${accountId}-old`,
+        title: 'Old jacket',
+        description: 'Red.',
+        priceCents: 2000,
+      }),
+      new Date(Date.now() - 3 * 24 * HOUR),
+    ).id;
+    const since = soldOnSite(1)[0] ?? '';
+
+    await check(connectionId);
+    // Graphile runs the lower number first: the sale to act on never waits behind the history.
+    const { rows } = await sql<{ order: string; priority: number }>`
+      select event.payload->>'externalOrderId' as "order", job.priority
+      from graphile_worker._private_jobs as job
+      join inbound_event as event on event.id = (job.payload->>'inboundEventId')::uuid
+      where event.account_id = ${accountId} and job.task_id =
+        (select id from graphile_worker._private_tasks where identifier = ${SALE_ORDER_TASK})
+    `.execute(database.db);
+    expect(Object.fromEntries(rows.map((row) => [row.order, row.priority]))).toEqual({
+      [since]: -10,
+      [before]: 0,
+    });
+    await clearJobs();
+  });
+
   it('reads the whole sales history again after an unlink and a relink, and records it anew', async () => {
     // Sold items made as @listora/imports makes them: items only the marketplace brought in.
     const maker: SoldItemMaker<SoldItemSource> = {

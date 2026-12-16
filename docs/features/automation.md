@@ -171,7 +171,10 @@ from the app
 - **Sale checks** (`sale-checks/`). Each automation connection has a `sale_check_schedule` row.
   A check reads the seller's sold orders through their session and hands each new one to the
   sale intake: in one transaction, an `inbound_event` (source `poll`, one per order) and the
-  worker's `automation_sale_order` job (`sale-checks/orders.ts`). The worker records the sale
+  worker's `automation_sale_order` job (`sale-checks/orders.ts`). That job runs in a pool of its
+  own on the worker, apart from photos, analyses, and an import's settling, and a sale to act on
+  is queued ahead of the orders of the sales history, so a found sale and its delists never wait
+  behind an import ([performance.md](performance.md#worker)). The worker records the sale
   there (`recordSale`, [ebay-notifications.md](ebay-notifications.md)) when a line is a Listora
   listing, which starts its auto-delist ([auto-delist.md](auto-delist.md)); a sale of a listing
   Listora doesn't have becomes a sold item of its own (the seller's sales history,
