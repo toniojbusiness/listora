@@ -218,15 +218,42 @@ describe('client codes on imported listings (real Postgres)', () => {
     expect(next).toBe('JR011');
   });
 
-  it('keeps two listings of one marketplace that carry one code as two items, the second without a code', async () => {
-    const { entries } = await harness.run('depop', [
+  /** The seller's answer to the import's question about `listing`. */
+  async function answers(
+    importId: string,
+    listing: string,
+    answer: Parameters<typeof answerImportQuestion>[2],
+  ) {
+    const entry = await harness.db
+      .selectFrom('listing_import_entry')
+      .select('id')
+      .where('import_id', '=', importId)
+      .where('external_listing_id', '=', listing)
+      .executeTakeFirstOrThrow();
+    await answerImportQuestion(
+      harness.db,
+      { accountId: harness.accountId, userId: harness.userId, importId, entryId: entry.id },
+      answer,
+    );
+    return harness.settled(importId);
+  }
+
+  it('asks about a second listing of one marketplace that carries one code, and keeps it as an item without the code when the seller says it is another', async () => {
+    const importId = await harness.imported('depop', [
       coded('first', 'JR005'),
       coded('second', 'JR005'),
     ]);
+    const asked = await harness.settled(importId);
+    // Two listings, one code: never a second item by itself.
+    expect(asked.entries.map((entry) => entry.outcome)).toEqual(['imported', 'needs_you']);
+    expect((await items()).map((item) => item.client_code)).toEqual(['JR005']);
+
+    // "It's a different item": both are kept as two items, not merged and neither renumbered.
+    const { entries } = await answers(importId, 'second', { answer: 'new_item' });
     expect(entries.map((entry) => entry.outcome)).toEqual(['imported', 'imported']);
     const [client] = await clients();
     const found = await items();
-    // Not merged, and neither renumbered: one has the code, the other waits for the seller.
+    // One has the code, the other waits for the seller.
     expect(found.map((item) => [item.ownership, item.client_id, item.client_code])).toEqual([
       ['client', client?.id, 'JR005'],
       ['client', client?.id, null],
@@ -240,8 +267,16 @@ describe('client codes on imported listings (real Postgres)', () => {
       },
     ]);
 
-    // The same when the second one comes with a later import.
-    await harness.run('depop', [coded('third', 'JR005')]);
+    // The same when the second one comes with a later import that still shows the first.
+    const later = await harness.imported('depop', [
+      coded('first', 'JR005'),
+      coded('third', 'JR005'),
+    ]);
+    expect((await harness.settled(later)).entries.map((entry) => entry.outcome)).toEqual([
+      'already_listed',
+      'needs_you',
+    ]);
+    await answers(later, 'third', { answer: 'new_item' });
     expect((await items()).map((item) => item.client_code)).toEqual(['JR005', null, null]);
     // A code Listora gives out now is a new one.
     const next = await inTransaction(harness.db, (trx) =>
@@ -400,7 +435,7 @@ describe('client codes on imported listings (real Postgres)', () => {
     ]);
   });
 
-  it('keeps a listing whose code is on a sold item as an item of its own, without the code', async () => {
+  it('asks about a listing whose code is on a sold item, and keeps it as an item of its own, without the code, when the seller says it is another', async () => {
     await harness.run('depop', [coded('d-sold', 'JR055', { title: 'Green rain coat' })]);
     const [sold] = await items();
     await harness.db
@@ -408,8 +443,9 @@ describe('client codes on imported listings (real Postgres)', () => {
       .set({ status: 'sold' })
       .where('id', '=', sold?.id ?? '')
       .execute();
-    // Still for sale on Poshmark with the same code: never added to the item that sold.
-    const { entries } = await harness.run('poshmark', [
+    // Still for sale on Poshmark with the same code: never added to the item that sold, and
+    // never a new item, by itself.
+    const importId = await harness.imported('poshmark', [
       harness.listing(
         'p-sold',
         { title: 'Green rain coat', description: 'Worn once.\n\nJR055' },
@@ -417,6 +453,12 @@ describe('client codes on imported listings (real Postgres)', () => {
         'd-sold',
       ),
     ]);
+    expect((await harness.settled(importId)).entries).toMatchObject([{ outcome: 'needs_you' }]);
+    expect((await items()).map((item) => [item.status, item.client_code])).toEqual([
+      ['sold', 'JR055'],
+    ]);
+    // "It's a different item".
+    const { entries } = await answers(importId, 'p-sold', { answer: 'new_item' });
     expect(entries).toMatchObject([{ outcome: 'imported' }]);
     expect((await items()).map((item) => [item.status, item.ownership, item.client_code])).toEqual([
       ['sold', 'client', 'JR055'],

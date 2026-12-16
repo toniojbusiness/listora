@@ -15,6 +15,7 @@ import { inTransaction } from '@listora/db';
 import { createLogger } from '@listora/shared';
 import { describe, expect, it } from 'vitest';
 
+import { answerImportQuestion } from './resolve.ts';
 import { createSoldItem } from './sold.ts';
 import { sortImportedItems } from './sort-existing.ts';
 import { importHarness } from './test-support.ts';
@@ -320,9 +321,38 @@ describe('what the seller set up stays as it is (real Postgres)', () => {
     it('2. keep a code she typed when a new listing carries the same code', async () => {
       const mine = await setUp();
       const before = await items();
-      // A second Depop listing with the code she typed on another item.
-      const { entries } = await harness.run('depop', [depop('second', 'JR300')]);
-      expect(entries).toMatchObject([{ outcome: 'imported' }]);
+      // A second Depop listing with the code she typed on another item, whose own is still up.
+      const importId = await harness.imported('depop', [
+        depop('second', 'JR300'),
+        depop('typed', 'JR202'),
+      ]);
+      const asked = await harness.settled(importId);
+      // Never a new item by itself, and never joined by itself: she is asked.
+      expect(asked.entries).toMatchObject([
+        { external_listing_id: 'second', outcome: 'needs_you' },
+        { external_listing_id: 'typed', outcome: 'already_listed' },
+      ]);
+      expect(await items()).toEqual(before);
+
+      // "It's a different item".
+      const question = await harness.db
+        .selectFrom('listing_import_entry')
+        .select('id')
+        .where('import_id', '=', importId)
+        .where('external_listing_id', '=', 'second')
+        .executeTakeFirstOrThrow();
+      await answerImportQuestion(
+        harness.db,
+        {
+          accountId: harness.accountId,
+          userId: harness.userId,
+          importId,
+          entryId: question.id,
+        },
+        { answer: 'new_item' },
+      );
+      const { entries } = await harness.settled(importId);
+      expect(entries).toMatchObject([{ outcome: 'imported' }, { outcome: 'already_listed' }]);
       const made = entries[0]?.item_id ?? '';
       // Hers keeps the code; the new item is the same client's and waits without one.
       expect(await item(mine.typed)).toMatchObject({
