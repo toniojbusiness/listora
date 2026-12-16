@@ -1,5 +1,10 @@
 import { isListingImportJobPayload, LISTING_IMPORT_APPLY_TASK } from '@listora/automation';
-import { applyListingImport } from '@listora/imports';
+import {
+  applyListingImport,
+  IMPORTED_ITEM_SORT_TASK,
+  queueImportedItemSort,
+  sortImportedItems,
+} from '@listora/imports';
 
 import type { WorkerFeature } from '../features.ts';
 import { importPhotoFetcher } from '../import-photos.ts';
@@ -10,6 +15,10 @@ import { importPhotoFetcher } from '../import-photos.ts';
  * they are, or asks the seller, and finishes the import once every listing is settled. Photos
  * come from the marketplaces' own image CDNs; plain http only from a local fake marketplace,
  * which development configures (`FAKE_*_URL`).
+ *
+ * And the one sort of the items imported before client codes were read from listings
+ * (`imported_item_sort`, queued at every start): it sorts the accounts the migration left owed
+ * and does nothing once none is.
  */
 export const feature: WorkerFeature = {
   jobs: ({ config, db, storage, logger }) => ({
@@ -27,6 +36,10 @@ export const feature: WorkerFeature = {
           payload,
         );
       },
+      [IMPORTED_ITEM_SORT_TASK]: async () => {
+        await sortImportedItems({ db, logger });
+      },
     },
+    start: () => queueImportedItemSort(db),
   }),
 };

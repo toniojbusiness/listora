@@ -10,7 +10,10 @@ KnownTodayCardKind:
   type: string
   description: |
     `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
-    `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
+    `ship`: a sold item that is not shipped. `sold_unrecorded`: a listing its marketplace shows
+    as sold while Listora has no sale of it (the seller marked it as sold there by hand, because
+    it sold somewhere else); the seller says where it sold with Mark as sold on the item, or
+    relists it. `reconnect`: a marketplace connection only the
     seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
     The cards about a client's pickup (docs/features/pickups.md), one per pickup:
     `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
@@ -18,7 +21,17 @@ KnownTodayCardKind:
     Every card is something the seller can do: Listora's
     own background problems (sale checks that fail or stall) are for the owner's alerts and the
     support views, never a card.
-  enum: [delist, ship, reconnect, review_drafts, give_back, finish_listing, pickup_heads_up]
+  enum:
+    [
+      delist,
+      ship,
+      sold_unrecorded,
+      reconnect,
+      review_drafts,
+      give_back,
+      finish_listing,
+      pickup_heads_up,
+    ]
 TodayUrgency:
   description: |
     A `KnownTodayUrgency`, or a level added after this client was built, which clients show
@@ -210,7 +223,8 @@ TodayCard:
   description: |
     One thing that needs the seller. A card exists only while its work is not done, so it is
     gone from the next summary once the work is finished. The kind's own property (`shipment`,
-    `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
+    `delist`, `connection`, `drafts`, or `pickup`) carries its facts; a `sold_unrecorded` card
+    has its `item` and says the rest in its `title` and `detail`.
   required: [id, kind, urgency, title, action]
   properties:
     id:

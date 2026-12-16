@@ -76,6 +76,18 @@ Accounts:
                        the accounts with a marketplace connection to that shop (its handle, any
                        case), with their Test mode
 
+Clients (docs/features/consignment.md, "From when a client's sales count"):
+  client-sales-from list --account ID
+                       each client of the account by number: the day its sales count from, or
+                       the moment it was added when none was set
+  client-sales-from set --account ID --client N --day YYYY-MM-DD --time-zone ZONE
+                        --actor <name> --reason <text>
+                       count client N's sales from that day on the seller's calendar (ZONE is
+                       the seller's IANA time zone, such as America/New_York); refused when a
+                       sale already paid out to the client sold before that day
+  client-sales-from set --account ID --client N --when-added --actor <name> --reason <text>
+                       count them from the moment the client was added again
+
 Account import (docs/features/account-import.md):
   import-copy check --run ID --account ID [--manifest SHA256]
                        queue a check of the copy staged under uploads/import/<run>/: the worker
@@ -88,7 +100,7 @@ Account import (docs/features/account-import.md):
                        job still waits, and what the account holds now: counts and totals only
 
 Options:
-  --day YYYY-MM-DD    a UTC day
+  --day YYYY-MM-DD    a UTC day (for client-sales-from: a day on the seller's calendar)
   --since, --until    a time (ISO 8601, for example 2026-10-26T18:00:00Z); --until excludes it
   --month YYYY-MM     a UTC calendar month
   --json              print the result as JSON
@@ -192,6 +204,18 @@ export type Command =
       readonly change: { readonly actor: string; readonly reason: string };
     }
   | { readonly name: 'account-find'; readonly shop: string; readonly json: boolean }
+  | { readonly name: 'client-sales-from-list'; readonly accountId: string; readonly json: boolean }
+  | {
+      readonly name: 'client-sales-from-set';
+      readonly accountId: string;
+      /** "Client 2": the client's number in the account. */
+      readonly clientNumber: number;
+      /** The day on the seller's calendar; `null`: from the moment the client was added. */
+      readonly day: string | null;
+      /** The seller's IANA time zone; with a day. */
+      readonly timeZone: string | undefined;
+      readonly change: { readonly actor: string; readonly reason: string };
+    }
   | {
       readonly name: 'import-copy-queue';
       readonly runId: string;
@@ -241,6 +265,9 @@ const OPTIONS = {
   sale: { type: 'string' },
   marketplace: { type: 'string' },
   shop: { type: 'string' },
+  client: { type: 'string' },
+  'time-zone': { type: 'string' },
+  'when-added': { type: 'boolean' },
   run: { type: 'string' },
   manifest: { type: 'string' },
   since: { type: 'string' },
@@ -452,6 +479,52 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
       const shop = typeof values.shop === 'string' ? values.shop.trim().replace(/^@/, '') : '';
       if (shop === '') throw new UsageError('--shop is required: the shop handle');
       return { name: 'account-find', shop, json: values.json === true };
+    }
+    case 'client-sales-from': {
+      if (action !== 'list' && action !== 'set') {
+        throw new UsageError('client-sales-from needs list or set');
+      }
+      expectArgs(command, rest, 0);
+      const account = optionalAccount(values);
+      if (action === 'list') {
+        allowOnly(command, values, ['account', 'json']);
+        if (account === undefined) throw new UsageError('--account is required');
+        return { name: 'client-sales-from-list', accountId: account, json: values.json === true };
+      }
+      allowOnly(command, values, [
+        'account',
+        'client',
+        'day',
+        'time-zone',
+        'when-added',
+        'actor',
+        'reason',
+      ]);
+      if (account === undefined) throw new UsageError('--account is required');
+      const client = typeof values.client === 'string' ? values.client : '';
+      if (!/^[1-9][0-9]{0,5}$/.test(client)) {
+        throw new UsageError('--client is required: the number of the client, such as 2');
+      }
+      const day = typeof values.day === 'string' ? values.day : undefined;
+      const whenAdded = values['when-added'] === true;
+      if ((day === undefined) === !whenAdded) {
+        throw new UsageError('client-sales-from set needs --day with --time-zone, or --when-added');
+      }
+      const timeZone = typeof values['time-zone'] === 'string' ? values['time-zone'] : undefined;
+      if (day !== undefined && timeZone === undefined) {
+        throw new UsageError("--time-zone is required with --day: the seller's time zone");
+      }
+      if (whenAdded && timeZone !== undefined) {
+        throw new UsageError('--when-added does not take --time-zone');
+      }
+      return {
+        name: 'client-sales-from-set',
+        accountId: account,
+        clientNumber: Number(client),
+        day: day ?? null,
+        timeZone,
+        change: parseChange(values),
+      };
     }
     case 'import-copy': {
       if (action !== 'check' && action !== 'load' && action !== 'status') {

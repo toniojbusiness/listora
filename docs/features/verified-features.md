@@ -11,6 +11,9 @@ Anything not verified is hidden:
 Poshmark's offers are the first case. No Poshmark account with offers has been tested yet, so
 Poshmark offer reads failed and showed the seller an error. Now Poshmark offers don't show at all.
 
+One exception, the owner's call: Poshmark's three reads are on for every seller, two of them
+ahead of their full live run ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision)).
+
 | Where                                                          | What                                                                            |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `packages/marketplaces/src/features.ts`                        | The list: the features, each marketplace's verified ones with their evidence    |
@@ -25,7 +28,7 @@ Poshmark offer reads failed and showed the seller an error. Now Poshmark offers 
 | `sale_checks`     | New sales found by reading the marketplace, which start their delists      | `enqueueSaleCheck`, `requestSaleCheck`, `dueSaleChecks`, `prepareSaleCheck`, the overdue mark and its push, Sync                |
 | `offers`          | Buyers' offers read into Tasks                                             | `queueOfferCheck`, `requestOfferChecks`, the offer checks and offers in the API, offer tasks, Sync                              |
 | `offer_answers`   | Accept, Decline, and Counter from Listora                                  | `offerActions` (an offer shows no answers, "Answer this offer in Depop."), `requestOfferAnswer`, the phone's claim              |
-| `listing_import`  | Importing existing listings as items                                       | `importsFrom` (Import listings, starting one, Sync's listing reads)                                                             |
+| `listing_import`  | Importing existing listings as items                                       | `importsFrom` (Import listings, starting one, Sync's listing reads), and the import's check of listings that left the shop      |
 | `listing_refresh` | Refreshing live listings on a schedule                                     | `canRefresh` and the refresh schedule; the app hides Settings > Listing refresh and the item's Refresh this item                |
 | `revise`          | Editing a live listing's details (title, description, aspects)             | `availableActions` (a live listing offers no `revise`), so `reviseListing` is refused before anything is queued                 |
 | `market_comps`    | The thrift scan's comparisons from the marketplace's public search         | `createScan` hands the iPhone no read, `saveScanComparison` answers `404`; the card shows no row                                |
@@ -70,7 +73,7 @@ The other listing actions (publish, price, end, relist) are not on this list. Th
   "Offers not read" banner. Sync still says "Couldn't check sales. Sync again to try again.",
   because the seller can act on that.
 - **A hidden overdue check sends nothing.** A hidden sale check is never marked overdue, so the
-  seller never gets "Open Listora to keep Poshmark in sync".
+  seller never gets "Open Listora to keep Vinted in sync".
 - **A marketplace with no verified read** is left out of a sync and its status. A verified
   read's status uses only its own records.
 
@@ -101,14 +104,15 @@ The tests run like this:
 - Vitest runs every test file with `all` (`packages/marketplaces/src/vitest-setup.ts`). That
   way, each feature's own tests test it whether or not it has passed live.
 - The gate's own tests switch to `verified` and back:
-  - `marketplace-features.int.test.ts` (API): the list, a sync without Poshmark, no hidden
-    offer reads, a failed read with no error, offers without answers and a refused answer, and
-    imports only from Depop and Mercari.
+  - `marketplace-features.int.test.ts` (API): the list, a sync without Vinted and without
+    Poshmark's offers, no hidden offer reads, a failed read with no error, offers without
+    answers and a refused answer, and imports only from Depop, Poshmark, and Mercari.
   - `phone/work.int.test.ts`: hidden work dropped unrun, and a hidden answer never sent.
-  - `sale-checks.int.test.ts`: no check, overdue mark, or push for Poshmark.
+  - `sale-checks.int.test.ts`: no check, overdue mark, or push for Vinted.
   - `marketplace-features.int.test.ts` also: no revise offered or queued on a live listing,
     while a draft still edits.
-  - `features.test.ts`: the list's evidence, what each feature requires, and the key.
+  - `features.test.ts`: the list's evidence, what each feature requires, the key, and
+    Poshmark's three reads with nothing that writes there by itself.
   - `cadence.test.ts`: refresh unavailable.
   - `price-drops.int.test.ts` (API) and `scheduler.int.test.ts` (price drops): Depop's drops
     shown and run for every seller, a hidden marketplace's listing neither planned nor dropped
@@ -118,7 +122,8 @@ The tests run like this:
 ## The verified list and its evidence
 
 Only live runs on real accounts count here. A run on a fake site or a recorded page doesn't. A
-write ran only on the captain's own accounts. Tristin's Depop shop was only ever read.
+write ran only on the captain's own accounts. A seller's live Depop shop was only ever read. Two
+rows are on without that run, by the owner's decision, and say so.
 
 | Marketplace | Feature                           | Verdict                                                                                                                                                                                                                                                                                                                                                                               |
 | ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -139,8 +144,9 @@ write ran only on the captain's own accounts. Tristin's Depop shop was only ever
 | Every one   | `revise`                          | Hidden: no revise has run live on any marketplace (see below)                                                                                                                                                                                                                                                                                                                         |
 | Depop       | `market_comps`                    | Hidden: the logged-out reader is tested on a recorded public search; its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                                                    |
 | Poshmark    | `offers`                          | Hidden: the live read failed (`element_missing`, 2026-10-28) on an account with no offers                                                                                                                                                                                                                                                                                             |
-| Poshmark    | `sales_history`, `sale_checks`    | Hidden: the checks run and read 0, but the account has never sold, so finding a sale was never proven                                                                                                                                                                                                                                                                                 |
-| Poshmark    | `listing_import`                  | Hidden: the only live run was on an empty closet                                                                                                                                                                                                                                                                                                                                      |
+| Poshmark    | `sales_history`                   | **Verified** 2026-12-16: a read-only history read on the seller's device read a real closet's sold listings: 14 sold orders on one page, each with its listing, sale day, and price, and no error. The closet shows no order number, payout, or fees, so there are no totals to match as on Depop                                                                                     |
+| Poshmark    | `sale_checks`                     | **On by the owner's decision** (2026-12-15), still to prove: the check's own script read a real closet's sold page (the history read above, 2026-12-16), but no check has found a new Poshmark sale live yet ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision))                                                                                                         |
+| Poshmark    | `listing_import`                  | **On by the owner's decision** (2026-12-15), still to prove: the only live run (2026-10-27) read the captain's closet, which had no listings for sale, to its end, and a closet record's shape on a public page; no closet with listings has been imported live yet ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision))                                                  |
 | Poshmark    | answers, refresh, `price_drops`   | Hidden: no live run                                                                                                                                                                                                                                                                                                                                                                   |
 | Poshmark    | `market_comps`                    | Hidden: the logged-out reader is tested on a recorded public search (2026-11-02); its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                                       |
 | eBay        | every feature                     | Hidden: no eBay connection has run live                                                                                                                                                                                                                                                                                                                                               |
@@ -165,6 +171,60 @@ Mark a feature verified only after a live end-to-end run proves it. Make one cha
 its entry to `VERIFIED_FEATURES`, with the date and what the run proved, and adds its row here.
 A Test mode run's passed entry in the owner's log (`npm run admin -- feature-tests`,
 [test-mode.md](test-mode.md)) is that evidence; the list still changes only in a reviewed PR.
+
+## Poshmark's reads: on by the owner's decision
+
+On 2026-12-15 the owner decided that Poshmark's reads go on from the server for every seller,
+with nothing for a seller to switch on, and that they are tested once, on the seller's own
+closet, after they are live. So `VERIFIED_FEATURES.poshmark` holds three entries, and two of
+them carry `stillToProve`: what no live run has shown yet. That field is the only way a feature
+is on ahead of its run; the list's test allows it on no other marketplace, and each entry loses
+it in the change that records its run.
+
+| Feature          | What ran live                                                                             | Still to prove                             |
+| ---------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `sales_history`  | 2026-12-16: a read-only history read of a real closet: 14 sold orders, one page, no error | Nothing                                    |
+| `sale_checks`    | 2026-12-16: the same script, on that read                                                 | A check that finds a new Poshmark sale     |
+| `listing_import` | 2026-10-27: the read ran to its end on a closet with no listings for sale                 | An import of a closet with listings for it |
+
+**What is on.** A sync reads a linked Poshmark closet's sold items and its listings for sale,
+on the seller's own device and session: the first sale check is the sales history (up to 25
+pages, 1,200 sold listings), each later one reads the newest sold pages, and an import brings
+in the listings for sale ([imports.md](imports.md)). Import listings offers Poshmark, and the
+price screen and the sourcing kit count Poshmark's sales.
+
+**What stays off.** Everything that would change something on Poshmark by itself: listing
+refresh (sharing to followers), offers and their answers, price drops, and Edit listing. They
+stay hidden until each passes live, as before.
+
+**What comes with finding a sale.** A sale starts its delists ([auto-delist.md](auto-delist.md)),
+as on every marketplace: a sale a check finds on Poshmark ends the item's listings on the
+seller's other shops, and a sale found elsewhere ends its Poshmark listing (Not For Sale). They
+run on the seller's device while Listora is open there, and are skipped on a read-only
+connection ([read-only.md](read-only.md)). The step itself, End, passed live on each shop on
+2026-10-27 (the table above); a delist that a Poshmark sale check started has not run live
+yet, which is part of what `sale_checks` has still to prove. A sale from the sales history
+ends nothing by itself ([sales.md](sales.md#sales-history)).
+
+**Known limits.**
+
+- The sale price is the listing's price: the closet shows no order, so what the buyer paid
+  (an accepted offer, a bundle) is not read, and the sale is recorded at what the sold listing
+  shows.
+- The sale day is the day the listing turned sold, and a sold listing is one order
+  ([poshmark.md](poshmark.md)).
+- Fees are the fee table's estimate. A client's statement with such a sale cannot be marked
+  paid until the seller types the payout Poshmark showed
+  ([consignment.md](consignment.md#estimated-fees)).
+- The closet does not say whether a sale shipped.
+
+**Switching it back off.** Remove the three entries from `VERIFIED_FEATURES.poshmark` (or
+revert the change that added them) and deploy. From that deploy no Poshmark read is queued, a
+read still waiting is dropped unrun, Poshmark leaves Sync and Import listings, and no seller is
+told anything. What the reads already brought in stays: the items, their Poshmark listings, and
+the sales. A single account that needs them back meanwhile gets them through Test mode
+([test-mode.md](test-mode.md)), which also turns on what writes, so its Poshmark connection is
+made read only first.
 
 ## Open items
 

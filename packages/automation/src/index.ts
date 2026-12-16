@@ -57,6 +57,20 @@ export {
 } from './imports/read.ts';
 export type { ImportReadDependencies, PreparedImportPage } from './imports/read.ts';
 export {
+  listingsTheReadDidNotShow,
+  MAX_LISTING_CHECKS,
+  prepareListingChecks,
+  queueListingChecks,
+  readAbsentListings,
+  recordListingChecks,
+} from './imports/reconcile.ts';
+export type {
+  ListingCheckRead,
+  ListingCheckSummary,
+  ListingCheckTarget,
+  PreparedListingChecks,
+} from './imports/reconcile.ts';
+export {
   isListingImportJobPayload,
   LISTING_IMPORT_APPLY_TASK,
   LISTING_IMPORT_READ_TASK,
@@ -236,6 +250,7 @@ export {
   orderEventPayload,
   queueSaleOrder,
   recordSaleOrder,
+  requeueSaleOrder,
   SALE_ORDER_TASK,
 } from './sale-checks/orders.ts';
 export type {

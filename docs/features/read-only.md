@@ -175,7 +175,8 @@ A protected shop (`protected_seller`) is one Listora only ever reads, whoever li
   until its first recorded seller, and the first one recorded was the owner's test shop, linked on
   that connection; see below.)
 
-Reads keep working on a read-only connection: imports, the listings and sold pages, sales
+Reads keep working on a read-only connection: imports, the listings and sold pages, the check of
+listings that left the shop ([imports.md](imports.md#listings-that-left-the-shop)), sales
 history, sale checks and sale detection, session checks, label reads, offer reads, and `verify`.
 
 ## One-off: the live Depop shop

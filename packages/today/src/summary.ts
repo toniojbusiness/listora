@@ -4,7 +4,7 @@
  * call, so the app can ask for it every time it opens.
  */
 import { loadDelistRuns } from '@listora/auto-delist';
-import { saleMoney, SOLD_ITEM_COST } from '@listora/sales';
+import { listingSoldUnrecorded, saleMoney, SOLD_ITEM_COST } from '@listora/sales';
 import type { DbExecutor } from '@listora/db';
 import { sql } from 'kysely';
 
@@ -14,9 +14,11 @@ import {
   reconnectCard,
   reviewDraftsCard,
   shipCard,
+  soldUnrecordedCard,
   type ConnectionFact,
   type DraftsFact,
   type ShipFact,
+  type SoldUnrecordedFact,
   type TodayCard,
   type TodayItemRef,
 } from './cards.ts';
@@ -30,6 +32,13 @@ import { loadSummarySettings } from './settings.ts';
 export const MAX_CARDS_PER_KIND = 50;
 
 const DAY_MS = 24 * 60 * 60_000;
+
+/**
+ * A sale a check handed over that still waits to be recorded holds back the question of where a
+ * sold listing sold for this long: the worker records it within moments, and one that waits
+ * longer is Listora's own problem, not a reason to keep quiet.
+ */
+const SALE_INTAKE_WAIT_MS = 60 * 60_000;
 
 export interface TodaySummary {
   generatedAt: Date;
@@ -52,9 +61,10 @@ export async function loadToday(
   now: Date,
   options: TodayOptions = {},
 ): Promise<TodaySummary> {
-  const [ship, delist, connections, drafts, sales, pickups] = await Promise.all([
+  const [ship, delist, unrecorded, connections, drafts, sales, pickups] = await Promise.all([
     shipFacts(executor, accountId),
     delistCards(executor, accountId),
+    soldUnrecordedFacts(executor, accountId, now),
     connectionFacts(executor, accountId),
     draftsFact(executor, accountId),
     saleMoneyFacts(executor, accountId, now),
@@ -63,6 +73,7 @@ export async function loadToday(
   const cards: TodayCard[] = [
     ...delist,
     ...ship.map((fact) => shipCard(fact, now)),
+    ...unrecorded.map(soldUnrecordedCard),
     ...connections.map(reconnectCard),
     ...pickups,
     ...[reviewDraftsCard(drafts)].filter((card) => card !== null),
@@ -152,6 +163,88 @@ async function shipFacts(executor: DbExecutor, accountId: string): Promise<ShipF
     location:
       row.location_code === null ? null : { code: row.location_code, label: row.location_label },
   }));
+}
+
+/**
+ * Listings their marketplace shows as sold with no sale to explain it, the longest sold first
+ * (docs/features/today.md, "Sold, with no sale"). A listing is one when all of this holds:
+ *
+ * - a read of its own page found it sold while Listora had no sale of its item, it still says
+ *   sold since, and no sale of the item was recorded since (`listingSoldUnrecorded`: the
+ *   seller's Mark as sold answers it, and so does relisting it);
+ * - its item is not sold, archived, or given back;
+ * - the marketplace's own sales were looked at since: a sale check of the listing's connection
+ *   that started after that read got through, and no sale of that marketplace still waits to be
+ *   recorded. So a listing a buyer just bought there is never asked about: its sale is recorded
+ *   first.
+ */
+async function soldUnrecordedFacts(
+  executor: DbExecutor,
+  accountId: string,
+  now: Date,
+): Promise<SoldUnrecordedFact[]> {
+  const rows = await executor
+    .selectFrom('marketplace_listing as listing')
+    .innerJoin('inventory_item as item', (join) =>
+      join
+        .onRef('item.account_id', '=', 'listing.account_id')
+        .onRef('item.id', '=', 'listing.item_id'),
+    )
+    .select([
+      'listing.id as listing_id',
+      'listing.marketplace',
+      'listing.connection_id',
+      'listing.sold_unrecorded_at',
+      'item.id as item_id',
+      'item.sku',
+      'item.title',
+    ])
+    .where('listing.account_id', '=', accountId)
+    .where(listingSoldUnrecorded('listing'))
+    .where('item.status', 'in', ['draft', 'ready', 'listed'])
+    .where('item.returned_on', 'is', null)
+    .orderBy('listing.sold_unrecorded_at')
+    .orderBy('listing.id')
+    .limit(MAX_CARDS_PER_KIND)
+    .execute();
+  const connectionIds = [
+    ...new Set(rows.flatMap((row) => (row.connection_id === null ? [] : [row.connection_id]))),
+  ];
+  if (connectionIds.length === 0) return [];
+  const [checks, waiting] = await Promise.all([
+    executor
+      .selectFrom('sale_check_run')
+      .select((eb) => ['connection_id', eb.fn.max('started_at').as('started_at')])
+      .where('account_id', '=', accountId)
+      .where('connection_id', 'in', connectionIds)
+      .where('kind', '=', 'scheduled')
+      .where('outcome', '=', 'succeeded')
+      .groupBy('connection_id')
+      .execute(),
+    executor
+      .selectFrom('inbound_event')
+      .select('marketplace')
+      .distinct()
+      .where('account_id', '=', accountId)
+      .where('marketplace', 'in', [...new Set(rows.map((row) => row.marketplace))])
+      .where('processed_at', 'is', null)
+      .where('created_at', '>', new Date(now.getTime() - SALE_INTAKE_WAIT_MS))
+      .execute(),
+  ]);
+  const checkedAt = new Map(checks.map((check) => [check.connection_id, check.started_at]));
+  const awaited = new Set(waiting.map((event) => event.marketplace));
+  return rows.flatMap((row) => {
+    const checked = row.connection_id === null ? undefined : checkedAt.get(row.connection_id);
+    if (checked === undefined || row.sold_unrecorded_at === null) return [];
+    if (checked < row.sold_unrecorded_at || awaited.has(row.marketplace)) return [];
+    return [
+      {
+        listingId: row.listing_id,
+        marketplace: row.marketplace,
+        item: { id: row.item_id, sku: row.sku, title: row.title },
+      },
+    ];
+  });
 }
 
 /**

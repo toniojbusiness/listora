@@ -178,22 +178,47 @@ docs/                   Architecture overview, roadmap, one doc per feature (doc
 ready for review starts it) and on every push to `main`. Branch pushes without a pull request
 do not run CI, so one commit never runs twice. Its jobs:
 
-| Job                                               | Runner               | When it does real work                                      |
-| ------------------------------------------------- | -------------------- | ----------------------------------------------------------- |
-| `Detect changed areas`                            | Linux                | Always; decides whether the iOS and image jobs build        |
-| `Backend static checks (Linux)`                   | Linux                | Always                                                      |
-| `Backend unit tests (Linux)`                      | Linux                | Always                                                      |
-| `Backend integration tests (Linux, shard N of 2)` | Linux, two of them   | Always                                                      |
-| `Backend check (Linux)`                           | Linux                | Always; passes when every backend job passed                |
-| `Web app (Linux)`                                 | Linux                | Always                                                      |
-| `Application image build and smoke test (Linux)`  | Linux                | Only when an image input changed; otherwise a passing no-op |
-| `iOS lint (Linux)`                                | Linux                | Only when an iOS input changed; otherwise skipped           |
-| `iOS build (macOS)`                               | macOS                | Only when an iOS input changed, after the lint passed       |
-| `iOS unit and package tests (macOS)`              | macOS                | Only when an iOS input changed, after the build             |
-| `iOS UI tests (macOS, shard N of 3)`              | macOS, three of them | Only when a UI test input changed; otherwise skipped        |
-| `iOS phone runtime tests (macOS)`                 | macOS                | Only when the bundled phone runtime is the one iOS change   |
-| `iOS checks`                                      | Linux                | Always; passes when every iOS job the change needed passed  |
-| `Prune superseded caches (Linux)`                 | Linux                | Pushes to `main` only                                       |
+| Job                                               | Runner             | When it does real work                                             |
+| ------------------------------------------------- | ------------------ | ------------------------------------------------------------------ |
+| `Detect changed areas`                            | Linux              | Always; decides whether the iOS, web, and image jobs do real work  |
+| `Backend static checks (Linux)`                   | Linux              | Always                                                             |
+| `Backend unit tests (Linux)`                      | Linux              | Always                                                             |
+| `Backend integration tests (Linux, shard N of 2)` | Linux, two of them | Always                                                             |
+| `Backend check (Linux)`                           | Linux              | Always; passes when every backend job passed                       |
+| `Web app (Linux)`                                 | Linux              | Every push to `main`; a pull request only when a web input changed |
+| `Application image build and smoke test (Linux)`  | Linux              | Only when an image input changed; otherwise a passing no-op        |
+| `iOS lint (Linux)`                                | Linux              | Only when an iOS input changed; otherwise skipped                  |
+| `iOS / Build (macOS)`                             | macOS              | Only when an iOS input changed, after the lint passed              |
+| `iOS / Unit and package tests (macOS)`            | macOS              | Only when an iOS input changed, after the build                    |
+| `iOS checks`                                      | Linux              | Always; passes when every iOS job the change needed passed         |
+| `Prune superseded caches (Linux)`                 | Linux              | Pushes to `main` only                                              |
+
+The iOS UI tests are not in this list: `.github/workflows/ios-nightly.yml` runs them once a
+night (the installed app rule below).
+
+**Installed app rule (December 2026; undo it on purpose).** A server change must reach `main`,
+and so the live server, as soon as the server checks pass, without waiting for a macOS runner.
+So on a pull request the iOS jobs run only when app source changed (`apps/ios/**`, or the
+hand-written part of the `ListoraAPI` Swift package), and then only the build and the unit and
+package tests. The Swift files `npm run contract:generate` writes, and the OpenAPI spec they come
+from, do not count as app source: a server change that adds a field to the contract regenerates
+them, and before this rule that alone started the whole iOS run. The three UI test shards have
+left the pull request: `iOS nightly` (`.github/workflows/ios-nightly.yml`) runs the build, the
+unit and package tests, and the UI shards once a night on `main` and when started by hand, so
+every iOS test still runs every night and none was removed or loosened. Start it by hand on the
+branch of a change to the app's screens before merging it:
+`gh workflow run ios-nightly.yml --ref <branch>`. Three facts are the reason: GitHub runs only
+about two macOS jobs at once for this repository; it cancels a job no runner took within 15
+minutes, which happened whenever several pull requests each asked for four of them; and the app
+installed on the seller's device cannot be updated for now, so the iOS tests of a pull request
+protect nothing that can ship today, while the server changes they held back for hours ship the
+minute they merge. What the rule costs: a change that breaks a UI test, or a contract change
+that the app's source no longer compiles against, is found the next night instead of on its
+pull request (the generated Swift itself is still compiled and tested on Linux by every
+pull request, in `npm run contract:check`). When the app can ship again, undo it in `ci.yml`:
+count `packages/api-contract/**` and `packages/e2e/**` as iOS inputs again in the `changes` job,
+and pass `ui: true` where it calls `ios-tests.yml`. The pull request that added this rule shows
+each line it changed.
 
 The backend check is `npm run check` split into jobs that run side by side, so its result takes
 about the longest of them instead of all of them in a row (about 18 minutes in one job before,
@@ -212,7 +237,13 @@ up, and is the server check Deploy personal waits for. Every job installs with
 `Web app (Linux)` runs the web app's tests (`npm run test:web`), builds it with the bundle guard
 (`npm run web:build`), then runs its browser tests on Chromium, WebKit, and Firefox against the local stack
 (`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). The web app's lint, type
-check, and format check are part of the static job.
+check, and format check are part of the static job. On a pull request it runs only when the
+change touches a web input (the `web` filter in the `changes` job): `apps/web/**`,
+`packages/api-contract/**` (the contract its pages call), `packages/e2e/**` (the local stack its
+browser tests start), `package.json`, `package-lock.json`, or `.github/workflows/ci.yml`.
+Otherwise it is skipped, so a server change does not wait about 25 minutes for the browsers.
+Every push to `main` runs it whatever changed, because a change to the API can break the pages
+that call it: `main` shows that within the half hour.
 
 **Cache rule.** The repository's Actions caches share 10 GB, past which GitHub evicts the least
 recently used. So only pushes to `main` save a cache, and pull requests restore `main`'s: the npm
@@ -238,17 +269,19 @@ The lint job runs `make ios-lint` on Linux, with the Linux builds of SwiftLint a
 the versions the macOS runners have (pinned with checksums in `ci.yml`), so a lint failure never
 reserves a macOS runner (7 of 58 failed macOS jobs in October 2026 failed only the lint). That
 SwiftLint build has no SourceKit and skips `statement_position`, whose layout SwiftFormat also
-enforces. The other iOS jobs run on macOS runners with Xcode 26.3, once the lint passed. One
+enforces. The other iOS jobs run on macOS runners with Xcode 26.3, once the lint passed. They are
+one workflow, `.github/workflows/ios-tests.yml`, that `ci.yml` and the nightly both call, so each
+job is written once (its checks read `iOS / <job>`). One
 build job runs `make ios-check-ats` (one `xcodebuild -showBuildSettings` per configuration) and
 `make ios-build-for-testing`, then hands the built tests (the products
-and their `.xctestrun`, as a tar that keeps file modes and symlinks) to the test jobs, which run
-side by side: the unit job runs `make ios-unit-test IOS_PREBUILT=1` (every test target but the
-UI tests; no backend), and each UI shard runs `make ios-ui-test IOS_PREBUILT=1
+and their `.xctestrun`, as a tar that keeps file modes and symlinks) to the test jobs: the unit
+job runs `make ios-unit-test IOS_PREBUILT=1` (every test target but the UI tests; no backend),
+and, in the nightly only, each UI shard runs `make ios-ui-test IOS_PREBUILT=1
 IOS_UI_SHARD=<n>/3` against its own local stack (`packages/e2e`), with Node (`npm ci`) and
-PostgreSQL 18 from Homebrew. The iOS result takes about the build plus the longest shard instead
-of the whole suite in a row (55 to 60 minutes in one job before, October 2026), with one build
-per run: macOS runners are shared by every open pull request, so their minutes are what make a
-run wait. `scripts/ios-ui-shard.sh` splits the UI test classes into shards of about equal running
+PostgreSQL 18 from Homebrew. The UI shards start after the unit job and run one at a time, so a
+run never asks for more than one macOS runner at once: macOS runners are shared by every open
+pull request, and a job left waiting for one is cancelled after 15 minutes. One build serves
+every test job of a run. `scripts/ios-ui-shard.sh` splits the UI test classes into shards of about equal running
 time, from the times in `scripts/ios-ui-test-seconds.tsv` (`scripts/ios-ui-shard.sh plan 3`
 shows the split; refresh the times with `scripts/ios-ui-shard.sh seconds <UI.xcresult>` when the
 shards drift apart). The build uses the Xcode compilation cache (`IOS_COMPILATION_CACHE` in the
@@ -277,15 +310,14 @@ screenshots, not a video (`IOS_UI_CAPTURE`, `scripts/ios-ui-capture.sh`): encodi
 every test competed for the runner's three cores with the simulator, the app, and the local stack.
 Pass `IOS_UI_CAPTURE=screenRecording` for a video of each test.
 
-**Phone runtime rule.** When the one iOS file a change touches is the bundled phone runtime
+**Phone runtime.** The bundled phone runtime
 (`apps/ios/Packages/Features/Sources/PhoneExecutionFeature/Resources/phone-runtime.js`, which
-`packages/automation/src/phone` builds; the backend check tests that code through the runtime),
-the build is followed by one `iOS phone runtime tests` job instead of the unit job and the UI
-shards: the phone execution package tests (`PhoneExecutionFeatureTests`), the app's
-`PhoneMarketplacePageIntegrationTests`, and `PhoneExecutionUITests` against the local stack, the
-only iOS tests that read the bundle (`IOS_UNIT_TESTS` and `IOS_UI_TESTS` in the Makefile). A
-change to any other iOS input runs the full jobs. About 3 in 10 merged pull requests touched
-`apps/ios` only through this file (October 2026).
+`packages/automation/src/phone` builds; the backend check tests that code through the runtime)
+is app source like any other file in `apps/ios`: a change to it runs the build and the unit and
+package tests, which include the phone execution package tests (`PhoneExecutionFeatureTests`)
+and the app's `PhoneMarketplacePageIntegrationTests`. `PhoneExecutionUITests`, the third set of
+tests that reads the bundle, runs with the other UI tests in the nightly. (Before the installed
+app rule, a change to this file alone ran those three sets in a job of their own.)
 
 **Tested tree rule.** A push to `main` whose tree is exactly the head of the pull request it
 merged (the pull request was up to date with `main`), and whose `iOS checks` passed on that head,
@@ -295,33 +327,37 @@ files already passed the iOS tests, so running them again would only repeat that
 A merge of a pull request that was behind `main` gets a tree no run has tested, and runs every
 iOS job its change needs. Pushes to `main` were about a third of all macOS minutes (October 2026).
 
-The build and unit jobs run only when the change touches a file the iOS build reads: `apps/ios/**` except
-Markdown, `packages/api-contract/**` (the OpenAPI spec and the generated `ListoraAPI` Swift
-package), `packages/shared/fixtures/listing-urls.json` (the listing URL fixtures the iOS parser
-is tested against), `packages/e2e/**` (the local stack), `Makefile`, `scripts/ios-*`, or
-`.github/workflows/ci.yml`. The UI shards run for the same files minus the ones no UI test can
-see: the listing URL fixtures, the unit and package test sources (`apps/ios/ListoraTests/**`,
-`apps/ios/Packages/**/Tests/**`), and the fixture generators (`apps/ios/Tools/**`). The filters
-are the `changes` job's. Other backend changes do not run them, though the UI tests run the
-backend: the backend job covers them, and the contract keeps the API and the app in step.
+The build and unit jobs run only when the change touches app source or a file the build and the
+unit tests read: `apps/ios/**` except Markdown, `packages/api-contract/swift/**` except the
+generated files in `Sources/ListoraAPI/Generated/` (so the `ListoraAPI` package's manifest, pins,
+generator configuration, and tests), `packages/shared/fixtures/listing-urls.json` (the listing
+URL fixtures the iOS parser is tested against), `Makefile`, `scripts/ios-*`,
+`.github/workflows/ci.yml`, or `.github/workflows/ios-tests.yml`. The filters are the `changes`
+job's. Backend changes do not run them, a change to the API contract included (the installed app
+rule above): the backend job covers the server, the contract check compiles the generated Swift,
+and the nightly compiles and tests the app against it.
 
-**Capacity rule.** The macOS runners are the scarce ones (an account runs only a few macOS jobs
-at once, and one iOS run uses up to four), so the iOS and image jobs build only when one of their
+**Capacity rule.** The macOS runners are the scarce ones (GitHub runs about two macOS jobs at
+once for this repository, and an iOS run uses one at a time), so the iOS and image jobs build only when one of their
 inputs changed, and one build serves every iOS test job. `iOS checks` and the image job still
 report a result every time, so they can be required checks; they fail, rather than passing, when
 change detection fails. When a build starts reading a new file, add it to its filter.
 
 Which jobs do real work, by change:
 
-| Change                           | Real work                                           |
-| -------------------------------- | --------------------------------------------------- |
-| iOS only (`apps/ios/**`)         | changes, backend, iOS                               |
-| iOS unit tests only              | changes, backend, iOS unit                          |
-| The bundled phone runtime only   | changes, backend, iOS build and phone runtime tests |
-| Backend only (`apps/api/src/**`) | changes, backend                                    |
-| Infra (`infra/**`, `Dockerfile`) | changes, backend, image                             |
-| Docs only                        | changes, backend                                    |
-| Draft pull request               | nothing until ready for review                      |
+| Change on a pull request                  | Real work                                           |
+| ----------------------------------------- | --------------------------------------------------- |
+| iOS only (`apps/ios/**`)                  | changes, backend, iOS lint, build, and unit tests   |
+| Backend only (`apps/api/src/**`)          | changes, backend                                    |
+| Backend with a change to the API contract | changes, backend, web, image (the bundled contract) |
+| Web only (`apps/web/**`)                  | changes, backend, web                               |
+| Infra (`infra/**`, `Dockerfile`)          | changes, backend, image                             |
+| Docs only                                 | changes, backend                                    |
+| Draft pull request                        | nothing until ready for review                      |
+
+A backend-only pull request has its result in about 10 minutes (the longer integration shard;
+December 2026), all of it on Linux runners, which never queue. A push to `main` adds the web
+job to the same list.
 
 Open a pull request as a draft while you are still pushing to it, and mark it ready once it is
 done: every push to a ready pull request starts a full run, and a run cancelled by the next push
@@ -334,7 +370,8 @@ result. Every job has a `timeout-minutes` limit.
 
 The full-stack end-to-end suite is separate: `.github/workflows/e2e-full.yml` runs
 `make e2e-full` on a macOS runner nightly and when started by hand, never on a pull request
-([docs/features/e2e.md](docs/features/e2e.md)).
+([docs/features/e2e.md](docs/features/e2e.md)). `iOS nightly` starts two hours after it, once it
+has finished, so the two never hold both macOS runners.
 
 Deploys are separate: `.github/workflows/deploy.yml` runs only when started by hand for `staging`
 or `prod`, and `.github/workflows/deploy-personal.yml` deploys `personal` (one reseller's own

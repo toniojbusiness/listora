@@ -241,6 +241,9 @@ describe('deploy personal workflow', () => {
   });
 });
 
+// A job that calls another workflow (`uses`) has no steps of its own: the workflow it calls is
+// a file in this directory too, so its jobs' steps are read with that file.
+type AnyJob = Omit<Job, 'steps'> & { steps?: Step[] };
 const workflowsDirectory = new URL('../../.github/workflows/', import.meta.url);
 const workflows = readdirSync(workflowsDirectory)
   .filter((file) => file.endsWith('.yml'))
@@ -248,7 +251,7 @@ const workflows = readdirSync(workflowsDirectory)
     file,
     jobs: (
       parse(readFileSync(new URL(file, workflowsDirectory), 'utf8')) as {
-        jobs: Record<string, Job>;
+        jobs: Record<string, AnyJob>;
       }
     ).jobs,
   }));
@@ -261,7 +264,7 @@ describe('OIDC token exposure', () => {
       Object.entries(jobs)
         .filter(([, job]) => job.permissions?.['id-token'] === 'write')
         .flatMap(([name, job]) =>
-          job.steps
+          (job.steps ?? [])
             .filter((step) => /\bnpm (ci|install|i)\b/.test(step.run ?? ''))
             .map((step) => [`${file} ${name}`, step.run?.trim()]),
         ),
@@ -290,7 +293,7 @@ describe('OIDC token exposure', () => {
       );
       const logins = workflows.flatMap(({ file: name, jobs }) =>
         Object.values(jobs).flatMap((job) =>
-          job.steps
+          (job.steps ?? [])
             .filter((step) => step.uses?.startsWith('aws-actions/configure-aws-credentials@'))
             .filter((step) => String(step.with?.['role-to-assume']).endsWith(`:role/${role}`))
             .map(() => name),

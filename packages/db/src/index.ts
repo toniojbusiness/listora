@@ -12,13 +12,27 @@ export {
   CLIENT_CODE_PATTERN,
   clientCodeTaken,
   ClientCodeAllocationError,
+  followItemCodes,
   formatClientCode,
+  leastUsedClientColor,
   lockClientCodes,
   MAX_CLIENT_CODE_NUMBER,
   MAX_CLIENT_NUMBER,
+  MAX_CLIENTS,
   noteClientCodeUsed,
   parseClientCode,
 } from './client-codes.ts';
+export {
+  ClientSalesFromError,
+  listClientSalesFrom,
+  setClientSalesFrom,
+} from './client-sales-from.ts';
+export type {
+  ClientSalesFrom,
+  ClientSalesFromChange,
+  ClientSalesFromRefusal,
+  ClientSalesFromRequest,
+} from './client-sales-from.ts';
 export { lockConnections } from './connection-locks.ts';
 export { createDatabase, createPool, inTransaction, parseSafeInteger } from './database.ts';
 export type { DatabaseOptions, DatabasePool, Db, DbExecutor, DbTransaction } from './database.ts';

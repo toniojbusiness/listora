@@ -13,7 +13,10 @@
  * - **Shipped.** The sold items become `shipped`; the seller may record what the label cost.
  * - **Canceled or returned.** The sale no longer stands. Its delists that reached no marketplace
  *   yet are canceled (`cancelUnsentDelists`), so a listing the seller wants to keep is not
- *   ended after all; the rest finish, and their read-backs say what is true. Each item that has
+ *   ended after all; the rest finish, and their read-backs say what is true. The listing the
+ *   item sold through, which said `sold` because the sale said so (`recordSale`), is `active`
+ *   again: Listora never took it down, and what its marketplace did with it since (kept it
+ *   sold, or put it back on sale) is a read's to say. Each item that has
  *   no other sale that stands goes back to `listed` (a listing is still active) or `ready`, and
  *   its relist decision is `pending`: Listora asks the seller whether to relist and where, and
  *   never relists by itself (the API's `decideSaleRelist` queues the relists the seller picks on
@@ -263,6 +266,7 @@ async function undoItemSale(
   // to relist.
   if (otherSale !== undefined) return { canceledDelists, relistPending: false, status: null };
 
+  await restoreSoldListing(trx, accountId, line.id);
   const active = await trx
     .selectFrom('marketplace_listing')
     .select('id')
@@ -280,6 +284,40 @@ async function undoItemSale(
     .where('id', '=', line.id)
     .execute();
   return { canceledDelists, relistPending: true, status: line.status === status ? null : status };
+}
+
+/**
+ * The listing the item sold through goes back to `active` when it still says what the sale made
+ * it say: `sold`, since the sale's time (`recordSale`). One a read found sold (its `ended_at` is
+ * the read's) stays sold: the marketplace said so itself.
+ */
+async function restoreSoldListing(
+  trx: DbTransaction,
+  accountId: string,
+  saleItemId: string,
+): Promise<void> {
+  await trx
+    .updateTable('marketplace_listing as listing')
+    .set({ status: 'active', ended_at: null })
+    .where('listing.account_id', '=', accountId)
+    .where('listing.status', '=', 'sold')
+    .where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('sale_item')
+          .innerJoin('sale', (join) =>
+            join
+              .onRef('sale.account_id', '=', 'sale_item.account_id')
+              .onRef('sale.id', '=', 'sale_item.sale_id'),
+          )
+          .select('sale_item.id')
+          .where('sale_item.account_id', '=', accountId)
+          .where('sale_item.id', '=', saleItemId)
+          .whereRef('sale_item.listing_id', '=', 'listing.id')
+          .whereRef('sale.sold_at', '=', 'listing.ended_at'),
+      ),
+    )
+    .execute();
 }
 
 /**

@@ -9,20 +9,31 @@ flow. Listora only reads the marketplace: an import never changes or ends a list
 listings come in another way: each sale the marketplace's sale checks find becomes a sale, of a
 sold item made the same way when Listora had no listing for it ([sales.md](sales.md#sales-history)).
 
-| Where                                                            | What                                                                  |
-| ---------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `packages/automation/src/<marketplace>/scripts.ts` (`listings`)  | One page of the seller's listings for sale, each with its details     |
-| `packages/automation/src/<marketplace>/pages/listing-details.ts` | What each marketplace's data says of a listing's photos and details   |
-| `packages/automation/src/imports/`                               | Reading the pages where the connection runs, keeping what each showed |
-| `packages/automation/src/categories.ts` (`importedCategory`)     | A marketplace category in Listora's canonical vocabulary              |
-| `packages/imports`                                               | Starting an import, settling each listing, the match, photos, answers |
-| `apps/api/src/imports/`                                          | The import endpoints                                                  |
-| `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                               |
-| `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen             |
+A seller who sells for clients ([clients.md](clients.md)) writes each client's code into the
+listing on the marketplace. The import reads it there: the item arrives as that client's, with
+that code, and an item whose listing has no code arrives as the seller's own. Nothing imported
+waits to be sorted by hand ([Client codes](#client-codes)).
+
+| Where                                                            | What                                                                   |
+| ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `packages/automation/src/<marketplace>/scripts.ts` (`listings`)  | One page of the seller's listings for sale, each with its details      |
+| `packages/automation/src/<marketplace>/pages/listing-details.ts` | What each marketplace's data says of a listing's photos and details    |
+| `packages/automation/src/imports/`                               | Reading the pages where the connection runs, keeping what each showed  |
+| `packages/automation/src/imports/reconcile.ts`                   | Checking the listings a complete read no longer shows                  |
+| `packages/automation/src/categories.ts` (`importedCategory`)     | A marketplace category in Listora's canonical vocabulary               |
+| `packages/imports`                                               | Starting an import, settling each listing, the match, photos, answers  |
+| `packages/imports/src/client-code.ts`, `owner.ts`, `clients.ts`  | The client code a listing carries, and whose its item is               |
+| `packages/imports/src/match.ts`, `apply.ts`, `sold.ts`           | One garment, one item: the match, where an item stands, a sold listing |
+| `packages/imports/src/question-words.ts`, `summary.ts`           | The words under each item of a question, and the import's result       |
+| `packages/imports/src/sort-existing.ts`                          | The one sort of the items imported before client codes were read       |
+| `apps/api/src/imports/`                                          | The import endpoints                                                   |
+| `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                                |
+| `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen              |
 
 Imports are offered only from marketplaces whose imports passed live (Depop and Mercari today,
-[verified-features.md](verified-features.md)); Vinted's is built and offered only in Test mode until
-its live import. Starting one elsewhere is refused.
+[verified-features.md](verified-features.md)), and from Poshmark, by the owner's decision ahead
+of its live import of a closet with listings; Vinted's is built and offered only in Test mode
+until its live import. Starting one elsewhere is refused.
 
 ## How it works
 
@@ -83,7 +94,8 @@ its live import. Starting one elsewhere is refused.
      Listora; not while an operation on it is under way, after a newer read, or when Listora has
      it ended or sold (the operations and sale checks that know why keep those);
    - `merged`: a listing of the item it is the same as; the item keeps its own details and photos;
-   - `imported`: a new item, with the listing's photos;
+   - `imported`: a new item, with the listing's photos: the client's whose code the listing
+     carries, with that code, else the seller's own ([Client codes](#client-codes));
    - `needs_you`: a question for the seller (below);
    - `failed`: its photos could not be fetched ("Import again to try again"), or it was read
      from the list as one Listora had and its item was deleted before it settled ("Import again
@@ -93,16 +105,27 @@ its live import. Starting one elsewhere is refused.
      `remote_revision`), so it shows as "Active (confirmed by Depop)" and its item is `listed`
      (`syncItemListedStatus`). From then on it is an ordinary listing: price changes, ends, and
      relists go through the operation engine.
-5. **The match** (`match.ts`, pure). Candidates are the account's items that are not sold or
-   archived and have no live listing on that marketplace yet.
+5. **The match** (`match.ts`, pure). A listing can become a listing of an item the seller still
+   has for sale that has no live listing on that marketplace, or whose listing there left the
+   shop ([One garment, one item](#one-garment-one-item)).
    - By the **SKU line**: a listing whose text ends with Listora's `SKU: AJ-000184` names the
      item with that SKU, or the item another listing with that line belongs to.
+   - By the **client code**: a listing that carries a client's code is the item with that code.
+     This is how stock the seller listed on two marketplaces by hand becomes one item: the
+     same code on both, whatever the two listings look like. The item's code is the one the
+     seller set on it, else the one code its own listings carry in their stored text
+     (`candidateCode`). It comes before title and photos and overrules them: a listing with a
+     code is never added to an item the seller set another code on, however alike they look
+     (two of the same shirt from two clients stay two items). A listing without a code is
+     still matched by title and photos as before, to any item.
    - By **title and photos**: titles alike (the share of telling words they have in common) and
      photos alike (the closest pair's perceptual-hash distance, 64 bits). It is the same item
      only when both say so (the same photo and a close title, or a nearly identical title and
      photos that look alike) and the brands don't differ, for exactly one item.
    - **Ask when unsure**: two such items, or one that only the photo or only the title points to,
      become a question with the closest three, best first. Nothing is merged below that bar.
+     Nor on looks alone when the listing carries a code and the item's own listings carry
+     another: that too is a question ([One garment, one item](#one-garment-one-item)).
      Every entry is settled under the account's import lock, so imports of two marketplaces at once
      never make two items of one item.
 6. **Photos** (`photos.ts`): the server fetches each listing photo from the marketplace's own
@@ -125,21 +148,327 @@ its live import. Starting one elsewhere is refused.
    marketplace lands closest to it, so List on the others places it through the same maps and
    pre-fill as any item). Each detail it set has the provenance `marketplace`.
 
+## Client codes
+
+A client's item has a code the seller can read, the client's letters and a number: `JR001`
+([clients.md](clients.md#codes)). The seller writes it into the listing's text on the
+marketplace, on a line of its own under the text or under the hashtags, and Listora's own
+scripts end a client's listing with `SKU: JR044`.
+
+### Reading the code
+
+`listingClientCode` (`client-code.ts`, pure) reads it from the columns the listing is stored
+with: its title, its text, and the SKU its SKU line names. A code is the letters and number
+exactly as Listora stores them (2 to 4 letters; three digits, or four to six without a leading
+zero), in either letter case. It is never made to fit: `JR44` and `JR-044` are not codes here,
+because the item keeps the code its listing shows, unchanged.
+
+Letters and digits also spell things that are no code: a maker's style number (`GZ5896`), a
+model (`ZX750`), a season (`SS2019`). So the shape alone never decides. A code counts only in
+the places a seller puts one:
+
+1. **Listora's own line**, `SKU: JR044`.
+2. **A line of its own** in the text: the code and nothing else, apart from a label in front
+   (`SKU`, `Code`, `Item code`, `Client code`), marks around it (`(JR001)`, `JR001.`), and
+   hashtags on the same line.
+3. **Set apart in the title** (on Depop, whose listings have no title, the first line): the
+   whole title, its first or last word in brackets, or its first or last word with a separator
+   between it and the rest (`JR001 - Levi's 501 jeans`, `Levi's 501 jeans | JR001`). The title
+   is read only when the text has no code line.
+
+Anywhere else it is ordinary text: inside a sentence, as a bare word of a title, as a hashtag
+(`#JR001`), as a size (`XL2`, `PO2`, `US10`), a measurement (`PTP 21`), or part of a longer
+word (`DD1391-100`). A listing that carries two different codes names no item, and none is
+read. `client-code.test.ts` holds the golden cases both ways.
+
+Not read: a code the seller wrote inside a sentence or as a bare word of a title. Such an item
+arrives as the seller's own, and the seller moves it to its client by hand.
+
+### Whose the item is
+
+`ownerByCode` (`owner.ts`) decides it when an item is made, in the transaction that makes it:
+
+- **A code**: the item is the client's whose letters the code has, with exactly that code. The
+  client's counter moves past the number, so a code Listora gives out later never repeats one
+  a listing already shows.
+- **No client with those letters**: the import makes one (`clientForLetters` in `clients.ts`).
+  It has only what the code says of it: the letters, which also stand in for its name until
+  the seller says who it is (`details_needed`, `Client.needsDetails`). Listora never guesses a
+  name. It takes the account's next number and the color the fewest clients have, like a
+  client the seller adds. An account that already has its 200 clients gets no more: the item
+  is then the seller's own.
+- **No code**: the item is the seller's own, with no code.
+- **A code another item has** is never given twice, since a code names one item, and a
+  listing that carries it is never a new item by itself: the seller is asked whether it is
+  that item ([One garment, one item](#one-garment-one-item)). When she says it is a different
+  item (two listings of one marketplace that carry one code, or a listing still for sale whose
+  code is on an item that sold), both are kept, not merged and not renumbered: the first has
+  the code, the second is the same client's with no code. An item of a client without a code
+  leads that client's page, Everyone, and Check codes, as one that needs the seller
+  ([clients.md](clients.md#the-screens)), and its history line says which code its listing
+  carries (`codeTaken`). The one item that is made without asking is one whose code is on an
+  archived item.
+- **Sold items** made for the sales history (`createSoldItem`) are sorted the same way.
+
+### What an import never changes
+
+What the seller set up stays as it is. An import decides whose an item is only when it makes
+the item; it never changes one Listora already has:
+
+- **Her clients.** A code whose letters a client of hers has uses that client: never a second
+  one, and nothing of the client changes but its counter, which only goes up, past a number a
+  listing shows.
+- **Her sorting and her codes.** An item she sorted to a client or to her own stock, and a code
+  she typed, are never moved, replaced, or cleared: not when its listing is read again
+  (whatever its text says by then), not when a listing of it on another marketplace joins it
+  (by its code, its title and photos, or her answer to a question), and not by the one sort of
+  earlier items, which reads only items still under "To sort". A listing that joins an item
+  leaves the item's owner and code alone even when the listing carries a code and the item has
+  none: she moves that one herself.
+- **Her listings.** A listing Listora already has is that listing, however often it is read:
+  it settles as `already_listed` and is never added again as a new item.
+- **A code she typed** stays on her item when a new listing carries the same code: she is
+  asked whether it is that item, and a new item she says is another is the same client's and
+  waits without a code.
+- **Her item when a listing joins it.** A join adds the listing's row and one history line,
+  and changes nothing else: not the client, the code, the price, the title, the text, or the
+  photos ([One garment, one item](#one-garment-one-item)).
+
+`seller-setup.int.test.ts` and the API's `client-codes.int.test.ts` hold each of these, the
+second through the app's own routes (`createClient`, `setItemsOwner`, `setItemClientCode`).
+
+Every change takes the client's row lock first, then the item's, the order every change of an
+item's owner takes them. The history lines (`item.imported`, `item.owner_changed`) name a
+client by number only.
+
+### From when a client's sales count
+
+A sale counts for a client only when it sold at or after the moment the client's sales count
+from ([consignment.md](consignment.md#from-when-a-clients-sales-count)). A client the seller
+adds counts from the moment she added it. A client the import makes counts from the **start of
+the month it is made in, in the seller's time zone** (`monthStartIn` in `@listora/shared`):
+that month's sales of its items count for it, and every earlier month stays the seller's own,
+as it was settled before Listora knew the client. `client.sales_count_from` is that moment and
+`client.sales_count_from_day` its day; the client's page says it in the server's words
+(`Client.salesNote`): "This client's sales count from December 1, 2026. Earlier sales stay
+yours." The day the client was added (`created_at`) is the day the import made it.
+
+The seller's time zone is the one the app reports with the Today screen
+(`today_summary_setting.time_zone`, [today.md](today.md)), the zone Today counts the seller's
+day in; UTC for an account that has reported none. A client that already exists keeps what it
+has, whoever added it and whatever is imported later: the import sets a day only on a client
+it makes.
+
+### Items imported before
+
+Before this, every imported item waited under "To sort". Those are sorted once, by the worker's
+`imported_item_sort` job (`sort-existing.ts`):
+
+- **Which accounts.** Migration `20261216053717_imported_client_codes` writes a row in
+  `imported_item_sort` for every account that has items under "To sort" when it runs. The
+  worker queues the job at every start; the job does the accounts whose row is not finished
+  and nothing once none is. An account made later has no row and is never sorted this way.
+- **Which items.** Only items still under "To sort", by the text of their own listings as the
+  import stored it. No listing with a code: the seller's own. One code: the client's with those
+  letters, with that code (or with none, when another item has it). Different codes on its
+  listings: it stays under "To sort", where the seller sees it. An item the seller has sorted
+  is not unsorted any more, so it is never read, and neither is a code the seller typed. A
+  draft of the item that was never posted follows its new code
+  ([clients.md](clients.md#the-code-in-a-listing)).
+- **Safe to run twice.** Each item is sorted in a transaction of its own that also counts it
+  on the account's row, under the account's import lock. A run that stops half way is picked
+  up by the next one, and no item is counted twice.
+- **What it did.** `imported_item_sort` holds the counts per account (`clients_made`,
+  `to_clients`, `codes_taken`, `to_own`, `left_unsorted`, `finished_at`), and the worker logs
+  one line per account, `imported_items_sorted`, with the same counts and the account's id.
+  Neither holds an item, a code, or a client.
+
+## Listings that left the shop
+
+An import settles the listings its read shows. A listing Listora holds as `active` that stops
+being for sale without a sale Listora saw (the seller marked it as sold on Depop by hand because
+it sold somewhere else, deleted it there, or relisted it by hand) is simply not on the list any
+more, and used to stay "Listed" in Listora for good. Now each such listing's own page is read,
+and what it shows is recorded (`imports/reconcile.ts`).
+
+- **When.** When an import has read the seller's whole list of listings for sale: to its last
+  page, with no early stop and not at the page limit. A partial read shows only part of the
+  list, so it checks nothing. Each sync imports, and so does an app that stays open, every 10 to
+  15 minutes where the run limits leave room ([sync.md](sync.md#while-the-app-stays-open)); each
+  such read is followed by a check when it left something out.
+- **Which.** Every listing Listora holds as `active` on that connection that the read did not
+  show, that Listora held before the read began and no newer read confirmed since, and that has
+  no change under way (no unfinished operation, no id waiting for its read-back: that
+  operation's own read-back records the truth). On a marketplace whose reads carry a revision
+  (Depop, Mercari), since one read is recorded. Never one that a sale waiting to be recorded
+  names: the sale check of the same sync found its order and handed it to the sale intake, the
+  worker records it moments later, and that sale says the listing sold. So a sale a sync finds
+  costs no read here.
+- **How.** The reads wait for the phone as `listing_check` work, after the import's pages. Its
+  run reads each listing's own page with the marketplace's `read` script, the one every
+  read-back runs: a few per import (`MAX_LISTING_CHECKS`, 5), the longest unchecked first
+  (`marketplace_listing.absent_checked_at`), in one visit. The first read takes its place in the
+  seller's pacing and run limits like any run, and the others continue that visit, as a
+  read-back continues its send. A listing still `active` in Listora after its page was read (it
+  said for sale, decided nothing, or could not be read) is read again a day later at the soonest
+  (`RECHECK_AFTER_MS`), so a lingering one costs one run a day however often the listings are
+  read. Every read is a GET. A connection that runs in the cloud is not checked (no marketplace
+  with an import may run there).
+- **What is recorded.** Exactly what the drift resync records for eBay (`recordListingRead` in
+  `@listora/operations`, [operations.md](operations.md)):
+  - **sold**: the listing is `sold`. Its item stays as it is: only a sale makes an item sold,
+    and a listing that shows it sold keeps it off "ready";
+  - **ended** (deleted, or the marketplace says it is gone): the listing is `ended`, and its item
+    is `ready` to list again when it has no other live listing;
+  - **still active**: nothing changes but `last_verified_at`;
+  - **not found, without the marketplace saying it is gone** (a plain 404): nothing. An absence
+    alone decides nothing, and the listing is looked at again later.
+- **A sale Listora already has explains a sold read**, and nothing more happens: a sale of the
+  item that stands (it sold on another marketplace), or a sale recorded of this very listing
+  since a read last confirmed it for sale (an order canceled or returned since, whose listing
+  the marketplace kept as sold; that sale's own "Relist it?" asks the seller).
+- **A listing that reads sold with no such sale** is marked
+  (`marketplace_listing.sold_unrecorded_at`), and a sale check is asked for at once, so a sale
+  the marketplace has a record of (a buyer bought it between the sync's sale check and its read
+  of the listings) is recorded as a sale like any other. When that check finds none, only the
+  seller knows where it sold:
+  - Today asks ([today.md](today.md), the `sold_unrecorded` card): "Where did Plaid skirt
+    sell?", which opens the item, where **Mark as sold** records the sale and delists it
+    everywhere else;
+  - until she answers, the item goes on no other marketplace: creating, publishing, or relisting
+    a listing of it elsewhere is refused in plain words ("Depop shows this item as sold, so it
+    can't be listed yet. Tap Mark as sold to say where it sold, or relist it on Depop if it
+    didn't sell.");
+  - her answers are a sale of the item recorded since (`listingSoldUnrecorded` in
+    `@listora/sales`), or relisting that listing, which says it did not sell.
+- **Reads only.** Nothing on the marketplace is changed, so a read-only connection
+  ([read-only.md](read-only.md)) is checked like any other, at its gentler pace.
+- **A read that fails** (a page Listora no longer understands, a check, a sign-in the
+  marketplace ended) ends that visit, moves its listing to the back so it never holds up the
+  rest, and counts for the owner's alerts as its own read (`listing_check`,
+  [read-health.md](read-health.md)). The seller is shown nothing. A read Listora's own pacing
+  held back waits a minute and checks nothing.
+- **The installed app needs no update.** The app runs the call's script by name and keeps a
+  run's purpose as a string, so an app built before the checks runs them (its sync line reads
+  "Working on Depop...") and shows the card with the server's words.
+
+A listing the seller relisted by hand joins its item once this check has read the old
+listing's own page as gone ([One garment, one item](#one-garment-one-item)); until then the
+new listing is not imported.
+
+## One garment, one item
+
+A garment the seller already has in Listora stays one item, whatever she does with its
+listings by hand: lists it on a second marketplace, relists it, leaves a listing up after it
+sold elsewhere. An import never makes a second item of a garment whose code Listora knows
+without asking her, and a join never changes anything she set on the item. `apply.ts` loads
+every item of the account that is not archived, with where it stands on the import's
+marketplace (`CandidateStanding`):
+
+| The item                                                   | Standing       | A listing that matches it                           |
+| ---------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| For sale, no live listing there                            | `free`         | joins it                                            |
+| For sale, its listing there not shown by the import's read | `unseen`       | waits: for the rest of the read, then for the check |
+| For sale, its listing there still up                       | `listed_there` | by its code: a question. By its looks: no match     |
+| Sold or shipped                                            | `sold`         | by its code: a question. By its looks: no match     |
+
+1. **Her code in a listing she already has.** The code that names an item is the one she set
+   on it, else the one code its own listings carry in the text Listora stored (the same reader
+   and rules, `client-code.ts`). An item she moved to its client by hand without typing its
+   code is found by the code its Depop listing shows. That code is a key only: it finds the
+   item and is never written onto it. A code she typed wins over the same code in another
+   item's listing text. An item whose listings carry two different codes is named by neither.
+   **Two different codes never join on looks.** A listing that carries a code and looks like
+   an item whose own listings carry another code (and that has none set) is two garments or a
+   typing slip, and only the seller knows which: a question, whose words name both codes ("It
+   looks the same, but its own listing says JR203, not TW203"). A wrong join would end one
+   garment's listing when the other sells.
+2. **A listing relisted by hand.** A new listing on a marketplace that matches an item (its
+   code, or the same text and photo) whose listing there the import's read did not show may
+   be that item, relisted, or a second listing of it. An absence decides neither, and no
+   listing is ever marked ended because the list no longer shows it. The new listing waits:
+   - while the pages are still being read, it stays `pending`, since a later page may show the
+     old listing;
+   - once the read is over, it is not imported, with why ("This may be a listing you relisted.
+     Listora is checking whether the old Depop listing is gone, and brings this one in with
+     the next import.", or after a read that stopped early, "Listora couldn't read all of your
+     Depop listings this time, so it can't tell yet whether this is a listing you relisted.
+     Import again to bring it in."), and counts among the import's "couldn't be imported";
+   - the listing check then reads the old listing's own page
+     ([Listings that left the shop](#listings-that-left-the-shop)). Read as gone (ended, or
+     sold), the item has no live listing there any more, and the next import joins the new
+     listing to it like any other. Read as still for sale, the two are two listings of one
+     shop (case 4). Not found without the marketplace saying it is gone, it is read again
+     later, and the new listing keeps waiting.
+3. **A listing for sale whose code is on an item that sold or shipped** (it sold on one
+   marketplace while the other's listing is still up). Not a new item, and nothing is ended by
+   itself: a question. "It is that item" adds the listing to the sold item and ends it the way
+   the seller's own End listing, sold elsewhere, does (an `end` operation with origin `user`,
+   and the history line `listing.end_requested` with `sold_elsewhere`). Never on a read-only
+   connection, nor for an item from one ([read-only.md](read-only.md)): the listing then joins
+   and stays as it is, for the seller to take down. "It's a different item" makes a new item.
+4. **A listing whose code is on an item with a live listing on that same marketplace** (two
+   listings, one code, both shown by the read): a question, never a new item by itself. An
+   item has one listing per marketplace, so "it is that item" is refused in plain words ("That
+   item already has a Depop listing that is still up, and an item has one listing on Depop. If
+   this is a second listing of the same garment, tap Don't import. If it is another garment,
+   tap It's a different item.").
+5. **A sold listing a sale check found** (`sold.ts`, [sales.md](sales.md)) whose text carries
+   the code of an item she still has for sale: it sold on this marketplace while the item's
+   other listing is still up. Before, it became a second, sold item. With a code the match is
+   exact, so no second item is made and nothing is ended by itself: the order waits (its event
+   stays unfinished) and the seller is asked, as a question of the connection's newest import
+   (`listing_import_entry.sale_event_id`). Open questions of this kind move to each new import
+   of that connection, since the app shows the newest import's questions; a sale found before
+   any import of its connection waits without a question and is asked about when the first
+   import starts (`adoptSaleQuestions`). "It is that item": the sale is recorded on the item
+   (its price, fees, and day are the sale's) and its other listings are delisted as after any
+   sale ([auto-delist.md](auto-delist.md)), also for a sale from the sales history
+   (`delistOthers`); a sale on a read-only account delists nothing, as always. "It's a
+   different item": a sold item of its own, as before. "Don't import": the sale is left out. A
+   sold listing with no code never joins anything, by design: a wrong match by looks would
+   delist the item everywhere else.
+6. **A listing with no code that is alike to nothing she has** is a new item, most likely a
+   garment that exists only on that marketplace. It is never unseen: the import's result says
+   each kind by its count, "From Poshmark: 5 new items, 12 joined to items you have, 3 need
+   your answer, 180 already in Listora" (`importFindings`), and the sync line says the same
+   counts ([sync.md](sync.md)).
+
+Two listings of one marketplace that only look alike, with no code, are still two items when
+both are for sale: nothing but a code says they are one garment.
+
+**The installed app needs no update.** The questions are the import's own, in the shape the
+app has always decoded (nothing was added to the contract), and the words under each item are
+the server's (`candidateWhy`): what points to the item, where it stands, and what choosing it
+does. `apps/api/src/imports/one-garment.int.test.ts` holds them against what the build at
+commit a4e732bd decodes and draws.
+
 ## Questions
 
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
-cover photo on the marketplace's CDN, and link) and each item it may be, with why ("A photo looks
-the same"). `answerListingImportQuestion` takes `same_item` (one of the candidates: the listing
-becomes that item's listing there), `new_item` (the worker imports it as an item of its own, with
-its photos, and matches it no more), or `skip`.
+cover photo on the marketplace's CDN, and link) and each item it may be, with why, in the
+server's words (`candidateWhy` in `question-words.ts`): what points to the item ("A photo looks
+the same", "Its code line names this item"; both codes when the two differ), and for an item
+that sold or whose listing there is still up, where it stands and what choosing it does ("It
+already sold. Choose it if this is the same garment, and Listora takes this listing down.").
+An item whose listing there the read did not show is never a question when it is asked
+(the listing waits instead); one that comes to stand so later is refused in plain words until
+that listing's page was read as gone ("Listora is still checking whether that item's Depop
+listing is gone. Sync again in a little while, then answer.").
+`answerListingImportQuestion` takes `same_item` (one of the candidates: the listing becomes that
+item's listing there), `new_item` (the worker imports it as an item of its own, with its photos,
+and matches it no more), or `skip`. An item made by `new_item` is sorted by the code its listing
+carries, like any new item; `same_item` leaves the item it joins as it is. A question about a
+sold listing takes the same three answers, and the worker's sale job then does what the answer
+says ([One garment, one item](#one-garment-one-item)).
 
 ## In the app
 
 Settings > **Import your listings** (`ImportFeature`): each of Depop, Poshmark, Mercari, and Vinted
 (each where it is on) with
 why an import can't start (not linked, one under way), its newest import in the server's words
-("Reading your Depop listings on your iPhone... 48 so far", "Importing 12 of 42", then "Imported
-42 from Depop, 3 need you"), why it stopped early, and **Answer 3 questions**. Starting runs this
+("Reading your Depop listings on your iPhone... 48 so far", "Importing 12 of 42", then "From
+Depop: 39 new items, 3 need your answer"), why it stopped early, and **Answer 3 questions**. Starting runs this
 phone's waiting work at once; the screen reads again every few seconds while an import runs and
 whenever the phone finishes a run. On the item screen, **List on the others** opens the List sheet
 for the marketplaces the item is not on yet ([inventory.md](inventory.md)).
@@ -160,12 +489,65 @@ marketplace is configured.
 - The phone: an import's pages read one session each, read-only, the call naming the listings
   Listora has so their own pages are not read, and a check or a declined sign-in stopping it with
   the reason (`phone/work.int.test.ts`).
+- Listings that left the shop (`imports/reconcile.int.test.ts`), on the fake Depop through the
+  phone runtime: marked as sold by hand, deleted, and not served, each read and recorded, and
+  Today asking only about the first; bought, recorded as a sale and never asked about, also when
+  it sold between the sale check and the read; a partial import checking nothing; a read-only
+  shop read and never changed; a few per import, the longest unchecked first; a page that cannot
+  be read; a sold read a sale already explains (one that stands, or a canceled order); a
+  listing a sale waiting to be recorded names, whose page is not opened; a page read again only
+  a day later; the seller's setup left as it is (her shop only read, no item's client, code,
+  price, or words changed, no item added, a listing still for sale untouched); and the app
+  installed before the checks. Over the API as that app meets it
+  (`apps/api/src/phone/listing-checks.int.test.ts`), with the refusal to list elsewhere and both
+  answers.
 - Settling (`packages/imports/src/apply.int.test.ts`): new items with photos and details listed
   there, merges by SKU line and by title and photos across marketplaces, questions and their
   answers, listings Listora already has (read in full or from the list), one read from the list
   that Listora no longer has, photos that can't be fetched, and two imports at once.
 - The match, the details and category mapping (with the categories of the captain's own Mercari
   listings), and the API (`apps/api/src/imports/imports.int.test.ts`).
+- Client codes: the golden cases of what is and is not a code (`client-code.test.ts`), the
+  first of the month in a time zone (`packages/shared/src/zoned-time.test.ts`), and on Postgres
+  (`client-codes.int.test.ts`) the client made from a code, the seller's own without one, a
+  client the seller already has, one code on two listings of a marketplace, one code on two
+  marketplaces, a code against title and photos, an item the seller sorted, importing again,
+  two imports at once, a sold item, and the day a made client counts from.
+- What the seller set up (`seller-setup.int.test.ts`): a code with the letters of a client she
+  has, in an import, a sold item, and the one sort; her sorted items and typed codes through a
+  re-read, changed listing text, the same items on another marketplace, a new listing with a
+  code she typed, and the one sort; and her listings read three times over.
+- One garment, one item (`one-garment.int.test.ts`, on Postgres), each case with a snapshot of
+  the item before and after (client, code, price, title, text, photos): the code in a listing
+  she already has, a typed code winning, and a look-alike with another code in its own
+  listing asking; a relist waiting un-imported while its old listing is only missing from the
+  list, joining by its code and by the same text and photo once that listing's page was read
+  as gone, asking when the page shows it still for sale, waiting for the rest of the read,
+  and adding nothing when the read stopped early; a code on a sold item, asked, joined and ended, and never queued on a read-only connection;
+  two listings of one shop with one code; a past sale with the code of an item for sale,
+  asked, recorded on the item with its other listing delisted, kept apart, left out, on a
+  read-only account, with no import yet, and with no code; and the result's sentence. The code
+  key and each question's words are unit tests (`match.test.ts`, `question-words.test.ts`).
+- As processes, both shops (`apps/worker/src/one-garment-shops.int.test.ts`): a real worker,
+  the fake Depop and the fake Poshmark, and the phone runtime in headless Chromium. A closet
+  linked read only joins its listings to the Depop items by code, asks about a sold item's
+  listing and a past sale, makes one new item, changes nothing on either shop whatever she
+  answers, and a second import and re-read change nothing; a relist by hand on Depop waits
+  until the phone read the old listing's page as gone, and joins with the next sync; with a
+  closet Listora may change, her answers take the sold garment's other listing down on each
+  shop through the phone.
+- The questions as the installed app meets them (`apps/api/src/imports/one-garment.int.test.ts`):
+  the fields the build at a4e732bd decodes, the server's words under each item, the refusal it
+  shows in its banner, and each answer.
+- The one sort of earlier items (`sort-existing.int.test.ts`): each kind of item, the ones it
+  leaves alone, its counts and log line, a second run, a run picked up half way, and the
+  migration's rows.
+- Through the API (`apps/api/src/imports/client-codes.int.test.ts`): what a made client's page
+  says, the mark that it needs its details, and its statements around the first of the month
+  in the seller's time zone, next to a client the seller added.
+- As processes (`apps/worker/src/listing-import-codes.int.test.ts`): a real worker and browser
+  runner, headless Chromium, and the fake Depop site: the worker sorts earlier items at start,
+  an import of two pages sorts each listing by its code, and a second import changes nothing.
 - The app: `ImportFeatureTests` and `ListOnTheOthersTests`.
 
 ## Live verification (2026-10-27)
@@ -198,8 +580,37 @@ Migration `20261027194404_listing_imports`:
 - `phone_work.purpose` gains `listing_import`, one per connection, with its `import_id`;
   `automation_run.purpose` gains `import`.
 
+Migration `20261216053717_imported_client_codes`:
+
+- `client.details_needed` (the import made the client and it still has only its letters for a
+  name), and `client.sales_count_from` with `client.sales_count_from_day` (the moment a
+  client's sales count from and its day; both null for a client that counts from the moment it
+  was added, [consignment.md](consignment.md#from-when-a-clients-sales-count)).
+- `listing_import_entry.match` gains `code`: the listing found its item by its client code.
+- `imported_item_sort`: an account owed the one sort of earlier items, and what the sort did,
+  in counts.
+
+Migration `20261216053932_listing_checks`: `marketplace_listing.absent_checked_at` (when its
+own page was last read because the list no longer showed it) and `sold_unrecorded_at` (when such
+a read found it sold while its item had no sale); `phone_work.purpose` gains `listing_check`, one
+per connection, which names its import; `background_read_health.read` gains `listing_check`.
+
+Migration `20261216054628_import_sale_questions`: `listing_import_entry.sale_event_id`, the
+order's inbound event for a question about a sold listing a sale check found (null for every
+entry an import's pages read).
+
 ## Open items
 
+- A listing whose code is on an archived item is still a new item of that client without the
+  code, with no question.
+- A relisted listing waits for the listing check, which reads a few old listings per import
+  (`MAX_LISTING_CHECKS`), the longest unchecked first: after many relists at once, some new
+  listings wait several imports. The check could read first the listings a new one waits on.
+- On a marketplace whose listing reads carry no revision (Vinted), the listing check reads
+  nothing, so a listing relisted there by hand keeps waiting until the seller ends the old
+  listing in Listora.
+- A listing Listora holds as sold or ended that the shop shows for sale again stays as it is
+  (settling refreshes only active listings).
 - eBay imports, once eBay's API (or Seller Hub's listing pages) gives photos and details.
 - Depop's live keys, once a session gets past Depop's check (see above).
 - Poshmark's private SKU is only on its edit form, so Poshmark matches by a SKU line in the text,
@@ -208,3 +619,13 @@ Migration `20261027194404_listing_imports`:
   AWS (Mercari's was fetched from the Mac).
 - `listing_import_entry` keeps each listing's read until the import is deleted; a retention rule
   can follow.
+- The app does not yet show `Client.needsDetails`, `Client.salesCountFrom`, or
+  `Client.salesNote`; until it does, a client the import made shows under its letters as its
+  name.
+- A listing's code line stays in the item's description, so a listing Listora posts for that
+  item elsewhere shows the code twice: the seller's line and Listora's `SKU:` line.
+- A listing whose code another item has is told apart only by having no code on its client's
+  page and by its history line; no screen says which code it carries.
+- A listing with a code that joins an item Listora already has does not give that item its
+  code or its client. So an item whose first listing had no code stays the seller's own even
+  when its listing elsewhere carries one, until she moves it.

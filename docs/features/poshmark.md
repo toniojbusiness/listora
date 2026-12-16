@@ -254,7 +254,13 @@ Listora's own test listings:
   6.7 s (reading the listing's page first) and 5.6 to 6.0 s (reading it again after Update)
   each time. A new listing went under Poshmark's review at once (`for_review`), so it was
   checked as its seller has it; it was deleted after.
-- **Not yet:** a revise of the other details, and a sale check.
+- **The sold closet** (the seller's device, 2026-12-16): a read-only history read ran the sale
+  check's script on a real closet and read its 14 sold listings on one page in 5 seconds, each
+  with its sale day and price, and recorded nothing. Sales history, sale checks, and imports
+  are on for every seller from then
+  ([verified-features.md](verified-features.md#poshmarks-reads-on-by-the-owners-decision)).
+- **Not yet:** a revise of the other details, a sale check that finds a new sale, and an import
+  of a closet with listings for sale.
 
 Who is logged in comes from Poshmark's own store, as its app reads it: `auth.isUserLoggedIn`,
 `auth.identity` (the user's id, not their handle), and the handle in `userCookies.userInfo`

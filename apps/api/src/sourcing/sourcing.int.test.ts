@@ -158,8 +158,10 @@ describe('own sales for sourcing (real Postgres)', () => {
     it('shows a seller only the marketplaces whose sales history passed live', async () => {
       useMarketplaceFeatures('verified');
       const sellerView = (await pricing(item.id)).body.soldComparables ?? [];
+      // eBay's sales are in the account too, and no read of eBay's has passed live.
       expect(sellerView.map((sold) => sold.label)).toEqual([
         expect.stringContaining('on Depop'),
+        expect.stringContaining('on Poshmark'),
         expect.stringContaining('on Mercari'),
       ]);
 
@@ -240,7 +242,11 @@ describe('own sales for sourcing (real Postgres)', () => {
       );
       expect(brand?.brand).toBe('Lululemon');
       // A seller's kit has only the marketplaces whose sales history passed live.
-      expect(brand?.marketplaces.map((line) => line.marketplace)).toEqual(['depop', 'mercari']);
+      expect(brand?.marketplaces.map((line) => line.marketplace)).toEqual([
+        'depop',
+        'poshmark',
+        'mercari',
+      ]);
 
       const size6 = kit.buckets.find(
         (bucket) =>
@@ -266,18 +272,19 @@ describe('own sales for sourcing (real Postgres)', () => {
       });
       expect(size6?.unsoldCount).toBe(1);
 
-      // The offline call's thresholds and sales: Depop's and Mercari's together ($20, $22, $26,
-      // $28), after Depop's fees on the tie, worked out as the scan works them.
+      // The offline call's thresholds and sales: Depop's, Mercari's, and Poshmark's together
+      // ($20, $22, $26, $28, $32, $34; eBay's two are not a seller's), after Depop's fees on the
+      // tie, worked out as the scan works them.
       expect(kit.version).toBe(2);
       expect(kit.call).toEqual({ worthListing: usd(800), minComparisons: 3 });
       const fee = await payoutFees(api.db, tenant, 'depop', new Date(kit.generatedAt));
       expect(size6?.forCall).toEqual({
-        soldCount: 4,
-        low: usd(2150),
-        high: usd(2650),
+        soldCount: 6,
+        low: usd(2300),
+        high: usd(3100),
         payoutMarketplace: 'depop',
-        conservativePayout: usd(2150 - fee(2150)),
-        optimisticPayout: usd(2650 - fee(2650)),
+        conservativePayout: usd(2300 - fee(2300)),
+        optimisticPayout: usd(3100 - fee(3100)),
       });
     });
 

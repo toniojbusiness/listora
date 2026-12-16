@@ -19,7 +19,8 @@
     { "path": "../pricing" },
     { "path": "../push" },
     { "path": "../sales" },
-    { "path": "../sourcing" }
+    { "path": "../sourcing" },
+    { "path": "../today" }
   ],
   "exclude": ["src/*/recordings"]
 }

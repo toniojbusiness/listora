@@ -18,6 +18,8 @@ import {
 } from '@listora/marketplaces';
 import type { Selectable } from 'kysely';
 
+import { adoptSaleQuestions } from './sold.ts';
+
 /**
  * The marketplaces whose listings Listora imports: their reads carry each listing's photos and
  * details. eBay's Seller Hub rows carry neither yet.
@@ -123,6 +125,12 @@ export async function startListingImport(
       importId: created.id,
       connectionId: connection.id,
       marketplace: request.marketplace,
+    });
+    // The seller's open questions about sold listings are shown with the newest import.
+    await adoptSaleQuestions(trx, {
+      accountId: request.accountId,
+      connectionId: connection.id,
+      importId: created.id,
     });
     return created;
   });

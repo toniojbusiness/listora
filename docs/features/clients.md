@@ -117,6 +117,12 @@ money, and the updates, in that order. A section nobody draws for a page is left
   item from before clients, is `unsorted` and waits under "To sort" until the seller moves it
   with `setItemsOwner`; `listClients` counts what is left, so the app hides the section at 0.
   Nothing moves an item back to `unsorted`.
+- **An imported item sorts itself.** An item an import makes from a marketplace listing is
+  never `unsorted`: it is the client's whose code its listing carries, with that code, or the
+  seller's own ([imports.md](imports.md#client-codes)). A code whose letters no client has
+  makes the client: its letters stand in for its name, `needsDetails` says it still needs its
+  details, and `salesCountFrom` and `salesNote` say from which day its sales count. Saving the
+  client under a name of its own (`replaceClient`) ends `needsDetails`.
 
 ## The order of a page
 
@@ -184,6 +190,10 @@ How an item gets its client code:
 
 - **A new item of a client** takes the client's next code in the transaction that creates it, so
   the items of a bag get consecutive codes in the order they are added.
+- **An imported item of a client** keeps the code its listing shows, exactly as written there;
+  the client's counter continues after the highest one seen. A listing whose code another item
+  already has makes a client's item without a code, which leads the client's lists as one that
+  needs the seller ([imports.md](imports.md#whose-the-item-is)).
 - **An existing item moved to a client** has no code until the seller gives it one:
   `setItemClientCode` without a code takes the client's next one (or keeps the one the item
   has), and with a code stores the one the seller typed. `setItemsOwner` with `assignCodes` does the
@@ -342,7 +352,10 @@ the page), `AgreementDraftModel` (the sheet), `AgreementViewerModel` and `Agreem
 
 Clients: `listClients` (by number, with `unsortedItemCount` and `ownItemCount`), `createClient`,
 `getClient`, `replaceClient` (the details as a whole; the number stays), `deleteClient` (only a
-client with no items), `suggestClientCodeLetters`. Pickups: `listClientPickups`,
+client with no items), `suggestClientCodeLetters`. `Client` carries `needsDetails` for a
+client the import made from a code ([imports.md](imports.md#client-codes)), and
+`salesCountFrom` with `salesNote` for a client whose sales count from a day of its own
+([consignment.md](consignment.md#from-when-a-clients-sales-count)). Pickups: `listClientPickups`,
 `createClientPickup`, `replaceClientPickup`, `deleteClientPickup` (only one with no items).
 Items: `setItemsOwner` (up to 200 items to a client or to the seller's own) and
 `setItemClientCode`. The signed agreement: `getClientAgreement` (the pages, in order; none when
@@ -443,7 +456,11 @@ Migrations `20261214013633_clients` and `20261214060809_client_agreement`.
 - `client`: `number` (unique in the account), `name`, `code_letters` (2 to 4 capitals, unique in
   the account), `next_code_number` (one past the highest code number used), `color` (one of
   `CLIENT_COLORS`), `phone`, `email`, `update_cadence` (`CLIENT_UPDATE_CADENCES`), `payout_label`,
-  and `payout_handle` (only with a label).
+  and `payout_handle` (only with a label). `details_needed` is set for a client the import
+  made, and `sales_count_from` with `sales_count_from_day` for a client whose sales count from
+  a day of its own (migration `20261216053717_imported_client_codes`,
+  [consignment.md](consignment.md#from-when-a-clients-sales-count)); `created_at` is when the
+  client was added.
 - `client_pickup`: `client_id` and `picked_up_on`. Deleting a client deletes its pickups.
 - `inventory_item` gained `ownership` (`ITEM_OWNERSHIPS`, `unsorted` by default, so every
   existing item is unsorted), `client_id` (set exactly when the item is a client's), `client_code`

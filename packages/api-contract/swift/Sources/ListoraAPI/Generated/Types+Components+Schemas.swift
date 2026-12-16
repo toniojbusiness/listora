@@ -7954,7 +7954,9 @@ extension Components {
         /// listings for sale, for an import. `label_read`: a read-only read of the shipping labels of
         /// orders that still need a package, for Pack check. `offer_check`: a read-only read of the
         /// offers on the seller's listings. `offer_response`: the seller's confirmed answer to an
-        /// offer, and the read of the offer that confirms it.
+        /// offer, and the read of the offer that confirms it. `listing_check`: a read-only read of the
+        /// own pages of a few listings that an import's read of the seller's listings for sale no
+        /// longer showed, to record whether each sold, ended, or is still for sale.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownPhoneWorkPurpose`.
@@ -7967,6 +7969,7 @@ extension Components {
             case labelRead = "label_read"
             case offerCheck = "offer_check"
             case offerResponse = "offer_response"
+            case listingCheck = "listing_check"
         }
         /// - Remark: Generated from `#/components/schemas/PhoneRunClaim`.
         public struct PhoneRunClaim: Codable, Hashable, Sendable {
@@ -12438,7 +12441,10 @@ extension Components {
             }
         }
         /// `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
-        /// `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
+        /// `ship`: a sold item that is not shipped. `sold_unrecorded`: a listing its marketplace shows
+        /// as sold while Listora has no sale of it (the seller marked it as sold there by hand, because
+        /// it sold somewhere else); the seller says where it sold with Mark as sold on the item, or
+        /// relists it. `reconnect`: a marketplace connection only the
         /// seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
         /// The cards about a client's pickup (docs/features/pickups.md), one per pickup:
         /// `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
@@ -12452,6 +12458,7 @@ extension Components {
         @frozen public enum KnownTodayCardKind: String, Codable, Hashable, Sendable, CaseIterable {
             case delist = "delist"
             case ship = "ship"
+            case soldUnrecorded = "sold_unrecorded"
             case reconnect = "reconnect"
             case reviewDrafts = "review_drafts"
             case giveBack = "give_back"
@@ -12853,7 +12860,8 @@ extension Components {
         }
         /// One thing that needs the seller. A card exists only while its work is not done, so it is
         /// gone from the next summary once the work is finished. The kind's own property (`shipment`,
-        /// `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
+        /// `delist`, `connection`, `drafts`, or `pickup`) carries its facts; a `sold_unrecorded` card
+        /// has its `item` and says the rest in its `title` and `detail`.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/TodayCard`.
@@ -16054,7 +16062,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ListingImport/progress`.
             public var progress: Swift.String
-            /// What it did once reading is over ("Imported 42 from Depop, 3 need you").
+            /// What it did once reading is over, each kind by its count ("From Depop: 39 new items, 2 joined to items you have, 3 need your answer").
             ///
             /// - Remark: Generated from `#/components/schemas/ListingImport/summary`.
             public var summary: Swift.String?
@@ -16075,7 +16083,7 @@ extension Components {
             ///   - runsOn:
             ///   - counts:
             ///   - progress: Where it is, in the seller's words ("Reading your Depop listings on your iPhone... 48 so far").
-            ///   - summary: What it did once reading is over ("Imported 42 from Depop, 3 need you").
+            ///   - summary: What it did once reading is over, each kind by its count ("From Depop: 39 new items, 2 joined to items you have, 3 need your answer").
             ///   - stoppedReason: Why reading stopped before the last page; the listings read before it still import.
             ///   - startedAt:
             ///   - finishedAt:
@@ -21506,6 +21514,27 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Client/nextCode`.
             public var nextCode: Components.Schemas.ClientCode
+            /// Present and `true` for a client Listora made from a code on the seller's listings
+            /// (docs/features/imports.md) that still has only its letters for a name: the app asks
+            /// the seller to say who it is. Saving the client under a name of its own ends it.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/needsDetails`.
+            public var needsDetails: Swift.Bool?
+            /// The day this client's sales count from, in the seller's calendar, when one was set: the
+            /// first of the month for a client Listora made from a code, or the day the client was
+            /// moved to. A sale before it is the seller's own. Left out for a client whose sales count
+            /// from the moment it was added (`createdAt`), as for every client the seller adds.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/salesCountFrom`.
+            public var salesCountFrom: Swift.String?
+            /// A sentence the app shows as given on the client's page, present with `salesCountFrom`:
+            /// `This client's sales count from December 1, 2026. Earlier sales stay yours.`
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/salesNote`.
+            public var salesNote: Swift.String?
             /// - Remark: Generated from `#/components/schemas/Client/createdAt`.
             public var createdAt: Components.Schemas.Timestamp
             /// - Remark: Generated from `#/components/schemas/Client/updatedAt`.
@@ -21524,6 +21553,9 @@ extension Components {
             ///   - payoutMethod:
             ///   - itemCount: Every item of this client in Listora, sold ones included.
             ///   - nextCode: The code this client's next item takes, such as `JR045`.
+            ///   - needsDetails: Present and `true` for a client Listora made from a code on the seller's listings
+            ///   - salesCountFrom: The day this client's sales count from, in the seller's calendar, when one was set: the
+            ///   - salesNote: A sentence the app shows as given on the client's page, present with `salesCountFrom`:
             ///   - createdAt:
             ///   - updatedAt:
             public init(
@@ -21538,6 +21570,9 @@ extension Components {
                 payoutMethod: Components.Schemas.ClientPayoutMethod? = nil,
                 itemCount: Swift.Int32,
                 nextCode: Components.Schemas.ClientCode,
+                needsDetails: Swift.Bool? = nil,
+                salesCountFrom: Swift.String? = nil,
+                salesNote: Swift.String? = nil,
                 createdAt: Components.Schemas.Timestamp,
                 updatedAt: Components.Schemas.Timestamp
             ) {
@@ -21552,6 +21587,9 @@ extension Components {
                 self.payoutMethod = payoutMethod
                 self.itemCount = itemCount
                 self.nextCode = nextCode
+                self.needsDetails = needsDetails
+                self.salesCountFrom = salesCountFrom
+                self.salesNote = salesNote
                 self.createdAt = createdAt
                 self.updatedAt = updatedAt
             }
@@ -21567,6 +21605,9 @@ extension Components {
                 case payoutMethod
                 case itemCount
                 case nextCode
+                case needsDetails
+                case salesCountFrom
+                case salesNote
                 case createdAt
                 case updatedAt
             }

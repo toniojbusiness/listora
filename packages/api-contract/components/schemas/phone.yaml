@@ -128,7 +128,9 @@ KnownPhoneWorkPurpose:
     listings for sale, for an import. `label_read`: a read-only read of the shipping labels of
     orders that still need a package, for Pack check. `offer_check`: a read-only read of the
     offers on the seller's listings. `offer_response`: the seller's confirmed answer to an
-    offer, and the read of the offer that confirms it.
+    offer, and the read of the offer that confirms it. `listing_check`: a read-only read of the
+    own pages of a few listings that an import's read of the seller's listings for sale no
+    longer showed, to record whether each sold, ended, or is still for sale.
   enum:
     [
       operation,
@@ -139,6 +141,7 @@ KnownPhoneWorkPurpose:
       label_read,
       offer_check,
       offer_response,
+      listing_check,
     ]
 PhoneRunClaim:
   type: object

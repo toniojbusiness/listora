@@ -4,6 +4,7 @@
  */
 import type { ListingVariant } from '@listora/api-contract';
 import {
+  followItemCodes,
   jsonb,
   type ConnectionMode,
   type ConnectionStatus,
@@ -16,6 +17,7 @@ import {
   type MarketplaceOperationTable,
 } from '@listora/db';
 import { listingIsReadOnly, REFUSED_CONTENT_ERROR } from '@listora/operations';
+import { listingSoldUnrecorded } from '@listora/sales';
 import { sql, type NotNull, type Selectable } from 'kysely';
 
 import type { Tenant } from '../tenancy.ts';
@@ -163,6 +165,44 @@ export async function hasLiveListingOn(
     .limit(1)
     .executeTakeFirst();
   return row !== undefined;
+}
+
+/**
+ * The item's listings their marketplace shows as sold with no sale to explain it
+ * (docs/features/imports.md, "Listings that left the shop"), the longest sold first.
+ */
+export async function soldUnrecordedListings(
+  db: DbExecutor,
+  tenant: Tenant,
+  itemId: string,
+): Promise<{ id: string; marketplace: Marketplace }[]> {
+  return db
+    .selectFrom('marketplace_listing as listing')
+    .select(['listing.id', 'listing.marketplace'])
+    .where('listing.account_id', '=', tenant.accountId)
+    .where('listing.item_id', '=', itemId)
+    .where(listingSoldUnrecorded('listing'))
+    .orderBy('listing.sold_unrecorded_at')
+    .orderBy('listing.id')
+    .execute();
+}
+
+/**
+ * The seller answered that the listing did not sell (they are relisting it): nothing asks where
+ * it sold any more, whether or not the relist goes through.
+ */
+export async function answerSoldUnrecorded(
+  db: DbExecutor,
+  tenant: Tenant,
+  listingId: string,
+): Promise<void> {
+  await db
+    .updateTable('marketplace_listing')
+    .set({ sold_unrecorded_at: null })
+    .where('account_id', '=', tenant.accountId)
+    .where('id', '=', listingId)
+    .where('sold_unrecorded_at', 'is not', null)
+    .execute();
 }
 
 /**
@@ -336,35 +376,8 @@ export async function followItemReferences(
   tenant: Tenant,
   itemIds: readonly string[],
 ): Promise<void> {
-  if (itemIds.length === 0) return;
-  await trx
-    .updateTable('marketplace_listing')
-    .set({
-      external_sku: (eb) =>
-        eb
-          .selectFrom('inventory_item')
-          .select(itemReference)
-          .whereRef('inventory_item.account_id', '=', 'marketplace_listing.account_id')
-          .whereRef('inventory_item.id', '=', 'marketplace_listing.item_id'),
-    })
-    .where('account_id', '=', tenant.accountId)
-    .where('item_id', 'in', itemIds)
-    .where('status', '=', 'draft')
-    .where('external_listing_id', 'is', null)
-    .where('pending_external_listing_id', 'is', null)
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('marketplace_operation as operation')
-            .select('operation.id')
-            .whereRef('operation.account_id', '=', 'marketplace_listing.account_id')
-            .whereRef('operation.listing_id', '=', 'marketplace_listing.id')
-            .where('operation.status', '<>', 'canceled'),
-        ),
-      ),
-    )
-    .execute();
+  // The rule is @listora/db's, so the worker's sort of imported items applies the same one.
+  await followItemCodes(trx, tenant.accountId, itemIds);
 }
 
 /**

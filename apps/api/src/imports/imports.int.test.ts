@@ -222,7 +222,7 @@ describe('listing imports (real Postgres)', () => {
       body: {
         status: 'finished',
         counts: { merged: 1, needsYou: 0 },
-        summary: 'Imported 1 from Depop',
+        summary: 'From Depop: 1 joined to items you have',
       },
     });
     expect(await answer({ answer: 'skip' })).toMatchObject({

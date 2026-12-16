@@ -1,8 +1,9 @@
 /**
  * Phone runs (docs/features/phone-execution.md): the server's half of running automated work
  * on the seller's iPhone. Work handed to the phone waits in `phone_work`: an operation step the
- * engine handed over (`@listora/operations`, phone-queue.ts), a session check, a sale check, or
- * a page of a listing import (imports/read.ts).
+ * engine handed over (`@listora/operations`, phone-queue.ts), a session check, a sale check, a
+ * page of a listing import (imports/read.ts), or the check of the listings an import's read no
+ * longer showed (imports/reconcile.ts).
  * The app, signed in on the device that runs the connection, claims one (`claimPhoneRun`), runs
  * the script call the server gives it, and answers (`answerPhoneCall`), until the work is done.
  *
@@ -102,6 +103,12 @@ import {
 import type { SaleCheckSettings } from '../settings.ts';
 import { prepareSessionCheck, recordSessionCheck } from '../session-checks/job.ts';
 import { prepareImportPage, recordImportPage, recordImportPageFailure } from '../imports/read.ts';
+import {
+  prepareListingChecks,
+  readAbsentListings,
+  recordListingChecks,
+  type ListingCheckTarget,
+} from '../imports/reconcile.ts';
 import { isWriteCall } from '../adapter/script-call.ts';
 import {
   prepareOfferAnswer,
@@ -234,6 +241,13 @@ type StepState =
       checkedThrough: string | null;
     }
   | { kind: 'label_read'; orders: LabelReadTarget[] }
+  | {
+      kind: 'listing_check';
+      /** The import whose read did not show the listings. */
+      importId: string;
+      /** The listings the claim chose, so every run of the work reads the same ones. */
+      listings: ListingCheckTarget[];
+    }
   | { kind: 'offer_check' }
   | {
       kind: 'offer_response';
@@ -649,7 +663,9 @@ function workFeature(purpose: WorkRow['purpose']): MarketplaceFeature | null {
   switch (purpose) {
     case 'sale_check':
       return 'sale_checks';
+    // The check of the listings an import no longer showed is the import's own follow-up.
     case 'listing_import':
+    case 'listing_check':
       return 'listing_import';
     case 'offer_check':
       return 'offers';
@@ -723,6 +739,16 @@ async function claimStepState(
         cursor: prepared.cursor,
         held: prepared.held,
       };
+    }
+    case 'listing_check': {
+      if (work.import_id === null) return null;
+      const prepared = await prepareListingChecks(
+        { db: trx, adapters: deps.adapters(new TranscriptSessions([])).lookup },
+        { accountId: work.account_id, importId: work.import_id },
+      );
+      return prepared === null
+        ? null
+        : { kind: 'listing_check', importId: work.import_id, listings: prepared.listings };
     }
     case 'sale_check':
     case 'sale_history': {
@@ -987,6 +1013,32 @@ async function replay(
           await deleteWork(trx, work);
           if ('page' in read) await recordImportPage(readDeps, prepared, read.page);
           else await recordImportPageFailure(readDeps, prepared, read.error);
+        },
+      };
+    }
+    case 'listing_check': {
+      const connection = await connectionRef(trx, work);
+      const adapter = lookup(work.marketplace);
+      if (connection === undefined || adapter === undefined) return { type: 'gone' };
+      // Only reads: each listing's own page, by the read script every read-back runs.
+      const reads = await readAbsentListings({ adapter, connection }, step.listings, signal);
+      return {
+        type: 'ran',
+        pending: sessions.pending,
+        diverged: sessions.diverged,
+        record: async () => {
+          await deleteWork(trx, work);
+          await recordListingChecks(
+            { db: trx, logger },
+            {
+              accountId: work.account_id,
+              importId: step.importId,
+              connectionId: work.connection_id,
+              marketplace: work.marketplace,
+            },
+            step.listings,
+            reads,
+          );
         },
       };
     }

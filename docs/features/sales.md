@@ -17,7 +17,13 @@ in the future), and an optional order number. It stores an `inbound_event` (sour
 calls `recordSale`, exactly as eBay's webhook and the order poll do
 ([auto-delist.md](auto-delist.md)), so the sale's auto-delist starts in the same transaction:
 every other listing that may be live gets its delist operation or an urgent assisted task, and
-an item that already sold opens a double-sale incident. It answers `422` for an item listed twice,
+an item that already sold opens a double-sale incident. The listing the item sold through, on
+the sale's marketplace, is `sold` from the sale's time (`recordSale` sets its row, whatever
+reported the sale), so the item's screen shows "Sold on Depop" there rather than a live listing.
+A sale canceled or returned later gives that row back (`active` again, as before the sale:
+Listora never took the listing down), unless a read found the listing sold in the meantime; what
+the marketplace did with it since is a read's to say
+([imports.md](imports.md#listings-that-left-the-shop)). It answers `422` for an item listed twice,
 a listing that is not that item's on the marketplace, or a negative amount; `404` for another
 account's item; and `409 already_exists` for an order number Listora already recorded.
 
@@ -56,8 +62,14 @@ Listora's listings, and keeps it current: the sale checks of an automation conne
   transaction), with that listing on its marketplace, `sold`, and records the sale on it.
   Without the listing, the order line's title makes it; with neither, nothing is recorded (the
   event is `ignored`). A photo that can't be fetched is left out; the sale is still recorded. A
-  sold listing never joins an item Listora has, even one that looks the same: a wrong match
-  would delist that item everywhere else. Nothing on the marketplace changes.
+  sold listing never joins an item Listora has by itself, even one that looks the same: a wrong
+  match would delist that item everywhere else. One that carries the client code of an item the
+  seller still has for sale is most likely that item, sold here while its other listing is
+  still up: it is not made a second item, the order waits, and the seller is asked in the
+  import's questions. Said to be that item, the sale is recorded on it and its other listings
+  are delisted as after any sale, also when the sale is from the history
+  ([imports.md](imports.md#one-garment-one-item)). Nothing on the marketplace changes by
+  itself.
 - **What the marketplace says of the order counts.** The sale price is what the buyer paid for
   each item (Depop's receipt: an accepted offer or a bundle discount, not the listing's price).
   An order the marketplace says shipped or was delivered (Depop's receipts, Mercari's sold tab)
