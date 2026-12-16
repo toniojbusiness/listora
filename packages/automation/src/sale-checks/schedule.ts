@@ -2,7 +2,8 @@
  * Sale-check scheduling in Postgres (`sale_check_schedule`, one row per automation connection)
  * and the check's job in the job queue. The worker's dispatch task (dispatch.ts) adds the job
  * of every check that is due in the cloud; the browser runner runs it (job.ts) and schedules
- * the next one. A connection that runs on the phone is checked when the seller syncs.
+ * the next one. A connection that runs on the seller's device is checked when the seller syncs,
+ * and every 10 to 15 minutes while their app stays open (phone/open-app-reads.ts).
  * A forwarded sale email asks for a check at once (`requestSaleCheck`), so the sale is seen on
  * the marketplace and the delist starts without waiting for the schedule.
  */
@@ -243,10 +244,12 @@ export async function requestSaleHistoryRead(
 }
 
 /**
- * Checks that are due, on connections that can be checked, oldest first. A connection that runs
- * on the seller's iPhone has none: its sales are checked when the seller syncs (opening the app,
- * Sync now, a pull to refresh, docs/features/sync.md), never on a timer, and when something asks
- * for a check (`requestSaleCheck`).
+ * Checks that are due in the cloud, on connections that can be checked, oldest first. A
+ * connection that runs on the seller's device has none here, since its schedule's due time says
+ * nothing while the app is closed: its sales are checked when the seller syncs (opening the
+ * app, Sync now, a pull to refresh, docs/features/sync.md), when something asks for a check
+ * (`requestSaleCheck`), and while the app stays open (`dueOpenAppReads`,
+ * phone/open-app-reads.ts).
  */
 export async function dueSaleChecks(executor: DbExecutor, limit = 100): Promise<ScheduledCheck[]> {
   const checked = verifiedSaleCheckMarketplaces();

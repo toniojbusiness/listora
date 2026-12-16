@@ -32,15 +32,13 @@ import {
   FakePoshmark,
   linkAutomationSession,
   loadAutomationSettings,
-  loadChromium,
   phoneWorkAdapters,
   type AutomatedMarketplace,
   type AutomationSettings,
-  type PhoneCallInput,
   type PhoneWorkDependencies,
 } from '@listora/automation';
-import { PlaywrightPhoneHost, runPhoneCall } from '@listora/automation/testing';
-import { LocalTokenVault, SessionVault } from '@listora/connections';
+import { TestPhone } from '@listora/automation/testing';
+import { LocalTokenVault, SessionVault, type SessionCookie } from '@listora/connections';
 import type { Db } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import {
@@ -51,7 +49,6 @@ import {
 } from '@listora/imports';
 import { createLogger } from '@listora/shared';
 import { startNodeProcess, type StartedProcess } from '@listora/testing';
-import type { Browser, BrowserContext } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const workerEntry = fileURLToPath(new URL('main.ts', import.meta.url));
@@ -65,7 +62,8 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
   let db: Db;
   let depop: FakeDepopSite;
   let poshmark: FakePoshmark;
-  let browser: Browser;
+  /** Every seller's device, closed at the end. */
+  const phones: TestPhone[] = [];
   let settings: AutomationSettings;
   let phone: PhoneWorkDependencies;
   let storageDir: string;
@@ -78,7 +76,6 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     db = database.db;
     depop = await FakeDepopSite.start();
     poshmark = await FakePoshmark.start();
-    browser = await (await loadChromium()).launch({ headless: true });
     storageDir = await mkdtemp(join(tmpdir(), 'listora-one-garment-'));
     const sites = { FAKE_DEPOP_SITE_URL: depop.url, FAKE_POSHMARK_URL: poshmark.url };
     settings = loadAutomationSettings(sites);
@@ -114,7 +111,7 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
 
   afterAll(async () => {
     await worker?.stop('SIGTERM');
-    await browser.close();
+    for (const device of phones) await device.close();
     await depop.close();
     await poshmark.close();
     await database.close();
@@ -127,8 +124,10 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     userId: string;
     deviceId: string;
     name: string;
-    /** The web view's own cookies, where the phone keeps her sessions. */
-    webData: BrowserContext;
+    /** Her device: the phone runtime in a web view that holds her sessions on both shops. */
+    device: TestPhone;
+    /** Her session on each shop, which linking stores. */
+    sessions: Record<'depop' | 'poshmark', SessionCookie>;
     connections: Partial<Record<AutomatedMarketplace, string>>;
   }
 
@@ -151,17 +150,16 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    const webData = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-    return { accountId, userId, deviceId, name, webData, connections: {} };
+    // She is signed in to both shops in the app's web view; each is linked when its turn comes.
+    const sessions = { depop: depop.issueSession(name), poshmark: poshmark.issueSession(name) };
+    const device = await TestPhone.start([sessions.depop, sessions.poshmark]);
+    phones.push(device);
+    return { accountId, userId, deviceId, name, device, sessions, connections: {} };
   }
 
   /** Links one of her shops on her device, as signing in there in the app does. */
   async function link(seller: Seller, marketplace: 'depop' | 'poshmark'): Promise<string> {
-    const cookie =
-      marketplace === 'depop'
-        ? depop.issueSession(seller.name)
-        : poshmark.issueSession(seller.name);
-    await seller.webData.addCookies([{ ...cookie }]);
+    const cookie = seller.sessions[marketplace];
     const { connectionId } = await linkAutomationSession(
       db,
       { vault, profile: settings.profiles[marketplace] },
@@ -183,11 +181,7 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
       if (run === null) return runs;
       runs += 1;
       while (run.call !== null) {
-        const host = new PlaywrightPhoneHost(await seller.webData.newPage());
-        host.defaultAnswer = 'unavailable';
-        const input = JSON.parse(JSON.stringify(run.call.input)) as PhoneCallInput;
-        const output = await runPhoneCall(input, host, { pacing: { random: () => 0 } });
-        await host.page.close();
+        const output = await seller.device.run(run.call.input);
         run = await answerPhoneCall(phone, {
           accountId: seller.accountId,
           deviceId: seller.deviceId,
