@@ -160,7 +160,41 @@ export interface EnvironmentSettings {
    * `off` clears nothing of buyers and logs what it would clear. Off until the owner turns it on.
    */
   readonly buyerDataRetention: BuyerDataRetention;
+  /**
+   * How long a sign-in on the website lasts (the web app client of the user pool, and the page).
+   * Only an environment that hosts the website (`DeployTarget.web`) uses it.
+   */
+  readonly webSession: WebSessionSettings;
 }
+
+/**
+ * The website's sign-in lifetimes (docs/features/infra.md, The website). They are settings, not
+ * constants, because how long a computer stays signed in is the owner's decision: a code from
+ * the email every time the page is opened (these values), or a longer `refreshTokenHours` to
+ * stay signed in.
+ */
+export interface WebSessionSettings {
+  /**
+   * Minutes the web client's ID and access tokens last, 5 to 60: what a token read out of a
+   * page is worth. The page refreshes them unseen while it is open.
+   */
+  readonly tokenMinutes: number;
+  /**
+   * Hours the web client's refresh token lasts, from 1: how long an open tab stays signed in
+   * before it asks for a new code. Each refresh replaces it (rotation), and it never outlives
+   * the tab (the page keeps it in session storage only).
+   */
+  readonly refreshTokenHours: number;
+  /** Minutes without use before the page signs itself out (`config.json`), from 1. */
+  readonly idleSignOutMinutes: number;
+}
+
+/** A code each time the page is opened: short tokens, a working day's refresh, 30 idle minutes. */
+const WEB_SESSION: WebSessionSettings = {
+  tokenMinutes: 15,
+  refreshTokenHours: 12,
+  idleSignOutMinutes: 30,
+};
 
 /** The worker's `BUYER_DATA_RETENTION` values (packages/retention). */
 export type BuyerDataRetention = 'off' | 'on';
@@ -225,6 +259,7 @@ export const ENVIRONMENT_SETTINGS: Readonly<Record<EnvironmentName, EnvironmentS
     delistLatencyAlarmMinutes: DELIST_LATENCY_ALARM_MINUTES,
     monthlyCostAlarmUsd: 150,
     buyerDataRetention: 'off',
+    webSession: WEB_SESSION,
   },
   prod: {
     protectData: true,
@@ -255,6 +290,7 @@ export const ENVIRONMENT_SETTINGS: Readonly<Record<EnvironmentName, EnvironmentS
     delistLatencyAlarmMinutes: DELIST_LATENCY_ALARM_MINUTES,
     monthlyCostAlarmUsd: 600,
     buyerDataRetention: 'off',
+    webSession: WEB_SESSION,
   },
   // One reseller, around 500 items, light traffic, every service running 24/7, at the lowest
   // monthly cost (docs/features/costs.md has the estimate and the alternatives it beat). The data is
@@ -303,6 +339,7 @@ export const ENVIRONMENT_SETTINGS: Readonly<Record<EnvironmentName, EnvironmentS
     monthlyCostAlarmUsd: 50,
     // The owner turned it on (2026-10-29): buyers' details clear 60 days after the sale or offer.
     buyerDataRetention: 'on',
+    webSession: WEB_SESSION,
   },
 };
 
@@ -394,6 +431,35 @@ export interface DeployTarget {
    * region's first two zones, resolved at deploy time.
    */
   readonly availabilityZones: readonly string[] | undefined;
+  /**
+   * Whether the environment hosts the website (the web stack, the pool's web app client, the
+   * API's allowed origin, and the photo CDN's cross-origin rule): `off`, the default, creates
+   * none of them, so nothing about the website is reachable until the owner turns it `on`. On
+   * needs an owner pool to sign in to, a domain (the site is `app.<domain>`, held to TLS 1.2),
+   * and the region CloudFront takes certificates from.
+   */
+  readonly web: WebHosting;
+}
+
+export const WEB_HOSTINGS = ['off', 'on'] as const;
+export type WebHosting = (typeof WEB_HOSTINGS)[number];
+
+/** Label under the environment's domain that serves the website. */
+export const WEB_SUBDOMAIN = 'app';
+
+/** CloudFront takes its viewer certificates only from this region. */
+export const CLOUDFRONT_CERTIFICATE_REGION = 'us-east-1';
+
+/**
+ * The website's origin, `https://app.<domain>`, where the environment hosts it, else undefined.
+ * It is a fixed name, so the API can allow exactly it and the page can name the API without the
+ * stacks referring to one another.
+ */
+export function webOrigin(target: Pick<DeployTarget, 'web' | 'dns'>): string | undefined {
+  if (target.web !== 'on') return undefined;
+  // loadDeployTarget requires a domain with the website.
+  if (target.dns === undefined) throw new Error('the website needs a domain');
+  return `https://${WEB_SUBDOMAIN}.${target.dns.domain}`;
 }
 
 export const OWNER_EMAIL_IDENTITIES = ['create', 'existing'] as const;
@@ -444,6 +510,7 @@ const SOURCES = {
   ownerEmail: { context: 'ownerEmail', env: 'LISTORA_OWNER_EMAIL' },
   ownerEmailIdentity: { context: 'ownerEmailIdentity', env: 'LISTORA_OWNER_EMAIL_IDENTITY' },
   availabilityZones: { context: 'availabilityZones', env: 'LISTORA_AVAILABILITY_ZONES' },
+  web: { context: 'web', env: 'LISTORA_WEB' },
 } as const satisfies Record<Exclude<keyof DeployTarget, 'dns'> | keyof DnsTarget, Source>;
 
 /** SES receives email only in some regions; us-east-1 also hosts CloudFront certificates. */
@@ -599,6 +666,30 @@ export function loadDeployTarget(
     );
   }
 
+  const webValue = read(SOURCES.web);
+  const web = WEB_HOSTINGS.find((value) => value === webValue);
+  if (webValue !== undefined && web === undefined) {
+    issues.push(`${describe(SOURCES.web)} must be on or off`);
+  } else if (web === 'on') {
+    // The same people as the app sign in to the website, so it needs their pool; its address is
+    // app.<domain>, whose certificate CloudFront takes from one region only.
+    if (!ownsPool) {
+      issues.push(`${describe(SOURCES.web)} can be on only in an environment with an owner pool`);
+    }
+    if (dns === undefined) {
+      issues.push(
+        `${describe(SOURCES.web)} needs a domain: ${describe(SOURCES.domain)} and ` +
+          describe(SOURCES.hostedZoneId),
+      );
+    }
+    if (region !== CLOUDFRONT_CERTIFICATE_REGION) {
+      issues.push(
+        `${describe(SOURCES.web)} needs the region ${CLOUDFRONT_CERTIFICATE_REGION}, ` +
+          'where CloudFront takes certificates from',
+      );
+    }
+  }
+
   if (issues.length > 0) throw new DeployConfigError(issues);
   // The owner is who runs a personal environment, so its alerts go to them unless told otherwise.
   const alarmEmail = alarmEmailValue?.toLowerCase() ?? ownerEmail;
@@ -616,5 +707,6 @@ export function loadDeployTarget(
     ownerEmail,
     ownerEmailIdentity: ownerEmailIdentity ?? 'create',
     availabilityZones,
+    web: web ?? 'off',
   };
 }

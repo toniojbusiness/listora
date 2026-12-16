@@ -1,0 +1,444 @@
+{
+  "Description": "Listora personal: photo bucket and CloudFront",
+  "Resources": {
+    "PhotosB9552D0D": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketEncryption": {
+          "ServerSideEncryptionConfiguration": [
+            {
+              "ServerSideEncryptionByDefault": {
+                "SSEAlgorithm": "AES256"
+              }
+            }
+          ]
+        },
+        "LifecycleConfiguration": {
+          "Rules": [
+            {
+              "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 1
+              },
+              "Id": "abort-incomplete-uploads",
+              "Status": "Enabled"
+            },
+            {
+              "ExpiredObjectDeleteMarker": true,
+              "Id": "expire-replaced-versions",
+              "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 30
+              },
+              "Status": "Enabled"
+            },
+            {
+              "ExpirationInDays": 7,
+              "Id": "expire-unattached-uploads",
+              "Prefix": "uploads/",
+              "Status": "Enabled"
+            },
+            {
+              "ExpirationInDays": 30,
+              "Id": "expire-automation-screenshots",
+              "Prefix": "automation/",
+              "Status": "Enabled"
+            },
+            {
+              "ExpirationInDays": 180,
+              "Id": "expire-package-photos",
+              "Prefix": "pack/",
+              "Status": "Enabled"
+            }
+          ]
+        },
+        "OwnershipControls": {
+          "Rules": [
+            {
+              "ObjectOwnership": "BucketOwnerEnforced"
+            }
+          ]
+        },
+        "PublicAccessBlockConfiguration": {
+          "BlockPublicAcls": true,
+          "BlockPublicPolicy": true,
+          "IgnorePublicAcls": true,
+          "RestrictPublicBuckets": true
+        },
+        "VersioningConfiguration": {
+          "Status": "Enabled"
+        }
+      },
+      "UpdateReplacePolicy": "Retain",
+      "DeletionPolicy": "Retain"
+    },
+    "PhotosPolicyD6A72A52": {
+      "Type": "AWS::S3::BucketPolicy",
+      "Properties": {
+        "Bucket": {
+          "Ref": "PhotosB9552D0D"
+        },
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "s3:*",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*"
+              },
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "PhotosB9552D0D",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "PhotosB9552D0D",
+                          "Arn"
+                        ]
+                      },
+                      "/*"
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": "s3:*",
+              "Condition": {
+                "NumericLessThan": {
+                  "s3:TlsVersion": 1.2
+                }
+              },
+              "Effect": "Deny",
+              "Principal": {
+                "AWS": "*"
+              },
+              "Resource": [
+                {
+                  "Fn::GetAtt": [
+                    "PhotosB9552D0D",
+                    "Arn"
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::GetAtt": [
+                          "PhotosB9552D0D",
+                          "Arn"
+                        ]
+                      },
+                      "/*"
+                    ]
+                  ]
+                }
+              ]
+            },
+            {
+              "Action": "s3:GetObject",
+              "Condition": {
+                "StringEquals": {
+                  "AWS:SourceArn": {
+                    "Fn::Join": [
+                      "",
+                      [
+                        "arn:aws:cloudfront::333333333333:distribution/",
+                        {
+                          "Ref": "PhotoCdn9B72B83D"
+                        }
+                      ]
+                    ]
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudfront.amazonaws.com"
+              },
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    {
+                      "Fn::GetAtt": [
+                        "PhotosB9552D0D",
+                        "Arn"
+                      ]
+                    },
+                    "/public/*"
+                  ]
+                ]
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        }
+      }
+    },
+    "PhotoCdnAccess98A00726": {
+      "Type": "AWS::CloudFront::OriginAccessControl",
+      "Properties": {
+        "OriginAccessControlConfig": {
+          "Name": "listorapersonalstoragePhotoCdnAccessE7842029",
+          "OriginAccessControlOriginType": "s3",
+          "SigningBehavior": "always",
+          "SigningProtocol": "sigv4"
+        }
+      }
+    },
+    "PhotoCdnCertificate8CF75B62": {
+      "Type": "AWS::CertificateManager::Certificate",
+      "Properties": {
+        "DomainName": "photos.personal.example.com",
+        "DomainValidationOptions": [
+          {
+            "DomainName": "photos.personal.example.com",
+            "HostedZoneId": "Z000000000PERSONAL"
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": "listora-personal-storage/PhotoCdnCertificate"
+          }
+        ],
+        "ValidationMethod": "DNS"
+      }
+    },
+    "PhotoCdnCrossOriginE3D2B9A5": {
+      "Type": "AWS::CloudFront::ResponseHeadersPolicy",
+      "Properties": {
+        "ResponseHeadersPolicyConfig": {
+          "Comment": "listora-personal: the website may read listing photos",
+          "CorsConfig": {
+            "AccessControlAllowCredentials": false,
+            "AccessControlAllowHeaders": {
+              "Items": [
+                "*"
+              ]
+            },
+            "AccessControlAllowMethods": {
+              "Items": [
+                "GET",
+                "HEAD"
+              ]
+            },
+            "AccessControlAllowOrigins": {
+              "Items": [
+                "https://app.personal.example.com"
+              ]
+            },
+            "OriginOverride": true
+          },
+          "CustomHeadersConfig": {
+            "Items": [
+              {
+                "Header": "Vary",
+                "Override": false,
+                "Value": "Origin"
+              }
+            ]
+          },
+          "Name": "listora-personal-photo-cdn-web-origin"
+        }
+      }
+    },
+    "PhotoCdn9B72B83D": {
+      "Type": "AWS::CloudFront::Distribution",
+      "Properties": {
+        "DistributionConfig": {
+          "Aliases": [
+            "photos.personal.example.com"
+          ],
+          "Comment": "listora-personal listing photos",
+          "DefaultCacheBehavior": {
+            "AllowedMethods": [
+              "GET",
+              "HEAD"
+            ],
+            "CachePolicyId": "658327ea-f89d-4fab-a63d-7e88639e58f6",
+            "CachedMethods": [
+              "GET",
+              "HEAD"
+            ],
+            "Compress": false,
+            "ResponseHeadersPolicyId": {
+              "Ref": "PhotoCdnCrossOriginE3D2B9A5"
+            },
+            "TargetOriginId": "listorapersonalstoragePhotoCdnOrigin14FF74CF2",
+            "ViewerProtocolPolicy": "https-only"
+          },
+          "Enabled": true,
+          "HttpVersion": "http2and3",
+          "IPV6Enabled": true,
+          "Origins": [
+            {
+              "DomainName": {
+                "Fn::GetAtt": [
+                  "PhotosB9552D0D",
+                  "RegionalDomainName"
+                ]
+              },
+              "Id": "listorapersonalstoragePhotoCdnOrigin14FF74CF2",
+              "OriginAccessControlId": {
+                "Fn::GetAtt": [
+                  "PhotoCdnAccess98A00726",
+                  "Id"
+                ]
+              },
+              "OriginPath": "/public",
+              "S3OriginConfig": {
+                "OriginAccessIdentity": ""
+              }
+            }
+          ],
+          "PriceClass": "PriceClass_100",
+          "ViewerCertificate": {
+            "AcmCertificateArn": {
+              "Ref": "PhotoCdnCertificate8CF75B62"
+            },
+            "MinimumProtocolVersion": "TLSv1.2_2021",
+            "SslSupportMethod": "sni-only"
+          }
+        }
+      }
+    },
+    "PhotoCdnAlias103A5894": {
+      "Type": "AWS::Route53::RecordSet",
+      "Properties": {
+        "AliasTarget": {
+          "DNSName": {
+            "Fn::GetAtt": [
+              "PhotoCdn9B72B83D",
+              "DomainName"
+            ]
+          },
+          "HostedZoneId": {
+            "Fn::FindInMap": [
+              "AWSCloudFrontPartitionHostedZoneIdMap",
+              {
+                "Ref": "AWS::Partition"
+              },
+              "zoneId"
+            ]
+          }
+        },
+        "HostedZoneId": "Z000000000PERSONAL",
+        "Name": "photos.personal.example.com.",
+        "Type": "A"
+      }
+    },
+    "PhotoCdnAliasIpv6FA74741C": {
+      "Type": "AWS::Route53::RecordSet",
+      "Properties": {
+        "AliasTarget": {
+          "DNSName": {
+            "Fn::GetAtt": [
+              "PhotoCdn9B72B83D",
+              "DomainName"
+            ]
+          },
+          "HostedZoneId": {
+            "Fn::FindInMap": [
+              "AWSCloudFrontPartitionHostedZoneIdMap",
+              {
+                "Ref": "AWS::Partition"
+              },
+              "zoneId"
+            ]
+          }
+        },
+        "HostedZoneId": "Z000000000PERSONAL",
+        "Name": "photos.personal.example.com.",
+        "Type": "AAAA"
+      }
+    }
+  },
+  "Mappings": {
+    "AWSCloudFrontPartitionHostedZoneIdMap": {
+      "aws": {
+        "zoneId": "Z2FDTNDATAQYW2"
+      },
+      "aws-cn": {
+        "zoneId": "Z3RFFRIM2A3IF5"
+      },
+      "aws-eusc": {
+        "zoneId": "Z02010231DDS20FNRTLEC"
+      }
+    }
+  },
+  "Outputs": {
+    "PhotoBucketName": {
+      "Value": {
+        "Ref": "PhotosB9552D0D"
+      }
+    },
+    "PhotoCdnDomain": {
+      "Value": "photos.personal.example.com"
+    },
+    "PublishOutputFnGetAttPhotosB9552D0DArn4592B8DA": {
+      "Value": {
+        "Fn::GetAtt": [
+          "PhotosB9552D0D",
+          "Arn"
+        ]
+      }
+    },
+    "PublishOutputRefPhotoCdn9B72B83D83991ACC": {
+      "Value": {
+        "Ref": "PhotoCdn9B72B83D"
+      }
+    },
+    "PublishOutputRefPhotosB9552D0DEC068679": {
+      "Value": {
+        "Ref": "PhotosB9552D0D"
+      }
+    }
+  },
+  "Parameters": {
+    "BootstrapVersion": {
+      "Type": "AWS::SSM::Parameter::Value<String>",
+      "Default": "/cdk-bootstrap/listora/version",
+      "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+    }
+  },
+  "Rules": {
+    "CheckBootstrapVersion": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Contains": [
+                  [
+                    "1",
+                    "2",
+                    "3",
+                    "4",
+                    "5"
+                  ],
+                  {
+                    "Ref": "BootstrapVersion"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+        }
+      ]
+    }
+  }
+}

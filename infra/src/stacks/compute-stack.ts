@@ -19,7 +19,13 @@ import * as servicediscovery from 'aws-cdk-lib/aws-servicediscovery';
 import type * as sqs from 'aws-cdk-lib/aws-sqs';
 import type { Construct } from 'constructs';
 
-import type { DnsTarget, ServiceName, ServiceSize, SignIn } from '../config.ts';
+import {
+  webOrigin,
+  type DnsTarget,
+  type ServiceName,
+  type ServiceSize,
+  type SignIn,
+} from '../config.ts';
 import {
   API_PORT,
   containerEnvironment,
@@ -53,10 +59,14 @@ export interface ComputeStackProps extends ListoraStackProps {
   /** The queue of received sale emails and their domain; absent without a domain. */
   readonly saleEmail?: { readonly inboundDomain: string; readonly queue: sqs.IQueue };
   readonly tokenKey: kms.IKey;
-  /** The auth stack's user pool and the iPhone app's client, where the environment has one. */
+  /**
+   * The auth stack's user pool and the iPhone app's client, where the environment has one, and
+   * the web app's client where it also hosts the website.
+   */
   readonly userPool?: {
     readonly pool: cognito.IUserPool;
     readonly appClient: cognito.IUserPoolClient;
+    readonly webClient?: cognito.IUserPoolClient;
   };
 }
 
@@ -163,6 +173,11 @@ export class ComputeStack extends ListoraStack {
 
     const image = ecs.ContainerImage.fromEcrRepository(props.repository, target.imageTag);
     const url = databaseUrl(props.database);
+    const pageOrigin = webOrigin(target);
+    // Both or neither: a page nobody can sign in to, or a client no page uses, is a wiring mistake.
+    if ((pageOrigin === undefined) !== (props.userPool?.webClient === undefined)) {
+      throw new Error('the website needs the web app client, and only the website has one');
+    }
     const resources: ServiceResources = {
       photoStorage: {
         bucket: props.photoBucket.bucketName,
@@ -174,7 +189,15 @@ export class ComputeStack extends ListoraStack {
         settings.signIn,
         props.userPool && {
           userPoolId: props.userPool.pool.userPoolId,
-          clientIds: [props.userPool.appClient.userPoolClientId],
+          clientIds: [
+            props.userPool.appClient.userPoolClientId,
+            ...(props.userPool.webClient === undefined
+              ? []
+              : [props.userPool.webClient.userPoolClientId]),
+          ],
+          ...(props.userPool.webClient === undefined
+            ? {}
+            : { webClientIds: [props.userPool.webClient.userPoolClientId] }),
           ownerEmail: requiredOwnerEmail(target.ownerEmail),
         },
       ),
@@ -201,6 +224,8 @@ export class ComputeStack extends ListoraStack {
           : { email: { from: alertSender(target).address, to: target.alarmEmail } }),
       },
       buyerDataRetention: settings.buyerDataRetention,
+      // The website's exact address, where there is one: the only page the API answers.
+      ...(pageOrigin === undefined ? {} : { webOrigins: [pageOrigin] }),
     };
     this.containerOptions = (service) => ({
       image,

@@ -1,0 +1,1582 @@
+{
+  "Description": "Listora personal: alarms",
+  "Resources": {
+    "Alarms04B5A0BF": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "TopicName": "listora-personal-alarms"
+      }
+    },
+    "AlarmsPolicy5C860CFE": {
+      "Type": "AWS::SNS::TopicPolicy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "Bool": {
+                  "aws:SecureTransport": "false"
+                }
+              },
+              "Effect": "Deny",
+              "Principal": "*",
+              "Resource": {
+                "Ref": "Alarms04B5A0BF"
+              },
+              "Sid": "AllowPublishThroughSSLOnly"
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::GetAtt": [
+                      "TaskStopped92FAA25A",
+                      "Arn"
+                    ]
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.amazonaws.com"
+              },
+              "Resource": {
+                "Ref": "Alarms04B5A0BF"
+              },
+              "Sid": "TaskStoppedEvents"
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::GetAtt": [
+                      "StackFailed7B206E9B",
+                      "Arn"
+                    ]
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.amazonaws.com"
+              },
+              "Resource": {
+                "Ref": "Alarms04B5A0BF"
+              },
+              "Sid": "StackFailedEvents"
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::GetAtt": [
+                      "ServiceDeploymentFailed18E0E18A",
+                      "Arn"
+                    ]
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.amazonaws.com"
+              },
+              "Resource": {
+                "Ref": "Alarms04B5A0BF"
+              },
+              "Sid": "ServiceDeploymentFailedEvents"
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": {
+                    "Fn::GetAtt": [
+                      "MigrationFailed9804C545",
+                      "Arn"
+                    ]
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.amazonaws.com"
+              },
+              "Resource": {
+                "Ref": "Alarms04B5A0BF"
+              },
+              "Sid": "MigrationFailedEvents"
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": "333333333333"
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "budgets.amazonaws.com"
+              },
+              "Resource": {
+                "Ref": "Alarms04B5A0BF"
+              },
+              "Sid": "BudgetNotifications"
+            },
+            {
+              "Action": "sns:Publish",
+              "Condition": {
+                "ArnEquals": {
+                  "aws:SourceArn": "arn:aws:rds:us-east-1:333333333333:es:listora-personal-database-storage"
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "events.rds.amazonaws.com"
+              },
+              "Resource": {
+                "Ref": "Alarms04B5A0BF"
+              },
+              "Sid": "RdsStorageEvents"
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Topics": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ]
+      }
+    },
+    "AlertEmailsalertemaillogs4CF4C08A": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/listora-personal-alert-email",
+        "RetentionInDays": 7
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "AlertEmailsalertemailServiceRoleAA496130": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ],
+        "PermissionsBoundary": "arn:aws:iam::333333333333:policy/listora-personal-role-boundary"
+      }
+    },
+    "AlertEmailsalertemailServiceRoleDefaultPolicyF435AB57": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "ses:SendEmail",
+              "Condition": {
+                "StringEquals": {
+                  "ses:FromAddress": "alerts@personal.example.com"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                "arn:aws:ses:us-east-1:333333333333:identity/owner@example.com",
+                "arn:aws:ses:us-east-1:333333333333:identity/personal.example.com"
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "AlertEmailsalertemailServiceRoleDefaultPolicyF435AB57",
+        "Roles": [
+          {
+            "Ref": "AlertEmailsalertemailServiceRoleAA496130"
+          }
+        ]
+      }
+    },
+    "AlertEmailsalertemail4773A400": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Architectures": [
+          "arm64"
+        ],
+        "Code": {
+          "S3Bucket": "cdk-listora-assets-333333333333-us-east-1",
+          "S3Key": "3998f76921e414978f39ab9fccff304d1fffdaf6e9754c3f4b3535120b19234c.zip"
+        },
+        "Description": "Emails every alarm and AWS event on the alarm topic to the operator (SES).",
+        "Environment": {
+          "Variables": {
+            "LISTORA_ENV": "personal",
+            "ALERT_FROM": "alerts@personal.example.com",
+            "ALERT_TO": "owner@example.com",
+            "DATABASE_INSTANCE_ID": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-data",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+              }
+            },
+            "MARKETPLACES": "ebay,depop,poshmark,mercari",
+            "MONTHLY_COST_THRESHOLD_USD": "50"
+          }
+        },
+        "FunctionName": "listora-personal-alert-email",
+        "Handler": "index.alert",
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "AlertEmailsalertemaillogs4CF4C08A"
+          }
+        },
+        "MemorySize": 256,
+        "Role": {
+          "Fn::GetAtt": [
+            "AlertEmailsalertemailServiceRoleAA496130",
+            "Arn"
+          ]
+        },
+        "Runtime": "nodejs24.x",
+        "Timeout": 30
+      },
+      "DependsOn": [
+        "AlertEmailsalertemailServiceRoleDefaultPolicyF435AB57",
+        "AlertEmailsalertemailServiceRoleAA496130"
+      ]
+    },
+    "AlertEmailsalertemailAllowInvokelistorapersonalobservabilityAlarmsC0AAD75BE7F22736": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "AlertEmailsalertemail4773A400",
+            "Arn"
+          ]
+        },
+        "Principal": "sns.amazonaws.com",
+        "SourceArn": {
+          "Ref": "Alarms04B5A0BF"
+        }
+      }
+    },
+    "AlertEmailsalertemailAlarmsE2A92A6D": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": {
+        "Endpoint": {
+          "Fn::GetAtt": [
+            "AlertEmailsalertemail4773A400",
+            "Arn"
+          ]
+        },
+        "Protocol": "lambda",
+        "TopicArn": {
+          "Ref": "Alarms04B5A0BF"
+        }
+      }
+    },
+    "AlertEmailsweeklysummarylogs746BA358": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": {
+        "LogGroupName": "/aws/lambda/listora-personal-weekly-summary",
+        "RetentionInDays": 7
+      },
+      "UpdateReplacePolicy": "Delete",
+      "DeletionPolicy": "Delete"
+    },
+    "AlertEmailsweeklysummaryServiceRoleB9E0C280": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Join": [
+              "",
+              [
+                "arn:",
+                {
+                  "Ref": "AWS::Partition"
+                },
+                ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+              ]
+            ]
+          }
+        ],
+        "PermissionsBoundary": "arn:aws:iam::333333333333:policy/listora-personal-role-boundary"
+      }
+    },
+    "AlertEmailsweeklysummaryServiceRoleDefaultPolicy5EFE245B": {
+      "Type": "AWS::IAM::Policy",
+      "Properties": {
+        "PolicyDocument": {
+          "Statement": [
+            {
+              "Action": "ses:SendEmail",
+              "Condition": {
+                "StringEquals": {
+                  "ses:FromAddress": "alerts@personal.example.com"
+                }
+              },
+              "Effect": "Allow",
+              "Resource": [
+                "arn:aws:ses:us-east-1:333333333333:identity/owner@example.com",
+                "arn:aws:ses:us-east-1:333333333333:identity/personal.example.com"
+              ]
+            },
+            {
+              "Action": [
+                "ce:GetCostAndUsage",
+                "cloudwatch:DescribeAlarmHistory",
+                "cloudwatch:DescribeAlarms",
+                "cloudwatch:GetMetricData"
+              ],
+              "Effect": "Allow",
+              "Resource": "*"
+            },
+            {
+              "Action": [
+                "rds:DescribeDBInstances",
+                "rds:DescribeDBSnapshots"
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:aws:rds:us-east-1:333333333333:db:",
+                      {
+                        "Fn::GetStackOutput": {
+                          "StackName": "listora-personal-data",
+                          "Region": "us-east-1",
+                          "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+                        }
+                      }
+                    ]
+                  ]
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      "arn:aws:rds:us-east-1:333333333333:snapshot:rds:",
+                      {
+                        "Fn::GetStackOutput": {
+                          "StackName": "listora-personal-data",
+                          "Region": "us-east-1",
+                          "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+                        }
+                      },
+                      "-*"
+                    ]
+                  ]
+                }
+              ]
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "PolicyName": "AlertEmailsweeklysummaryServiceRoleDefaultPolicy5EFE245B",
+        "Roles": [
+          {
+            "Ref": "AlertEmailsweeklysummaryServiceRoleB9E0C280"
+          }
+        ]
+      }
+    },
+    "AlertEmailsweeklysummary1E003DAA": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "Architectures": [
+          "arm64"
+        ],
+        "Code": {
+          "S3Bucket": "cdk-listora-assets-333333333333-us-east-1",
+          "S3Key": "3998f76921e414978f39ab9fccff304d1fffdaf6e9754c3f4b3535120b19234c.zip"
+        },
+        "Description": "Emails the operator the week's health: alarms, operations, worker, cost, and backups.",
+        "Environment": {
+          "Variables": {
+            "LISTORA_ENV": "personal",
+            "ALERT_FROM": "alerts@personal.example.com",
+            "ALERT_TO": "owner@example.com",
+            "DATABASE_INSTANCE_ID": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-data",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+              }
+            },
+            "MARKETPLACES": "ebay,depop,poshmark,mercari",
+            "MONTHLY_COST_THRESHOLD_USD": "50"
+          }
+        },
+        "FunctionName": "listora-personal-weekly-summary",
+        "Handler": "index.weeklySummary",
+        "LoggingConfig": {
+          "LogGroup": {
+            "Ref": "AlertEmailsweeklysummarylogs746BA358"
+          }
+        },
+        "MemorySize": 256,
+        "Role": {
+          "Fn::GetAtt": [
+            "AlertEmailsweeklysummaryServiceRoleB9E0C280",
+            "Arn"
+          ]
+        },
+        "Runtime": "nodejs24.x",
+        "Timeout": 120
+      },
+      "DependsOn": [
+        "AlertEmailsweeklysummaryServiceRoleDefaultPolicy5EFE245B",
+        "AlertEmailsweeklysummaryServiceRoleB9E0C280"
+      ]
+    },
+    "AlertEmailsWeeklySummarySchedule54E8D41B": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Description": "Every Monday at 14:00 UTC: the weekly health summary email.",
+        "Name": "listora-personal-weekly-summary",
+        "ScheduleExpression": "cron(0 14 ? * MON *)",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "AlertEmailsweeklysummary1E003DAA",
+                "Arn"
+              ]
+            },
+            "Id": "Target0",
+            "RetryPolicy": {
+              "MaximumRetryAttempts": 2
+            }
+          }
+        ]
+      }
+    },
+    "AlertEmailsWeeklySummaryScheduleAllowEventRulelistorapersonalobservabilityAlertEmailsweeklysummaryA4ED86B8B3C60EBA": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Fn::GetAtt": [
+            "AlertEmailsweeklysummary1E003DAA",
+            "Arn"
+          ]
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "AlertEmailsWeeklySummarySchedule54E8D41B",
+            "Arn"
+          ]
+        }
+      }
+    },
+    "api5xx1F762CB3": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The API answered server errors in at least 2 of 3 consecutive 5-minute periods.",
+        "AlarmName": "listora-personal-api-5xx",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "DatapointsToAlarm": 2,
+        "Dimensions": [
+          {
+            "Name": "ApiId",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-compute",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefHttpApiF5A9A8A73B77AB98"
+              }
+            }
+          }
+        ],
+        "EvaluationPeriods": 3,
+        "MetricName": "5xx",
+        "Namespace": "AWS/ApiGateway",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Sum",
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "apilatencyp95EC3F4579": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "API p95 response time (the app's calls, long polls left out) stayed above 2 seconds for 15 minutes.",
+        "AlarmName": "listora-personal-api-latency-p95",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "EvaluationPeriods": 3,
+        "ExtendedStatistic": "p95",
+        "MetricName": "ApiResponseTime",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Threshold": 2000,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "apprunningtasks514D0732": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The app service ran fewer than its 1 minimum tasks for 3 minutes.",
+        "AlarmName": "listora-personal-app-running-tasks",
+        "ComparisonOperator": "LessThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "ClusterName",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-compute",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefClusterEB0386A7D87642F6"
+              }
+            }
+          },
+          {
+            "Name": "ServiceName",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-compute",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputFnGetAttappserviceServiceA5AB3AA1Name13268485"
+              }
+            }
+          }
+        ],
+        "EvaluationPeriods": 3,
+        "MetricName": "CPUUtilization",
+        "Namespace": "AWS/ECS",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 60,
+        "Statistic": "SampleCount",
+        "Threshold": 1,
+        "TreatMissingData": "breaching"
+      }
+    },
+    "appcpuF4F70E94": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The app service averaged over 85% CPU for 15 minutes (at maximum scale or not scaling).",
+        "AlarmName": "listora-personal-app-cpu",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "ClusterName",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-compute",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefClusterEB0386A7D87642F6"
+              }
+            }
+          },
+          {
+            "Name": "ServiceName",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-compute",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputFnGetAttappserviceServiceA5AB3AA1Name13268485"
+              }
+            }
+          }
+        ],
+        "EvaluationPeriods": 3,
+        "MetricName": "CPUUtilization",
+        "Namespace": "AWS/ECS",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Average",
+        "Threshold": 85,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "appmemoryC418DE11": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The app service averaged over 85% memory for 15 minutes.",
+        "AlarmName": "listora-personal-app-memory",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "ClusterName",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-compute",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefClusterEB0386A7D87642F6"
+              }
+            }
+          },
+          {
+            "Name": "ServiceName",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-compute",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputFnGetAttappserviceServiceA5AB3AA1Name13268485"
+              }
+            }
+          }
+        ],
+        "EvaluationPeriods": 3,
+        "MetricName": "MemoryUtilization",
+        "Namespace": "AWS/ECS",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Average",
+        "Threshold": 85,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "TaskStopped92FAA25A": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Description": "Unplanned ECS task stops: crashes, exited containers, failed health checks.",
+        "EventPattern": {
+          "source": [
+            "aws.ecs"
+          ],
+          "detail-type": [
+            "ECS Task State Change"
+          ],
+          "detail": {
+            "clusterArn": [
+              {
+                "Fn::GetStackOutput": {
+                  "StackName": "listora-personal-compute",
+                  "Region": "us-east-1",
+                  "OutputName": "PublishOutputFnGetAttClusterEB0386A7Arn0CAA3DA3"
+                }
+              }
+            ],
+            "group": [
+              "service:app"
+            ],
+            "lastStatus": [
+              "STOPPED"
+            ],
+            "stoppedReason": [
+              {
+                "anything-but": {
+                  "prefix": "Scaling activity initiated by"
+                }
+              }
+            ]
+          }
+        },
+        "Name": "listora-personal-task-stopped",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Ref": "Alarms04B5A0BF"
+            },
+            "Id": "Target0",
+            "InputTransformer": {
+              "InputPathsMap": {
+                "detail-group": "$.detail.group",
+                "detail-stoppedReason": "$.detail.stoppedReason",
+                "detail-stopCode": "$.detail.stopCode",
+                "detail-taskArn": "$.detail.taskArn"
+              },
+              "InputTemplate": "\"ECS stopped a <detail-group> task in listora-personal: <detail-stoppedReason> (stop code <detail-stopCode>, task <detail-taskArn>).\""
+            }
+          }
+        ]
+      }
+    },
+    "StackFailed7B206E9B": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Description": "A Listora stack failed to deploy or rolled back.",
+        "EventPattern": {
+          "source": [
+            "aws.cloudformation"
+          ],
+          "detail-type": [
+            "CloudFormation Stack Status Change"
+          ],
+          "detail": {
+            "stack-id": [
+              {
+                "prefix": "arn:aws:cloudformation:us-east-1:333333333333:stack/listora-personal-"
+              }
+            ],
+            "status-details": {
+              "status": [
+                "CREATE_FAILED",
+                "ROLLBACK_COMPLETE",
+                "ROLLBACK_FAILED",
+                "UPDATE_FAILED",
+                "UPDATE_ROLLBACK_COMPLETE",
+                "UPDATE_ROLLBACK_FAILED",
+                "DELETE_FAILED"
+              ]
+            }
+          }
+        },
+        "Name": "listora-personal-stack-failed",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Ref": "Alarms04B5A0BF"
+            },
+            "Id": "Target0",
+            "InputTransformer": {
+              "InputPathsMap": {
+                "detail-stack-id": "$.detail.stack-id",
+                "detail-status-details-status": "$.detail.status-details.status",
+                "detail-status-details-status-reason": "$.detail.status-details.status-reason"
+              },
+              "InputTemplate": "\"Deploy failed in listora-personal: CloudFormation stack <detail-stack-id> is <detail-status-details-status> (<detail-status-details-status-reason>).\""
+            }
+          }
+        ]
+      }
+    },
+    "ServiceDeploymentFailed18E0E18A": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Description": "ECS rolled back a deployment of a Listora service.",
+        "EventPattern": {
+          "source": [
+            "aws.ecs"
+          ],
+          "detail-type": [
+            "ECS Deployment State Change"
+          ],
+          "resources": [
+            {
+              "prefix": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:aws:ecs:us-east-1:333333333333:service/",
+                    {
+                      "Fn::GetStackOutput": {
+                        "StackName": "listora-personal-compute",
+                        "Region": "us-east-1",
+                        "OutputName": "PublishOutputRefClusterEB0386A7D87642F6"
+                      }
+                    },
+                    "/"
+                  ]
+                ]
+              }
+            }
+          ],
+          "detail": {
+            "eventName": [
+              "SERVICE_DEPLOYMENT_FAILED"
+            ]
+          }
+        },
+        "Name": "listora-personal-service-deployment-failed",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Ref": "Alarms04B5A0BF"
+            },
+            "Id": "Target0",
+            "InputTransformer": {
+              "InputPathsMap": {
+                "resources-0-": "$.resources[0]",
+                "detail-reason": "$.detail.reason"
+              },
+              "InputTemplate": "\"Deploy failed in listora-personal: ECS rolled back the deployment of <resources-0-> (<detail-reason>). The previous release is still serving.\""
+            }
+          }
+        ]
+      }
+    },
+    "MigrationFailed9804C545": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Description": "A schema migration task a deploy started did not exit 0.",
+        "EventPattern": {
+          "source": [
+            "aws.ecs"
+          ],
+          "detail-type": [
+            "ECS Task State Change"
+          ],
+          "detail": {
+            "group": [
+              "family:listora-personal-migrate"
+            ],
+            "lastStatus": [
+              "STOPPED"
+            ],
+            "startedBy": [
+              {
+                "prefix": "deploy-"
+              }
+            ],
+            "containers": {
+              "exitCode": [
+                {
+                  "anything-but": [
+                    0
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "Name": "listora-personal-migration-failed",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Ref": "Alarms04B5A0BF"
+            },
+            "Id": "Target0",
+            "InputTransformer": {
+              "InputPathsMap": {
+                "detail-stoppedReason": "$.detail.stoppedReason",
+                "detail-taskArn": "$.detail.taskArn"
+              },
+              "InputTemplate": "\"Deploy failed in listora-personal: the schema migrations failed (<detail-stoppedReason>, task <detail-taskArn>); no new release started. Logs: /listora/personal/migrate.\""
+            }
+          }
+        ]
+      }
+    },
+    "MonthlyCost": {
+      "Type": "AWS::Budgets::Budget",
+      "Properties": {
+        "Budget": {
+          "BudgetLimit": {
+            "Amount": 50,
+            "Unit": "USD"
+          },
+          "BudgetName": "listora-personal-monthly-cost",
+          "BudgetType": "COST",
+          "TimeUnit": "MONTHLY"
+        },
+        "NotificationsWithSubscribers": [
+          {
+            "Notification": {
+              "ComparisonOperator": "GREATER_THAN",
+              "NotificationType": "ACTUAL",
+              "Threshold": 100,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "Address": {
+                  "Ref": "Alarms04B5A0BF"
+                },
+                "SubscriptionType": "SNS"
+              }
+            ]
+          },
+          {
+            "Notification": {
+              "ComparisonOperator": "GREATER_THAN",
+              "NotificationType": "FORECASTED",
+              "Threshold": 100,
+              "ThresholdType": "PERCENTAGE"
+            },
+            "Subscribers": [
+              {
+                "Address": {
+                  "Ref": "Alarms04B5A0BF"
+                },
+                "SubscriptionType": "SNS"
+              }
+            ]
+          }
+        ]
+      },
+      "DependsOn": [
+        "AlarmsPolicy5C860CFE"
+      ]
+    },
+    "workerheartbeat7D6C5CE4": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The worker published no trust metrics for 15 minutes: it is stopped, stuck, or cannot reach the database, so operations, sale checks, and delists are not running.",
+        "AlarmName": "listora-personal-worker-heartbeat",
+        "ComparisonOperator": "LessThanThreshold",
+        "EvaluationPeriods": 3,
+        "MetricName": "OldestUnverifiedOperationAge",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "SampleCount",
+        "Threshold": 1,
+        "TreatMissingData": "breaching"
+      }
+    },
+    "operationunverified5F6E7766": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "A marketplace operation has gone 30 minutes without a verified result (queued, running, retrying, or verifying): its status may be wrong or stuck.",
+        "AlarmName": "listora-personal-operation-unverified",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "MetricName": "OldestUnverifiedOperationAge",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Maximum",
+        "Threshold": 1800,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "delistfailed4FD4395F": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "A delist (end or mark-sold) failed on a marketplace: the item may still be for sale there.",
+        "AlarmName": "listora-personal-delist-failed",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "MetricName": "DelistFailed",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Sum",
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "aidailycostF0901007": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "An account's AI cost today (UTC) reached $0.80.",
+        "AlarmName": "listora-personal-ai-daily-cost",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "MetricName": "AiDailyCostUsd",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Maximum",
+        "Threshold": 0.8,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "connectionneedsrelink120D2670": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "A marketplace connection needs the seller to link it again (reauth_required or revoked).",
+        "AlarmName": "listora-personal-connection-needs-relink",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "MetricName": "ConnectionsNeedingRelink",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Maximum",
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "salechecksunhealthy99462CF3": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "A marketplace connection's sale checks fail or stopped running: sales there are not being seen, so a sold item may stay for sale elsewhere (npm run admin -- sale-checks).",
+        "AlarmName": "listora-personal-sale-checks-unhealthy",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "MetricName": "UnhealthySaleChecks",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Maximum",
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "deletionoverdueD769F762": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "An account or marketplace connection deletion is still unfinished 8 days after it was asked for: personal data that should be gone may still be held.",
+        "AlarmName": "listora-personal-deletion-overdue",
+        "ComparisonOperator": "GreaterThanOrEqualToThreshold",
+        "EvaluationPeriods": 1,
+        "MetricName": "OverdueDeletions",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Maximum",
+        "Threshold": 1,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "delistlatencyebayE5A35E96": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The p95 delist latency on ebay over the last hour (from the sale being recorded to the verified delist) exceeded 10 minutes: sold items stay for sale there.",
+        "AlarmName": "listora-personal-delist-latency-ebay",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "ebay"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "ExtendedStatistic": "p95",
+        "MetricName": "DelistLatency",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 3600,
+        "Threshold": 600000,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "delistlatencydepop919E4D65": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The p95 delist latency on depop over the last hour (from the sale being recorded to the verified delist) exceeded 13 hours: sold items stay for sale there.",
+        "AlarmName": "listora-personal-delist-latency-depop",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "depop"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "ExtendedStatistic": "p95",
+        "MetricName": "DelistLatency",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 3600,
+        "Threshold": 46800000,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "delistlatencyposhmark9B3D3A95": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The p95 delist latency on poshmark over the last hour (from the sale being recorded to the verified delist) exceeded 13 hours: sold items stay for sale there.",
+        "AlarmName": "listora-personal-delist-latency-poshmark",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "poshmark"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "ExtendedStatistic": "p95",
+        "MetricName": "DelistLatency",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 3600,
+        "Threshold": 46800000,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "delistlatencymercari4F65EE8F": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "The p95 delist latency on mercari over the last hour (from the sale being recorded to the verified delist) exceeded 13 hours: sold items stay for sale there.",
+        "AlarmName": "listora-personal-delist-latency-mercari",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "mercari"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "ExtendedStatistic": "p95",
+        "MetricName": "DelistLatency",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 3600,
+        "Threshold": 46800000,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "verifiedsuccessebay8F03BB6B": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "Fewer than 90% of the ebay operations that settled over the last day succeeded with a verified result.",
+        "AlarmName": "listora-personal-verified-success-ebay",
+        "ComparisonOperator": "LessThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "ebay"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "MetricName": "VerifiedSuccess",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 86400,
+        "Statistic": "Average",
+        "Threshold": 0.9,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "verifiedsuccessdepop201C3F48": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "Fewer than 90% of the depop operations that settled over the last day succeeded with a verified result.",
+        "AlarmName": "listora-personal-verified-success-depop",
+        "ComparisonOperator": "LessThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "depop"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "MetricName": "VerifiedSuccess",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 86400,
+        "Statistic": "Average",
+        "Threshold": 0.9,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "verifiedsuccessposhmarkDB37FE98": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "Fewer than 90% of the poshmark operations that settled over the last day succeeded with a verified result.",
+        "AlarmName": "listora-personal-verified-success-poshmark",
+        "ComparisonOperator": "LessThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "poshmark"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "MetricName": "VerifiedSuccess",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 86400,
+        "Statistic": "Average",
+        "Threshold": 0.9,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "verifiedsuccessmercari9C1C63E2": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "Fewer than 90% of the mercari operations that settled over the last day succeeded with a verified result.",
+        "AlarmName": "listora-personal-verified-success-mercari",
+        "ComparisonOperator": "LessThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "Marketplace",
+            "Value": "mercari"
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "MetricName": "VerifiedSuccess",
+        "Namespace": "Listora",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 86400,
+        "Statistic": "Average",
+        "Threshold": 0.9,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "databasecpu0DB9081A": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "Database CPU stayed above 80% for 15 minutes.",
+        "AlarmName": "listora-personal-database-cpu",
+        "ComparisonOperator": "GreaterThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "DBInstanceIdentifier",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-data",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+              }
+            }
+          }
+        ],
+        "EvaluationPeriods": 3,
+        "MetricName": "CPUUtilization",
+        "Namespace": "AWS/RDS",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Average",
+        "Threshold": 80,
+        "TreatMissingData": "notBreaching"
+      }
+    },
+    "databasefreestorage49DB9A3A": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "Database free storage fell below 1 GiB: storage autoscaling reached its 50 GiB ceiling (raise maxAllocatedStorageGiB) or is not keeping up.",
+        "AlarmName": "listora-personal-database-free-storage",
+        "ComparisonOperator": "LessThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "DBInstanceIdentifier",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-data",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+              }
+            }
+          }
+        ],
+        "EvaluationPeriods": 1,
+        "MetricName": "FreeStorageSpace",
+        "Namespace": "AWS/RDS",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Minimum",
+        "Threshold": 1073741824,
+        "TreatMissingData": "breaching"
+      }
+    },
+    "DatabaseStorageEvents": {
+      "Type": "AWS::RDS::EventSubscription",
+      "Properties": {
+        "Enabled": true,
+        "EventCategories": [
+          "low storage"
+        ],
+        "SnsTopicArn": {
+          "Ref": "Alarms04B5A0BF"
+        },
+        "SourceIds": [
+          {
+            "Fn::GetStackOutput": {
+              "StackName": "listora-personal-data",
+              "Region": "us-east-1",
+              "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+            }
+          }
+        ],
+        "SourceType": "db-instance",
+        "SubscriptionName": "listora-personal-database-storage"
+      },
+      "DependsOn": [
+        "AlarmsPolicy5C860CFE"
+      ]
+    },
+    "databasefreememory3B37BAB9": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "AlarmDescription": "Database freeable memory stayed below 64 MiB for 15 minutes.",
+        "AlarmName": "listora-personal-database-free-memory",
+        "ComparisonOperator": "LessThanThreshold",
+        "Dimensions": [
+          {
+            "Name": "DBInstanceIdentifier",
+            "Value": {
+              "Fn::GetStackOutput": {
+                "StackName": "listora-personal-data",
+                "Region": "us-east-1",
+                "OutputName": "PublishOutputRefPostgres9DC8BB0494FCDEA9"
+              }
+            }
+          }
+        ],
+        "EvaluationPeriods": 3,
+        "MetricName": "FreeableMemory",
+        "Namespace": "AWS/RDS",
+        "OKActions": [
+          {
+            "Ref": "Alarms04B5A0BF"
+          }
+        ],
+        "Period": 300,
+        "Statistic": "Minimum",
+        "Threshold": 67108864,
+        "TreatMissingData": "notBreaching"
+      }
+    }
+  },
+  "Parameters": {
+    "BootstrapVersion": {
+      "Type": "AWS::SSM::Parameter::Value<String>",
+      "Default": "/cdk-bootstrap/listora/version",
+      "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+    }
+  },
+  "Rules": {
+    "CheckBootstrapVersion": {
+      "Assertions": [
+        {
+          "Assert": {
+            "Fn::Not": [
+              {
+                "Fn::Contains": [
+                  [
+                    "1",
+                    "2",
+                    "3",
+                    "4",
+                    "5"
+                  ],
+                  {
+                    "Ref": "BootstrapVersion"
+                  }
+                ]
+              }
+            ]
+          },
+          "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+        }
+      ]
+    }
+  }
+}

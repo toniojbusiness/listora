@@ -21,9 +21,40 @@ const repositoryRoot = fileURLToPath(new URL('../../..', import.meta.url));
 // driver the way it does against a deployed API, except that the code comes from the process
 // log instead of CloudWatch.
 describe('post-deploy smoke test (real API process)', () => {
+  /** The website's origin of the second API: an environment that hosts the website. */
+  const SITE = 'https://app.example.com';
   let scratch: ScratchDatabase;
   let api: StartedProcess;
   let baseUrl: string;
+  /** The same API, answering the website's origin (`WEB_ORIGINS`). */
+  let webApi: StartedProcess;
+  let webBaseUrl: string;
+
+  const start = async (extra: Record<string, string>): Promise<[StartedProcess, string]> => {
+    const started = startNodeProcess(apiEntry, {
+      PATH: process.env['PATH'],
+      API_HOST: '127.0.0.1',
+      API_PORT: '0',
+      DATABASE_URL: scratch.url,
+      AUTH_DRIVER: 'dev',
+      AUTH_DEV_SECRET: 'smoke-test-secret-at-least-32-characters',
+      LOG_LEVEL: 'info',
+      ...extra,
+    });
+    const listening = await started.waitForLog(
+      (line) => typeof line['msg'] === 'string' && line['msg'].startsWith('Server listening at '),
+      20_000,
+    );
+    return [started, String(listening['msg']).replace('Server listening at ', '')];
+  };
+  const devCode =
+    (process: StartedProcess) =>
+    async (email: string): Promise<string> =>
+      String(
+        (await process.waitForLog((line) => line['email'] === email && 'devSignInCode' in line))[
+          'devSignInCode'
+        ],
+      );
 
   beforeAll(async () => {
     scratch = await createScratchDatabase('deploy_smoke');
@@ -35,24 +66,13 @@ describe('post-deploy smoke test (real API process)', () => {
       encoding: 'utf8',
     });
     expect(migrated.status, migrated.stderr + migrated.stdout).toBe(0);
-    api = startNodeProcess(apiEntry, {
-      PATH: process.env['PATH'],
-      API_HOST: '127.0.0.1',
-      API_PORT: '0',
-      DATABASE_URL: scratch.url,
-      AUTH_DRIVER: 'dev',
-      AUTH_DEV_SECRET: 'smoke-test-secret-at-least-32-characters',
-      LOG_LEVEL: 'info',
-    });
-    const listening = await api.waitForLog(
-      (line) => typeof line['msg'] === 'string' && line['msg'].startsWith('Server listening at '),
-      20_000,
-    );
-    baseUrl = String(listening['msg']).replace('Server listening at ', '');
+    [api, baseUrl] = await start({});
+    [webApi, webBaseUrl] = await start({ WEB_ORIGINS: SITE });
   });
 
   afterAll(async () => {
     await api.stop();
+    await webApi.stop();
     await scratch.drop();
   });
 
@@ -60,15 +80,7 @@ describe('post-deploy smoke test (real API process)', () => {
     const lines: string[] = [];
     await runSmoke({
       apiUrl: `${baseUrl}/`,
-      auth: {
-        driver: 'dev',
-        readCode: async (email) =>
-          String(
-            (await api.waitForLog((line) => line['email'] === email && 'devSignInCode' in line))[
-              'devSignInCode'
-            ],
-          ),
-      },
+      auth: { driver: 'dev', readCode: devCode(api) },
       log: (line) => lines.push(line),
     });
     expect(lines.at(-1)).toBe('smoke: ok');
@@ -85,5 +97,33 @@ describe('post-deploy smoke test (real API process)', () => {
     } finally {
       await client.end();
     }
+  });
+
+  it("with the website, passes against an API that answers its origin: the page is refused without a token in an answer it can read, and no other site's page is answered", async () => {
+    const lines: string[] = [];
+    await runSmoke({
+      apiUrl: webBaseUrl,
+      auth: { driver: 'dev', readCode: devCode(webApi) },
+      log: (line) => lines.push(line),
+      webOrigin: SITE,
+    });
+    expect(lines).toContain(
+      `smoke: the API refuses ${SITE}'s page without a token, in an answer the page can read, and answers no other site's page`,
+    );
+    expect(lines.at(-1)).toBe('smoke: ok');
+  });
+
+  it('with the website, fails against an API that does not answer its origin, before anything is signed in to', async () => {
+    // What a deploy would meet if the API ran without WEB_ORIGINS: nothing is uploaded then.
+    await expect(
+      runSmoke({
+        apiUrl: baseUrl,
+        auth: { driver: 'dev', readCode: devCode(api) },
+        log: () => undefined,
+        webOrigin: SITE,
+      }),
+    ).rejects.toThrow(
+      `refuse the website's page without a token: the page could not read the answer: Access-Control-Allow-Origin is missing, not ${SITE}`,
+    );
   });
 });

@@ -101,6 +101,9 @@ jobs:
       LISTORA_ALARM_EMAIL: ${{ vars.ALARM_EMAIL }}
       LISTORA_DOMAIN: ${{ vars.DOMAIN }}
       LISTORA_HOSTED_ZONE_ID: ${{ vars.HOSTED_ZONE_ID }}
+      # The website (infra/README.md, The website): off unless the environment's WEB variable is
+      # `on`. Unset, as it is until the owner turns the website on, nothing of it is deployed.
+      LISTORA_WEB: ${{ vars.WEB }}
       # The one person who can sign in (docs/features/auth.md). A secret only so that GitHub
       # masks it: this repository's run logs are public.
       LISTORA_OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
