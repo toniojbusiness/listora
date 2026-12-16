@@ -38,7 +38,9 @@ money, and the updates, in that order. A section nobody draws for a page is left
   they are paid, their phone and email, and their next code, with **Edit client** and **Check
   codes**. Then come the sections. The items are Inventory's section: a wall of large photo
   cards with bright tags, a plain list a tap away, and "Post all of Client 1's ready items
-  to...". **My own** is the same page for the seller's own items, without the card.
+  to...". What is still for sale comes first, what sold is under it, and what went back to the
+  client is last ([The order of a page](#the-order-of-a-page)). **My own** is the same page for
+  the seller's own items, without the card.
 - **Tapping an item's card** on a client's page or on My own opens the **item sheet**
   (`ItemSheet`), not the item screen: the item's photo, title, code, price, and status; the code
   to change by hand, for a client's item; whose the item is, with **Move to another client or My
@@ -57,12 +59,15 @@ money, and the updates, in that order. A section nobody draws for a page is left
   own for cross-checking: a group per client by number, headed "Client 1 - Jane Roe" with the
   client's mark and item count, each client's items with the ones still without a code first
   (they need her, and lead the client's own list and Check codes too), then in the order of
-  their codes (`JR999` before `JR1000`); then My own, newest first. Each row
+  their codes (`JR999` before `JR1000`); then My own, with what is for sale first, newest
+  first, and what sold under it. Each row
   shows the photo, code, title, price, and status. The server sorts: all the clients' items are
   one `listItems` read with `ownership=client` and `sort=client`
-  ([sorting.md](sorting.md), which puts a client's uncoded items at their end), cut into the
-  clients' groups in the app, where the uncoded ones are brought up, and the seller's own are
-  a second read; so the page costs two lists however many clients there are. A client with no
+  ([sorting.md](sorting.md), which puts a client's uncoded items at the end of the ones for
+  sale), cut into the clients' groups in the app, and the seller's own are
+  a second read; so the page costs two lists however many clients there are. The iPad then
+  lines each client's group up by code itself, so there a sold item stays in its code's place
+  ([The order of a page](#the-order-of-a-page)); the web keeps the server's order. A client with no
   items has a group that says so. The lists are read whole, a page of 100 at a time, up to 2,000
   items, and say so when they stop there. Tapping a row opens the item sheet. Everyone's
   toolbar has **Add client**, and before the first client the page explains what a client is.
@@ -71,15 +76,16 @@ money, and the updates, in that order. A section nobody draws for a page is left
   under the field when another client has them; one of the ten colors; when they want updates;
   phone and email; and how they are paid. Changing the letters of a client with items warns
   that codes already given stay. A client with no items can be deleted there.
-- **To sort** (`SortingView`) lists the items that are no one's yet, newest first. The seller
+- **To sort** (`SortingView`) lists the items that are no one's yet, the ones for sale first,
+  newest first, and the ones that sold under them. The seller
   ticks the ones that belong together and moves them to a client or to My own
   (`ItemMoveModel`, `setItemsOwner`, 200 items a call). Moved to a client, the items take the
   client's next codes in the order of the list, or wait for the codes the seller wrote down,
   which are then asked for one item after another (`ItemCodesModel`). The row leaves the side
   list once nothing waits.
-- **Check codes** (`ClientCodesView`) lines one client's items up by code, the ones still
-  without a code first, since those need the seller, and says which code the next new item
-  takes. Tapping an item opens the item sheet.
+- **Check codes** (`ClientCodesView`) lines one client's items up by code, sold or not, the
+  ones still without a code first, since those need the seller, and says which code the next
+  new item takes. Tapping an item opens the item sheet.
 - **A code typed by hand** (`ItemCodeField`, `ItemCodeModel`) shows under the field how it will
   be stored (`jr 44` is `JR044`) or what is wrong with it, and the server's warning when another
   item already has it. An item without a code can take the client's next one instead.
@@ -117,6 +123,56 @@ money, and the updates, in that order. A section nobody draws for a page is left
   makes the client: its letters stand in for its name, `needsDetails` says it still needs its
   details, and `salesCountFrom` and `salesNote` say from which day its sales count. Saving the
   client under a name of its own (`replaceClient`) ends `needsDetails`.
+
+## The order of a page
+
+A client's page, Everyone, My own, and To sort show what the seller can still sell before what
+is done with:
+
+1. **What is still for sale** (a draft, ready, or listed, and not given back), in the page's own
+   order: a client's by code with the ones without a code after them, Everyone's by client and
+   then the same, the seller's own and the unsorted newest added first.
+2. **What sold** (sold, sold and still being taken down elsewhere, or shipped), the newest sale
+   first. The day is the sale's (`sale.sold_at`) of the newest sale of the item that stands; a
+   sale that was canceled, or returned by the buyer, is no sale, and its item is for sale again
+   in its code's place. A sold item no sale is recorded for comes after the dated ones.
+3. **What is neither**: given back to its client unsold ([pickups.md](pickups.md)), or archived,
+   in the page's own order again.
+
+The server decides it, in `itemListOrder` (`apps/api/src/items/sort.ts`): a `listItems` read
+held to an owner (`ownership` or `clientId`) in one of the orders the pages ask for
+(`client_code`, `client`, or `added_newest`, which is also no `sort`) is that owner's page.
+Those are exactly the reads the apps make for these pages, so an app that shows a list as the
+server sends it, as the installed iPad app does, has the order without a new build. The same
+reads from the Inventory tab (its owner filter with "Recently added", "Client", or "Code") get
+the same order. Every other read is as before: the whole inventory in any order, and an owner's
+items in an order picked by name (price, name, date listed, stale first, profit). A cursor
+continues only the list it was issued for ([sorting.md](sorting.md#paging)).
+
+A sold item's card and row keep its code, and its `ItemSummary` carries `sale`: when it sold,
+what this item sold for, and where (`itemSummarySales`, `apps/api/src/items/sold.ts`).
+
+| Page                         | The read                                           | iPad build `a4e732bd` (installed)                                            | Web                                                        |
+| ---------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| A client's page              | `ownership=client`, `clientId`, `sort=client_code` | The server's order                                                           | The server's order, the ones for sale without a code first |
+| My own                       | `ownership=own`, `sort=added_newest`               | The server's order                                                           | The server's order                                         |
+| To sort                      | `ownership=unsorted`                               | The server's order                                                           | The server's order                                         |
+| Everyone, a client's group   | `ownership=client`, `sort=client`                  | **Sorted on the device by code** (`ClientItemsModel.linedUp`): sold stay put | The server's order                                         |
+| Everyone, My own             | `ownership=own`                                    | The server's order                                                           | The server's order                                         |
+| Check codes                  | as a client's page                                 | By code on the device, sold or not, as meant                                 | By code, sold or not, as meant (`byCode`)                  |
+| What a sold item's card says | `ItemSummary.sale`                                 | Its code, its list price, "Sold": it does not read `sale`                    | Its code, what it sold for, "Sold Dec 7"                   |
+
+So on the iPad two things wait for the next app install: Everyone's client groups keeping the
+server's order (`EveryoneModel.groups` cutting the list without `linedUp`, which stays for Check
+codes), and a sold card saying what the item sold for and when (`ItemCardTags` and
+`ClientItem` reading `ItemSummary.sale`).
+
+**The counts.** "12 items" under a client's name, beside a client in the side list, and beside
+Everyone and My own is every item the owner has in Listora, sold and given back ones included
+(`Client.itemCount`, `ownItemCount`, `unsortedItemCount`): it is not a count of stock, and it is
+also what says a client still has items and cannot be deleted. "Post all of Client 1's ready
+items" counts only ready and listed items that were not given back (the server's `status`
+filter), so nothing sold is ever offered or counted there.
 
 ## Codes
 
@@ -309,10 +365,11 @@ no agreement is kept), `addClientAgreementPage` (one file, with an `Idempotency-
 nothing about an agreement.
 
 `Item` and `ItemSummary` gained `ownership`, `client` (id, number, name, letters, color),
-`clientCode`, `pickup` (id and day), and `returnedOn`. They are optional in the contract so that
+`clientCode`, `pickup` (id and day), and `returnedOn`; `ItemSummary` also has `sale` (`soldAt`,
+`salePrice`, `soldOn`) for an item that sold. They are optional in the contract so that
 app builds from before clients still compile; the server always sends `ownership`. `listItems`
 gained the `ownership`, `clientId`, and `pickupId` filters, and `q` also searches the client
-code. `createItem` and `addItemBatchItem` take `owner`.
+code. Held to an owner, it answers that owner's page in [its order](#the-order-of-a-page). `createItem` and `addItemBatchItem` take `owner`.
 
 Rules:
 
@@ -355,6 +412,12 @@ so a seeded item is a client's and has its code.
   file, a wrong type and an oversize file refused, six pages at most, replacing and removing
   with the files deleted, the files deleted with the client and with the account, unsaved pages
   cleared, and nothing of a page in the log or in any other answer.
+- `apps/api/src/items/sort-owner-pages.int.test.ts`: each page's read exactly as the installed
+  iPad app sends it (a client's page, My own, To sort, Everyone's two lists), whole and two
+  items a page: for sale, then sold with the newest sale first, then given back and archived; a
+  canceled sale's item back among the ones for sale; a sold item's summary with its code, its
+  sale price, day, and marketplace; the whole inventory and the orders picked by name left as
+  they were; and a cursor refused for the other list.
 - `packages/e2e/src/stack.int.test.ts`: the seed's two clients, once, and a seeded client item's
   code.
 - `apps/ios/Packages/Features/Tests/ClientsFeatureTests`: the screens' models against an
@@ -367,6 +430,10 @@ so a seeded item is a client's and has its code.
   replacement, leaving without saving), `AgreementPagePreparationTests` (no metadata, upright,
   2048 pixels, a PDF kept byte for byte), and `AgreementViewerModelTests` (the sheets, a PDF
   page drawn, a file checked against its SHA-256), against `FakeAgreementService`.
+- `apps/web/src/features/clients/clients.test.tsx` and `items.test.ts`, and
+  `apps/web/e2e/clients.spec.ts` in the browsers against the local stack: a client's page, My
+  own, To sort, and Everyone with what sold under what is for sale, Check codes by code all the
+  same, and a sold item's card and row with its code, what it sold for, and the day.
 - `apps/ios/ListoraUITests/ClientsUITests.swift` and `ClientsUITests+ItemSheet.swift`, against
   the local stack on an iPad and an iPhone: adding a client and the letters warning, changing
   the color, To sort with the next codes and a typed code that clashes, Everyone lined up by
@@ -435,6 +502,13 @@ After a rebase onto a `main` that changed the contract, run `npm run contract:ge
 commit the result; never merge generated files by hand.
 
 ## Open items
+
+- **The iPad's Everyone and sold cards.** Until the next app install, Everyone on the iPad
+  keeps a sold item in its code's place within its client's group, and a sold card shows the
+  list price and "Sold" without the sale's price and day
+  ([The order of a page](#the-order-of-a-page) says what the app needs).
+- **The item counts.** "12 items" counts sold and given-back items too. Saying "3 for sale, 9
+  sold" needs the counts split in `Client` and `listClients` and new words in both apps.
 
 - **The Depop API adapter** (dormant until Depop grants access) names a listing after the code in
   its content, and Depop never takes a name twice. A client code can be typed again after its

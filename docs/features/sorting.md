@@ -32,6 +32,13 @@ paging in `apps/api/src/sorting.ts`, each list's orders in `apps/api/src/items/s
 | `price_high`, `price_low` | Price: high to low, low to high | The order's sale price (`Sale.salePrice`, its items' prices added up)                                                                             |
 | `profit_high`             | Profit: high to low             | The order's profit, the same math as `saleMoney` in `@listora/sales`; sales without one (fees or a cost not known yet, canceled or returned) last |
 
+A list held to an owner (`ownership` or `clientId`: a client's page, Everyone, My own, To sort)
+in `client_code`, `client`, or `added_newest` is that owner's page: what is still for sale
+first, in that order; then what sold, the newest sale first; then what was given back or
+archived ([clients.md](clients.md#the-order-of-a-page)). Under `client` each client's items
+stay together. The apps ask for those pages exactly so, and the server orders them
+(`itemListOrder`).
+
 The sort applies to what the filters and search leave, so "Listed, on eBay, by price" works. Every
 order ends with the newest added item (or the newest sold, then newest recorded, sale), so rows
 that tie keep one order on every page and on every read. Sorting sales by price or profit sorts
@@ -47,7 +54,8 @@ microseconds since the epoch, and the last term is the id. The page's query sele
 base64url). The next page continues after them with a condition that handles terms in mixed
 directions. A cursor issued for another order, or one the server did not issue, is
 `400 invalid_request` ("Start from the first page"); cursors issued before sorting existed are
-too.
+too. An owner's page is an order of its own (`<sort>+sold_last` in the cursor), so its cursor
+does not continue the same `sort` over every owner's items, nor the other way round.
 
 No index was added. Per account the lists read the account's rows by their existing account
 indexes and sort them in memory: at 2,000 items and 482 sales, beside four other sellers of the
@@ -71,7 +79,8 @@ only in the newest-first order, where the first row is the newest sale.
 
 Nothing needs a credential. `items/sort.int.test.ts`, `items/sort-clients.int.test.ts` (the two
 client orders: two clients whose letters and numbers disagree, a typed code, an item without one,
-letters changed later), and `sales/sort.int.test.ts` check every
+letters changed later), `items/sort-owner-pages.int.test.ts` (an owner's page: for sale, sold,
+given back), and `sales/sort.int.test.ts` check every
 order on a real Postgres, page by page two rows at a time (the same order as one page), with ties,
 the haul share, fees and costs, the filters, and refused cursors. `InventoryModelsTests` and
 `SalesModelsTests` check that the choice is sent, remembered across launches, and kept when the
