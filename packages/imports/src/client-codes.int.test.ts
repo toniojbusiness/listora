@@ -300,9 +300,10 @@ describe('client codes on imported listings (real Postgres)', () => {
     expect(await items()).toMatchObject([{ ownership: 'client', client_code: 'JR030' }]);
   });
 
-  it('gives an item an import left as the seller own the code a later listing of it carries', async () => {
+  it('leaves an item Listora already has as it is when a later listing of it carries a code', async () => {
     await harness.run('depop', [harness.listing('d-bag', { title: 'Tan leather bag' })]);
-    expect(await items()).toMatchObject([{ ownership: 'own', client_code: null }]);
+    const [before] = await items();
+    expect(before).toMatchObject({ ownership: 'own', client_code: null });
     const { entries } = await harness.run('poshmark', [
       harness.listing(
         'p-bag',
@@ -311,28 +312,13 @@ describe('client codes on imported listings (real Postgres)', () => {
         'd-bag',
       ),
     ]);
+    // The listing joins the item it is, and the item is not touched: an import decides whose
+    // an item is only when it makes the item.
     expect(entries).toMatchObject([{ outcome: 'merged', match: 'title_photos' }]);
-    const [client] = await clients();
-    const [item, ...more] = await items();
-    expect(more).toEqual([]);
-    expect(item).toMatchObject({
-      ownership: 'client',
-      client_id: client?.id,
-      client_code: 'JR040',
-    });
-    expect(await history(item?.id ?? '')).toMatchObject([
+    expect(await items()).toEqual([{ ...before, status: 'listed' }]);
+    expect(await clients()).toEqual([]);
+    expect(await history(before?.id ?? '')).toMatchObject([
       { action: 'item.imported' },
-      {
-        actor_kind: 'marketplace',
-        action: 'item.owner_changed',
-        changes: {
-          owner: {
-            from: { ownership: 'own' },
-            to: { ownership: 'client', clientNumber: 1, clientCode: 'JR040' },
-          },
-          marketplace: 'poshmark',
-        },
-      },
       { action: 'listing.imported' },
     ]);
   });
@@ -438,7 +424,7 @@ describe('client codes on imported listings (real Postgres)', () => {
     ]);
   });
 
-  it('asks the seller as before, and sorts by the code once they answer', async () => {
+  it('asks the seller as before: a new item is sorted by its code, an item Listora has is not', async () => {
     await harness.run('depop', [harness.listing('d-vase', { title: 'Tall ceramic vase' })]);
     const [vase] = await items();
     // The same photo with another title: Listora asks. Twice, for two answers.
@@ -472,14 +458,16 @@ describe('client codes on imported listings (real Postgres)', () => {
     // "A different item": imported as an item of its own, the client's with its code.
     await answerImportQuestion(harness.db, question(ids[1]?.id ?? ''), { answer: 'new_item' });
     await harness.settled(importId);
-    // "The same item": the item the import left as the seller's own takes the code.
+    // "The same item": the listing joins the item Listora has, which stays as it is.
     await answerImportQuestion(harness.db, question(ids[0]?.id ?? ''), {
       answer: 'same_item',
       itemId: vase?.id ?? '',
     });
-    expect((await items()).map((item) => [item.ownership, item.client_code])).toEqual([
-      ['client', 'JR090'],
-      ['client', 'JR091'],
+    expect(
+      (await items()).map((item) => [item.id === vase?.id, item.ownership, item.client_code]),
+    ).toEqual([
+      [true, 'own', null],
+      [false, 'client', 'JR091'],
     ]);
   });
 

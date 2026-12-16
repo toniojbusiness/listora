@@ -18,6 +18,7 @@ import { createTestApi, type TestApi } from '../test-support.ts';
 
 const OWNER = 'import-codes.owner@example.com';
 const LATER = 'import-codes.later@example.com';
+const SETUP = 'import-codes.setup@example.com';
 const IN_THE_CLOUD = {
   automationEnv: { AUTOMATION_DEPOP_CLOUD_ALLOWED: 'true', AUTOMATION_DEPOP_RUNS_ON: 'cloud' },
 };
@@ -340,6 +341,118 @@ describe('a client the import made from a code (real Postgres)', () => {
     expect(december.body.lines.map((line) => [line.occurredOn, line.clientCode])).toEqual([
       ['2026-12-10', 'TW002'],
     ]);
+  });
+
+  it('leaves what the seller set up through the app as it is: her clients, her sorting, her codes', async () => {
+    const hers = await api.signIn(SETUP);
+    const hersAccount = (await api.tenantOf(SETUP)).accountId;
+    await link(hers);
+    // She added her two clients by hand.
+    const added = async (name: string, codeLetters: string) => {
+      const created = await api.call('createClient', {
+        token: hers,
+        body: { name, codeLetters, payoutMethod: { label: 'Venmo', handle: '@invented' } },
+      });
+      expect(created.status).toBe(201);
+      return created.body;
+    };
+    const jane = await added('Jane Roe', 'JR');
+    const tess = await added('Tess Wren', 'TW');
+    // Her listings came in before client codes were read, so every item waited under To sort.
+    const read = [
+      listing('own-coded', 'JR201'),
+      listing('own-plain', null),
+      listing('next-code', 'JR202'),
+      listing('typed', null),
+      listing('uncoded', 'JR203'),
+    ];
+    const items = await imported(read, hersAccount);
+    const id = (name: string) => items.get(name) ?? '';
+    await api.db
+      .updateTable('inventory_item')
+      .set({ ownership: 'unsorted', client_id: null, client_code: null })
+      .where('account_id', '=', hersAccount)
+      .execute();
+
+    // She sorted them in the app: two to her own, one to a client under the client's next
+    // code, one to a client under a code she typed, and one to a client with no code yet.
+    const move = (itemIds: string[], owner: object, assignCodes = false) =>
+      api.call('setItemsOwner', { token: hers, body: { itemIds, owner, assignCodes } });
+    expect((await move([id('own-coded'), id('own-plain')], { ownership: 'own' })).status).toBe(200);
+    expect(
+      (await move([id('next-code')], { ownership: 'client', clientId: jane.id }, true)).status,
+    ).toBe(200);
+    expect((await move([id('typed')], { ownership: 'client', clientId: tess.id })).status).toBe(
+      200,
+    );
+    const typed = await api.call('setItemClientCode', {
+      token: hers,
+      params: { itemId: id('typed') },
+      body: { code: 'TW400' },
+    });
+    expect(typed.status).toBe(200);
+    expect((await move([id('uncoded')], { ownership: 'client', clientId: jane.id })).status).toBe(
+      200,
+    );
+
+    const setUp = async () => ({
+      clients: (await api.call('listClients', { token: hers })).body,
+      items: await api.db
+        .selectFrom('inventory_item')
+        .select(['id', 'ownership', 'client_id', 'client_code'])
+        .where('account_id', '=', hersAccount)
+        .orderBy('id')
+        .execute(),
+      listings: await api.db
+        .selectFrom('marketplace_listing')
+        .select(['id', 'item_id', 'external_listing_id'])
+        .where('account_id', '=', hersAccount)
+        .orderBy('id')
+        .execute(),
+    });
+    const before = await setUp();
+    expect(before.clients.data.map((client) => [client.name, client.itemCount])).toEqual([
+      ['Jane Roe', 2],
+      ['Tess Wren', 1],
+    ]);
+    expect(before.clients).toMatchObject({ unsortedItemCount: 0, ownItemCount: 2 });
+    expect(before.items.map((item) => item.client_code).sort()).toEqual([
+      'JR204',
+      'TW400',
+      null,
+      null,
+      null,
+    ]);
+
+    // Her listings are read again, as they were, and then with other codes typed onto them.
+    expect([...(await imported(read, hersAccount)).values()].sort()).toEqual(
+      before.items.map((item) => item.id).sort(),
+    );
+    expect(await setUp()).toEqual(before);
+    await imported(
+      [
+        listing('own-coded', 'TW999'),
+        listing('own-plain', 'JR998'),
+        listing('next-code', 'TW997'),
+        listing('typed', 'JR996'),
+        listing('uncoded', 'TW995'),
+      ],
+      hersAccount,
+    );
+    expect(await setUp()).toEqual(before);
+    const reads = await api.call('listListingImports', { token: hers });
+    expect(reads.body.marketplaces[0]?.latest?.counts).toMatchObject({
+      read: 5,
+      imported: 0,
+      merged: 0,
+      alreadyListed: 5,
+    });
+
+    // The one sort of earlier items finds nothing of hers under To sort, and changes nothing.
+    await api.db.insertInto('imported_item_sort').values({ account_id: hersAccount }).execute();
+    const counts = await sortImportedItems({ db: api.db, logger, now: () => NOW });
+    expect(counts).toMatchObject({ accounts: 1, clientsMade: 0, toClients: 0, toOwn: 0 });
+    expect(await setUp()).toEqual(before);
   });
 
   it('holds the one sort of earlier imported items to the same rule', async () => {

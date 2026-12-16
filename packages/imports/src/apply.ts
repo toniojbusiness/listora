@@ -6,7 +6,7 @@
  *   an unlinked shop (`shop_unlinked_at`) joins the import's connection, since the linked shop
  *   showed it;
  * - `merged`: a listing of the item it is the same as (match.ts: its SKU line, the client code
- *   it carries, else its title and photos), whose details stay as they are;
+ *   it carries, else its title and photos), whose details, owner, and code stay as they are;
  * - `imported`: a new item with the listing's details and photos, listed there: the client's
  *   whose code the listing carries, with that code, else the seller's own (owner.ts);
  * - `needs_you`: it may be an item Listora has, so the seller decides (resolve.ts);
@@ -49,7 +49,7 @@ import type { ObjectStorage } from '@listora/storage';
 import { listingClientCode, type ListingClientCode } from './client-code.ts';
 import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
 import { matchListing, type MatchCandidate, type MatchResult } from './match.ts';
-import { ownerAudit, ownerByCode, sortItemByCode } from './owner.ts';
+import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
 import { listedListing } from './read-entry.ts';
 
@@ -216,18 +216,8 @@ async function decide(
   }
   switch (result.type) {
     case 'match': {
-      // The item is now one whose listing carries a code: it takes the code while nobody has
-      // sorted it (the client's lock, then the item's, before its new listing holds it).
-      if (code !== null && result.match !== 'code') {
-        await sortItemByCode(
-          trx,
-          entry.account_id,
-          result.itemId,
-          code,
-          { actor: 'marketplace', changes: listingAudit(entry) },
-          deps.now?.(),
-        );
-      }
+      // The item is one Listora already has: it keeps its owner and its code, whatever code
+      // this listing carries. Only a new item is sorted by its listing's code.
       const listingId = await insertListing(trx, entry, listing, result.itemId);
       if (listingId === null) {
         // The item got a listing there meanwhile: the seller decides.
@@ -704,7 +694,7 @@ async function audit(
 }
 
 /** The listing an item's history line is about. */
-export function listingAudit(
+function listingAudit(
   entry: Pick<EntryRow, 'marketplace' | 'external_listing_id' | 'import_id'>,
 ): JsonObject {
   return {
