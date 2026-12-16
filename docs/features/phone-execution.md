@@ -100,15 +100,17 @@ iPhone...` while its check waits for the phone (saying so when it tries again af
    runs on the phone, it writes a `phone_work` row instead and keeps the operation's status and
    job. Session checks, sale checks, read-only reads of the sold history
    ([activity.md](activity.md)), the pages of a listing import ([imports.md](imports.md)), reads
-   of the buyers' offers and the seller's answers to them ([offers.md](offers.md)) do the same. A delist after a sale goes first (`priority`), and a history read and an import page
-   wait behind routine changes.
+   of the buyers' offers and the seller's answers to them ([offers.md](offers.md)) do the same. A delist after a sale goes first, ahead of everything else that waits for the device
+   (`PHONE_AFTER_SALE_PRIORITY`), and a history read and an import page wait behind routine
+   changes.
 2. **Claiming.** The app claims the next work for its device (`POST /v1/phone-runs`). The claim
    is a lease (10 minutes, renewed by every answer). One run per connection at a time, so the
    app runs marketplaces side by side: it claims once for every marketplace with no run under
    way, naming the runs it still runs (`running`); a run the device holds that it does not name
    stopped (the app was closed mid-call) and is recovered at once. The runner's per-seller rate
    limits and pause between sessions apply, counted in `automation_run` (`host = 'phone'`) with
-   the runner's runs; the pause and the rate limits count a run's first call only, since its
+   the runner's runs, and the last tenth of each limit is kept from background reads so the
+   delist after a sale has room ([sync.md](sync.md#room-for-the-delist-after-a-sale)); the pause and the rate limits count a run's first call only, since its
    later calls (a send's read-back) are the same visit (each is recorded with
    `continues_session`; until 2026-11-08 the limits counted every call, so a bulk listing used two
    of the seller's runs per item and its last read-backs were held back). A read-back Listora's
