@@ -191,8 +191,9 @@ export async function prepareListingChecks(
 
 /**
  * The ids of every listing the import's read of the whole list did not show (`absentListings`):
- * the listings that left the shop, as far as that read tells. The import's match
- * (@listora/imports) joins a new listing to the item of one of these: it was relisted by hand.
+ * the listings whose own pages the checks read. A new listing that matches the item of one of
+ * these may be that item, relisted by hand: the import's match (@listora/imports) lets it wait
+ * until the check has read the old listing's page, since an absence decides nothing.
  */
 export async function listingsTheReadDidNotShow(
   executor: DbExecutor,

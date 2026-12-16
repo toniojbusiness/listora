@@ -121,6 +121,8 @@ its live import. Starting one elsewhere is refused.
      photos that look alike) and the brands don't differ, for exactly one item.
    - **Ask when unsure**: two such items, or one that only the photo or only the title points to,
      become a question with the closest three, best first. Nothing is merged below that bar.
+     Nor on looks alone when the listing carries a code and the item's own listings carry
+     another: that too is a question ([One garment, one item](#one-garment-one-item)).
      Every entry is settled under the account's import lock, so imports of two marketplaces at once
      never make two items of one item.
 6. **Photos** (`photos.ts`): the server fetches each listing photo from the marketplace's own
@@ -339,9 +341,9 @@ and what it shows is recorded (`imports/reconcile.ts`).
   run's purpose as a string, so an app built before the checks runs them (its sync line reads
   "Working on Depop...") and shows the card with the server's words.
 
-A listing the seller relisted by hand joins its item
-([One garment, one item](#one-garment-one-item)): the listing that left then says `ended`
-before its own page is read, and is not checked.
+A listing the seller relisted by hand joins its item once this check has read the old
+listing's own page as gone ([One garment, one item](#one-garment-one-item)); until then the
+new listing is not imported.
 
 ## One garment, one item
 
@@ -352,33 +354,41 @@ without asking her, and a join never changes anything she set on the item. `appl
 every item of the account that is not archived, with where it stands on the import's
 marketplace (`CandidateStanding`):
 
-| The item                                                          | Standing       | A listing that matches it                       |
-| ----------------------------------------------------------------- | -------------- | ----------------------------------------------- |
-| For sale, no live listing there                                   | `free`         | joins it                                        |
-| For sale, its listing there left the shop                         | `left`         | takes that listing's place (relisted by hand)   |
-| For sale, its listing there not shown by a read that is not whole | `unread`       | waits for the rest of the read                  |
-| For sale, its listing there still up                              | `listed_there` | by its code: a question. By its looks: no match |
-| Sold or shipped                                                   | `sold`         | by its code: a question. By its looks: no match |
+| The item                                                   | Standing       | A listing that matches it                           |
+| ---------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| For sale, no live listing there                            | `free`         | joins it                                            |
+| For sale, its listing there not shown by the import's read | `unseen`       | waits: for the rest of the read, then for the check |
+| For sale, its listing there still up                       | `listed_there` | by its code: a question. By its looks: no match     |
+| Sold or shipped                                            | `sold`         | by its code: a question. By its looks: no match     |
 
 1. **Her code in a listing she already has.** The code that names an item is the one she set
    on it, else the one code its own listings carry in the text Listora stored (the same reader
    and rules, `client-code.ts`). An item she moved to its client by hand without typing its
    code is found by the code its Depop listing shows. That code is a key only: it finds the
-   item, is never written onto it, and rules no item out. A code she typed wins over the same
-   code in another item's listing text. An item whose listings carry two different codes is
-   named by neither.
-2. **A listing relisted by hand.** A listing left the shop when an import read the seller's
-   whole list and did not show it (`listingsTheReadDidNotShow`, the rule of
-   [Listings that left the shop](#listings-that-left-the-shop)). A new listing on that
-   marketplace with the item's code, or with the same text and photo, takes its place: the
-   old row says `ended` and keeps its marketplace id (a sale of it read later is still this
-   item's), the new one is `active`, and the history line names the listing it replaces
-   (`replaces`). While the pages are still being read, a listing that matches an item whose
-   listing there has not been shown yet stays `pending` until the read is over. When the read
-   stopped early, nobody knows whether the old listing is still up: the new one is not
-   imported ("Listora couldn't read all of your Depop listings this time, so it can't tell
-   yet whether this is a listing you relisted. Import again to bring it in."), and the next
-   import decides.
+   item and is never written onto it. A code she typed wins over the same code in another
+   item's listing text. An item whose listings carry two different codes is named by neither.
+   **Two different codes never join on looks.** A listing that carries a code and looks like
+   an item whose own listings carry another code (and that has none set) is two garments or a
+   typing slip, and only the seller knows which: a question, whose words name both codes ("It
+   looks the same, but its own listing says JR203, not TW203"). A wrong join would end one
+   garment's listing when the other sells.
+2. **A listing relisted by hand.** A new listing on a marketplace that matches an item (its
+   code, or the same text and photo) whose listing there the import's read did not show may
+   be that item, relisted, or a second listing of it. An absence decides neither, and no
+   listing is ever marked ended because the list no longer shows it. The new listing waits:
+   - while the pages are still being read, it stays `pending`, since a later page may show the
+     old listing;
+   - once the read is over, it is not imported, with why ("This may be a listing you relisted.
+     Listora is checking whether the old Depop listing is gone, and brings this one in with
+     the next import.", or after a read that stopped early, "Listora couldn't read all of your
+     Depop listings this time, so it can't tell yet whether this is a listing you relisted.
+     Import again to bring it in."), and counts among the import's "couldn't be imported";
+   - the listing check then reads the old listing's own page
+     ([Listings that left the shop](#listings-that-left-the-shop)). Read as gone (ended, or
+     sold), the item has no live listing there any more, and the next import joins the new
+     listing to it like any other. Read as still for sale, the two are two listings of one
+     shop (case 4). Not found without the marketplace saying it is gone, it is read again
+     later, and the new listing keeps waiting.
 3. **A listing for sale whose code is on an item that sold or shipped** (it sold on one
    marketplace while the other's listing is still up). Not a new item, and nothing is ended by
    itself: a question. "It is that item" adds the listing to the sold item and ends it the way
@@ -427,9 +437,13 @@ commit a4e732bd decodes and draws.
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
 cover photo on the marketplace's CDN, and link) and each item it may be, with why, in the
 server's words (`candidateWhy` in `question-words.ts`): what points to the item ("A photo looks
-the same", "Its code line names this item"), and for an item that sold, whose listing there is
-still up, or whose listing there left the shop, where it stands and what choosing it does ("It
+the same", "Its code line names this item"; both codes when the two differ), and for an item
+that sold or whose listing there is still up, where it stands and what choosing it does ("It
 already sold. Choose it if this is the same garment, and Listora takes this listing down.").
+An item whose listing there the read did not show is never a question when it is asked
+(the listing waits instead); one that comes to stand so later is refused in plain words until
+that listing's page was read as gone ("Listora is still checking whether that item's Depop
+listing is gone. Sync again in a little while, then answer.").
 `answerListingImportQuestion` takes `same_item` (one of the candidates: the listing becomes that
 item's listing there), `new_item` (the worker imports it as an item of its own, with its photos,
 and matches it no more), or `skip`. An item made by `new_item` is sorted by the code its listing
@@ -491,9 +505,11 @@ marketplace is configured.
   code she typed, and the one sort; and her listings read three times over.
 - One garment, one item (`one-garment.int.test.ts`, on Postgres), each case with a snapshot of
   the item before and after (client, code, price, title, text, photos): the code in a listing
-  she already has, and a typed code winning; a relist by its code and by the same text and
-  photo, waiting for the rest of the read, and adding nothing when the read stopped early; a
-  code on a sold item, asked, joined and ended, and never queued on a read-only connection;
+  she already has, a typed code winning, and a look-alike with another code in its own
+  listing asking; a relist waiting un-imported while its old listing is only missing from the
+  list, joining by its code and by the same text and photo once that listing's page was read
+  as gone, asking when the page shows it still for sale, waiting for the rest of the read,
+  and adding nothing when the read stopped early; a code on a sold item, asked, joined and ended, and never queued on a read-only connection;
   two listings of one shop with one code; a past sale with the code of an item for sale,
   asked, recorded on the item with its other listing delisted, kept apart, left out, on a
   read-only account, with no import yet, and with no code; and the result's sentence. The code
@@ -502,8 +518,10 @@ marketplace is configured.
   the fake Depop and the fake Poshmark, and the phone runtime in headless Chromium. A closet
   linked read only joins its listings to the Depop items by code, asks about a sold item's
   listing and a past sale, makes one new item, changes nothing on either shop whatever she
-  answers, and a second import and re-read change nothing; with a closet Listora may change,
-  her answers take the sold garment's other listing down on each shop through the phone.
+  answers, and a second import and re-read change nothing; a relist by hand on Depop waits
+  until the phone read the old listing's page as gone, and joins with the next sync; with a
+  closet Listora may change, her answers take the sold garment's other listing down on each
+  shop through the phone.
 - The questions as the installed app meets them (`apps/api/src/imports/one-garment.int.test.ts`):
   the fields the build at a4e732bd decodes, the server's words under each item, the refusal it
   shows in its banner, and each answer.
@@ -571,9 +589,12 @@ entry an import's pages read).
 
 - A listing whose code is on an archived item is still a new item of that client without the
   code, with no question.
-- A relist is joined on the word of one whole read. A read that missed a listing that is
-  still up (the list shifted between two pages) would end that listing's row in Listora while
-  it is for sale; the next read shows it, and it stays ended (the next item).
+- A relisted listing waits for the listing check, which reads a few old listings per import
+  (`MAX_LISTING_CHECKS`), the longest unchecked first: after many relists at once, some new
+  listings wait several imports. The check could read first the listings a new one waits on.
+- On a marketplace whose listing reads carry no revision (Vinted), the listing check reads
+  nothing, so a listing relisted there by hand keeps waiting until the seller ends the old
+  listing in Listora.
 - A listing Listora holds as sold or ended that the shop shows for sale again stays as it is
   (settling refreshes only active listings).
 - eBay imports, once eBay's API (or Seller Hub's listing pages) gives photos and details.
