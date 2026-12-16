@@ -1,11 +1,12 @@
 // A scope's items where no other feature draws them: large photo cards, with a plain list for
-// cross-checking a click away (the iPad's ScopeItemsView). Choosing one opens the item sheet.
+// cross-checking a click away (the iPad's ScopeItemsView), in the server's order: what is still
+// for sale, then what sold, then what was given back. Choosing one opens the item sheet.
 import { useState } from 'react';
 
 import { ChoiceChips, Section } from '../../design/index.ts';
 import { useItems } from './api.ts';
 import { ItemLines, ItemsBlock, type ItemsLayout } from './ItemLines.tsx';
-import type { ItemsFilter } from './items.ts';
+import { uncodedFirst, type ItemsFilter } from './items.ts';
 import { ItemSheetHost } from './ItemSheet.tsx';
 
 const LAYOUTS: readonly { readonly value: ItemsLayout; readonly label: string }[] = [
@@ -43,7 +44,7 @@ export function ScopeItems({
         {(list) => (
           <ItemLines
             label={label}
-            items={list.items}
+            items={uncodedFirst(list.items)}
             layout={layout}
             isCutShort={list.isCutShort}
             {...(emptyMessage === undefined ? {} : { emptyMessage })}

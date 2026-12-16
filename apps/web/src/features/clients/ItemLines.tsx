@@ -28,6 +28,8 @@ import {
   needsCode,
   photoAspectRatio,
   photoUrl,
+  shownPrice,
+  soldLabel,
   statusDisplay,
   statusLabel,
   thumbnailUrl,
@@ -64,11 +66,12 @@ function codeTagOf(item: ItemSummary): ReactNode {
   return item.clientCode !== undefined || needsCode(item) ? <ItemCodeTag item={item} /> : undefined;
 }
 
-/** What ends an item's row: its price over its status. */
+/** What ends an item's row: its price, or what it sold for, over its status. */
 export function ItemPriceAndStatus({ item }: { readonly item: ItemSummary }) {
+  const price = shownPrice(item);
   return (
     <>
-      {item.listPrice === undefined ? null : <Money amount={item.listPrice} />}
+      {price === undefined ? null : <Money amount={price} />}
       <StatusBadge variant="inline" status={statusDisplay(item)} />
     </>
   );
@@ -87,8 +90,12 @@ export function ItemRow({ item }: { readonly item: ItemSummary }) {
   );
 }
 
-/** An item as a large photo card of the wall, with bright tags for its code, price, and status. */
+/**
+ * An item as a large photo card of the wall, with bright tags for its code, price, and status;
+ * a sold item's say what it sold for and the day it sold.
+ */
 export function ItemPhotoCard({ item }: { readonly item: ItemSummary }) {
+  const price = shownPrice(item);
   return (
     <PhotoCard
       title={displayTitle(item)}
@@ -99,12 +106,10 @@ export function ItemPhotoCard({ item }: { readonly item: ItemSummary }) {
       tags={
         <>
           <ItemCodeTag item={item} />
-          {item.listPrice === undefined ? null : (
-            <BrightTag ink>{formatMoney(item.listPrice)}</BrightTag>
-          )}
+          {price === undefined ? null : <BrightTag ink>{formatMoney(price)}</BrightTag>}
           {isSold(item) ? (
             <BrightTag tone="success" icon="check">
-              Sold
+              {soldLabel(item)}
             </BrightTag>
           ) : (
             <BrightTag>{statusLabel(item)}</BrightTag>

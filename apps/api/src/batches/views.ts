@@ -18,6 +18,7 @@ import type { DbExecutor } from '@listora/db';
 
 import { itemOwnerViews } from '../clients/views.ts';
 import { coverPhotoRows } from '../items/repository.ts';
+import { itemSummarySales, withSale } from '../items/sold.ts';
 import { itemSummaryView, type ItemViewContext } from '../items/views.ts';
 import { itemListingRows } from '../listings/repository.ts';
 import { listingStates } from '../listings/views.ts';
@@ -80,8 +81,12 @@ async function batchItemViews(
     await listingStates(db, tenant, [...listingRows.values()].flat()),
     (state) => state.row.item_id,
   );
-  // Whose each item is, with the code a client's item took when it was added.
-  const owners = await itemOwnerViews(db, tenant, [...items.values()]);
+  // Whose each item is, with the code a client's item took when it was added; and its sale,
+  // for one that sold since.
+  const [owners, sales] = await Promise.all([
+    itemOwnerViews(db, tenant, [...items.values()]),
+    itemSummarySales(db, tenant, [...items.values()]),
+  ]);
   return rows.flatMap((row) => {
     const item = items.get(row.item_id);
     const itemFacts = facts.get(row.item_id);
@@ -91,12 +96,15 @@ async function batchItemViews(
     const interaction = interactionOf(row);
     const view: ItemBatchItem = {
       position: row.position,
-      item: itemSummaryView(
-        item,
-        covers.get(item.id),
-        context.storage,
-        listings.get(item.id),
-        owners.get(item.id),
+      item: withSale(
+        itemSummaryView(
+          item,
+          covers.get(item.id),
+          context.storage,
+          listings.get(item.id),
+          owners.get(item.id),
+        ),
+        sales,
       ),
       state: status.state,
       statusDisplay: status.display,

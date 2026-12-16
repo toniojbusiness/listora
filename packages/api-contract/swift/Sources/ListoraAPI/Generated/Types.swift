@@ -99,8 +99,10 @@ public protocol APIProtocol: Sendable {
     /// List items
     ///
     /// Newest added first, or in the `sort` order. Filters combine with AND, and the sort applies
-    /// to the items they leave. A cursor continues only the sort it was issued for; with another
-    /// `sort` it is `400`.
+    /// to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
+    /// owner's page: in the pages' orders it keeps what is still for sale above what sold
+    /// (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
+    /// for an owner's page where it was issued for every owner's items, it is `400`.
     ///
     ///
     /// - Remark: HTTP `GET /v1/items`.
@@ -2320,8 +2322,10 @@ extension APIProtocol {
     /// List items
     ///
     /// Newest added first, or in the `sort` order. Filters combine with AND, and the sort applies
-    /// to the items they leave. A cursor continues only the sort it was issued for; with another
-    /// `sort` it is `400`.
+    /// to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
+    /// owner's page: in the pages' orders it keeps what is still for sale above what sold
+    /// (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
+    /// for an owner's page where it was issued for every owner's items, it is `400`.
     ///
     ///
     /// - Remark: HTTP `GET /v1/items`.

@@ -157,8 +157,10 @@ export interface paths {
         /**
          * List items
          * @description Newest added first, or in the `sort` order. Filters combine with AND, and the sort applies
-         *     to the items they leave. A cursor continues only the sort it was issued for; with another
-         *     `sort` it is `400`.
+         *     to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
+         *     owner's page: in the pages' orders it keeps what is still for sale above what sold
+         *     (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
+         *     for an owner's page where it was issued for every owner's items, it is `400`.
          */
         get: operations["listItems"];
         put?: never;
@@ -4543,6 +4545,11 @@ export interface components {
          *     client code; then the seller's own items, then the ones not sorted yet. `client_code`: by
          *     client code, its letters A to Z and then its number (`JR999` before `JR1000`); items without
          *     a code come last.
+         *     An owner's page: a list held to an owner (`ownership` or `clientId`) in `client_code`,
+         *     `client`, or `added_newest` keeps what is still for sale first, in that order; then what
+         *     sold, the newest sale first; then what was given back to its client or archived, in that
+         *     order again. Under `client` each client's items stay together. The other orders, and a list
+         *     of every owner's items, are as described above.
          * @enum {string}
          */
         ItemSort: "added_newest" | "listed_newest" | "listed_oldest" | "price_high" | "price_low" | "stale_first" | "profit_high" | "name_az" | "client" | "client_code";
@@ -4833,8 +4840,23 @@ export interface components {
              *     not stock: it keeps its `status`, and shows as returned on this day instead.
              */
             returnedOn?: string;
+            /**
+             * @description What the item sold for and when, once it has sold (status `sold_pending_delist`, `sold`,
+             *     or `shipped`) and its sale is recorded.
+             */
+            sale?: components["schemas"]["ItemSummarySale"];
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description A sold item's sale as a list shows it: the newest of its sales that stands (not canceled,
+         *     not returned by the buyer). The item's own answer says the rest (`Item.saleSummary`).
+         */
+        ItemSummarySale: {
+            soldOn?: components["schemas"]["Marketplace"];
+            soldAt: components["schemas"]["Timestamp"];
+            /** @description What this item sold for, before fees and shipping. */
+            salePrice: components["schemas"]["Money"];
         };
         ItemPage: {
             data: components["schemas"]["ItemSummary"][];
@@ -10921,6 +10943,7 @@ export type ItemRelistPrompt = components['schemas']['ItemRelistPrompt'];
 export type ItemSaleSummary = components['schemas']['ItemSaleSummary'];
 export type ItemChangeWaitResult = components['schemas']['ItemChangeWaitResult'];
 export type ItemSummary = components['schemas']['ItemSummary'];
+export type ItemSummarySale = components['schemas']['ItemSummarySale'];
 export type ItemPage = components['schemas']['ItemPage'];
 export type PhotoRole = components['schemas']['PhotoRole'];
 export type PhotoStatus = components['schemas']['PhotoStatus'];

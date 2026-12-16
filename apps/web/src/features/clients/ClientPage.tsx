@@ -24,7 +24,7 @@ import { useAnchorInView } from '../../frame/anchor.ts';
 import { useDirectory, useItems } from './api.ts';
 import { cadenceTitle, ClientEditor } from './ClientEditor.tsx';
 import { ItemLines, ItemsBlock } from './ItemLines.tsx';
-import { clientHeading, clientLabel, colorOf, type Client } from './items.ts';
+import { byCode, clientHeading, clientLabel, colorOf, type Client } from './items.ts';
 import { ItemSheetHost } from './ItemSheet.tsx';
 import { EVERYONE_PATH, clientCodesPath, clientPath } from './paths.ts';
 import { countOf } from './rules.ts';
@@ -168,8 +168,9 @@ export function ClientPage() {
 }
 
 /**
- * Check codes: one client's items lined up by code, the ones still without a code first, since
- * those need her, and which code the next new item takes (the iPad's ClientCodesView).
+ * Check codes: one client's items lined up by code, sold or not, the ones still without a code
+ * first, since those need her, and which code the next new item takes (the iPad's
+ * ClientCodesView).
  */
 export function ClientCodesPage() {
   const { client, state } = useClientOfPage();
@@ -186,7 +187,7 @@ export function ClientCodesPage() {
         {(list) => (
           <ItemLines
             label={`${clientLabel(client)}'s items by code`}
-            items={list.items}
+            items={byCode(list.items)}
             isCutShort={list.isCutShort}
           />
         )}

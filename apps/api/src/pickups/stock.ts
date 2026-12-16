@@ -13,7 +13,7 @@ const isStockStatus = (status: ItemStatus): boolean =>
   (STOCK_ITEM_STATUSES as readonly ItemStatus[]).includes(status);
 
 /** The statuses of an item that sold: the sale is what became of it, given back or not. */
-const SOLD_ITEM_STATUSES: readonly ItemStatus[] = ['sold_pending_delist', 'sold', 'shipped'];
+export const SOLD_ITEM_STATUSES: readonly ItemStatus[] = ['sold_pending_delist', 'sold', 'shipped'];
 
 /**
  * Whether a list shows the item as returned in place of its status, as the apps do ("Returned
