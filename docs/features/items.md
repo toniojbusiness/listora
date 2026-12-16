@@ -16,6 +16,12 @@ analysis in [ai.md](ai.md), and listings in [marketplaces.md](marketplaces.md).
   `packages/api-contract/components/schemas/items.yaml`. A sale makes the item
   `sold_pending_delist` and, once every other listing is delisted or confirmed, `sold`
   ([auto-delist.md](auto-delist.md)); `getItem` then shows its `saleSummary` and `delistRun`.
+  Shipping the sale stores `shipped` on its items, and the item views (`Item`, `ItemSummary`:
+  every list of items and an item opened or changed) report that as `sold`
+  (`shownItemStatus` in `apps/api/src/items/views.ts`): the apps word the status they are
+  sent, and a sold item read "Shipped" everywhere but on a client's page. That it shipped
+  is on the sale (`saleSummary.saleStatus`, the sale's `shippedAt`); the `listItems` `status`
+  filter and every rule that asks whether an item is sold still go by the stored status.
 
 - **Whose an item is.** `ownership` is `own`, `client`, or `unsorted`, and a client's item has
   a client code (`JR044`) next to its SKU, which stays the system's own code
