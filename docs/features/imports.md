@@ -583,7 +583,7 @@ own page was last read because the list no longer showed it) and `sold_unrecorde
 a read found it sold while its item had no sale); `phone_work.purpose` gains `listing_check`, one
 per connection, which names its import; `background_read_health.read` gains `listing_check`.
 
-Migration `20261216014007_import_sale_questions`: `listing_import_entry.sale_event_id`, the
+Migration `20261216054628_import_sale_questions`: `listing_import_entry.sale_event_id`, the
 order's inbound event for a question about a sold listing a sale check found (null for every
 entry an import's pages read).
 
