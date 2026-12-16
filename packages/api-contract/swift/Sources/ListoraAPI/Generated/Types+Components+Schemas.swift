@@ -16008,7 +16008,7 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ListingImport/progress`.
             public var progress: Swift.String
-            /// What it did once reading is over ("Imported 42 from Depop, 3 need you").
+            /// What it did once reading is over, each kind by its count ("From Depop: 39 new items, 2 joined to items you have, 3 need your answer").
             ///
             /// - Remark: Generated from `#/components/schemas/ListingImport/summary`.
             public var summary: Swift.String?
@@ -16029,7 +16029,7 @@ extension Components {
             ///   - runsOn:
             ///   - counts:
             ///   - progress: Where it is, in the seller's words ("Reading your Depop listings on your iPhone... 48 so far").
-            ///   - summary: What it did once reading is over ("Imported 42 from Depop, 3 need you").
+            ///   - summary: What it did once reading is over, each kind by its count ("From Depop: 39 new items, 2 joined to items you have, 3 need your answer").
             ///   - stoppedReason: Why reading stopped before the last page; the listings read before it still import.
             ///   - startedAt:
             ///   - finishedAt:

@@ -62,8 +62,9 @@ without internal codes:
   listings..." (also while the check of the listings the import no longer showed waits or runs);
 - `synced`: what the last reads found: "52 sales found" (the first check, which reads the sales
   history), "2 new sales" or "No new sales" (the checks of one sync count together: a second
-  check that a listing sold with no sale asks for adds to the first), then ", 1 offer waiting" and ", 3 new listings
-  imported";
+  check that a listing sold with no sale asks for adds to the first), then ", 1 offer waiting" and
+  what the newest read of the listings brought, each kind by its count: ", 3 new items, 2 joined
+  to items you have, 1 needs your answer" ([imports.md](imports.md#one-garment-one-item));
 - `failed`: "Couldn't check sales. Sync again to try again.", or a check the marketplace asked
   for ("Asked to check it's you. Sync again with Listora open to finish the check.");
 - `not_synced`: "Not synced yet";

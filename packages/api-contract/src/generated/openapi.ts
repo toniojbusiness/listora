@@ -8283,7 +8283,7 @@ export interface components {
             counts: components["schemas"]["ListingImportCounts"];
             /** @description Where it is, in the seller's words ("Reading your Depop listings on your iPhone... 48 so far"). */
             progress: string;
-            /** @description What it did once reading is over ("Imported 42 from Depop, 3 need you"). */
+            /** @description What it did once reading is over, each kind by its count ("From Depop: 39 new items, 2 joined to items you have, 3 need your answer"). */
             summary?: string;
             /** @description Why reading stopped before the last page; the listings read before it still import. */
             stoppedReason?: string;

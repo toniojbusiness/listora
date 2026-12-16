@@ -62,8 +62,14 @@ Listora's listings, and keeps it current: the sale checks of an automation conne
   transaction), with that listing on its marketplace, `sold`, and records the sale on it.
   Without the listing, the order line's title makes it; with neither, nothing is recorded (the
   event is `ignored`). A photo that can't be fetched is left out; the sale is still recorded. A
-  sold listing never joins an item Listora has, even one that looks the same: a wrong match
-  would delist that item everywhere else. Nothing on the marketplace changes.
+  sold listing never joins an item Listora has by itself, even one that looks the same: a wrong
+  match would delist that item everywhere else. One that carries the client code of an item the
+  seller still has for sale is most likely that item, sold here while its other listing is
+  still up: it is not made a second item, the order waits, and the seller is asked in the
+  import's questions. Said to be that item, the sale is recorded on it and its other listings
+  are delisted as after any sale, also when the sale is from the history
+  ([imports.md](imports.md#one-garment-one-item)). Nothing on the marketplace changes by
+  itself.
 - **What the marketplace says of the order counts.** The sale price is what the buyer paid for
   each item (Depop's receipt: an accepted offer or a bundle discount, not the listing's price).
   An order the marketplace says shipped or was delivered (Depop's receipts, Mercari's sold tab)

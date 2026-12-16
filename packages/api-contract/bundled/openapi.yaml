@@ -13805,7 +13805,7 @@ components:
         summary:
           type: string
           maxLength: 300
-          description: What it did once reading is over ("Imported 42 from Depop, 3 need you").
+          description: 'What it did once reading is over, each kind by its count ("From Depop: 39 new items, 2 joined to items you have, 3 need your answer").'
         stoppedReason:
           type: string
           maxLength: 500
