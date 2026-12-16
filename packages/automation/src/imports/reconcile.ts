@@ -15,7 +15,13 @@
  *   the marketplace saying it is gone, stays as it was.
  * - **A few per import, the longest unchecked first** (`MAX_LISTING_CHECKS`), in one visit: the
  *   run's first call takes its place in the seller's pacing and run limits, and the others
- *   continue that visit, as a read-back continues its send.
+ *   continue that visit, as a read-back continues its send. A listing whose page decided
+ *   nothing, or said it is still for sale, is looked at again a day later at the soonest
+ *   (`RECHECK_AFTER_MS`): the listings are read every few minutes while the app stays open, and
+ *   the same page is not opened each time.
+ * - **Never a listing a sale is about to explain.** One named by a sale a check found that
+ *   still waits to be recorded is not for sale because it sold, and the sale says so in a
+ *   moment (`recordSale` sets its row). So a sale a sync finds costs no read here.
  * - **Reads only.** Nothing on the marketplace is changed, so a read-only connection
  *   (docs/features/read-only.md) is checked like any other.
  * - **Never a listing with a change under way** (an unfinished operation, or an id no read-back
@@ -60,6 +66,19 @@ const PHONE_LISTING_CHECK_PRIORITY = 10;
 
 /** How long the checks wait when Listora is pacing its sessions in the seller's account. */
 const PACED_RETRY_MS = 60_000;
+
+/**
+ * How long after its page was read a listing that is still `active` in Listora is read again:
+ * a day. Its page said it is for sale, or decided nothing, or could not be read, and none of
+ * that changes by the minute, while every read is one of the seller's runs.
+ */
+export const RECHECK_AFTER_MS = 24 * 60 * 60_000;
+
+/**
+ * How long a sale that waits to be recorded keeps its listing out of the checks: the worker
+ * records it within moments, and one that waits longer is not a reason to never look.
+ */
+const SALE_INTAKE_WAIT_MS = 60 * 60_000;
 
 type ListingRow = Selectable<MarketplaceListingTable>;
 
@@ -190,16 +209,18 @@ export async function prepareListingChecks(
 }
 
 /**
- * The ids of every listing the import's read of the whole list did not show (`absentListings`):
- * the listings whose own pages the checks read. A new listing that matches the item of one of
- * these may be that item, relisted by hand: the import's match (@listora/imports) lets it wait
- * until the check has read the old listing's page, since an absence decides nothing.
+ * The ids of every listing the import's read of the whole list did not show (`absentListings`),
+ * whether or not its own page is due to be read now. A new listing that matches the item of
+ * one of these may be that item, relisted by hand: the import's match (@listora/imports) lets
+ * it wait until a check has read the old listing's page as gone, since an absence decides
+ * nothing. So one whose page was read within the day and decided nothing, and one a sale that
+ * waits to be recorded names, still count here: neither is known to be for sale.
  */
 export async function listingsTheReadDidNotShow(
   executor: DbExecutor,
   key: { accountId: string; importId: string; connectionId: string },
 ): Promise<Set<string>> {
-  const absent = await absentListings(executor, key, null);
+  const absent = await absentListings(executor, key, null, 'all');
   return new Set(absent.map((listing) => listing.id));
 }
 
@@ -211,12 +232,18 @@ export async function listingsTheReadDidNotShow(
  *
  * - Listora held before the read began, and that no newer read confirmed since (one posted or
  *   relisted meanwhile was not on the pages yet);
- * - with no change under way: no unfinished operation, and no id waiting for its read-back.
+ * - with no change under way: no unfinished operation, and no id waiting for its read-back;
+ * - whose own page was not read in the last day (`RECHECK_AFTER_MS`);
+ * - that no sale waiting to be recorded names: a sale check hands each order it found to the
+ *   sale intake as an `inbound_event` whose payload lists the listings it sold
+ *   (`orderEventPayload`, sale-checks/orders.ts), and the worker records it moments later.
  */
 async function absentListings(
   executor: DbExecutor,
   key: { accountId: string; importId: string; connectionId: string },
   limit: number | null,
+  /** `due`: the ones to read now (the last two rules above apply). `all`: every one. */
+  which: 'due' | 'all' = 'due',
 ): Promise<ListingRow[]> {
   const read = await executor
     .selectFrom('listing_import')
@@ -266,6 +293,47 @@ async function absentListings(
             .where('operation.status', 'in', [...UNFINISHED_STATUSES]),
         ),
       ),
+    )
+    .$if(which === 'due', (due) =>
+      due
+        .where((eb) =>
+          eb.or([
+            eb('listing.absent_checked_at', 'is', null),
+            eb(
+              'listing.absent_checked_at',
+              '<',
+              sql<Date>`now() - make_interval(secs => ${RECHECK_AFTER_MS / 1000})`,
+            ),
+          ]),
+        )
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('inbound_event as event')
+                .select('event.id')
+                .whereRef('event.account_id', '=', 'listing.account_id')
+                .whereRef('event.marketplace', '=', 'listing.marketplace')
+                .where('event.source', '=', 'poll')
+                .where('event.processed_at', 'is', null)
+                .where(
+                  'event.created_at',
+                  '>',
+                  sql<Date>`now() - make_interval(secs => ${SALE_INTAKE_WAIT_MS / 1000})`,
+                )
+                .where(
+                  sql<boolean>`exists (
+                    select 1
+                    from jsonb_array_elements(
+                      case when jsonb_typeof(event.payload->'items') = 'array'
+                        then event.payload->'items' else '[]'::jsonb end
+                    ) as sold
+                    where sold->>'externalListingId' = listing.external_listing_id
+                  )`,
+                ),
+            ),
+          ),
+        ),
     )
     .orderBy(sql`listing.absent_checked_at asc nulls first`)
     .orderBy(sql`listing.last_verified_at asc nulls first`)

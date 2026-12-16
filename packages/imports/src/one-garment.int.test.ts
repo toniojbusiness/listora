@@ -487,6 +487,32 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(await itemCount()).toBe(2);
     });
 
+    it('keeps waiting when the old listing page decided nothing, although that page is not read again for a day', async () => {
+      const { tee, boots } = await shop();
+      const before = { tee: await snapshot(tee), boots: await snapshot(boots) };
+      const first = await harness.imported('depop', relisted());
+      await harness.settled(first);
+      // The listing check opened both old pages and learned nothing (not found, without Depop
+      // saying they are gone): the rows stay as they were, and the check looks again a day
+      // later at the soonest.
+      await harness.db
+        .updateTable('marketplace_listing')
+        .set({ absent_checked_at: new Date() })
+        .where('account_id', '=', harness.accountId)
+        .where('external_listing_id', 'in', ['tee', 'boots'])
+        .execute();
+
+      // Nothing is known to be for sale or gone, so the next import still adds nothing: not a
+      // second item for the look-alike, and not a question that says the old one is still up.
+      const next = await harness.imported('depop', relisted());
+      const waiting = await harness.settled(next);
+      expect(waiting.entries.map((entry) => entry.outcome)).toEqual(['failed', 'failed']);
+      expect((await entryOf(next, 'boots-again')).error_message).toBe(CHECKING);
+      expect(waiting.row).toMatchObject({ imported: 0, merged: 0, needs_you: 0 });
+      expect(await itemCount()).toBe(2);
+      expect({ tee: await snapshot(tee), boots: await snapshot(boots) }).toEqual(before);
+    });
+
     it('waits for the rest of the read while pages are still read, and adds nothing when the read stopped early', async () => {
       const { tee, boots } = await shop();
       const before = { tee: await snapshot(tee), boots: await snapshot(boots) };

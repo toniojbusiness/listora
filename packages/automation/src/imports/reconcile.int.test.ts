@@ -437,8 +437,17 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
     );
     expect(await asked()).toEqual([]);
     expect(await itemStatus(skirt.itemId)).toBe('sold');
-    // The next sync has only the hat left to look at again.
+    // The next sync opens no page: the hat's decided nothing a moment ago, and the same page
+    // is not read again within a day, however often the listings are.
     const again = site.requests.length;
+    expect(await sync()).toEqual(['sale_check', 'listing_import']);
+    expect(pagesRead(again)).toEqual([]);
+    // A day later it is looked at again.
+    await db
+      .updateTable('marketplace_listing')
+      .set({ absent_checked_at: sql<Date>`now() - interval '25 hours'` })
+      .where('id', '=', hat.listingId)
+      .execute();
     expect(await sync()).toEqual(['sale_check', 'listing_import', 'listing_check']);
     expect(pagesRead(again)).toEqual([hat.slug]);
   });
@@ -628,6 +637,32 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
       { marketplace: 'depop', detection_source: 'poll' },
       { marketplace: 'depop', detection_source: 'poll' },
     ]);
+  });
+
+  it('opens no page for a listing that a sale the sync just found is about to explain', async () => {
+    const jacket = await held('Denim jacket');
+    expect(await sync()).toEqual(['sale_check', 'listing_import']);
+    // Bought on Depop. The sync's sale check finds the receipt and hands the sale over, and
+    // the listings are read before the worker has recorded it: the jacket is not on the list,
+    // and Listora still holds its listing as active.
+    site.sell(jacket.slug);
+    await enqueueSaleCheck(db, { accountId, connectionId, marketplace: 'depop' });
+    expect(await runPhone()).toEqual(['sale_check']);
+    await startImport();
+    const before = site.requests.length;
+    expect(await runPhone()).toEqual(['listing_import']);
+    expect(await listing(jacket.listingId)).toMatchObject({ status: 'active' });
+    // The sale waiting to be recorded names it, so its page is not opened and nothing waits.
+    expect(pagesRead(before)).toEqual([]);
+    expect(await waiting()).toEqual([]);
+    // The worker records the sale a moment later, which says the listing sold.
+    await recordSaleOrders();
+    expect(await listing(jacket.listingId)).toMatchObject({
+      status: 'sold',
+      absent_checked_at: null,
+    });
+    expect(await itemStatus(jacket.itemId)).toBe('sold');
+    expect(await asked()).toEqual([]);
   });
 
   it('checks nothing after an import that did not read the whole list', async () => {
@@ -866,10 +901,10 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
       delistRunId: null,
     });
     await db.deleteFrom('phone_work').where('account_id', '=', accountId).execute();
-    // The lost one was looked at before; the others never.
+    // The lost one was looked at two days ago; the others never.
     await db
       .updateTable('marketplace_listing')
-      .set({ absent_checked_at: sql<Date>`now() - interval '1 hour'` })
+      .set({ absent_checked_at: sql<Date>`now() - interval '2 days'` })
       .where('id', '=', lost.listingId)
       .execute();
 
@@ -938,11 +973,23 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
     // The seller is shown nothing: no card, no task.
     expect(await asked()).toEqual([]);
 
-    // Next time the unread one goes first, then the one that failed, and both are recorded.
+    // Next time the unread one is read and recorded; the one that failed waits its day.
     await startImport();
     before = site.requests.length;
     expect(await runPhone()).toEqual(['listing_import', 'listing_check']);
-    expect(pagesRead(before)).toEqual([unread.slug, failed.slug]);
+    expect(pagesRead(before)).toEqual([unread.slug]);
+    expect(await listing(unread.listingId)).toMatchObject({ status: 'ended' });
+    expect(await listing(failed.listingId)).toMatchObject({ status: 'active' });
+    // A day later its page is read again, and recorded.
+    await db
+      .updateTable('marketplace_listing')
+      .set({ absent_checked_at: sql<Date>`now() - interval '25 hours'` })
+      .where('id', '=', failed.listingId)
+      .execute();
+    await startImport();
+    before = site.requests.length;
+    expect(await runPhone()).toEqual(['listing_import', 'listing_check']);
+    expect(pagesRead(before)).toEqual([failed.slug]);
     expect(await listing(first.listingId)).toMatchObject({ status: 'ended' });
     expect(await listing(second.listingId)).toMatchObject({ status: 'ended' });
     expect(
