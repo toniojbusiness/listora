@@ -26,6 +26,8 @@ export type {
   RemoteOrderItem,
   RemoteOrderLabel,
   LabelReadRequest,
+  SoldElsewhereListing,
+  SoldRead,
   UserTaskSpec,
   ValidationIssue,
   WriteOperationKind,

@@ -296,6 +296,7 @@ const COLUMNS = {
     'shop_unlinked_at',
     'absent_checked_at',
     'sold_unrecorded_at',
+    'marked_sold_at',
   ],
   marketplace_operation: [
     'id',
@@ -606,6 +607,9 @@ const COLUMNS = {
     'unhealthy_since',
     'alerted_at',
     'history_until',
+    'sold_elsewhere_read_at',
+    'sold_elsewhere_found',
+    'sold_elsewhere_attempts',
   ],
   sale_check_run: [
     'id',

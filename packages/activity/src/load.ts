@@ -27,6 +27,8 @@ import {
   operationTitle,
   orderDetail,
   orderPhotosDetail,
+  soldElsewhereDetail,
+  soldElsewhereTitle,
   orderSource,
   orderTitle,
   saleCheckDetail,
@@ -398,17 +400,24 @@ async function orders(db: DbExecutor, filter: ActivityFilter): Promise<ActivityE
     .execute();
   return rows.map((row) => {
     const orderId = payloadString(row.payload, 'externalOrderId');
+    const purpose = payloadString(row.payload, 'purpose');
     return {
       ...blank(`order:${row.id}`, row.created_at),
       kind: 'order',
       source: orderSource(row.source),
       outcome: row.result === null ? 'in_progress' : row.result === 'failed' ? 'failed' : 'info',
       marketplace: row.marketplace,
-      title: orderTitle(row.source, row.marketplace, orderId),
+      // A listing sold with no order is no order (sold-elsewhere.ts in @listora/automation).
+      title:
+        purpose === 'sold_elsewhere'
+          ? soldElsewhereTitle(row.marketplace)
+          : orderTitle(row.source, row.marketplace, orderId),
       detail:
-        payloadString(row.payload, 'purpose') === 'photos'
+        purpose === 'photos'
           ? orderPhotosDetail(row.result, row.error_message)
-          : orderDetail(row.result, row.error_message),
+          : purpose === 'sold_elsewhere'
+            ? soldElsewhereDetail(row.result, row.error_message)
+            : orderDetail(row.result, row.error_message),
       error:
         row.result === 'failed'
           ? { code: 'order_unreadable', message: row.error_message ?? "Listora couldn't read it." }

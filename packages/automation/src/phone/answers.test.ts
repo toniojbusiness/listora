@@ -125,6 +125,72 @@ describe("the server reads an app's sale-check answers, old and new", () => {
     });
   });
 
+  it('reads the listings sold with no order with the orders, and the orders alone from scripts older than the question as not read', () => {
+    const asked = { script: 'orders', since: null, soldElsewhere: true } as const;
+    const listing = {
+      found: true,
+      externalListingId: 'shop-plaid-skirt-2',
+      externalUrl: 'https://www.depop.com/products/shop-plaid-skirt-2/',
+      status: 'sold',
+      title: null,
+      description: 'Plaid skirt',
+      priceCents: 2800,
+      currency: 'USD',
+      revision: 1_761_000_000_000,
+      details: {
+        photoUrls: ['https://media-photos.depop.com/fake/P1.jpg'],
+        brand: null,
+        size: 'M',
+        condition: null,
+        categoryRef: null,
+        categoryPath: [],
+        sku: null,
+      },
+    };
+    const order = {
+      externalOrderId: '7000002',
+      soldAt: '2026-10-27T10:00:00.000Z',
+      items: [
+        { externalListingId: 'shop-scarf-1', title: 'Scarf', priceCents: 1100, currency: 'USD' },
+      ],
+    };
+    const read = readPhoneAnswer(
+      asked,
+      ran({
+        orders: [order],
+        soldElsewhere: [{ listing, markedSoldAt: '2026-10-20T09:30:00.000Z' }],
+      }),
+    );
+    expect(read).toMatchObject({
+      type: 'ran',
+      result: {
+        ok: true,
+        value: {
+          orders: [{ ...order, soldAt: new Date(order.soldAt) }],
+          soldElsewhere: [
+            {
+              markedSoldAt: new Date('2026-10-20T09:30:00.000Z'),
+              listing: { externalListingId: 'shop-plaid-skirt-2', priceCents: 2800 },
+            },
+          ],
+        },
+      },
+    });
+    // The app's own scripts, from before the question: they ran `orders` and answered a list.
+    expect(readPhoneAnswer(asked, ran([order]))).toMatchObject({
+      type: 'ran',
+      result: {
+        ok: true,
+        value: { orders: [{ ...order, soldAt: new Date(order.soldAt) }], soldElsewhere: null },
+      },
+    });
+    // A call that did not ask still answers a list, and nothing else.
+    expect(readPhoneAnswer(call, ran({ orders: [order], soldElsewhere: [] }))).toMatchObject({
+      type: 'ran',
+      result: { ok: false },
+    });
+  });
+
   it("reads a call the app could not run as the phone's failure, a change only for a write", () => {
     const notRun = { type: 'not_run', message: 'WebKit stopped the page' };
     expect(readPhoneAnswer(call, notRun)).toEqual({

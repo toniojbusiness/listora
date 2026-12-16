@@ -78,6 +78,15 @@ like Reports' year).
   a client (the items an [account import](account-import.md) leaves in To sort) never turns a
   past sale into money owed: that sale has no line and stays in the seller's own profit, as it
   was the day it sold.
+- **An item with no sale has no line.** A garment that sold outside Depop, which Listora
+  brought in from a listing the seller marked as sold by hand
+  ([sales.md](sales.md#sold-outside-the-marketplace)), is a sold item with no sale: Listora
+  knows no price for it and makes none up. Every line comes from a sale, so it has none: it
+  counts for nothing in what the client is owed, in payday, and in take-home, and no statement
+  can be paid for it. It has no sold day either, so it is never placed before or after the day
+  its client's sales count from. Once a sale is recorded on it (the same garment's sale on
+  another marketplace, or the sale the seller records with where it sold and for how much), it
+  is a line like any other, by that sale's day and price.
 - **What a month holds.** Every line not paid yet that fell on or before the month's last day
   (`linesThrough`). What an earlier month left unpaid is carried onto it and marked
   `carriedOver`: a sale recorded late, a return after payout, a month whose total was nothing

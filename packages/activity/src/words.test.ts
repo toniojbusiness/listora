@@ -11,6 +11,8 @@ import {
   operationTitle,
   orderDetail,
   orderPhotosDetail,
+  soldElsewhereDetail,
+  soldElsewhereTitle,
   saleCheckDetail,
   saleCheckTitle,
   saleDetectionWords,
@@ -100,10 +102,24 @@ describe('activity words', () => {
       "Its sold item got the sold listing's photos.",
     );
     expect(orderPhotosDetail('ignored', null)).toContain('none could be fetched');
+    // A listing she marked as sold by hand is no order, and never reads as a sale recorded.
+    expect(soldElsewhereTitle('depop')).toBe(
+      'A Depop listing you marked as sold, seen by a sale check',
+    );
+    expect(soldElsewhereDetail('processed', null)).toBe(
+      'Brought in as sold, with no sale: Listora knows no price for it.',
+    );
+    expect(soldElsewhereDetail('ignored', 'Listora already has this listing.')).toBe(
+      'Listora already has this listing.',
+    );
+    expect(soldElsewhereDetail(null, null)).toContain('your answer');
   });
 
   it('words item changes, and anything new from its action name', () => {
     expect(itemChangeTitle('item.sold', { marketplace: 'poshmark' })).toBe('Sold on Poshmark');
+    expect(itemChangeTitle('item.sold_elsewhere', { marketplace: 'depop' })).toBe(
+      'Marked as sold on Depop',
+    );
     expect(itemChangeTitle('listing.linked', {})).toBe('Linked to an existing listing');
     expect(itemChangeTitle('item.price_tagged', {})).toBe('Item price tagged');
   });

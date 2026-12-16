@@ -23,6 +23,7 @@ import type {
   RemoteListingState,
   RemoteOrder,
   RemoteOrderLabel,
+  SoldRead,
 } from '@listora/marketplaces';
 
 import { assertNever } from '@listora/shared';
@@ -80,6 +81,12 @@ export interface AutomationScripts<P extends AssistedListingPayload> {
   health: (step: StepRunner) => Promise<string | null>;
   /** The seller's orders sold at or after `since`, for sale checks. Only reads. */
   orders?: (since: Date | null, step: StepRunner) => Promise<RemoteOrder[]>;
+  /**
+   * `orders`, and in the same visit every listing the marketplace shows as sold with no order
+   * (the seller marked it as sold by hand). It runs for an `orders` call that asks for them
+   * (`soldElsewhere`); a set without it runs `orders` for that call. Only reads.
+   */
+  sold?: (since: Date | null, step: StepRunner) => Promise<SoldRead>;
   /**
    * One page of the seller's listings for sale, with what an import needs: the first for a
    * `null` cursor, else the page the cursor a page returned names. A listing whose id is in
@@ -142,8 +149,14 @@ export type ScriptCall<P extends AssistedListingPayload = AssistedListingPayload
   | ({ script: WriteScriptName; op: OperationRequest<P> } & ExpectedSeller)
   | { script: 'read'; ref: ListingRef }
   | { script: 'health' }
-  /** `since` is an ISO time, or `null` for every order the pages show. */
-  | { script: 'orders'; since: string | null }
+  /**
+   * `since` is an ISO time, or `null` for every order the pages show. `soldElsewhere`: the
+   * listings sold with no order too, where the scripts read them (their `sold` script): the
+   * answer is then a `SoldRead`, and the orders alone from scripts that don't (or from a
+   * runtime older than this, which ignores it). It is the `orders` script under either answer,
+   * so an app that knows its scripts by name runs it as the read it is.
+   */
+  | { script: 'orders'; since: string | null; soldElsewhere?: true }
   /**
    * `cursor`: `null` for the first page, else the `next` of the page before. `held`: the ids of
    * the listings Listora already has there (none when absent).
@@ -248,7 +261,11 @@ export async function runScriptCall<P extends AssistedListingPayload>(
     case 'orders': {
       const orders = scripts.orders;
       if (orders === undefined) throw new Error('these scripts read no orders');
-      return orders(call.since === null ? null : new Date(call.since), step);
+      const since = call.since === null ? null : new Date(call.since);
+      if (call.soldElsewhere === true && scripts.sold !== undefined) {
+        return scripts.sold(since, step);
+      }
+      return orders(since, step);
     }
     case 'listings': {
       const listings = scripts.listings;

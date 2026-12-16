@@ -24,6 +24,12 @@
  * An order the marketplace shows canceled after the buyer paid (`RemoteOrder.canceled`, Vinted)
  * is no sold order: it is never handed over, and a sale Listora recorded of it is canceled, or
  * returned once it shipped (`settleCanceledOrder`). It is not counted among the orders seen.
+ *
+ * Once per connection, a check also reads the listings the marketplace shows as sold with no
+ * order, the ones the seller marked as sold by hand (sold-elsewhere.ts): in the same visit, on a
+ * marketplace that tells them apart, and only when Listora's own background work has room in
+ * the seller's run limits. Each is handed over to become a sold item with no sale. The check's
+ * orders are read from where they always are, so nothing of the sales is read twice.
  */
 import { sql } from 'kysely';
 
@@ -40,10 +46,13 @@ import {
 } from '@listora/db';
 import {
   loadFeatureGate,
+  type AdapterContext,
   type AdapterLookup,
   type ConnectionRef,
   type MarketplaceAdapter,
   type RemoteOrder,
+  type SoldElsewhereListing,
+  type SoldRead,
 } from '@listora/marketplaces';
 import { recordInboundEvent } from '@listora/sales';
 import type { Logger } from '@listora/shared';
@@ -59,6 +68,7 @@ import {
   updateRecordedOrder,
 } from './orders.ts';
 import { checksSales, queueSaleCheckForPhone, type SaleCheckJobPayload } from './schedule.ts';
+import { handOverSoldElsewhere } from './sold-elsewhere.ts';
 import { queueSoldItemPhotos } from './sold-photos.ts';
 
 export interface SaleCheckDependencies {
@@ -68,7 +78,44 @@ export interface SaleCheckDependencies {
   logger: Logger;
   /** The deadline of one check (default 5 minutes). */
   timeoutMs?: number;
+  /** Whether a check may carry the read of the listings sold with no order (`BackgroundRoom`). */
+  backgroundRoom?: BackgroundRoom;
 }
+
+/**
+ * Whether Listora's own background work has room now in the seller's run limits on the
+ * connection (run-budget.ts): the read of the listings sold with no order is never part of a
+ * check that runs in the share kept for the delist after a sale. Absent: it has.
+ */
+export type BackgroundRoom = (
+  executor: DbExecutor,
+  check: { accountId: string; connectionId: string; marketplace: Marketplace },
+) => Promise<boolean>;
+
+/**
+ * Failed checks that asked for the listings sold with no order before that read is given up:
+ * a sold list Listora cannot read must not keep the connection's sale checks from working.
+ */
+export const SOLD_ELSEWHERE_MAX_ATTEMPTS = 3;
+
+/**
+ * Failures that say nothing of the sold list, so they never count toward giving its read up:
+ * the marketplace was not reached, or the check was put off or stopped before it finished. A
+ * session to relink is another (`challenged`). What does count is the reader's own trouble: a
+ * page it could not read, one that took too long, or the marketplace's error for it.
+ */
+const SAYS_NOTHING_OF_THE_READ: ReadonlySet<string> = new Set([
+  'unreachable',
+  'browser_unavailable',
+  'rate_limited',
+  'automation_paced',
+  'automation_busy',
+  'aborted',
+  'phone_stopped',
+  'interrupted',
+  'no_session',
+  'stopped_for_check',
+]);
 
 /** Orders from a little before the last check, in case one showed up late. */
 const OVERLAP_MS = 24 * 3_600_000;
@@ -98,9 +145,9 @@ export async function runSaleCheck(
     return;
   }
   const started = await startSaleCheckRun(deps.db, prepared, 'runner');
-  let orders: RemoteOrder[];
+  let read: SoldRead;
   try {
-    orders = await started.adapter.listOrdersSince(started.since, {
+    read = await readSaleCheck(started, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(deps.timeoutMs ?? 300_000)]),
       connection: started.connection,
     });
@@ -108,7 +155,19 @@ export async function runSaleCheck(
     await recordSaleCheckFailure(deps, started, error);
     return;
   }
-  await recordSaleCheckOrders(deps, started, orders);
+  await recordSaleCheckOrders(deps, started, read.orders, read.soldElsewhere);
+}
+
+/** The check's read: its orders, and the listings sold with no order when it asks for them. */
+export async function readSaleCheck(
+  prepared: Pick<PreparedSaleCheck, 'adapter' | 'since' | 'soldElsewhere'>,
+  ctx: AdapterContext,
+): Promise<SoldRead> {
+  const { adapter } = prepared;
+  if (prepared.soldElsewhere && adapter.listSoldSince !== undefined) {
+    return adapter.listSoldSince(prepared.since, ctx);
+  }
+  return { orders: await adapter.listOrdersSince(prepared.since, ctx), soldElsewhere: null };
 }
 
 /** A sale check ready to read the seller's orders. */
@@ -124,6 +183,11 @@ export interface PreparedSaleCheck {
   since: Date | null;
   checkedThrough: Date | null;
   runsOn: ExecutionLocation;
+  /**
+   * The check also reads the listings the marketplace shows as sold with no order: the
+   * connection's one read of them is owed (see the module comment).
+   */
+  soldElsewhere: boolean;
 }
 
 /** A prepared check with its record (`sale_check_run`), which its result finishes. */
@@ -137,7 +201,7 @@ export interface StartedSaleCheck extends PreparedSaleCheck {
  * recorded). A history read reads every order shown and leaves the schedule alone.
  */
 export async function prepareSaleCheck(
-  deps: Pick<SaleCheckDependencies, 'db' | 'adapters' | 'settings' | 'logger'>,
+  deps: Pick<SaleCheckDependencies, 'db' | 'adapters' | 'settings' | 'logger' | 'backgroundRoom'>,
   payload: Pick<SaleCheckJobPayload, 'accountId' | 'connectionId'>,
   kind: SaleCheckRunKind = 'scheduled',
 ): Promise<PreparedSaleCheck | null> {
@@ -158,6 +222,8 @@ export async function prepareSaleCheck(
       'schedule.marketplace',
       'schedule.checked_through',
       'schedule.next_reason',
+      'schedule.sold_elsewhere_read_at',
+      'schedule.sold_elsewhere_attempts',
     ])
     .where('schedule.account_id', '=', payload.accountId)
     .where('schedule.connection_id', '=', payload.connectionId)
@@ -215,6 +281,13 @@ export async function prepareSaleCheck(
         : await checkSince(db, payload.accountId, found.marketplace, found.checked_through),
     checkedThrough: found.checked_through,
     runsOn: found.runs_on,
+    soldElsewhere:
+      kind === 'scheduled' &&
+      found.sold_elsewhere_read_at === null &&
+      found.sold_elsewhere_attempts < SOLD_ELSEWHERE_MAX_ATTEMPTS &&
+      adapter.readsSoldElsewhere?.(connection) === true &&
+      (deps.backgroundRoom === undefined ||
+        (await deps.backgroundRoom(db, { ...key, marketplace: found.marketplace }))),
   };
 }
 
@@ -318,6 +391,10 @@ export async function recordSaleCheckFailure(
   const outcome = challenged ? 'challenge' : 'failed';
   await finishRun(db, prepared, { outcome, error: failure });
   if (prepared.kind === 'history') return;
+  // Only a failure the sold list may have caused counts toward giving its read up.
+  if (prepared.soldElsewhere && !challenged && !SAYS_NOTHING_OF_THE_READ.has(failure.code)) {
+    await countSoldElsewhereAttempt(deps, prepared);
+  }
   await recordReadFailed(db, readTarget(prepared), readFailure(error));
   await finish(db, prepared.key, {
     outcome,
@@ -338,6 +415,8 @@ export async function recordSaleCheckOrders(
   deps: Pick<SaleCheckDependencies, 'db' | 'settings' | 'logger'>,
   prepared: StartedSaleCheck,
   orders: readonly RemoteOrder[],
+  /** The listings sold with no order, when the check read them (`SoldRead.soldElsewhere`). */
+  soldElsewhere: readonly SoldElsewhereListing[] | null = null,
 ): Promise<void> {
   const { db } = deps;
   const { key } = prepared;
@@ -378,6 +457,9 @@ export async function recordSaleCheckOrders(
     reason: 'scheduled',
     checkedThrough: newest ?? now,
   });
+  if (prepared.soldElsewhere && soldElsewhere !== null) {
+    await recordSoldElsewhereRead(db, prepared, soldElsewhere, log);
+  }
   log.info(
     {
       event: 'sale_check_finished',
@@ -391,6 +473,67 @@ export async function recordSaleCheckOrders(
     },
     'sale check finished',
   );
+}
+
+/**
+ * The connection's one read of the listings sold with no order ran: each is handed over
+ * (sold-elsewhere.ts), and the read is recorded, with how many it found, so it never runs again.
+ * A check that stops between the two reads them again and hands over none twice.
+ */
+async function recordSoldElsewhereRead(
+  db: DbExecutor,
+  prepared: StartedSaleCheck,
+  listings: readonly SoldElsewhereListing[],
+  log: Logger,
+): Promise<void> {
+  const { key } = prepared;
+  const handedOver = await handOverSoldElsewhere(db, prepared, listings);
+  await db
+    .updateTable('sale_check_schedule')
+    .set({ sold_elsewhere_read_at: sql<Date>`now()`, sold_elsewhere_found: listings.length })
+    .where('account_id', '=', key.accountId)
+    .where('connection_id', '=', key.connectionId)
+    .where('sold_elsewhere_read_at', 'is', null)
+    .execute();
+  // Counts only: never a listing, a code, or a client.
+  log.info(
+    {
+      event: 'sold_elsewhere_read',
+      runId: prepared.runId,
+      marketplace: prepared.marketplace,
+      found: listings.length,
+      handedOver,
+    },
+    'listings sold with no order read',
+  );
+}
+
+/** A check that asked for the listings sold with no order failed: counted, and given up after a few. */
+async function countSoldElsewhereAttempt(
+  deps: Pick<SaleCheckDependencies, 'db' | 'logger'>,
+  prepared: StartedSaleCheck,
+): Promise<void> {
+  const { key } = prepared;
+  const counted = await deps.db
+    .updateTable('sale_check_schedule')
+    .set({ sold_elsewhere_attempts: sql<number>`sold_elsewhere_attempts + 1` })
+    .where('account_id', '=', key.accountId)
+    .where('connection_id', '=', key.connectionId)
+    .returning('sold_elsewhere_attempts')
+    .executeTakeFirst();
+  if (counted?.sold_elsewhere_attempts === SOLD_ELSEWHERE_MAX_ATTEMPTS) {
+    // The next checks read the orders alone again. For the operator: the sold list is what
+    // Listora could not read, since the same check without it is tried next.
+    deps.logger.child({ task: 'sale_check', connectionId: key.connectionId }).error(
+      {
+        event: 'sold_elsewhere_given_up',
+        runId: prepared.runId,
+        marketplace: prepared.marketplace,
+        attempts: counted.sold_elsewhere_attempts,
+      },
+      'the read of the listings sold with no order was given up',
+    );
+  }
 }
 
 /** Whether the adapter serving the connection checks for sales by reading orders (`poll`). */

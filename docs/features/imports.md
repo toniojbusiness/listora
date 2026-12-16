@@ -208,7 +208,9 @@ arrives as the seller's own, and the seller moves it to its client by hand.
   ([clients.md](clients.md#the-screens)), and its history line says which code its listing
   carries (`codeTaken`). The one item that is made without asking is one whose code is on an
   archived item.
-- **Sold items** made for the sales history (`createSoldItem`) are sorted the same way.
+- **Sold items** made for the sales history (`createSoldItem`) are sorted the same way, and so
+  are the ones made of a listing the seller marked as sold by hand
+  ([sales.md](sales.md#sold-outside-the-marketplace)).
 
 ### What an import never changes
 
@@ -232,7 +234,8 @@ the item; it never changes one Listora already has:
   waits without a code.
 - **Her item when a listing joins it.** A join adds the listing's row and one history line,
   and changes nothing else: not the client, the code, the price, the title, the text, or the
-  photos ([One garment, one item](#one-garment-one-item)).
+  photos ([One garment, one item](#one-garment-one-item)). That holds for a listing she marked
+  as sold by hand too, and one Listora already has under its id is never touched by that read.
 
 `seller-setup.int.test.ts` and the API's `client-codes.int.test.ts` hold each of these, the
 second through the app's own routes (`createClient`, `setItemsOwner`, `setItemClientCode`).
@@ -433,6 +436,25 @@ marketplace (`CandidateStanding`):
    each kind by its count, "From Poshmark: 5 new items, 12 joined to items you have, 3 need
    your answer, 180 already in Listora" (`importFindings`), and the sync line says the same
    counts ([sync.md](sync.md)).
+7. **A listing she marked as sold by hand** (`sold.ts`,
+   [sales.md](sales.md#sold-outside-the-marketplace)): it sold somewhere else, so Depop has no
+   order of it and Listora never had it. Read once per connection, it is never a sale, and it
+   follows the same rule as everything above: a garment Listora has is not made again.
+   - Listora has that listing: nothing changes.
+   - Its code names an item that sold (the same garment's sale on another marketplace): it
+     joins that item, by itself, since nothing can follow from it: no listing is ended, no
+     money moves, and the item changes in nothing but the listing's row and a history line.
+   - Its code names a sold item with no sale of its own, and a sale by that code arrives later
+     (her Poshmark closet is read after her Depop shop): the sale is recorded on that item.
+   - Its code names an item she still has for sale: a question, whose words say what the
+     listing is and what choosing the item does ("You marked this Depop listing as sold. Choose
+     it if this is the same garment, and Listora asks you where it sold."). "It is that item"
+     adds the listing, which then says sold with no sale: Today asks where it sold
+     ([Listings that left the shop](#listings-that-left-the-shop)). With no import of that shop
+     yet to carry the question, it waits and is asked with the first, like case 5.
+   - Its code names an item with a listing on that marketplace already: nothing is made. She
+     listed the garment again and marked the earlier listing as sold.
+   - No code, or a code no item of hers has: a sold item of its own, with no sale.
 
 Two listings of one marketplace that only look alike, with no code, are still two items when
 both are for sale: nothing but a code says they are one garment.
@@ -548,6 +570,11 @@ marketplace is configured.
 - As processes (`apps/worker/src/listing-import-codes.int.test.ts`): a real worker and browser
   runner, headless Chromium, and the fake Depop site: the worker sorts earlier items at start,
   an import of two pages sorts each listing by its code, and a second import changes nothing.
+- Listings she marked as sold by hand (case 7): `sold-elsewhere.int.test.ts` (a sold item with
+  no sale; a listing Listora has left as it is; joined to the item that sold elsewhere; a later
+  sale recorded on it; the question and its three answers; nothing made of a second listing of
+  a garment listed there), each with a snapshot of the items she had, and as processes
+  `apps/worker/src/sold-outside.int.test.ts` ([sales.md](sales.md#sold-outside-the-marketplace)).
 - The app: `ImportFeatureTests` and `ListOnTheOthersTests`.
 
 ## Live verification (2026-10-27)

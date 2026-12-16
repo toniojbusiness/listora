@@ -54,8 +54,8 @@ import {
   type MarketplaceAdapter,
   type MarketplaceFeature,
   type RemoteOffer,
-  type RemoteOrder,
   type RemoteOrderLabel,
+  type SoldRead,
 } from '@listora/marketplaces';
 import {
   callOperationStep,
@@ -95,6 +95,7 @@ import type { PageEvidence } from '../safety/evidence.ts';
 import { Pacing } from '../safety/pacing.ts';
 import {
   prepareSaleCheck,
+  readSaleCheck,
   recordSaleCheckFailure,
   recordSaleCheckOrders,
   startSaleCheckRun,
@@ -239,6 +240,8 @@ type StepState =
       reason?: SaleCheckReason;
       since: string | null;
       checkedThrough: string | null;
+      /** The check also reads the listings sold with no order (`PreparedSaleCheck`). */
+      soldElsewhere?: boolean;
     }
   | { kind: 'label_read'; orders: LabelReadTarget[] }
   | {
@@ -759,6 +762,7 @@ async function claimStepState(
           adapters: deps.adapters(new TranscriptSessions([])).lookup,
           settings: deps.saleChecks,
           logger: deps.logger,
+          backgroundRoom: (executor, check) => backgroundRoom(deps, executor, check),
         },
         { accountId: work.account_id, connectionId: work.connection_id },
         history ? 'history' : 'scheduled',
@@ -772,6 +776,7 @@ async function claimStepState(
         reason: started.reason,
         since: started.since?.toISOString() ?? null,
         checkedThrough: started.checkedThrough?.toISOString() ?? null,
+        ...(started.soldElsewhere ? { soldElsewhere: true } : {}),
       };
     }
     case 'label_read': {
@@ -1059,12 +1064,12 @@ async function replay(
         checkedThrough: step.checkedThrough === null ? null : new Date(step.checkedThrough),
         runsOn: 'phone',
         runId: step.runId,
+        // The claim's choice, so every run of the work makes the same call.
+        soldElsewhere: step.soldElsewhere === true,
       };
-      let read: { orders: RemoteOrder[] } | { error: unknown };
+      let read: SoldRead | { error: unknown };
       try {
-        read = {
-          orders: await prepared.adapter.listOrdersSince(prepared.since, { connection, signal }),
-        };
+        read = await readSaleCheck(prepared, { connection, signal });
       } catch (error) {
         read = { error };
       }
@@ -1075,8 +1080,9 @@ async function replay(
         diverged: sessions.diverged,
         record: async () => {
           await deleteWork(trx, work);
-          if ('orders' in read) await recordSaleCheckOrders(checkDeps, prepared, read.orders);
-          else await recordSaleCheckFailure(checkDeps, prepared, read.error);
+          if ('orders' in read) {
+            await recordSaleCheckOrders(checkDeps, prepared, read.orders, read.soldElsewhere);
+          } else await recordSaleCheckFailure(checkDeps, prepared, read.error);
         },
       };
     }
@@ -1165,6 +1171,27 @@ async function replay(
       };
     }
   }
+}
+
+/**
+ * Whether Listora's own background work has room now in the seller's run limits on the
+ * connection (run-budget.ts), for a sale check that would also read the listings sold with no
+ * order: that read is Listora's own, so a check that runs in the share kept for the delist
+ * after a sale never carries it, and it waits for a check with room.
+ */
+async function backgroundRoom(
+  deps: PhoneWorkDependencies,
+  executor: DbExecutor,
+  check: { accountId: string; connectionId: string; marketplace: Marketplace },
+): Promise<boolean> {
+  if (!isAutomatedMarketplace(check.marketplace)) return true;
+  const wait = await rateLimitWait(
+    executor,
+    check,
+    deps.profiles[check.marketplace].limits,
+    'background',
+  );
+  return wait === null;
 }
 
 /** What a label read found for each order it covered. */

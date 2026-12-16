@@ -910,6 +910,73 @@ describe('Depop automation adapter on the fake Depop site', () => {
     });
   });
 
+  it('reads with her sales the listings she marked as sold by hand, through her whole sold list, with nothing of a sale', async () => {
+    await withSite({ pageSize: 2 }, async (fake, own) => {
+      const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);
+      // Marked as sold long before any sale here: past the pages her sales' listings are on.
+      const lamp = fake.seed({ description: 'Brass lamp.', priceCents: 1500 });
+      const lampMarkedAt = at(400);
+      fake.markAsSold(lamp, lampMarkedAt);
+      const jacket = fake.seed({ description: 'Denim jacket\nLight wash.', priceCents: 4500 });
+      fake.sell(jacket, at(5), undefined, { paidCents: 3800 });
+      const cap = fake.seed({
+        description: 'Cord cap\nOne size.\n\nJR014',
+        priceCents: 1250,
+        photos: ['cap.jpg'],
+      });
+      const capMarkedAt = at(3);
+      fake.markAsSold(cap, capMarkedAt);
+      // Bought and refunded: Depop still lists it as sold, and it was no sale elsewhere.
+      const top = fake.seed({ description: 'Silk top.', priceCents: 3000 });
+      fake.sell(top, at(2), undefined, { status: 'cancelled' });
+      const scarf = fake.seed({ description: 'Wool scarf.', priceCents: 2000 });
+      fake.sell(scarf, at(1));
+      fake.seed({ description: 'Still for sale.', priceCents: 1000 });
+
+      expect(own.readsSoldElsewhere()).toBe(true);
+      const orders = await own.listOrdersSince(null, ctx());
+      const read = await own.listSoldSince(null, ctx());
+      // Her sales are what a check always reads.
+      expect(read.orders).toEqual(orders);
+      expect(orders.map((order) => order.items[0]?.externalListingId)).toEqual([scarf, jacket]);
+      // The two she marked as sold, newest first, each as her sold list shows it: its text,
+      // photos, and the price it was listed for, and when she marked it. Neither the refunded
+      // purchase nor a sale is among them.
+      const seconds = (time: Date) => new Date(Math.floor(time.getTime() / 1000) * 1000);
+      expect(read.soldElsewhere).toEqual([
+        {
+          markedSoldAt: seconds(capMarkedAt),
+          listing: expect.objectContaining({
+            externalListingId: cap,
+            status: 'sold',
+            description: 'Cord cap\nOne size.\n\nJR014',
+            priceCents: 1250,
+            details: expect.objectContaining({
+              photoUrls: [`${fake.url}/media/cap.jpg`],
+            }) as unknown,
+          }) as unknown,
+        },
+        {
+          markedSoldAt: seconds(lampMarkedAt),
+          listing: expect.objectContaining({
+            externalListingId: lamp,
+            priceCents: 1500,
+          }) as unknown,
+        },
+      ]);
+      // Since a time, the sales are the ones after it, and the marked listings all of them.
+      const since = await own.listSoldSince(at(1.5), ctx());
+      expect(since.orders.map((order) => order.items[0]?.externalListingId)).toEqual([scarf]);
+      expect(since.soldElsewhere?.map((sold) => sold.listing.externalListingId)).toEqual([
+        cap,
+        lamp,
+      ]);
+      // Only reads: nothing on Depop changed.
+      expect(fake.requests.filter((request) => request.method !== 'GET')).toEqual([]);
+      expect(fake.product(cap)?.status).toBe('MARKED_AS_SOLD');
+    });
+  });
+
   it("reads Pack check's labels from the receipts, page after page, as the receipts say they stand", async () => {
     await withSite({ pageSize: 2 }, async (fake, own) => {
       const at = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 3_600_000);

@@ -44,6 +44,7 @@ import {
   lockConnections,
   type Db,
   type DbTransaction,
+  type ItemStatus,
   type JsonArray,
   type JsonObject,
   type ListingImportEntryTable,
@@ -684,11 +685,25 @@ export async function forSaleCodeHolders(
   accountId: string,
   code: string,
 ): Promise<string[]> {
+  return (await codeHoldersOf(trx, accountId, code)).map((holder) => holder.itemId);
+}
+
+/**
+ * Among the account's items in `statuses`, the ones `code` names, with each one's status: the
+ * one it is set on, else every one whose own listings carry it and no other.
+ */
+export async function codeHoldersOf(
+  trx: DbTransaction,
+  accountId: string,
+  code: string,
+  statuses: readonly ItemStatus[] = FOR_SALE,
+): Promise<{ itemId: string; status: ItemStatus }[]> {
   const rows = await trx
     .selectFrom('inventory_item as item')
     .select((eb) => [
       'item.id',
       'item.sku',
+      'item.status',
       'item.client_code',
       eb
         .selectFrom('marketplace_listing as written')
@@ -702,8 +717,9 @@ export async function forSaleCodeHolders(
         .as('listingTexts'),
     ])
     .where('item.account_id', '=', accountId)
-    .where('item.status', 'in', [...FOR_SALE])
+    .where('item.status', 'in', [...statuses])
     .execute();
+  const status = new Map(rows.map((row) => [row.id, row.status]));
   return codeHolders(
     code,
     rows.map((row) => ({
@@ -716,7 +732,10 @@ export async function forSaleCodeHolders(
       listingSkus: [],
       photoHashes: [],
     })),
-  ).map((holder) => holder.itemId);
+  ).flatMap((holder) => {
+    const stands = status.get(holder.itemId);
+    return stands === undefined ? [] : [{ itemId: holder.itemId, status: stands }];
+  });
 }
 
 /** The client codes an item's own listings carry, each once. */

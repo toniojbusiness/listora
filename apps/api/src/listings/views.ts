@@ -154,7 +154,12 @@ export function listingStatusDisplay(
         ? { tone: 'success', label: `Ended (confirmed by ${name})` }
         : { tone: 'neutral', label: 'Ended' };
     case 'sold':
-      return { tone: 'neutral', label: `Sold on ${name}` };
+      // Sold there to a buyer, or only marked as sold there by the seller because it sold
+      // somewhere else (docs/features/sales.md, "Sold outside the marketplace").
+      return {
+        tone: 'neutral',
+        label: row.marked_sold_at === null ? `Sold on ${name}` : `Marked as sold on ${name}`,
+      };
     case 'error':
       return { tone: 'failed', label: 'Failed - Retry' };
     case 'unknown':

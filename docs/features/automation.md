@@ -181,7 +181,10 @@ from the app
   there (`recordSale`, [ebay-notifications.md](ebay-notifications.md)) when a line is a Listora
   listing, which starts its auto-delist ([auto-delist.md](auto-delist.md)); a sale of a listing
   Listora doesn't have becomes a sold item of its own (the seller's sales history,
-  [sales.md](sales.md#sales-history)); and it finishes the event `processed` or `ignored`. A
+  [sales.md](sales.md#sales-history)); and it finishes the event `processed` or `ignored`. Once
+  per connection, a check also hands over the listings the marketplace shows as sold with no
+  order, which become sold items with no sale
+  ([sales.md](sales.md#sold-outside-the-marketplace)). A
   connection's first check reads every sold order the pages show (the sales history), later
   ones the orders since the last; a sale from before the connection's history ends is recorded
   only, with no auto-delist or notification. The worker records it, not the runner, because the auto-delist

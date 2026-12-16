@@ -145,6 +145,11 @@ iPhone...` while its check waits for the phone (saying so when it tries again af
    from its start with one more answer. Work whose calls are all answered records its result
    there and then, by the same rules as the runner's (read-back before success, freshness,
    retries, the fallback to an assisted task).
+   A call is a script's name and its input. What a script reads can grow without a new name:
+   a sale check's `orders` call may ask for the listings sold with no order too
+   (`soldElsewhere`, [sales.md](sales.md#sold-outside-the-marketplace)), and is still the
+   `orders` script, which every app knows as a read. Scripts older than the question answer
+   the orders alone, which the server reads as "not read yet" and asks again later.
 5. **Lapsed runs.** A phone that stops mid-run (the app killed, the phone offline) lets the
    lease lapse. An operation step is recovered like any interrupted step: its job finds the
    lapsed run and a read-back decides. A check waits for the phone again. A call never answered

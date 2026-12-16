@@ -4,7 +4,7 @@
  * installed before a kind of question existed asks it in full: what points to the item, where
  * the item stands, and what choosing it does.
  */
-import { listingsTheReadDidNotShow } from '@listora/automation';
+import { listingsTheReadDidNotShow, SOLD_ELSEWHERE_EVENT_LIKE } from '@listora/automation';
 import type { DbExecutor, ListingImportEntryTable, Marketplace } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { isReadOnlyMarketplace, listingIsReadOnly } from '@listora/operations';
@@ -24,6 +24,11 @@ export interface CandidateFacts {
   marketplace: Marketplace;
   /** The question is about a listing that sold: a sale check's order, not a listing for sale. */
   soldListing: boolean;
+  /**
+   * The sold listing has no order: the seller marked it as sold there by hand, because the
+   * garment sold somewhere else (sold.ts). Choosing an item records no sale.
+   */
+  soldElsewhere?: boolean;
   standing: QuestionStanding;
   /**
    * Listora changes nothing here: the listing's account is read only, or the item comes from
@@ -58,6 +63,20 @@ export function candidateWhy(facts: CandidateFacts): string {
     other === undefined
       ? POINTS[facts.reason]
       : `It looks the same, but its own listing says ${other.item}, not ${other.listing}`;
+  if (facts.soldListing && facts.soldElsewhere === true) {
+    // No sale to record: the listing joins the item, and what follows depends on the item.
+    const marked = `${points}. You marked this ${name} listing as sold.`;
+    switch (facts.standing) {
+      case 'sold':
+        return `${marked} It already sold. Choose it if this is the same garment.`;
+      // It got a listing there since she was asked: this one is an earlier listing of it.
+      case 'listed_there':
+      case 'unseen':
+        return `${marked} It has a ${name} listing now, so tap Don't import if this is an earlier listing of it.`;
+      case 'free':
+        return `${marked} Choose it if this is the same garment, and Listora asks you where it sold.`;
+    }
+  }
   if (facts.soldListing) {
     return facts.readOnly
       ? `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. ${name} is read only, so end its other listings yourself.`
@@ -81,6 +100,11 @@ export function candidateWhy(facts: CandidateFacts): string {
 export interface QuestionFacts {
   /** The import's marketplace is read only for the account. */
   marketplaceReadOnly: boolean;
+  /**
+   * The events (`sale_event_id`) of the import's questions about a listing sold with no order.
+   * Absent: none.
+   */
+  soldElsewhere?: ReadonlySet<string>;
   items: Map<
     string,
     {
@@ -111,6 +135,9 @@ export function questionWords(
     reason: candidate.reason,
     marketplace: entry.marketplace,
     soldListing,
+    ...(entry.sale_event_id !== null && facts.soldElsewhere?.has(entry.sale_event_id) === true
+      ? { soldElsewhere: true }
+      : {}),
     standing: item?.standing ?? 'free',
     readOnly: facts.marketplaceReadOnly || (!soldListing && item?.fromReadOnly === true),
     ...(code !== null && item !== undefined && other !== undefined && carriesAnotherCode(item, code)
@@ -198,8 +225,21 @@ export async function questionFacts(
         });
   const liveOf = new Map(live.map((listing) => [listing.item_id, listing.id]));
   const fromReadOnly = new Set(readOnlyOf.map((row) => row.item_id));
+  const soldElsewhere = await db
+    .selectFrom('listing_import_entry as entry')
+    .innerJoin('inbound_event as event', (join) =>
+      join
+        .onRef('event.account_id', '=', 'entry.account_id')
+        .onRef('event.id', '=', 'entry.sale_event_id'),
+    )
+    .select('event.id')
+    .where('entry.account_id', '=', question.accountId)
+    .where('entry.import_id', '=', question.importId)
+    .where('event.provider_event_id', 'like', SOLD_ELSEWHERE_EVENT_LIKE)
+    .execute();
   return {
     marketplaceReadOnly,
+    soldElsewhere: new Set(soldElsewhere.map((event) => event.id)),
     items: new Map(
       items.map((item) => {
         const listingId = liveOf.get(item.id);

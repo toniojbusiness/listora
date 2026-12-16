@@ -51,7 +51,7 @@ import {
 } from './pages/offers.ts';
 import { answerOnOfferPage } from '../adapter/offer-page.ts';
 import { type DepopAutomationPayload } from './payload.ts';
-import { readSales, soldListings } from './sales.ts';
+import { readSales, readSold, soldListings } from './sales.ts';
 
 /**
  * Pages of the seller's newest listings for sale (24 each) a lookup by SKU looks through. A
@@ -439,6 +439,7 @@ export function createDepopScripts(
         return sellerIdentity(await hubSeller(page, site));
       }),
     orders: (since, step) => readSales({ site, step, since }),
+    sold: (since, step) => readSold({ site, step, since, soldElsewhere: true }),
     labels: async (orders, step) => {
       // Newest first, until every order's purchase is read.
       const receipts: ReceiptLabel[] = [];

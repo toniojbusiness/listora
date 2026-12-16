@@ -642,6 +642,12 @@ export interface MarketplaceListingTable {
    * recorded since (`listingSoldUnrecorded` in `@listora/sales`).
    */
   sold_unrecorded_at: NullableTimestamp;
+  /**
+   * When the seller marked the listing as sold on its marketplace by hand, because the garment
+   * sold somewhere else (docs/features/sales.md, "Sold outside the marketplace"); null for a
+   * listing a buyer bought, and for one Listora knows nothing of the kind about.
+   */
+  marked_sold_at: NullableTimestamp;
 }
 
 export interface MarketplaceOperationTable {
@@ -1094,6 +1100,15 @@ export interface SaleCheckScheduleTable {
    * it is recorded only (detection source `history`), one after it is acted on.
    */
   history_until: Generated<Date>;
+  /**
+   * When the connection's listings sold with no order were read through (docs/features/sales.md,
+   * "Sold outside the marketplace"): once, in the visit of a sale check. Null while it is owed.
+   */
+  sold_elsewhere_read_at: NullableTimestamp;
+  /** How many such listings that read found; null until it ran. */
+  sold_elsewhere_found: Nullable<number>;
+  /** Sale checks that asked for the read and failed; after a few it is given up. */
+  sold_elsewhere_attempts: Generated<number>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }

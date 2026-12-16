@@ -6,8 +6,8 @@ payout, profit, and ROI. Listora never relists by itself: after a cancel or retu
 seller whether to relist the item and where, then relists through the operation engine. Code:
 `packages/sales` (`lifecycle.ts`, `fees.ts`, `money.ts`, and `recordSale` in `sales.ts`),
 `apps/api/src/sales`, the worker's `sale-fees.ts`, the adapters' `readOrderFees`
-(`packages/marketplaces`), sold items for the sales history (`packages/imports/src/sold.ts`), and
-the iPhone's `SalesFeature`.
+(`packages/marketplaces`), sold items for the sales history and for listings sold outside the
+marketplace (`packages/imports/src/sold.ts`), and the iPhone's `SalesFeature`.
 
 ## Mark as sold: the same intake as a detected sale
 
@@ -68,8 +68,10 @@ Listora's listings, and keeps it current: the sale checks of an automation conne
   still up: it is not made a second item, the order waits, and the seller is asked in the
   import's questions. Said to be that item, the sale is recorded on it and its other listings
   are delisted as after any sale, also when the sale is from the history
-  ([imports.md](imports.md#one-garment-one-item)). Nothing on the marketplace changes by
-  itself.
+  ([imports.md](imports.md#one-garment-one-item)). One that carries the code of a sold item
+  with no sale (a garment she marked as sold on another marketplace,
+  [below](#sold-outside-the-marketplace)) is that garment's sale, and is recorded on that item.
+  Nothing on the marketplace changes by itself.
 - **What the marketplace says of the order counts.** The sale price is what the buyer paid for
   each item (Depop's receipt: an accepted offer or a bundle discount, not the listing's price).
   An order the marketplace says shipped or was delivered (Depop's receipts, Mercari's sold tab)
@@ -114,6 +116,100 @@ is listed, in the fixed `KnownMarketplace` order and never ranked
 comparing). The sales feed (`listSales`) lists sales newest sold first (then newest recorded), so
 a history recorded at once still reads in order, or in another order by date, price, or profit
 ([sorting.md](sorting.md)); its cursor keeps the last sale's place in the order.
+
+## Sold outside the marketplace
+
+A garment that sold somewhere else leaves no order on Depop: the seller marks its listing as sold
+there by hand. A sale check reads receipts, and such a listing has none; an import reads the
+listings for sale, and it is no longer one. So until 2026-12-16 Listora never had it, and a
+client's sold items missed every garment that sold off Depop before the shop was linked.
+
+Now each connection's sold listings are read through once, and every listing Depop says the
+seller marked as sold comes in with what Depop still shows of it. Code:
+`packages/automation/src/depop/sales.ts` (the read), `sale-checks/job.ts` and
+`sale-checks/sold-elsewhere.ts` (when it runs, and the hand-over), and
+`packages/imports/src/sold.ts` (`settleSoldElsewhere`, what becomes of each).
+
+- **What is read.** Depop's list of the seller's sold listings names each one's status:
+  `PURCHASED` when a buyer bought it, `MARKED_AS_SOLD` when she marked it herself. The read goes
+  through the whole list (up to 30 pages of 24) and takes the ones marked as sold that no
+  receipt of the same read names: each one's text, photos, size, the price it shows, and when
+  Depop last changed it. A sold listing cannot be changed any more, so that is when she marked
+  it. A purchase that was refunded is not among them. Only GETs, on a read-only connection too.
+- **Once per connection, in the visit of a sale check.** `sale_check_schedule` keeps whether the
+  read is owed (`sold_elsewhere_read_at` is null). A shop linked now gets it with its first
+  check. A shop that was linked before gets it with its next check, on the device at its next
+  sync: that check reads her sales from where it always does, not her whole history again, and
+  asks for the marked listings in the same call (`{ script: 'orders', soldElsewhere: true }`,
+  [phone-execution.md](phone-execution.md)). It takes no run of its own. A check that runs in
+  the runs kept for the delist after a sale never carries it
+  ([sync.md](sync.md#room-for-the-delist-after-a-sale)): the read then waits for a check with
+  room. When it has run, the row says when and how many listings it found
+  (`sold_elsewhere_found`), the worker logs `sold_elsewhere_read` with the same counts, and it
+  never runs again.
+- **A read that fails does not hold up the sales.** A check that asked for the marked listings
+  and failed counts (`sold_elsewhere_attempts`) when the failure may be the sold list's: a page
+  Listora could not read, one that took too long, Depop's own error. A check that never
+  reached Depop, was put off or stopped, or needs a relink does not count. After three,
+  the read is given up (`sold_elsewhere_given_up`, an error line for the operator) and the
+  checks read the sales alone again. An operator sets the count back to 0 to try again. An app
+  whose scripts are older than the question answers the orders alone: the read stays owed, not
+  counted, and runs once the app has taken the server's scripts.
+- **A sold item with no sale.** Each listing is handed to the worker like an order (an
+  `inbound_event`, `sold-elsewhere:<listing id>`, once per listing, on the `automation_sale_order`
+  job), and becomes an item made the way a sales history item is: its title, text, details, and
+  up to 4 photos, with that listing on Depop, `sold` since the day she marked it. The item is
+  `sold` from the start. It is the client's whose code its text carries, with that code, or her
+  own with no code ([imports.md](imports.md#client-codes)).
+- **Nothing of a sale is made up.** There was no buyer on Depop, so there is no `sale`: no sale
+  price, no fee, no sold day. The price the listing shows is the item's list price and the
+  listing's price, the price it was listed for. It is never copied into a sale.
+- **One garment stays one item** ([imports.md](imports.md#one-garment-one-item)):
+  - a listing Listora already has under that id is left exactly as it is, and so is its item;
+  - its code names an item that sold (her Poshmark sale of the same garment, read from her
+    closet): the Depop listing joins that item, which changes in nothing else. That sale is
+    where it sold, for how much, with which fees, and when;
+  - the other way round, a sale whose listing carries the code of a sold item with no sale is
+    recorded on that item, not on a second one. So the two shops end as one item whichever is
+    read first;
+  - its code names an item she still has for sale: only she knows whether that garment is gone,
+    so she is asked, with the import's own question. "It is that item" adds the listing to it
+    and leaves the item as she set it; the listing then says sold with no sale, so Today asks
+    where it sold and the item goes on no other marketplace until she says
+    ([imports.md](imports.md#listings-that-left-the-shop)). "It's a different item" makes a sold
+    item of its own, the same client's with no code. "Don't import" leaves it out;
+  - its code names an item that already has a listing on Depop (she listed the garment again,
+    and marked the earlier listing as sold): Listora has that garment, so nothing is made;
+  - no code: a sold item of its own. It never joins anything by its looks.
+- **What she sees.** The item reads "Sold" on every list, with no sale on its card, and sits
+  with its client's sold items at the bottom of the client's page. On its own screen the Depop
+  listing reads "Marked as sold on Depop" (`marketplace_listing.marked_sold_at`, the day she
+  marked it), never "Sold on Depop", whatever sale is recorded on the item later, and its
+  history says "Marked as sold on Depop". Today asks nothing about it, and nothing of it can
+  be listed again. Activity names the read's events "A Depop listing you marked as sold, seen by
+  a sale check".
+- **Money.** Every figure comes from sales, so an item with no sale counts for nothing: it has
+  no line on its client's statement, nothing is owed for it, and it is in no profit, payday,
+  take-home, or report ([consignment.md](consignment.md#statements)). It is not placed before or
+  after the day its client's sales count from, since it has no sold day to place.
+- **Where it sold and for how much.** A sale recorded on the item says it: `createSale` (Mark as
+  sold) takes the marketplace, the price, and the day, as for any item, and from then on it is a
+  sale like any other, on the client's statement by its own day. Nothing else is needed on the
+  server, and no double sale is opened, since the item had no sale. The apps do not offer it
+  yet: the iPad app shows Mark as sold only on an item that is not sold, so the button for
+  these arrives with the next app build. A garment that also sold on Poshmark needs none, since
+  its Poshmark sale is recorded on it.
+
+Tests: `apps/worker/src/sold-outside.int.test.ts` (processes, the fake Depop and Poshmark, the
+phone runtime at the installed app's version: marked before linking, the catch-up for a shop
+linked before with her setup untouched, and one item with the Poshmark sale in either order),
+`packages/imports/src/sold-elsewhere.int.test.ts` (each rule above on real Postgres, with a
+snapshot of every item she had), `packages/automation/src/sale-checks/sold-elsewhere.int.test.ts`
+(which check carries the read, once, and when it is given up),
+`packages/automation/src/phone/after-sale-room.int.test.ts` (never in the runs kept for the
+delist after a sale), `packages/automation/src/depop/adapter.int.test.ts` (the read on the fake
+Depop), and `apps/api/src/consignment/sold-outside.int.test.ts` (a client's page, the statements,
+payday and take-home to the cent, the item's screen, and a sale she records on it).
 
 ## The lifecycle
 
@@ -272,8 +368,20 @@ Migration `20261028152207_sold_item_photos`: resets `sale_check_schedule.checked
 Mercari connection whose account has a sale there of an item without photos, so its
 next check is a full read that brings their photos. Down does nothing.
 
+Migration `20261216091200_sold_elsewhere_read`: `sale_check_schedule.sold_elsewhere_read_at`,
+`sold_elsewhere_found`, and `sold_elsewhere_attempts`, for the one read of a connection's listings
+sold with no order ([Sold outside the marketplace](#sold-outside-the-marketplace)). Null on every
+row, so every connection that exists is owed the read once. And
+`marketplace_listing.marked_sold_at`: when the seller marked the listing as sold by hand, null
+for every listing that exists. Down drops the columns.
+
 ## Open items
 
+- A sold item with no sale gets its sale through `createSale`, which no app offers for it yet:
+  the iPad app shows Mark as sold only on an item that is not sold, and the web app has no Mark
+  as sold. The next app build should offer it on a sold item with no sale.
+- A listing marked as sold after the one read, of a garment Listora never had (listed and
+  marked as sold on Depop between two syncs), is not read: the read runs once.
 - Depop's fees come as one line; its receipt detail splits them (payment processing, the Boost
   fee, the Depop fee). The shipping the buyer paid is not recorded (it goes to Depop's label).
   Poshmark's and Mercari's checks show no fees, so theirs stay estimated.

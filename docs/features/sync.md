@@ -179,6 +179,11 @@ the last runs changed.
   and `retry` are the timer's; `sync`, `email`, `offer`, and `linked` were asked for). A run of
   work it knows nothing of counts as the seller's, which is what every run was before. The same
   rule holds where a marketplace runs in the cloud (`RunnerSessions`).
+- **A read that rides on a check stays out of the reserve too.** The one read of the listings
+  a seller marked as sold by hand ([sales.md](sales.md#sold-outside-the-marketplace)) is part
+  of a sale check's visit and takes no run of its own. It is Listora's own work, so a check
+  that runs where background work has no room left (her Sync now's check in the reserved
+  runs) reads her sales alone, and the read waits for a check with room (`backgroundRoom`).
 - **First on the device.** The delist is handed to the device ahead of everything else that
   waits for it (`PHONE_AFTER_SALE_PRIORITY`): before the check of a session just linked, a sale
   check, a listing change, an offer read, and a page of a listing read. One run per marketplace
@@ -307,7 +312,9 @@ In the app (`SyncModel`):
     site, the phone runtime): in a full hour the timer's sale check and a page of a listing read
     are held back while her Sync now's sale check and the delist run, the delist with the last
     run; at the limit itself a second delist and her own change wait; the delist is handed over
-    before a session check, a sale check, a publish, an offer read, and a listing page;
+    before a session check, a sale check, a publish, an offer read, and a listing page; the
+    read of the listings she marked as sold is not carried by a check in the reserved runs, and
+    rides the next check with room as part of its one run;
   - in the cloud runner (`runner-sessions.int.test.ts`): the same reserve;
   - end to end on the local stack (`packages/e2e/src/after-sale-room.int.test.ts`: the real API
     and worker processes, the fake eBay, the fake Depop site, the phone runtime as the installed
