@@ -23,9 +23,11 @@ make e2e-full                 # IOS_SIMULATOR='<name>' for another simulator
 `make e2e-full` installs the browser runner's Chromium if it is missing (`scripts/dev-browser.sh`),
 starts the full stack, runs only `FullStackUITests` on the simulator, stops the stack, and names
 the tests that failed or passed only on a retry, like `make ios-test` (the flaky test rule in the
-[README](../../README.md#ci)). Each test may take 10 minutes. Results and the kept screenshots are
-in `.build/ios/E2EFull.xcresult`; the API's and the worker's logs (with the runner's, which the
-worker starts) are in `.build/ios/e2e-full-logs`. Under `make ios-test` the suite skips: that
+[README](../../README.md#ci)). Each test may take 10 minutes, and each step checks itself with
+`try require(...)`, so a test ends at the step that broke instead of running on. Like the UI
+tests, the suite captures screenshots and no video (`IOS_UI_CAPTURE`). Results and the kept
+screenshots are in `.build/ios/E2EFull.xcresult`; the API's and the worker's logs (with the
+runner's, which the worker starts) are in `.build/ios/e2e-full-logs`. Under `make ios-test` the suite skips: that
 stack has eBay only.
 
 The stack alone, for exploring by hand or with curl:
@@ -87,7 +89,7 @@ first; the cloud test links a fresh eBay session for the second seller before an
 
 `.github/workflows/e2e-full.yml` runs `make e2e-full` on a macOS runner every night and when
 started by hand (`workflow_dispatch`), never on a pull request. It uploads the result bundle, the
-stack's logs, and the failing-test summary on every run. The `packages/e2e` integration tests
+stack's logs, the Postgres log, and the failing-test summary on every run. The `packages/e2e` integration tests
 (`stack.int.test.ts`) start the full stack and list on every marketplace through the API, so the
 backend check of every pull request still catches a broken stack.
 

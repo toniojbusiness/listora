@@ -51,6 +51,8 @@ export function useSetChannel(clientId: string) {
   const api = useApi();
   const queryClient = useQueryClient();
   return useMutation({
+    // One at a time, in the order chosen: the way chosen last is the one the server ends with.
+    scope: { id: `client-update-channel:${clientId}` },
     mutationFn: async (channel: Channel) => {
       const timeZone = sellerTimeZone();
       const update = unwrap(
