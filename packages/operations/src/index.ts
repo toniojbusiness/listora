@@ -43,6 +43,7 @@ export {
   DEFAULT_PHONE_QUEUE,
   nextPhoneOperationDue,
   OPEN_APP_GAP_MS,
+  PHONE_AFTER_SALE_PRIORITY,
   PHONE_UNAVAILABLE_ERROR,
   phoneWaits,
   releasePhoneOperations,

@@ -7,6 +7,7 @@ export type {
 } from './adapter/automation-adapter.ts';
 export { HttpPhotoSource } from './adapter/photos.ts';
 export type { PhotoSource } from './adapter/photos.ts';
+export { reservedRuns } from './adapter/run-budget.ts';
 export { RunnerSessions } from './adapter/runner-sessions.ts';
 export type { AutomationRunStep, RunnerSessionsOptions } from './adapter/runner-sessions.ts';
 export { NoBrowserSessions } from './adapter/sessions.ts';

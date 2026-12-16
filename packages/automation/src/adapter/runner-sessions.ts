@@ -8,8 +8,9 @@
  *    seller's account at once.
  * 3. **The session**, loaded from the vault only here, after the lock.
  * 4. **The rate limit**: the seller's account gets at most the marketplace's runs per hour and
- *    per day, counted in `automation_run` across every runner and restart. A run over it opens
- *    nothing and says when to try again.
+ *    per day, counted in `automation_run` across every runner and restart, and the last tenth
+ *    of them is closed to background work, so the delist after a sale has room
+ *    (run-budget.ts). A run over it opens nothing and says when to try again.
  * 5. **The pause** since the account's last run started (the profile's `sessionGapMs`).
  * 6. **The run**, recorded in `automation_run` before the browser opens and finished with how
  *    it ended: the failed step, the check it met, the redacted screenshot.
@@ -22,7 +23,6 @@ import {
   jsonb,
   type AutomationRunOutcome,
   type Db,
-  type DbExecutor,
   type JsonArray,
   type Marketplace,
 } from '@listora/db';
@@ -30,7 +30,8 @@ import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { assertNever, type Logger } from '@listora/shared';
 import { sameCookies, type LoadedSession, type SessionVault } from '@listora/connections';
 
-import { isAutomatedMarketplace, type AutomationProfile, type RunLimits } from '../profiles.ts';
+import { isAutomatedMarketplace, type AutomationProfile } from '../profiles.ts';
+import { rateLimitWait, runUseOf } from './run-budget.ts';
 import { isWriteCall } from './script-call.ts';
 import { challengeMessage } from '../safety/challenges.ts';
 import { Pacing, type PacingOptions } from '../safety/pacing.ts';
@@ -50,9 +51,6 @@ export interface RunnerSessionsOptions {
   /** When another runner holds the seller's session, how soon to try again (default 30 s). */
   busyRetryMs?: number;
 }
-
-const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
 
 export class RunnerSessions implements AutomationSessions {
   readonly #options: RunnerSessionsOptions;
@@ -102,7 +100,7 @@ export class RunnerSessions implements AutomationSessions {
       try {
         const loaded = await this.#options.vault.load(db, key);
         if (loaded === null) return { type: 'no_session' } as const;
-        const limited = await this.#rateLimit(key, profile);
+        const limited = await this.#rateLimit(key, profile, request);
         if (limited !== null) return { type: 'rate_limited', retryAfterMs: limited } as const;
         await this.#pause(key, profile, signal);
         return await this.#run(request, profile, loaded, body, signal);
@@ -204,12 +202,17 @@ export class RunnerSessions implements AutomationSessions {
     return { type: 'ran', result };
   }
 
-  /** Milliseconds until the account may run again, or `null` when it may now. */
-  #rateLimit(
+  /**
+   * Milliseconds until the account may get this run, or `null` when it may now: how far it may
+   * fill the limits depends on who it is for (run-budget.ts).
+   */
+  async #rateLimit(
     key: { accountId: string; connectionId: string },
     profile: AutomationProfile,
+    request: SessionRequest,
   ): Promise<number | null> {
-    return rateLimitWait(this.#options.db, key, profile.limits);
+    const { db } = this.#options;
+    return rateLimitWait(db, key, profile.limits, await runUseOf(db, key, request));
   }
 
   /** Waits out the rest of the pause since the account's last run started. */
@@ -231,41 +234,6 @@ export class RunnerSessions implements AutomationSessions {
     const gap = pacing.delayMs('session');
     await pacing.waitFor(last.started_at.getTime() + gap - Date.now(), signal);
   }
-}
-
-/**
- * Milliseconds until the seller's connection may get another run, or `null` when it may now:
- * at most `limits` runs per hour and per day, counted in `automation_run` across every runner,
- * restart, and phone. A phone call that continues a session (`continues_session`, a send's
- * read-back) is part of its run's visit and doesn't count.
- */
-export async function rateLimitWait(
-  db: DbExecutor,
-  key: { accountId: string; connectionId: string },
-  limits: RunLimits,
-): Promise<number | null> {
-  const windows = [
-    { ms: HOUR_MS, limit: limits.runsPerHour },
-    { ms: DAY_MS, limit: limits.runsPerDay },
-  ];
-  let wait: number | null = null;
-  for (const window of windows) {
-    // The run that has to age out of the window before another fits.
-    const { rows } = await sql<{ started_at: Date }>`
-      select started_at from automation_run
-      where account_id = ${key.accountId} and connection_id = ${key.connectionId}
-        and not continues_session
-        and started_at > now() - make_interval(secs => ${window.ms / 1000})
-      order by started_at desc
-      offset ${window.limit - 1} limit 1
-    `.execute(db);
-    const oldest = rows[0]?.started_at;
-    if (oldest !== undefined) {
-      const freesAt = oldest.getTime() + window.ms - Date.now();
-      wait = Math.max(wait ?? 0, freesAt, 1_000);
-    }
-  }
-  return wait;
 }
 
 /** One step of a browser session, as its `automation_run.steps` keeps it. */

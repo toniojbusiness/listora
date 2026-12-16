@@ -88,7 +88,7 @@ export async function requestSessionCheck(
   return { checkId };
 }
 
-/** Phone work runs lowest first, as jobs do (delists after a sale are -10). */
+/** Phone work runs lowest first, as jobs do (a delist after a sale is -30, and goes first). */
 const PHONE_SESSION_CHECK_PRIORITY = -20;
 
 /**
@@ -109,7 +109,8 @@ export async function queueSessionCheckForPhone(
       marketplace: check.marketplace,
       purpose: 'session_check',
       check_id: check.checkId,
-      // Before anything else on the phone: the seller who just linked waits for it.
+      // Before anything on the phone but a delist after a sale: the seller who just linked
+      // waits for it.
       priority: PHONE_SESSION_CHECK_PRIORITY,
       due_at: dueAt,
     })

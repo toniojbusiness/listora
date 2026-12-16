@@ -87,7 +87,10 @@ from the app
   (`DEFAULT_PACING`: 0.3 s before each action, the floor, 45 to 130 ms per keystroke, 2 to 4 s
   between sessions; a read-only connection keeps the 0.45 to 1.1 s of before 2026-10-28,
   `readOnlyPacing` in [read-only.md](read-only.md); [phone-execution.md](phone-execution.md#speed) has the measurements). Rate limits: runs per hour and per day per seller,
-  counted in `automation_run` across every runner. Checks: a CAPTCHA widget, a bot-check page
+  counted in `automation_run` across every runner; the last tenth of each is kept from
+  background work (a sale check on the timer, a listing read's pages, a scheduled refresh, a
+  price drop), so the delist after a sale has room
+  ([sync.md](sync.md#room-for-the-delist-after-a-sale)). Checks: a CAPTCHA widget, a bot-check page
   (titles, wording, a 403), a verification-code step, a login page or password field, or a page
   off the marketplace's own origins (`challenges.ts`) stops the run at once. Nothing after it
   runs, even when a script catches the error: the stop is sticky for the run. The session is

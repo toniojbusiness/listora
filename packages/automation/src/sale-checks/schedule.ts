@@ -135,7 +135,7 @@ export async function enqueueSaleCheck(
   return true;
 }
 
-/** Phone work runs lowest first, as jobs do (delists after a sale are -10). */
+/** Phone work runs lowest first, as jobs do (a delist after a sale is -30, and goes first). */
 const PHONE_SALE_CHECK_PRIORITY = -5;
 
 /** A read of the sold history waits behind routine changes: it decides nothing. */

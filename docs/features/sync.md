@@ -13,6 +13,7 @@ its own.
 | `apps/api/src/sync/`                                               | `requestSync` and `getSyncStatus`: the checks asked for, the words |
 | `packages/automation/src/sale-checks/schedule.ts`, `offers/`       | The sale check and offer read a sync asks for                      |
 | `packages/automation/src/phone/open-app-reads.ts`, `dispatch.ts`   | The reads asked of a device whose app stays open, and their rule   |
+| `packages/automation/src/adapter/run-budget.ts`                    | Who may use which part of a marketplace's runs                     |
 | `SyncFeature` (iOS): `SyncModel`, `SyncIndicator`, `SyncNowButton` | The indicator, Sync now, the sync on opening the app               |
 | `Core/Sync/MarketplaceSync.swift`                                  | What Today, Sales, and Link accounts use of the sync               |
 
@@ -140,6 +141,55 @@ left, and every run the seller makes counts before the next read is asked for. A
 minutes of a sale check shows what that check found instead of reading the sold page again
 (`SYNC_MIN_GAP_MS`), as a second tap always has.
 
+### Room for the delist after a sale
+
+When an item sells on one marketplace, its listing on every other one has to end at once: until
+it does, the item can sell twice ([auto-delist.md](auto-delist.md)). On a marketplace that runs
+on the device, that delist is a run like any other, counted against the same runs per hour and
+per day. Until 2026-12-16 any run could take the last one of the hour, so in a full hour the
+delist was answered `automation_paced` and waited for a run to age out, up to an hour, with the
+item still for sale. An hour fills without the seller doing anything unusual: the app open (the
+timer's sale checks, to their half) and two Sync nows that each read the listings again.
+
+So the last part of each limit is closed to background work (`run-budget.ts`). Nothing is added:
+the limits are what they were, and no hour or day holds more runs than before. Only who may use
+the last runs changed.
+
+| A run for                                                                                                                                           | may fill the hour and the day to       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| the delist after a sale (an operation whose origin is `auto_delist`)                                                                                | the limit: 30 and 200                  |
+| what the seller asked for: Sync now's sale check and offer read, post, end, price                                                                   | the limit: 30 and 200, as before       |
+| what Listora does on its own: a sale check on the timer, the pages of a listing read, a read of the sold history, a scheduled refresh, a price drop | the limit less the reserve: 27 and 180 |
+
+- **The reserve is a tenth** of each limit (`AFTER_SALE_RESERVE`), rounded up and never the
+  whole limit: 3 of 30 an hour and 20 of 200 a day (2 of 15 and 10 of 100 on Vinted).
+- **Why a tenth.** On the device a delist is one counted run when its read-back confirms it in
+  the same visit, and two when the read-back comes later (or the step runs in the cloud). Three
+  runs end three items that sold elsewhere within one full hour (a bundle), or end one and read
+  it back twice more. One run would cover a single delist whose first read-back confirms, and
+  nothing else.
+- **What it costs.** Nothing that had room before loses it: the timer's reads stop at half of
+  each limit (15), scheduled refreshes at half, price drops at a quarter, all under 27. Only a
+  listing read can meet the reserve, in an hour that is otherwise full. Its next page then waits
+  a minute and asks again, as it always did at the limit itself, and the read finishes once a
+  run ages out. A shop of 193 listings is 9 pages a read; with the hour's six sale checks that
+  is 15 of the 27.
+- **Who a run is for** is read from what Listora recorded of its work (`runUseOf`): the
+  operation's origin, or why the sale check under way runs (`sale_check_run.reason`: `scheduled`
+  and `retry` are the timer's; `sync`, `email`, `offer`, and `linked` were asked for). A run of
+  work it knows nothing of counts as the seller's, which is what every run was before. The same
+  rule holds where a marketplace runs in the cloud (`RunnerSessions`).
+- **First on the device.** The delist is handed to the device ahead of everything else that
+  waits for it (`PHONE_AFTER_SALE_PRIORITY`): before the check of a session just linked, a sale
+  check, a listing change, an offer read, and a page of a listing read. One run per marketplace
+  at a time still holds, so it waits for a run that is under way there to end, which is one
+  page or one change.
+
+The seller's own runs may still use the last runs, as before. An hour that her own changes and
+Sync nows fill to the limit (30 of her own, or 3 on top of 27 of background work) leaves the
+delist the wait it had. Closing the reserve to her too is one line (`runCeiling`), and a
+decision about her own taps ([Open items](#open-items)).
+
 ## What the seller sees
 
 `GET /v1/sync` (`getSyncStatus`) gives each linked marketplace's sync in the seller's words,
@@ -200,6 +250,28 @@ In the app (`SyncModel`):
     settles each as already listed, makes no second item, and leaves every item's row (its
     client, code, words, price) exactly as the seller set it; nothing for an app that was closed;
     with 12 runs an hour, the reads stop at 6 and the seller's Sync now still reads everything.
+- Room for the delist after a sale:
+  - the rule (`packages/automation/src/adapter/run-budget.test.ts`): a tenth of every limit,
+    rounded up, never the whole of it; the limit itself unchanged for the delist and for the
+    seller; the timer's half always under the background ceiling;
+  - on real Postgres (`run-budget.int.test.ts`): each use at 26, 27, and 30 runs an hour and at
+    180 and 200 a day; a call that continues a session not counted; which use each run is, by
+    operation origin and by why the sale check runs;
+  - on the device (`packages/automation/src/phone/after-sale-room.int.test.ts`, the fake Depop
+    site, the phone runtime): in a full hour the timer's sale check and a page of a listing read
+    are held back while her Sync now's sale check and the delist run, the delist with the last
+    run; at the limit itself a second delist and her own change wait; the delist is handed over
+    before a session check, a sale check, a publish, an offer read, and a listing page;
+  - in the cloud runner (`runner-sessions.int.test.ts`): the same reserve;
+  - end to end on the local stack (`packages/e2e/src/after-sale-room.int.test.ts`: the real API
+    and worker processes, the fake eBay, the fake Depop site, the phone runtime as the installed
+    app): the app opens, the timer reads the sales to its half, and two Sync nows read the
+    listings again, until the hour is used up to the reserve; the item then sells on eBay, and
+    its Depop listing is ended at once with a run of that same hour, ahead of the listing page
+    that waited; the hour holds no more runs than its limit; the rest of the listing read
+    finishes once the hour turns; and every item, client, code and listing she set up is as she
+    left it. Before the change the same hour was full at 16 of 16, the delist was
+    `automation_paced`, and Depop went on selling the item until the hour turned.
 - App (`SyncFeatureTests`): the indicator's lines while the phone works and after, a result that
   goes and a failure that stays with Try again, Listora unreachable, one sync on opening, none
   signed out, how long it follows; `LastSyncedTests` for Link accounts; the run's purpose in the
@@ -221,6 +293,16 @@ schedule's own reason (`scheduled`, or `retry` after a failed one), never `sync`
   its listings read only when the app opens or the seller asks, not while the app stays open.
   Counting an import's pages as one visit, or a higher limit, would change that; both are
   decisions about how hard Listora reads a marketplace.
+- The seller's own runs may use the runs kept for the delist after a sale
+  ([Room for the delist after a sale](#room-for-the-delist-after-a-sale)). A bulk of her own
+  changes (cross-listing a shop is one publish per item, 30 an hour) can fill a marketplace's
+  hour by itself, and a sale in that hour then waits for a run to age out, as before. Keeping
+  the reserve from her too would cap her own changes at 27 an hour.
+- While a marketplace's hour is at or over half used, by anyone, the timer asks for no sale
+  check there, so a sale on it is found only by her next Sync now or once runs age out.
+- An eBay sale (the order poll, a notification) is recorded in the worker's shared task pool,
+  behind an import's jobs; a sale a check found has a pool of its own
+  ([performance.md](performance.md#worker)).
 - Nothing is read while the app is closed. Forwarded sale emails and notifications are how
   Listora reaches the seller then ([email-sales.md](email-sales.md), [push.md](push.md)).
 - eBay through its API has no "Last synced" yet: its order poll keeps no record per connection.

@@ -98,8 +98,12 @@ there:
   its own on the worker, never behind an import's photos or its settling, and ahead of the
   orders of the sales history ([performance.md](performance.md#worker)).
 - **Delists first, side by side.** Each delist is urgent: on the worker's own pool, ahead of
-  routine changes on the seller's iPhone (`priority`), and each marketplace in a lane of its own
-  on the phone, so Depop, Mercari, and Poshmark delist at once while eBay ends through its API.
+  everything else that waits for the seller's device (`PHONE_AFTER_SALE_PRIORITY`), and each
+  marketplace in a lane of its own on the phone, so Depop, Mercari, and Poshmark delist at once
+  while eBay ends through its API.
+- **Room in a full hour.** The last tenth of a marketplace's runs per hour and per day is kept
+  from background reads (the timer's sale checks, a listing read's pages), so a delist does not
+  wait for a run to age out behind them ([sync.md](sync.md#room-for-the-delist-after-a-sale)).
 - **No backoff to wait out.** A delist behind an older change on its listing (one still being
   read back, say) runs that change's read-back at once and looks again every 30 seconds, never
   waiting out a backoff of minutes ([operations.md](operations.md)).
