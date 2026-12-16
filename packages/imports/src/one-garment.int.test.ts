@@ -785,6 +785,30 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(await operations()).toHaveLength(1);
     });
 
+    it('waits without a second item when no import of that shop exists yet, and asks with the first one', async () => {
+      await harness.run('depop', [depop('vase', 'JR501')]);
+      const vase = await itemOf('depop', 'vase');
+      // Her closet was just linked: its first sale check is recorded before any import of it.
+      const eventId = await saleCheckFinds(pastOrder('P-9006', soldListing('p-early', 'JR501')));
+      expect(await itemCount()).toBe(1);
+      expect(await sales()).toEqual([]);
+      expect(await event(eventId)).toEqual({ processed_at: null, result: null });
+
+      // The first import of her closet asks for the sale again, and the question is with it.
+      const started = await startListingImport(harness.db, {
+        accountId: harness.accountId,
+        marketplace: 'poshmark',
+      });
+      expect(await runSaleJobs()).toBe(1);
+      expect(await entryOf(started.id, 'p-early')).toMatchObject({
+        outcome: 'needs_you',
+        sale_event_id: eventId,
+        candidates: [{ itemId: vase, reason: 'sku' }],
+      });
+      expect(await itemCount()).toBe(1);
+      expect(await sales()).toEqual([]);
+    });
+
     it('makes a separate sold item, as before, when she says it is a different item, and leaves hers for sale', async () => {
       const { vase, importId } = await vaseOnDepop();
       const before = await snapshot(vase);
