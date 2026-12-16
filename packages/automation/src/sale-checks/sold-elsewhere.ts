@@ -175,10 +175,10 @@ export async function recordSoldElsewhere(
   });
 }
 
-/** Why a listing sold with no order was left out, as its event keeps it. */
+/** Why a listing sold with no order was left out, as its event keeps it and Activity says it. */
 const LEFT_OUT = {
-  answered: 'The seller left this listing out.',
-  garment_held: 'Listora already has this garment with a listing there.',
+  answered: 'You chose not to import this listing.',
+  garment_held: 'Listora already has this garment, with a listing there.',
 } as const;
 
 /**

@@ -466,4 +466,67 @@ describe('room for the delist after a sale on the device (real Postgres, the pho
     const order = (await counted()).map((run) => run.operation_id ?? run.purpose);
     expect(order).toEqual([delist.id, 'health', 'sale_check', publish.id, 'offer_check', 'import']);
   }, 120_000);
+
+  it('never reads the listings she marked as sold in the runs kept for the delist after a sale: that one read rides a check with room, and takes no run of its own', async () => {
+    await runPhone();
+    // A shop linked before the read existed (docs/features/sales.md, "Sold outside the
+    // marketplace"): it is owed once, and rides on a sale check.
+    const owed = () =>
+      db
+        .selectFrom('sale_check_schedule')
+        .select(['sold_elsewhere_read_at', 'sold_elsewhere_found'])
+        .where('account_id', '=', accountId)
+        .executeTakeFirstOrThrow();
+    await db
+      .updateTable('sale_check_schedule')
+      .set({ sold_elsewhere_read_at: null, sold_elsewhere_found: null })
+      .where('account_id', '=', accountId)
+      .execute();
+    const seller = `seller_${accountId.replaceAll('-', '').slice(-12)}`;
+    const skirt = site.seed({ seller, description: 'Plaid skirt.\n\nJR003', priceCents: 2800 });
+    site.markAsSold(skirt, new Date(Date.now() - 86_400_000));
+    const handedOver = () =>
+      db
+        .selectFrom('inbound_event')
+        .select('provider_event_id')
+        .where('account_id', '=', accountId)
+        .where('provider_event_id', 'like', 'sold-elsewhere:%')
+        .execute();
+    await aNewHour();
+
+    // The hour's background share is used up. Her own Sync now still checks her sales, in the
+    // share kept for what cannot wait, and that check reads her sales alone.
+    await readsFillTheHourTo(BACKGROUND_CEILING);
+    expect(await requestSaleCheck(db, { accountId, marketplace: 'depop', reason: 'sync' })).toBe(
+      true,
+    );
+    await runPhone();
+    expect(await lastSaleCheck()).toEqual({ reason: 'sync', outcome: 'succeeded', error_code: null });
+    expect(await counted()).toHaveLength(BACKGROUND_CEILING + 1);
+    expect(await owed()).toEqual({ sold_elsewhere_read_at: null, sold_elsewhere_found: null });
+    expect(await handedOver()).toEqual([]);
+
+    // In an hour with room, the next check carries the read, in its own visit: one run, as a
+    // check always is.
+    await aNewHour();
+    expect(await requestSaleCheck(db, { accountId, marketplace: 'depop', reason: 'sync' })).toBe(
+      true,
+    );
+    await runPhone();
+    expect(await lastSaleCheck()).toEqual({ reason: 'sync', outcome: 'succeeded', error_code: null });
+    expect(await counted()).toEqual([{ purpose: 'sale_check', operation_id: null }]);
+    expect(await owed()).toMatchObject({ sold_elsewhere_found: 1 });
+    expect((await owed()).sold_elsewhere_read_at).toBeInstanceOf(Date);
+    expect(await handedOver()).toEqual([{ provider_event_id: `sold-elsewhere:${skirt}` }]);
+
+    // Once: the checks after it read her sales alone, and hand nothing over again.
+    const read = await owed();
+    await aNewHour();
+    expect(await requestSaleCheck(db, { accountId, marketplace: 'depop', reason: 'sync' })).toBe(
+      true,
+    );
+    await runPhone();
+    expect(await owed()).toEqual(read);
+    expect(await handedOver()).toHaveLength(1);
+  }, 120_000);
 });

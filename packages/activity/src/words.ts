@@ -357,6 +357,32 @@ export function orderPhotosDetail(result: InboundEventResult | null, error: stri
   }
 }
 
+/**
+ * A listing a sale check read as sold with no order (`purpose: 'sold_elsewhere'`): the seller
+ * marked it as sold on the marketplace by hand, because it sold somewhere else (sales.md).
+ */
+export function soldElsewhereTitle(marketplace: Marketplace): string {
+  return `A ${MARKETPLACE_NAMES[marketplace]} listing you marked as sold, seen by a sale check`;
+}
+
+export function soldElsewhereDetail(
+  result: InboundEventResult | null,
+  error: string | null,
+): string {
+  switch (result) {
+    case null:
+      return 'Waiting to be brought in, or for your answer in Import your listings.';
+    case 'processed':
+      return 'Brought in as sold, with no sale: Listora knows no price for it.';
+    case 'ignored':
+      return error ?? 'Nothing to do: Listora already has it.';
+    case 'failed':
+      return error ?? "Listora couldn't read it.";
+    default:
+      return assertNever(result, 'inbound event result');
+  }
+}
+
 /** How Listora learned of a sale. */
 export function saleDetectionWords(source: SaleDetectionSource, marketplace: Marketplace): string {
   const name = MARKETPLACE_NAMES[marketplace];

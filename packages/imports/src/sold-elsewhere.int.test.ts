@@ -589,7 +589,7 @@ describe('listings sold with no order (real Postgres)', () => {
         {
           provider_event_id: 'sold-elsewhere:d-urn',
           result: 'ignored',
-          error_message: 'The seller left this listing out.',
+          error_message: 'You chose not to import this listing.',
         },
         { provider_event_id: 'sold-elsewhere:d-vase', result: 'processed', error_message: null },
       ]);
@@ -643,7 +643,7 @@ describe('listings sold with no order (real Postgres)', () => {
       {
         provider_event_id: 'sold-elsewhere:old',
         result: 'ignored',
-        error_message: 'Listora already has this garment with a listing there.',
+        error_message: 'Listora already has this garment, with a listing there.',
       },
     ]);
   });
