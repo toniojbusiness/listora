@@ -150,6 +150,8 @@ describe('importing listings with client codes (processes, the fake Depop site)'
         .execute();
     }
     await database.db.insertInto('imported_item_sort').values({ account_id: accountId }).execute();
+    // And the one look for second copies, which the same start owes the account.
+    await database.db.insertInto('import_double_pass').values({ account_id: accountId }).execute();
 
     worker = startNodeProcess(workerEntry, {
       PATH: process.env['PATH'],
@@ -186,6 +188,13 @@ describe('importing listings with client codes (processes, the fake Depop site)'
       { title: 'Earlier coat', ownership: 'client', client_code: 'JR003', letters: 'JR' },
       { title: 'Earlier tee', ownership: 'own', client_code: null, letters: null },
     ]);
+    // It looked for second copies too, once: neither earlier item is one an import made, so
+    // none is looked at and nothing is asked. Counts only.
+    const looked = await worker.waitForLog(
+      (line) => line['event'] === 'import_doubles_found',
+      30_000,
+    );
+    expect(looked).toMatchObject({ accountId, itemsChecked: 0, itemsAsked: 0, pairsAsked: 0 });
 
     // The import: the runner reads the shop in Chromium, the worker settles each page.
     await startListingImport(database.db, { accountId, marketplace: 'depop' });

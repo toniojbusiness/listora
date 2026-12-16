@@ -4,7 +4,8 @@
  *
  * - `already_listed`: Listora already has that listing (by its id on the marketplace); one from
  *   an unlinked shop (`shop_unlinked_at`) joins the import's connection, since the linked shop
- *   showed it;
+ *   showed it; one whose item may be a second copy of an item the seller had first is a
+ *   question instead, until she has answered (doubles.ts);
  * - `merged`: a listing of the item it is the same as (match.ts: its SKU line, the client code
  *   it carries, else its title and photos), whose details, owner, and code stay as they are;
  * - `imported`: a new item with the listing's details and photos, listed there: the client's
@@ -58,6 +59,7 @@ import type { ObjectStorage } from '@listora/storage';
 
 import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
+import { openDoubleCandidates } from './double-pairs.ts';
 import { codeHolders, MAX_CANDIDATES, matchListing, type MatchCandidate } from './match.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
@@ -183,6 +185,18 @@ async function decide(
     // It was on a shop that was unlinked, and the linked shop shows it: it is this shop's.
     if (existing.shop_unlinked_at !== null) await rejoin(trx, entry, existing.id);
     await refreshHeldListing(trx, entry, listing, existing.id);
+    // Its item may be a second copy of an item the seller had first (doubles.ts): until she
+    // has said, the listing Listora already has is one of this import's questions.
+    const firsts = await openDoubleCandidates(trx, entry.account_id, existing.item_id);
+    if (firsts.length > 0) {
+      await settle(trx, entry, 'needs_you', {
+        itemId: existing.item_id,
+        listingId: existing.id,
+        candidates: firsts,
+        doubleItemId: existing.item_id,
+      });
+      return 'settled';
+    }
     await settle(trx, entry, 'already_listed', {
       itemId: existing.item_id,
       listingId: existing.id,
@@ -867,6 +881,8 @@ export async function settle(
     match?: 'sku' | 'code' | 'title_photos' | 'seller';
     candidates?: { itemId: string; reason: string }[];
     error?: string;
+    /** The second copy a question is about (doubles.ts). */
+    doubleItemId?: string;
   } = {},
 ): Promise<void> {
   await trx
@@ -879,6 +895,7 @@ export async function settle(
       match: details.match ?? null,
       candidates: jsonb((details.candidates ?? []) as unknown as JsonArray),
       error_message: details.error?.slice(0, 500) ?? null,
+      double_item_id: details.doubleItemId ?? null,
     })
     .where('account_id', '=', entry.account_id)
     .where('id', '=', entry.id)

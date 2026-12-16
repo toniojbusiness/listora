@@ -25,7 +25,13 @@
  *    alone when the listing carries a code and the item's own listings carry another
  *    (`carriesAnotherCode`): two codes are two garments or a typing slip, only the seller knows
  *    which, and a wrong join would end one garment's listing when the other sells.
- * 5. Otherwise it is a new item.
+ * 5. **Ask when near** (`near`). Two shops show one photograph differently: one crops it
+ *    square, the other keeps it upright, and the hash of the whole frame then lands past the
+ *    bar for alike photos. Measured on a seller's own two shops (docs/features/imports.md,
+ *    "Measuring doubles"), second copies sat where the title names the same thing and the
+ *    closest photos are within `NEAR_PHOTO_BITS`, more often than different garments do. So
+ *    that too is a question, never a join, and not when the brands differ.
+ * 6. Otherwise it is a new item.
  */
 import { hammingDistance } from '@listora/photos';
 
@@ -55,7 +61,7 @@ export interface MatchListing {
   photoHashes: readonly string[];
 }
 
-export type MatchReason = 'sku' | 'photo_and_title' | 'title' | 'photo';
+export type MatchReason = 'sku' | 'photo_and_title' | 'title' | 'photo' | 'near';
 
 export type MatchResult =
   | { type: 'match'; itemId: string; match: 'sku' | 'code' | 'title_photos' }
@@ -66,6 +72,12 @@ export type MatchResult =
 export const SAME_PHOTO_BITS = 6;
 /** Photos at most this many bits apart look alike (another shot of the same item). */
 export const ALIKE_PHOTO_BITS = 12;
+/**
+ * Photos at most this many bits apart may be one photograph that two shops crop differently
+ * (square on one, upright on the other). With a title that names the same thing, the seller is
+ * asked; by itself it says nothing, since a seller's photos share a background.
+ */
+export const NEAR_PHOTO_BITS = 18;
 /** A title sharing this share of its words with the item's names the same thing. */
 export const SAME_TITLE = 0.5;
 /** Nearly the same title. */
@@ -140,6 +152,7 @@ export function matchListing(
       normalized(listing.brand) !== normalized(candidate.brand);
     const samePhoto = photo !== null && photo <= SAME_PHOTO_BITS;
     const alikePhoto = photo !== null && photo <= ALIKE_PHOTO_BITS;
+    const nearPhoto = photo !== null && photo <= NEAR_PHOTO_BITS;
     const alike =
       !brandsDiffer &&
       ((samePhoto && title >= SAME_TITLE) || (alikePhoto && title >= NEARLY_SAME_TITLE));
@@ -149,9 +162,12 @@ export function matchListing(
       ? 'photo_and_title'
       : samePhoto || (alikePhoto && title >= SAME_TITLE)
         ? 'photo'
-        : title >= NEARLY_SAME_TITLE || (title >= SAME_TITLE && alikePhoto)
+        : title >= NEARLY_SAME_TITLE
           ? 'title'
-          : null;
+          : // One photograph, cropped two ways, under a title that names the same thing.
+            !brandsDiffer && title >= SAME_TITLE && nearPhoto
+            ? 'near'
+            : null;
     if (reason === null) return [];
     // Closer photos and titles first.
     const score = title + (photo === null ? 0 : (64 - photo) / 64);

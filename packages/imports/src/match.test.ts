@@ -17,6 +17,12 @@ const SAME_PHOTO = 'f0f0f0f0f0f0f0f3';
 /** Ten bits from PHOTO: another shot of the same item. */
 const ALIKE_PHOTO = 'f0f0f0f0f0f0ffcf';
 const OTHER_PHOTO = '0f0f0f0f0f0f0f0f';
+/** Sixteen bits from PHOTO: the same photograph as another shop crops it. */
+const CROPPED_PHOTO = 'f0f0f0f0f0f00f0f';
+/** Eighteen bits from PHOTO: the last that is near. */
+const NEAR_PHOTO = 'f0f0f0f0c0f00f0f';
+/** Nineteen bits from PHOTO: past near. */
+const PAST_NEAR_PHOTO = 'f0f0f0f080f00f0f';
 
 function candidate(overrides: Partial<MatchCandidate> = {}): MatchCandidate {
   return {
@@ -174,6 +180,70 @@ describe('matchListing', () => {
       matchListing({ sku: 'AJ-999', title: null, brand: null, photoHashes: [] }, [candidate()]),
     ).toEqual({
       type: 'new',
+    });
+  });
+});
+
+describe('a listing that is only near an item', () => {
+  /** Two of its three telling words are the item's. */
+  const near = { sku: null, title: "Levi's 501 shorts", brand: null, photoHashes: [CROPPED_PHOTO] };
+
+  it('asks, and never joins, when the title names the same thing and a photo is near', () => {
+    expect(matchListing(near, [candidate()])).toEqual({
+      type: 'unsure',
+      candidates: [{ itemId: 'item-1', reason: 'near' }],
+    });
+    // At both bars: half the words, eighteen bits.
+    expect(
+      matchListing({ ...near, title: "Levi's 501 corduroy trousers", photoHashes: [NEAR_PHOTO] }, [
+        candidate({ title: "Levi's 501 jeans blue" }),
+      ]),
+    ).toEqual({ type: 'unsure', candidates: [{ itemId: 'item-1', reason: 'near' }] });
+  });
+
+  it('is a new item past either bar, or with no photo to compare', () => {
+    const items = [candidate()];
+    // A photo one bit too far.
+    expect(matchListing({ ...near, photoHashes: [PAST_NEAR_PHOTO] }, items)).toEqual({
+      type: 'new',
+    });
+    // One word of three.
+    expect(matchListing({ ...near, title: "Levi's trucker jacket" }, items)).toEqual({
+      type: 'new',
+    });
+    expect(matchListing({ ...near, photoHashes: [] }, items)).toEqual({ type: 'new' });
+    expect(matchListing(near, [candidate({ photoHashes: [] })])).toEqual({ type: 'new' });
+  });
+
+  it('is a new item when the brands differ: near is too little to ask on', () => {
+    expect(matchListing({ ...near, brand: 'Wrangler' }, [candidate()])).toEqual({ type: 'new' });
+  });
+
+  it('keeps her codes: never an item with another code set, and both codes named when asked', () => {
+    // The item has another code set: her codes say they are two items.
+    expect(
+      matchListing({ ...near, clientCode: 'JR002' }, [candidate({ clientCode: 'JR001' })]),
+    ).toEqual({ type: 'new' });
+    // Its own listing carries another code: asked like any near item, never joined.
+    expect(
+      matchListing({ ...near, clientCode: 'JR002' }, [candidate({ listingCodes: ['JR001'] })]),
+    ).toEqual({ type: 'unsure', candidates: [{ itemId: 'item-1', reason: 'near' }] });
+  });
+
+  it('turns a sure match into a question when another item is near too', () => {
+    const result = matchListing(
+      { sku: null, title: "Levi's 501 jeans", brand: null, photoHashes: [SAME_PHOTO] },
+      [
+        candidate(),
+        candidate({ itemId: 'item-2', title: "Levi's 501 shorts", photoHashes: [CROPPED_PHOTO] }),
+      ],
+    );
+    expect(result).toEqual({
+      type: 'unsure',
+      candidates: [
+        { itemId: 'item-1', reason: 'photo_and_title' },
+        { itemId: 'item-2', reason: 'near' },
+      ],
     });
   });
 });

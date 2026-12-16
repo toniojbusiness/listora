@@ -295,10 +295,28 @@ export interface ShopDoubles {
   joined: Joined[];
 }
 
+/**
+ * The second copies the seller is asked about (docs/features/imports.md, "Second copies"): what
+ * the one look found, and how her answers stand.
+ */
+export interface SecondCopies {
+  /** The look of the account's items; `null` when the account is owed none. */
+  look: {
+    /** When it finished; `null` while the worker has not run it yet. */
+    finishedAt: string | null;
+    itemsChecked: number;
+    itemsAsked: number;
+    pairsAsked: number;
+  } | null;
+  /** Items with a question still open, items she joined, and items she kept apart. */
+  items: { open: number; joined: number; keptApart: number };
+}
+
 export interface ImportDoubles {
   accountId: string;
   since: string;
   shops: ShopDoubles[];
+  secondCopies: SecondCopies;
 }
 
 /** A listing of an item, as the measure reads it. */
@@ -369,6 +387,16 @@ export async function importDoubles(
         .where('account_id', '=', accountId)
         .where('new_item', '=', true)
         .where('item_id', 'is not', null)
+        .execute(),
+      look: await trx
+        .selectFrom('import_double_pass')
+        .select(['finished_at', 'items_checked', 'items_asked', 'pairs_asked'])
+        .where('account_id', '=', accountId)
+        .executeTakeFirst(),
+      pairs: await trx
+        .selectFrom('import_double')
+        .select(['item_id', 'answer'])
+        .where('account_id', '=', accountId)
         .execute(),
     }));
 
@@ -526,7 +554,36 @@ export async function importDoubles(
         ),
       };
     });
-  return { accountId, since: since.toISOString(), shops };
+  // An item is joined when one of its pairs is, open while any is unanswered, else kept apart.
+  const answersOf = Map.groupBy(read.pairs, (pair) => pair.item_id);
+  const asked = [...answersOf.values()].map((pairs) =>
+    pairs.some((pair) => pair.answer === 'same')
+      ? 'joined'
+      : pairs.some((pair) => pair.answer === null)
+        ? 'open'
+        : 'keptApart',
+  );
+  return {
+    accountId,
+    since: since.toISOString(),
+    shops,
+    secondCopies: {
+      look:
+        read.look === undefined
+          ? null
+          : {
+              finishedAt: read.look.finished_at?.toISOString() ?? null,
+              itemsChecked: read.look.items_checked,
+              itemsAsked: read.look.items_asked,
+              pairsAsked: read.look.pairs_asked,
+            },
+      items: {
+        open: asked.filter((state) => state === 'open').length,
+        joined: asked.filter((state) => state === 'joined').length,
+        keptApart: asked.filter((state) => state === 'keptApart').length,
+      },
+    },
+  };
 }
 
 function marketplaceOf(changes: JsonObject): Marketplace | null {
@@ -671,6 +728,21 @@ function reportText(report: ImportDoubles): string {
       );
     }
   }
-  lines.push('');
+  const { look, items } = report.secondCopies;
+  lines.push(
+    '',
+    '== Second copies she is asked about ==',
+    '',
+    look === null
+      ? 'This account is owed no look for second copies.'
+      : look.finishedAt === null
+        ? 'The look for second copies has not run yet.'
+        : `The look finished at ${look.finishedAt}: ${formatQuantity(look.itemsChecked, 'item')} ` +
+          `an import made and she never touched, ${formatCount(look.itemsAsked)} that may be an ` +
+          `item she had first, ${formatQuantity(look.pairsAsked, 'pair')} asked about.`,
+    `Her answers: ${formatCount(items.open)} still open, ${formatCount(items.joined)} joined, ` +
+      `${formatCount(items.keptApart)} kept apart.`,
+    '',
+  );
   return lines.join('\n');
 }

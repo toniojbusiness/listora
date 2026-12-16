@@ -4,23 +4,42 @@ export { listingClientCode } from './client-code.ts';
 export type { ListingClientCode, ListingText } from './client-code.ts';
 export { sellerTimeZone } from './clients.ts';
 export { importedItem, sizeSystem, titleFrom } from './details.ts';
+export {
+  doublePairs,
+  findImportDoubles,
+  IMPORT_DOUBLES_TASK,
+  queueImportDoublesPass,
+} from './doubles.ts';
+export type { DoubleItem, ImportDoublesCounts, ImportDoublesDependencies } from './doubles.ts';
 export type { ImportedItem } from './details.ts';
 export {
   ALIKE_PHOTO_BITS,
   candidateCode,
   closestPhotos,
   matchListing,
+  NEAR_PHOTO_BITS,
   NEARLY_SAME_TITLE,
   SAME_PHOTO_BITS,
   SAME_TITLE,
   titleSimilarity,
   titleWords,
 } from './match.ts';
-export type { MatchCandidate, MatchListing, MatchResult } from './match.ts';
+export type { MatchCandidate, MatchListing, MatchReason, MatchResult } from './match.ts';
 export { HttpImportPhotoFetcher, importedPhoto, isPrivateAddress } from './photos.ts';
 export type { ImportedPhoto, ImportPhotoFetcher } from './photos.ts';
-export { candidateWhy, questionFacts, questionWords, WHY_MAX_LENGTH } from './question-words.ts';
-export type { CandidateFacts, QuestionFacts, QuestionStanding } from './question-words.ts';
+export {
+  candidateWhy,
+  doubleWhy,
+  questionFacts,
+  questionWords,
+  WHY_MAX_LENGTH,
+} from './question-words.ts';
+export type {
+  CandidateFacts,
+  DoubleFacts,
+  QuestionFacts,
+  QuestionStanding,
+} from './question-words.ts';
 export { answerImportQuestion, AnswerRefusedError } from './resolve.ts';
 export type { AnswerRefusal, ImportAnswer } from './resolve.ts';
 export {
