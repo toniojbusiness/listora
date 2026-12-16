@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
 import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
@@ -357,17 +357,7 @@ ordinary(
     expect(names.join('\n')).not.toMatch(/Jane|Roe|Sam|Poe/);
     expect((await readFile(zip)).toString('latin1')).not.toContain('Jane Roe');
 
-    // With a wrong password, or none worth the name, nothing opens.
-    for (const [index, wrong] of [`${PASSWORD}x`, 'x'].entries()) {
-      const refused = join(scratch, `refused-${String(index)}`);
-      await run('mkdir', [refused]);
-      await expect(unzip(zip, refused, wrong)).rejects.toThrow(/passphrase/i);
-      for (const file of await filesUnder(refused)) {
-        expect((await readFile(file, 'utf8')).replaceAll('\0', '')).toBe('');
-      }
-    }
-
-    // With it, every file is the file the server named.
+    // With the password, every file is the file the server named.
     const out = join(scratch, 'full');
     await run('mkdir', [out]);
     await unzip(zip, out, PASSWORD);
@@ -380,6 +370,23 @@ ordinary(
     for (const agreement of listed.agreementPages) {
       const bytes = await readFile(join(out, agreement.path));
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(agreement.sha256);
+    }
+
+    // With a wrong password, or none worth the name, nothing opens: the unzip tool says so, and
+    // no file it leaves behind is the file. It leaves each one blank, or, once in 65,536 files
+    // (a locked zip checks a password by two bytes before reading on), filled with what the
+    // wrong password made of it, which CI met once.
+    for (const [index, wrong] of [`${PASSWORD}x`, 'x'].entries()) {
+      const refused = join(scratch, `refused-${String(index)}`);
+      await run('mkdir', [refused]);
+      await expect(unzip(zip, refused, wrong)).rejects.toThrow(/passphrase/i);
+      for (const file of await filesUnder(refused)) {
+        const name = relative(refused, file);
+        const left = await readFile(file);
+        const real = await readFile(join(out, name));
+        expect(real.byteLength, name).toBeGreaterThan(0);
+        expect(left.equals(real), name).toBe(false);
+      }
     }
 
     await expectPasswordNowhere(page, sent, logged);
