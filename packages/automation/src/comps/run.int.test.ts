@@ -78,11 +78,12 @@ describe('the comparison lane', () => {
     context = await browser.newContext();
   });
 
+  // Closing Chromium can take a while on a busy machine.
   afterAll(async () => {
     await context.close();
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
-  });
+  }, 60_000);
 
   function input(): ComparisonInput {
     return {

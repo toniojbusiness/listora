@@ -123,6 +123,9 @@ function kindContent(card: TodayCard, options: ContentOptions): KindContent {
         iconAttention: true,
         ...(card.delist === undefined ? {} : { status: card.delist.statusDisplay }),
       };
+    case 'sold_unrecorded':
+      // The server's words say the rest: which marketplace shows it sold, and what to do.
+      return { icon: 'info', iconAttention: true };
     case 'reconnect':
       return {
         icon: 'link',

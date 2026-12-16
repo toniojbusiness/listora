@@ -1,7 +1,7 @@
 /**
  * Background read health (docs/features/read-health.md): a background read that keeps failing
- * reaches the owner, never silently. Each connection's sale checks, listing imports, and offer
- * checks record whether they worked (`background_read_health`, one row per connection and read).
+ * reaches the owner, never silently. Each connection's sale checks, listing imports, offer
+ * checks, and checks of listings that left the shop record whether they worked (`background_read_health`, one row per connection and read).
  * When one fails `alertAfterFailures` times in a row, or has not worked for `noSuccessMs` while
  * failing, the worker emails the owner once for that run of failures, naming the marketplace,
  * the read, the step it stopped at, and its last error in words that say only what the reader
@@ -48,6 +48,7 @@ export const READ_NAMES: Readonly<Record<BackgroundRead, string>> = {
   sale_check: 'sale check',
   listing_import: 'listing import',
   offer_check: 'offer check',
+  listing_check: 'listing check',
 };
 
 /** The feature each read belongs to (docs/features/verified-features.md). */
@@ -55,6 +56,8 @@ const READ_FEATURES: Readonly<Record<BackgroundRead, MarketplaceFeature>> = {
   sale_check: 'sale_checks',
   listing_import: 'listing_import',
   offer_check: 'offers',
+  // The import's own follow-up (imports/reconcile.ts).
+  listing_check: 'listing_import',
 };
 
 /** One connection's read. */

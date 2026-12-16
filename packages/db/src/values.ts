@@ -301,6 +301,7 @@ export const PHONE_WORK_PURPOSES = [
   'label_read',
   'offer_check',
   'offer_response',
+  'listing_check',
 ] as const;
 export type PhoneWorkPurpose = (typeof PHONE_WORK_PURPOSES)[number];
 
@@ -438,7 +439,12 @@ export type OfferCheckOutcome = (typeof OFFER_CHECK_OUTCOMES)[number];
  * The background reads of a connection whose health is kept for the owner
  * (`background_read_health.read`, docs/features/read-health.md).
  */
-export const BACKGROUND_READS = ['sale_check', 'listing_import', 'offer_check'] as const;
+export const BACKGROUND_READS = [
+  'sale_check',
+  'listing_import',
+  'offer_check',
+  'listing_check',
+] as const;
 export type BackgroundRead = (typeof BACKGROUND_READS)[number];
 
 /** `item_scan.call` (docs/features/thrift-scan.md); `SCAN_CALLS` in @listora/sourcing. */

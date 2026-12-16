@@ -198,7 +198,7 @@ struct SyncModelTests {
     func `names every kind of phone work`() {
         let words = [
             "sale_check", "sale_history", "offer_check", "offer_response", "listing_import",
-            "session_check", "label_read", "operation", "something_new",
+            "listing_check", "session_check", "label_read", "operation", "something_new",
         ].map { SyncModel.doing($0, on: "depop") }
         #expect(words == [
             "Checking Depop sales...",
@@ -206,6 +206,7 @@ struct SyncModelTests {
             "Checking Depop offers...",
             "Answering a Depop offer...",
             "Reading your Depop listings...",
+            "Checking your Depop listings...",
             "Checking your Depop sign-in...",
             "Reading a Depop shipping label...",
             "Updating your Depop listing...",

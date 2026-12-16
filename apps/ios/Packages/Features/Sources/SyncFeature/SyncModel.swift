@@ -246,6 +246,7 @@ public final class SyncModel: MarketplaceSync {
         case "offer_check": "Checking \(name) offers..."
         case "offer_response": "Answering a \(name) offer..."
         case "listing_import": "Reading your \(name) listings..."
+        case "listing_check": "Checking your \(name) listings..."
         case "session_check": "Checking your \(name) sign-in..."
         case "label_read": "Reading a \(name) shipping label..."
         case "operation": "Updating your \(name) listing..."

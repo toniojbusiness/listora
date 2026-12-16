@@ -15,18 +15,36 @@ into cards by pure rules (`cards.ts`). It calls no AI and no marketplace, so the
 each time the screen appears. There is no stored card state: a card exists only while its work is
 not done, so it is gone from the next summary once the work is finished.
 
-| Card            | Shown for                                                                                                                                                                                                                          | Urgency                                                                                      | Action                    |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------- |
-| `delist`        | A delist run that is not done everywhere, from its computed per-marketplace truth ([auto-delist.md](auto-delist.md)); not for a canceled or returned sale                                                                          | `urgent` while it waits for the seller (`attention_needed`), `high` while Listora delists    | The item screen           |
-| `ship`          | An item sold in a sale not yet shipped (`detected`, `confirmed`) whose item is `sold` or `sold_pending_delist`, never one from the sales history ([sales.md](sales.md#sales-history)); Mark shipped on the sale screen finishes it | `urgent` with the ship-by date a day away or past, `high` within 3 days (or undated after 2) | The sale screen           |
-| `reconnect`     | A connection only the seller can fix: `reauth_required` or `revoked` ([connections.md](connections.md))                                                                                                                            | `high`                                                                                       | The marketplaces screen   |
-| `review_drafts` | Items in `draft` not given back to a client, as one card with the count                                                                                                                                                            | `normal`                                                                                     | The drafts (Add Item tab) |
+| Card              | Shown for                                                                                                                                                                                                                          | Urgency                                                                                      | Action                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------- |
+| `delist`          | A delist run that is not done everywhere, from its computed per-marketplace truth ([auto-delist.md](auto-delist.md)); not for a canceled or returned sale                                                                          | `urgent` while it waits for the seller (`attention_needed`), `high` while Listora delists    | The item screen           |
+| `ship`            | An item sold in a sale not yet shipped (`detected`, `confirmed`) whose item is `sold` or `sold_pending_delist`, never one from the sales history ([sales.md](sales.md#sales-history)); Mark shipped on the sale screen finishes it | `urgent` with the ship-by date a day away or past, `high` within 3 days (or undated after 2) | The sale screen           |
+| `sold_unrecorded` | A listing its marketplace shows as sold while Listora has no sale of its item ([imports.md](imports.md#listings-that-left-the-shop)): the seller marked it as sold there by hand, because it sold somewhere else                   | `high`                                                                                       | The item screen           |
+| `reconnect`       | A connection only the seller can fix: `reauth_required` or `revoked` ([connections.md](connections.md))                                                                                                                            | `high`                                                                                       | The marketplaces screen   |
+| `review_drafts`   | Items in `draft` not given back to a client, as one card with the count                                                                                                                                                            | `normal`                                                                                     | The drafts (Add Item tab) |
 
 A client's pickup has cards of its own, one per pickup: `give_back` (items still unsold when
 its 90 days ended, `high`), `finish_listing` (items not listed yet as its 2 weeks run out,
 `normal` then `high`), and `pickup_heads_up` (unsold items from day 75, `normal`). Each opens
 that client's pickups. Their rules are in [pickups.md](pickups.md#todays-cards); within one
 urgency they come after `reconnect` and before `review_drafts`, in that order.
+
+- **Sold, with no sale.** "Where did Plaid skirt sell?", with "Depop shows its listing as sold,
+  but Listora has no sale for it. Open it and tap Mark as sold to say where it sold. If it didn't
+  sell, relist it on Depop." It is `high`, not `normal`: the item may still be for sale on
+  another marketplace, and a client's earnings wait on the sale. The card is there when
+  (`soldUnrecordedFacts`):
+  - a read of the listing's own page found it sold while its item had no sale, it still says
+    sold since, and no sale of the item was recorded since (`listingSoldUnrecorded` in
+    `@listora/sales`); its item is not sold, archived, or given back;
+  - the marketplace's own sales were looked at since: a sale check of that connection that
+    started after the read got through, and no sale of that marketplace still waits to be
+    recorded (for at most an hour). So a listing a buyer just bought is never asked about: its
+    sale is recorded first.
+
+  Mark as sold on the item answers it (the sale is recorded, and the item is delisted everywhere
+  else), and so does relisting that listing. The card has no property of its own: its `item`,
+  and the server's title and detail, so an app built before it shows it as it is.
 
 - **Only what the seller can do.** A card is work the seller can or must do, in plain words with
   one action. Listora's own background problems (sale checks that fail or stall, retries, the
@@ -35,7 +53,8 @@ urgency they come after `reconnect` and before `review_drafts`, in that order.
   needs the seller, it is the action it needs (a marketplace that signed them out is a
   `reconnect` card), not its internal cause.
 - **Order.** Most urgent first; within one urgency by kind in the order of the table; within one
-  kind, soonest ship-by, oldest delist, and the pickup that goes back soonest first.
+  kind, soonest ship-by, oldest delist, the listing sold longest, and the pickup that goes back
+  soonest first.
 - **The seller's day.** A pickup's days count from the seller's own calendar day, so `getToday`
   takes the device's `timeZone`. Without one it uses the zone the morning summary's setting
   keeps, and UTC for an account that has none yet ([pickups.md](pickups.md#the-clock)).
@@ -87,7 +106,8 @@ job claims the date (`last_sent_on`) in the transaction that queues the notifica
 push outbox ([push.md](push.md)), so two workers or two ticks never send it twice, a worker that
 was down sends it late within the window, and turning it on in the evening sends nothing until the
 next morning. The notification is built from the same `loadToday` summary ("Ship 2 items (1 due
-soon), reconnect eBay, and review 3 drafts. This week: 4 sold for $180."), category
+soon), reconnect eBay, and review 3 drafts. This week: 4 sold for $180."; a listing sold with no
+sale adds "say where 1 item sold"), category
 `today_summary`, opening Today. A day with nothing to do is claimed but sends nothing.
 
 The setting is one per account (the notification goes to every device signed in to it):

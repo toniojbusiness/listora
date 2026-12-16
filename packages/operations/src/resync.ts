@@ -13,6 +13,9 @@
  * - **Absence.** Only an authoritative not-found ends the listing; any other empty answer
  *   decides nothing.
  * - Listings with a pending (unverified) id are the engine's: resync skips them.
+ *
+ * A read made elsewhere is recorded the same way (`recordListingRead`): the check of a listing
+ * its shop's list no longer shows (`@listora/automation`, imports/reconcile.ts).
  */
 import { sql, type Selectable } from 'kysely';
 
@@ -155,13 +158,7 @@ export async function runListingResync(
     return 'unchanged';
   }
   if (capabilities.readFreshness === 'revision') {
-    if (
-      observed.revision !== null &&
-      listing.remote_revision !== null &&
-      observed.revision < listing.remote_revision
-    ) {
-      return 'stale';
-    }
+    if (isStale(listing, observed)) return 'stale';
   } else {
     const digest = JSON.stringify(observed);
     if (payload.pending !== digest) {
@@ -189,6 +186,47 @@ export async function runListingResync(
   return updated ? 'updated' : 'busy';
 }
 
+/** What recording one read of a listing did (`recordListingRead`). */
+export type ListingReadOutcome = 'updated' | 'unchanged' | 'stale' | 'inconclusive' | 'busy';
+
+/**
+ * Records what one read of a listing showed, exactly as the resync above records its own: for a
+ * read the caller made itself, on a marketplace whose reads carry a revision (`readFreshness`
+ * `revision`; a read without one needs the resync's second, agreeing read). `listing` is the row
+ * as the caller read it before the read. The outcomes are the resync's:
+ *
+ * - `inconclusive`: the listing was not found and the marketplace did not say it is gone, which
+ *   decides nothing;
+ * - `unchanged`: the read shows what the row says (its `last_verified_at` moves);
+ * - `stale`: the read is older than the newest revision Listora has seen;
+ * - `busy`: an operation took the listing meanwhile, and its own read-back records the truth;
+ * - `updated`: the row now says what the read showed (sold, ended, or active again), and its
+ *   item's status follows.
+ */
+export async function recordListingRead(
+  db: DbExecutor,
+  listing: ListingRow,
+  remote: RemoteListingState,
+): Promise<ListingReadOutcome> {
+  const observed = observation(remote);
+  if (observed === undefined) return 'inconclusive';
+  if (sameAsRow(listing, observed)) {
+    if (observed.snapshot !== null) await touchVerified(db, listing);
+    return 'unchanged';
+  }
+  if (isStale(listing, observed)) return 'stale';
+  return (await record(db, listing, observed)) ? 'updated' : 'busy';
+}
+
+/** Whether the read is older than the newest revision Listora has seen of the listing. */
+function isStale(listing: ListingRow, observed: Observation): boolean {
+  return (
+    observed.revision !== null &&
+    listing.remote_revision !== null &&
+    observed.revision < listing.remote_revision
+  );
+}
+
 function observation(remote: RemoteListingState): Observation | undefined {
   if (remote.found) {
     return { status: remote.status, snapshot: remoteSnapshot(remote), revision: remote.revision };
@@ -202,7 +240,11 @@ function sameAsRow(listing: ListingRow, observed: Observation): boolean {
   return canonical(listing.remote_snapshot) === canonical(observed.snapshot);
 }
 
-async function record(db: Db, listing: ListingRow, observed: Observation): Promise<boolean> {
+async function record(
+  db: DbExecutor,
+  listing: ListingRow,
+  observed: Observation,
+): Promise<boolean> {
   return inTransaction(db, async (trx) => {
     // Under the row lock: an operation enqueued meanwhile owns the listing's truth.
     const locked = await trx
@@ -244,7 +286,7 @@ async function record(db: Db, listing: ListingRow, observed: Observation): Promi
   });
 }
 
-async function touchVerified(db: Db, listing: ListingRow): Promise<void> {
+async function touchVerified(db: DbExecutor, listing: ListingRow): Promise<void> {
   await db
     .updateTable('marketplace_listing')
     .set({ last_verified_at: sql<Date>`now()` })

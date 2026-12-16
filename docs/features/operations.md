@@ -132,7 +132,9 @@ Every marketplace write is a `marketplace_operation` row whose state machine the
    A user confirmation changes only the status. Between operations, a **drift resync**
    (`runListingResync`, when the marketplace reports a change or a sale) records what a read
    shows the same way, in the listing's queue and never under an unfinished operation; without
-   read revisions it records a change only after two matching reads a delay apart. Either way
+   read revisions it records a change only after two matching reads a delay apart. The check of
+   a listing its shop's list no longer shows records its own read through the same function
+   (`recordListingRead`, [imports.md](imports.md#listings-that-left-the-shop)). Either way
    the item's status follows: a `draft` or `ready` item is `listed` once a listing of it is
    confirmed active, and a `listed` item is `ready` again once none is (`syncItemListedStatus`).
 8. **History.** Every transition appends an `operation_event` with a redacted request/response

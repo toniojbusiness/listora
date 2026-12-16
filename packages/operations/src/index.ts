@@ -95,9 +95,15 @@ export {
   enqueueListingResync,
   isListingResyncPayload,
   LISTING_RESYNC_TASK,
+  recordListingRead,
   runListingResync,
 } from './resync.ts';
-export type { ListingResyncDependencies, ListingResyncPayload, ResyncOutcome } from './resync.ts';
+export type {
+  ListingReadOutcome,
+  ListingResyncDependencies,
+  ListingResyncPayload,
+  ResyncOutcome,
+} from './resync.ts';
 export {
   canTransition,
   OPERATION_TRANSITIONS,

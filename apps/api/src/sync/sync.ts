@@ -154,16 +154,33 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
       .where('account_id', '=', accountId)
       .where('connection_id', 'in', ids)
       .execute(),
+    // Each connection's newest finished check, with the ones that started within the sync gap
+    // before it: the checks of one sync (`salesFound`).
     db
-      .selectFrom('sale_check_run')
-      .distinctOn('connection_id')
-      .select(['connection_id', 'outcome', 'since', 'orders_seen', 'new_orders', 'finished_at'])
-      .where('account_id', '=', accountId)
-      .where('connection_id', 'in', ids)
-      .where('kind', '=', 'scheduled')
-      .where('finished_at', 'is not', null)
-      .orderBy('connection_id')
-      .orderBy('started_at', 'desc')
+      .selectFrom('sale_check_run as run')
+      .select([
+        'run.connection_id',
+        'run.outcome',
+        'run.since',
+        'run.orders_seen',
+        'run.new_orders',
+      ])
+      .where('run.account_id', '=', accountId)
+      .where('run.connection_id', 'in', ids)
+      .where('run.kind', '=', 'scheduled')
+      .where('run.finished_at', 'is not', null)
+      .where(
+        'run.started_at',
+        '>=',
+        sql<Date>`(
+          select max(newest.started_at) - make_interval(secs => ${SYNC_MIN_GAP_MS / 1000})
+          from sale_check_run as newest
+          where newest.account_id = run.account_id and newest.connection_id = run.connection_id
+            and newest.kind = 'scheduled' and newest.finished_at is not null
+        )`,
+      )
+      .orderBy('run.connection_id')
+      .orderBy('run.started_at', 'desc')
       .execute(),
     db
       .selectFrom('offer_check')
@@ -185,7 +202,7 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
       .select(['connection_id', 'purpose'])
       .where('account_id', '=', accountId)
       .where('connection_id', 'in', ids)
-      .where('purpose', 'in', ['sale_check', 'offer_check', 'listing_import'])
+      .where('purpose', 'in', ['sale_check', 'offer_check', 'listing_import', 'listing_check'])
       .execute(),
     sql<{ key: string }>`
       select key from graphile_worker.jobs
@@ -197,7 +214,8 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     const id = connection.id;
     // Only the reads shown on this marketplace: a hidden one's records say nothing here.
     const shown = connection.reads;
-    const run = shown.sales ? lastRuns.find((row) => row.connection_id === id) : undefined;
+    const runs = shown.sales ? lastRuns.filter((row) => row.connection_id === id) : [];
+    const run = runs[0];
     const offer = shown.offers ? offers.find((row) => row.connection_id === id) : undefined;
     const listings = shown.listings ? imports.find((row) => row.connection_id === id) : undefined;
     const work = new Set(
@@ -206,7 +224,10 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     const reading = {
       sales: shown.sales && (work.has('sale_check') || queuedJobs.has(saleCheckJobKey(id))),
       offers: shown.offers && work.has('offer_check'),
-      listings: listings !== undefined && listings.status !== 'finished',
+      // The check of the listings the import no longer showed is part of reading them.
+      listings:
+        (listings !== undefined && listings.status !== 'finished') ||
+        (shown.listings && work.has('listing_check')),
     };
     const lastSyncedAt = latest(
       shown.sales
@@ -246,7 +267,7 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
       return { ...base, state: 'not_synced', statusText: 'Not synced yet' };
     }
     const found: string[] = [];
-    if (run !== undefined) found.push(salesFound(run));
+    if (run !== undefined) found.push(salesFound(runs));
     if (offer?.last_outcome === 'succeeded' && (offer.offers_seen ?? 0) > 0) {
       found.push(count(offer.offers_seen ?? 0, 'offer') + ' waiting');
     }
@@ -261,14 +282,23 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
   });
 }
 
-/** "52 sales found" on the first check (the sales history), then "2 new sales" or "No new sales". */
-function salesFound(run: {
-  since: Date | null;
-  orders_seen: number | null;
-  new_orders: number | null;
-}) {
-  if (run.since === null) return `${count(run.orders_seen ?? 0, 'sale')} found`;
-  const fresh = run.new_orders ?? 0;
+/**
+ * "52 sales found" on the first check (the sales history), then "2 new sales" or "No new sales".
+ * The checks of one sync count together: a sync asks for a second check when a listing that
+ * left the shop read sold with no sale (imports.md), and what the first one found still stands.
+ */
+function salesFound(
+  runs: readonly {
+    outcome: string | null;
+    since: Date | null;
+    orders_seen: number | null;
+    new_orders: number | null;
+  }[],
+) {
+  const succeeded = runs.filter((run) => run.outcome === 'succeeded');
+  const history = succeeded.find((run) => run.since === null);
+  if (history !== undefined) return `${count(history.orders_seen ?? 0, 'sale')} found`;
+  const fresh = succeeded.reduce((sum, run) => sum + (run.new_orders ?? 0), 0);
   return fresh === 0 ? 'No new sales' : count(fresh, 'new sale');
 }
 

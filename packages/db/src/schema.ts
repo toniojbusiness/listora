@@ -631,6 +631,17 @@ export interface MarketplaceListingTable {
    * it (docs/features/marketplace-linking.md#relinking-another-shop). Only without a connection.
    */
   shop_unlinked_at: NullableTimestamp;
+  /**
+   * When the listing's own page was last read because its shop's list of listings for sale no
+   * longer showed it (docs/features/imports.md, "Listings that left the shop"); null until then.
+   */
+  absent_checked_at: NullableTimestamp;
+  /**
+   * When such a read found the listing sold while Listora had no sale of its item. The seller is
+   * asked where it sold while the listing still says sold since then and no sale of the item was
+   * recorded since (`listingSoldUnrecorded` in `@listora/sales`).
+   */
+  sold_unrecorded_at: NullableTimestamp;
 }
 
 export interface MarketplaceOperationTable {
@@ -1184,7 +1195,10 @@ export interface PhoneWorkTable {
   pending_call: NullableJsonb<JsonObject>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
-  /** The import a `listing_import` reads the next page of. */
+  /**
+   * The import a `listing_import` reads the next page of, or whose read showed a
+   * `listing_check` its listings missing.
+   */
   import_id: Nullable<string>;
   /** The seller's answer to an offer that an `offer_response` sends. */
   offer_response_id: Nullable<string>;

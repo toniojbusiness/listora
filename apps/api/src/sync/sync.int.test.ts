@@ -305,17 +305,69 @@ describe('sync (real Postgres)', () => {
       },
     ]);
 
-    // A later check that found nothing new.
+    // A later sync's check that found nothing new.
     await run('depop', {
       outcome: 'succeeded',
       since: sql<Date>`now() - interval '1 hour'`,
       orders_seen: 3,
       items_seen: 3,
       new_orders: 0,
-      started_at: sql<Date>`now() + interval '1 second'`,
+      started_at: sql<Date>`now() + interval '5 minutes'`,
     });
     const later = await api.call('getSyncStatus', { token });
     expect(later.body.data[0]?.statusText).toBe('No new sales, 1 offer waiting');
+
+    // The checks of one sync count together: the second one, which a listing that left the shop
+    // sold with no sale asks for, found nothing more, and the first one's sales still stand.
+    const check = (after: string, newOrders: number) =>
+      run('depop', {
+        outcome: 'succeeded',
+        since: sql<Date>`now() - interval '1 hour'`,
+        orders_seen: 3,
+        items_seen: 3,
+        new_orders: newOrders,
+        started_at: sql<Date>`now() + ${after}::interval`,
+      });
+    await check('10 minutes', 2);
+    await check('11 minutes', 0);
+    expect((await api.call('getSyncStatus', { token })).body.data[0]?.statusText).toBe(
+      '2 new sales, 1 offer waiting',
+    );
+    // A later sync that found none says so.
+    await check('20 minutes', 0);
+    expect((await api.call('getSyncStatus', { token })).body.data[0]?.statusText).toBe(
+      'No new sales, 1 offer waiting',
+    );
+
+    // The check of the listings the last import no longer showed is part of reading them.
+    const read = await api.db
+      .insertInto('listing_import')
+      .values({
+        account_id: accountId,
+        connection_id: ids.depop ?? '',
+        marketplace: 'depop',
+        host: 'phone',
+        status: 'finished',
+        read_at: sql<Date>`now()`,
+        finished_at: sql<Date>`now()`,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await api.db
+      .insertInto('phone_work')
+      .values({
+        account_id: accountId,
+        connection_id: ids.depop ?? '',
+        marketplace: 'depop',
+        purpose: 'listing_check',
+        import_id: read.id,
+      })
+      .execute();
+    const checking = await api.call('getSyncStatus', { token });
+    expect(checking.body.data[0]).toMatchObject({
+      state: 'syncing',
+      statusText: 'Reading your listings...',
+    });
   });
 
   it('shows another account nothing', async () => {

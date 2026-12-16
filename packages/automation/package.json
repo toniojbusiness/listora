@@ -39,6 +39,7 @@
   "devDependencies": {
     "@listora/analysis": "*",
     "@listora/testing": "*",
+    "@listora/today": "*",
     "@types/pg": "^8.23.1",
     "rolldown": "~1.2.14",
     "sharp": "^0.35.5"

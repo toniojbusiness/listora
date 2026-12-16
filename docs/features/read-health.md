@@ -1,19 +1,22 @@
 # Background read health: the owner hears when a read keeps failing
 
 Listora reads each automation connection in the background: its sale checks, its listing imports,
-and its offer checks. When one of those reads fails again and again, the owner gets an email that
+its offer checks, and its checks of listings that left the shop. When one of those reads fails again and again, the owner gets an email that
 names the marketplace, the read, the step it stopped at, and its last error, and an admin view
 lists when each read last worked. The seller sees none of it: a working connection whose reads
 fail is Listora's to fix, not theirs (customers see only what they can act on).
 
 Code: `packages/automation/src/read-health/health.ts` (recording, the thresholds, the email, the
-alert task), the hooks in `sale-checks/job.ts`, `imports/read.ts`, and `offers/record.ts`, the
+alert task), the hooks in `sale-checks/job.ts`, `imports/read.ts`, `imports/reconcile.ts`, and
+`offers/record.ts`, the
 worker's `read-alerts.ts`, the admin CLI's `read-health.ts`, and the owner alert configuration in
 `packages/alerts/src/owner.ts`.
 
 ## How it works
 
-- **Every read records its outcome.** A scheduled sale check, an import page, and an offer check
+- **Every read records its outcome.** A scheduled sale check, an import page, an offer check,
+  and a check of the listings an import no longer showed
+  ([imports.md](imports.md#listings-that-left-the-shop))
   each record that they worked (`recordReadSucceeded`) or failed (`recordReadFailed`), with the
   failure's code, the script step it stopped at, and the script's own sanitized words for why
   (`AutomationReadError.detail`: what the script expected, never page text or anything typed). A
@@ -83,7 +86,8 @@ in `.env.example`. `read-health/health.test.ts` covers the thresholds and the em
 ## Data
 
 Migration `20261028175148_background_read_health`: `background_read_health`, one row per
-connection and read (`sale_check`, `listing_import`, `offer_check`): `last_succeeded_at`,
+connection and read (`sale_check`, `listing_import`, `offer_check`, and, since migration
+`20261215234008_listing_checks`, `listing_check`): `last_succeeded_at`,
 `last_failed_at`, `failures_in_a_row`, `failing_since` (the run's first failure, null while the
 read works), `last_error_code`, `last_error_step`, `last_error_detail`, and `owner_alerted_at`.
 Deleted with its connection or account.

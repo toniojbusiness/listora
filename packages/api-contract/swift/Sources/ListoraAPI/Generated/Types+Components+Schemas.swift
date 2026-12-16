@@ -7900,7 +7900,9 @@ extension Components {
         /// listings for sale, for an import. `label_read`: a read-only read of the shipping labels of
         /// orders that still need a package, for Pack check. `offer_check`: a read-only read of the
         /// offers on the seller's listings. `offer_response`: the seller's confirmed answer to an
-        /// offer, and the read of the offer that confirms it.
+        /// offer, and the read of the offer that confirms it. `listing_check`: a read-only read of the
+        /// own pages of a few listings that an import's read of the seller's listings for sale no
+        /// longer showed, to record whether each sold, ended, or is still for sale.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownPhoneWorkPurpose`.
@@ -7913,6 +7915,7 @@ extension Components {
             case labelRead = "label_read"
             case offerCheck = "offer_check"
             case offerResponse = "offer_response"
+            case listingCheck = "listing_check"
         }
         /// - Remark: Generated from `#/components/schemas/PhoneRunClaim`.
         public struct PhoneRunClaim: Codable, Hashable, Sendable {
@@ -12384,7 +12387,10 @@ extension Components {
             }
         }
         /// `delist`: an item sold and is not delisted (or confirmed) everywhere else yet.
-        /// `ship`: a sold item that is not shipped. `reconnect`: a marketplace connection only the
+        /// `ship`: a sold item that is not shipped. `sold_unrecorded`: a listing its marketplace shows
+        /// as sold while Listora has no sale of it (the seller marked it as sold there by hand, because
+        /// it sold somewhere else); the seller says where it sold with Mark as sold on the item, or
+        /// relists it. `reconnect`: a marketplace connection only the
         /// seller can fix (`reauth_required` or `revoked`). `review_drafts`: items still in `draft`.
         /// The cards about a client's pickup (docs/features/pickups.md), one per pickup:
         /// `finish_listing`: items not on a marketplace yet as the pickup's 2 weeks to list run out.
@@ -12398,6 +12404,7 @@ extension Components {
         @frozen public enum KnownTodayCardKind: String, Codable, Hashable, Sendable, CaseIterable {
             case delist = "delist"
             case ship = "ship"
+            case soldUnrecorded = "sold_unrecorded"
             case reconnect = "reconnect"
             case reviewDrafts = "review_drafts"
             case giveBack = "give_back"
@@ -12799,7 +12806,8 @@ extension Components {
         }
         /// One thing that needs the seller. A card exists only while its work is not done, so it is
         /// gone from the next summary once the work is finished. The kind's own property (`shipment`,
-        /// `delist`, `connection`, `drafts`, or `pickup`) carries its facts.
+        /// `delist`, `connection`, `drafts`, or `pickup`) carries its facts; a `sold_unrecorded` card
+        /// has its `item` and says the rest in its `title` and `detail`.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/TodayCard`.

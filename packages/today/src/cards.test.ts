@@ -9,6 +9,7 @@ import {
   reviewDraftsCard,
   shipCard,
   shipUrgency,
+  soldUnrecordedCard,
   TODAY_RULES,
   type ShipFact,
   type TodayCard,
@@ -130,6 +131,41 @@ describe('delist cards', () => {
   });
 });
 
+describe('sold with no sale', () => {
+  it('asks where the item sold in plain words, soon, and opens the item', () => {
+    expect(soldUnrecordedCard({ listingId: 'listing-1', marketplace: 'depop', item })).toEqual({
+      kind: 'sold_unrecorded',
+      id: 'sold_unrecorded:listing-1',
+      urgency: 'high',
+      title: "Where did Levi's 501 jeans sell?",
+      detail:
+        "Depop shows its listing as sold, but Listora has no sale for it. Open it and tap Mark as sold to say where it sold. If it didn't sell, relist it on Depop.",
+      action: {
+        label: 'Open item',
+        destination: 'item',
+        itemId: 'item-1',
+        saleId: null,
+        connectionId: null,
+        clientId: null,
+      },
+      item,
+      listingId: 'listing-1',
+      marketplace: 'depop',
+    });
+  });
+
+  it('names the marketplace that shows it sold, and an untitled item by its SKU', () => {
+    const card = soldUnrecordedCard({
+      listingId: 'listing-2',
+      marketplace: 'mercari',
+      item: { ...item, title: null },
+    });
+    expect(card.title).toBe('Where did AJ-000001 sell?');
+    expect(card.detail).toContain('Mercari shows its listing as sold');
+    expect(card.detail).toContain('relist it on Mercari');
+  });
+});
+
 describe('reconnect cards', () => {
   it('asks to reconnect a connection the marketplace stopped accepting, on the connections screen', () => {
     expect(
@@ -212,6 +248,7 @@ describe('order', () => {
       card('list-late', 'finish_listing', 'high'),
       card('give-back', 'give_back', 'high'),
       card('reconnect', 'reconnect', 'high'),
+      card('where-sold', 'sold_unrecorded', 'high'),
       card('ship-first', 'ship', 'urgent'),
       card('ship-second', 'ship', 'urgent'),
       card('delist', 'delist', 'urgent'),
@@ -220,6 +257,7 @@ describe('order', () => {
       'delist',
       'ship-first',
       'ship-second',
+      'where-sold',
       'reconnect',
       'give-back',
       'list-late',
