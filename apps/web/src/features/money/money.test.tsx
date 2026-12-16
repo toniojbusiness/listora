@@ -276,7 +276,10 @@ test("a statement waits for its site's payout; once typed, it is marked paid for
     },
   });
   expect(paid?.key).toMatch(/^[0-9a-f-]{36}$/);
-  expect(screen.queryByRole('dialog', { name: 'Mark paid' })).toBeNull();
+  // The dialog closes once the statement has been read again.
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Mark paid' })).toBeNull();
+  });
   expect(screen.queryByRole('button', { name: /Mark paid/ })).toBeNull();
   expect(screen.getAllByText('Paid Dec 5').length).toBeGreaterThan(0);
   expect(screen.getByText('Paid Dec 5, 2026').closest('div')?.textContent).toContain(
@@ -528,7 +531,7 @@ test("the supplies log adds a purchase under the log's category and deletes one 
   expect(
     await screen.findByRole('heading', { level: 1, name: `Supplies, ${monthTitle(thisMonth)}` }),
   ).toBeDefined();
-  expect(screen.getByText('Poly mailers').closest('li')?.textContent).toContain('$12.00');
+  expect((await screen.findByText('Poly mailers')).closest('li')?.textContent).toContain('$12.00');
 
   await user.click(screen.getByRole('button', { name: 'Add supplies' }));
   const add = within(screen.getByRole('dialog', { name: 'Add supplies' }));

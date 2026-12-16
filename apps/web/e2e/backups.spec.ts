@@ -6,11 +6,13 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 
 import { expect, test, type APIRequestContext, type Page, type Request } from '@playwright/test';
 
+import { askForTheCode } from './support/sign-in.ts';
+import { downloadedAs } from './support/downloads.ts';
 import {
   requireStack,
   STACK_API_URL,
@@ -20,6 +22,12 @@ import {
 } from './support/sites.ts';
 
 const run = promisify(execFile);
+
+// A backup's name carries the seller's day, in the zone the browser sends, and the test asks the
+// API for the same backup itself. In one zone, the two agree at every hour the tests run (in the
+// evening west of UTC they were a day apart).
+const ZONE = 'UTC';
+test.use({ timezoneId: ZONE });
 
 /** A password of the English keyboard that is no word of any page, request, or sheet. */
 const PASSWORD = 'Quill-and-7-Lanterns!';
@@ -106,7 +114,7 @@ async function seed(request: APIRequestContext): Promise<readonly SeededClient[]
 async function fullBackup(request: APIRequestContext): Promise<FullBackup> {
   const answer = await request.get(`${STACK_API_URL}/v1/backups/full`, {
     headers: seller(),
-    params: { timeZone: 'UTC' },
+    params: { timeZone: ZONE },
   });
   expect(answer.ok()).toBe(true);
   return (await answer.json()) as FullBackup;
@@ -116,8 +124,7 @@ async function fullBackup(request: APIRequestContext): Promise<FullBackup> {
 async function openBackup(page: Page, request: APIRequestContext): Promise<void> {
   await page.goto(`${STACK_ORIGIN}/`);
   await page.getByLabel('Email').fill(STACK_EMAIL);
-  await page.getByRole('button', { name: 'Email me a code' }).click();
-  await expect(page.getByLabel('Code from the email')).toBeVisible();
+  await askForTheCode(page);
   const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
     params: { email: STACK_EMAIL },
   });
@@ -232,7 +239,10 @@ async function expectPasswordNowhere(
 const ordinary = test.extend({
   context: async ({ playwright, browserName, contextOptions }, use) => {
     const profile = await mkdtemp(join(tmpdir(), 'listora-web-profile-'));
-    const context = await playwright[browserName].launchPersistentContext(profile, contextOptions);
+    const context = await playwright[browserName].launchPersistentContext(profile, {
+      ...contextOptions,
+      timezoneId: ZONE,
+    });
     await use(context);
     await context.close();
     await rm(profile, { recursive: true, force: true });
@@ -253,6 +263,7 @@ test.afterEach(async () => {
 test('the small backup downloads, opens, and holds no name, phone, or email', async ({
   page,
   request,
+  browserName,
 }) => {
   await seed(request);
   await openBackup(page, request);
@@ -260,7 +271,9 @@ test('the small backup downloads, opens, and holds no name, phone, or email', as
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Make it: Records to email' }).click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toMatch(/^Listora records \d{4}-\d{2}-\d{2}\.zip$/);
+  expect(download.suggestedFilename()).toMatch(
+    new RegExp(`^${downloadedAs('Listora records ', browserName)}\\d{4}-\\d{2}-\\d{2}\\.zip$`),
+  );
   const zip = join(scratch, 'small.zip');
   await download.saveAs(zip);
   await expect(page.getByRole('status').filter({ hasText: 'Listora records' })).toContainText(
@@ -293,7 +306,7 @@ test('the small backup downloads, opens, and holds no name, phone, or email', as
 
 ordinary(
   'the full backup, saved through Downloads, opens only with its password',
-  async ({ page, request }) => {
+  async ({ page, request, browserName }) => {
     await seed(request);
     const listed = await fullBackup(request);
     expect(listed.photos.length).toBeGreaterThanOrEqual(2);
@@ -323,7 +336,7 @@ ordinary(
     const downloading = page.waitForEvent('download');
     await dialog.getByRole('button', { name: 'Back up' }).click();
     const download = await downloading;
-    expect(download.suggestedFilename()).toBe(listed.fileName);
+    expect(download.suggestedFilename()).toBe(downloadedAs(listed.fileName, browserName));
     const zip = join(scratch, 'full.zip');
     await download.saveAs(zip);
     const made = page.getByRole('status').filter({ hasText: 'Listora full backup' });
@@ -344,17 +357,7 @@ ordinary(
     expect(names.join('\n')).not.toMatch(/Jane|Roe|Sam|Poe/);
     expect((await readFile(zip)).toString('latin1')).not.toContain('Jane Roe');
 
-    // With a wrong password, or none worth the name, nothing opens.
-    for (const [index, wrong] of [`${PASSWORD}x`, 'x'].entries()) {
-      const refused = join(scratch, `refused-${String(index)}`);
-      await run('mkdir', [refused]);
-      await expect(unzip(zip, refused, wrong)).rejects.toThrow(/passphrase/i);
-      for (const file of await filesUnder(refused)) {
-        expect((await readFile(file, 'utf8')).replaceAll('\0', '')).toBe('');
-      }
-    }
-
-    // With it, every file is the file the server named.
+    // With the password, every file is the file the server named.
     const out = join(scratch, 'full');
     await run('mkdir', [out]);
     await unzip(zip, out, PASSWORD);
@@ -367,6 +370,23 @@ ordinary(
     for (const agreement of listed.agreementPages) {
       const bytes = await readFile(join(out, agreement.path));
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(agreement.sha256);
+    }
+
+    // With a wrong password, or none worth the name, nothing opens: the unzip tool says so, and
+    // no file it leaves behind is the file. It leaves each one blank, or, once in 65,536 files
+    // (a locked zip checks a password by two bytes before reading on), filled with what the
+    // wrong password made of it, which CI met once.
+    for (const [index, wrong] of [`${PASSWORD}x`, 'x'].entries()) {
+      const refused = join(scratch, `refused-${String(index)}`);
+      await run('mkdir', [refused]);
+      await expect(unzip(zip, refused, wrong)).rejects.toThrow(/passphrase/i);
+      for (const file of await filesUnder(refused)) {
+        const name = relative(refused, file);
+        const left = await readFile(file);
+        const real = await readFile(join(out, name));
+        expect(real.byteLength, name).toBeGreaterThan(0);
+        expect(left.equals(real), name).toBe(false);
+      }
     }
 
     await expectPasswordNowhere(page, sent, logged);
@@ -549,5 +569,7 @@ test('a private window cannot save a full backup and says so; the small one stil
 
   const downloading = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Make it: Records to email' }).click();
-  expect((await downloading).suggestedFilename()).toMatch(/^Listora records /);
+  expect((await downloading).suggestedFilename()).toMatch(
+    new RegExp(`^${downloadedAs('Listora records ', browserName)}`),
+  );
 });

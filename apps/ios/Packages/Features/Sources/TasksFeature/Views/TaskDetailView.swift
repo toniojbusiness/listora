@@ -35,8 +35,9 @@ struct TaskDetailView: View {
         .background(Palette.background)
         .navigationTitle(model.presentation.marketplaceName)
         .navigationBarTitleDisplayMode(.inline)
-        .bottomActionBar { actions }
+        // Above the bar, not over it: "Copied" must not cover the task's actions.
         .toast($toast)
+        .bottomActionBar { actions }
         .confirmationDialog("Dismiss this task?", isPresented: $confirmsDismiss, titleVisibility: .visible) {
             Button("Dismiss task", role: .destructive) {
                 Task { await model.dismiss() }

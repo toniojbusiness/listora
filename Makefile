@@ -119,9 +119,10 @@ IOS_TEST_BUILD := $(if $(IOS_PREBUILT),,ios-build-for-testing)
 # The tests run from the .xctestrun file the build writes next to its products, not from the
 # project: that needs nothing but the products (with -scheme and only the products, xcodebuild
 # silently skips every package test bundle). The newest file, in case an older SDK's is left.
-XCTEST := xcodebuild test-without-building \
-	-xctestrun "$$(ls -t $(IOS_BUILD_DIR)/DerivedData/Build/Products/*-arm64.xctestrun 2>/dev/null | head -1)" \
-	-destination '$(IOS_DESTINATION)' -quiet -parallel-testing-enabled NO $(IOS_TEST_LIMITS)
+IOS_XCTESTRUN = $$(ls -t $(IOS_BUILD_DIR)/DerivedData/Build/Products/*-arm64.xctestrun 2>/dev/null | head -1)
+XCTEST_RUN := xcodebuild test-without-building -xctestrun "$(IOS_XCTESTRUN)" \
+	-destination '$(IOS_DESTINATION)' -quiet -parallel-testing-enabled NO
+XCTEST := $(XCTEST_RUN) $(IOS_TEST_LIMITS)
 require_products = @ls $(IOS_BUILD_DIR)/DerivedData/Build/Products/*-arm64.xctestrun >/dev/null 2>&1 || { \
 	echo "error: no built tests in $(IOS_BUILD_DIR)/DerivedData. Run: make ios-build-for-testing" >&2; exit 1; }
 
@@ -159,7 +160,7 @@ IOS_UI_CAPTURE ?= screenshots
 ios-ui-test: ios-simulator $(IOS_TEST_BUILD) ios-e2e-ready
 	$(require_products)
 	rm -rf $(IOS_BUILD_DIR)/UI*.xcresult $(IOS_BUILD_DIR)/e2e-logs
-	scripts/ios-ui-capture.sh '$(IOS_UI_CAPTURE)' "$$(ls -t $(IOS_BUILD_DIR)/DerivedData/Build/Products/*-arm64.xctestrun | head -1)"
+	scripts/ios-ui-capture.sh '$(IOS_UI_CAPTURE)' "$(IOS_XCTESTRUN)"
 	@if [ -n '$(IOS_UI_SHARD)' ]; then \
 		tests=$$(scripts/ios-ui-shard.sh $(subst /, ,$(IOS_UI_SHARD))) || exit 2; \
 		echo "UI test shard $(IOS_UI_SHARD):" $$(echo "$$tests" | sed 's|-only-testing:ListoraUITests/||'); \
@@ -174,7 +175,9 @@ ios-ui-test: ios-simulator $(IOS_TEST_BUILD) ios-e2e-ready
 ## runner, with the fake eBay, the fake Depop API, the fake Poshmark, Mercari, and Depop sites,
 ## and the fake AI. Nightly and on demand in CI (.github/workflows/e2e-full.yml), not per pull
 ## request. Results: .build/ios/E2EFull.xcresult; the stack's logs: .build/ios/e2e-full-logs.
-## Each test may take 10 minutes; a failing one is retried as in ios-test.
+## Each test may take 10 minutes; a failing one is retried as in ios-test. It runs from the
+## .xctestrun and captures screenshots, as ios-ui-test does (IOS_UI_CAPTURE): a video of every
+## test left the stack too little of CI's three cores, and the API answered in half a minute.
 E2E_FULL_STACK := node --env-file-if-exists=.env packages/e2e/src/cli.ts --marketplaces all \
 	--fake-ai-fixtures $(IOS_DIR)/ListoraUITests/FullStack/FakeAI \
 	--log-dir $(IOS_BUILD_DIR)/e2e-full-logs
@@ -185,9 +188,9 @@ e2e-full: ios-generate ios-simulator ios-check-ats ios-e2e-ready
 	scripts/dev-browser.sh
 	rm -rf $(IOS_BUILD_DIR)/E2EFull*.xcresult $(IOS_BUILD_DIR)/e2e-full-logs
 	$(XCODEBUILD) build-for-testing
+	scripts/ios-ui-capture.sh '$(IOS_UI_CAPTURE)' "$(IOS_XCTESTRUN)"
 	$(E2E_FULL_STACK) -- scripts/ios-test-run.sh $(IOS_BUILD_DIR)/E2EFull.xcresult '$(IOS_TEST_SUMMARY_FILE)' -- \
-		$(XCODEBUILD) test-without-building -only-testing:ListoraUITests/FullStackUITests \
-		-parallel-testing-enabled NO $(E2E_FULL_LIMITS)
+		$(XCTEST_RUN) $(E2E_FULL_LIMITS) -only-testing:ListoraUITests/FullStackUITests
 
 ## Check that the local stack can start: backend dependencies installed, Postgres cluster running.
 ios-e2e-ready:

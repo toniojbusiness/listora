@@ -164,15 +164,7 @@ struct StatementView: View {
 
     @ViewBuilder
     private func lineRow(_ line: ConsignmentLine, index: Int, isOpen: Bool) -> some View {
-        let row = StatementLineRow(
-            line: line,
-            year: model.year,
-            typePayout: isOpen && line.isEstimated && !line.isReturn
-                ? line.saleId.map { saleID in
-                    { typingPayout = PayoutTarget(saleID: saleID, marketplaceName: line.marketplace.name) }
-                }
-                : nil,
-        )
+        let row = StatementLineRow(line: line, year: model.year, typePayout: typePayout(for: line, isOpen: isOpen))
         if let saleID = line.saleId, let saleScreen = environment.saleScreen {
             VStack(alignment: .leading, spacing: Spacing.xs) {
                 row
@@ -187,6 +179,16 @@ struct StatementView: View {
         } else {
             row
         }
+    }
+
+    /// Opens the payout entry for the line's sale: only an open statement's line still from
+    /// estimated fees takes one, and never a return. A function with its own type, because the
+    /// Swift 6.2 compiler cannot type-check this closure inside the row's view builder.
+    private func typePayout(for line: ConsignmentLine, isOpen: Bool) -> (@MainActor () -> Void)? {
+        guard isOpen, line.isEstimated, !line.isReturn, let saleID = line.saleId else {
+            return nil
+        }
+        return { typingPayout = PayoutTarget(saleID: saleID, marketplaceName: line.marketplace.name) }
     }
 
     private func payoutCard(_ payout: StatementPayout) -> some View {
