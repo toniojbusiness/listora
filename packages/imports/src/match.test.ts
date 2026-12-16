@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   candidateCode,
+  carriesAnotherCode,
   closestPhotos,
   codeHolders,
   matchListing,
@@ -227,21 +228,36 @@ describe('the code an item is found by', () => {
     expect(codeHolders('JR005', [mixed])).toEqual([]);
   });
 
-  it('uses a code in listing text only to find an item, never to rule one out', () => {
+  it('asks, and never joins on looks, when the item it looks like carries another code in its own listing', () => {
     // Her item's Depop listing says JR001; a Poshmark listing that looks the same says TW003.
     const item = candidate({ listingCodes: ['JR001'] });
-    expect(
-      matchListing(
-        {
-          sku: null,
-          clientCode: 'TW003',
-          title: "Levi's 501 jeans",
-          brand: "Levi's",
-          photoHashes: [SAME_PHOTO],
-        },
-        [item],
-      ),
-    ).toEqual({ type: 'match', itemId: 'item-1', match: 'title_photos' });
+    const alike = {
+      sku: null,
+      clientCode: 'TW003',
+      title: "Levi's 501 jeans",
+      brand: "Levi's",
+      photoHashes: [SAME_PHOTO],
+    };
+    expect(matchListing(alike, [item])).toEqual({
+      type: 'unsure',
+      candidates: [{ itemId: 'item-1', reason: 'photo_and_title' }],
+    });
+    expect(carriesAnotherCode(item, 'TW003')).toBe(true);
+    // The same code, in one of its listings or as the only one: no other code stands against it.
+    expect(carriesAnotherCode(candidate({ listingCodes: ['JR001', 'TW003'] }), 'TW003')).toBe(
+      false,
+    );
+    // No code in its listings, or none on the new listing: joined on looks, as before.
+    expect(matchListing(alike, [candidate()])).toEqual({
+      type: 'match',
+      itemId: 'item-1',
+      match: 'title_photos',
+    });
+    expect(matchListing({ ...alike, clientCode: null }, [item])).toEqual({
+      type: 'match',
+      itemId: 'item-1',
+      match: 'title_photos',
+    });
   });
 });
 

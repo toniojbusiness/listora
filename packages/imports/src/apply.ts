@@ -16,10 +16,11 @@
  *
  * One garment stays one item ("One garment, one item" in the doc). The items a listing may be
  * are every item the seller has for sale, and where each stands on the listing's marketplace
- * decides what a match does (`CandidateStanding`): it joins an item with no listing there, takes
- * the place of a listing that left the shop (relisted by hand), and asks the seller when its
- * code names an item that sold or one whose listing there is still up. It never makes a second
- * item of a garment whose code Listora knows without asking.
+ * decides what a match does (`CandidateStanding`): it joins an item with no listing there, waits
+ * while the item's listing there may have left the shop (relisted by hand: it joins once that
+ * listing's own page was read as gone, never on an absence alone), and asks the seller when
+ * its code names an item that sold or one whose listing there is still up. It never makes a
+ * second item of a garment whose code Listora knows without asking.
  *
  * A listing that is imported or merged is `active` on its marketplace as the import's read showed
  * it: the read through the seller's session is its read-back (`last_verified_at`,
@@ -194,8 +195,8 @@ async function decide(
   // None when the seller said it is an item of its own.
   const candidates = current.new_item ? [] : await matchCandidates(trx, entry, read);
   const standing = new Map(candidates.map((candidate) => [candidate.itemId, candidate]));
-  // The items it can become a listing of: for sale, and not already listed here for all the
-  // read tells (a listing that left the shop gives its place to this one).
+  // The items it can become a listing of: for sale, and not listed here as far as anyone knows
+  // (one whose listing here the read did not show is looked at below).
   const joinable = candidates.filter(
     (candidate) => candidate.standing !== 'sold' && candidate.standing !== 'listed_there',
   );
@@ -239,20 +240,25 @@ async function decide(
       joinable,
     );
   }
-  // An item whose listing here the read has not shown: whether that listing is still up or was
-  // relisted as this one is only known once the whole list is read.
+  // An item whose listing here the read did not show: this may be that item, relisted by hand,
+  // or a second listing of it. An absence decides neither. The pages still to read may show the
+  // old listing; after them its own page is read (the listing check, reconcile.ts), and only a
+  // read that shows it gone frees the item for this listing.
   const named =
     result.type === 'match'
       ? [result.itemId]
       : result.type === 'unsure'
         ? result.candidates.map((candidate) => candidate.itemId)
         : [];
-  if (named.some((itemId) => standing.get(itemId)?.standing === 'unread')) {
+  if (named.some((itemId) => standing.get(itemId)?.standing === 'unseen')) {
     if (read.status === 'reading') return 'deferred';
-    // The read stopped early: Listora neither adds what may be a second item of a garment the
-    // seller has, nor asks about a listing it could not look for. The next import reads again.
+    // Not added (it may be a second item of a garment the seller has) and not asked about (the
+    // answer would rest on an absence): it waits, and the next import decides.
+    const name = MARKETPLACE_NAMES[entry.marketplace];
     await settle(trx, entry, 'failed', {
-      error: `Listora couldn't read all of your ${MARKETPLACE_NAMES[entry.marketplace]} listings this time, so it can't tell yet whether this is a listing you relisted. Import again to bring it in.`,
+      error: read.whole
+        ? `This may be a listing you relisted. Listora is checking whether the old ${name} listing is gone, and brings this one in with the next import.`
+        : `Listora couldn't read all of your ${name} listings this time, so it can't tell yet whether this is a listing you relisted. Import again to bring it in.`,
     });
     return 'settled';
   }
@@ -260,12 +266,6 @@ async function decide(
     case 'match': {
       // The item is one Listora already has: it keeps its owner and its code, whatever code
       // this listing carries. Only a new item is sorted by its listing's code.
-      const item = standing.get(result.itemId);
-      // Relisted by hand: the item's listing here left the shop, and this one takes its place.
-      const replaced =
-        item?.standing === 'left' && item.liveListingId !== null
-          ? await retireLeftListing(trx, entry.account_id, item.liveListingId)
-          : null;
       const listingId = await insertListing(trx, entry, listing, result.itemId);
       if (listingId === null) {
         // The item has a listing there after all (a change began on it meanwhile): the seller
@@ -281,10 +281,7 @@ async function decide(
         return 'settled';
       }
       await syncItemListedStatus(trx, entry.account_id, result.itemId);
-      await audit(trx, entry, result.itemId, 'listing.imported', {
-        match: result.match,
-        ...(replaced === null ? {} : { replaces: replaced }),
-      });
+      await audit(trx, entry, result.itemId, 'listing.imported', { match: result.match });
       await settle(trx, entry, 'merged', {
         itemId: result.itemId,
         listingId,
@@ -530,16 +527,11 @@ export type CandidateStanding =
   /** For sale, with no live listing there: the listing can join it. */
   | 'free'
   /**
-   * For sale, and its live listing there left the shop: the import read the seller's whole
-   * list and did not show it (`listingsTheReadDidNotShow`). The seller relisted it by hand, and
-   * the new listing takes its place.
+   * For sale, with a live listing there that the import's read did not show: on the pages read
+   * so far, or at all. Still up or gone, nobody knows until that listing's own page is read
+   * (the listing check, reconcile.ts): an absence alone decides nothing.
    */
-  | 'left'
-  /**
-   * For sale, with a live listing there that the import's pages have not shown, while the read
-   * is not whole (still reading, or stopped early): still up or gone, nobody knows yet.
-   */
-  | 'unread'
+  | 'unseen'
   /** For sale, with a live listing there that is still up: an item has one per marketplace. */
   | 'listed_there'
   /** Sold or shipped. */
@@ -642,7 +634,8 @@ export async function matchCandidates(
     .where('status', 'not in', ['ended', 'sold'])
     .execute();
   const liveOf = new Map(live.map((listing) => [listing.item_id, listing]));
-  const left =
+  // After a whole read: the listings it did not show, which the listing check reads next.
+  const absent =
     live.length > 0 && read.whole
       ? await listingsTheReadDidNotShow(trx, {
           accountId: entry.account_id,
@@ -658,15 +651,14 @@ export async function matchCandidates(
       ? 'sold'
       : listing === undefined
         ? 'free'
-        : left.has(listing.id)
-          ? 'left'
-          : !read.whole &&
+        : absent.has(listing.id) ||
+            (!read.whole &&
               listing.connection_id === read.connectionId &&
               listing.external_listing_id !== null &&
               listing.created_at < read.startedAt &&
-              !shown.has(listing.external_listing_id)
-            ? 'unread'
-            : 'listed_there';
+              !shown.has(listing.external_listing_id))
+          ? 'unseen'
+          : 'listed_there';
     return {
       itemId: row.id,
       sku: row.sku,
@@ -757,11 +749,11 @@ async function shownListings(
 }
 
 /**
- * Whether the item's live listing on the import's marketplace left the shop: the import read
- * the seller's whole list and did not show it. For the seller's answer that a listing is that
- * item (resolve.ts).
+ * Whether the item's live listing on the import's marketplace may have left the shop: the
+ * import read the seller's whole list and did not show it, and its own page has not been read
+ * since. For the words of the seller's answer that a listing is that item (resolve.ts).
  */
-export async function listingLeftShop(
+export async function listingNotShown(
   trx: DbTransaction,
   entry: Pick<EntryRow, 'account_id' | 'import_id'>,
   listingId: string,
@@ -773,54 +765,12 @@ export async function listingLeftShop(
     .where('id', '=', entry.import_id)
     .executeTakeFirst();
   if (read === undefined) return false;
-  const left = await listingsTheReadDidNotShow(trx, {
+  const absent = await listingsTheReadDidNotShow(trx, {
     accountId: entry.account_id,
     importId: entry.import_id,
     connectionId: read.connection_id,
   });
-  return left.has(listingId);
-}
-
-/**
- * The item's listing that left the shop gives its place to the one the seller relisted it as:
- * the row says `ended` from now, and keeps its marketplace id, so a sale of the old listing
- * that is read later is still this item's. `null` when a change began on it meanwhile, which
- * owns the row's truth; otherwise its marketplace id, for the item's history.
- */
-export async function retireLeftListing(
-  trx: DbTransaction,
-  accountId: string,
-  listingId: string,
-): Promise<string | null> {
-  const row = await trx
-    .selectFrom('marketplace_listing')
-    .select(['status', 'external_listing_id', 'pending_external_listing_id'])
-    .where('account_id', '=', accountId)
-    .where('id', '=', listingId)
-    .forUpdate()
-    .executeTakeFirst();
-  if (
-    row?.status !== 'active' ||
-    row.external_listing_id === null ||
-    row.pending_external_listing_id !== null
-  ) {
-    return null;
-  }
-  const busy = await trx
-    .selectFrom('marketplace_operation')
-    .select('id')
-    .where('account_id', '=', accountId)
-    .where('listing_id', '=', listingId)
-    .where('status', 'in', [...UNFINISHED_STATUSES])
-    .executeTakeFirst();
-  if (busy !== undefined) return null;
-  await trx
-    .updateTable('marketplace_listing')
-    .set({ status: 'ended', ended_at: sql<Date>`coalesce(ended_at, now())` })
-    .where('account_id', '=', accountId)
-    .where('id', '=', listingId)
-    .execute();
-  return row.external_listing_id;
+  return absent.has(listingId);
 }
 
 /**

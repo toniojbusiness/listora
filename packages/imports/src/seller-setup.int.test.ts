@@ -303,7 +303,9 @@ describe('what the seller set up stays as it is (real Postgres)', () => {
         outcome: 'merged',
         item_id: mine.ownCoded,
       });
-      expect(joined.get('p-uncoded')).toMatchObject({ outcome: 'merged', item_id: mine.uncoded });
+      // It looks like her item, whose own Depop listing carries another code (JR203, not
+      // TW203): two garments or a typing slip, so she is asked, and nothing joins on looks.
+      expect(joined.get('p-uncoded')).toMatchObject({ outcome: 'needs_you', item_id: null });
       expect(joined.get('p-typed-plain')).toMatchObject({
         outcome: 'merged',
         match: 'code',
@@ -313,7 +315,26 @@ describe('what the seller set up stays as it is (real Postgres)', () => {
         outcome: 'merged',
         item_id: mine.ownPlain,
       });
-      // Each listing joined her item, and not one of her items changed hands or codes.
+      // Each other listing joined her item, and not one of her items changed hands or codes.
+      expect(await items()).toEqual(before);
+      expect(await clients()).toHaveLength(2);
+      // "It is that item": it joins, and her item still has no code and its client.
+      const question = await harness.db
+        .selectFrom('listing_import_entry')
+        .select(['id', 'import_id'])
+        .where('account_id', '=', harness.accountId)
+        .where('external_listing_id', '=', 'p-uncoded')
+        .executeTakeFirstOrThrow();
+      await answerImportQuestion(
+        harness.db,
+        {
+          accountId: harness.accountId,
+          userId: harness.userId,
+          importId: question.import_id,
+          entryId: question.id,
+        },
+        { answer: 'same_item', itemId: mine.uncoded },
+      );
       expect(await items()).toEqual(before);
       expect(await clients()).toHaveLength(2);
     });

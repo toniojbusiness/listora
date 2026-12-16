@@ -5,9 +5,11 @@
  * a sale check reads afterwards:
  *
  * 1. her code in the text of a listing she already has finds its item, without being written
- *    onto it, and a code she typed wins over one in listing text;
+ *    onto it, a code she typed wins over one in listing text, and a listing that looks like her
+ *    item but carries another code than her item's own listing asks her;
  * 2. a listing she relisted by hand joins its item, by its code or by the same text and photo,
- *    once the whole list was read and did not show the old one;
+ *    once the old listing's own page was read as gone, and waits un-imported until then: a
+ *    listing missing from the list is never ended on that alone;
  * 3. a listing for sale whose code is on an item that sold asks her, and joined, is taken down
  *    the way her own "sold elsewhere" would (never on a read-only connection);
  * 4. a second listing of one shop with a code an item's live listing there has asks her;
@@ -27,6 +29,7 @@ import {
 } from '@listora/automation';
 import { jsonb, type JsonObject } from '@listora/db';
 import type { ListedListing, RemoteOrder } from '@listora/marketplaces';
+import { recordListingRead } from '@listora/operations';
 import { sql } from 'kysely';
 import { describe, expect, it } from 'vitest';
 
@@ -283,6 +286,48 @@ describe('one garment stays one item (real Postgres)', () => {
       expect({ jacket: await snapshot(jacket), scarf: await snapshot(scarf) }).toEqual(before);
     });
 
+    it('asks, and never joins on looks, when a listing that looks like her item carries another code than her item own listing', async () => {
+      const jane = await sellerClient(1, 'JR', 'Jane Roe');
+      await sellerClient(2, 'TW', 'Tess Wren');
+      await harness.run('depop', [depop('dress', 'JR121')]);
+      const dress = await itemOf('depop', 'dress');
+      // Moved to Jane by hand, no code typed: its Depop listing says JR121.
+      await sellerSorts(dress, jane.id, null);
+      const before = await snapshot(dress);
+
+      // The same title and photo on Poshmark, with another client's code: two garments, or a
+      // typing slip. Only she knows.
+      const lookalike = () =>
+        harness.listing(
+          'p-dress',
+          { title: 'Invented dress', description: 'Barely used.\n\nTW121' },
+          {},
+          'dress',
+        );
+      const importId = await harness.imported('poshmark', [lookalike()]);
+      const asked = await harness.settled(importId);
+      expect(asked.row).toMatchObject({ imported: 0, merged: 0, needs_you: 1 });
+      expect((await entryOf(importId, 'p-dress')).candidates).toEqual([
+        { itemId: dress, reason: 'photo_and_title' },
+      ]);
+      // Not joined, and no second item, until she answers.
+      expect(await itemCount()).toBe(1);
+      expect(await listingsOf(dress)).toEqual([
+        { marketplace: 'depop', external_listing_id: 'dress', status: 'active' },
+      ]);
+      expect(await snapshot(dress)).toEqual(before);
+
+      // "It's a different item": a new item of the client the listing's code names, with that
+      // code, and hers as it was.
+      await answers(importId, 'p-dress', { answer: 'new_item' });
+      const made = (await harness.settled(importId)).entries[0]?.item_id ?? '';
+      expect(await snapshot(made)).toMatchObject({
+        item: { ownership: 'client', client_code: 'TW121' },
+      });
+      expect(made).not.toBe(dress);
+      expect(await snapshot(dress)).toEqual(before);
+    });
+
     it('lets a code she typed on an item win over the same code in the text of another item', async () => {
       const jane = await sellerClient(1, 'JR', 'Jane Roe');
       await harness.run('depop', [depop('tee', 'JR111'), depop('cap', 'JR110')]);
@@ -314,27 +359,69 @@ describe('one garment stays one item (real Postgres)', () => {
       return { tee, boots };
     }
 
-    it('joins the item by its code, and by the same text and photo, when the whole list no longer shows the old listing; importing again changes nothing', async () => {
+    /** The tee with new words and photos and its code, and the boots exactly as they were. */
+    const relisted = () => [
+      harness.listing(
+        'tee-again',
+        { title: null, description: 'Fresh words for it\nRelisted.\n\nJR201', priceCents: 2600 },
+        {},
+        'tee-other-photo',
+      ),
+      depop('boots-again', null, 'boots'),
+    ];
+
+    /**
+     * The listing check (reconcile.ts in @listora/automation) read the listing's own page, and
+     * Depop said it is gone: recorded the way that check records it.
+     */
+    async function pageReadAsGone(externalListingId: string) {
+      const row = await harness.db
+        .selectFrom('marketplace_listing')
+        .selectAll()
+        .where('account_id', '=', harness.accountId)
+        .where('external_listing_id', '=', externalListingId)
+        .executeTakeFirstOrThrow();
+      expect(await recordListingRead(harness.db, row, { found: false, authoritative: true })).toBe(
+        'updated',
+      );
+    }
+
+    const CHECKING =
+      'This may be a listing you relisted. Listora is checking whether the old Depop listing is gone, and brings this one in with the next import.';
+
+    it('waits while the old listing is only missing from the list, and joins once its own page was read as gone; importing again changes nothing', async () => {
       const { tee, boots } = await shop();
       const before = { tee: await snapshot(tee), boots: await snapshot(boots) };
 
-      // She deleted both listings on Depop and listed the garments again by hand: the tee with
-      // new words and photos and its code, the boots exactly as they were.
-      const relisted = await harness.run('depop', [
-        harness.listing(
-          'tee-again',
-          { title: null, description: 'Fresh words for it\nRelisted.\n\nJR201', priceCents: 2600 },
-          {},
-          'tee-other-photo',
-        ),
-        harness.listing(
-          'boots-again',
-          { title: null, description: 'Invented boots\nWorn once.', priceCents: 2800 },
-          {},
-          'boots',
-        ),
-      ]);
-      expect(relisted.entries).toMatchObject([
+      // She deleted both listings on Depop and listed the garments again by hand. The whole
+      // list was read and shows neither old listing: an absence, which decides nothing.
+      for (let round = 0; round < 2; round += 1) {
+        const importId = await harness.imported('depop', relisted());
+        const waiting = await harness.settled(importId);
+        expect(waiting.entries.map((entry) => entry.outcome)).toEqual(['failed', 'failed']);
+        expect((await entryOf(importId, 'tee-again')).error_message).toBe(CHECKING);
+        expect((await entryOf(importId, 'boots-again')).error_message).toBe(CHECKING);
+        // Not a second item, not a question, and no listing of hers ended on an absence.
+        expect(waiting.row).toMatchObject({ imported: 0, merged: 0, needs_you: 0 });
+        expect(await itemCount()).toBe(2);
+        expect(await listingsOf(tee)).toEqual([
+          { marketplace: 'depop', external_listing_id: 'tee', status: 'active' },
+        ]);
+        expect(await listingsOf(boots)).toEqual([
+          { marketplace: 'depop', external_listing_id: 'boots', status: 'active' },
+        ]);
+        expect({ tee: await snapshot(tee), boots: await snapshot(boots) }).toEqual(before);
+      }
+
+      // The listing check read each old listing's own page: gone.
+      await pageReadAsGone('tee');
+      await pageReadAsGone('boots');
+      expect(await status(tee)).toBe('ready');
+
+      // The next import joins each new listing to its item: by its code, and by the same text
+      // and photo.
+      const joined = await harness.run('depop', relisted());
+      expect(joined.entries).toMatchObject([
         {
           external_listing_id: 'boots-again',
           outcome: 'merged',
@@ -346,7 +433,6 @@ describe('one garment stays one item (real Postgres)', () => {
       // Still two items, each with its client and code, and nothing she set changed.
       expect(await itemCount()).toBe(2);
       expect({ tee: await snapshot(tee), boots: await snapshot(boots) }).toEqual(before);
-      // The new listing took the place of the one that left; the item is listed as before.
       expect(await listingsOf(tee)).toEqual([
         { marketplace: 'depop', external_listing_id: 'tee', status: 'ended' },
         { marketplace: 'depop', external_listing_id: 'tee-again', status: 'active' },
@@ -358,87 +444,86 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(await status(tee)).toBe('listed');
       expect((await history(tee)).at(-1)).toMatchObject({
         action: 'listing.imported',
-        changes: { match: 'code', externalListingId: 'tee-again', replaces: 'tee' },
+        changes: { match: 'code', externalListingId: 'tee-again' },
       });
 
       // A second import of the shop as it is now, and a third, change nothing.
       for (let round = 0; round < 2; round += 1) {
-        const again = await harness.run('depop', [
-          depop('tee-again', 'JR201'),
-          depop('boots-again', null, 'boots'),
-        ]);
+        const again = await harness.run('depop', relisted());
         expect(again.row).toMatchObject({ imported: 0, merged: 0, already_listed: 2 });
       }
       expect(await itemCount()).toBe(2);
       expect({ tee: await snapshot(tee), boots: await snapshot(boots) }).toEqual(before);
-      // Nothing was queued to change either shop.
+      // Nothing was queued to change her shop.
       expect(await operations()).toEqual([]);
     });
 
-    it('waits for the rest of the read before it decides, and then joins', async () => {
+    it('never ends the old listing when its page shows it still for sale: the second listing asks', async () => {
       const { tee } = await shop();
       const before = await snapshot(tee);
-      // The first page of a new read shows the relisted tee; the pages after it are not read
-      // yet, so the old listing may still be on one of them.
-      const importId = await harness.imported('depop', [depop('tee-again', 'JR201', 'new words')]);
+      const first = await harness.imported('depop', relisted());
+      expect((await harness.settled(first)).entries.map((entry) => entry.outcome)).toEqual([
+        'failed',
+        'failed',
+      ]);
+      // The listing check read the tee's own page: still for sale (the list had missed it).
+      await harness.db
+        .updateTable('marketplace_listing')
+        .set({ last_verified_at: new Date(), absent_checked_at: new Date() })
+        .where('account_id', '=', harness.accountId)
+        .where('external_listing_id', '=', 'tee')
+        .execute();
+      // The next read shows both: two listings of her shop with one code.
+      const both = await harness.run('depop', [depop('tee', 'JR201'), ...relisted()]);
+      const byListing = new Map(
+        both.entries.map((entry) => [entry.external_listing_id, entry.outcome]),
+      );
+      expect(byListing.get('tee')).toBe('already_listed');
+      expect(byListing.get('tee-again')).toBe('needs_you');
+      expect(await listingsOf(tee)).toEqual([
+        { marketplace: 'depop', external_listing_id: 'tee', status: 'active' },
+      ]);
+      expect(await snapshot(tee)).toEqual(before);
+      expect(await itemCount()).toBe(2);
+    });
+
+    it('waits for the rest of the read while pages are still read, and adds nothing when the read stopped early', async () => {
+      const { tee, boots } = await shop();
+      const before = { tee: await snapshot(tee), boots: await snapshot(boots) };
+      // The first page of a new read shows the relisted listings; the pages after it are not
+      // read yet, so the old ones may still be on one of them.
+      const importId = await harness.imported('depop', relisted());
       await harness.db
         .updateTable('listing_import')
         .set({ status: 'reading', read_at: null })
         .where('id', '=', importId)
         .execute();
       const reading = await harness.settled(importId);
-      expect(reading.entries).toMatchObject([{ outcome: 'pending', item_id: null }]);
+      expect(reading.entries.map((entry) => entry.outcome)).toEqual(['pending', 'pending']);
       expect(await itemCount()).toBe(2);
-      expect(await listingsOf(tee)).toEqual([
-        { marketplace: 'depop', external_listing_id: 'tee', status: 'active' },
-      ]);
 
-      // The read reached the end without showing the old listing: relisted.
+      // A page could not be read: the list is not whole.
       await harness.db
         .updateTable('listing_import')
-        .set({ status: 'importing', read_at: new Date() })
+        .set({
+          status: 'importing',
+          read_at: new Date(),
+          error_code: 'timeout',
+          error_message: 'Depop took too long.',
+        })
         .where('id', '=', importId)
         .execute();
-      const whole = await harness.settled(importId);
-      expect(whole.entries).toMatchObject([{ outcome: 'merged', match: 'code', item_id: tee }]);
-      expect(await itemCount()).toBe(2);
-      expect(await snapshot(tee)).toEqual(before);
-    });
-
-    it('adds nothing when the read stopped early: the listing waits for the next import', async () => {
-      const { tee, boots } = await shop();
-      const before = { tee: await snapshot(tee), boots: await snapshot(boots) };
-      const importId = await harness.imported('depop', [
-        depop('tee-again', 'JR201', 'new words'),
-        depop('boots-again', null, 'boots'),
-      ]);
-      // A page could not be read: the list is not whole, so nobody knows whether the old
-      // listings are still up.
-      await harness.db
-        .updateTable('listing_import')
-        .set({ error_code: 'timeout', error_message: 'Depop took too long.' })
-        .where('id', '=', importId)
-        .execute();
-      const { entries } = await harness.settled(importId);
-      expect(entries.map((entry) => entry.outcome)).toEqual(['failed', 'failed']);
+      const stopped = await harness.settled(importId);
+      expect(stopped.entries.map((entry) => entry.outcome)).toEqual(['failed', 'failed']);
       expect((await entryOf(importId, 'tee-again')).error_message).toBe(
         "Listora couldn't read all of your Depop listings this time, so it can't tell yet whether this is a listing you relisted. Import again to bring it in.",
       );
-      // No second item, no question, and both items as they were.
+      // No second item, no question, and both items and their listings as they were.
       expect(await itemCount()).toBe(2);
       expect({ tee: await snapshot(tee), boots: await snapshot(boots) }).toEqual(before);
       expect(await listingsOf(tee)).toEqual([
         { marketplace: 'depop', external_listing_id: 'tee', status: 'active' },
       ]);
-
-      // The next import reads the whole list: both join.
-      const next = await harness.run('depop', [
-        depop('tee-again', 'JR201', 'new words'),
-        depop('boots-again', null, 'boots'),
-      ]);
-      expect(next.entries.map((entry) => entry.outcome)).toEqual(['merged', 'merged']);
-      expect(await itemCount()).toBe(2);
-      expect({ tee: await snapshot(tee), boots: await snapshot(boots) }).toEqual(before);
     });
   });
 

@@ -6,10 +6,11 @@
  * `same_item` adds the listing to the item and changes nothing else of it. Where the item
  * stands decides the rest ("One garment, one item" in the doc):
  *
- * - **Its listing there left the shop** (the import read the whole list and did not show it):
- *   the seller relisted it, and the new listing takes the old one's place.
- * - **Its listing there is still up**: refused in plain words. An item has one listing per
- *   marketplace, so a second listing of one garment is not imported.
+ * - **It has a listing there**: refused in plain words. An item has one listing per
+ *   marketplace, so a second listing of one garment is not imported. When the import's read did
+ *   not show that listing, it may be gone (relisted as this one), but an absence alone decides
+ *   nothing: the words say that Listora is checking, and the listing joins once the old one's
+ *   own page was read as gone.
  * - **It sold or shipped**: the listing is still up for a garment that is gone, so Listora ends
  *   it, exactly as the seller's own End listing, sold elsewhere, would. Never on a read-only
  *   connection, nor for an item from one (docs/features/read-only.md): the listing then stays
@@ -38,14 +39,7 @@ import {
 } from '@listora/operations';
 import type { Selectable } from 'kysely';
 
-import {
-  insertListing,
-  listingLeftShop,
-  lockImportConnection,
-  recount,
-  retireLeftListing,
-  settle,
-} from './apply.ts';
+import { insertListing, listingNotShown, lockImportConnection, recount, settle } from './apply.ts';
 import { listedListing } from './read-entry.ts';
 
 type EntryRow = Selectable<ListingImportEntryTable>;
@@ -150,7 +144,8 @@ export async function answerImportQuestion(
           'listed_there',
           `That item already has a ${name} listing that is still up, and an item has one listing on ${name}. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.`,
         );
-        // Its listing there left the shop: the seller relisted it as this one.
+        // The item has a listing there: still up, or not shown by the read and not read as gone
+        // yet. Either way the listing cannot join it now.
         const live = await trx
           .selectFrom('marketplace_listing')
           .select('id')
@@ -159,11 +154,14 @@ export async function answerImportQuestion(
           .where('marketplace', '=', entry.marketplace)
           .where('status', 'not in', ['ended', 'sold'])
           .executeTakeFirst();
-        let replaced: string | null = null;
         if (live !== undefined) {
-          if (!(await listingLeftShop(trx, entry, live.id))) throw listedThere;
-          replaced = await retireLeftListing(trx, entry.account_id, live.id);
-          if (replaced === null) throw listedThere;
+          if (await listingNotShown(trx, entry, live.id)) {
+            throw new AnswerRefusedError(
+              'listed_there',
+              `Listora is still checking whether that item's ${name} listing is gone. Sync again in a little while, then answer.`,
+            );
+          }
+          throw listedThere;
         }
         const listingId = await insertListing(trx, entry, listing, item.id);
         if (listingId === null) throw listedThere;
@@ -181,7 +179,6 @@ export async function answerImportQuestion(
               externalListingId: entry.external_listing_id,
               importId: entry.import_id,
               match: 'seller',
-              ...(replaced === null ? {} : { replaces: replaced }),
             }),
           })
           .execute();

@@ -157,13 +157,18 @@ describe('the questions that keep one garment one item, for the installed app (r
   }
 
   /** A listing as the import read it on Poshmark. */
-  const read = (id: string, title: string, status: 'active' | 'sold' = 'active'): JsonObject => ({
+  const read = (
+    id: string,
+    title: string,
+    status: 'active' | 'sold' = 'active',
+    description = 'Barely used.',
+  ): JsonObject => ({
     found: true,
     externalListingId: id,
     externalUrl: `https://poshmark.com/listing/${id}`,
     status,
     title,
-    description: 'Barely used.',
+    description,
     priceCents: 3100,
     currency: 'USD',
     revision: 1_761_000_000_000,
@@ -185,7 +190,8 @@ describe('the questions that keep one garment one item, for the installed app (r
     const depop = await link('depop', cookie('access_token', '.depop.com'));
     const poshmark = await link('poshmark', cookie('_web_session', '.poshmark.com'));
 
-    // What she has: a coat that sold on Depop, a bag listed on Poshmark, a tee whose Poshmark
+    // What she has: a scarf on Depop whose listing carries a code she never typed on it, a
+    // coat that sold on Depop, a bag listed on Poshmark, a tee whose Poshmark
     // listing she since deleted, and a vase for sale on Depop.
     const coat = await held('Rain coat', 'JR301', 'sold', {
       marketplace: 'depop',
@@ -207,8 +213,19 @@ describe('the questions that keep one garment one item, for the installed app (r
       id: 'd-vase',
       connectionId: depop,
     });
+    const scarf = await held('Wool scarf', 'JR601', 'listed', {
+      marketplace: 'depop',
+      id: 'd-scarf',
+      connectionId: depop,
+    });
+    // The code is in her Depop listing's text only: she moved the scarf by hand and typed none.
+    await api.db
+      .updateTable('inventory_item')
+      .set({ client_code: null })
+      .where('id', '=', scarf.id)
+      .execute();
 
-    // A read of her whole closet, settled: the bag's own listing, and four questions.
+    // A read of her whole closet, settled: the bag's own listing, and five questions.
     const importRow = await api.db
       .insertInto('listing_import')
       .values({
@@ -220,9 +237,9 @@ describe('the questions that keep one garment one item, for the installed app (r
         read_at: new Date(),
         finished_at: new Date(),
         pages_read: 1,
-        listings_read: 4,
+        listings_read: 5,
         already_listed: 1,
-        needs_you: 4,
+        needs_you: 5,
       })
       .returning('id')
       .executeTakeFirstOrThrow();
@@ -279,9 +296,16 @@ describe('the questions that keep one garment one item, for the installed app (r
       [{ itemId: vase.id, reason: 'sku' }],
       saleEvent.id,
     );
+    // It looks like her scarf, and carries another client's code.
+    const aboutScarf = await entry(
+      'p-scarf',
+      read('p-scarf', 'Wool scarf', 'active', 'Barely used.\n\nTW601'),
+      'needs_you',
+      [{ itemId: scarf.id, reason: 'photo_and_title' }],
+    );
 
     // Settings > Import your listings: the newest import of her closet needs her, in a
-    // sentence the server writes, so the installed app shows "Answer 4 questions".
+    // sentence the server writes, so the installed app shows "Answer 5 questions".
     const imports = await api.call('listListingImports', { token });
     const latest = imports.body.marketplaces.find(
       (entry) => entry.marketplace === 'poshmark',
@@ -289,8 +313,8 @@ describe('the questions that keep one garment one item, for the installed app (r
     expect(latest).toMatchObject({
       id: importRow.id,
       status: 'finished',
-      counts: { needsYou: 4, alreadyListed: 1 },
-      summary: 'From Poshmark: 4 need your answer, 1 already in Listora',
+      counts: { needsYou: 5, alreadyListed: 1 },
+      summary: 'From Poshmark: 5 need your answer, 1 already in Listora',
     });
     expect(onlyKnown(latest ?? {}, INSTALLED_APP.importFields)).toBe(true);
 
@@ -357,7 +381,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           [
             'Band tee',
             undefined,
-            'The title is the same or nearly. Its Poshmark listing is no longer in your shop, so this may be the same item, listed again.',
+            "The title is the same or nearly. Listora is checking whether its Poshmark listing is gone, so it can't join this one yet.",
           ],
         ],
       ],
@@ -373,6 +397,12 @@ describe('the questions that keep one garment one item, for the installed app (r
           ],
         ],
       ],
+      [
+        aboutScarf.id,
+        'Wool scarf',
+        { amountCents: 3100, currency: 'USD' },
+        [['Wool scarf', undefined, 'It looks the same, but its own listing says JR601, not TW601']],
+      ],
     ]);
 
     // While her closet is read only, the words say what Listora will not do.
@@ -385,8 +415,9 @@ describe('the questions that keep one garment one item, for the installed app (r
     expect(readOnly.map((question) => question.candidates[0]?.why)).toEqual([
       'Its code line names this item. It already sold. Choose it if this is the same garment, and take this listing down yourself: Poshmark is read only.',
       'Its code line names this item. It already has a Poshmark listing that is still up.',
-      'The title is the same or nearly. Its Poshmark listing is no longer in your shop, so this may be the same item, listed again.',
+      "The title is the same or nearly. Listora is checking whether its Poshmark listing is gone, so it can't join this one yet.",
       'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it. Poshmark is read only, so end its other listings yourself.',
+      'It looks the same, but its own listing says JR601, not TW601',
     ]);
     await api.db
       .updateTable('marketplace_connection')
@@ -410,7 +441,7 @@ describe('the questions that keep one garment one item, for the installed app (r
             .executeTakeFirstOrThrow()
         ).count,
       );
-    expect(await count()).toBe(4);
+    expect(await count()).toBe(5);
 
     // The bag: an item has one listing per shop. Refused in words the app shows in its
     // banner (it then reads the questions again), and the question stays.
@@ -427,16 +458,36 @@ describe('the questions that keep one garment one item, for the installed app (r
     // "Don't import".
     expect(await answer(aboutBag.id, { answer: 'skip' })).toMatchObject({
       status: 200,
-      body: { counts: { needsYou: 3 } },
+      body: { counts: { needsYou: 4 } },
     });
 
-    // The tee: relisted by hand. The new listing takes the old one's place on her item.
+    // The tee: its old Poshmark listing is missing from the list, which alone decides nothing.
+    // Her answer waits until that listing's own page was read as gone.
+    expect(await answer(aboutTee.id, { answer: 'same_item', itemId: tee.id })).toMatchObject({
+      status: 409,
+      error: {
+        code: 'marketplace_action_unavailable',
+        message:
+          "Listora is still checking whether that item's Poshmark listing is gone. Sync again in a little while, then answer.",
+      },
+    });
+    // The listing check read the old listing's page: gone. Now the words are plain, and the
+    // new listing joins her item.
+    await api.db
+      .updateTable('marketplace_listing')
+      .set({ status: 'ended', ended_at: new Date() })
+      .where('account_id', '=', tenant.accountId)
+      .where('external_listing_id', '=', 'p-tee-old')
+      .execute();
+    expect(
+      (await questions()).find((question) => question.id === aboutTee.id)?.candidates[0]?.why,
+    ).toBe('The title is the same or nearly');
     expect(await answer(aboutTee.id, { answer: 'same_item', itemId: tee.id })).toMatchObject({
       status: 200,
       body: {
-        counts: { merged: 1, needsYou: 2 },
+        counts: { merged: 1, needsYou: 3 },
         summary:
-          'From Poshmark: 1 joined to items you have, 2 need your answer, 1 already in Listora',
+          'From Poshmark: 1 joined to items you have, 3 need your answer, 1 already in Listora',
       },
     });
     const teeShown = await api.call('getItem', { token, params: { itemId: tee.id } });
@@ -450,7 +501,7 @@ describe('the questions that keep one garment one item, for the installed app (r
     // The coat: it sold, so the listing joins it and its end is queued, as her own End listing.
     expect(await answer(aboutCoat.id, { answer: 'same_item', itemId: coat.id })).toMatchObject({
       status: 200,
-      body: { counts: { merged: 2, needsYou: 1 } },
+      body: { counts: { merged: 2, needsYou: 2 } },
     });
     const ending = await api.db
       .selectFrom('marketplace_operation as operation')
@@ -473,7 +524,7 @@ describe('the questions that keep one garment one item, for the installed app (r
     // The vase's past sale: her answer is taken, and the worker is asked to record the sale.
     expect(await answer(aboutVase.id, { answer: 'same_item', itemId: vase.id })).toMatchObject({
       status: 200,
-      body: { counts: { merged: 3, needsYou: 0 } },
+      body: { counts: { merged: 3, needsYou: 1 } },
     });
     const { rows: saleJobs } = await sql<{ payload: { inboundEventId: string } }>`
       select payload from graphile_worker._private_jobs where task_id =
@@ -485,10 +536,22 @@ describe('the questions that keep one garment one item, for the installed app (r
       status: 409,
       error: { code: 'invalid_state_transition' },
     });
+    // The scarf: she says it is that item after all (a typing slip on Poshmark). It joins, and
+    // her item keeps its client and stays without a typed code.
+    expect(await answer(aboutScarf.id, { answer: 'same_item', itemId: scarf.id })).toMatchObject({
+      status: 200,
+      body: { counts: { merged: 4, needsYou: 0 } },
+    });
+    const scarfShown = await api.call('getItem', { token, params: { itemId: scarf.id } });
+    expect(scarfShown.body.clientCode).toBeUndefined();
+    expect(scarfShown.body.listings.map((listing) => listing.marketplace).sort()).toEqual([
+      'depop',
+      'poshmark',
+    ]);
     // Every answer the app can send is one the server takes.
     expect(INSTALLED_APP.answers).toEqual(['same_item', 'new_item', 'skip']);
     expect(await questions()).toEqual([]);
     // No answer made an item, and none of hers is gone.
-    expect(await count()).toBe(4);
+    expect(await count()).toBe(5);
   });
 });

@@ -9,7 +9,7 @@ export { matchListing, titleSimilarity, titleWords } from './match.ts';
 export type { MatchCandidate, MatchListing, MatchResult } from './match.ts';
 export { HttpImportPhotoFetcher, importedPhoto, isPrivateAddress } from './photos.ts';
 export type { ImportedPhoto, ImportPhotoFetcher } from './photos.ts';
-export { candidateWhy, questionFacts, WHY_MAX_LENGTH } from './question-words.ts';
+export { candidateWhy, questionFacts, questionWords, WHY_MAX_LENGTH } from './question-words.ts';
 export type { CandidateFacts, QuestionFacts, QuestionStanding } from './question-words.ts';
 export { answerImportQuestion, AnswerRefusedError } from './resolve.ts';
 export type { AnswerRefusal, ImportAnswer } from './resolve.ts';

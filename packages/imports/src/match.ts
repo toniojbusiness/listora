@@ -10,10 +10,10 @@
  *    item's code is the one the seller set on it, else the one code its own listings carry in
  *    their text (`candidateCode`): an item the seller moved to its client by hand without typing
  *    its code is still found by the code its listing shows. That code is a key only: it finds
- *    an item, the match never writes it, and it rules no item out. A listing with a code is
- *    never an item the seller set another code on, however alike the two look: her codes say
- *    they are two items. Several items that one code names (two of the seller's listings carry
- *    it, and neither item has it set) go to the seller as a question.
+ *    an item, and the match never writes it. A listing with a code is never an item the seller
+ *    set another code on, however alike the two look: her codes say they are two items. Several
+ *    items that one code names (two of the seller's listings carry it, and neither item has it
+ *    set) go to the seller as a question.
  * 3. **By title and photos.** Otherwise each candidate is scored by how alike the titles are
  *    (the share of words they have in common) and how alike the closest pair of photos is (the
  *    perceptual hashes' Hamming distance). It is the same item only when both say so: a photo
@@ -21,7 +21,10 @@
  *    One such item is a match.
  * 4. **Ask when unsure.** Two such items, or an item that only one of them points to (the same
  *    photo with another title, the same title with other photos), go to the seller as a
- *    question with the closest few, best first. Never merged without being sure.
+ *    question with the closest few, best first. Never merged without being sure. Nor on looks
+ *    alone when the listing carries a code and the item's own listings carry another
+ *    (`carriesAnotherCode`): two codes are two garments or a typing slip, only the seller knows
+ *    which, and a wrong join would end one garment's listing when the other sells.
  * 5. Otherwise it is a new item.
  */
 import { hammingDistance } from '@listora/photos';
@@ -127,8 +130,7 @@ export function matchListing(
   }
   const words = titleWords(listing.title);
   const scored = candidates.flatMap((candidate) => {
-    // Another code the seller set on the item: her codes say it is another item. A code its
-    // listing text carries only finds an item (above), and never rules one out.
+    // Another code the seller set on the item: her codes say it is another item.
     if (code !== null && (candidate.clientCode ?? null) !== null) return [];
     const title = titleSimilarity(words, titleWords(candidate.title));
     const photo = closestPhotos(listing.photoHashes, candidate.photoHashes);
@@ -138,10 +140,12 @@ export function matchListing(
       normalized(listing.brand) !== normalized(candidate.brand);
     const samePhoto = photo !== null && photo <= SAME_PHOTO_BITS;
     const alikePhoto = photo !== null && photo <= ALIKE_PHOTO_BITS;
-    const sure =
+    const alike =
       !brandsDiffer &&
       ((samePhoto && title >= SAME_TITLE) || (alikePhoto && title >= NEARLY_SAME_TITLE));
-    const reason: MatchReason | null = sure
+    // Alike, but its own listings carry another code: the seller is asked, never joined.
+    const sure = alike && !(code !== null && carriesAnotherCode(candidate, code));
+    const reason: MatchReason | null = alike
       ? 'photo_and_title'
       : samePhoto || (alikePhoto && title >= SAME_TITLE)
         ? 'photo'
@@ -178,6 +182,18 @@ export function candidateCode(
   if (set !== null) return set;
   const [first, ...more] = candidate.listingCodes ?? [];
   return first !== undefined && more.length === 0 ? first : null;
+}
+
+/**
+ * Whether the item has no code set and its own listings carry a code, none of them `code`: a
+ * listing with `code` that looks like it is another garment, or one of the two codes is a slip.
+ */
+export function carriesAnotherCode(
+  candidate: Pick<MatchCandidate, 'clientCode' | 'listingCodes'>,
+  code: string,
+): boolean {
+  const carried = candidate.listingCodes ?? [];
+  return (candidate.clientCode ?? null) === null && carried.length > 0 && !carried.includes(code);
 }
 
 /**

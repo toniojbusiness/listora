@@ -11,10 +11,10 @@ import type {
 } from '@listora/api-contract';
 import type { DbExecutor, ListingImportEntryTable } from '@listora/db';
 import {
-  candidateWhy,
   importableMarketplaces,
   importWords,
   questionFacts,
+  questionWords,
   titleFrom,
   type ListingImportRow,
 } from '@listora/imports';
@@ -151,7 +151,7 @@ export async function importQuestions(
           .where('item_id', 'in', itemIds)
           .where('position', '=', 0)
           .execute();
-  // Where each item stands now, for the server's words under it (`candidateWhy`).
+  // Where each item stands now, for the server's words under it (`questionWords`).
   const facts = await questionFacts(db, { accountId: tenant.accountId, importId }, itemIds);
   const coverUrl = (itemId: string): string | null => {
     const cover = covers.find((photo) => photo.item_id === itemId);
@@ -164,9 +164,6 @@ export async function importQuestions(
       const item = items.find((found) => found.id === candidate.itemId);
       if (item === undefined) return [];
       const cover = coverUrl(item.id);
-      const stands = facts.items.get(item.id);
-      // A question about a listing that sold (a sale check's order), not one for sale.
-      const soldListing = entry.sale_event_id !== null;
       return [
         {
           itemId: item.id,
@@ -175,13 +172,7 @@ export async function importQuestions(
           ...(item.title === null ? {} : { title: item.title }),
           ...(cover === null ? {} : { coverPhotoUrl: cover }),
           reason: candidate.reason,
-          why: candidateWhy({
-            reason: candidate.reason,
-            marketplace: entry.marketplace,
-            soldListing,
-            standing: stands?.standing ?? 'free',
-            readOnly: facts.marketplaceReadOnly || (!soldListing && stands?.fromReadOnly === true),
-          }),
+          why: questionWords(entry, candidate, facts),
         },
       ];
     });

@@ -5,14 +5,18 @@
  * the item stands, and what choosing it does.
  */
 import { listingsTheReadDidNotShow } from '@listora/automation';
-import type { DbExecutor, Marketplace } from '@listora/db';
+import type { DbExecutor, ListingImportEntryTable, Marketplace } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { isReadOnlyMarketplace, listingIsReadOnly } from '@listora/operations';
+import { sql, type Selectable } from 'kysely';
 
-import type { MatchReason } from './match.ts';
+import { listingClientCode, type ListingText } from './client-code.ts';
+import { importedListingColumns } from './details.ts';
+import { carriesAnotherCode, type MatchReason } from './match.ts';
+import { listedListing } from './read-entry.ts';
 
 /** Where an item a question names stands on the question's marketplace. */
-export type QuestionStanding = 'free' | 'left' | 'listed_there' | 'sold';
+export type QuestionStanding = 'free' | 'unseen' | 'listed_there' | 'sold';
 
 export interface CandidateFacts {
   reason: MatchReason;
@@ -26,6 +30,12 @@ export interface CandidateFacts {
    * a read-only account (docs/features/read-only.md).
    */
   readOnly: boolean;
+  /**
+   * The listing carries one code and the item's own listing another, with none set on the
+   * item: two garments, or a typing slip. The words name both, so the seller sees why she is
+   * asked.
+   */
+  otherCode?: { listing: string; item: string };
 }
 
 const POINTS: Readonly<Record<MatchReason, string>> = {
@@ -41,7 +51,13 @@ export const WHY_MAX_LENGTH = 200;
 /** What points to the item, then where the item stands and what choosing it does. */
 export function candidateWhy(facts: CandidateFacts): string {
   const name = MARKETPLACE_NAMES[facts.marketplace];
-  const points = POINTS[facts.reason];
+  // Two codes: said first and short, so the words fit with what follows. Never for a sold
+  // listing, whose items are the ones its own code names.
+  const other = facts.soldListing ? undefined : facts.otherCode;
+  const points =
+    other === undefined
+      ? POINTS[facts.reason]
+      : `It looks the same, but its own listing says ${other.item}, not ${other.listing}`;
   if (facts.soldListing) {
     return facts.readOnly
       ? `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. ${name} is read only, so end its other listings yourself.`
@@ -54,8 +70,8 @@ export function candidateWhy(facts: CandidateFacts): string {
         : `${points}. It already sold. Choose it if this is the same garment, and Listora takes this listing down.`;
     case 'listed_there':
       return `${points}. It already has a ${name} listing that is still up.`;
-    case 'left':
-      return `${points}. Its ${name} listing is no longer in your shop, so this may be the same item, listed again.`;
+    case 'unseen':
+      return `${points}. Listora is checking whether its ${name} listing is gone, so it can't join this one yet.`;
     case 'free':
       return points;
   }
@@ -65,7 +81,57 @@ export function candidateWhy(facts: CandidateFacts): string {
 export interface QuestionFacts {
   /** The import's marketplace is read only for the account. */
   marketplaceReadOnly: boolean;
-  items: Map<string, { standing: QuestionStanding; fromReadOnly: boolean }>;
+  items: Map<
+    string,
+    {
+      standing: QuestionStanding;
+      fromReadOnly: boolean;
+      /** The code the seller set on it, and the codes its own listings carry. */
+      clientCode: string | null;
+      listingCodes: string[];
+    }
+  >;
+}
+
+/**
+ * The words under one item of a question: `candidateWhy` of where the item stands now and of
+ * the codes the question's listing and the item's own listings carry.
+ */
+export function questionWords(
+  entry: Pick<Selectable<ListingImportEntryTable>, 'marketplace' | 'listing' | 'sale_event_id'>,
+  candidate: { itemId: string; reason: MatchReason },
+  facts: QuestionFacts,
+): string {
+  const item = facts.items.get(candidate.itemId);
+  // A question about a listing that sold (a sale check's order), not one for sale.
+  const soldListing = entry.sale_event_id !== null;
+  const code = questionListingCode(entry);
+  const other = item?.listingCodes[0];
+  return candidateWhy({
+    reason: candidate.reason,
+    marketplace: entry.marketplace,
+    soldListing,
+    standing: item?.standing ?? 'free',
+    readOnly: facts.marketplaceReadOnly || (!soldListing && item?.fromReadOnly === true),
+    ...(code !== null && item !== undefined && other !== undefined && carriesAnotherCode(item, code)
+      ? { otherCode: { listing: code, item: other } }
+      : {}),
+  });
+}
+
+/** The client code the question's listing carries, as the import read it. */
+function questionListingCode(
+  entry: Pick<Selectable<ListingImportEntryTable>, 'marketplace' | 'listing'>,
+): string | null {
+  const read = listedListing(entry.listing);
+  if (read !== null) {
+    return listingClientCode(importedListingColumns(entry.marketplace, read))?.code ?? null;
+  }
+  // A sold listing known by its order line alone: its title.
+  const { title } = entry.listing as { title?: unknown };
+  return typeof title === 'string'
+    ? (listingClientCode({ title, description: null, sku: null })?.code ?? null)
+    : null;
 }
 
 /** Where each of `itemIds` stands for the import's questions, as it is now. */
@@ -86,10 +152,24 @@ export async function questionFacts(
   const [marketplaceReadOnly, items, live, readOnlyOf] = await Promise.all([
     isReadOnlyMarketplace(db, { accountId: question.accountId, marketplace: read.marketplace }),
     db
-      .selectFrom('inventory_item')
-      .select(['id', 'status'])
-      .where('account_id', '=', question.accountId)
-      .where('id', 'in', [...itemIds])
+      .selectFrom('inventory_item as item')
+      .select((eb) => [
+        'item.id',
+        'item.status',
+        'item.client_code',
+        eb
+          .selectFrom('marketplace_listing as written')
+          .select(
+            sql<ListingText[]>`coalesce(jsonb_agg(jsonb_build_object(
+              'title', written.title, 'description', written.description, 'sku', written.external_sku
+            )), '[]')`.as('texts'),
+          )
+          .whereRef('written.account_id', '=', 'item.account_id')
+          .whereRef('written.item_id', '=', 'item.id')
+          .as('listingTexts'),
+      ])
+      .where('item.account_id', '=', question.accountId)
+      .where('item.id', 'in', [...itemIds])
       .execute(),
     db
       .selectFrom('marketplace_listing')
@@ -108,7 +188,7 @@ export async function questionFacts(
       .where(listingIsReadOnly('listing'))
       .execute(),
   ]);
-  const left =
+  const absent =
     live.length === 0
       ? new Set<string>()
       : await listingsTheReadDidNotShow(db, {
@@ -129,10 +209,26 @@ export async function questionFacts(
           ? 'sold'
           : listingId === undefined
             ? 'free'
-            : left.has(listingId)
-              ? 'left'
+            : absent.has(listingId)
+              ? 'unseen'
               : 'listed_there';
-        return [item.id, { standing, fromReadOnly: fromReadOnly.has(item.id) }];
+        const listingCodes = [
+          ...new Set(
+            (item.listingTexts ?? []).flatMap((text) => {
+              const code = listingClientCode(text);
+              return code === null ? [] : [code.code];
+            }),
+          ),
+        ];
+        return [
+          item.id,
+          {
+            standing,
+            fromReadOnly: fromReadOnly.has(item.id),
+            clientCode: item.client_code,
+            listingCodes,
+          },
+        ];
       }),
     ),
   };
