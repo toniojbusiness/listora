@@ -109,7 +109,10 @@ describe('worker feature discovery', () => {
   });
 
   it('registers every feature job under its task name', () => {
-    const { tasks, scheduledTasks, crontab } = collectWorkerJobs(WORKER_FEATURES, context);
+    const { tasks, urgentTasks, scheduledTasks, crontab } = collectWorkerJobs(
+      WORKER_FEATURES,
+      context,
+    );
     expect(Object.keys(tasks).sort()).toEqual(
       [
         ACCOUNT_DELETION_TASK,
@@ -124,12 +127,14 @@ describe('worker feature discovery', () => {
         THUMBNAIL_REFRESH_TASK,
         PUSH_TASK,
         BACKGROUND_PUSH_TASK,
-        SALE_ORDER_TASK,
         SOLD_ITEM_PHOTOS_TASK,
         SALE_FEES_TASK,
         TRUST_METRICS_TASK,
       ].sort(),
     );
+    // A found sale is recorded in a pool of its own: its delists start only then, so it never
+    // waits behind photos, analyses, or an import's settling.
+    expect(Object.keys(urgentTasks)).toEqual([SALE_ORDER_TASK]);
     expect(scheduledTasks.map(({ name }) => name)).toEqual([
       AI_SPEND_CHECK_TASK,
       AUTO_DELIST_SLA_TASK,
@@ -177,6 +182,12 @@ describe('worker feature discovery', () => {
           feature('a', { tasks: { shared: run } }),
           feature('b', { scheduledTasks: [{ name: 'shared', schedule: '* * * * *', run }] }),
         ],
+        context,
+      ),
+    ).toThrow('Worker features a and b both define the task shared');
+    expect(() =>
+      collectWorkerJobs(
+        [feature('a', { tasks: { shared: run } }), feature('b', { urgentTasks: { shared: run } })],
         context,
       ),
     ).toThrow('Worker features a and b both define the task shared');

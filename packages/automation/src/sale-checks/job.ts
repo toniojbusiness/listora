@@ -470,7 +470,11 @@ async function recordOrders(
         await queueSoldItemPhotos(trx, { ...key, marketplace, runId: prepared.runId }, order);
         return;
       }
-      await queueSaleOrder(trx, { accountId: key.accountId, inboundEventId: event.id });
+      await queueSaleOrder(
+        trx,
+        { accountId: key.accountId, inboundEventId: event.id },
+        { connectionId: key.connectionId, soldAt: order.soldAt, shipped: order.shipped },
+      );
       added.push(order);
     });
   }
