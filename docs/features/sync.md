@@ -3,13 +3,16 @@
 The seller sees Listora bring in their marketplaces: **Sync now** (and a pull to refresh on Today
 and Sales) asks for read-only checks of every linked marketplace at once, an indicator says what
 the phone is doing and what each check found, and Link accounts says when each marketplace last
-synced. The app syncs once when it opens and otherwise only when the seller asks: nothing reads a
-marketplace that runs on the iPhone on a timer.
+synced. The app syncs once when it opens and whenever the seller asks. While it then stays open,
+Listora reads its marketplaces' sales and listings again every 10 to 15 minutes without being
+asked ([While the app stays open](#while-the-app-stays-open)), so a sale made meanwhile shows on
+its own.
 
 | Where                                                              | What                                                               |
 | ------------------------------------------------------------------ | ------------------------------------------------------------------ |
 | `apps/api/src/sync/`                                               | `requestSync` and `getSyncStatus`: the checks asked for, the words |
 | `packages/automation/src/sale-checks/schedule.ts`, `offers/`       | The sale check and offer read a sync asks for                      |
+| `packages/automation/src/phone/open-app-reads.ts`, `dispatch.ts`   | The reads asked of a device whose app stays open, and their rule   |
 | `SyncFeature` (iOS): `SyncModel`, `SyncIndicator`, `SyncNowButton` | The indicator, Sync now, the sync on opening the app               |
 | `Core/Sync/MarketplaceSync.swift`                                  | What Today, Sales, and Link accounts use of the sync               |
 
@@ -41,13 +44,94 @@ read nothing twice.
 Every read is a read: a read-only connection ([read-only.md](read-only.md)) is synced like any
 other, and nothing a sync queues can change a marketplace.
 
-**Never on a timer.** The dispatcher queues the due sale checks of cloud connections only, and no
-longer asks for offer reads every hour. A connection that runs on the phone is read when the
-seller opens the app (one sync per launch), taps Sync now, or pulls to refresh; and when
-something asks for a check (a forwarded sale email, an accepted offer, linking). Its schedule's
-due time still marks its checks overdue when the app has not been opened, which asks the seller
-to open Listora ([activity.md](activity.md)). eBay through its API is not part of a sync: its
-order poll runs every 5 minutes on the server ([ebay-notifications.md](ebay-notifications.md)).
+**When a marketplace that runs on the device is read.** When the seller opens the app (one sync
+per launch), taps Sync now, or pulls to refresh; when something asks for a check (a forwarded
+sale email, an accepted offer, linking); and every 10 to 15 minutes while the app stays open
+(below). Never while the app is closed: the device runs every step, and its schedule's due time
+then marks its checks overdue, which asks the seller to open Listora
+([activity.md](activity.md)). The dispatcher queues the due sale checks of cloud connections on
+their own schedule, and offers are read only when the seller asks ([offers.md](offers.md)). eBay
+through its API is not part of a sync: its order poll runs every 5 minutes on the server
+([ebay-notifications.md](ebay-notifications.md)).
+
+## While the app stays open
+
+Until 2026-12-16 nothing read a marketplace that runs on the device unless the seller asked, so
+an app left open (a seller packing orders with Listora beside them) showed no sale made
+meanwhile, and its delists elsewhere did not start, until the next tap. The owner reversed that
+choice. Now, every minute, the worker's dispatcher (`AutomationDispatcher`,
+`phone/open-app-reads.ts`) asks each device whose app is open for the reads that are due on the
+marketplaces that run on it:
+
+- **a sale check**, 10 to 15 minutes after the marketplace's last sale check started;
+- **a read of the listings** (an import), 10 to 15 minutes after its last import started, once
+  that one finished.
+
+They are the same read-only phone work a sync queues. Queued work wakes the open app's wait
+(`waitForPhoneWork`, [phone-execution.md](phone-execution.md)), so the device runs it within a
+second. The installed app needs no change: its indicator says "Checking Depop sales..." while
+the device works, and Today and Sales read their data again when it ends. Offers are not part of
+it.
+
+The rules:
+
+- **Only a device that waits.** The open app waits for work, one wait after another, each at
+  most 20 seconds. Every wait notes its time on the device (`app_device.waiting_at`,
+  `notePhoneWaiting`), and a device whose last wait is older than 45 seconds
+  (`PHONE_WAITING_WINDOW_MS`) is not open: nothing is queued for it. A claim does not count,
+  since the app also claims while it is closed (a background refresh, overnight on the charger).
+- **Only reads that are live for the seller**: verified on the marketplace
+  ([verified-features.md](verified-features.md)) or the account is in Test mode
+  ([test-mode.md](test-mode.md)), exactly as for a sync. A connection that needs a relink, and
+  one that runs in the cloud, are left alone.
+- **Never twice at once.** A sale check that already waits for the device stays the one, and an
+  import under way is never started again. A marketplace whose listings were never read has no
+  read of them here: its first import is linking's or a sync's.
+- **Read only.** Both are reads, so a read-only connection ([read-only.md](read-only.md)) is read
+  like any other, and nothing here can change a marketplace.
+- **The interval** is one value, `OPEN_APP_READ_INTERVAL_MS` (10 to 15 minutes). Long enough
+  that a sale shows, and its delists start, within a quarter of an hour; no shorter because every
+  sale check is a visit in the seller's own session, one of their 30 runs an hour, and a person
+  watching their shop does not reload its sold page more often. Each wait is drawn anew between
+  the two from the connection and the time of its last read (`openAppReadDelayMs`), so shops
+  whose apps opened in the same minute drift apart instead of all being read in the same one.
+- **A failed read** is recorded as any is: it counts toward the owner's alert
+  ([read-health.md](read-health.md)), and the next one comes with the next interval.
+
+### Inside the run limits, and behind the seller
+
+Every read is a run counted against the seller's runs per hour and per day on that marketplace
+(30 and 200 by default, [automation.md](automation.md)). The seller's own Sync now, listing
+changes, and the delists after a sale need the same runs, and a read over the limit fails where
+the seller sees it ("Couldn't check sales."). So these reads take only what is spare
+(`openAppReadsThatFit`):
+
+- **Half is never theirs.** They may fill the hour and the day only to half of the limit
+  (`OPEN_APP_RUN_SHARE`: 15 an hour, 100 a day), counting every run of the connection, the
+  seller's own included. At or above half, nothing is asked for.
+- **The sale check first.** It is one run, and it is what shows a sale. Six an hour at most.
+- **The listings only when the whole read fits.** A read of the listings is one run per page of
+  the shop (24 listings a page on Depop, 48 on Poshmark), as its last read took. It is asked for
+  only when all its pages fit in the half and still leave the hour's sale checks their room (and
+  half of the day's share).
+
+What that gives on the default limits, with the app open and nothing else running:
+
+| Listings on Depop | Pages | Sale check         | Listings read                         |
+| ----------------- | ----- | ------------------ | ------------------------------------- |
+| up to 24          | 1     | every 10 to 15 min | with every sale check                 |
+| up to 72          | 3     | every 10 to 15 min | about every 20 minutes                |
+| up to 216         | 9     | every 10 to 15 min | about once an hour, 5 times a day     |
+| more              | 10+   | every 10 to 15 min | when the app opens or the seller asks |
+
+Where the listings are read too, the day's half is used after about 11 hours of an app open
+without a break, and the reads rest until earlier runs are a day old; opening the app and Sync
+now read as always.
+
+**Sync now beside it.** A tap never finds the limit spent by these reads: half of each limit is
+left, and every run the seller makes counts before the next read is asked for. A tap within 2
+minutes of a sale check shows what that check found instead of reading the sold page again
+(`SYNC_MIN_GAP_MS`), as a second tap always has.
 
 ## What the seller sees
 
@@ -89,7 +173,21 @@ In the app (`SyncModel`):
   change it queued; listings imported on the first sync when none were, never twice at once, and
   again once the last import finished; the words of what a sync found and of a failure; another
   account sees nothing.
-- No timer (`packages/automation/src/phone/work.int.test.ts`): offer reads only when asked.
+- Offers only when asked (`packages/automation/src/phone/work.int.test.ts`).
+- While the app stays open:
+  - the rule (`packages/automation/src/phone/open-app-reads.test.ts`): each wait within 10 to 15
+    minutes and spread across them; what fits in half of the hour and the day, the sale check
+    first; a day of an open app for shops of 1 to 12 pages;
+  - the reads asked for (`open-app-reads.int.test.ts`): due once the wait passed and not before;
+    nothing for a device that does not wait (never waited, waited a minute ago, a claim only,
+    another device), a marketplace in the cloud, one that needs a relink, or a read that is not
+    live for the seller; nothing twice; a read-only shop read like any other; the reads stop at
+    half of the hour and of the day;
+  - end to end as the installed app (`apps/api/src/sync/open-app.int.test.ts`, the API's routes,
+    the fake Depop site, the phone runtime in headless Chromium, the dispatcher on the test's
+    clock, the worker's jobs): a sale made on Depop and a listing added there while the app
+    waits are in Listora within one interval with no tap; nothing for an app that was closed;
+    with 12 runs an hour, the reads stop at 6 and the seller's Sync now still reads everything.
 - App (`SyncFeatureTests`): the indicator's lines while the phone works and after, a result that
   goes and a failure that stays with Try again, Listora unreachable, one sync on opening, none
   signed out, how long it follows; `LastSyncedTests` for Link accounts; the run's purpose in the
@@ -100,7 +198,17 @@ In the app (`SyncModel`):
 Migration `20261028134627_sale_check_sync`: `sale_check_schedule.next_reason` and
 `sale_check_run.reason` gain `sync`.
 
+Migration `20261216001000_app_device_waiting`: `app_device.waiting_at`, when the open app last
+waited for work on the device. A sale check asked for while the app stays open runs with the
+schedule's own reason (`scheduled`, or `retry` after a failed one), never `sync`.
+
 ## Open items
 
 - The indicator shows on Today and Sales; the item screen keeps its own progress card.
+- A read of the listings costs one run per page, so a shop above about 216 Depop listings has
+  its listings read only when the app opens or the seller asks, not while the app stays open.
+  Counting an import's pages as one visit, or a higher limit, would change that; both are
+  decisions about how hard Listora reads a marketplace.
+- Nothing is read while the app is closed. Forwarded sale emails and notifications are how
+  Listora reaches the seller then ([email-sales.md](email-sales.md), [push.md](push.md)).
 - eBay through its API has no "Last synced" yet: its order poll keeps no record per connection.

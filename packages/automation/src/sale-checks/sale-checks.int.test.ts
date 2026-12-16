@@ -26,6 +26,7 @@ import { FakeAutomationSite } from '../fake-site/fake-site.ts';
 import { openRunnerPresence, type RunnerLauncher } from '../launcher.ts';
 import { linkAutomationSession } from '../link.ts';
 import type { AutomationProfile } from '../profiles.ts';
+import { loadAutomationSettings } from '../settings.ts';
 import { fakeSiteProfile, silentLogger, stubPhotos, testRunner } from '../test-support.ts';
 import { PUSH_TASK } from '@listora/push';
 
@@ -922,6 +923,9 @@ describe('sale checks (real Postgres, headless Chromium)', () => {
       logger: silentLogger,
       adapters,
       deferUnsupportedMs: SETTINGS.maxIntervalMs,
+      // No app is open here: its reads are in phone/open-app-reads.int.test.ts.
+      profiles: loadAutomationSettings({}).profiles,
+      startListingRead: () => Promise.resolve(false),
     });
     // Poshmark has no adapter here that reads orders: its check is put off, not queued.
     const poshmark = await linkAutomationSession(

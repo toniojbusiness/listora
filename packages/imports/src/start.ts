@@ -127,3 +127,22 @@ export async function startListingImport(
     return created;
   });
 }
+
+/**
+ * Starts an import of the seller's listings unless Listora can't read them now (one is under
+ * way, the marketplace is not linked, or its imports are not shown to the account); returns
+ * whether it started one. For the reads nobody asked for by hand: the worker's dispatcher reads
+ * an open app's marketplaces again (docs/features/sync.md).
+ */
+export async function startListingImportIfIdle(
+  executor: DbExecutor,
+  request: { accountId: string; marketplace: Marketplace },
+): Promise<boolean> {
+  try {
+    await startListingImport(executor, request);
+    return true;
+  } catch (error) {
+    if (error instanceof ImportRefusedError) return false;
+    throw error;
+  }
+}

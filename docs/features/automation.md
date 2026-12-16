@@ -182,8 +182,9 @@ from the app
   fan-out decides from each listing's capabilities whether it is marked sold or ended, and only
   the worker's adapters include the API adapters. A connection that runs on the seller's iPhone is
   checked when the seller syncs (opening the app, Sync now, a pull to refresh,
-  [sync.md](sync.md)), never on a timer; its schedule's due time still says when its checks
-  become overdue. In the cloud, the next check is due when the expected sales since now reach what an average
+  [sync.md](sync.md)) and every 10 to 15 minutes while the app stays open
+  ([sync.md](sync.md#while-the-app-stays-open)), never while it is closed; its schedule's due
+  time still says when its checks become overdue. In the cloud, the next check is due when the expected sales since now reach what an average
   default interval holds (`interval.ts`): every 12 hours by default, sooner over the hours and
   days the seller's sales on that marketplace usually happen and while items are hot, later when
   idle, within `SALE_CHECK_MIN_HOURS` and `SALE_CHECK_MAX_HOURS`. A forwarded sale email that

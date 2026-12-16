@@ -18,6 +18,7 @@ import {
 } from '@listora/automation';
 import { createOAuthClients, createTokenVault } from '@listora/connections';
 import { createDatabase } from '@listora/db';
+import { startListingImportIfIdle } from '@listora/imports';
 import { createMarketplaceAdapters, useMarketplaceFeatures } from '@listora/marketplaces';
 import { scaledRetryPolicy, startOperationWorker } from '@listora/operations';
 import { limitImageThreads } from '@listora/photos';
@@ -79,6 +80,8 @@ const dispatcher = new AutomationDispatcher({
   logger,
   adapters,
   deferUnsupportedMs: config.automation.saleChecks.maxIntervalMs,
+  profiles: config.automation.profiles,
+  startListingRead: (target) => startListingImportIfIdle(db, target),
 });
 
 try {

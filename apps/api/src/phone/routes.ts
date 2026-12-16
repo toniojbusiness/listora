@@ -9,6 +9,7 @@ import {
   answerPhoneCall,
   claimPhoneRun,
   nextPhoneClaimSeconds,
+  notePhoneWaiting,
   PhoneCallConflictError,
   PhoneRunGoneError,
   PHONE_RUNTIME_VERSION,
@@ -74,6 +75,9 @@ export function registerPhoneRoutes(app: FastifyInstance, deps: PhoneRouteDepend
     const phone = available(deps);
     const device = await findDevice(db, tenant, query.installationId);
     if (device === undefined) throw notFound('Device');
+    // Only the open app waits: while it does, its marketplaces are read again every 10 to 15
+    // minutes without the seller asking (docs/features/sync.md, "While the app stays open").
+    await notePhoneWaiting(db, { accountId: tenant.accountId, deviceId: device.id });
     // The wait ends when the app gives up on it (its connection closes).
     const gone = new AbortController();
     const abort = (): void => {
