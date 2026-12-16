@@ -1216,7 +1216,9 @@ public enum Operations {
             public struct Query: Sendable, Hashable {
                 /// Only items in one of these statuses. An item given back to its client (`returnedOn`)
                 /// is not stock, so it is in none of `draft`, `ready`, and `listed`, whatever its own
-                /// `status` says; without this filter it is listed like any other item.
+                /// `status` says; without this filter it is listed like any other item. The filter goes
+                /// by the stored status, so `shipped` picks the items whose sale shipped, which the
+                /// answer reports as `sold` (`KnownItemStatus`).
                 ///
                 ///
                 /// - Remark: Generated from `#/paths/v1/items/GET/query/status`.
