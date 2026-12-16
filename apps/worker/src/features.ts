@@ -35,6 +35,11 @@ export interface WorkerContext {
 export interface WorkerJobs {
   /** Jobs by task name, run in the worker's task pool. */
   tasks?: Record<string, WorkerTask>;
+  /**
+   * Jobs by task name that never wait behind the task pool (photos, analyses, an import's
+   * settling): they run in a pool of their own. For work a delist waits on only.
+   */
+  urgentTasks?: Record<string, WorkerTask>;
   /** Recurring jobs, also in the task pool. */
   scheduledTasks?: readonly ScheduledTask[];
   /** Graphile crontab lines that schedule this feature's `tasks` (one job per tick). */
@@ -82,6 +87,7 @@ export function collectWorkerJobs(
   context: WorkerContext,
 ): {
   tasks: Record<string, WorkerTask>;
+  urgentTasks: Record<string, WorkerTask>;
   scheduledTasks: ScheduledTask[];
   crontab: string[];
   /** Every feature's `start`, in feature order. */
@@ -89,6 +95,7 @@ export function collectWorkerJobs(
 } {
   const owners = new Map<string, string>();
   const tasks: Record<string, WorkerTask> = {};
+  const urgentTasks: Record<string, WorkerTask> = {};
   const scheduledTasks: ScheduledTask[] = [];
   const crontab: string[] = [];
   const starts: (() => Promise<void>)[] = [];
@@ -105,6 +112,10 @@ export function collectWorkerJobs(
       claim(task, name);
       tasks[task] = run;
     }
+    for (const [task, run] of Object.entries(jobs.urgentTasks ?? {})) {
+      claim(task, name);
+      urgentTasks[task] = run;
+    }
     for (const scheduled of jobs.scheduledTasks ?? []) {
       claim(scheduled.name, name);
       scheduledTasks.push(scheduled);
@@ -112,7 +123,7 @@ export function collectWorkerJobs(
     crontab.push(...(jobs.crontab ?? []));
     if (jobs.start !== undefined) starts.push(jobs.start);
   }
-  return { tasks, scheduledTasks, crontab, starts };
+  return { tasks, urgentTasks, scheduledTasks, crontab, starts };
 }
 
 /** The features of this worker, found once when the module loads. */

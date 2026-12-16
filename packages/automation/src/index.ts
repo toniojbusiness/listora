@@ -233,6 +233,7 @@ export type { SaleCheckOrderRecord } from './sale-checks/job.ts';
 export {
   isSaleOrderJobPayload,
   orderEventPayload,
+  queueSaleOrder,
   recordSaleOrder,
   SALE_ORDER_TASK,
 } from './sale-checks/orders.ts';
