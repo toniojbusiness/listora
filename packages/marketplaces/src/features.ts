@@ -54,6 +54,11 @@ export interface FeatureEvidence {
   passedOn: string;
   /** What the run read or did, without any seller's data. */
   run: string;
+  /**
+   * What no live run has shown yet, for a feature the owner turned on ahead of its full live
+   * run (docs/features/verified-features.md, "Poshmark's reads"). Absent once a run proved it.
+   */
+  stillToProve?: string;
 }
 
 type VerifiedFeatures = Readonly<
@@ -89,7 +94,26 @@ export const VERIFIED_FEATURES: VerifiedFeatures = {
       run: "A rule's drop on the captain's test shop showed a day ahead, then the schedule ran it to the rule's floor, confirmed by read-back, and queued no more past the floor or the daily cap.",
     },
   },
-  poshmark: {},
+  // Poshmark's three reads are on for every seller by the owner's decision of 2026-12-15, two
+  // of them ahead of their full live run: each entry says what ran live and what is still to
+  // prove (docs/features/verified-features.md, "Poshmark's reads"). Nothing that writes to
+  // Poshmark by itself is here: no refresh, no offers or answers, no price drops.
+  poshmark: {
+    sales_history: {
+      passedOn: '2026-12-16',
+      run: "A read-only history read on the seller's device read a real closet's sold listings: 14 sold orders on one page, each with its listing, sale day, and price, and no error.",
+    },
+    sale_checks: {
+      passedOn: '2026-12-16',
+      run: "The sale check's own script read a real closet's sold page on the seller's device (the history read: 14 sold orders, no error).",
+      stillToProve: 'No check has found a new Poshmark sale live yet.',
+    },
+    listing_import: {
+      passedOn: '2026-10-27',
+      run: "The import's read ran to its end on the captain's closet, which had no listings for sale; a closet record's shape was read on a public page.",
+      stillToProve: 'No closet with listings for sale has been imported live yet.',
+    },
+  },
   mercari: {
     sales_history: {
       passedOn: '2026-10-27',

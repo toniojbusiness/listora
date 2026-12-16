@@ -1,8 +1,8 @@
 /**
  * The marketplace feature gate in the API (docs/features/verified-features.md), on real
  * Postgres, with the features that passed live (every deployment's set): the app is told each
- * marketplace's verified features; a feature not verified (Poshmark's offers and sales today,
- * offer answers everywhere) queues no check, and shows no row, button, or error anywhere the
+ * marketplace's verified features; a feature not verified (Poshmark's offers and every read of
+ * Vinted today, offer answers everywhere) queues no check, and shows no row, button, or error anywhere the
  * seller looks (Sync, Tasks, Import listings); and a failed read of a verified feature carries no
  * error for the seller. Revise (editing a live listing's details) is offered nowhere and refused
  * before it is queued, while the item and draft listings stay editable.
@@ -117,7 +117,8 @@ describe('marketplace features (real Postgres, verified features)', () => {
           'price_drops',
         ],
       },
-      { marketplace: 'poshmark', features: [] },
+      // Poshmark's three reads, and nothing that writes there by itself.
+      { marketplace: 'poshmark', features: ['sales_history', 'sale_checks', 'listing_import'] },
       { marketplace: 'mercari', features: ['sales_history', 'sale_checks', 'listing_import'] },
       // Vinted is assisted only: none of its automation has passed live.
       { marketplace: 'vinted', features: [] },
@@ -128,21 +129,24 @@ describe('marketplace features (real Postgres, verified features)', () => {
   });
 
   it('syncs only the verified reads, and leaves a marketplace with none out of the sync', async () => {
-    const { token, phoneWork } = await seller(['depop', 'poshmark', 'mercari']);
+    const { token, phoneWork } = await seller(['depop', 'poshmark', 'mercari', 'vinted']);
     const synced = await api.call('requestSync', { token });
     expect(synced.status).toBe(200);
-    // Poshmark's sale checks, offer reads, and imports never passed live: nothing of it is
-    // queued or shown.
+    // Poshmark's sales and listings are read, its offers are not: its offer read never passed
+    // live. No read of Vinted has, so nothing of it is queued or shown.
     expect(await phoneWork()).toEqual([
       'depop:listing_import',
       'depop:offer_check',
       'depop:sale_check',
       'mercari:listing_import',
       'mercari:sale_check',
+      'poshmark:listing_import',
+      'poshmark:sale_check',
     ]);
-    expect(synced.body.data.map((sync) => sync.marketplace)).toEqual(['depop', 'mercari']);
+    const read = ['depop', 'mercari', 'poshmark'];
+    expect(synced.body.data.map((sync) => sync.marketplace)).toEqual(read);
     const status = await api.call('getSyncStatus', { token });
-    expect(status.body.data.map((sync) => sync.marketplace)).toEqual(['depop', 'mercari']);
+    expect(status.body.data.map((sync) => sync.marketplace)).toEqual(read);
   });
 
   it('reads no hidden offers, and a failed read reaches the seller as no error', async () => {
@@ -177,8 +181,14 @@ describe('marketplace features (real Postgres, verified features)', () => {
     const checks = await api.call('listOfferChecks', { token });
     expect(checks.body.data).toEqual([{ marketplace: 'depop', status: 'failed' }]);
     expect(JSON.stringify(checks.body)).not.toContain("couldn't");
+    // Poshmark is in the status for its sales and listings; its hidden offer read's failure is
+    // no part of it.
     const status = await api.call('getSyncStatus', { token });
-    expect(status.body.data.map((sync) => sync.marketplace)).toEqual(['depop']);
+    expect(status.body.data.map((sync) => sync.marketplace)).toEqual(['depop', 'poshmark']);
+    expect(JSON.stringify(status.body)).not.toContain("couldn't");
+    expect(status.body.data.find((sync) => sync.marketplace === 'poshmark')?.state).toBe(
+      'not_synced',
+    );
   });
 
   it('shows no answers where they never passed live, refuses one, and hides a hidden marketplace’s offers', async () => {
@@ -216,15 +226,17 @@ describe('marketplace features (real Postgres, verified features)', () => {
   });
 
   it('offers imports only from marketplaces whose imports passed live', async () => {
-    const { token } = await seller(['depop', 'poshmark', 'mercari']);
+    const { token } = await seller(['depop', 'poshmark', 'mercari', 'vinted']);
     const listed = await api.call('listListingImports', { token });
     expect(listed.body.marketplaces.map((entry) => entry.marketplace)).toEqual([
       'depop',
+      'poshmark',
       'mercari',
     ]);
+    // Vinted's import is built and has not run live.
     const refused = await api.call('startListingImport', {
       token,
-      body: { marketplace: 'poshmark' },
+      body: { marketplace: 'vinted' },
     });
     expect(refused.status).toBeGreaterThanOrEqual(400);
   });

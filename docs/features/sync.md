@@ -29,7 +29,10 @@ connection that works), read-only:
 - **Offers**: a read of the buyers' offers (`requestOfferChecks`, [offers.md](offers.md)).
 
 Each read happens only where it passed live ([verified-features.md](verified-features.md)):
-Depop's sales, offers, and listings, and Mercari's sales and listings. Nothing of Poshmark is read.
+Depop's sales, offers, and listings, and Mercari's and Poshmark's sales and listings
+(Poshmark's by the owner's decision,
+[verified-features.md](verified-features.md#poshmarks-reads-on-by-the-owners-decision)).
+Poshmark's offers are not read.
 A marketplace with no verified read is not part of a sync, and its status is not shown.
 
 - **Listings**: an import ([imports.md](imports.md)), which brings in what was listed there
