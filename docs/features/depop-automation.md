@@ -73,6 +73,12 @@ switch needs no data migration ([depop.md](depop.md), "SKUs are listing ids").
   listing the seller marked as sold has no receipt: it sold somewhere else. Each line's listing
   (its slug, text, photos, and size) comes from the seller's sold listings, for the sold item
   Listora makes of a sale it had no listing for ([sales.md](sales.md#sales-history)).
+- Once per connection a sale check also returns the listings the seller marked as sold by hand
+  (`readSold` in `sales.ts`, the `sold` script, [sales.md](sales.md#sold-outside-the-marketplace)):
+  the same pass over her sold listings, read to its end instead of stopping at the receipts'
+  products, takes each one whose status is `MARKED_AS_SOLD` and that no receipt of the read
+  names, as the list shows it, with Depop's last change time as when she marked it. Nothing of
+  a sale comes with it: Depop has none.
 - **Boost is never turned on.** The sell form's "Boost your listing" adds a 12% fee when the item
   sells. Listora turns it off if Depop drew it on (a test listing on the captain's account once
   came out boosted), and checks it is off before posting.
