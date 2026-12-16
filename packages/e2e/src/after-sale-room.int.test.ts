@@ -22,7 +22,7 @@ import { join } from 'node:path';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from 'vitest';
 
-import { AUTOMATION_DISPATCH_TASK, PHONE_RUNTIME_VERSION } from '@listora/automation';
+import { AUTOMATION_DISPATCH_TASK, PHONE_RUNTIME_VERSION, reservedRuns } from '@listora/automation';
 import { TestPhone } from '@listora/automation/testing';
 import { addJob } from '@listora/db';
 
@@ -343,6 +343,15 @@ describe('room for the delist after a sale (the local stack: real API and worker
       listings: await listingRows(),
     };
     const full = await countedRuns();
+    // The hour is used up to the runs kept for a delist after a sale, and no further: the
+    // second Sync now's sales and offers were read, and its listing pages wait.
+    expect(full).toHaveLength(RUNS_PER_HOUR - reservedRuns(RUNS_PER_HOUR));
+    expect(
+      full
+        .slice(-2)
+        .map((run) => run.purpose)
+        .sort(),
+    ).toEqual(['offer_check', 'sale_check']);
 
     // The second read of her listings still has a page to read, which waits for the device.
     // While the app is busy elsewhere for a moment, the jacket sells on eBay: Listora learns of
@@ -381,7 +390,8 @@ describe('room for the delist after a sale (the local stack: real API and worker
           .where('listing_id', '=', onDepop.id)
           .where('origin', '=', 'auto_delist')
           .executeTakeFirst(),
-      (op) => op !== undefined && op.status !== 'queued' && op.status !== 'running',
+      // Until it ended there, or was put off: a step under way or a read-back to come is neither.
+      (op) => op !== undefined && !['queued', 'running', 'verifying'].includes(op.status),
       'the delist on Depop to run',
     );
     await settled();
