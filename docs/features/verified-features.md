@@ -122,8 +122,8 @@ The tests run like this:
 ## The verified list and its evidence
 
 Only live runs on real accounts count here. A run on a fake site or a recorded page doesn't. A
-write ran only on the captain's own accounts. Tristin's Depop shop was only ever read. Two rows
-are on without that run, by the owner's decision, and say so.
+write ran only on the captain's own accounts. A seller's live Depop shop was only ever read. Two
+rows are on without that run, by the owner's decision, and say so.
 
 | Marketplace | Feature                           | Verdict                                                                                                                                                                                                                                                                                                                                                                               |
 | ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
