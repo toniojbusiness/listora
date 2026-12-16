@@ -1,12 +1,13 @@
 /**
  * The worker's side of browser automation (decision D1), run every minute as a scheduled task:
  *
- * 1. adds the job of every sale check that is due (sale-checks/schedule.ts);
- * 2. starts the browser runner when automated work waits and no runner is alive (an automated
+ * 1. adds the job of every sale check that is due in the cloud (sale-checks/schedule.ts);
+ * 2. asks each device whose app is open to read its marketplaces again, a sale check and a read
+ *    of the listings, once their time came and where the seller's run limits leave room
+ *    (phone/open-app-reads.ts, docs/features/sync.md);
+ * 3. starts the browser runner when automated work waits and no runner is alive (an automated
  *    operation step the worker handed over, a sale check, the check of a session the seller
  *    just linked, or a page of a listing import);
- * 3. asks the seller's iPhone for every read of a connection's offers that is due
- *    (offers/schedule.ts, docs/features/offers.md);
  * 4. keeps the run history short: screenshots go after `SCREENSHOT_RETENTION_DAYS`, run
  *    records after `RUN_RETENTION_DAYS`.
  *
@@ -14,13 +15,15 @@
  */
 import { sql } from 'kysely';
 
-import type { Db } from '@listora/db';
+import type { Db, Marketplace } from '@listora/db';
 import type { AdapterLookup, ConnectionRef } from '@listora/marketplaces';
 import { AUTOMATION_OPERATION_TASK } from '@listora/operations';
 import type { Logger } from '@listora/shared';
 import type { ObjectStorage } from '@listora/storage';
 
 import { browserRunnerAlive, type RunnerLauncher } from './launcher.ts';
+import { dueOpenAppReads, type OpenAppRead } from './phone/open-app-reads.ts';
+import type { AutomatedMarketplace, AutomationProfile } from './profiles.ts';
 import { SCREENSHOT_RETENTION_DAYS } from './runner/screenshots.ts';
 import { readsOrders } from './sale-checks/job.ts';
 import {
@@ -58,6 +61,15 @@ export interface DispatcherOptions {
   adapters: AdapterLookup;
   /** How far a check that no adapter can run is put off (the longest sale-check interval). */
   deferUnsupportedMs: number;
+  /** Each automated marketplace's configured profile: its run limits bound an open app's reads. */
+  profiles: Readonly<Record<AutomatedMarketplace, AutomationProfile>>;
+  /**
+   * Starts a read of the seller's listings on the marketplace (an import, `@listora/imports`)
+   * unless one is under way or it can't be read now; returns whether it started one.
+   */
+  startListingRead: (target: { accountId: string; marketplace: Marketplace }) => Promise<boolean>;
+  /** The time now, in milliseconds (default: the clock); tests move it. */
+  now?: () => number;
 }
 
 export class AutomationDispatcher {
@@ -90,6 +102,7 @@ export class AutomationDispatcher {
       if (await enqueueSaleCheck(db, check)) added += 1;
     }
     if (added > 0) this.#log.info({ added }, 'sale checks due');
+    await this.#readOpenApps();
     await this.#startRunnerIfNeeded();
     await this.#prune();
   }
@@ -104,6 +117,58 @@ export class AutomationDispatcher {
       .finally(() => {
         this.#nudging = null;
       });
+  }
+
+  /**
+   * Asks every device whose app is open for the reads that are due there
+   * (phone/open-app-reads.ts): the work it queues wakes the waiting app, which runs it at once.
+   * A failure here is logged and never stops the round: the runner still starts, and one
+   * connection's failure leaves the others their reads.
+   */
+  async #readOpenApps(): Promise<void> {
+    const { db, profiles } = this.#options;
+    const limits = Object.fromEntries(
+      Object.entries(profiles).map(([marketplace, profile]) => [marketplace, profile.limits]),
+    ) as Record<AutomatedMarketplace, AutomationProfile['limits']>;
+    let due: OpenAppRead[];
+    try {
+      due = await dueOpenAppReads(db, {
+        at: new Date(this.#options.now?.() ?? Date.now()),
+        limits,
+      });
+    } catch (error) {
+      this.#log.error({ err: error }, "could not look for open apps' reads");
+      return;
+    }
+    let saleChecks = 0;
+    let listingReads = 0;
+    for (const read of due) {
+      try {
+        if (read.sales && (await this.#checkSales(read))) saleChecks += 1;
+        if (read.listings && (await this.#options.startListingRead(read))) listingReads += 1;
+      } catch (error) {
+        this.#log.error(
+          { err: error, connectionId: read.connectionId, marketplace: read.marketplace },
+          "could not ask an open app's device to read its marketplace",
+        );
+      }
+    }
+    if (saleChecks > 0 || listingReads > 0) {
+      this.#log.info({ saleChecks, listingReads }, 'open app reads asked for');
+    }
+  }
+
+  /** Hands the device a sale check, where an adapter reads the marketplace's orders. */
+  async #checkSales(read: OpenAppRead): Promise<boolean> {
+    const { db } = this.#options;
+    const connection = await connectionRef(db, read);
+    if (
+      connection === undefined ||
+      !readsOrders(this.#options.adapters(read.marketplace), connection)
+    ) {
+      return false;
+    }
+    return enqueueSaleCheck(db, read);
   }
 
   async #startRunnerIfNeeded(): Promise<void> {
@@ -145,7 +210,10 @@ export class AutomationDispatcher {
   }
 }
 
-async function connectionRef(db: Db, check: ScheduledCheck): Promise<ConnectionRef | undefined> {
+async function connectionRef(
+  db: Db,
+  check: Pick<ScheduledCheck, 'accountId' | 'connectionId'>,
+): Promise<ConnectionRef | undefined> {
   return db
     .selectFrom('marketplace_connection')
     .select(['id', 'mode', 'status'])

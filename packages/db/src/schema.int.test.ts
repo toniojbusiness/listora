@@ -657,6 +657,7 @@ const COLUMNS = {
     'last_seen_at',
     'created_at',
     'updated_at',
+    'waiting_at',
   ],
   phone_work: [
     'id',
