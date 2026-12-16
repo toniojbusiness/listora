@@ -14,7 +14,13 @@ import type { Browser, BrowserContext } from 'playwright-core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { LocalTokenVault, SessionVault } from '@listora/connections';
-import { createInventoryItem, type Db } from '@listora/db';
+import {
+  allocateClientNumber,
+  createInventoryItem,
+  inTransaction,
+  type Db,
+  type NewInventoryItem,
+} from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import { createMarketplaceAdapters, type AdapterLookup } from '@listora/marketplaces';
 import { enqueueOperation } from '@listora/operations';
@@ -223,9 +229,12 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
   }
 
   /** A listing for sale on Depop that Listora holds as active on a listed item. */
-  async function held(title: string): Promise<{ slug: string; listingId: string; itemId: string }> {
+  async function held(
+    title: string,
+    details: NewInventoryItem = {},
+  ): Promise<{ slug: string; listingId: string; itemId: string }> {
     const slug = site.seed({ seller, description: `${title}.`, priceCents: 2400 });
-    const item = await createInventoryItem(db, accountId, { title, status: 'listed' });
+    const item = await createInventoryItem(db, accountId, { title, status: 'listed', ...details });
     const listing = await db
       .insertInto('marketplace_listing')
       .values({
@@ -235,6 +244,9 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
         connection_id: connectionId,
         status: 'active',
         external_listing_id: slug,
+        external_url: `${site.url}/products/${slug}/`,
+        title,
+        description: `${title}.`,
         price_cents: 2400,
         listed_at: sql<Date>`now() - interval '2 days'`,
         last_verified_at: sql<Date>`now() - interval '1 day'`,
@@ -429,6 +441,150 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
     const again = site.requests.length;
     expect(await sync()).toEqual(['sale_check', 'listing_import', 'listing_check']);
     expect(pagesRead(again)).toEqual([hat.slug]);
+  });
+
+  it("leaves what the seller set up as it is: her shop is only read, no item's client, code, price, or words change, no item is added, and a listing still for sale is untouched", async () => {
+    // A client she added by hand, and four of that client's items, each with the code, the
+    // price, and the words she gave it.
+    const clientId = await inTransaction(db, async (trx) => {
+      const number = await allocateClientNumber(trx, accountId);
+      const client = await trx
+        .insertInto('client')
+        .values({
+          account_id: accountId,
+          number,
+          name: `Client ${String(number)}`,
+          code_letters: 'ZQ',
+          color: 'coral',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return client.id;
+    });
+    const sorted = (code: string): NewInventoryItem => ({
+      ownership: 'client',
+      client_id: clientId,
+      client_code: code,
+      description: 'Worn twice. Soft cotton.',
+      brand: 'Fern & Field',
+      list_price_cents: 2400,
+      floor_price_cents: 1800,
+    });
+    const shown = await held('Band tee', sorted('ZQ001'));
+    const unlisted = await held('Denim jacket', sorted('ZQ002'));
+    const marked = await held('Plaid skirt', sorted('ZQ003'));
+    const deleted = await held('Leather boots', sorted('ZQ004'));
+    const items = () =>
+      db
+        .selectFrom('inventory_item')
+        .selectAll()
+        .where('account_id', '=', accountId)
+        .orderBy('id')
+        .execute();
+    const listings = () =>
+      db
+        .selectFrom('marketplace_listing')
+        .selectAll()
+        .where('account_id', '=', accountId)
+        .orderBy('id')
+        .execute();
+    /** The columns of a row that differ between two reads of it. */
+    const changed = (before: object, after: object): string[] =>
+      Object.keys(before)
+        .filter(
+          (key) =>
+            JSON.stringify((before as Record<string, unknown>)[key]) !==
+            JSON.stringify((after as Record<string, unknown>)[key]),
+        )
+        .sort();
+    const itemsBefore = await items();
+    const listingsBefore = await listings();
+    const shop = () =>
+      [shown, unlisted].map((held) => {
+        const product = site.product(held.slug);
+        return [product?.status, product?.description, product?.priceCents, product?.updatedAt];
+      });
+    const shopBefore = shop();
+
+    // On Depop the skirt is marked as sold by hand and the boots are deleted. The tee and the
+    // jacket are still for sale; the list Listora reads leaves the jacket out this once.
+    site.markAsSold(marked.slug);
+    site.gone(deleted.slug);
+    const importId = await startImport();
+    expect((await runPhoneOnce())?.purpose).toBe('listing_import');
+    await db
+      .deleteFrom('listing_import_entry')
+      .where('import_id', '=', importId)
+      .where('external_listing_id', '=', unlisted.slug)
+      .execute();
+    const before = site.requests.length;
+    expect(await runPhone()).toEqual(['listing_check', 'sale_check']);
+
+    // Her shop was only read: three pages opened, the tee's not among them, nothing sent, and
+    // the listings still for sale are on Depop exactly as she left them.
+    expect(pagesRead(before).sort()).toEqual([deleted.slug, marked.slug, unlisted.slug].sort());
+    expect(site.requests.slice(before).filter((request) => request.method !== 'GET')).toEqual([]);
+    expect(shop()).toEqual(shopBefore);
+
+    // No item was added, and none lost: the same items, each with its client, code, price, and
+    // words. Only the status of the one whose listing is gone moved, to ready to list again
+    // (and with it the row's own version counter).
+    const itemsAfter = await items();
+    expect(itemsAfter.map((item) => item.id)).toEqual(itemsBefore.map((item) => item.id));
+    for (const [index, item] of itemsBefore.entries()) {
+      const after = itemsAfter[index] ?? {};
+      expect(changed(item, after).filter((column) => column !== 'updated_at')).toEqual(
+        item.id === deleted.itemId ? ['status', 'version'] : [],
+      );
+      expect(after).toMatchObject({
+        ownership: 'client',
+        client_id: clientId,
+        client_code: item.client_code,
+        title: item.title,
+        description: 'Worn twice. Soft cotton.',
+        brand: 'Fern & Field',
+        list_price_cents: 2400,
+        floor_price_cents: 1800,
+      });
+    }
+    expect(await itemStatus(deleted.itemId)).toBe('ready');
+
+    // No listing was added either. The one the list showed is exactly as it was, to the last
+    // column; the one the list left out, whose own page reads for sale, only has Listora's own
+    // record of that read; and the two that left the shop changed their status, never their
+    // price, words, link, or the item they belong to.
+    const listingsAfter = await listings();
+    expect(listingsAfter.map((row) => row.id)).toEqual(listingsBefore.map((row) => row.id));
+    const row = (rows: typeof listingsBefore, id: string) => rows.find((one) => one.id === id);
+    expect(row(listingsAfter, shown.listingId)).toEqual(row(listingsBefore, shown.listingId));
+    expect(
+      changed(
+        row(listingsBefore, unlisted.listingId) ?? {},
+        row(listingsAfter, unlisted.listingId) ?? {},
+      ),
+    ).toEqual([
+      'absent_checked_at',
+      'last_verified_at',
+      'remote_revision',
+      'remote_snapshot',
+      'updated_at',
+    ]);
+    expect(row(listingsAfter, unlisted.listingId)).toMatchObject({ status: 'active' });
+    for (const gone of [marked, deleted]) {
+      const was = row(listingsBefore, gone.listingId);
+      expect(row(listingsAfter, gone.listingId)).toMatchObject({
+        item_id: was?.item_id,
+        connection_id: was?.connection_id,
+        external_listing_id: was?.external_listing_id,
+        external_url: was?.external_url,
+        title: was?.title,
+        description: was?.description,
+        price_cents: was?.price_cents,
+        listed_at: was?.listed_at,
+      });
+    }
+    expect(row(listingsAfter, marked.listingId)).toMatchObject({ status: 'sold' });
+    expect(row(listingsAfter, deleted.listingId)).toMatchObject({ status: 'ended' });
   });
 
   it('records a listing a buyer bought as a sale, and never asks the seller about it', async () => {
