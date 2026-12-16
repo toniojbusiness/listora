@@ -70,8 +70,8 @@ that account only:
 - **Listing refresh:** Settings > Listing refresh, the item's Refresh this item, and the refresh
   scheduler.
 - **Offers and offer answers:** reading Poshmark's offers, and Accept, Decline, and Counter.
-- **Poshmark's sale checks and imports:** checks in Sync and on the cloud schedule, the overdue
-  mark, and Import listings.
+- **Sale checks and imports that are hidden (Vinted's):** checks in Sync and on the cloud
+  schedule, the overdue mark, and Import listings.
 - **Price drops:** Settings > Price drops, the item's Price drop, and the price drop schedule
   ([price-drops.md](price-drops.md)).
 - **Vinted's automated listing steps:** publishing, price changes, hiding, and unhiding on a
@@ -145,8 +145,8 @@ phone needs a new app build** for the switch, the tags, and Edit listing.
   - A granted account gets exactly the owner's list in Test mode and its revise, and once
     revoked sees no Test mode and gets `404`.
   - The owner's switch is off by default. On, it lists every feature with the untested ones
-    tagged, revise is offered and queued for the owner, and Poshmark's checks are synced for the
-    owner but not for a customer.
+    tagged, revise is offered and queued for the owner, and Poshmark's offers are read in a
+    sync for the owner but not for a customer, who gets the reads that are on for every seller.
   - A read-only connection gets no revise or price change and refuses an offer answer.
   - The owner's log records hidden reads only, and never a customer's.
 - `operations/refresh.int.test.ts`: a refresh in Test mode is logged with its outcome.

@@ -21,8 +21,9 @@ sold item made the same way when Listora had no listing for it ([sales.md](sales
 | `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen             |
 
 Imports are offered only from marketplaces whose imports passed live (Depop and Mercari today,
-[verified-features.md](verified-features.md)); Vinted's is built and offered only in Test mode until
-its live import. Starting one elsewhere is refused.
+[verified-features.md](verified-features.md)), and from Poshmark, by the owner's decision ahead
+of its live import of a closet with listings; Vinted's is built and offered only in Test mode
+until its live import. Starting one elsewhere is refused.
 
 ## How it works
 
