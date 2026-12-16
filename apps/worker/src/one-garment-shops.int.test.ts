@@ -12,9 +12,11 @@
  * is alike to nothing she has.
  *
  * First on a read-only Poshmark connection, the way her closet is first read: both shops are
- * read and never written, whatever she answers. Then with a closet Listora may change: her
- * "it is that item" takes the sold garment's other listing down, on each shop, through the
- * phone. Every listing, code, and client is invented.
+ * read and never written, whatever she answers. Then a relist by hand on Depop: the new listing
+ * waits until the phone read the old listing's own page as gone, and joins its item with the
+ * next sync. Then with a closet Listora may change: her "it is that item" takes the sold
+ * garment's other listing down, on each shop, through the phone. Every listing, code, and
+ * client is invented.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -563,6 +565,77 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     expect(writes(poshmark.requests, poshmarkFrom)).toEqual([]);
     expect(depop.products().filter((product) => product.seller === seller.name)).toHaveLength(5);
     expect(poshmark.listings().filter((listing) => listing.seller === seller.name)).toHaveLength(5);
+  }, 300_000);
+
+  it('joins a listing she relisted by hand only once the phone read the old one as gone, and never ends a listing on its absence', async () => {
+    const { seller, d } = await herShops('invented_three');
+    await depopInListora(seller);
+    const before = await setup(seller);
+    const depopFrom = depop.requests.length;
+
+    // On Depop she deletes the jacket's and the boots' listings and lists both again by hand,
+    // with the same words and photos (and the jacket's code).
+    depop.gone(d.jacket);
+    depop.gone(d.boots);
+    depop.seed({
+      seller: seller.name,
+      description: 'Denim jacket\nLight wash, barely worn.\n\nJR001\n\n#denim',
+      priceCents: 4500,
+      photos: ['j.jpg'],
+    });
+    depop.seed({
+      seller: seller.name,
+      description: 'Leather boots\nResoled once.',
+      priceCents: 6000,
+      photos: ['b.jpg'],
+    });
+
+    // The next sync reads the whole list: the two new listings, and neither old one. An
+    // absence decides nothing, so the new ones wait un-imported, and the phone then reads each
+    // old listing's own page, which says it is gone.
+    const waiting = await sync(seller, 'depop');
+    expect(waiting).toMatchObject({ imported: 0, merged: 0, needs_you: 0, failed: 2 });
+    expect(await items(seller)).toHaveLength(5);
+    expect(await setup(seller)).toEqual(before);
+    expect(
+      (await listings(seller)).filter((listing) =>
+        ['Denim jacket', 'Leather boots'].includes(listing.title ?? ''),
+      ),
+    ).toEqual([
+      { title: 'Denim jacket', marketplace: 'depop', status: 'ended' },
+      { title: 'Leather boots', marketplace: 'depop', status: 'ended' },
+    ]);
+
+    // The sync after it joins each new listing to its item: by its code, and by the same text
+    // and photo. Still five items, each as she set it.
+    const joined = await sync(seller, 'depop');
+    expect(joined).toMatchObject({ imported: 0, merged: 2, needs_you: 0, failed: 0 });
+    expect(await items(seller)).toHaveLength(5);
+    expect(await setup(seller)).toEqual(before);
+    expect(
+      (await listings(seller)).filter((listing) =>
+        ['Denim jacket', 'Leather boots'].includes(listing.title ?? ''),
+      ),
+    ).toEqual([
+      { title: 'Denim jacket', marketplace: 'depop', status: 'ended' },
+      { title: 'Denim jacket', marketplace: 'depop', status: 'active' },
+      { title: 'Leather boots', marketplace: 'depop', status: 'ended' },
+      { title: 'Leather boots', marketplace: 'depop', status: 'active' },
+    ]);
+    expect(
+      (await items(seller))
+        .filter((item) => ['Denim jacket', 'Leather boots'].includes(item.title ?? ''))
+        .map((item) => [item.title, item.status, item.client, item.client_code]),
+    ).toEqual([
+      ['Denim jacket', 'listed', 'JR', 'JR001'],
+      ['Leather boots', 'listed', null, null],
+    ]);
+
+    // Another sync changes nothing, and her shop was only ever read.
+    const again = await sync(seller, 'depop');
+    expect(again).toMatchObject({ imported: 0, merged: 0, needs_you: 0, already_listed: 4 });
+    expect(await setup(seller)).toEqual(before);
+    expect(writes(depop.requests, depopFrom)).toEqual([]);
   }, 300_000);
 
   it('takes the sold garment down on the other shop when she says it is that item, through the phone', async () => {
