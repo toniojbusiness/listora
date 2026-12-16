@@ -98,7 +98,9 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   price, and Sold, "Returned Mar 1" (the day it went back to its client), or the item's status;
   another feature adds its own facts through
   `InventoryEnvironment.cardTags` (the pickup clock's days left). The server sorts: Everyone's
-  by client then code, a client's by code, the rest newest first ([sorting.md](sorting.md)), a
+  by client then code, a client's by code, the rest newest first ([sorting.md](sorting.md)),
+  each with what is still for sale first, what sold under it with the newest sale first, and
+  what was given back last ([clients.md](clients.md#the-order-of-a-page)), a
   page at a time as the wall scrolls. A card opens the Clients feature's item sheet
   (`InventoryEnvironment.clientItemSheet`: the code, moving the item, and the way on to the item
   screen; [clients.md](clients.md#the-screens)), or the item screen where no sheet was handed

@@ -1203,8 +1203,10 @@ public enum Operations {
     /// List items
     ///
     /// Newest added first, or in the `sort` order. Filters combine with AND, and the sort applies
-    /// to the items they leave. A cursor continues only the sort it was issued for; with another
-    /// `sort` it is `400`.
+    /// to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
+    /// owner's page: in the pages' orders it keeps what is still for sale above what sold
+    /// (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
+    /// for an owner's page where it was issued for every owner's items, it is `400`.
     ///
     ///
     /// - Remark: HTTP `GET /v1/items`.
@@ -1216,7 +1218,9 @@ public enum Operations {
             public struct Query: Sendable, Hashable {
                 /// Only items in one of these statuses. An item given back to its client (`returnedOn`)
                 /// is not stock, so it is in none of `draft`, `ready`, and `listed`, whatever its own
-                /// `status` says; without this filter it is listed like any other item.
+                /// `status` says; without this filter it is listed like any other item. The filter goes
+                /// by the stored status, so `shipped` picks the items whose sale shipped, which the
+                /// answer reports as `sold` (`KnownItemStatus`).
                 ///
                 ///
                 /// - Remark: Generated from `#/paths/v1/items/GET/query/status`.

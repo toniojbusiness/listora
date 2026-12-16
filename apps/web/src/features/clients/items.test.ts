@@ -6,11 +6,15 @@ import {
   clientHeading,
   displayTitle,
   everyoneGroups,
+  byCode,
+  isForSale,
   isSold,
-  linedUp,
   needsCode,
+  shownPrice,
+  soldLabel,
   statusDisplay,
   statusLabel,
+  uncodedFirst,
 } from './items.ts';
 import { client, clientItem, item } from './testing/fixtures.ts';
 
@@ -51,19 +55,85 @@ test("only a client's item without a code waits for one", () => {
   expect(needsCode(item('A', { ownership: 'own' }))).toBe(false);
 });
 
-test("one client's items line up by code, the ones without a code first", () => {
+test("Check codes lines one client's items up by code, the ones without a code first", () => {
   const items = [
     clientItem('ten', jane, 'JR010'),
     clientItem('thousand', jane, 'JR1000'),
-    clientItem('two', jane, 'JR002'),
+    clientItem('two', jane, 'JR002', { status: 'sold' }),
     clientItem('first uncoded', jane, undefined),
     clientItem('second uncoded', jane, undefined),
   ];
-  expect(linedUp(items, { kind: 'client', clientId: jane.id }).map((entry) => entry.title)).toEqual(
-    ['first uncoded', 'second uncoded', 'two', 'ten', 'thousand'],
+  expect(byCode(items).map((entry) => entry.title)).toEqual([
+    'first uncoded',
+    'second uncoded',
+    'two',
+    'ten',
+    'thousand',
+  ]);
+});
+
+test("a page keeps the server's order, with the ones for sale that wait for a code first", () => {
+  // As the server sends a client's page: for sale by code and the uncoded after them, then
+  // sold with the newest sale first, then given back.
+  const items = [
+    clientItem('ten', jane, 'JR010'),
+    clientItem('thousand', jane, 'JR1000'),
+    clientItem('uncoded', jane, undefined),
+    clientItem('sold last week', jane, 'JR002', { status: 'shipped' }),
+    clientItem('sold before, no code', jane, undefined, { status: 'sold' }),
+    clientItem('given back', jane, 'JR001', { returnedOn: '2026-12-02' }),
+    clientItem('given back, no code', jane, undefined, { returnedOn: '2026-12-02' }),
+  ];
+  expect(uncodedFirst(items).map((entry) => entry.title)).toEqual([
+    'uncoded',
+    'ten',
+    'thousand',
+    'sold last week',
+    'sold before, no code',
+    'given back',
+    'given back, no code',
+  ]);
+  // No item of the seller's own waits for a code: the list is the server's.
+  const own = [item('a', { ownership: 'own' }), item('b', { ownership: 'own', status: 'sold' })];
+  expect(uncodedFirst(own)).toEqual(own);
+});
+
+test('for sale is a draft, ready, or listed item that was not given back', () => {
+  expect(isForSale({ status: 'draft' })).toBe(true);
+  expect(isForSale({ status: 'listed' })).toBe(true);
+  expect(isForSale({ status: 'listed', returnedOn: '2026-12-02' })).toBe(false);
+  expect(isForSale({ status: 'sold' })).toBe(false);
+  expect(isForSale({ status: 'archived' })).toBe(false);
+});
+
+test('a sold item says what it sold for and the day it sold', () => {
+  const sale = {
+    soldAt: '2026-12-07T15:00:00.000Z',
+    salePrice: { amountCents: 4200, currency: 'USD' },
+  } as const;
+  const listPrice = { amountCents: 4800, currency: 'USD' } as const;
+  expect(soldLabel({ status: 'sold', sale }, 2026, 'UTC')).toBe('Sold Dec 7');
+  expect(soldLabel({ status: 'shipped', sale }, 2027, 'UTC')).toBe('Sold Dec 7, 2026');
+  // The day is the computer's own: late on Dec 7 in New York is already Dec 8 in UTC.
+  const late = { ...sale, soldAt: '2026-12-08T03:30:00.000Z' };
+  expect(soldLabel({ status: 'sold', sale: late }, 2026, 'America/New_York')).toBe('Sold Dec 7');
+  expect(soldLabel({ status: 'sold', sale: late }, 2026, 'UTC')).toBe('Sold Dec 8');
+  // No sale recorded yet, or a day that is not one: sold all the same.
+  expect(soldLabel({ status: 'sold' })).toBe('Sold');
+  expect(soldLabel({ status: 'sold', sale: { ...sale, soldAt: 'soon' } })).toBe('Sold');
+
+  expect(statusLabel({ status: 'sold', sale }, 2026, 'UTC')).toBe('Sold Dec 7');
+  expect(statusLabel({ status: 'shipped', sale }, 2026, 'UTC')).toBe('Shipped, sold Dec 7');
+  expect(statusLabel({ status: 'sold_pending_delist', sale }, 2026, 'UTC')).toBe(
+    'Sold Dec 7, delisting',
   );
-  // Every other list keeps the server's order.
-  expect(linedUp(items, { kind: 'clients' })).toBe(items);
+  expect(statusLabel({ status: 'shipped' }, 2026, 'UTC')).toBe('Shipped');
+
+  expect(shownPrice({ status: 'sold', sale, listPrice })).toEqual(sale.salePrice);
+  expect(shownPrice({ status: 'sold', listPrice })).toEqual(listPrice);
+  // A sale that was undone is not on an item that is for sale again; were it, the list price shows.
+  expect(shownPrice({ status: 'listed', sale, listPrice })).toEqual(listPrice);
+  expect(shownPrice({ status: 'draft' })).toBeUndefined();
 });
 
 test('an item belongs to the list of whose it is', () => {

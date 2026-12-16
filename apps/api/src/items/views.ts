@@ -1,4 +1,4 @@
-import type { Item, ItemSaleSummary, ItemSummary } from '@listora/api-contract';
+import type { Item, ItemSaleSummary, ItemStatus, ItemSummary } from '@listora/api-contract';
 import { loadDelistRuns, type DelistRunView } from '@listora/auto-delist';
 import type { DbExecutor, InventoryItem } from '@listora/db';
 
@@ -31,6 +31,17 @@ import { storageLocationSummary } from './repository.ts';
 export interface ItemViewContext {
   storage: PublicUrls;
   connections: ListingViewContext;
+}
+
+/**
+ * The status an item view reports. A sold item reads `sold` whether or not it shipped: apps word
+ * the status they are sent, and "Shipped" on an item read as not sold on every list and on the
+ * item's own screen (docs/features/items.md, "Item status"). Whether it shipped is the sale's
+ * fact (`saleSummary.saleStatus`, the sale's `shippedAt`). Nothing stored changes, so the
+ * filter by status still goes by `shipped`.
+ */
+export function shownItemStatus(status: InventoryItem['status']): ItemStatus {
+  return status === 'shipped' ? 'sold' : status;
 }
 
 /**
@@ -75,7 +86,7 @@ export async function itemView(
   return {
     id: row.id,
     sku: row.sku,
-    status: row.status,
+    status: shownItemStatus(row.status),
     version: row.version,
     details: detailsFromRow(row),
     ...(Object.keys(provenance).length > 0 ? { fieldProvenance: provenance } : {}),
@@ -159,7 +170,7 @@ export function itemSummaryView(
   return {
     id: row.id,
     sku: row.sku,
-    status: row.status,
+    status: shownItemStatus(row.status),
     ...(row.title === null || row.title === '' ? {} : { title: row.title }),
     ...(row.brand === null || row.brand === '' ? {} : { brand: row.brand }),
     ...(row.size_label === null || row.size_label === '' ? {} : { sizeLabel: row.size_label }),

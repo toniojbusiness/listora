@@ -7,13 +7,7 @@ import type { ApiClient } from '../../api/client.ts';
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import { useClients } from '../../frame/Shell.tsx';
-import {
-  linedUp,
-  type Client,
-  type Destination,
-  type ItemsFilter,
-  type ItemSummary,
-} from './items.ts';
+import { type Client, type Destination, type ItemsFilter, type ItemSummary } from './items.ts';
 import { ITEMS_PER_MOVE } from './rules.ts';
 
 /** The most items a list reads: twenty pages of a hundred. */
@@ -41,7 +35,8 @@ function queryOf(filter: ItemsFilter) {
 
 /**
  * Reads a list from its start, page after page, because these lists are for cross-checking: a
- * list cut short would hide the very item being looked for. The server sorts.
+ * list cut short would hide the very item being looked for. The server sorts: the items come
+ * back in the order it sent them.
  */
 export async function readItems(
   api: ApiClient,
@@ -66,7 +61,7 @@ export async function readItems(
     items.push(...page.data);
     cursor = page.nextCursor;
   } while (cursor !== undefined && items.length < MAX_ITEMS);
-  return { items: linedUp(items, filter), isCutShort: cursor !== undefined };
+  return { items, isCutShort: cursor !== undefined };
 }
 
 /** The key of every list of items these screens read; a change drops them all. */
