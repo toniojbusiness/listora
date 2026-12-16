@@ -273,6 +273,14 @@ export async function adoptSaleQuestions(
     .where('event.account_id', '=', started.accountId)
     .where('event.source', '=', 'poll')
     .where('event.processed_at', 'is', null)
+    // An order a sale check handed over to be recorded, and no other event of a check (one for
+    // a sold item's photos shares the job key and is its own job's).
+    .where((eb) =>
+      eb.or([
+        eb('event.provider_event_id', 'like', 'order:%'),
+        eb('event.provider_event_id', 'like', 'history:order:%'),
+      ]),
+    )
     .where(sql<string | null>`event.payload->>'connectionId'`, '=', started.connectionId)
     .where((eb) =>
       eb.not(

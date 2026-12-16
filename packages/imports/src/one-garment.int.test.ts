@@ -793,8 +793,26 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(await itemCount()).toBe(1);
       expect(await sales()).toEqual([]);
       expect(await event(eventId)).toEqual({ processed_at: null, result: null });
+      // Another event of that check that is not an order to record (a sold item's photos).
+      await harness.db
+        .insertInto('inbound_event')
+        .values({
+          account_id: harness.accountId,
+          source: 'poll',
+          marketplace: 'poshmark',
+          provider_event_id: 'photos:order:P-8000:run',
+          signature_ok: null,
+          payload: jsonb({
+            connectionId: await harness.link('poshmark'),
+            externalOrderId: 'P-8000',
+            purpose: 'photos',
+          }),
+          external_user_id: null,
+        })
+        .execute();
 
-      // The first import of her closet asks for the sale again, and the question is with it.
+      // The first import of her closet asks for the sale again (and for nothing else), and the
+      // question is with it.
       const started = await startListingImport(harness.db, {
         accountId: harness.accountId,
         marketplace: 'poshmark',
