@@ -23,7 +23,6 @@ import {
   jsonb,
   type AutomationRunOutcome,
   type Db,
-  type DbExecutor,
   type JsonArray,
   type Marketplace,
 } from '@listora/db';

@@ -463,9 +463,7 @@ describe('room for the delist after a sale on the device (real Postgres, the pho
     await runPhone();
     expect(await operation(delist.id)).toMatchObject({ status: 'succeeded' });
     expect(site.product(jacket.slug)?.status).toBe('DELETED');
-    const order = (await counted()).map((run) =>
-      run.operation_id === null ? run.purpose : run.operation_id,
-    );
+    const order = (await counted()).map((run) => run.operation_id ?? run.purpose);
     expect(order).toEqual([delist.id, 'health', 'sale_check', publish.id, 'offer_check', 'import']);
   }, 120_000);
 });

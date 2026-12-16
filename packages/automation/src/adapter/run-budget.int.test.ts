@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   createInventoryItem,
+  jsonb,
   type AutomationRunPurpose,
   type Db,
   type OperationKind,
@@ -157,9 +158,9 @@ describe('who may use which part of a seller’s runs (real Postgres)', () => {
         listing_id: listing.id,
         kind,
         idempotency_key: crypto.randomUUID(),
-        desired: sql`'{}'::jsonb`,
+        desired: jsonb({}),
         // A publish carries the content it posts; no other kind here does.
-        ...(kind === 'create' ? { content: sql`'{}'::jsonb` } : {}),
+        ...(kind === 'create' ? { content: jsonb({}) } : {}),
         origin,
       })
       .returning('id')

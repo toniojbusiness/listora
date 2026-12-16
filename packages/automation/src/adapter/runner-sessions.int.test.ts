@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { createInventoryItem } from '@listora/db';
+import { createInventoryItem, jsonb } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import type { ConnectionRef } from '@listora/marketplaces';
 import { LocalTokenVault, SessionVault } from '@listora/connections';
@@ -250,7 +250,7 @@ describe('RunnerSessions (real Postgres, headless Chromium)', () => {
         listing_id: listing.id,
         kind: 'end',
         idempotency_key: crypto.randomUUID(),
-        desired: sql`'{}'::jsonb`,
+        desired: jsonb({}),
         origin: 'auto_delist',
       })
       .returning('id')
