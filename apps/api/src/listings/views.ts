@@ -154,7 +154,11 @@ export function listingStatusDisplay(
         ? { tone: 'success', label: `Ended (confirmed by ${name})` }
         : { tone: 'neutral', label: 'Ended' };
     case 'sold':
-      return { tone: 'neutral', label: `Sold on ${name}` };
+      // Sold there by a buyer, or only marked as sold there because it sold somewhere else.
+      return {
+        tone: 'neutral',
+        label: row.marked_sold ? `Marked as sold on ${name}` : `Sold on ${name}`,
+      };
     case 'error':
       return { tone: 'failed', label: 'Failed - Retry' };
     case 'unknown':

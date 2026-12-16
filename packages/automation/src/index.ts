@@ -260,7 +260,7 @@ export type {
   SoldItemMaker,
   SoldItemSource,
 } from './sale-checks/orders.ts';
-export { SOLD_ELSEWHERE_EVENT_LIKE } from './sale-checks/sold-elsewhere.ts';
+export { handOverSoldElsewhere, SOLD_ELSEWHERE_EVENT_LIKE } from './sale-checks/sold-elsewhere.ts';
 export type { SaleCheckDependencies } from './sale-checks/job.ts';
 export {
   addSoldItemPhotos,

@@ -32,3 +32,28 @@ export function listingSoldUnrecorded(alias: string): RawBuilder<boolean> {
     )
   )`;
 }
+
+/**
+ * Whether the listing `alias` names is sold on its marketplace without having sold there, as a
+ * SQL expression: a read found it sold with no sale (`sold_unrecorded_at`), and no sale that
+ * stands went through this listing. The seller marked it as sold by hand because the garment
+ * sold somewhere else (docs/features/sales.md, "Sold outside the marketplace"), so its row
+ * says "Marked as sold on Depop", never "Sold on Depop". It stays so once she says where it
+ * sold: a sale on another marketplace does not make this listing one a buyer bought.
+ */
+export function listingMarkedSold(alias: string): RawBuilder<boolean> {
+  const listing = (column: string) => sql.ref(`${alias}.${column}`);
+  return sql<boolean>`(
+    ${listing('status')} = 'sold'
+    and ${listing('sold_unrecorded_at')} is not null
+    and not exists (
+      select 1 from sale_item as sold_through
+      join sale as through_sale
+        on through_sale.account_id = sold_through.account_id
+        and through_sale.id = sold_through.sale_id
+      where sold_through.account_id = ${listing('account_id')}
+        and sold_through.listing_id = ${listing('id')}
+        and through_sale.status not in ('canceled', 'returned')
+    )
+  )`;
+}
