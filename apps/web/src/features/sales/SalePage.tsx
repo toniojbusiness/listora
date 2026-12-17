@@ -55,7 +55,7 @@ function DelistSection({ sale }: { readonly sale: Sale }) {
   return (
     <>
       {sale.delistRuns.map((run) => (
-        <Section key={run.id} title="Other marketplaces" detail={run.statusDisplay.label}>
+        <Section key={run.id} title="Other shops" detail={run.statusDisplay.label}>
           <Card>
             {run.results.length === 0 ? (
               <p className="sales-plain ds-type-body">It wasn&apos;t listed anywhere else.</p>

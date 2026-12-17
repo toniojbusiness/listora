@@ -292,7 +292,7 @@ test('a client’s sale: the fees taken off and the profit before the split', as
   expect(screen.getByText('New')).toBeDefined();
 
   // The other marketplace's delist, exactly as the server words it; nothing looks done.
-  const others = screen.getByRole('region', { name: 'Other marketplaces' });
+  const others = screen.getByRole('region', { name: 'Other shops' });
   expect(within(others).getAllByText('Action needed - delist on Depop')).toHaveLength(2);
 
   const money = screen.getByRole('region', { name: 'Fees and profit' });
@@ -358,7 +358,7 @@ test('her own sale: the marketplace’s fees, the label, the cost, and a loss', 
   expect(fact('Profit')).toContain('-40.2% ROI');
   expect(money.textContent).not.toContain('estimated');
 
-  expect(screen.queryByRole('region', { name: 'Other marketplaces' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Other shops' })).toBeNull();
   expect(screen.getByText('12-34567-89012')).toBeDefined();
   // The split is Money's to ask for: this page asks only for the sale.
   expect(app.requests.some((request) => request.url.includes('/v1/consignment/'))).toBe(false);
