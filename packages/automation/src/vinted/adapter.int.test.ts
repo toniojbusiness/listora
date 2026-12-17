@@ -24,6 +24,7 @@ import {
   type FakeVintedOrder,
 } from './fake/fake-vinted-site.ts';
 import { HISTORY_ORDER_LIMITS } from './scripts.ts';
+import { VINTED_LISTING_READS_PER_CALL, VINTED_READS_PER_CALL } from './site.ts';
 
 /** An invented item of the fake seller's. */
 const item = (id: string, extra: Partial<FakeVintedItem> = {}): FakeVintedItem => ({
@@ -246,6 +247,83 @@ describe('Vinted automation adapter on the fake Vinted site', () => {
       expect(second).toMatchObject({ next: null, listings: [{ externalListingId: '6003' }] });
     });
 
+    it('reads three new listings a call, goes on in the same wardrobe page, and names the ones it read', async () => {
+      // Seven for sale, the second one Listora has: each new one is a page read of its own.
+      const ids = ['6301', '6302', '6303', '6304', '6305', '6306', '6307'];
+      site.items = ids.map((id) => item(id));
+      const pages = [];
+      const from = site.requests.length;
+      for (let cursor: string | null = null; ;) {
+        const page = await adapter.listListings(cursor, ctx(), ['6302']);
+        pages.push(page);
+        if (page.next === null) break;
+        cursor = page.next;
+      }
+      expect(
+        pages.map((page) => ({
+          listings: page.listings.map((one) => one.externalListingId),
+          ownPages: page.ownPages,
+          next: page.next,
+        })),
+      ).toEqual([
+        // The one Listora has costs no read, so the call takes three others.
+        {
+          listings: ['6301', '6302', '6303', '6304'],
+          ownPages: ['6301', '6303', '6304'],
+          next: '1#4',
+        },
+        { listings: ['6305', '6306', '6307'], ownPages: ['6305', '6306', '6307'], next: null },
+      ]);
+      // Never more page reads in a call than a call is given.
+      const perCall: number[] = [];
+      for (const one of site.requests.slice(from)) {
+        if (one.path === '/settings/profile') perCall.push(0);
+        if (one.path === '/settings/profile' || one.path.startsWith('/api/v2/')) {
+          perCall[perCall.length - 1] = (perCall.at(-1) ?? 0) + 1;
+        }
+      }
+      expect(perCall).toEqual([VINTED_READS_PER_CALL, VINTED_READS_PER_CALL]);
+      expect(onlyRead(from)).toBe(true);
+    });
+
+    it('refuses a cursor that is no page and place of the wardrobe', async () => {
+      await expect(adapter.listListings('1#x', ctx())).rejects.toMatchObject({
+        code: 'script_error',
+      });
+    });
+
+    it("reads named listings' own records, for sale, sold, and deleted, a few a call", async () => {
+      site.items = [
+        item('6401', { photos: ['vinted-6401-a', 'vinted-6401-b', 'vinted-6401-c'] }),
+        item('6402', { state: 'sold', photos: ['vinted-6402-a', 'vinted-6402-b'] }),
+        ...['6404', '6405', '6406', '6407'].map((id) => item(id)),
+      ];
+      const from = site.requests.length;
+      const asked = ['6401', '6402', '6403', '6404', '6405', '6406', '6407'];
+      const page = await adapter.readListingPages(asked, ctx());
+      // One call reads the first five; the others are not among the pages read, and are asked
+      // for again. The one Vinted no longer has was read, and shows no listing.
+      expect(page.ownPages).toEqual(asked.slice(0, VINTED_LISTING_READS_PER_CALL));
+      expect(page.next).toBeNull();
+      expect(
+        page.listings.map((one) => [one.externalListingId, one.status, one.details.photoUrls]),
+      ).toEqual([
+        [
+          '6401',
+          'active',
+          ['a', 'b', 'c'].map((photo) => `${site.url}/media/vinted-6401-${photo}.jpg`),
+        ],
+        ['6402', 'sold', ['a', 'b'].map((photo) => `${site.url}/media/vinted-6402-${photo}.jpg`)],
+        ['6404', 'active', expect.any(Array)],
+        ['6405', 'active', expect.any(Array)],
+      ]);
+      expect(sessions.requests.at(-1)).toMatchObject({
+        purpose: 'import',
+        call: { script: 'listings', only: asked },
+      });
+      expect(onlyRead(from)).toBe(true);
+    });
+
     it('reads only the wardrobe of the member signed in', async () => {
       site.items = [item('6101')];
       await adapter.listListings(null, ctx());
@@ -451,7 +529,57 @@ describe('Vinted automation adapter on the fake Vinted site', () => {
           { externalListingId: null, title: `Order ${id}`, priceCents: 1800, currency: 'USD' },
         ]),
       );
-      expect(HISTORY_ORDER_LIMITS.reads).toBeGreaterThanOrEqual(100);
+    });
+
+    it('reads a few orders a call and goes on where it stopped, up to the limit of a list', async () => {
+      // Twenty sales in progress and three completed: each order is a page read of its own, so
+      // a call reads four and hands back where it stopped.
+      const inProgress = Array.from({ length: 20 }, (_, n) => String(9300 + n));
+      const completed = ['9390', '9391', '9392'];
+      site.orders = [
+        ...inProgress.map((id) => order(id, { state: 'in_progress', title: `Order ${id}` })),
+        ...completed.map((id) => order(id, { state: 'completed', title: `Order ${id}` })),
+      ];
+      const from = sessions.requests.length;
+      const read = await adapter.listOrdersSince(null, ctx());
+      // The newest of each list up to the limit, each once, in the lists' order.
+      expect(read.map((one) => one.externalOrderId)).toEqual([
+        ...inProgress.slice(0, HISTORY_ORDER_LIMITS.reads),
+        ...completed,
+      ]);
+      const calls = sessions.requests.slice(from).map((request) => request.call);
+      expect(calls.every((call) => call.script === 'orders')).toBe(true);
+      // The first call has no cursor; each later one names the list, its page, the place in
+      // it, and how many of the list's orders were read. The third call reads the list's
+      // twelfth order, so the fourth starts the completed ones.
+      expect(calls.map((call) => (call.script === 'orders' ? (call.cursor ?? null) : ''))).toEqual([
+        null,
+        '0.1.4.4',
+        '0.1.8.8',
+        '1.1.0.0',
+      ]);
+      expect(HISTORY_ORDER_LIMITS.reads).toBe(12);
+    });
+
+    it('never makes more page reads in a call than a call is given', async () => {
+      site.orders = Array.from({ length: 9 }, (_, n) =>
+        order(String(9600 + n), { state: 'in_progress' }),
+      );
+      const from = site.requests.length;
+      const calls = sessions.requests.length;
+      await adapter.listOrdersSince(new Date('2026-01-01T00:00:00.000Z'), ctx());
+      // Every page load and every read of the web API, per call: the settings page opens each.
+      const reads = site.requests
+        .slice(from)
+        .filter((one) => one.path === '/settings/profile' || one.path.startsWith('/api/v2/'));
+      const perCall: number[] = [];
+      for (const one of reads) {
+        if (one.path === '/settings/profile') perCall.push(0);
+        perCall[perCall.length - 1] = (perCall.at(-1) ?? 0) + 1;
+      }
+      expect(perCall.length).toBe(sessions.requests.length - calls);
+      expect(Math.max(...perCall)).toBeLessThanOrEqual(VINTED_READS_PER_CALL);
+      expect(perCall.length).toBeGreaterThan(1);
     });
 
     it('stops when Vinted asks the member to verify their account first, for the seller to do', async () => {

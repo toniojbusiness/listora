@@ -123,6 +123,12 @@ export const VINTED_READ_PACING: PacingSettings = {
 export const VINTED_READS_PER_CALL = 6;
 
 /**
+ * The listings one call of named listings' own item reads takes (`listingPages`): the settings
+ * page, then one item read each.
+ */
+export const VINTED_LISTING_READS_PER_CALL = VINTED_READS_PER_CALL - 1;
+
+/**
  * The gentler pace Vinted's read-only reads had before the read pace: 0.6 to 1.5 seconds before
  * each action. A seller's connection no longer reads at it (`VINTED_READ_PACING` comes first,
  * read only or not); it is the pace of the thrift scan's logged-out comparisons, which hold no

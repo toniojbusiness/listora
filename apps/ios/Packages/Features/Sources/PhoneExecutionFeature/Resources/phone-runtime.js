@@ -113,7 +113,7 @@
 				if (orders === void 0) throw new Error("these scripts read no orders");
 				const since = call.since === null ? null : new Date(call.since);
 				if (call.soldElsewhere === true && scripts.sold !== void 0) return scripts.sold(since, step);
-				return orders(since, step);
+				return orders(since, step, call.cursor ?? null);
 			}
 			case "listings": {
 				const listings = scripts.listings;
@@ -427,9 +427,27 @@
 		sessionGapMs: [5e3, 2e4]
 	};
 	/**
-	* A read-only Vinted connection (an account Listora only reads) reads gentler still: 0.6 to 1.5
-	* seconds before each action, as every read-only connection keeps a slower pace than its
-	* marketplace's own (docs/features/read-only.md).
+	* The least time between two page reads on a seller's Vinted, the owner's rule (2026-11-05, "30
+	* second pace is fine"; docs/features/vinted.md, "Pace"). A page read is a page load or a read
+	* of Vinted's web API.
+	*/
+	const VINTED_READ_GAP_MS = 3e4;
+	/**
+	* The pace of every read on a seller's Vinted connection: 30 to 36 seconds before each page
+	* load and each read of Vinted's web API, so two page reads are never less than 30 seconds
+	* apart, within a call and from one call to the next (the wait comes before a call's first read
+	* too). The server sends it with each read call, so the device keeps it whichever scripts it
+	* runs. `AUTOMATION_VINTED_READ_PACE_MS` can only slow it on vinted.com (settings.ts).
+	*/
+	const VINTED_READ_PACING = {
+		...VINTED_PACING,
+		actionDelayMs: [VINTED_READ_GAP_MS, 36e3]
+	};
+	/**
+	* The gentler pace Vinted's read-only reads had before the read pace: 0.6 to 1.5 seconds before
+	* each action. A seller's connection no longer reads at it (`VINTED_READ_PACING` comes first,
+	* read only or not); it is the pace of the thrift scan's logged-out comparisons, which hold no
+	* session and stay off for sellers (docs/features/thrift-scan.md).
 	*/
 	const VINTED_READ_ONLY_PACING = {
 		...VINTED_PACING,
@@ -460,6 +478,18 @@
 		botCheckPaths: [],
 		challengeSelectors: ["#ddChallengeContainer", "iframe[src*=\"captcha-delivery.com\"]"],
 		apiVerificationCodes: ["user_verification_required"]
+	};
+	/**
+	* What the seller reads when Vinted stopped at a check (docs/features/vinted.md, "Stop at any
+	* check"): Listora reads nothing more of Vinted until she links it again, which she does on
+	* Vinted's own sign-in page, where she completes whatever Vinted asks herself.
+	*/
+	const VINTED_CHECK_STOPPED = "Vinted asked to check it's you, so Listora stopped reading Vinted. When you are ready, open Link accounts, tap Relink next to Vinted, and sign in on Vinted's own page. Listora reads Vinted again after that.";
+	const VINTED_CHECK_MESSAGES = {
+		captcha: VINTED_CHECK_STOPPED,
+		bot_check: VINTED_CHECK_STOPPED,
+		login_challenge: "Vinted asked you to verify your account, so Listora stopped reading Vinted. Open Vinted and finish what it asks (a code it sent you, or adding your phone number). Then open Link accounts, tap Relink next to Vinted, and sign in again.",
+		session_rejected: "Vinted signed Listora out, so Listora stopped reading Vinted. Open Link accounts, tap Relink next to Vinted, and sign in on Vinted's own page."
 	};
 	/**
 	* Parts of Vinted's pages a failure screenshot blacks out besides every form field: buyers'
@@ -575,6 +605,9 @@
 			emailsSignInLinks: false,
 			pacing: VINTED_PACING,
 			readOnlyPacing: VINTED_READ_ONLY_PACING,
+			readPacing: VINTED_READ_PACING,
+			stopsAtAnyCheck: true,
+			checkMessages: VINTED_CHECK_MESSAGES,
 			limits: VINTED_LIMITS$1,
 			challenges: VINTED_CHALLENGE_SIGNS,
 			privateSelectors: VINTED_PRIVATE_SELECTORS,
@@ -15202,24 +15235,40 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	};
 
 // src/vinted/scripts.ts
-/** Sold-order pages (20 each) a sale check reads per state, and the orders whose items it reads. */
+/**
+	* Sold-order pages (20 each) a sale check reads per list, and the orders of a list whose items
+	* it reads. Each order is a page read of its own, half a minute after the one before, so a
+	* check reads the newest twelve of a list at the most (three calls); a list with more new sales
+	* than that since the last check leaves the older ones unread.
+	*/
 	const ORDER_LIMITS = {
 		pages: 2,
-		reads: 20
+		reads: 12
 	};
-	/** What the sales history (a check with no `since`) reads at most: 200 orders per state. */
+	/**
+	* What the sales history (a check with no `since`) reads at the most: the newest twelve sales in
+	* progress and the newest twelve completed, about twenty minutes of the app being open. Older
+	* sales are not brought in.
+	*/
 	const HISTORY_ORDER_LIMITS = {
-		pages: 10,
-		reads: 150
+		pages: 2,
+		reads: 12
 	};
-	/** The lists of sold orders read, and the step that reads each. */
-	const ORDER_STATES = [{
-		status: "in_progress",
-		step: "read your sales in progress"
-	}, {
-		status: "completed",
-		step: "read your completed sales"
-	}];
+	/** The lists of sold orders read, in this order, and the step that reads each. */
+	const ORDER_LISTS = [
+		{
+			status: "in_progress",
+			step: "read your sales in progress"
+		},
+		{
+			status: "completed",
+			step: "read your completed sales"
+		},
+		{
+			status: "canceled",
+			step: "read your canceled sales"
+		}
+	];
 	/**
 	* The canceled orders a check reads: the newest page, and only those paid for this long before
 	* the check's `since` at the most (an order is refunded at the latest a few weeks after it was
@@ -15393,16 +15442,19 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 				return sellerIdentity(await signedInMember(page, site));
 			}),
 			listings: async (cursor, step, held) => {
-				const number = cursor === null ? 1 : Number(cursor);
-				if (!Number.isSafeInteger(number) || number < 1) throw new Error(`a Vinted listings cursor is a page number, not ${String(cursor)}`);
+				const at = wardrobeCursor(cursor);
+				let reads = 3;
 				const memberId = await step("find your wardrobe", { mutates: false }, async (page) => {
 					await openAccount(page, site);
 					return (await currentMember(page, site)).id;
 				});
-				const shown = await step("read your listings for sale", { mutates: false }, (page) => readWardrobePage(page, site, memberId, number));
+				const shown = await step("read your listings for sale", { mutates: false }, (page) => readWardrobePage(page, site, memberId, at.page));
 				const listings = [];
-				for (const listed of shown.items) {
-					if (listed.state?.status !== "active") continue;
+				const ownPages = [];
+				let index = at.from;
+				for (; index < shown.items.length; index += 1) {
+					const listed = shown.items[index];
+					if (listed?.state?.status !== "active") continue;
 					const { externalListingId } = listed.state;
 					if (held.has(externalListingId)) {
 						listings.push({
@@ -15411,13 +15463,39 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 						});
 						continue;
 					}
+					if (reads === 6) break;
+					reads += 1;
 					const read = await step("read a listing", { mutates: false }, (page) => readItem(page, site, externalListingId));
 					if (read?.state?.status !== "active") continue;
+					listings.push(listedListing(read));
+					ownPages.push(externalListingId);
+				}
+				return {
+					listings,
+					next: index < shown.items.length ? `${String(at.page)}${CURSOR_FROM$1}${String(index)}` : shown.hasNext ? String(at.page + 1) : null,
+					...ownPages.length === 0 ? {} : { ownPages }
+				};
+			},
+			listingPages: async (ids, step) => {
+				const listings = [];
+				const ownPages = [];
+				const named = ids.filter((id) => VINTED_ID.test(id)).slice(0, 5);
+				if (named.length === 0) return {
+					listings,
+					next: null,
+					ownPages
+				};
+				await openSettings(step);
+				for (const id of named) {
+					const read = await step("read a listing", { mutates: false }, (page) => readItem(page, site, id));
+					ownPages.push(id);
+					if (read === null || read.state === null) continue;
 					listings.push(listedListing(read));
 				}
 				return {
 					listings,
-					next: shown.hasNext ? String(number + 1) : null
+					next: null,
+					ownPages
 				};
 			},
 			offers: async (step) => {
@@ -15437,28 +15515,55 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 				return readVintedOffer(page, site, ref);
 			}),
 			answerOffer: (request, step) => answerOnOfferPage(step, vintedOfferPages(site), request),
-			orders: async (since, step) => {
-				await openSettings(step);
+			orders: async (since, step, cursor) => {
 				const limits = since === null ? HISTORY_ORDER_LIMITS : ORDER_LIMITS;
+				const at = ordersCursor(cursor ?? null);
+				const lists = since === null ? ORDER_LISTS.slice(0, 2) : ORDER_LISTS;
+				const oldestCanceled = since === null ? null : since.getTime() - CANCELED_ORDER_LIMITS.lookbackMs;
 				const orders = [];
-				const seen = /* @__PURE__ */ new Set();
-				for (const state of ORDER_STATES) {
-					let reads = 0;
-					state: for (let number = 1; number <= limits.pages; number += 1) {
+				await openSettings(step);
+				let reads = 1;
+				/** Where the next call goes on: this call made its page reads. */
+				const stopAt = (list, number, index, read) => ({
+					orders,
+					next: [
+						list,
+						number,
+						index,
+						read
+					].join(CURSOR_PART)
+				});
+				for (let list = at.list; list < lists.length; list += 1) {
+					const state = lists[list];
+					if (state === void 0) break;
+					const resumed = list === at.list;
+					const pages = state.status === "canceled" ? CANCELED_ORDER_LIMITS.pages : limits.pages;
+					let index = resumed ? at.index : 0;
+					let read = resumed ? at.read : 0;
+					list: for (let number = resumed ? at.page : 1; number <= pages; number += 1, index = 0) {
+						if (reads === 6) return stopAt(list, number, index, read);
+						reads += 1;
 						const shown = await step(state.step, { mutates: false }, (page) => readSoldOrders(page, site, state.status, number));
-						for (const order of shown.orders) {
+						for (; index < shown.orders.length; index += 1) {
+							const order = shown.orders[index];
+							if (order === void 0) break;
 							const soldAt = orderTime(order);
-							if (since !== null && soldAt < since) break state;
-							if (seen.has(order.transaction_id)) continue;
+							if (state.status === "canceled") {
+								if (oldestCanceled !== null && soldAt.getTime() < oldestCanceled) break list;
+								orders.push(canceledOrder(order, soldAt));
+								continue;
+							}
+							if (since !== null && soldAt < since) break list;
 							const progress = orderProgress(order, state.status);
 							if (progress === "unpaid") continue;
-							seen.add(order.transaction_id);
 							if (progress === "canceled") {
 								orders.push(canceledOrder(order, soldAt));
 								continue;
 							}
-							if (reads === limits.reads) break state;
+							if (read === limits.reads) break list;
+							if (reads === 6) return stopAt(list, number, index, read);
 							reads += 1;
+							read += 1;
 							const items = await step("read the order", { mutates: false }, (page) => readTransactionItems(page, site, order.transaction_id));
 							if (items === null) continue;
 							const shipped = shippedFrom(progress);
@@ -15472,20 +15577,10 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 						if (!shown.hasNext) break;
 					}
 				}
-				if (since === null) return orders;
-				const oldest = since.getTime() - CANCELED_ORDER_LIMITS.lookbackMs;
-				canceled: for (let number = 1; number <= CANCELED_ORDER_LIMITS.pages; number += 1) {
-					const shown = await step("read your canceled sales", { mutates: false }, (page) => readSoldOrders(page, site, "canceled", number));
-					for (const order of shown.orders) {
-						const soldAt = orderTime(order);
-						if (soldAt.getTime() < oldest) break canceled;
-						if (seen.has(order.transaction_id)) continue;
-						seen.add(order.transaction_id);
-						orders.push(canceledOrder(order, soldAt));
-					}
-					if (!shown.hasNext) break;
-				}
-				return orders;
+				return {
+					orders,
+					next: null
+				};
 			},
 			labels: async (orders, step) => {
 				if (orders.length === 0) return [];
@@ -15507,6 +15602,49 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 				}
 				return labels;
 			}
+		};
+	}
+	/** Between a wardrobe page's number and the place in it a `listings` cursor goes on from. */
+	const CURSOR_FROM$1 = "#";
+	/**
+	* A `listings` cursor: the wardrobe's page number (`3`), and the index in that page an earlier
+	* call stopped at (`3#12`); `null` is the first page from its start.
+	*/
+	function wardrobeCursor(cursor) {
+		if (cursor === null) return {
+			page: 1,
+			from: 0
+		};
+		const [page, from = "0", ...rest] = cursor.split(CURSOR_FROM$1);
+		const at = {
+			page: Number(page),
+			from: Number(from)
+		};
+		if (rest.length > 0 || !/^\d{1,6}$/.test(page ?? "") || !/^\d{1,6}$/.test(from) || at.page < 1) throw new Error(`a Vinted listings cursor is a page number, not ${cursor}`);
+		return at;
+	}
+	/** Between the parts of an `orders` cursor. */
+	const CURSOR_PART = ".";
+	/**
+	* An `orders` cursor, where an earlier call of the same check stopped: the list (its place in
+	* `ORDER_LISTS`), that list's page, the index in the page, and how many of the list's orders
+	* were read so far (`0.1.4.4`); `null` is the start.
+	*/
+	function ordersCursor(cursor) {
+		if (cursor === null) return {
+			list: 0,
+			page: 1,
+			index: 0,
+			read: 0
+		};
+		const parts = cursor.split(CURSOR_PART);
+		const [list = NaN, page = NaN, index = NaN, read = NaN] = parts.map(Number);
+		if (parts.length !== 4 || parts.some((part) => !/^\d{1,6}$/.test(part)) || list >= ORDER_LISTS.length || page < 1) throw new Error(`a Vinted orders cursor names a list, a page, and a place, not ${cursor}`);
+		return {
+			list,
+			page,
+			index,
+			read
 		};
 	}
 	function listedItem(item) {
@@ -17015,9 +17153,17 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	* not be asked about (the app is in the background) or declined ends the run as
 	* `stopped_for_check`, which retries later; a sign-in page they declined ends it as the check,
 	* which asks them to link the marketplace again.
+	*
+	* A marketplace that stops at any check (Vinted, `stopsAtAnyCheck`) is stricter: the seller is
+	* shown the check once, and the call starts over only when they completed it. A check they put
+	* off or were not there for, or one that comes back after they completed it, ends the run as
+	* the check itself: the server then discards the session, nothing else runs on the marketplace,
+	* and nothing is tried again until they link it again (docs/features/vinted.md).
 	*/
 	/** Hand-offs one call may make before it stops for good. */
 	const MAX_HAND_OFFS = 2;
+	/** On a marketplace that stops at any check: the seller is shown a call's check once. */
+	const STRICT_HAND_OFFS = 1;
 	/** The checks a seller can complete themselves in the in-app browser. */
 	const SELLER_CHECKS = [
 		"captcha",
@@ -17044,6 +17190,8 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 		const pacing = new Pacing(profile.pacing, options.pacing);
 		const photos = phonePhotos(host);
 		await pacing.waitFor(input.startDelayMs, new AbortController().signal);
+		const strict = profile.stopsAtAnyCheck === true;
+		const putOff = (result) => strict ? result : stoppedForCheck(result);
 		for (let handOffs = 0;; handOffs += 1) {
 			const result = await runOnce(input, host, profile, pacing, photos);
 			if (result.ok || result.failure.kind !== "challenge") return {
@@ -17055,9 +17203,9 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 				type: "ran",
 				result
 			};
-			if (handOffs === MAX_HAND_OFFS) return {
+			if (handOffs === (strict ? STRICT_HAND_OFFS : MAX_HAND_OFFS)) return {
 				type: "ran",
-				result: stoppedForCheck(result)
+				result: putOff(result)
 			};
 			const answer = await host.handOff({
 				kind: check,
@@ -17068,15 +17216,15 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 					if (!result.mutated) continue;
 					return {
 						type: "ran",
-						result: stoppedForCheck(result)
+						result: putOff(result)
 					};
 				case "declined": return {
 					type: "ran",
-					result: check === "session_rejected" ? result : stoppedForCheck(result)
+					result: check === "session_rejected" ? result : putOff(result)
 				};
 				case "unavailable": return {
 					type: "ran",
-					result: stoppedForCheck(result)
+					result: putOff(result)
 				};
 				default: return assertNever(answer, "hand-off answer");
 			}
@@ -17210,13 +17358,15 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 			}
 		};
 	}
+	/** The words of a run that stopped for a check, before the check's kind and after it. */
+	const STOPPED_FOR = ["the page showed a ", " for the seller to complete"];
 	/** A run that stopped at a check the seller completes on the phone, as the server reads it. */
 	function stoppedForCheck(result) {
 		const failure = {
 			kind: "error",
 			step: result.failure.step,
 			code: "stopped_for_check",
-			message: result.failure.kind === "challenge" ? `the page showed a ${result.failure.challenge.replace("_", " ")} for the seller to complete` : "the page showed a check for the seller to complete",
+			message: result.failure.kind === "challenge" ? `${STOPPED_FOR[0]}${result.failure.challenge.replace("_", " ")}${STOPPED_FOR[1]}` : "the page showed a check for the seller to complete",
 			retryAfterMs: null,
 			screenshotKey: null
 		};

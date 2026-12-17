@@ -42,9 +42,16 @@ import type { Logger } from '@listora/shared';
 import { AutomationReadError } from '../adapter/automation-adapter.ts';
 import { openAppReadsThatFit, runUsage } from '../phone/open-app-reads.ts';
 import type { RunLimits } from '../profiles.ts';
+import { VINTED_LISTING_READS_PER_CALL } from '../vinted/site.ts';
 
-/** The marketplaces whose list of listings shows fewer photos than a listing has. */
-export const LIST_SHOWS_COVER_ONLY: readonly Marketplace[] = ['poshmark'];
+/**
+ * The marketplaces whose list of listings may show fewer photos than a listing has. Poshmark's
+ * closet list shows the cover alone. On Vinted an import reads each new listing's own record,
+ * which shows every photo, but a sold item is made from its order's record, and no real order
+ * has been read yet to say whether that shows every photo (docs/features/vinted.md): one made
+ * with a single photo has its listing's own record read once, like Poshmark's.
+ */
+export const LIST_SHOWS_COVER_ONLY: readonly Marketplace[] = ['poshmark', 'vinted'];
 
 /** The worker's task: add the photos a listing's own page showed to its item. */
 export const LISTING_PHOTO_FILL_TASK = 'listing_photo_fill';
@@ -78,6 +85,16 @@ export function listingPhotoFillUrls(payload: ListingPhotoFillJobPayload): strin
 
 /** Listings one visit reads at most: a few, so the device is free again within half a minute. */
 export const MAX_PHOTO_READS = 6;
+
+/**
+ * Listings one visit reads at the most on a marketplace: fewer on Vinted, whose page reads are
+ * half a minute apart, so a visit asks for no more than one call there reads.
+ */
+export function maxPhotoReads(marketplace: Marketplace): number {
+  return marketplace === 'vinted'
+    ? Math.min(MAX_PHOTO_READS, VINTED_LISTING_READS_PER_CALL)
+    : MAX_PHOTO_READS;
+}
 
 /** How long after one visit the next may start: the catch-up of a closet takes its time. */
 export const PHOTO_READ_GAP_MS = 5 * 60_000;
@@ -173,7 +190,7 @@ export async function prepareListingPhotoReads(
   if (!LIST_SHOWS_COVER_ONLY.includes(found.marketplace)) return null;
   const adapter = deps.adapters(found.marketplace);
   if (adapter?.readListingPages === undefined) return null;
-  const listings = await listingsWithoutTheirPhotos(deps.db, key, MAX_PHOTO_READS);
+  const listings = await listingsWithoutTheirPhotos(deps.db, key, maxPhotoReads(found.marketplace));
   if (listings.length === 0) return null;
   // One run, where the open app's own reads may still take one and leave their sale checks
   // their room: the same rule as a read of the listings on the timer.
