@@ -269,6 +269,29 @@ Each pull and each put back is a `package` entry on the item's timeline and on t
 JR014 (Shaka Wear tee) from bin B-12.", and "Put back". The person is named by their name in
 Listora, or "You" without one. A package matched by the pull says so.
 
+### In the app
+
+Sales > Pack orders has "Pull items" above the orders (`PullItemsView`, `PullItemsModel`, in
+`PackCheckFeature/Pulls`). The camera stays open on the shelf and every sticker it reads is sent
+as one scan (`PullCamera`; the scripted codes stand in for it in UI tests); a sticker held in
+front of it is not sent again for 3 seconds. The answer is the server's, large and in its tone's
+color, with the item's photo, code, and bin, and it is heard and felt without looking
+(`PullFeedback`: two rising notes and a success tap for an item to take, one low note and a
+failure tap for one to leave, one short note for the rest; the sounds are made in the app and
+respect the silent setting). Under a pull, "Put it back" undoes it with one tap. A code can be
+typed instead. The To pull list sits under the camera, bin by bin in the server's order, and is
+read again after every scan, so it counts down. A scan that did not reach the server says so,
+and Try again is the same scan (the same `Idempotency-Key`). With Pack check off the screen
+shows the server's sentence and opens Settings > Pack check.
+
+On Pack orders an order shows the server's "Ready to pack" or "1 of 3 pulled", and once any
+order is ready a switch shows all the orders or only the ready ones, which "Pack N ready orders"
+then packs in turn. The packing session of a ready order says its items were pulled and offers
+only "Scan the label"; any other order's session is as before. This build sends `usePulls` with
+every scan and pack. `PackCheckEnvironment.itemPullAction(sku:)` is the same stage for one item
+on its own screen: nothing unless the item sold and waits to ship, then "Ready to pack", and
+once pulled "Put it back".
+
 ## Item stickers
 
 A QR code holding `LISTORA:<SKU>` (the system code, which only the scanner reads), the item's
@@ -415,6 +438,13 @@ server tests are in `@listora/pack-check/testing`.
   each order's print actions, the label printed then asked about again, the item screen's
   sticker on its first screen, and a sale packed from its own screen: Pack this order over Mark
   shipped, then its packed state).
+- The app's pulling screens: `PackCheckFeatureTests` `PullItemsTests` (a scan that pulls and the
+  list counting down, an item not sold, scan after scan, a sticker the camera still sees, Put it
+  back and a refusal, a failed scan tried again as the same scan, Pack check off, a list that
+  could not be read, signed out) and `PullToneTests` (which sound a tone is, and that each is a
+  playable file); `PullItemsUITests` (on the simulator against the local stack: Pull items from
+  Pack orders, a scanned sticker, a bin's sticker, Put it back, typed codes, the order ready on
+  Pack orders, and its session packing with the label alone).
 - Pulling: `packages/pack-check` `pulls.test.ts` (the codes as scanned and as typed, every
   verdict's words, the day on the seller's calendar) and `verdict.test.ts` (a match by the pull
   only for a client that says so, only when every item is pulled, never for a wrong or used

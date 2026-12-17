@@ -89,12 +89,21 @@ struct PackSessionView: View {
         switch model.stage {
         case .scanLabel:
             VStack(spacing: Spacing.sm) {
+                if order.pulls?.ready == true {
+                    // Its items were pulled from the shelf for it: the label is all it needs.
+                    Banner(
+                        order.packStatus.label,
+                        message: "You pulled \(pulledItems(order)) from the shelf, so only the label needs a scan.",
+                        tone: .success,
+                        identifier: "pack.pulled",
+                    )
+                }
                 Button { scanning = .label } label: {
                     Label("Scan the label", systemImage: "barcode.viewfinder")
                 }
                 .buttonStyle(ListoraButtonStyle(.primary))
                 .accessibilityIdentifier("pack.scanLabel")
-                if model.sticker == nil {
+                if order.pulls?.ready != true, model.sticker == nil {
                     Button { scanning = .sticker } label: {
                         Label("Scan the item sticker first", systemImage: "qrcode.viewfinder")
                     }
@@ -125,6 +134,11 @@ struct PackSessionView: View {
         }
     }
 
+    /// "its item", "its 3 items".
+    private func pulledItems(_ order: PackOrder) -> String {
+        order.items.count == 1 ? "its item" : "its \(order.items.count) items"
+    }
+
     private func verdictActions(_ scan: PackScan) -> some View {
         VStack(spacing: Spacing.sm) {
             if scan.canPack {
@@ -133,7 +147,7 @@ struct PackSessionView: View {
                 }
                 .buttonStyle(ListoraButtonStyle(.primary))
                 .accessibilityIdentifier("pack.packed")
-                if model.sticker == nil {
+                if model.sticker == nil, model.current?.pulls?.ready != true {
                     Button { scanning = .sticker } label: {
                         Label("Scan the item sticker too", systemImage: "qrcode.viewfinder")
                     }
@@ -255,7 +269,8 @@ private struct OrderHeader: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
-            if let findIt = BinCode.findIt(order.items.map { $0.location?.code }) {
+            // Where the items still on the shelf are; one already pulled is no longer there.
+            if let findIt = BinCode.findIt(order.items.filter { $0.pulledAt == nil }.map { $0.location?.code }) {
                 Label(findIt, systemImage: "archivebox")
                     .font(Typography.emphasis)
                     .foregroundStyle(Palette.textPrimary)
