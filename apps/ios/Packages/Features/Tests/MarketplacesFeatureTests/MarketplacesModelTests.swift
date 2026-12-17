@@ -55,11 +55,11 @@ struct MarketplacesModelTests {
         )
         let model = MarketplacesModel(service: FakeConnectionsService(lists: [.failure(unauthenticated)]))
         await model.load()
-        #expect(model.phase == .failed(message: "Sign in to see your marketplaces."))
+        #expect(model.phase == .failed(message: "Sign in to see your shops."))
 
         let offline = MarketplacesModel(service: FakeConnectionsService(lists: [.failure(.networkUnavailable)]))
         await offline.load()
-        #expect(offline.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(offline.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 
     @Test

@@ -337,7 +337,7 @@ private struct OpenStep: View {
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
             } else {
-                Text("Open the marketplace's app yourself; Listora has no link for this step.")
+                Text("Open the shop's app yourself: Listora has no link for this step.")
                     .font(Typography.callout)
                     .foregroundStyle(Palette.textSecondary)
             }

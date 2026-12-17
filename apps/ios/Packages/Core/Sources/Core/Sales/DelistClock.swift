@@ -9,7 +9,7 @@ public enum DelistClock {
     public static func text(startedAt: Date, completedAt: Date?, done: Int, total: Int, now: Date) -> String? {
         guard total > 0 else { return nil }
         if let completedAt, done >= total {
-            return "Delisted everywhere in \(duration(completedAt.timeIntervalSince(startedAt)))"
+            return "Ended on all your other shops in \(duration(completedAt.timeIntervalSince(startedAt)))"
         }
         return "Sold \(duration(now.timeIntervalSince(startedAt))) ago · \(done) of \(total) delisted"
     }

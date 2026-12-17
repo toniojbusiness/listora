@@ -44,7 +44,7 @@ struct TaskPresentation: Equatable, Sendable {
         case .answerOffer: .answerOffer
         case nil: .unknown
         }
-        marketplaceName = task.marketplace.map { Self.name(of: $0) } ?? "the marketplace"
+        marketplaceName = task.marketplace.map { Self.name(of: $0) } ?? "the shop"
         isUrgent = task.urgency == .urgent
         isSaleEmail = task.saleEmail != nil && (kind == .confirmSale || kind == .reviewMatch)
         hasCandidates = !(task.saleEmail?.candidates.isEmpty ?? true)
@@ -78,7 +78,7 @@ struct TaskPresentation: Equatable, Sendable {
             return "Listora hides it until the buyer changes it. The offer stays open on \(marketplaceName)."
         }
         return isSaleEmail
-            ? "Listora won't record the sale or delist the item anywhere."
+            ? "Listora won't record the sale or end the item's other listings."
             : "Listora won't count it as done. The item shows this step as not done, with a Retry."
     }
 
@@ -159,7 +159,7 @@ struct TaskPresentation: Equatable, Sendable {
         case .poshmark: "Poshmark"
         case .mercari: "Mercari"
         case .vinted: "Vinted"
-        case nil: marketplace.value2 ?? "the marketplace"
+        case nil: marketplace.value2 ?? "the shop"
         }
     }
 }

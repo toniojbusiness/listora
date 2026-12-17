@@ -77,7 +77,7 @@ public struct APIFailure: Error, Equatable, Sendable {
     public static let networkUnavailable = APIFailure(
         statusCode: nil,
         code: "network_unavailable",
-        message: "Can't reach Listora. Check your connection.",
+        message: "Can't reach Listora. Check that you are online.",
         retryable: true,
     )
 

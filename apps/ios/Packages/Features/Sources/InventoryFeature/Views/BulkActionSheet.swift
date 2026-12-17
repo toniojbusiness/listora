@@ -72,12 +72,14 @@ struct BulkActionSheet: View {
                 case .changePrice: priceChoices
                 case .end: endChoices
                 case .relist:
-                    note("Listora relists every ended listing of these items, and shows each as listed once its "
-                        + "marketplace confirms. An item with no ended listing is left as it is.")
+                    note(
+                        "Listora puts every ended listing of these items back for sale, and shows each as listed "
+                            + "once its shop confirms. An item with no ended listing is left as it is.",
+                    )
                 case .delete:
-                    note("Deletes these items from Listora for good. If one is still listed on a marketplace, "
+                    note("Deletes these items from Listora for good. If one is still listed on a shop, "
                         + "Listora asks whether to end those listings first or leave them up. An item that has "
-                        + "sold is kept: archive it instead.")
+                        + "sold is kept: hide it in Listora instead.")
                 }
             }
             .padding(Spacing.md)
@@ -99,7 +101,7 @@ struct BulkActionSheet: View {
     private var listChoices: some View {
         SectionHeader(
             "Where to list",
-            subtitle: "Each item goes up with its own title, description, and price for that marketplace. "
+            subtitle: "Each item goes up with its own title, description, and price for that shop. "
                 + "Where an item is already listed, it stays as it is.",
         )
         if model.destinations.isEmpty {
@@ -126,7 +128,7 @@ struct BulkActionSheet: View {
         SectionHeader(
             "New prices",
             subtitle: "Every live listing and each item's own list price change by the same amount. A price "
-                + "below an item's floor on a marketplace is skipped.",
+                + "below an item's floor on a shop is skipped.",
         )
         FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xs) {
             ChoiceChip("Lower", systemImage: "arrow.down", isSelected: adjustment.direction == .lower) {
@@ -185,8 +187,8 @@ struct BulkActionSheet: View {
     private var endChoices: some View {
         SectionHeader(
             "Why they end",
-            subtitle: "Listora ends every live listing of these items and shows each as delisted once its "
-                + "marketplace confirms. Where you list by hand, it adds a task for you.",
+            subtitle: "Listora ends every listing of these items that is for sale and shows each as ended once its "
+                + "shop confirms. Where you list by hand, it adds a task for you.",
         )
         FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xs) {
             ForEach(EndReason.allCases) { choice in
@@ -236,7 +238,7 @@ struct BulkActionSheet: View {
     private var listTitle: String {
         let marketplaces = model.chosen.count
         return marketplaces == 0 ? "Choose where to list"
-            : "List on \(marketplaces) marketplace\(marketplaces == 1 ? "" : "s")"
+            : "List on \(marketplaces) shop\(marketplaces == 1 ? "" : "s")"
     }
 }
 
@@ -304,7 +306,7 @@ extension BulkActionSheet {
             Banner(
                 kind == .delete ? "Done" : "Sent to Listora",
                 message: kind == .delete ? model.summary
-                    : "\(model.summary.capitalizedFirst). Each item shows its progress until the marketplace "
+                    : "\(model.summary.capitalizedFirst). Each item shows its progress until the shop "
                     + "confirms.",
                 tone: kind == .delete ? .success : .inProgress,
                 identifier: "bulk.summary",

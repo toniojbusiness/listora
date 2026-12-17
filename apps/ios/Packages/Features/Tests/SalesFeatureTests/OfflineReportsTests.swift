@@ -140,7 +140,7 @@ struct OfflineReportsTests {
 
         await model.step(-1)
 
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 
     @Test
@@ -180,7 +180,7 @@ struct OfflineReportsTests {
 
         let failure = await model.deleteExpense(id: "expense-1")
 
-        #expect(failure == "Can't reach Listora. Check your connection.")
+        #expect(failure == "Can't reach Listora. Check that you are online.")
         #expect(model.expenses?.map(\.id) == ["expense-1"])
     }
 }

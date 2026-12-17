@@ -303,7 +303,7 @@ struct ReportsModelTests {
     @Test
     func `says why a number is not known yet`() {
         let totals = report(year: 2026).total
-        #expect(ReportNotes.fees(totals) == "1 sale's fees aren't final from the marketplace")
+        #expect(ReportNotes.fees(totals) == "1 sale's fees aren't final from the shop")
         #expect(ReportNotes.rowProfit(totals) == "Profit waits for final fees")
         #expect(ReportNotes.rowProfit(report(year: 2026).months[0].totals) == "Profit $65.00")
     }

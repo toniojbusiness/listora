@@ -312,7 +312,7 @@ struct TodayModelTests {
 
         let offline = TodayModel(service: FakeTodayService())
         await offline.load()
-        #expect(offline.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(offline.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 
     @Test

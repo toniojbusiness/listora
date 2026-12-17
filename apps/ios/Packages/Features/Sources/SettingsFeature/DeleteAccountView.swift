@@ -54,8 +54,8 @@ struct DeleteAccountView: View {
                 .font(Typography.body)
                 .foregroundStyle(Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Listings that are live stay on the marketplaces: end them there if you want them gone. Listora "
-                + "asks each connected marketplace to remove its access.")
+            Text("Listings that are for sale stay on the shops: end them there if you want them gone. Listora "
+                + "asks each linked shop to sign it out.")
                 .font(Typography.subheadline)
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -75,11 +75,11 @@ struct DeleteAccountView: View {
             )
             if !revokeManually.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text("Remove Listora's access on these marketplaces")
+                    Text("Sign Listora out on these shops")
                         .font(Typography.headline)
                         .foregroundStyle(Palette.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text("They hadn't confirmed it yet. Open each one's connected apps settings and remove Listora.")
+                    Text("They hadn't confirmed it yet. Open each one's linked apps settings and remove Listora.")
                         .font(Typography.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

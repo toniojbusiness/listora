@@ -184,7 +184,7 @@ final class TaskDetailModel {
         case .notAllowed:
             "Listora can't add photos. Allow it in Settings > Listora > Photos, then try again."
         case .download:
-            "The photos didn't download. Check your connection and try again."
+            "The photos didn't download. Check that you are online and try again."
         case .save:
             "Your photo library didn't take the photos. Try again."
         }

@@ -22,9 +22,9 @@ struct GettingStartedView: View {
     static let steps = [
         Step(
             systemImage: "link",
-            title: "Link your marketplaces",
+            title: "Link your shops",
             message: "Sign in to eBay, Depop, Poshmark, and Mercari once, in Settings, so Listora can list "
-                + "and delist there for you.",
+                + "and end listings there for you.",
         ),
         Step(
             systemImage: "camera.fill",
@@ -35,8 +35,8 @@ struct GettingStartedView: View {
         Step(
             systemImage: "hanger",
             title: "See it listed",
-            message: "Choose where to list it. Inventory shows its status on each marketplace, as that "
-                + "marketplace confirms it.",
+            message: "Choose where to list it. Inventory shows where it stands on each shop, once that "
+                + "shop confirms it.",
         ),
     ]
 

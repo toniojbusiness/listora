@@ -115,7 +115,7 @@ struct OfflineClientsTests {
 
         #expect(!model.hasLoaded)
         #expect(model.savedCopy == nil)
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 
     @Test

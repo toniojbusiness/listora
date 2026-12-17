@@ -125,7 +125,7 @@ public final class LinkAccountsModel {
         formatter.unitsStyle = .full
         let now = now()
         let ago = now.timeIntervalSince(date) < 60 ? "just now" : formatter.localizedString(for: date, relativeTo: now)
-        return "Last synced \(ago)"
+        return "Last checked \(ago)"
     }
 
     /// Reads every marketplace's status again (the phone just ran work for one), leaving alone

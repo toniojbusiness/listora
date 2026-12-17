@@ -105,7 +105,7 @@ struct ItemCodeModelTests {
         model.text = "JR007"
         service.codeFailure = FakeClientsService.offline
         #expect(await !(model.save()))
-        #expect(model.error == "Can't reach Listora. Check your connection.")
+        #expect(model.error == "Can't reach Listora. Check that you are online.")
         #expect(model.clash == nil)
         #expect(model.text == "JR007")
         service.codeFailure = nil
@@ -152,7 +152,7 @@ struct ItemCodeModelTests {
         let codes = ItemCodesModel(items: [coat], client: client, directory: directory, service: service)
         service.moveFailure = (1, FakeClientsService.offline)
         #expect(await !(codes.giveNextCodes()))
-        #expect(codes.failure == "Can't reach Listora. Check your connection.")
+        #expect(codes.failure == "Can't reach Listora. Check that you are online.")
         #expect(codes.waiting.count == 1)
     }
 }

@@ -73,7 +73,7 @@ struct ScanCardActions: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(Palette.brand)
                 .frame(minHeight: Layout.minimumTapTarget)
-                .accessibilityHint("Opens the marketplace's search to look at prices yourself.")
+                .accessibilityHint("Opens the shop's search to look at prices yourself.")
                 .accessibilityIdentifier("scan.search")
             }
         }

@@ -46,7 +46,7 @@ struct ShareLinkModelTests {
             Issue.record("expected unsupported, got \(other.phase)")
             return
         }
-        #expect(title == "Not a marketplace listing")
+        #expect(title == "Not a shop listing")
     }
 
     @Test
@@ -96,7 +96,7 @@ struct ShareLinkModelTests {
 
         #expect(model.unavailableReason(for: listedThere) == "Already listed on Poshmark")
         #expect(model.unavailableReason(for: listedElsewhere) == nil)
-        #expect(model.unavailableReason(for: sold) == "Sold or archived")
+        #expect(model.unavailableReason(for: sold) == "Sold or hidden in Listora")
 
         model.choose(listedThere)
         #expect(model.phase == .choosing)

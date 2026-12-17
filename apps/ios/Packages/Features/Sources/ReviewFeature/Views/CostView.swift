@@ -17,7 +17,7 @@ struct CostView: View {
                         .font(Typography.title)
                         .foregroundStyle(Palette.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Listora works out the lowest price that still covers it on each marketplace.")
+                    Text("Listora works out the lowest price that still covers it on each shop.")
                         .font(Typography.callout)
                         .foregroundStyle(Palette.textSecondary)
                 }

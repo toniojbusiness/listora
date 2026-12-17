@@ -162,7 +162,7 @@ struct ClientEditorModelTests {
         model.typeLetters("JR")
         service.saveFailure = FakeClientsService.offline
         #expect(await !(model.save()))
-        #expect(model.failure == "Can't reach Listora. Check your connection.")
+        #expect(model.failure == "Can't reach Listora. Check that you are online.")
         #expect(await !(model.save()))
         model.color = .lime
         service.saveFailure = nil
