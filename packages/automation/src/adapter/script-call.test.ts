@@ -145,6 +145,53 @@ describe('an orders call that asks for the listings sold with no order', () => {
   });
 });
 
+describe('a listings call that names listings, for their own pages', () => {
+  const read = {
+    read: () => Promise.reject(new Error('not read')),
+    health: () => Promise.resolve(null),
+  };
+  const call: ScriptCall = { script: 'listings', cursor: null, only: ['a1', 'b2'] };
+
+  it('runs the listing pages script where the set has one, and the listings script as ever where it has none or the call names none', async () => {
+    const ran: string[] = [];
+    const listings = (cursor: string | null, _step: unknown, held: ReadonlySet<string>) => {
+      ran.push(`a page of the list from ${cursor ?? 'the start'}, ${String(held.size)} held`);
+      return Promise.resolve({ listings: [], next: null });
+    };
+    const listingPages = (ids: readonly string[]) => {
+      ran.push(`the pages of ${ids.join(' and ')}`);
+      return Promise.resolve({ listings: [], next: null, ownPages: [...ids] });
+    };
+    // Poshmark's set: the answer names the pages it read.
+    expect(await runScriptCall({ ...read, listings, listingPages }, call, step)).toEqual({
+      listings: [],
+      next: null,
+      ownPages: ['a1', 'b2'],
+    });
+    // A set that reads no listing's own page answers a page of the list, which names none:
+    // the server reads that as not read.
+    expect(await runScriptCall({ ...read, listings }, call, step)).toEqual({
+      listings: [],
+      next: null,
+    });
+    // An import's page is what it always was.
+    expect(
+      await runScriptCall(
+        { ...read, listings, listingPages },
+        { script: 'listings', cursor: '25', held: ['a1'] },
+        step,
+      ),
+    ).toEqual({ listings: [], next: null });
+    expect(ran).toEqual([
+      'the pages of a1 and b2',
+      'a page of the list from the start, 0 held',
+      'a page of the list from 25, 1 held',
+    ]);
+    // It is the listings script either way: a read, on a read-only shop too.
+    expect(isWriteCall(call)).toBe(false);
+  });
+});
+
 describe('which calls write', () => {
   it('names the reads; every other script, known or not, is a write', () => {
     expect([...READ_SCRIPTS].sort()).toEqual(

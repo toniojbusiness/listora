@@ -39,6 +39,7 @@ The code is in `packages/automation/src/poshmark/`:
 | health        | The listing form, which only a logged-in seller sees                                                                         |                  |
 | sale check    | The seller's sold items (`/closet/<username>?availability=sold_out`), up to 5 pages of 48                                    |                  |
 | list listings | The whole closet (`availability=all`, newest first), up to 50 pages of 48, for imports and drift checks (`listListings`)     |                  |
+| listing pages | The own pages of named listings, for sale or sold, for the photos a closet's list does not show (`readListingPages`)         |                  |
 
 **End and relist start on the edit form**, which shows the listing's availability: a listing it
 shows in the other one is changed there at once, with no read of the listing's page first, and
@@ -259,8 +260,13 @@ Listora's own test listings:
   with its sale day and price, and recorded nothing. Sales history, sale checks, and imports
   are on for every seller from then
   ([verified-features.md](verified-features.md#poshmarks-reads-on-by-the-owners-decision)).
-- **Not yet:** a revise of the other details, a sale check that finds a new sale, and an import
-  of a closet with listings for sale.
+- **A closet with listings** (the seller's device, 2026-12-16): the first import of one read
+  its 63 listings and brought each new one with a single photo, its cover. A closet's list
+  carries no other, so an import now reads each new listing's own page for them, and the items
+  made before get theirs by a read of their listings' pages
+  ([imports.md](imports.md#photos-the-list-does-not-show)).
+- **Not yet:** a revise of the other details, a sale check that finds a new sale, and a
+  recording of a closet with listings.
 
 Who is logged in comes from Poshmark's own store, as its app reads it: `auth.isUserLoggedIn`,
 `auth.identity` (the user's id, not their handle), and the handle in `userCookies.userInfo`

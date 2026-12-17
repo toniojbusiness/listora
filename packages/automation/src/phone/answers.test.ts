@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import type { ScriptCall } from '../adapter/script-call.ts';
 import { readPhoneAnswer } from './answers.ts';
 import { SUPPORTED_PHONE_RUNTIME_VERSIONS } from './work.ts';
 
@@ -245,6 +246,59 @@ describe("the server reads an app's session-check answers, old and new", () => {
   it('refuses a seller it could never store', () => {
     expect(valueOf(checked('x'.repeat(256)))).toBe('unreadable');
     expect(valueOf(checked(42))).toBe('unreadable');
+  });
+});
+
+describe("the server reads a read of listings' own pages", () => {
+  const asked: ScriptCall = {
+    script: 'listings',
+    cursor: null,
+    only: ['5f0c0a1b2c3d4e5f6a7b8c9d'],
+  };
+  const listing = {
+    found: true,
+    externalListingId: '5f0c0a1b2c3d4e5f6a7b8c9d',
+    externalUrl: 'https://poshmark.com/listing/5f0c0a1b2c3d4e5f6a7b8c9d',
+    status: 'sold',
+    title: 'Invented skirt',
+    description: 'Lined.',
+    priceCents: 2800,
+    currency: 'USD',
+    revision: 1_761_000_000_000,
+    details: {
+      photoUrls: ['https://images.example/1.jpg', 'https://images.example/2.jpg'],
+      brand: null,
+      size: 'M',
+      condition: null,
+      categoryRef: null,
+      categoryPath: [],
+      sku: null,
+    },
+  };
+
+  it('keeps the pages the scripts read, and reads an answer of scripts older than the question as naming none', () => {
+    const read = readPhoneAnswer(
+      asked,
+      ran({ listings: [listing], next: null, ownPages: [listing.externalListingId] }),
+    );
+    expect(read).toMatchObject({
+      type: 'ran',
+      result: {
+        ok: true,
+        value: {
+          ownPages: [listing.externalListingId],
+          listings: [{ status: 'sold', details: { photoUrls: listing.details.photoUrls } }],
+        },
+      },
+    });
+    // Older scripts ran the listings script: a page of the list, which names no page read.
+    const older = readPhoneAnswer(asked, ran({ listings: [listing], next: '2' }));
+    expect(older).toMatchObject({ type: 'ran', result: { ok: true } });
+    expect(
+      older.type === 'ran' && older.result.ok
+        ? (older.result.value as { ownPages?: string[] }).ownPages
+        : 'not read',
+    ).toBeUndefined();
   });
 });
 

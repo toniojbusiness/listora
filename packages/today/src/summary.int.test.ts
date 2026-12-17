@@ -378,7 +378,10 @@ describe('the Today summary (real Postgres)', () => {
         same?.action.label,
       ]);
       expect(same?.id).toBe(`sales_unchecked:${fine}`);
-      expect(JSON.stringify(told)).not.toMatch(/element_missing|internal words|failing|40/);
+      // Its own id aside, which is random and can hold any digits.
+      expect(JSON.stringify(told).replaceAll(failing, '')).not.toMatch(
+        /element_missing|internal words|failing|40/,
+      );
     });
 
     it('has none for a shop that waits for the seller, one not linked by signing in, or sales Listora does not check', async () => {

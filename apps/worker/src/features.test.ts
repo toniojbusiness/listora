@@ -8,6 +8,7 @@ import { ITEM_ANALYSIS_TASK } from '@listora/analysis';
 import { AUTO_DELIST_SLA_TASK } from '@listora/auto-delist';
 import {
   LISTING_IMPORT_APPLY_TASK,
+  LISTING_PHOTO_FILL_TASK,
   PHONE_WATCH_TASK,
   READ_ALERTS_TASK,
   SALE_CHECK_HEALTH_TASK,
@@ -124,6 +125,7 @@ describe('worker feature discovery', () => {
         IMPORTED_ITEM_SORT_TASK,
         ITEM_ANALYSIS_TASK,
         LISTING_IMPORT_APPLY_TASK,
+        LISTING_PHOTO_FILL_TASK,
         LISTING_RESYNC_TASK,
         PACK_PHOTOS_TASK,
         PHOTO_PROCESSING_TASK,

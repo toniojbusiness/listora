@@ -20,6 +20,8 @@ waits to be sorted by hand ([Client codes](#client-codes)).
 | `packages/automation/src/<marketplace>/pages/listing-details.ts` | What each marketplace's data says of a listing's photos and details    |
 | `packages/automation/src/imports/`                               | Reading the pages where the connection runs, keeping what each showed  |
 | `packages/automation/src/imports/reconcile.ts`                   | Checking the listings a complete read no longer shows                  |
+| `packages/automation/src/imports/photo-reads.ts`                 | Reading a listing's own page for the photos its list did not show      |
+| `packages/imports/src/photo-fill.ts`                             | Adding those photos to the item an import made from that listing       |
 | `packages/automation/src/categories.ts` (`importedCategory`)     | A marketplace category in Listora's canonical vocabulary               |
 | `packages/imports`                                               | Starting an import, settling each listing, the match, photos, answers  |
 | `packages/imports/src/client-code.ts`, `owner.ts`, `clients.ts`  | The client code a listing carries, and whose its item is               |
@@ -62,8 +64,9 @@ until its live import. Starting one elsewhere is refused.
      the price a buyer pays now. Its listings have no title, so the item's title is the first
      line of its text.
    - **Poshmark**: the seller's closet (48 a page, `availability=available`), whose records carry
-     the cover photo and the others, brand, size, condition code, and department, category, and
-     subcategory.
+     the cover photo, brand, size, condition code, and department, category, and subcategory,
+     then the own page of each listing Listora doesn't have, for the photos the closet's list
+     does not show ([Photos the list does not show](#photos-the-list-does-not-show)).
    - **Mercari**: the active listings tab, then each listing's page, whose data (an Apollo cache:
      `ItemDetail` and the records its `__ref`s name) holds its photos, brand, size, condition,
      and category path (read on the captain's account, 2026-10-27).
@@ -295,6 +298,107 @@ Before this, every imported item waited under "To sort". Those are sorted once, 
   `to_clients`, `codes_taken`, `to_own`, `left_unsorted`, `finished_at`), and the worker logs
   one line per account, `imported_items_sorted`, with the same counts and the account's id.
   Neither holds an item, a code, or a client.
+
+## Photos the list does not show
+
+Poshmark's closet list shows only each listing's cover photo. The reader was written from a
+public category page, whose records carry the cover and the others (`cover_shot`, `pictures`),
+and the fake closet was made the same. The first import of a real closet with listings
+(2026-12-16) brought one photo for each of its 62 listings (48 for sale, 14 sold), where the
+listings have several: an item with one photo looks thin, cannot be posted elsewhere with its
+real photos, and compares badly with the same garment on another shop. A listing's own page
+shows every photo it has. (That the closet's records carry no others is read from that import's
+result, not from a record: no recording of a real closet with listings exists yet. The reader
+takes the others from a list record that does carry them, so it is right either way.)
+
+**New listings: in the import's own visit.** The `listings` script reads the closet page, and
+then the own page of each listing that Listora doesn't have (`held`) and whose list record
+shows no more than a cover (`showsOnlyCover`), the way Mercari's reads each listing's page.
+What it returns of such a listing is its page's record: every photo, cover first, in the
+listing's order, so the item is made with all of them and the match compares all of them.
+
+- **A bounded number per call**: at most 20 own pages (`MAX_OWN_PAGES_PER_CALL`), so a call
+  stays well inside its five minutes on a slow connection. A call that stops there returns the
+  listings read so far and a cursor that goes on in the same closet page (`<max_id>#<index>`),
+  so a closet page of 48 new listings is three calls, and a closet Listora already has is one
+  call per closet page, as before, with no listing's page read.
+- **One listing's page never ends the import.** A page whose data Listora can't read, or that
+  shows no listing yet (Poshmark's did for minutes after a change), leaves that listing to
+  import as the list shows it, with its cover; a later read gets the rest (below). One that
+  shows it sold, ended, or deleted since the list was read is left out. A check or a sign-in
+  page still stops the read, as on any page.
+- The page's answer names the listings it read on their own pages (`ListingsPage.ownPages`),
+  and each such listing's entry says so (`ownPage` in `listing_import_entry.listing`).
+
+**Items made from the list alone: a read of their listings' pages, once.** Every item imported
+before this, every sold item a sale check makes from the sold list (the sale check stays one
+read of that list), and an item whose page could not be read at the time has one photo. Each
+such listing's own page is read once on the seller's device, and the worker adds the photos it
+shows (`imports/photo-reads.ts`, `photo-fill.ts`):
+
+- **Which listings.** Those of a linked shop whose item an import made from that very listing
+  (`item.imported` in its history, with the listing's marketplace and id), that still has
+  exactly one photo, is not archived, and was not read on its own page by its import. A listing
+  that joined an item the seller already had is never one of them.
+- **When.** After the last page of each import (every sync, and every 10 to 15 minutes while
+  the app stays open), a visit is asked for when any such listing is due: `listing_photos`
+  phone work, one per connection, behind everything else that waits for the device (priority
+  20; an import's pages and checks are 10, the seller's own changes and sale checks go before
+  those). One visit reads at most 6 listings' pages (`MAX_PHOTO_READS`), about half a minute,
+  and the next is asked for five minutes later (`PHOTO_READ_GAP_MS`) while any is still due. So
+  a closet of 62 such items is 11 visits, about an hour of the app being open, or a few syncs.
+- **Room.** A visit is one of the seller's runs, counted like an import's page (`import`:
+  inside the run limits, and never in the part kept for the delist after a sale,
+  [sync.md](sync.md#room-for-the-delist-after-a-sale)). It also runs only where the hour and
+  the day still have the room the open app's own reads may use with their sale checks' room
+  left (`openAppReadsThatFit`, as one page of a read of the listings): otherwise it waits five
+  minutes and asks again. It never takes a sale check's place.
+- **How.** The `listings` script again, with the listings named (`only`): the scripts' own
+  `listingPages` reads each one's page, for sale or sold, and answers what each shows and which
+  pages it read (`ownPages`). It is the `listings` script, so an app that knows its scripts by
+  name runs it as a read, on a read-only shop too. Every request is a GET.
+- **What is recorded.** A page that was read is never read for photos again
+  (`marketplace_listing.photos_read_at`), whether it showed more photos, only the cover, or no
+  listing any more (deleted). When it showed more than the cover, the worker's
+  `listing_photo_fill` job gets them. A page that could not be read, or showed no listing
+  without saying what became of it, is tried again a day later at the soonest
+  (`photos_tried_at`, `PHOTO_RETRY_AFTER_MS`), behind the ones never tried. A visit a check or
+  a signed-out session stopped marks its listings tried the same way.
+- **Scripts older than the read** (an app that has not yet taken the server's runtime, which
+  it does once per opening) run `listings` as they know it and answer a page of the list,
+  which names no page read. Then nothing is marked, and the visit is asked for again after
+  the next import.
+- **Adding the photos** (`fillListingPhotos`). The job fetches the listing's photos from the
+  marketplace's image CDN like an import's and adds the ones the item lacks, after the photo it
+  has, in the listing's order, each processed like any photo. A listing for sale's item gets as
+  many as an import takes (16), a sold listing's as many as a sold item keeps (4). When the
+  image host does not give the cover, nothing is added and the page is read again later.
+
+### What it never changes
+
+The seller's setup stays as it is. The job only ever adds photos, and only to an item that is
+still exactly as the import left it. It checks again under the account's import lock, with the
+item's row locked:
+
+- **An item she had before the listing joined it** keeps its own photos, in its order: it was
+  not made from that listing, so it is never read for and never added to.
+- **An item whose photos she changed** is left alone: one whose single photo is no longer the
+  listing's cover (she replaced it), and one with more or fewer than one photo (she added or
+  removed one). The cover is compared by its file, else by its perceptual hash.
+- **No photo is replaced, moved, or removed.** The photo the item has stays the same row at
+  the same place, and the others follow it.
+- **Nothing else of the item changes**: not its client, code, price, title, text, or status,
+  and its history gets no line. Nothing on the marketplace changes.
+- It is safe to run twice: the second run finds an item with more than one photo and adds
+  nothing.
+
+An imported Poshmark item therefore carries several photo hashes (`photo.phash`, cover first)
+where it carried one, which is what the match and the doubles measure compare.
+
+**The installed app needs no update.** The device runs the scripts the server hands it
+(`getPhoneRuntime`), `listings` is a script every build runs as a read, and a run's purpose is
+a string (its sync line reads "Working on Poshmark..." during a visit). An app that still runs
+an older runtime gets the new one the next time it opens.
 
 ## Listings that left the shop
 
@@ -612,6 +716,26 @@ marketplace is configured.
 - The phone: an import's pages read one session each, read-only, the call naming the listings
   Listora has so their own pages are not read, and a check or a declined sign-in stopping it with
   the reason (`phone/work.int.test.ts`).
+- Photos the list does not show. The reader (`poshmark/listing-photos.int.test.ts`, on a fake
+  closet whose list shows only covers): each new listing's own page read, 20 per call, going on
+  in the same closet page; no page of a listing Listora has, or where the list shows every
+  photo; a page that can't be read or shows none yet leaving the listing to import from the
+  list; a check stopping the read; and named listings' pages, for sale, sold, and deleted. The
+  record's photos on real-shaped records (`poshmark/pages/listing-details.test.ts`), the call
+  and its answer from scripts old and new (`adapter/script-call.test.ts`,
+  `phone/answers.test.ts`). The job (`packages/imports/src/photo-fill.int.test.ts`): the others
+  added after the cover, once; each picture once, within an import's and a sold item's number;
+  what the image host does not give; no cover; and her setup, each with a snapshot before and
+  after: an item she had before the listing joined it, one whose photo she replaced, one she
+  added a photo to, an archived one. As processes
+  (`apps/worker/src/poshmark-photos.int.test.ts`): a real worker, the fake shops, and the
+  device as the installed app is, running the runtime script the server hands it through the
+  app's message handler at the installed build's runtime version. A new listing comes in with
+  every photo and its page is read once; the items the closet list alone made (for sale and
+  sold) get theirs a few per visit on a read-only shop, with a device on older scripts changing
+  nothing first, every item's client, code, price, words, and own photos as they were, and
+  nothing read twice; and a visit waits for room, goes after a sync's own reads, and tries an
+  unreadable page a day later.
 - Listings that left the shop (`imports/reconcile.int.test.ts`), on the fake Depop through the
   phone runtime: marked as sold by hand, deleted, and not served, each read and recorded, and
   Today asking only about the first; bought, recorded as a sale and never asked about, also when
@@ -704,7 +828,9 @@ Read-only, in the captain's signed-in Chrome sessions on the Mac, background tab
   brand, size, condition, and category.
 - **Poshmark**: Listora's import read ran to its end on the captain's closet, which has no
   listings for sale; the record shape (photos, brand, size, condition, catalog) was read on a
-  public category page.
+  public category page. The first import of a closet with listings (2026-12-16) brought every
+  listing with one photo: a closet's list shows only the cover
+  ([Photos the list does not show](#photos-the-list-does-not-show)).
 - **Depop**: both sessions met a human check on the selling hub (Cloudflare "Just a moment..."
   and a bot check), and stopped there as they must. A later read-only scout of a real shop
   (2026-10-28, 118 listings) gave the `edit-listing` keys the import now reads (category ids,
@@ -756,6 +882,10 @@ Migration `20261216215318_import_doubles` ([Second copies](#second-copies)):
   other entry, and again once she has answered). A second copy she deletes takes its open
   questions with it.
 
+Migration `20261216222746_listing_photo_reads`: `marketplace_listing.photos_read_at` (when the
+listing's own page was read for its item's photos) and `photos_tried_at` (when such a read last
+failed to get the page); `phone_work.purpose` gains `listing_photos`, one per connection.
+
 ## Open items
 
 - Photos are compared by the hash of the whole frame, so one photograph cropped two ways is
@@ -765,6 +895,13 @@ Migration `20261216215318_import_doubles` ([Second copies](#second-copies)):
   sale between items and delisting the other item's listing as after any sale.
 - The look for second copies runs once per account. A later look (after crop-tolerant hashes,
   for one) needs its own row, and never re-asks a pair she answered.
+- What a real closet's list records carry is known from an import's result only (one photo per
+  listing). A recording of a closet with listings (`npm run recordings:record -- poshmark`)
+  would show the record itself.
+- A listing's photos are read from its page once. Photos the seller adds to the listing on
+  Poshmark later do not reach the item.
+- A sold item made by a sale check has its cover until the visit after the next import reads
+  its listing's page.
 - A listing whose code is on an archived item is still a new item of that client without the
   code, with no question.
 - A relisted listing waits for the listing check, which reads a few old listings per import

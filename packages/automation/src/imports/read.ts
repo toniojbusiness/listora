@@ -6,7 +6,8 @@
  * says there are no more. A page that could not be read ends the reading with the reason: the
  * listings read before it still import, and importing again reads from the start (listings
  * Listora already has settle at once). A read that reached the end of the list also asks for a
- * check of the listings Listora holds that it did not show (reconcile.ts).
+ * check of the listings Listora holds that it did not show (reconcile.ts), and one that read
+ * its last page for the photos the list did not show of items Listora has (photo-reads.ts).
  *
  * The browser runner runs `runImportPage`; the phone runs the same prepare and record around its
  * own run of the call (phone/work.ts).
@@ -32,6 +33,7 @@ import type { Logger } from '@listora/shared';
 
 import { AutomationReadError } from '../adapter/automation-adapter.ts';
 import { readFailure, recordReadFailed, recordReadSucceeded } from '../read-health/health.ts';
+import { queueListingPhotoReads } from './photo-reads.ts';
 import { queueListingChecks } from './reconcile.ts';
 import { queueImportApply, queueImportPage, type ListingImportJobPayload } from './schedule.ts';
 
@@ -187,6 +189,9 @@ export async function recordImportPage(
     // Another read recorded this page meanwhile (a lapsed claim run again): nothing to add.
     if (current?.status !== 'reading' || current.cursor !== prepared.cursor) return;
     const listings = page.listings.filter((listing) => listing.status === 'active');
+    // A listing read on its own page shows everything it has: its entry says so (`ownPage`),
+    // and its item is never read for more photos (photo-reads.ts).
+    const ownPages = new Set(page.ownPages ?? []);
     let added = 0;
     if (listings.length > 0) {
       const inserted = await trx
@@ -197,7 +202,13 @@ export async function recordImportPage(
             import_id: prepared.key.importId,
             marketplace: prepared.marketplace,
             external_listing_id: listing.externalListingId,
-            listing: jsonb(JSON.parse(JSON.stringify(listing)) as JsonObject),
+            listing: jsonb(
+              JSON.parse(
+                JSON.stringify(
+                  ownPages.has(listing.externalListingId) ? { ...listing, ownPage: true } : listing,
+                ),
+              ) as JsonObject,
+            ),
           })),
         )
         .onConflict((conflict) =>
@@ -231,6 +242,10 @@ export async function recordImportPage(
     // The read reached the end of the seller's list: a listing Listora holds that it did not
     // show left the shop, or will say so when its own page is read (reconcile.ts).
     if (page.next === null) await queueListingChecks(trx, target(prepared));
+    // After the list, the own pages of a few listings whose items lack the photos the list
+    // did not show (photo-reads.ts). An item this import's settling still makes from the list
+    // alone is asked for after the next import.
+    if (last) await queueListingPhotoReads(trx, target(prepared));
     await recordReadSucceeded(trx, readTarget(prepared));
     deps.logger.info(
       {

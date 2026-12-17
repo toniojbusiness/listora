@@ -2,8 +2,9 @@
  * Phone runs (docs/features/phone-execution.md): the server's half of running automated work
  * on the seller's iPhone. Work handed to the phone waits in `phone_work`: an operation step the
  * engine handed over (`@listora/operations`, phone-queue.ts), a session check, a sale check, a
- * page of a listing import (imports/read.ts), or the check of the listings an import's read no
- * longer showed (imports/reconcile.ts).
+ * page of a listing import (imports/read.ts), the check of the listings an import's read no
+ * longer showed (imports/reconcile.ts), or the read of a few listings' own pages for the photos
+ * their items lack (imports/photo-reads.ts).
  * The app, signed in on the device that runs the connection, claims one (`claimPhoneRun`), runs
  * the script call the server gives it, and answers (`answerPhoneCall`), until the work is done.
  *
@@ -110,6 +111,12 @@ import {
   recordListingChecks,
   type ListingCheckTarget,
 } from '../imports/reconcile.ts';
+import {
+  prepareListingPhotoReads,
+  readListingPhotos,
+  recordListingPhotoReads,
+  type PhotoReadListing,
+} from '../imports/photo-reads.ts';
 import { isWriteCall } from '../adapter/script-call.ts';
 import {
   prepareOfferAnswer,
@@ -250,6 +257,11 @@ type StepState =
       importId: string;
       /** The listings the claim chose, so every run of the work reads the same ones. */
       listings: ListingCheckTarget[];
+    }
+  | {
+      kind: 'listing_photos';
+      /** The listings the claim chose, so every run of the work reads the same ones. */
+      listings: PhotoReadListing[];
     }
   | { kind: 'offer_check' }
   | {
@@ -642,6 +654,16 @@ async function claim(
     await deleteWork(trx, work);
     return null;
   }
+  if ('postponeMs' in step) {
+    // Not now: the work keeps its place and comes due again later.
+    await trx
+      .updateTable('phone_work')
+      .set({ due_at: sql<Date>`now() + make_interval(secs => ${step.postponeMs / 1000})` })
+      .where('account_id', '=', work.account_id)
+      .where('id', '=', work.id)
+      .execute();
+    return null;
+  }
   return trx
     .updateTable('phone_work')
     .set({
@@ -666,9 +688,11 @@ function workFeature(purpose: WorkRow['purpose']): MarketplaceFeature | null {
   switch (purpose) {
     case 'sale_check':
       return 'sale_checks';
-    // The check of the listings an import no longer showed is the import's own follow-up.
+    // The check of the listings an import no longer showed, and the read of the photos its
+    // list did not show, are the import's own follow-ups.
     case 'listing_import':
     case 'listing_check':
+    case 'listing_photos':
       return 'listing_import';
     case 'offer_check':
       return 'offers';
@@ -684,11 +708,15 @@ function workFeature(purpose: WorkRow['purpose']): MarketplaceFeature | null {
   }
 }
 
+/**
+ * What the work's run will do; `null` when it has nothing to run (the work is dropped), or how
+ * long it waits because the seller's runs leave it no room yet (`postponeMs`).
+ */
 async function claimStepState(
   deps: PhoneWorkDependencies,
   trx: DbTransaction,
   work: WorkRow,
-): Promise<StepState | null> {
+): Promise<StepState | { postponeMs: number } | null> {
   const feature = workFeature(work.purpose);
   // Work of a feature not verified live (queued before it was hidden) is dropped unrun; an
   // answer that may have reached the marketplace still reads its offer back.
@@ -752,6 +780,20 @@ async function claimStepState(
       return prepared === null
         ? null
         : { kind: 'listing_check', importId: work.import_id, listings: prepared.listings };
+    }
+    case 'listing_photos': {
+      if (!isAutomatedMarketplace(work.marketplace)) return null;
+      const prepared = await prepareListingPhotoReads(
+        {
+          db: trx,
+          adapters: deps.adapters(new TranscriptSessions([])).lookup,
+          limits: deps.profiles[work.marketplace].limits,
+        },
+        { accountId: work.account_id, connectionId: work.connection_id },
+      );
+      if (prepared === null) return null;
+      if ('waitMs' in prepared) return { postponeMs: prepared.waitMs };
+      return { kind: 'listing_photos', listings: prepared.reads.listings };
     }
     case 'sale_check':
     case 'sale_history': {
@@ -1043,6 +1085,41 @@ async function replay(
             },
             step.listings,
             reads,
+          );
+        },
+      };
+    }
+    case 'listing_photos': {
+      const connection = await connectionRef(trx, work);
+      const adapter = lookup(work.marketplace);
+      if (connection === undefined || adapter?.readListingPages === undefined) {
+        return { type: 'gone' };
+      }
+      // Only reads: the listings' own pages, by the script an import's pages run.
+      const read = await readListingPhotos(
+        {
+          connection,
+          adapter: adapter as typeof adapter &
+            Required<Pick<MarketplaceAdapter, 'readListingPages'>>,
+          listings: step.listings,
+        },
+        signal,
+      );
+      return {
+        type: 'ran',
+        pending: sessions.pending,
+        diverged: sessions.diverged,
+        record: async () => {
+          await deleteWork(trx, work);
+          await recordListingPhotoReads(
+            { db: trx, logger },
+            {
+              accountId: work.account_id,
+              connectionId: work.connection_id,
+              marketplace: work.marketplace,
+            },
+            step.listings,
+            read,
           );
         },
       };

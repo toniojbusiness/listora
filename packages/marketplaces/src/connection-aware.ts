@@ -186,6 +186,20 @@ export class ConnectionAwareAdapter implements MarketplaceAdapter {
     return adapter.listListings(cursor, ctx, held);
   }
 
+  /**
+   * The serving adapter's read of named listings' own pages; throws when it reads none (an
+   * assisted one never does).
+   */
+  readListingPages(ids: readonly string[], ctx: AdapterContext): Promise<ListingsPage> {
+    const adapter = this.adapterFor(ctx.connection);
+    if (adapter.readListingPages === undefined) {
+      return Promise.reject(
+        new Error(`the ${adapter.id} adapter for this connection reads no listing's own page`),
+      );
+    }
+    return adapter.readListingPages(ids, ctx);
+  }
+
   /** The serving adapter's order labels; throws when it can't read them (an assisted one never can). */
   readOrderLabels(
     orders: readonly LabelReadRequest[],

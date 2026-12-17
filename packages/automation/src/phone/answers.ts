@@ -267,6 +267,9 @@ function valueSchema(call: ScriptCall): z.ZodType {
       return z.object({
         listings: z.array(listedListing).max(200),
         next: z.string().min(1).max(500).nullable(),
+        // The listings whose own pages a call that names listings (`only`) read; a runtime
+        // older than the question answers a page of the list, without it.
+        ownPages: z.array(z.string().min(1).max(200)).max(200).optional(),
       });
     case 'labels':
       return labels;

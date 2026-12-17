@@ -57,6 +57,27 @@ export {
 } from './imports/read.ts';
 export type { ImportReadDependencies, PreparedImportPage } from './imports/read.ts';
 export {
+  isListingPhotoFillJobPayload,
+  LIST_SHOWS_COVER_ONLY,
+  LISTING_PHOTO_FILL_TASK,
+  listingPhotoFillUrls,
+  MAX_PHOTO_READS,
+  PHOTO_READ_GAP_MS,
+  PHOTO_RETRY_AFTER_MS,
+  prepareListingPhotoReads,
+  queueListingPhotoReads,
+  readListingPhotos,
+  recordListingPhotoReads,
+} from './imports/photo-reads.ts';
+export type {
+  ListingPhotoFillJobPayload,
+  PhotoReadListing,
+  PhotoReadResult,
+  PhotoReadSummary,
+  PhotoReadTarget,
+  PreparedPhotoReads,
+} from './imports/photo-reads.ts';
+export {
   listingsTheReadDidNotShow,
   MAX_LISTING_CHECKS,
   prepareListingChecks,

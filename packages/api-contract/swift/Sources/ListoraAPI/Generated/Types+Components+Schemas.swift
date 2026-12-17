@@ -7956,7 +7956,9 @@ extension Components {
         /// offers on the seller's listings. `offer_response`: the seller's confirmed answer to an
         /// offer, and the read of the offer that confirms it. `listing_check`: a read-only read of the
         /// own pages of a few listings that an import's read of the seller's listings for sale no
-        /// longer showed, to record whether each sold, ended, or is still for sale.
+        /// longer showed, to record whether each sold, ended, or is still for sale. `listing_photos`:
+        /// a read-only read of the own pages of a few listings whose items lack the photos the
+        /// marketplace's list of listings did not show.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownPhoneWorkPurpose`.
@@ -7970,6 +7972,7 @@ extension Components {
             case offerCheck = "offer_check"
             case offerResponse = "offer_response"
             case listingCheck = "listing_check"
+            case listingPhotos = "listing_photos"
         }
         /// - Remark: Generated from `#/components/schemas/PhoneRunClaim`.
         public struct PhoneRunClaim: Codable, Hashable, Sendable {

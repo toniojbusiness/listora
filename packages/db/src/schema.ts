@@ -648,6 +648,14 @@ export interface MarketplaceListingTable {
    * listing a buyer bought, and for one Listora knows nothing of the kind about.
    */
   marked_sold_at: NullableTimestamp;
+  /**
+   * When the listing's own page was read for its item's photos, on a marketplace whose list of
+   * listings shows fewer than the listing has (docs/features/imports.md, "Photos the list does
+   * not show"); null until then. It is read for them once.
+   */
+  photos_read_at: NullableTimestamp;
+  /** When such a read was last tried and did not get the page; null when none failed. */
+  photos_tried_at: NullableTimestamp;
 }
 
 export interface MarketplaceOperationTable {
