@@ -18,7 +18,7 @@ import {
 } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 
-import { DEFAULT_LIMITS } from '../profiles.ts';
+import { DEFAULT_LIMITS, READING_LIMITS } from '../profiles.ts';
 import { rateLimitWait, runUseOf, type RunUse } from './run-budget.ts';
 
 const MINUTE = 60_000;
@@ -61,18 +61,26 @@ describe('who may use which part of a seller’s runs (real Postgres)', () => {
   async function ran(
     count: number,
     newestMinutesAgo: number,
-    options: { continuesSession?: boolean } = {},
+    options: {
+      continuesSession?: boolean;
+      /** Steps of this operation (changes) instead of pages of a listing read. */
+      operationId?: string;
+      /** Minutes between two runs (default 1). */
+      everyMinutes?: number;
+    } = {},
   ): Promise<void> {
     for (let run = 0; run < count; run += 1) {
+      const minutesAgo = newestMinutesAgo + run * (options.everyMinutes ?? 1);
       await db
         .insertInto('automation_run')
         .values({
           account_id: accountId,
           connection_id: connectionId,
           marketplace: 'depop',
-          purpose: 'import',
-          script: 'list listings',
-          started_at: sql<Date>`now() - make_interval(mins => ${newestMinutesAgo + run})`,
+          ...(options.operationId === undefined
+            ? { purpose: 'import', script: 'list listings' }
+            : { purpose: 'operation', script: 'create', operation_id: options.operationId }),
+          started_at: sql<Date>`now() - make_interval(mins => ${minutesAgo})`,
           continues_session: options.continuesSession ?? false,
         })
         .execute();
@@ -167,6 +175,111 @@ describe('who may use which part of a seller’s runs (real Postgres)', () => {
       .executeTakeFirstOrThrow();
     return operation.id;
   }
+
+  describe('where the runs were raised for reading (Depop and Poshmark: 60 an hour, 400 a day, 30 and 200 of them changes)', () => {
+    /** The wait of a read and of a change, for each use. */
+    const waitsOf = async (change: boolean) =>
+      Object.fromEntries(
+        await Promise.all(
+          USES.map(async (use) => [
+            use,
+            await rateLimitWait(db, key(), READING_LIMITS, use, change),
+          ]),
+        ),
+      ) as Record<RunUse, number | null>;
+    const FREE = { after_sale: null, seller: null, background: null };
+
+    it('lets reads fill the hour to 54 for Listora and to 60 for the seller', async () => {
+      await ran(53, 1, { everyMinutes: 0 });
+      expect(await waitsOf(false)).toEqual(FREE);
+      // The tenth kept for the delist after a sale grew with the limit: 6 runs.
+      await ran(1, 1);
+      expect(await waitsOf(false)).toMatchObject({ after_sale: null, seller: null });
+      expect((await waitsOf(false)).background).not.toBeNull();
+      await ran(5, 1, { everyMinutes: 0 });
+      expect(await waitsOf(false)).toMatchObject({ after_sale: null, seller: null });
+      await ran(1, 1);
+      const full = await waitsOf(false);
+      expect(full.after_sale).not.toBeNull();
+      expect(full.seller).not.toBeNull();
+    });
+
+    it('holds the changes to the 30 an hour they always had, with 3 of them kept for the delist after a sale, while reads go on', async () => {
+      const posting = await operationOf('user', 'create');
+      // 20 reads and 26 changes this hour: everything still runs.
+      await ran(20, 1, { everyMinutes: 0 });
+      await ran(26, 1, { operationId: posting });
+      expect(await waitsOf(true)).toEqual(FREE);
+      // The 27th change: Listora's own changes (a refresh, a price drop) wait for the oldest of
+      // the 27 to leave the hour, in 33 minutes. Hers and the delist after a sale still run.
+      await ran(1, 0, { operationId: posting });
+      const held = await waitsOf(true);
+      expect(held).toMatchObject({ after_sale: null, seller: null });
+      expect(held.background).toBeGreaterThan(32 * MINUTE);
+      expect(held.background).toBeLessThanOrEqual(34 * MINUTE);
+      // Reads are not held by the changes: 47 runs of the hour's 60, 54 for Listora's own.
+      expect(await waitsOf(false)).toEqual(FREE);
+
+      // The 30th change: every further change waits, hers and the delist too, as it did when
+      // the hour had 30 runs in all. Reads still run.
+      await ran(3, 0, { operationId: posting, everyMinutes: 0 });
+      const full = await waitsOf(true);
+      expect(full.seller).not.toBeNull();
+      expect(full.after_sale).not.toBeNull();
+      expect(full.background).not.toBeNull();
+      expect(await waitsOf(false)).toEqual(FREE);
+    });
+
+    it('holds the changes to 200 a day, with reads on top to 400', async () => {
+      const posting = await operationOf('user', 'create');
+      // 199 changes earlier today, none in the last hour.
+      await ran(199, 120, { operationId: posting });
+      expect(await waitsOf(true)).toMatchObject({ after_sale: null, seller: null });
+      expect((await waitsOf(true)).background).not.toBeNull();
+      await ran(1, 61, { operationId: posting });
+      const full = await waitsOf(true);
+      expect(full.seller).not.toBeNull();
+      expect(full.after_sale).not.toBeNull();
+      // The day still has room for 200 reads.
+      expect(await waitsOf(false)).toEqual(FREE);
+      await ran(159, 61, { everyMinutes: 0 });
+      expect(await waitsOf(false)).toEqual(FREE);
+      await ran(1, 61);
+      expect(await waitsOf(false)).toMatchObject({ after_sale: null, seller: null });
+      expect((await waitsOf(false)).background).not.toBeNull();
+    });
+
+    it('counts no read as a change: a listing page read outside any operation, a continued call, a sale check', async () => {
+      const posting = await operationOf('user', 'create');
+      await ran(29, 1, { operationId: posting, everyMinutes: 0 });
+      // A check of a listing that left the shop reads its page outside any operation.
+      for (let read = 0; read < 5; read += 1) {
+        await db
+          .insertInto('automation_run')
+          .values({
+            account_id: accountId,
+            connection_id: connectionId,
+            marketplace: 'depop',
+            purpose: 'operation',
+            script: 'read listing',
+          })
+          .execute();
+      }
+      // A read-back that continues its send's visit.
+      await ran(5, 1, { operationId: posting, continuesSession: true, everyMinutes: 0 });
+      expect(await waitsOf(true)).toMatchObject({ after_sale: null, seller: null });
+    });
+
+    it('holds a marketplace whose changes are its runs exactly as before', async () => {
+      const posting = await operationOf('user', 'create');
+      await ran(29, 1, { operationId: posting, everyMinutes: 0 });
+      const change = (use: RunUse) => rateLimitWait(db, key(), DEFAULT_LIMITS, use, true);
+      expect(await change('seller')).toBeNull();
+      expect(await change('background')).not.toBeNull();
+      await ran(1, 1);
+      expect(await change('seller')).not.toBeNull();
+    });
+  });
 
   const useOf = (purpose: AutomationRunPurpose, operationId: string | null = null) =>
     runUseOf(db, key(), { purpose, operationId });
