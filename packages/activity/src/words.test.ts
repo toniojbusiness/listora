@@ -124,6 +124,38 @@ describe('activity words', () => {
     expect(itemChangeTitle('item.price_tagged', {})).toBe('Item price tagged');
   });
 
+  it('words a corrected figure of a sale with what it was and what it is now', () => {
+    const corrected = (changes: Record<string, string | number | null>) =>
+      itemChangeTitle('item.sale_corrected', { saleId: 'sale-1', ...changes });
+    expect(corrected({ figure: 'sale_price', was: 4500, is: 4200 })).toBe(
+      'You changed what it sold for from $45.00 to $42.00',
+    );
+    expect(corrected({ figure: 'shipping_charged', was: 0, is: 599 })).toBe(
+      'You changed the shipping the buyer paid from $0.00 to $5.99',
+    );
+    expect(corrected({ figure: 'fees', was: 194, is: 210 })).toBe(
+      'You changed the fees from $1.94 to $2.10',
+    );
+    // A label cost never recorded before is set, not changed.
+    expect(corrected({ figure: 'shipping_cost', was: null, is: 525 })).toBe(
+      'You set the label cost to $5.25',
+    );
+    expect(
+      corrected({
+        figure: 'sold_at',
+        was: '2026-12-04T02:00:00.000Z',
+        is: '2026-12-06T02:00:00.000Z',
+        wasDay: '2026-12-03',
+        isDay: '2026-12-05',
+      }),
+    ).toBe('You changed the day it sold from Dec 3, 2026 to Dec 5, 2026');
+    expect(corrected({ figure: 'marketplace', was: 'depop', is: 'poshmark' })).toBe(
+      'You changed where it sold from Depop to Poshmark',
+    );
+    // A figure this build does not know is still said, without its values.
+    expect(corrected({ figure: 'tax', was: 1, is: 2 })).toBe('You corrected the sale');
+  });
+
   it('formats money and times', () => {
     expect(dollars(4500)).toBe('$45.00');
     expect(dollars(5)).toBe('$0.05');

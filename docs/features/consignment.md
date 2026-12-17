@@ -97,6 +97,12 @@ like Reports' year).
   changed profile, or new terms leave it as it was paid. The request carries the total the
   seller saw (`expectedTotal`); if the statement changed since, the answer is
   `409 version_conflict` and nothing is paid, so the amount paid is always the amount shown.
+  The day it was paid and its note can be corrected afterwards without undoing the payout
+  (`correctClientStatementPayout`, `PATCH` on the payout: the same rules for the day as paying,
+  an empty note removes it); the amount, the method, and the lines cannot. A sale on a paid
+  statement can still have its figures corrected ([sales.md](sales.md#correcting-a-sale)): the
+  statement stays as it was paid, and the seller is told by how much the client's share differs
+  before she confirms with the typed word.
 - **What stops a payout** (`payBlocker`, with a sentence the app shows as given): no line; a
   line still from estimated fees; a total of zero or less, which carries to the next statement.
 - **Paid in order.** A month on or before the client's latest paid month is closed: `paid`

@@ -121,6 +121,47 @@
         $ref: '../components/responses.yaml#/NotFound'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+  patch:
+    tags: [sales]
+    operationId: correctSale
+    summary: Correct a recorded sale's figures
+    description: |
+      The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+      where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+      sent change, and one sent as it already is changes nothing. Only Listora's record
+      changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+      in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+      name it, so a later read of the marketplace leaves it as the seller set it.
+
+      `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+      a sale Listora read from a marketplace. When the sale is on a client's statement that was
+      marked paid and the client's share would differ, the request changes nothing and is
+      answered `409 confirmation_required` with a sentence saying by how much; sent again with
+      the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+      statement itself stays as it was paid.
+    parameters:
+      - $ref: '../components/parameters.yaml#/SellerTimeZone'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/sales.yaml#/SaleFigures'
+    responses:
+      '200':
+        description: The sale as it is now.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/sales.yaml#/Sale'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
 /v1/sales/{saleId}/confirm:
   parameters:
     - $ref: '../components/parameters.yaml#/SaleId'

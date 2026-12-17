@@ -4,9 +4,11 @@ import type {
   Payday,
   SaleSplit,
   StatementPayment,
+  StatementPayoutCorrection,
   SuppliesLog,
 } from '@listora/api-contract';
 import {
+  correctPayout,
   deletePaidStatement,
   deleteSitePayout,
   deleteTerms,
@@ -296,6 +298,30 @@ export function registerConsignmentRoutes(app: FastifyInstance, deps: ApiRouteCo
     }),
   );
 
+  contractRoute(app, deps, 'correctClientStatementPayout', async ({ tenant, db, params, body }) =>
+    inTransaction(db, async (trx) => {
+      const day = sellerDay(body.timeZone, deps.now());
+      const client = await lockClient(trx, tenant, params.clientId);
+      if (!client) throw notFound('Client');
+      const paid = await loadPaidStatements(trx, tenant.accountId, { clientId: client.id });
+      const statement = paid.find((candidate) => candidate.month === params.month);
+      if (!statement) throw notFound('A paid statement for that month');
+      // The amount, the method, and the lines stay as they were paid: only the day and the note.
+      await correctPayout(
+        trx,
+        tenant.accountId,
+        statement.id,
+        checkedPayoutCorrection(body, day.today),
+      );
+      const corrected = (
+        await loadPaidStatements(trx, tenant.accountId, { clientId: client.id })
+      ).find((candidate) => candidate.id === statement.id);
+      if (!corrected) throw notFound('A paid statement for that month');
+      const frozen = await loadPaidLines(trx, tenant.accountId, { statementIds: [statement.id] });
+      return { status: 200, body: statementView(client, paidParts(corrected, frozen)) };
+    }),
+  );
+
   contractRoute(app, deps, 'getPayday', async ({ tenant, db, query }) => {
     const day = sellerDay(query.timeZone, deps.now());
     checkMonth(query.month, day.month);
@@ -445,6 +471,26 @@ function checkedPayment(
   if (errors.length > 0) throw validationFailed(errors);
   const note = body.note?.trim().replace(/\s+/g, ' ');
   return { paidOn: body.paidOn, note: note === undefined || note === '' ? null : note };
+}
+
+/** A paid statement's corrected day and note, or `422`: the same rules as marking it paid. */
+function checkedPayoutCorrection(
+  body: StatementPayoutCorrection,
+  today: string,
+): { paidOn?: string; note?: string | null } {
+  if (body.paidOn !== undefined) {
+    if (body.paidOn < '2000-01-01') {
+      throw validationFailed([{ field: 'paidOn', message: 'must be a day from 2000 on' }]);
+    }
+    if (body.paidOn > today) {
+      throw validationFailed([{ field: 'paidOn', message: 'must not be after today' }]);
+    }
+  }
+  const note = body.note?.trim().replace(/\s+/g, ' ');
+  return {
+    ...(body.paidOn === undefined ? {} : { paidOn: body.paidOn }),
+    ...(note === undefined ? {} : { note: note === '' ? null : note }),
+  };
 }
 
 /** One sale's lines with the payout typed for it and the statements its paid lines are on. */

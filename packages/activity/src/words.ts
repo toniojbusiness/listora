@@ -480,11 +480,70 @@ export function itemChangeTitle(action: string, changes: JsonObject): string {
       return `You dismissed a task${on}`;
     case 'sale.confirmed':
       return 'Sale confirmed';
+    case 'item.sale_corrected':
+      return saleCorrectedTitle(changes);
     default: {
       const words = action.replaceAll(/[._]/g, ' ').trim();
       return words === '' ? 'Item changed' : `${words[0]?.toUpperCase() ?? ''}${words.slice(1)}`;
     }
   }
+}
+
+/**
+ * A figure of a sale the seller corrected (`correctSale`, sales.md): what it was and what it is
+ * now. The time of the entry says when.
+ */
+function saleCorrectedTitle(changes: JsonObject): string {
+  const { figure, was, is } = changes;
+  const amount = (what: string): string =>
+    typeof is !== 'number'
+      ? `You corrected ${what}`
+      : typeof was === 'number'
+        ? `You changed ${what} from ${dollars(was)} to ${dollars(is)}`
+        : `You set ${what} to ${dollars(is)}`;
+  switch (typeof figure === 'string' ? figure : '') {
+    case 'sale_price':
+      return amount('what it sold for');
+    case 'shipping_charged':
+      return amount('the shipping the buyer paid');
+    case 'fees':
+      return amount('the fees');
+    case 'shipping_cost':
+      return amount('the label cost');
+    case 'sold_at': {
+      const from = dayWords(changes['wasDay']);
+      const to = dayWords(changes['isDay']);
+      return from === null || to === null
+        ? 'You changed the day it sold'
+        : `You changed the day it sold from ${from} to ${to}`;
+    }
+    case 'marketplace': {
+      const shop = (value: unknown): string | null =>
+        typeof value === 'string' && value in MARKETPLACE_NAMES
+          ? MARKETPLACE_NAMES[value as Marketplace]
+          : null;
+      const from = shop(was);
+      const to = shop(is);
+      return from === null || to === null
+        ? 'You changed where it sold'
+        : `You changed where it sold from ${from} to ${to}`;
+    }
+    default:
+      return 'You corrected the sale';
+  }
+}
+
+/** A calendar day (`2026-12-03`) as she reads it, `Dec 3, 2026`; null for anything else. */
+function dayWords(day: unknown): string | null {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const at = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(at.getTime())) return null;
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(at);
 }
 
 /** Integer cents as dollars, `$25.00`. */

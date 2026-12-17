@@ -2466,6 +2466,48 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/DefaultError'
+    patch:
+      tags:
+        - sales
+      operationId: correctSale
+      summary: Correct a recorded sale's figures
+      description: |
+        The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+        where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+        sent change, and one sent as it already is changes nothing. Only Listora's record
+        changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+        in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+        name it, so a later read of the marketplace leaves it as the seller set it.
+
+        `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+        a sale Listora read from a marketplace. When the sale is on a client's statement that was
+        marked paid and the client's share would differ, the request changes nothing and is
+        answered `409 confirmation_required` with a sentence saying by how much; sent again with
+        the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+        statement itself stays as it was paid.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaleFigures'
+      responses:
+        '200':
+          description: The sale as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /v1/sales/{saleId}/confirm:
     parameters:
       - $ref: '#/components/parameters/SaleId'
@@ -5932,6 +5974,34 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    patch:
+      tags:
+        - consignment
+      operationId: correctClientStatementPayout
+      summary: Correct a paid statement's day or note
+      description: |
+        The seller corrects the day she paid the client, or the payout's note, without undoing
+        the payout. The amount paid, the method, and the statement's lines stay as they were
+        paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatementPayoutCorrection'
+      responses:
+        '200':
+          description: The statement, with its payout as corrected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientStatement'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         default:
@@ -11049,6 +11119,15 @@ components:
           description: '`profit` over `cost` in basis points. Absent without a profit or for a zero cost.'
         detectionSource:
           $ref: '#/components/schemas/SaleDetectionSource'
+        correctedFigures:
+          type: array
+          maxItems: 16
+          description: |
+            The figures the seller corrected (`correctSale`), absent when there is none. On a sale
+            Listora read from a marketplace, every other figure is as the marketplace reported it;
+            fees she corrected are hers whatever each fee line's `source` says.
+          items:
+            $ref: '#/components/schemas/SaleFigure'
         status:
           $ref: '#/components/schemas/SaleStatus'
         shipBy:
@@ -11083,6 +11162,74 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updatedAt:
           $ref: '#/components/schemas/Timestamp'
+    SaleFigure:
+      description: |
+        A `KnownSaleFigure`, or a figure added after this client was built. Clients ignore figures
+        they do not know.
+      anyOf:
+        - $ref: '#/components/schemas/KnownSaleFigure'
+        - type: string
+          maxLength: 64
+    KnownSaleFigure:
+      type: string
+      description: |
+        A figure of a sale the seller can correct (`correctSale`): `sale_price` (what an item sold
+        for), `sold_at` (the day), `marketplace` (where it sold), `shipping_charged` (the shipping
+        the buyer paid), `fees`, `shipping_cost` (the label cost).
+      enum:
+        - sale_price
+        - sold_at
+        - marketplace
+        - shipping_charged
+        - fees
+        - shipping_cost
+    SaleFigures:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        The figures of a sale to correct (`correctSale`). Each one is optional: a figure left out
+        stays as it is.
+      properties:
+        soldAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: When it sold; never in the future.
+        marketplace:
+          $ref: '#/components/schemas/KnownMarketplace'
+          description: |
+            Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+            `manual`); the sale's items lose the link to their listing on the first marketplace,
+            and no listing changes.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: What an item of the sale sold for; an item left out keeps its price.
+          items:
+            $ref: '#/components/schemas/SaleItemPrice'
+        shippingCharged:
+          $ref: '#/components/schemas/Money'
+          description: What the buyer paid for shipping.
+        fees:
+          $ref: '#/components/schemas/Money'
+          description: |
+            The sale's fees as one amount, never more than what the buyer paid. They replace the
+            sale's fee lines with one line, and a marketplace's fees reported later do not
+            replace them.
+        shippingCost:
+          $ref: '#/components/schemas/Money'
+          description: What the label cost outside the payout.
+    SaleItemPrice:
+      type: object
+      additionalProperties: false
+      required:
+        - itemId
+        - salePrice
+      properties:
+        itemId:
+          $ref: '#/components/schemas/Id'
+        salePrice:
+          $ref: '#/components/schemas/Money'
     SalePage:
       type: object
       required:
@@ -18003,6 +18150,29 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+    StatementPayoutCorrection:
+      type: object
+      additionalProperties: false
+      minProperties: 2
+      description: |
+        Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+        its note, or both. What is left out stays as it is. The amount cannot be corrected.
+      required:
+        - timeZone
+      properties:
+        paidOn:
+          type: string
+          format: date
+          description: The day the seller paid the client; never after today.
+        note:
+          type: string
+          maxLength: 500
+          description: The payout's note; an empty note removes it.
+        timeZone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The seller's IANA time zone, in which today is counted.
     Payday:
       type: object
       description: What every client is owed for a month, by client number.
