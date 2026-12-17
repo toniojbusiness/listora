@@ -558,9 +558,15 @@ marketplace (`CandidateStanding`):
    each gets a task that asks her whether to end it, also for a sale from the sales history
    (`delistOthers`, [shop-removal.md](shop-removal.md#certainly-one-garment)); a sale on a
    read-only account asks and ends nothing, as always. "It's a
-   different item": a sold item of its own, as before. "Don't import": the sale is left out. A
-   sold listing with no code never joins anything, by design: a wrong match by looks would
-   delist the item everywhere else.
+   different item": a sold item of its own, as before. "Don't import": the sale is left out.
+   **With no code**, a sold listing joins nothing by itself either, and makes no second item
+   of a garment she has: when it looks like an item of hers by the match's own rules (the same
+   photo under a close title, a nearly identical title, or a title and a photo that are near),
+   the order waits and she is asked the same question (`alikeItems`). Only an item the sale
+   can be of is offered: one she still has for sale, or a sold one with no sale yet, with no
+   listing of its own on that marketplace; an item that holds a sale is another garment, and
+   her codes decide before any look does. One that is like nothing she has is a sold item of
+   its own at once.
 6. **A listing with no code that is alike to nothing she has** is a new item, most likely a
    garment that exists only on that marketplace. It is never unseen: the import's result says
    each kind by its count, "From Poshmark: 5 new items, 12 joined to items you have, 3 need
@@ -795,8 +801,12 @@ marketplace is configured.
   as gone, asking when the page shows it still for sale, waiting for the rest of the read,
   and adding nothing when the read stopped early; a code on a sold item, asked, joined and ended, and never queued on a read-only connection;
   two listings of one shop with one code; a past sale with the code of an item for sale,
-  asked, recorded on the item with its other listing delisted, kept apart, left out, on a
-  read-only account, with no import yet, and with no code; and the result's sentence. The code
+  asked, recorded on the item with its other listing left for sale and a task asked, kept
+  apart, left out, on a read-only account, and with no import yet; a past sale with no code
+  that looks like an item she has, asked instead of made a second, sold item (by the same
+  photo and title, by the title alone, of a sold item with no sale), never asked about an item
+  with a listing on that shop or one that holds a sale, her codes deciding before its looks,
+  and made at once when it is like nothing she has; and the result's sentence. The code
   key and each question's words are unit tests (`match.test.ts`, `question-words.test.ts`).
 - As processes, both shops (`apps/worker/src/one-garment-shops.int.test.ts`): a real worker,
   the fake Depop and the fake Poshmark, and the phone runtime in headless Chromium. A closet

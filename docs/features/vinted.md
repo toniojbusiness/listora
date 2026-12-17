@@ -128,16 +128,16 @@ not there, back again), `settings.test.ts` (the read pace only ever slowed on vi
 What landed for Depop and Poshmark in December 2026 holds on Vinted, through the shared import
 and sale paths ([imports.md](imports.md), [sales.md](sales.md)):
 
-| What                                   | On Vinted                                                                                                                                                                                                |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Her code, sorted to its client         | Read from the listing's text (its own record's `description`) or its title; a new item is the client's with that code, else her own                                                                      |
-| One garment, one item                  | A listing joins the item with its code (typed, or carried by its Depop or Poshmark listing) or with the same title and photo; a near one, a sold item's listing, and a past sale of an item for sale ask |
-| Every photo                            | Each new listing's own record is read (`ownPages`); an item made from an order's record with one photo has its listing's record read once (`listingPages`, `LIST_SHOWS_COVER_ONLY`)                      |
-| Past sales                             | The newest twelve sales in progress and twelve completed (`HISTORY_ORDER_LIMITS`), each a sold item of its own or, with the code of an item she has, a question                                          |
-| The "same item?" questions             | The import's own, in the shape the installed app decodes                                                                                                                                                 |
-| The share kept for a delist, the timer | Vinted's 15 runs an hour: 2 kept from Listora's own reads, and the open app's reads fill 7 at the most                                                                                                   |
-| The last-checked notice                | Today's card and the sync line name Vinted like any shop whose sales Listora checks                                                                                                                      |
-| Read only                              | A read-only Vinted is read at the same pace and never written; a sale found there ends nothing elsewhere                                                                                                 |
+| What                                   | On Vinted                                                                                                                                                                                                                                           |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Her code, sorted to its client         | Read from the listing's text (its own record's `description`) or its title; a new item is the client's with that code, else her own                                                                                                                 |
+| One garment, one item                  | A listing joins the item with its code (typed, or carried by its Depop or Poshmark listing) or with the same title and photo; a near one, a sold item's listing, and a past sale of an item she has (by its code, or with no code by its looks) ask |
+| Every photo                            | Each new listing's own record is read (`ownPages`); an item made from an order's record with one photo has its listing's record read once (`listingPages`, `LIST_SHOWS_COVER_ONLY`)                                                                 |
+| Past sales                             | The newest twelve sales in progress and twelve completed (`HISTORY_ORDER_LIMITS`): a sold item of its own when it is like nothing she has, else a question, never a second copy by itself                                                           |
+| The "same item?" questions             | The import's own, in the shape the installed app decodes                                                                                                                                                                                            |
+| The share kept for a delist, the timer | Vinted's 15 runs an hour: 2 kept from Listora's own reads, and the open app's reads fill 7 at the most                                                                                                                                              |
+| The last-checked notice                | Today's card and the sync line name Vinted like any shop whose sales Listora checks                                                                                                                                                                 |
+| Read only                              | A read-only Vinted is read at the same pace and never written; a sale found there ends nothing elsewhere and asks nothing                                                                                                                           |
 
 Not on Vinted yet:
 
@@ -149,13 +149,22 @@ Not on Vinted yet:
   checked: Vinted's reads carry no revision, which one read is recorded from. A listing she
   hides, deletes, or marks as sold in Vinted stays "Listed" in Listora until she ends it there,
   and one she relists by hand waits un-imported.
-- **A past sale with no code** is a sold item of its own, as on every marketplace: when the
-  same garment is in Listora from another shop, it is there twice, and nothing asks.
+- **A past sale whose listing looks unlike the item she has of that garment** (other photos
+  and other words, and no code) is still a sold item of its own: nothing but a code or its
+  looks says two listings are one garment ([imports.md](imports.md#measuring-doubles)).
+
+What a sale then ends follows the rule of every shop ([shop-removal.md](shop-removal.md)): her
+answer to a question ends nothing and leaves a task she confirms, a sale from her sales history
+ends nothing, and a new sale ends the item's other listings by itself only where the two
+listings are certainly one garment (Listora posted them, the item was made from one, or they
+joined by Listora's SKU or her code); otherwise a task asks her.
 
 Tests: `apps/worker/src/vinted-shop.int.test.ts` (as processes: a real worker, the fake Depop
 and Vinted, and the device running the scripts the server hands it at the installed build's
-runtime version, on a Vinted Listora only reads: joined by code and by title and photo, the two
-questions and their answers, new items sorted by their code with every photo, a sold item's
+runtime version, on a Vinted Listora only reads: joined by code and by title and photo, the
+three questions and their answers (a sold item's listing, a past sale by its code, and a past
+sale with no code that looks like an item she has, made no second item of), new items sorted
+by their code with every photo, a sold item's
 photos filled from its listing, past sales and a new one, every item she had as she set it, her
 clients unchanged, and no request to either shop that could change it).
 
@@ -387,7 +396,8 @@ needs `sales_history`), so a seller's Vinted sales are confirmed by hand, and on
 Test mode gets Vinted's sale checks, on its iPhone. A check is the `orders` read above, run on
 the schedule every marketplace's sale checks run on ([automation.md](automation.md)); each new
 paid order goes to the sale intake (`recordSale`), which delists its items everywhere else
-([auto-delist.md](auto-delist.md)).
+where the listings are certainly one garment, and asks her in a task where they are not
+([auto-delist.md](auto-delist.md), [shop-removal.md](shop-removal.md#certainly-one-garment)).
 
 - **A sale is a paid order.** Vinted marks an item sold when the buyer pays, never when the seller
   accepts an offer (offers aren't binding). An order in progress whose words say it waits for

@@ -689,6 +689,16 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
         .execute(),
     ).toEqual([]);
 
+    // Nor was she asked to end anything: a sale on a shop Listora only reads leaves her other
+    // shops to her.
+    expect(
+      await db
+        .selectFrom('user_task')
+        .select(['kind', 'status'])
+        .where('account_id', '=', accountId)
+        .execute(),
+    ).toEqual([]);
+
     // A third read changes nothing at all.
     const third = await sync('vinted');
     expect(third).toMatchObject({ imported: 0, merged: 0, needs_you: 0, failed: 0 });
