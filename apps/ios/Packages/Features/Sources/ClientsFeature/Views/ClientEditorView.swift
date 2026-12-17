@@ -83,6 +83,18 @@ struct ClientEditorView: View {
                     identifier: "clients.editor.lettersClash",
                 )
             }
+            if let editing = model.editing {
+                ListoraTextField("Next code", hint: model.nextCodeHint, error: model.nextCodeError) {
+                    TextField(
+                        "Next code",
+                        text: $model.nextCode,
+                        prompt: Text(editing.nextCode).foregroundStyle(Palette.textSecondary),
+                    )
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("clients.editor.nextCode")
+                }
+            }
         }
     }
 

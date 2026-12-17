@@ -56,6 +56,9 @@ public final class InventoryEnvironment {
     /// Reviews a draft item, also one that is not a draft on this iPhone (made on another device,
     /// or before a reinstall); without one, the item screen offers no "Review item".
     public var reviewScreen: ItemReviewScreen?
+    /// Edit, for an item that is already saved (the review feature's editor): the item's id, and
+    /// what hears whether a change was saved. Without it, the item screen offers no Edit.
+    public var editScreen: (@MainActor (String, @escaping @MainActor (Bool) -> Void) -> AnyView)?
     /// Prints the item's sticker (Pack check's, docs/features/pack-check.md); without it, the
     /// item screen offers no "Print sticker".
     public var stickerScreen: (@MainActor (StickerRequest) -> AnyView)?

@@ -40,21 +40,31 @@ extension StickerRequest {
     }
 }
 
-/// "Mark as sold", for an item that is not sold yet.
+/// "Mark as sold", for an item that is not sold yet, and for one that reads Sold with no sale:
+/// there it says what recording the sale is for.
 struct MarkSoldButton: View {
     let item: Item
     @Binding var request: MarkSoldRequest?
 
     var body: some View {
         if item.canBeMarkedSold {
+            if item.isSoldWithNoSale {
+                Text("This item is sold, but Listora has no sale for it yet, so it is in none of your "
+                    + "numbers. Say where it sold and for how much, and it counts.")
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("item.markSold.noSale")
+            }
             Button("Mark as sold", systemImage: "dollarsign.circle") {
                 request = MarkSoldRequest(
                     itemID: item.id,
                     sku: item.sku,
                     title: item.details.title,
                     listPriceCents: item.details.listPrice?.amountCents,
+                    // Where it is for sale; for a sold item with no sale, where she marked it sold.
                     listedOn: item.listings
-                        .filter { $0.status.value1 == .active }
+                        .filter { $0.status.value1 == (item.isSoldWithNoSale ? .sold : .active) }
                         .compactMap { $0.marketplace.value1?.rawValue },
                     clientCode: item.clientCode,
                 )

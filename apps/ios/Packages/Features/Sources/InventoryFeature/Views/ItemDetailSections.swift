@@ -92,7 +92,7 @@ struct MoneySection: View {
                 LabeledRow(
                     "Profit at list price",
                     value: Formatting.money(cents: price.amountCents - cost.amountCents),
-                    note: "Before marketplace fees and shipping",
+                    note: "Before shop fees and shipping",
                 )
                 .accessibilityIdentifier("item.profit")
             }

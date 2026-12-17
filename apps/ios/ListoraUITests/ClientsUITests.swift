@@ -87,6 +87,20 @@ final class ClientsUITests: XCTestCase {
         let recolored = try XCTUnwrap(afterEdit.first { $0.id == added.id })
         XCTAssertEqual(recolored.color, "cobalt")
         XCTAssertEqual(recolored.number, added.number)
+        try await setNextCode(of: added, with: api)
+    }
+
+    /// Their next code can be set in Edit client: the number alone is enough.
+    private func setNextCode(of client: ClientsAPI.Client, with api: ClientsAPI) async throws {
+        app.buttons["clientPage.edit"].tap()
+        let nextCode = app.textFields["clients.editor.nextCode"]
+        try require(scroll(to: nextCode), "Edit client has no next code")
+        try require(nextCode.typeChecked("15"), "the next code could not be typed")
+        try shot("next-code")
+        app.buttons["clients.editor.save"].tap()
+        try require(nextCode.waitForNonExistence(timeout: 15), "the next code was not saved")
+        let after = try await api.clients()
+        XCTAssertEqual(after.first { $0.id == client.id }?.nextCode, "\(client.codeLetters)015")
     }
 
     func testSortItemsToAClientTypeACodeAnotherItemHasAndCrossCheckEveryone() async throws {
@@ -266,6 +280,7 @@ struct ClientsAPI {
         let name: String
         let codeLetters: String
         let color: String
+        let nextCode: String
     }
 
     struct Item: Decodable {

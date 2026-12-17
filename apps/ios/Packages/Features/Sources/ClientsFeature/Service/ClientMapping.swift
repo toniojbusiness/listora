@@ -28,6 +28,9 @@ extension Client {
             payout: client.payoutMethod.map { ClientPayout(label: $0.label, handle: $0.handle) },
             itemCount: Int(client.itemCount),
             nextCode: client.nextCode,
+            nextCodeSet: client.nextCodeSet,
+            nextCodeNote: client.nextCodeNote,
+            salesNote: client.salesNote,
         )
     }
 }
