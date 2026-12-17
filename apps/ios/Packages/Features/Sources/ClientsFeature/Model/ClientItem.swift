@@ -5,6 +5,19 @@ import Foundation
 /// An item as the clients' screens show it: enough to recognize it, say whose it is, and read
 /// its code. The system code (`sku`) is not here: the seller never sees it.
 public struct ClientItem: Equatable, Identifiable, Sendable {
+    /// What a sold item sold for and when, as its sale says (`ItemSummary.sale`).
+    public struct Sale: Equatable, Sendable {
+        public let priceCents: Int64
+        public let currency: String
+        public let soldAt: Date
+
+        public init(priceCents: Int64, currency: String = "USD", soldAt: Date) {
+            self.priceCents = priceCents
+            self.currency = currency
+            self.soldAt = soldAt
+        }
+    }
+
     public let id: String
     public let title: String?
     /// The server's status, known or not; see ``statusLabel``.
@@ -24,6 +37,9 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
     /// The day the item went back to its client (`YYYY-MM-DD`), when it did: from then on it is
     /// not stock, whatever its status (docs/features/pickups.md).
     public let returnedOn: String?
+    /// The item's sale, once it has sold and its sale is recorded; nil for one that did not
+    /// sell, or that reads Sold with no sale.
+    public let sale: Sale?
 
     public init(
         id: String,
@@ -38,6 +54,7 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         client: ClientReference? = nil,
         code: String? = nil,
         returnedOn: String? = nil,
+        sale: Sale? = nil,
     ) {
         self.id = id
         self.title = title
@@ -51,6 +68,7 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         self.client = client
         self.code = code
         self.returnedOn = returnedOn
+        self.sale = sale
     }
 
     /// The item's title; without one, "Untitled item" (`ItemName`). Not its code: every screen
@@ -60,25 +78,67 @@ public struct ClientItem: Equatable, Identifiable, Sendable {
         ItemName.besideCode(title: title)
     }
 
-    /// "$48.00"; nil for an item with no price yet.
+    /// The price the item shows: what it sold for once it sold, until then what it is listed
+    /// at ("$48.00"); nil for an item with no price yet.
     public var priceText: String? {
-        priceCents.map { (Decimal($0) / 100).formatted(.currency(code: currency)) }
+        if isSold, let sale {
+            return (Decimal(sale.priceCents) / 100).formatted(.currency(code: sale.currency))
+        }
+        return priceCents.map { (Decimal($0) / 100).formatted(.currency(code: currency)) }
+    }
+
+    /// A sold item's tag: "Sold Dec 7", with the day its sale says, in the seller's own time
+    /// zone (and the year, for another year than `now`'s); "Sold" while no sale is recorded for
+    /// it; nil for an item that did not sell.
+    public func soldLabel(now: Date = Date(), locale: Locale = .current, timeZone: TimeZone = .current) -> String? {
+        guard isSold else { return nil }
+        guard let day = soldDay(now: now, locale: locale, timeZone: timeZone) else { return "Sold" }
+        return "Sold \(day)"
+    }
+
+    private func soldDay(now: Date, locale: Locale, timeZone: TimeZone) -> String? {
+        guard isSold, let sale else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).month(.abbreviated).day()
+        if calendar.component(.year, from: sale.soldAt) != calendar.component(.year, from: now) {
+            style = style.year()
+        }
+        return sale.soldAt.formatted(style)
     }
 
     /// "Ready to list", "Sold"; a status this build does not know shows as sent. An unsold item
-    /// given back to its client says so instead, with the day: "Returned Mar 1".
+    /// given back to its client says so instead, with the day: "Returned Mar 1". A sold item
+    /// says the day it sold beside where it stands: "Sold Dec 7", "Sold Dec 7, ending its other listings",
+    /// "Shipped, sold Dec 7".
     public var statusLabel: String {
-        if let returned = returnedLabel() {
+        statusLabel(now: Date())
+    }
+
+    func statusLabel(now: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        if let returned = returnedLabel(now: now, locale: locale) {
             return returned
         }
-        return switch status {
+        if let day = soldDay(now: now, locale: locale, timeZone: timeZone) {
+            switch status {
+            case "shipped": return "Shipped, sold \(day)"
+            case "sold_pending_delist": return "Sold \(day), ending its other listings"
+            default: return "Sold \(day)"
+            }
+        }
+        return Self.words(for: status)
+    }
+
+    /// A status in words; one this build does not know shows as sent.
+    private static func words(for status: String) -> String {
+        switch status {
         case "draft": "Draft"
         case "ready": "Ready to list"
         case "listed": "Listed"
-        case "sold_pending_delist": "Sold, delisting"
+        case "sold_pending_delist": "Sold, ending its other listings"
         case "sold": "Sold"
         case "shipped": "Shipped"
-        case "archived": "Archived"
+        case "archived": "Hidden"
         default: status
         }
     }

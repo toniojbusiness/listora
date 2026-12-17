@@ -26,6 +26,9 @@ public final class TodayEnvironment {
     public weak var sync: (any MarketplaceSync)?
     /// The header's Sync now button.
     public var syncButton: (@MainActor () -> AnyView)?
+    /// The header's Scan a sticker button (docs/features/pack-check.md): the camera reads an
+    /// item's or a bin's sticker and opens it.
+    public var scanButton: (@MainActor () -> AnyView)?
 
     public convenience init(
         apiClient: APIClient,

@@ -52,6 +52,24 @@ enum Formatting {
 
     /// "Returned Dec 3": what an item given back to its client says in place of its status
     /// (docs/features/pickups.md). It is no longer stock, whatever its status.
+    /// The day a sale says the item sold, in the seller's own time zone: "Dec 7", or "Dec 7,
+    /// 2026" for a day in another year than `now`'s. A sale is a moment in time, so its day is
+    /// where the seller is.
+    static func soldDay(
+        _ soldAt: Date,
+        now: Date = Date(),
+        locale: Locale = .current,
+        timeZone: TimeZone = .current,
+    ) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: timeZone).month(.abbreviated).day()
+        if calendar.component(.year, from: soldAt) != calendar.component(.year, from: now) {
+            style = style.year()
+        }
+        return soldAt.formatted(style)
+    }
+
     static func returned(on day: String, now: Date = Date(), locale: Locale = .current) -> String {
         "Returned \(Self.day(day, now: now, locale: locale))"
     }
@@ -68,16 +86,16 @@ extension Components.Schemas.Marketplace {
 }
 
 extension Components.Schemas.ItemStatus {
-    /// "Ready to list", "Sold, delisting"; an unknown status shows as sent.
+    /// "Ready to list", "Sold, ending its other listings"; an unknown status shows as sent.
     var label: String {
         switch value1 {
         case .draft: "Draft"
         case .ready: "Ready to list"
         case .listed: "Listed"
-        case .soldPendingDelist: "Sold, delisting"
+        case .soldPendingDelist: "Sold, ending its other listings"
         case .sold: "Sold"
         case .shipped: "Shipped"
-        case .archived: "Archived"
+        case .archived: "Hidden"
         case nil: value2 ?? ""
         }
     }

@@ -2526,7 +2526,8 @@ export interface paths {
          * @description What a scanned shipping label (and optionally the item's sticker) means for the package
          *     being packed (`saleId`), or, without one, which order the label is for. Only reads:
          *     `packOrder` packs. At least one of `label` and `sticker` is needed (`422` otherwise);
-         *     an order that isn't the account's is `404`.
+         *     an order that isn't the account's is `404`. With `usePulls`, the label of an order whose
+         *     items were all pulled (`pullItem`) is a match by the pull, with no sticker scanned.
          */
         get: operations["checkPackScan"];
         put?: never;
@@ -2646,6 +2647,90 @@ export interface paths {
          * @description Deletes the package photo, to take another. An order without one is `404`.
          */
         delete: operations["removePackPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pack-check/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the sold items to pull from the shelves
+         * @description The To pull list: the items of the orders to pack that are still on the shelf, grouped by
+         *     storage bin in walking order (the bins by their code as people read it, the items in no
+         *     bin last), with how many are left and how many are pulled, so the seller gathers what
+         *     sold in one trip. While Pack check is off the list is empty and `summary` says how to
+         *     turn it on. Computed from the account's own data, with no marketplace call.
+         */
+        get: operations["listPullItems"];
+        put?: never;
+        /**
+         * Pull a sold item from the shelf
+         * @description A scan at the shelf: `code` is what the camera read from an item's sticker, or the item's
+         *     code as the seller typed it (`JR14`, `jr 14`, and `JR-014` are all `JR014`). When the item
+         *     sold and its order still waits to ship, records that the item is off the shelf for that
+         *     order (`pulled`); an order whose items are all pulled is ready to pack, and a client that
+         *     says so packs it with its label alone (`PackOrderPack.usePulls`). Every other answer
+         *     changes nothing and says why in the server's words: not sold, already pulled, already
+         *     packed or shipped, canceled or refunded, a bin's sticker, a code no item has, or Pack
+         *     check off. A pull records only that: it never changes the item, its code, its bin, its
+         *     listing, its price, the sale, or anything on a marketplace. Always `200`.
+         */
+        post: operations["pullItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pack-check/pulls/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check whether an item is one to pull
+         * @description What `pullItem` would answer for `code`, without recording anything: `to_pull` (with
+         *     `canPull`) where it would pull the item. For a screen that shows one item and offers to
+         *     mark it ready to pack. Only reads.
+         */
+        get: operations["checkPull"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pack-check/orders/{saleId}/pulls/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Put a pulled item back
+         * @description "Put it back": ends the item's pull for the order, so the item is to pull again and the
+         *     order is no longer ready to pack. The record of the pull stays in the item's and the
+         *     sale's activity. An item that isn't pulled for that order is `404`; an order that is
+         *     packed already is `409 invalid_state_transition` (unpack it first).
+         */
+        delete: operations["putBackItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7934,11 +8019,13 @@ export interface components {
         PackMatch: components["schemas"]["KnownPackMatch"];
         /**
          * @description How Listora knew the label was this order's: `sticker` (the label and the item's sticker
-         *     both match), `label` (the label's tracking number matches), or `photo` (a label Listora
-         *     didn't know, which the seller checked against the item's photo).
+         *     both match), `label` (the label's tracking number matches), `photo` (a label Listora
+         *     didn't know, which the seller checked against the item's photo), or `pull` (the label's
+         *     tracking number matches and every item of the order had been pulled from the shelf for it;
+         *     only for a client that packs with `usePulls`).
          * @enum {string}
          */
-        KnownPackMatch: "sticker" | "label" | "photo";
+        KnownPackMatch: "sticker" | "label" | "photo" | "pull";
         /** @description Where the item is kept, for example shelf `B-12`. */
         PackLocation: {
             code: string;
@@ -7965,6 +8052,32 @@ export interface components {
              * @description The item's cover photo, large, for the photo check.
              */
             photoUrl?: string;
+            /**
+             * @description When the item was pulled from the shelf for this order (`pullItem`). Absent while it is
+             *     still on the shelf.
+             */
+            pulledAt?: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description How far the order is pulled from the shelves: an order whose items are all pulled is ready
+         *     to pack, and a client that says so packs it with its label alone
+         *     (`PackOrderPack.usePulls`). `label` is the server's words; clients show it as given.
+         */
+        PackPulls: {
+            /**
+             * Format: int32
+             * @description How many of the order's items are pulled.
+             */
+            pulled: number;
+            /**
+             * Format: int32
+             * @description How many items the order has.
+             */
+            total: number;
+            /** @description Every item is pulled. */
+            ready: boolean;
+            /** @description `Ready to pack`, or `1 of 3 pulled`. */
+            label: string;
         };
         /** @description The order's shipping label. */
         PackLabel: {
@@ -8054,6 +8167,11 @@ export interface components {
              *     nothing to say. Clients show it as given.
              */
             shippingNote?: string;
+            /**
+             * @description Absent while none of the order's items is pulled. Then `packStatus` says `Not packed`,
+             *     as it did before pulls; once an item is pulled it says the same words as `pulls.label`.
+             */
+            pulls?: components["schemas"]["PackPulls"];
             pack?: components["schemas"]["PackRecord"];
             packStatus: components["schemas"]["StatusDisplay"];
         };
@@ -8112,10 +8230,118 @@ export interface components {
              *     doesn't know, is this order's.
              */
             photoCheck?: boolean;
+            /**
+             * @description The client packs an order whose items were all pulled from the shelf with its label
+             *     alone: the package is then recorded as matched by the pull (`matchedBy` `pull`). The
+             *     label is checked exactly as without it: another order's, or one already on a package,
+             *     is refused. Left out, the order is packed as before pulls existed.
+             */
+            usePulls?: boolean;
         };
         PackPhotoAdd: {
             /** @description A JPEG uploaded through an upload session. */
             uploadFileId: components["schemas"]["Id"];
+        };
+        /** @description A `KnownPullScanVerdict`, or one added after this client was built. */
+        PullScanVerdict: components["schemas"]["KnownPullScanVerdict"];
+        /**
+         * @description `pulled`: the item sold and waits to ship, and this scan recorded it as off the shelf for
+         *     its order. `to_pull`: it sold and waits to ship and is still on the shelf (`checkPull`
+         *     only). `already_pulled`: it was pulled before. `put_back`: its pull was undone
+         *     (`putBackItem`). `packed`: its order is packed already. `not_sold`: it has not sold.
+         *     `shipped`: it shipped already. `canceled`: its sale was canceled, refunded, or returned.
+         *     `not_waiting`: it sold, and Listora has no order of it that waits to ship. `bin_sticker`: a
+         *     bin's sticker, not an item's. `unknown_code`: no item has this code. `off`: Pack check is
+         *     off. Only `pulled` and `put_back` changed anything. A verdict this client doesn't know:
+         *     show `headline` and `detail`, and offer nothing.
+         * @enum {string}
+         */
+        KnownPullScanVerdict: "pulled" | "to_pull" | "already_pulled" | "put_back" | "packed" | "not_sold" | "shipped" | "canceled" | "not_waiting" | "bin_sticker" | "unknown_code" | "off";
+        /**
+         * @description What a scan at the shelf means, in the server's words: `headline` is the large plain line
+         *     (`Sold on Depop on Dec 15. Ready to pack.`, `This one has not sold. Leave it on the
+         *     shelf.`), `tone` its color (`success` for an item to take, `failed` for one to leave).
+         *     Only `canPutBack` lets the app offer "Put it back" (`putBackItem`), and only `canPull` lets
+         *     it offer to pull the item (`pullItem`).
+         */
+        PullScan: {
+            verdict: components["schemas"]["PullScanVerdict"];
+            tone: components["schemas"]["StatusTone"];
+            headline: string;
+            /** @description The smaller line under the headline, when there is more to say. */
+            detail?: string;
+            /** @description The item the code names, when it names one. */
+            item?: components["schemas"]["PackItem"];
+            /** @description The order the item is in, while that order still waits to ship. */
+            order?: components["schemas"]["PackOrder"];
+            canPull: boolean;
+            canPutBack: boolean;
+        };
+        PullItemScan: {
+            /** @description What the camera read from the item's sticker, or the code the seller typed. */
+            code: string;
+        };
+        /** @description One sold item still on the shelf, and the order it is for. */
+        PullItem: {
+            item: components["schemas"]["PackItem"];
+            saleId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            soldAt: components["schemas"]["Timestamp"];
+            /** @description The server's words, `Sold on Depop on Dec 15`. */
+            sold: string;
+            /**
+             * Format: int32
+             * @description How many items its order has.
+             */
+            orderItems: number;
+            /**
+             * Format: int32
+             * @description How many of them are pulled already.
+             */
+            orderPulled: number;
+        };
+        /** @description One storage bin's items to pull, or the items in no bin. */
+        PullBin: {
+            /** @description The bin's code, `B-12`. Absent for the items in no bin. */
+            code?: string;
+            /** @description Where the bin is, `Garage shelf 3`, when the seller said. */
+            label?: string;
+            /** @description The server's words, `Bin B-12` or `Not in a bin`. */
+            title: string;
+            /** @description By the code on their sticker. */
+            items: components["schemas"]["PullItem"][];
+        };
+        /**
+         * @description The To pull list: the sold items still on the shelf, by bin in walking order, with the
+         *     counts that go down as the seller scans. `summary` is the server's words; clients show it
+         *     as given.
+         */
+        PullList: {
+            /** @description Whether Pack check is on. While it is off the list is empty. */
+            enabled: boolean;
+            /** @description The bins by their code as people read it (`B-2` before `B-12`), then the items in no bin. */
+            bins: components["schemas"]["PullBin"][];
+            /**
+             * Format: int32
+             * @description How many items are still on the shelf.
+             */
+            toPull: number;
+            /**
+             * Format: int32
+             * @description How many items are pulled for orders that are not packed yet.
+             */
+            pulled: number;
+            /**
+             * Format: int32
+             * @description How many orders wait with every item pulled.
+             */
+            readyOrders: number;
+            /**
+             * @description `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
+             *     while Pack check is off, how to turn it on.
+             */
+            summary: string;
+            generatedAt: components["schemas"]["Timestamp"];
         };
         /** @description A `KnownActivitySource`, or one added after this client was built. */
         ActivitySource: components["schemas"]["KnownActivitySource"];
@@ -10976,6 +11202,12 @@ export interface components {
         /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
         SellerTimeZone: string;
         ClientUpdateSentId: components["schemas"]["Id"];
+        /**
+         * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+         *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+         *     setting keeps, and UTC until the app has saved one.
+         */
+        PullTimeZone: string;
     };
     requestBodies: never;
     headers: never;
@@ -11352,6 +11584,7 @@ export type PackMatch = components['schemas']['PackMatch'];
 export type KnownPackMatch = components['schemas']['KnownPackMatch'];
 export type PackLocation = components['schemas']['PackLocation'];
 export type PackItem = components['schemas']['PackItem'];
+export type PackPulls = components['schemas']['PackPulls'];
 export type PackLabel = components['schemas']['PackLabel'];
 export type PackLabelPrint = components['schemas']['PackLabelPrint'];
 export type PackLabelPrintRecord = components['schemas']['PackLabelPrintRecord'];
@@ -11364,6 +11597,13 @@ export type KnownPackScanVerdict = components['schemas']['KnownPackScanVerdict']
 export type PackScan = components['schemas']['PackScan'];
 export type PackOrderPack = components['schemas']['PackOrderPack'];
 export type PackPhotoAdd = components['schemas']['PackPhotoAdd'];
+export type PullScanVerdict = components['schemas']['PullScanVerdict'];
+export type KnownPullScanVerdict = components['schemas']['KnownPullScanVerdict'];
+export type PullScan = components['schemas']['PullScan'];
+export type PullItemScan = components['schemas']['PullItemScan'];
+export type PullItem = components['schemas']['PullItem'];
+export type PullBin = components['schemas']['PullBin'];
+export type PullList = components['schemas']['PullList'];
 export type ActivitySource = components['schemas']['ActivitySource'];
 export type KnownActivitySource = components['schemas']['KnownActivitySource'];
 export type ActivityOutcome = components['schemas']['ActivityOutcome'];
@@ -11650,6 +11890,7 @@ export type ParameterStatementMonthPath = components['parameters']['StatementMon
 export type ParameterStatementMonthQuery = components['parameters']['StatementMonthQuery'];
 export type ParameterSellerTimeZone = components['parameters']['SellerTimeZone'];
 export type ParameterClientUpdateSentId = components['parameters']['ClientUpdateSentId'];
+export type ParameterPullTimeZone = components['parameters']['PullTimeZone'];
 export type $defs = Record<string, never>;
 export interface operations {
     getLiveness: {
@@ -15302,6 +15543,12 @@ export interface operations {
                 sticker?: string;
                 /** @description The order being packed. */
                 saleId?: components["schemas"]["Id"];
+                /**
+                 * @description `true` from a client that packs an order whose items were all pulled from the shelf
+                 *     with its label alone (`PackOrderPack.usePulls`): the match is then `matchedBy` `pull`.
+                 *     A client that sends none is answered as before pulls existed.
+                 */
+                usePulls?: boolean;
             };
             header?: never;
             path?: never;
@@ -15515,6 +15762,144 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listPullItems: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items to pull. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullList"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    pullItem: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullItemScan"];
+            };
+        };
+        responses: {
+            /** @description What the scan means, and whether it pulled the item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullScan"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    checkPull: {
+        parameters: {
+            query: {
+                /** @description What the camera read from the item's sticker, or the code the seller typed. */
+                code: string;
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the item stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullScan"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    putBackItem: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item, to pull again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullScan"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
             default: components["responses"]["DefaultError"];
         };
     };
@@ -18032,8 +18417,9 @@ export const knownPlannedPriceDropStateValues: ReadonlyArray<FlattenedDeepRequir
 export const knownLabelCarrierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelCarrier"]> = ["usps", "ups", "fedex", "dhl", "speedx", "other"];
 export const knownLabelFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelFormat"]> = ["label", "qr_code"];
 export const knownLabelSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelSource"]> = ["marketplace", "scan"];
-export const knownPackMatchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackMatch"]> = ["sticker", "label", "photo"];
+export const knownPackMatchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackMatch"]> = ["sticker", "label", "photo", "pull"];
 export const knownPackScanVerdictValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackScanVerdict"]> = ["match", "found", "wrong_order", "already_packed", "sticker_mismatch", "unknown_label", "sticker_scanned", "not_a_label"];
+export const knownPullScanVerdictValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPullScanVerdict"]> = ["pulled", "to_pull", "already_pulled", "put_back", "packed", "not_sold", "shipped", "canceled", "not_waiting", "bin_sticker", "unknown_code", "off"];
 export const knownActivitySourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownActivitySource"]> = ["listora", "cloud_browser", "iphone", "you", "marketplace"];
 export const knownActivityOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownActivityOutcome"]> = ["succeeded", "failed", "in_progress", "waiting", "info"];
 export const knownActivityKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownActivityKind"]> = ["item", "operation", "browser_session", "sale_check", "order", "sale", "delist", "task", "package"];

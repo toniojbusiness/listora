@@ -56,6 +56,9 @@ public final class InventoryEnvironment {
     /// Reviews a draft item, also one that is not a draft on this iPhone (made on another device,
     /// or before a reinstall); without one, the item screen offers no "Review item".
     public var reviewScreen: ItemReviewScreen?
+    /// Edit, for an item that is already saved (the review feature's editor): the item's id, and
+    /// what hears whether a change was saved. Without it, the item screen offers no Edit.
+    public var editScreen: (@MainActor (String, @escaping @MainActor (Bool) -> Void) -> AnyView)?
     /// Prints the item's sticker (Pack check's, docs/features/pack-check.md); without it, the
     /// item screen offers no "Print sticker".
     public var stickerScreen: (@MainActor (StickerRequest) -> AnyView)?
@@ -85,6 +88,10 @@ public final class InventoryEnvironment {
     /// moving it to another client or to the seller's own, and the way on to the item screen);
     /// without it a card opens the item screen.
     public var clientItemSheet: (@MainActor (Components.Schemas.ItemSummary) -> AnyView)?
+    /// Scan a sticker (docs/features/pack-check.md), at the top of the list beside its search:
+    /// the camera reads an item's or a bin's sticker and opens it. Until the app sets it, the
+    /// list has no such button.
+    public var scanButton: (@MainActor () -> AnyView)?
     /// Counts up when a client page's items changed or the seller pulled the page down (the
     /// Clients feature's count), and the page's items are read again; without it they are read
     /// when the page appears.
@@ -172,6 +179,19 @@ public final class InventoryEnvironment {
     /// The item screen, for another tab's navigation stack (a Today card opens it).
     public func itemDetail(itemID: String) -> some View {
         ItemDetailView(environment: self, itemID: itemID)
+    }
+
+    /// The item a scanned sticker names by its system code (docs/features/pack-check.md, "Scan a
+    /// sticker"), to open its screen; nil when the account has no item with that code.
+    public func itemID(forSKU sku: String) async throws(APIFailure) -> String? {
+        do {
+            return try await service.item(sku: sku).id
+        } catch {
+            if error.statusCode == 404 {
+                return nil
+            }
+            throw error
+        }
     }
 
     /// Forgets the seller's inventory layout and order, back to the photo grid, newest added first,

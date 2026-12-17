@@ -196,10 +196,12 @@ seller marked as sold comes in with what Depop still shows of it. Code:
 - **Where it sold and for how much.** A sale recorded on the item says it: `createSale` (Mark as
   sold) takes the marketplace, the price, and the day, as for any item, and from then on it is a
   sale like any other, on the client's statement by its own day. Nothing else is needed on the
-  server, and no double sale is opened, since the item had no sale. The apps do not offer it
-  yet: the iPad app shows Mark as sold only on an item that is not sold, so the button for
-  these arrives with the next app build. A garment that also sold on Poshmark needs none, since
-  its Poshmark sale is recorded on it.
+  server, and no double sale is opened, since the item had no sale. The app's item screen offers
+  Mark as sold on such an item (`Item.isSoldWithNoSale`), with a line that says the item is in
+  none of her numbers until the sale is recorded, and the form starts on the shop she marked it
+  sold on; the installed iPad build (`a4e732bd`) shows the button only on an item that is not
+  sold, so this arrives with the next app install. A garment that also sold on Poshmark needs
+  none, since its Poshmark sale is recorded on it.
 
 Tests: `apps/worker/src/sold-outside.int.test.ts` (processes, the fake Depop and Poshmark, the
 phone runtime at the installed app's version: marked before linking, the catch-up for a shop
@@ -301,7 +303,8 @@ of its latest sale that stands.
 
 ## On the iPhone
 
-- **Item screen.** "Mark as sold" (for a draft, ready, or listed item) opens the form: where it
+- **Item screen.** "Mark as sold" (for a draft, ready, or listed item, and for a sold item with
+  no sale) opens the form: where it
   sold (the marketplaces it is listed on first), what each item sold for (the list price to start
   with; "Add item" adds bundle items), the shipping the buyer paid, the day, and an optional order
   number. It keeps one Idempotency-Key per filled-in form, so a lost answer never records two
@@ -312,7 +315,9 @@ of its latest sale that stands.
   a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
   and ROI, "How Listora found it" (which check saw the sale, where and when, and each delist's
   result and when it settled; [activity.md](activity.md)), and the actions the sale allows
-  (cancel and return ask first).
+  (cancel and return ask first). What it sold for, the day, and the shop are read only, and the
+  screen says why under the money ("...the record your profit and client statements are worked
+  out from, so they can't be changed here"): no route changes a recorded sale's figures yet.
 - **Sales tab.** All your sales on a price tag (Hang Tag, [design.md](design.md)): the total
   across every marketplace in Fraunces, how many sales and items since when, and each marketplace
   on the tag's string, a bead each with its own sales and revenue (a marketplace without a sale
@@ -378,9 +383,8 @@ for every listing that exists. Down drops the columns.
 
 ## Open items
 
-- A sold item with no sale gets its sale through `createSale`, which no app offers for it yet:
-  the iPad app shows Mark as sold only on an item that is not sold, and the web app has no Mark
-  as sold. The next app build should offer it on a sold item with no sale.
+- A sold item with no sale gets its sale through `createSale`: the app offers it from the next
+  app install (above); the web app has no Mark as sold.
 - A listing marked as sold after the one read, of a garment Listora never had (listed and
   marked as sold on Depop between two syncs), is not read: the read runs once.
 - Depop's fees come as one line; its receipt detail splits them (payment processing, the Boost

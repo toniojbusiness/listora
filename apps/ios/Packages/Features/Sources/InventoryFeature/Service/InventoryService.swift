@@ -50,6 +50,8 @@ struct InventoryQuery: Equatable, Sendable {
 protocol InventoryService: Sendable {
     func items(_ query: InventoryQuery, cursor: String?) async throws(APIFailure) -> ItemPage
     func item(id: String) async throws(APIFailure) -> Item
+    /// The item that owns this system code (`getItemBySku`), which a scanned sticker names.
+    func item(sku: String) async throws(APIFailure) -> Item
     /// Replaces the item's details (`expectedVersion` is the version last read; a newer one is `409`).
     func replaceItem(id: String, with replace: Components.Schemas.ItemReplace) async throws(APIFailure) -> Item
     /// Deletes an item from Listora. Unless `leavingListings`, one with a listing that may be live

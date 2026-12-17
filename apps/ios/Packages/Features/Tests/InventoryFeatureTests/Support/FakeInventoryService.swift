@@ -151,6 +151,15 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         return locked { _itemsByID[id] ?? _item }
     }
 
+    /// The item with this system code among ``itemsByID`` and ``item``; `404` when none has it.
+    func item(sku: String) async throws(APIFailure) -> Schemas.Item {
+        try record("itemBySKU:\(sku)")
+        guard let found = locked({ (Array(_itemsByID.values) + [_item]).first { $0.sku == sku } }) else {
+            throw APIFailure(statusCode: 404, code: "not_found", message: "Item not found.", retryable: false)
+        }
+        return found
+    }
+
     func deleteItem(id: String, leavingListings: Bool) async throws(APIFailure) {
         try record("delete:\(id)\(leavingListings ? ":leavingListings" : "")")
         locked { _deleted.append(id) }

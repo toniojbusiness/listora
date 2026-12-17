@@ -84,7 +84,7 @@ export async function loadActivity(
     if (diagnostics && filter.marketplace === undefined) sources.push(deletedItems(db, filter));
   }
   if (diagnostics && (scope === 'sale' || scope === 'all')) sources.push(orders(db, filter));
-  if (scope !== 'operation') sources.push(packages(db, filter));
+  if (scope !== 'operation') sources.push(packages(db, filter), pulls(db, filter));
   const entries = (await Promise.all(sources)).flat();
   return entries
     .sort((a, b) => b.at.getTime() - a.at.getTime() || b.id.localeCompare(a.id))
@@ -508,6 +508,7 @@ const MATCH_WORDS = {
   sticker: "The label and the item's sticker matched this order.",
   label: "The label's tracking number matched this order.",
   photo: "Listora didn't know this label; you checked the item against its photo.",
+  pull: "The label's tracking number matched this order, and its items had been pulled from the shelf for it.",
 } as const;
 
 /** Packages Pack check packed (docs/features/pack-check.md), and their photos. */
@@ -579,6 +580,109 @@ async function packages(db: DbExecutor, filter: ActivityFilter): Promise<Activit
       },
     ];
   });
+}
+
+/**
+ * Items pulled from the shelf for the order that sold them, and put back (docs/features/
+ * pack-check.md, "Pulling"): who took what, from which bin, and when, on the item's timeline and
+ * on the sale's.
+ */
+async function pulls(db: DbExecutor, filter: ActivityFilter): Promise<ActivityEntry[]> {
+  const rows = await db
+    .selectFrom('sale_item_pull as pull')
+    .innerJoin('sale', (join) =>
+      join.onRef('sale.account_id', '=', 'pull.account_id').onRef('sale.id', '=', 'pull.sale_id'),
+    )
+    .innerJoin('inventory_item as item', (join) =>
+      join.onRef('item.account_id', '=', 'pull.account_id').onRef('item.id', '=', 'pull.item_id'),
+    )
+    .leftJoin('storage_location as location', (join) =>
+      join
+        .onRef('location.account_id', '=', 'item.account_id')
+        .onRef('location.id', '=', 'item.storage_location_id'),
+    )
+    .leftJoin('app_user as puller', 'puller.id', 'pull.pulled_by_user_id')
+    .leftJoin('app_user as returner', 'returner.id', 'pull.put_back_by_user_id')
+    .select([
+      'pull.id',
+      'pull.sale_id',
+      'pull.item_id',
+      'pull.pulled_at',
+      'pull.put_back_at',
+      'sale.marketplace',
+      'item.client_code',
+      'item.title',
+      'location.code as bin',
+      'puller.display_name as pulled_by',
+      'returner.display_name as put_back_by',
+    ])
+    .$if(filter.accountId !== undefined, (q) =>
+      q.where('pull.account_id', '=', filter.accountId ?? ''),
+    )
+    .$if(filter.saleId !== undefined, (q) => q.where('pull.sale_id', '=', filter.saleId ?? ''))
+    .$if(filter.itemId !== undefined, (q) => q.where('pull.item_id', '=', filter.itemId ?? ''))
+    .$if(filter.marketplace !== undefined, (q) =>
+      q.where('sale.marketplace', '=', filter.marketplace ?? 'ebay'),
+    )
+    .$if(filter.from !== undefined, (q) =>
+      q.where((eb) =>
+        eb.or([
+          eb('pull.pulled_at', '>=', filter.from ?? new Date(0)),
+          eb('pull.put_back_at', '>=', filter.from ?? new Date(0)),
+        ]),
+      ),
+    )
+    .$if(filter.to !== undefined, (q) => q.where('pull.pulled_at', '<', filter.to ?? new Date()))
+    .orderBy('pull.pulled_at', 'desc')
+    .orderBy('pull.id', 'desc')
+    .limit(filter.limit)
+    .execute();
+  return rows
+    .flatMap((row) => {
+      const title = row.title?.trim() ?? '';
+      const what =
+        row.client_code === null
+          ? title === ''
+            ? 'the item'
+            : title
+          : title === ''
+            ? row.client_code
+            : `${row.client_code} (${title})`;
+      const who = (name: string | null) => (name === null || name.trim() === '' ? 'You' : name);
+      const base = {
+        kind: 'package' as const,
+        source: 'you' as const,
+        marketplace: row.marketplace,
+        itemId: row.item_id,
+        saleId: row.sale_id,
+      };
+      const pulled: ActivityEntry = {
+        ...blank(`pull:${row.id}`, row.pulled_at),
+        ...base,
+        outcome: 'succeeded',
+        title: `Pulled for its ${MARKETPLACE_NAMES[row.marketplace]} order`,
+        detail:
+          row.bin === null
+            ? `${who(row.pulled_by)} took ${what} off the shelf.`
+            : `${who(row.pulled_by)} took ${what} from bin ${row.bin}.`,
+      };
+      if (row.put_back_at === null) return [pulled];
+      return [
+        pulled,
+        {
+          ...blank(`pull_back:${row.id}`, row.put_back_at),
+          ...base,
+          outcome: 'info' as const,
+          title: 'Put back',
+          detail: `${who(row.put_back_by)} put ${what} back${row.bin === null ? ' on the shelf' : ` in bin ${row.bin}`}. It is to pull again.`,
+        },
+      ];
+    })
+    .filter(
+      (entry) =>
+        (filter.from === undefined || entry.at >= filter.from) &&
+        (filter.to === undefined || entry.at < filter.to),
+    );
 }
 
 async function delistRuns(db: DbExecutor, filter: ActivityFilter): Promise<ActivityEntry[]> {

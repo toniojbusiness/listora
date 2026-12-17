@@ -76,6 +76,7 @@ public struct RootView: View {
             // The next person (or the same one, again) starts on Today with nothing open.
             if !signedIn {
                 showsSettings = false
+                dependencies.stickerScanning.opening = nil
                 settingsPath = []
                 shell = ShellSelection()
                 dependencies.settings.profile.signedOut()
@@ -91,10 +92,14 @@ public struct RootView: View {
             }
         }
         .task { await dependencies.signIn.follow() }
-        // An invite link (`listora://invite/<code>`) opens the sign-up with its code.
+        // An invite link (`listora://invite/<code>`) opens the sign-up with its code, and the link
+        // on an item's sticker (`listora://item/<SKU>`, read by the Camera) opens the item.
         .onOpenURL { url in
             if let code = InviteLink.code(in: url) {
                 dependencies.signIn.openInvite(code: code)
+            } else if let sku = StickerScan.itemSKU(in: url), dependencies.signIn.isSignedIn {
+                showsSettings = false
+                dependencies.stickerScanning.open(.item(sku: sku))
             }
         }
         // List it now, after saving an item: the item in Inventory, with List everywhere open.
@@ -136,6 +141,10 @@ public struct RootView: View {
         .sheet(isPresented: $showsSettings, onDismiss: { dependencies.signIn.finishSignOut() }, content: {
             settings.presentationSizing(.page)
         })
+        // Scan a sticker opens the item or the bin on its own page, over whichever tab is showing.
+        .sheet(item: Bindable(dependencies.stickerScanning).opening) { opening in
+            dependencies.stickerScanScreen(opening).presentationSizing(.page)
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 Task { await dependencies.marketplaces.refreshAttention() }

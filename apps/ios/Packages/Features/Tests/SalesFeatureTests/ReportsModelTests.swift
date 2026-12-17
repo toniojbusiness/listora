@@ -13,6 +13,7 @@ private final class FakeReportsService: ReportsService, @unchecked Sendable {
         case export(ReportExport, Int, String)
         case expenses(Int)
         case addExpense(String, String)
+        case changeExpense(String, String)
         case deleteExpense(String)
         case setRate(Int, Int)
     }
@@ -85,6 +86,14 @@ private final class FakeReportsService: ReportsService, @unchecked Sendable {
             miles: expense.miles,
             createdAt: .distantPast,
         )
+    }
+
+    func changeExpense(id: String, to expense: ExpenseWrite) async throws(APIFailure) -> Expense {
+        locked { _calls.append(.changeExpense(id, expense.category)) }
+        if let failure = failure() {
+            throw failure
+        }
+        return .init(id: id, incurredOn: expense.incurredOn, category: expense.category, createdAt: .distantPast)
     }
 
     func deleteExpense(id: String) async throws(APIFailure) {
@@ -318,6 +327,23 @@ struct ReportsModelTests {
             .expenses(2026),
         ])
         #expect(model.expenses?.count == 1)
+    }
+
+    @Test
+    func `changes an expense she opened, then reads the year's report and expenses again`() async {
+        let service = FakeReportsService()
+        let model = model(service)
+        await model.load()
+        let write = ExpenseWrite(incurredOn: "2026-04-02", category: "Parking", amount: usd(400))
+        #expect(await model.changeExpense(id: "e1", to: write) == nil)
+        #expect(service.calls == [
+            .year(2026, "America/New_York"), .changeExpense("e1", "Parking"),
+            .year(2026, "America/New_York"), .expenses(2026),
+        ])
+        // Refused, it says why and nothing is read again.
+        service.failures = [.networkUnavailable]
+        #expect(await model.changeExpense(id: "e1", to: write) == APIFailure.networkUnavailable.message)
+        #expect(service.calls.count == 5)
     }
 
     @Test
