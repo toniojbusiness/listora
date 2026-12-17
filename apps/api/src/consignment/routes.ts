@@ -551,7 +551,7 @@ function saleSplitView(saleId: string, split: LoadedSaleSplit): SaleSplit {
       : {
           sitePayout: usd(split.sitePayout.payoutCents),
           // Said only when it is so, so a sale whose payout she typed reads as it always did.
-          ...(split.sitePayout.fromCorrectedFees ? { sitePayoutFromFees: true } : {}),
+          ...(split.sitePayout.fromCorrectedFees ? { sitePayoutFromCorrection: true } : {}),
         }),
     sitePayoutNeeded: split.open.some((line) => line.basis === 'estimated'),
     sitePayoutAllowed: sitePayoutRefusal(split) === null,

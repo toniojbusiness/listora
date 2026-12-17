@@ -125,9 +125,9 @@ struct ConsignmentWordingTests {
             sitePayoutAllowed: true,
         )
         #expect(split.sitePayoutLabel == "Payout you typed")
-        split.sitePayoutFromFees = false
+        split.sitePayoutFromCorrection = false
         #expect(split.sitePayoutLabel == "Payout you typed")
-        split.sitePayoutFromFees = true
+        split.sitePayoutFromCorrection = true
         #expect(split.sitePayoutLabel == "Payout after the fees you corrected")
     }
 }

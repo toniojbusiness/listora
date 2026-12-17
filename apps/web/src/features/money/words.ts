@@ -141,8 +141,8 @@ export function blockerTitle(blocker: string | undefined): string {
  * What the split calls the payout kept for the sale: the one she typed, or, once she corrected
  * the sale's fees instead, the payout those fees come to.
  */
-export function sitePayoutLabel(split: { readonly sitePayoutFromFees?: boolean }): string {
-  return split.sitePayoutFromFees === true
+export function sitePayoutLabel(split: { readonly sitePayoutFromCorrection?: boolean }): string {
+  return split.sitePayoutFromCorrection === true
     ? 'Payout after the fees you corrected'
     : 'Payout you typed';
 }

@@ -143,6 +143,8 @@ test("supplies and payday in words; every count is the server's", () => {
 
 test('the split’s payout is called typed, or what her corrected fees come to, as the server says', () => {
   expect(sitePayoutLabel({})).toBe('Payout you typed');
-  expect(sitePayoutLabel({ sitePayoutFromFees: false })).toBe('Payout you typed');
-  expect(sitePayoutLabel({ sitePayoutFromFees: true })).toBe('Payout after the fees you corrected');
+  expect(sitePayoutLabel({ sitePayoutFromCorrection: false })).toBe('Payout you typed');
+  expect(sitePayoutLabel({ sitePayoutFromCorrection: true })).toBe(
+    'Payout after the fees you corrected',
+  );
 });

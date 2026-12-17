@@ -17928,9 +17928,9 @@ components:
         sitePayout:
           $ref: '#/components/schemas/Money'
           description: |
-            The payout the seller typed for the order, when they did; or, with `sitePayoutFromFees`,
+            The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
             the payout the fees she corrected come to.
-        sitePayoutFromFees:
+        sitePayoutFromCorrection:
           type: boolean
           description: |
             True when `sitePayout` is what the buyer paid less the fees the seller corrected

@@ -10626,7 +10626,7 @@ export interface components {
             saleId: components["schemas"]["Id"];
             lines: components["schemas"]["ConsignmentLine"][];
             /**
-             * @description The payout the seller typed for the order, when they did; or, with `sitePayoutFromFees`,
+             * @description The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
              *     the payout the fees she corrected come to.
              */
             sitePayout?: components["schemas"]["Money"];
@@ -10635,7 +10635,7 @@ export interface components {
              *     (`correctSale`), not a payout she typed: the app then says so, and does not call it a
              *     payout she typed. Absent otherwise.
              */
-            sitePayoutFromFees?: boolean;
+            sitePayoutFromCorrection?: boolean;
             /** @description True while a line is from estimated fees; the app asks for the payout the site showed. */
             sitePayoutNeeded: boolean;
             /**

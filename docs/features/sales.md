@@ -307,7 +307,7 @@ listing is ended, put back, or made.
   payout she typed stays what she typed, and the fees become what is left of what the buyer
   paid now (a price under that payout is refused until she corrects the fees too). Fees she
   corrects on a client's sale count as entered by her, as a typed payout does: the split then
-  shows the payout her fees come to and says which she did (`SaleSplit.sitePayoutFromFees`,
+  shows the payout her fees come to and says which she did (`SaleSplit.sitePayoutFromCorrection`,
   from the sale's fee line: "Payout after the fees you corrected", where a payout she typed
   reads "Payout you typed").
 - **The day keeps the listing's.** A listing the sale marked sold ended at the sale's time,
