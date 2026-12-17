@@ -24,6 +24,7 @@ import {
   FakePoshmark,
   LIMITS_CEILING,
   linkAutomationSession,
+  LIST_PAGE_GAP_FLOOR,
   loadAutomationSettings,
   PACING_FLOOR,
 } from '@listora/automation';
@@ -79,16 +80,27 @@ export async function startMarketplaceFakes(): Promise<MarketplaceFakes> {
   }
 }
 
-/** The pacing floor and the run ceiling for every automated marketplace. */
+/**
+ * The pacing floor and the run ceiling for every automated marketplace: as many changes as runs,
+ * and the shortest pause between the pages of a list read where it is one visit.
+ */
 function automationPace(): Record<string, string> {
   const range = ([min, max]: readonly [number, number]) => `${String(min)}-${String(max)}`;
   return Object.fromEntries(
-    (['POSHMARK', 'MERCARI', 'DEPOP', 'EBAY'] as const).flatMap((name) => [
-      [`AUTOMATION_${name}_PACE_MS`, range(PACING_FLOOR.actionDelayMs)],
-      [`AUTOMATION_${name}_SESSION_GAP_MS`, range(PACING_FLOOR.sessionGapMs)],
-      [`AUTOMATION_${name}_RUNS_PER_HOUR`, String(LIMITS_CEILING.runsPerHour)],
-      [`AUTOMATION_${name}_RUNS_PER_DAY`, String(LIMITS_CEILING.runsPerDay)],
-    ]),
+    (['POSHMARK', 'MERCARI', 'DEPOP', 'EBAY'] as const).flatMap((name) => {
+      const keys: [string, string][] = [
+        [`AUTOMATION_${name}_PACE_MS`, range(PACING_FLOOR.actionDelayMs)],
+        [`AUTOMATION_${name}_SESSION_GAP_MS`, range(PACING_FLOOR.sessionGapMs)],
+        [`AUTOMATION_${name}_RUNS_PER_HOUR`, String(LIMITS_CEILING.runsPerHour)],
+        [`AUTOMATION_${name}_RUNS_PER_DAY`, String(LIMITS_CEILING.runsPerDay)],
+        [`AUTOMATION_${name}_CHANGES_PER_HOUR`, String(LIMITS_CEILING.runsPerHour)],
+        [`AUTOMATION_${name}_CHANGES_PER_DAY`, String(LIMITS_CEILING.runsPerDay)],
+      ];
+      if (name === 'DEPOP' || name === 'POSHMARK') {
+        keys.push([`AUTOMATION_${name}_LIST_PAGE_GAP_MS`, range(LIST_PAGE_GAP_FLOOR)]);
+      }
+      return keys;
+    }),
   );
 }
 

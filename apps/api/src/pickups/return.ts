@@ -6,7 +6,7 @@
  * answer says so: a listing is never reported as down when it is not.
  */
 import type { ItemReturnListing, ItemReturnResult, StatusDisplay } from '@listora/api-contract';
-import type { DbExecutor, DbTransaction, InventoryItem } from '@listora/db';
+import type { DbExecutor, DbTransaction, InventoryItem, Marketplace } from '@listora/db';
 import { dayIn, isDay, isTimeZone, pickupItemState, type Day } from '@listora/today';
 
 import { writeAudit } from '../audit.ts';
@@ -54,6 +54,11 @@ export interface ReturnRequest {
   today: Day;
   /** The request's Idempotency-Key: each listing's End operation is keyed by it. */
   key: string;
+  /**
+   * The seller's "are you sure", asked once the checks have passed and before anything
+   * changes, when the return ends listings on these shops (../confirm.ts).
+   */
+  confirm?: (item: { name: string; shops: readonly Marketplace[] }) => Promise<void>;
 }
 
 /**
@@ -92,6 +97,10 @@ export async function returnItem(
     );
   }
   const returnedOn = item.returned_on ?? (await newReturnDay(trx, tenant, item, request));
+  const ending = await liveListings(trx, tenant, item.id);
+  if (ending.length > 0) {
+    await request.confirm?.({ name, shops: ending.map((listing) => listing.marketplace) });
+  }
   if (item.returned_on === null) {
     await setReturnedOn(trx, tenant, item.id, returnedOn);
     const client = await findClient(trx, tenant, item.client_id);

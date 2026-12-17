@@ -708,6 +708,7 @@ describe('operation engine (real Postgres, fake marketplace)', () => {
         kind: 'end',
         idempotencyKey: 'wrong-status',
         desired: { status: 'active' },
+        cause: { type: 'seller_tap', userId: await harness.seller() },
       }),
     ).rejects.toBeInstanceOf(InvalidOperationError);
     await expect(
@@ -725,6 +726,7 @@ describe('operation engine (real Postgres, fake marketplace)', () => {
         origin: 'auto_delist',
         idempotencyKey: 'no-run',
         desired: { status: 'ended' },
+        cause: { type: 'recorded_sale', saleId: crypto.randomUUID() },
       }),
     ).rejects.toBeInstanceOf(InvalidOperationError);
   });

@@ -22,6 +22,9 @@ import type {
 import { MARKETPLACES } from '@listora/db';
 import { emailSaleOfTask, type EmailSaleTaskPayload } from '@listora/email-sales';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
+import { stillForSaleOf, type StillForSalePayload } from '@listora/operations';
+import { isTimeZone } from '@listora/shared';
+import { loadSummarySettings } from '@listora/today';
 
 import { offerViews } from '../offers/views.ts';
 import { photoFromRow, type PhotoRow, type PublicUrls } from '../photos/mapping.ts';
@@ -78,6 +81,10 @@ export async function taskViews(
     itemSummaryRows(db, tenant, [...new Set(candidateIds)]),
     offerViews(db, tenant, offerIds, now),
   ]);
+  // A task that names the day a garment sold says it on the seller's own calendar.
+  const namesADay = rows.some((row) => typeof stillForSaleOf(row.payload)?.soldAt === 'string');
+  const zone = namesADay ? (await loadSummarySettings(db, tenant.accountId)).timeZone : null;
+  const timeZone = zone !== null && isTimeZone(zone) ? zone : 'UTC';
   const photoById = new Map(photos.map((photo) => [photo.id, photo]));
   const coverByItem = new Map(covers.map((photo) => [photo.item_id, photo]));
   const itemById = new Map(candidates.map((item) => [item.id, item]));
@@ -87,12 +94,14 @@ export async function taskViews(
       copyAssists[index],
       emails[index],
       row.offer_id === null ? undefined : offers.get(row.offer_id),
-      { photoById, coverByItem, itemById, urls },
+      { photoById, coverByItem, itemById, urls, timeZone },
     ),
   );
 }
 
 interface PhotoLookup {
+  /** The seller's time zone, for a day a task names. */
+  timeZone: string;
   photoById: Map<string, PhotoRow>;
   coverByItem: Map<string, PhotoRow>;
   /** A sale email's candidate items. */
@@ -125,7 +134,7 @@ function taskView(
       ? emailWording(row, email)
       : offer !== undefined
         ? offerWording(offer)
-        : wording(row);
+        : wording(row, photos.timeZone);
   const copyAssist = copy === undefined ? undefined : copyAssistView(copy, photos);
   return {
     id: row.id,
@@ -202,9 +211,13 @@ function amount(price: { amountCents: number }): string {
 }
 
 /** The task's title and instructions, by its kind and the step it finishes. */
-function wording(row: TaskRow): { title: string; instructions: string } {
+function wording(row: TaskRow, timeZone: string): { title: string; instructions: string } {
   const marketplace = marketplaceOf(row);
   const name = marketplace === null ? 'the shop' : MARKETPLACE_NAMES[marketplace];
+  const still = row.operation_id === null ? stillForSaleOf(row.payload) : undefined;
+  if (row.kind === 'delist_manually' && still !== undefined) {
+    return stillForSaleWording(still, name, timeZone);
+  }
   switch (row.kind) {
     case 'list_manually':
       return listWording(row.operation_kind, name);
@@ -272,6 +285,30 @@ function wording(row: TaskRow): { title: string; instructions: string } {
         instructions: 'Update the Listora app to finish this task.',
       };
   }
+}
+
+/**
+ * A listing still for sale while the same garment, as far as Listora knows, sold on another
+ * shop (docs/features/shop-removal.md): where it is for sale, where and when the garment sold,
+ * and what each of the app's two buttons does. Nothing changes until she taps.
+ */
+function stillForSaleWording(
+  still: StillForSalePayload,
+  name: string,
+  timeZone: string,
+): { title: string; instructions: string } {
+  const where = still.soldOn === null ? '' : ` on ${MARKETPLACE_NAMES[still.soldOn]}`;
+  const when =
+    still.soldAt === null
+      ? ''
+      : ` on ${new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone }).format(new Date(still.soldAt))}`;
+  return {
+    title: `Still for sale on ${name}: end the listing?`,
+    instructions:
+      `This listing is still for sale on ${name}. Listora has the same garment as sold${where}${when}. ` +
+      `If it is the same garment, tap Done: Listora ends the listing on ${name}, and does nothing more if you ended it already. ` +
+      `If it is another garment, tap Dismiss task: the listing stays for sale. Nothing changes until you tap.`,
+  };
 }
 
 function saleEmailView(email: EmailSaleTaskPayload, photos: PhotoLookup): UserTaskSaleEmail {

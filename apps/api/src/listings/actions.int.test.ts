@@ -185,7 +185,7 @@ describe('listing actions through the operation engine and the fake eBay (real P
     expect(response.status).toBe(409);
     expect(response.error).toMatchObject({
       code: 'marketplace_not_connected',
-      message: 'Connect your eBay account first, in Settings > Marketplaces.',
+      message: 'Link eBay first: open Marketplaces in Settings.',
     });
   });
 

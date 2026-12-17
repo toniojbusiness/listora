@@ -35,7 +35,14 @@ describe('the delist fan-out', () => {
   ) =>
     startAutoDelist(
       harness.db,
-      { accountId: harness.accountId, saleId, marketplace, detectionSource: 'webhook', items },
+      {
+        accountId: harness.accountId,
+        saleId,
+        marketplace,
+        detectionSource: 'webhook',
+        soldAt: new Date(),
+        items,
+      },
       { adapters: harness.adapters },
     );
   const operations = (delistRunId: string) =>
@@ -404,6 +411,7 @@ describe('the delist fan-out', () => {
             saleId: sale.id,
             marketplace,
             detectionSource: 'webhook',
+            soldAt: new Date(),
             items: [{ itemId: item.id, listingId }],
           },
           { adapters: harness.adapters },

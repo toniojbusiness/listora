@@ -299,7 +299,7 @@ describe('a listing that left the shop, for the installed app (real Postgres)', 
     expect(posted.error).toMatchObject({
       code: 'invalid_state_transition',
       message:
-        "Depop shows this item as sold, so it can't be listed yet. Tap Mark as sold to say where it sold, or relist it on Depop if it didn't sell.",
+        "Depop shows this item as sold, so it can't be listed yet. Tap Mark as sold to say where it sold. If it didn't sell, tap Relist to put it back for sale on Depop.",
     });
 
     // Her answer, Mark as sold: it sold on Poshmark. The sale is recorded and the card is gone.
@@ -398,7 +398,7 @@ describe('a listing that left the shop, for the installed app (real Postgres)', 
     const refusal = {
       code: 'invalid_state_transition',
       message:
-        "Depop shows this item as sold, so it can't be relisted yet. Tap Mark as sold to say where it sold, or relist it on Depop if it didn't sell.",
+        "Depop shows this item as sold, so it can't be put back for sale yet. Tap Mark as sold to say where it sold. If it didn't sell, tap Relist to put it back for sale on Depop.",
     };
 
     // Not on another marketplace while Depop shows it sold.

@@ -1,0 +1,10 @@
+drop index import_double_review_idx;
+alter table import_double drop constraint import_double_reviewed_was_owed;
+alter table import_double drop column reviewed_at;
+alter table import_double drop column review_owed_at;
+drop index marketplace_listing_joined_from_item_idx;
+alter table marketplace_listing drop constraint marketplace_listing_joined_from_item;
+alter table marketplace_listing drop column joined_from_item_id;
+alter table marketplace_listing drop constraint marketplace_listing_join_confirmed_is_a_join;
+alter table marketplace_listing drop column join_confirmed_at;
+alter table marketplace_listing drop column joined_by;

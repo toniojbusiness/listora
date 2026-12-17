@@ -11,7 +11,7 @@ import { offlineDependencies } from './test-support.ts';
 import { buildApp } from './app.ts';
 import { DevAuthDriver } from './auth/dev-driver.ts';
 import { responseContractErrors } from './contract/contract.ts';
-import { ApiError, ERROR_STATUS, registerErrorHandling } from './errors.ts';
+import { ApiError, ERROR_STATUS, NEWER_ERROR_STATUS, registerErrorHandling } from './errors.ts';
 
 describe('ERROR_STATUS', () => {
   it('matches the HTTP status the contract documents for every code', () => {
@@ -32,6 +32,25 @@ describe('ERROR_STATUS', () => {
       'marketplace_authorization_denied',
       'marketplace_authorization_failed',
     ]);
+  });
+
+  it("answers a code newer than the contract's list as the contract lets a client meet one: a short word, its message, and not retryable", () => {
+    // The one newer code, until the clients with the typed box bring it into the contract.
+    expect(NEWER_ERROR_STATUS).toEqual({ confirmation_required: 409 });
+    expect(knownErrorCodeValues).not.toContain('confirmation_required');
+    const refusal = new ApiError('confirmation_required', 'This ends the listing on Poshmark.');
+    expect([refusal.statusCode, refusal.retryable]).toEqual([409, false]);
+    // The wire contract takes it for any operation's error answer.
+    const body = {
+      error: {
+        code: refusal.code,
+        message: refusal.message,
+        retryable: refusal.retryable,
+        requestId: 'req_test',
+      },
+    };
+    expect(responseContractErrors('endListing', 409, body)).toEqual([]);
+    expect(responseContractErrors('deleteItem', 409, body)).toEqual([]);
   });
 });
 

@@ -47,8 +47,10 @@ import {
   importWords,
   startListingImport,
 } from '@listora/imports';
+import { endStillForSale } from '@listora/operations';
 import { createLogger } from '@listora/shared';
 import { startNodeProcess, type StartedProcess } from '@listora/testing';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const workerEntry = fileURLToPath(new URL('main.ts', import.meta.url));
@@ -138,6 +140,11 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
       .values({ auth_provider: 'dev', auth_subject: `one-garment-${accountId}` })
       .returning('id')
       .executeTakeFirstOrThrow();
+    // The seller is a member of her account: only a member's tap ends a listing.
+    await db
+      .insertInto('membership')
+      .values({ account_id: accountId, user_id: userId, role: 'owner' })
+      .execute();
     const { id: deviceId } = await db
       .insertInto('app_device')
       .values({
@@ -354,10 +361,32 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
           entryId: question.id,
         },
         { answer: 'same_item', itemId: candidate?.itemId ?? '' },
+        // Answered in a row here; the pace of answers has its own test.
+        0,
       );
     }
     return open.length;
   }
+
+  /** The tasks that ask her whether to end a listing still for sale, by item title. */
+  const endTasks = (seller: Seller) =>
+    db
+      .selectFrom('user_task as task')
+      .innerJoin('marketplace_listing as listing', 'listing.id', 'task.listing_id')
+      .innerJoin('inventory_item as item', 'item.id', 'listing.item_id')
+      .select([
+        'task.id',
+        'task.listing_id',
+        'task.status',
+        'item.title',
+        'listing.marketplace',
+        sql<string | null>`task.payload->>'soldOn'`.as('sold_on'),
+      ])
+      .where('task.account_id', '=', seller.accountId)
+      .where('task.kind', '=', 'delist_manually')
+      .where('task.operation_id', 'is', null)
+      .orderBy('item.title')
+      .execute();
 
   const sales = (seller: Seller) =>
     db
@@ -645,7 +674,7 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     expect(writes(depop.requests, depopFrom)).toEqual([]);
   }, 300_000);
 
-  it('takes the sold garment down on the other shop when she says it is that item, through the phone', async () => {
+  it('ends nothing on either shop when she says it is that item; only her tap on the task ends the listing, through the phone', async () => {
     const { seller, d, p } = await herShops('invented_two');
     await depopInListora(seller);
     const before = await setup(seller);
@@ -656,21 +685,64 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     expect(depop.product(d.blouse)?.status).toBe('ONSALE');
     expect(poshmark.listing(p.coat)?.inventory).toBe('available');
 
+    // "It is that item", twice: the blouse's past Poshmark sale is recorded on her item, and
+    // the rain coat that sold on Depop gets its Poshmark listing. Her answers change Listora
+    // only: once the sale is recorded and the phone has nothing left to do, both listings are
+    // still for sale, and no change was ever queued for a shop.
     expect(await saysSameItem(seller, first.id)).toBe(2);
     await until(
       seller,
+      async () => ({ tasks: (await endTasks(seller)).length, quiet: await quiet(seller) }),
+      (state) => state.tasks === 2 && state.quiet,
+      'both questions about a listing still for sale',
+    );
+    expect(depop.product(d.blouse)?.status).toBe('ONSALE');
+    expect(poshmark.listing(p.coat)?.inventory).toBe('available');
+    expect(
+      await db
+        .selectFrom('marketplace_operation')
+        .select('id')
+        .where('account_id', '=', seller.accountId)
+        .execute(),
+    ).toEqual([]);
+    // Each is a task that waits for her, saying where the garment sold.
+    const asked = await endTasks(seller);
+    expect(
+      asked.map(({ title, marketplace, status, sold_on }) => ({
+        title,
+        marketplace,
+        status,
+        sold_on,
+      })),
+    ).toEqual([
+      { title: 'Rain coat', marketplace: 'poshmark', status: 'open', sold_on: 'depop' },
+      { title: 'Silk blouse', marketplace: 'depop', status: 'open', sold_on: 'poshmark' },
+    ]);
+
+    // Her tap on the rain coat's task, and only that, ends its Poshmark listing: her device
+    // runs it and Poshmark shows it as not for sale. The blouse's task is left alone, and so
+    // is its Depop listing.
+    const coat = asked.find((task) => task.title === 'Rain coat');
+    if (coat === undefined) throw new Error('no task about the rain coat');
+    await db.transaction().execute((trx) =>
+      endStillForSale(trx, {
+        accountId: seller.accountId,
+        taskId: coat.id,
+        listingId: coat.listing_id ?? '',
+        userId: seller.userId,
+      }),
+    );
+    await until(
+      seller,
       async () => ({
-        blouse: depop.product(d.blouse)?.status,
         coat: poshmark.listing(p.coat)?.inventory,
         quiet: await quiet(seller),
       }),
-      (state) => state.blouse !== 'ONSALE' && state.coat !== 'available' && state.quiet,
-      'both delists',
+      (state) => state.coat !== 'available' && state.quiet,
+      'the end she tapped',
     );
-    // The blouse sold on Poshmark: its Depop listing is gone from her shop. The rain coat sold
-    // on Depop: its Poshmark listing is not for sale any more.
-    expect(depop.product(d.blouse)?.status).not.toBe('ONSALE');
     expect(poshmark.listing(p.coat)?.inventory).toBe('not_for_sale');
+    expect(depop.product(d.blouse)?.status).toBe('ONSALE');
     // Everything else is as it was on both shops.
     expect(depop.product(d.jacket)?.status).toBe('ONSALE');
     expect(depop.product(d.scarf)?.status).toBe('ONSALE');
@@ -699,13 +771,6 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
         marketplace: 'poshmark',
         kind: 'end',
         origin: 'user',
-        status: 'succeeded',
-      },
-      {
-        title: 'Silk blouse',
-        marketplace: 'depop',
-        kind: 'end',
-        origin: 'auto_delist',
         status: 'succeeded',
       },
     ]);

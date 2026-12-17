@@ -21,8 +21,10 @@ import type { FastifyInstance } from 'fastify';
 import { writeAudit } from '../audit.ts';
 import { newItemOwnerColumns, ownerAudit, resolveOwner } from '../clients/owner.ts';
 import { itemOwnerViews } from '../clients/views.ts';
+import { confirmRemoval } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
+import { ITEM_STANDS } from '../item-words.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import { lockHauls, settleHaul } from '../hauls/repository.ts';
 import { itemListingRows } from '../listings/repository.ts';
@@ -48,7 +50,6 @@ import {
   deleteItem,
   findItem,
   findItemBySku,
-  hasLiveListing,
   hasSale,
   inFlightOperationMarketplaces,
   insertItem,
@@ -61,6 +62,7 @@ import {
 } from './repository.ts';
 import { itemSummarySales, withSale } from './sold.ts';
 import { DEFAULT_ITEM_SORT, itemListOrder } from './sort.ts';
+import { joinedCopyStatuses } from './joined-copies.ts';
 import { itemSummaryView, itemView } from './views.ts';
 
 export interface ItemRouteDependencies extends RouteDependencies {
@@ -102,6 +104,12 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
     ]);
     const states = await listingStates(db, tenant, [...listingRows.values()].flat());
     const listings = Map.groupBy(states, (state) => state.row.item_id);
+    // One statement whatever the page holds, so a page costs the same at any size.
+    const joinedCopies = await joinedCopyStatuses(
+      db,
+      tenant,
+      page.map((row) => row.id),
+    );
     const last = page.at(-1);
     return {
       status: 200,
@@ -114,6 +122,7 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
               deps.storage,
               listings.get(row.id),
               owners.get(row.id),
+              joinedCopies.get(row.id),
             ),
             sales,
           ),
@@ -229,6 +238,22 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       const row = await lockItem(trx, tenant, params.itemId);
       if (!row) throw notFound('Item');
       await assertDeletable(trx, tenant, row.id, query.leaveListings === true);
+      // The first tap only says what the delete does; the same tap again does it
+      // (../confirm.ts). Not for a draft that was never on a shop: the app asks about it in
+      // its own box, and its upload queue sends a refused delete again by itself, so a
+      // repeated request would not be her tap.
+      const left = await liveListingMarketplaces(trx, tenant, row.id);
+      if (row.status !== 'draft' || left.length > 0) {
+        const name = row.client_code ?? 'this item';
+        await confirmRemoval(deps, tenant, request, {
+          action: 'delete_item',
+          target: row.id,
+          says:
+            left.length > 0
+              ? `This deletes ${name} from Listora for good. Its ${left.length === 1 ? 'listing stays' : 'listings stay'} for sale on ${marketplaceNames(left)}, and Listora no longer keeps track of ${left.length === 1 ? 'it' : 'them'}.`
+              : `This deletes ${name} from Listora for good, with its photos and details. Nothing changes on your shops.`,
+        });
+      }
       // Read before the delete cascades to them, so their objects can be deleted afterwards.
       const itemPhotos = await listPhotoRows(trx, tenant, row.id);
       await deleteItem(trx, tenant, row);
@@ -263,15 +288,14 @@ async function assertDeletable(
   if (await hasSale(db, tenant, itemId)) {
     throw new ApiError(
       'invalid_state_transition',
-      'This item was sold, so Listora keeps it with the sale. Archive it instead.',
+      "This item sold, so Listora keeps it with its sale and can't delete it. To put it out of sight, tap Archive: that hides it in Listora and changes nothing on your shops.",
     );
   }
   const working = await inFlightOperationMarketplaces(db, tenant, itemId);
   if (working.length > 0) {
     throw new ApiError(
       'invalid_state_transition',
-      `Listora is still working on this item on ${marketplaceNames(working)}. ` +
-        'Delete it once that is done, or cancel it.',
+      `Listora is still making a change to this item on ${marketplaceNames(working)}. Wait until that is done, then delete it.`,
     );
   }
   if (leaveListings) return;
@@ -279,8 +303,7 @@ async function assertDeletable(
   if (live.length > 0) {
     throw new ApiError(
       'invalid_state_transition',
-      `This item is still listed on ${marketplaceNames(live)}. End those listings first, or ` +
-        'remove it from Listora only and leave them up.',
+      `This item is still for sale on ${marketplaceNames(live)}. To take it off there too, end those listings first. To leave them for sale, choose Remove from Listora only.`,
     );
   }
 }
@@ -361,22 +384,24 @@ async function nextStatus(
     if (before !== 'draft' && before !== 'ready') {
       throw new ApiError(
         'invalid_state_transition',
-        'This item was listed, sold, or shipped before it was archived, so it stays archived.',
+        "This item was for sale, sold or shipped before it was hidden, so it can't be brought back. It stays hidden in Listora.",
       );
     }
     if (await hasSale(db, tenant, row.id)) {
       throw new ApiError(
         'invalid_state_transition',
-        'This item has been sold, so it stays archived.',
+        'This item sold, so it stays hidden in Listora.',
       );
     }
     return { status: requested, preArchiveStatus: null };
   }
   if (requested === 'archived') {
-    if (await hasLiveListing(db, tenant, row.id)) {
+    const live = await liveListingMarketplaces(db, tenant, row.id);
+    if (live.length > 0) {
+      const names = marketplaceNames(live);
       throw new ApiError(
         'invalid_state_transition',
-        'This item is live on a marketplace. End its listings before archiving it.',
+        `This item is still for sale on ${names}, so it can't be hidden in Listora yet. Hiding an item never takes it off ${names}. If you want it off ${names}, end the listing there first. If you want to keep selling it, leave it as it is.`,
       );
     }
     return { status: requested, preArchiveStatus: row.status };
@@ -386,7 +411,7 @@ async function nextStatus(
   }
   throw new ApiError(
     'invalid_state_transition',
-    `This item is ${row.status.replaceAll('_', ' ')}; its status now follows its listings and sales.`,
+    `This item is ${ITEM_STANDS[row.status]}, and Listora keeps track of that from its listings and sales. It can't be set by hand.`,
   );
 }
 
@@ -408,7 +433,7 @@ function assertHaulCostKept(row: InventoryItem, details: ItemDetailsInput): void
 export function versionConflict(): ApiError {
   return new ApiError(
     'version_conflict',
-    'This item was changed since you loaded it. Reload it and try again.',
+    'This item changed while you had it open. Pull down to refresh it, then make your change again.',
   );
 }
 
@@ -417,7 +442,7 @@ export function translateWriteError(error: unknown): unknown {
   if (error instanceof SkuAllocationError) {
     return new ApiError(
       'invalid_state_transition',
-      'This account has used all of its SKU numbers.',
+      'Listora has run out of item numbers for this account. Tell us through Help and contact in Settings.',
       {
         cause: error,
       },
@@ -426,7 +451,7 @@ export function translateWriteError(error: unknown): unknown {
   if (error instanceof ClientCodeAllocationError) {
     return new ApiError(
       'invalid_state_transition',
-      'This client has used all of its code numbers.',
+      'This client has used every code number there is. Tell us through Help and contact in Settings.',
       { cause: error },
     );
   }

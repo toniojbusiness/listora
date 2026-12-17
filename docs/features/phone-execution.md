@@ -115,7 +115,11 @@ iPhone...` while its check waits for the phone (saying so when it tries again af
    delist after a sale has room ([sync.md](sync.md#room-for-the-delist-after-a-sale)); the pause and the rate limits count a run's first call only, since its
    later calls (a send's read-back) are the same visit (each is recorded with
    `continues_session`; until 2026-11-08 the limits counted every call, so a bulk listing used two
-   of the seller's runs per item and its last read-backs were held back). A read-back Listora's
+   of the seller's runs per item and its last read-backs were held back). On Depop and Poshmark
+   the later pages of a read of the seller's listings continue their read's visit the same way,
+   each after a pause (5 to 20 seconds on Depop, 4 to 8 on Poshmark) that it waits out in the
+   queue
+   ([sync.md](sync.md#a-read-of-the-listings-is-one-visit)). A read-back Listora's
    own limits do hold back keeps their code (`automation_paced`), uses no attempt, and runs once
    they allow ([operations.md](operations.md)). The server speaks runtime versions 2 and 3
    (`SUPPORTED_PHONE_RUNTIME_VERSIONS`): each call names the version its phone last claimed with,

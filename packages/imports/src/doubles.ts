@@ -28,15 +28,25 @@
  * - "It is that item": the second copy's listing becomes a listing of the item she had first,
  *   which keeps its client, code, price, title, text, and photos. The second copy keeps
  *   nothing that counts: it is archived, with the status it had, so it never returns to her
- *   stock, and the code an import read for it is free again. Nothing is ended on a shop,
- *   except a listing still up for an item that sold, which is ended exactly as the same answer
- *   to any import question ends one (`endSoldElsewhere`): never on a read-only connection.
+ *   stock, and the code an import read for it is free again. Nothing is ended, hidden, or
+ *   changed on a shop, whatever the item she named: for a listing still for sale for an item
+ *   that sold, a task asks her whether to end it, and only her tap on that task ends it
+ *   (docs/features/shop-removal.md).
  * - "It's a different item", or "Don't import": both stay as they are, and the pair is never
  *   asked about again.
  *
  * Refused in plain words, with nothing changed: the item she named already has a listing on
  * that shop, the second copy's listing sold since she was asked (its sale stays on its item),
  * or a change to that listing is under way.
+ *
+ * **Looking again** (`openJoinReview` in double-pairs.ts, `askJoinReviews`). The pairs she answered before answers
+ * were asked for one at a time (`import_double.review_owed_at`) are each asked about once more,
+ * as the same question, wherever the joined listing is read. "It is that item" keeps them one
+ * item, and from then on the two listings are certainly one garment (`join_confirmed_at`,
+ * docs/features/shop-removal.md). "It's a different item" separates them
+ * (`separateSecondCopy`): the listing goes back to the second copy, which comes back as an item
+ * of its own with the status and the code it had. "Don't import" leaves them as they are.
+ * None of the three changes anything on a shop.
  */
 import { sql, type Selectable } from 'kysely';
 
@@ -54,14 +64,14 @@ import {
   type Marketplace,
 } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
-import { syncItemListedStatus, UNFINISHED_STATUSES } from '@listora/operations';
+import { END_STILL_FOR_SALE, syncItemListedStatus, UNFINISHED_STATUSES } from '@listora/operations';
 import type { Logger } from '@listora/shared';
 
 import { AnswerRefusedError, type ImportAnswer } from './answers.ts';
 import { lockAccount, recount } from './apply.ts';
 import { listingClientCode } from './client-code.ts';
 import { openDoubleCandidates, type DoubleCandidate } from './double-pairs.ts';
-import { endSoldElsewhere } from './end-sold-elsewhere.ts';
+import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import { candidateCode, matchListing, type MatchCandidate } from './match.ts';
 
 /** The worker's task, queued at every start. */
@@ -453,6 +463,81 @@ export async function askSoldDoubles(
 }
 
 /**
+ * Asks once more about the joins whose listing on the import's shop is sold: no import reads a
+ * listing that is not for sale, so its question is put when an import of the shop starts, in
+ * that import's transaction. A joined listing still for sale is asked about as the import reads
+ * it (apply.ts, `openJoinReview`).
+ */
+export async function askJoinReviews(
+  trx: DbTransaction,
+  started: { accountId: string; importId: string; marketplace: Marketplace },
+): Promise<void> {
+  const joined = await trx
+    .selectFrom('marketplace_listing as listing')
+    .innerJoin('import_double as pair', (join) =>
+      join
+        .onRef('pair.account_id', '=', 'listing.account_id')
+        .onRef('pair.item_id', '=', 'listing.joined_from_item_id')
+        .onRef('pair.candidate_item_id', '=', 'listing.item_id'),
+    )
+    .select([
+      'listing.id',
+      'listing.item_id',
+      'listing.external_listing_id',
+      'listing.external_url',
+      'listing.title',
+      'listing.price_cents',
+      'pair.item_id as secondId',
+      'pair.reason',
+    ])
+    .where('listing.account_id', '=', started.accountId)
+    .where('listing.marketplace', '=', started.marketplace)
+    .where('listing.status', '=', 'sold')
+    .where('listing.external_listing_id', 'is not', null)
+    .where('pair.answer', '=', 'same')
+    .where('pair.review_owed_at', 'is not', null)
+    .where('pair.reviewed_at', 'is', null)
+    .orderBy('listing.id')
+    .execute();
+  let asked = 0;
+  for (const listing of joined) {
+    if (listing.external_listing_id === null) continue;
+    const shown: JsonObject = {
+      externalListingId: listing.external_listing_id,
+      status: 'sold',
+      title: listing.title,
+      priceCents: listing.price_cents,
+      currency: 'USD',
+      ...(listing.external_url === null ? {} : { externalUrl: listing.external_url }),
+    };
+    const question = await trx
+      .insertInto('listing_import_entry')
+      .values({
+        account_id: started.accountId,
+        import_id: started.importId,
+        marketplace: started.marketplace,
+        external_listing_id: listing.external_listing_id,
+        listing: jsonb(shown),
+        outcome: 'needs_you',
+        settled_at: sql<Date>`now()`,
+        item_id: listing.item_id,
+        listing_id: listing.id,
+        candidates: jsonb([{ itemId: listing.item_id, reason: listing.reason }]),
+        double_item_id: listing.secondId,
+      })
+      .onConflict((conflict) =>
+        conflict.columns(['account_id', 'import_id', 'external_listing_id']).doNothing(),
+      )
+      .returning('id')
+      .executeTakeFirst();
+    if (question !== undefined) asked += 1;
+  }
+  if (asked > 0) {
+    await recount(trx, { account_id: started.accountId, import_id: started.importId });
+  }
+}
+
+/**
  * The seller's answer to a question about a second copy (see the module comment). Called with
  * the account's import lock held and the question's entry locked (resolve.ts).
  */
@@ -464,6 +549,21 @@ export async function answerDoubleQuestion(
   answer: ImportAnswer,
 ): Promise<void> {
   const accountId = entry.account_id;
+  // Asked once more about a pair she joined before (see the module comment).
+  const review = await trx
+    .selectFrom('import_double')
+    .select(['id', 'candidate_item_id'])
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', secondId)
+    .where('answer', '=', 'same')
+    .where('review_owed_at', 'is not', null)
+    .where('reviewed_at', 'is', null)
+    .forUpdate()
+    .executeTakeFirst();
+  if (review !== undefined) {
+    await answerReview(trx, entry, secondId, review.candidate_item_id, userId, answer);
+    return;
+  }
   if (answer.answer !== 'same_item') {
     await closePairs(trx, accountId, secondId, null);
     await settleQuestions(trx, accountId, secondId, { outcome: 'already_listed' });
@@ -490,6 +590,218 @@ export async function answerDoubleQuestion(
     itemId: answer.itemId,
     listingId,
   });
+}
+
+/** Her answer about a pair she joined before: kept as one item, separated, or left as it is. */
+async function answerReview(
+  trx: DbTransaction,
+  entry: EntryRow,
+  secondId: string,
+  firstId: string,
+  userId: string,
+  answer: ImportAnswer,
+): Promise<void> {
+  const accountId = entry.account_id;
+  const reviewed = (separated: boolean) =>
+    trx
+      .updateTable('import_double')
+      .set({
+        reviewed_at: sql<Date>`now()`,
+        ...(separated ? { answer: 'different' as const } : {}),
+      })
+      .where('account_id', '=', accountId)
+      .where('item_id', '=', secondId)
+      .where('candidate_item_id', '=', firstId)
+      .execute();
+  switch (answer.answer) {
+    case 'same_item': {
+      if (answer.itemId !== firstId) {
+        throw new AnswerRefusedError(
+          'not_a_candidate',
+          'Choose one of the items Listora asked about.',
+        );
+      }
+      // From now on the listings of this item are certainly one garment.
+      await trx
+        .updateTable('marketplace_listing')
+        .set({ join_confirmed_at: sql<Date>`now()` })
+        .where('account_id', '=', accountId)
+        .where('item_id', '=', firstId)
+        .where('joined_from_item_id', '=', secondId)
+        .execute();
+      await reviewed(false);
+      await settleQuestions(trx, accountId, secondId, {
+        outcome: 'merged',
+        itemId: firstId,
+        listingId: entry.listing_id,
+      });
+      return;
+    }
+    case 'new_item':
+      await separateSecondCopy(trx, { accountId, secondId, firstId, userId });
+      await reviewed(true);
+      await settleQuestions(trx, accountId, secondId, { outcome: 'already_listed' });
+      return;
+    case 'skip':
+      await reviewed(false);
+      await settleQuestions(trx, accountId, secondId, { outcome: 'already_listed' });
+      return;
+  }
+}
+
+/**
+ * Undoes a join: the listing the second copy brought goes back to it, and the copy comes back
+ * as an item of its own, with the status it had and, where no other item took it meanwhile,
+ * the code it had. Nothing of the item she had first changes but that listing and, as after
+ * any listing it loses, whether it is listed. Nothing changes on a shop. Refused in plain
+ * words while a change to that listing is under way, and once that listing sold.
+ */
+export async function separateSecondCopy(
+  trx: DbTransaction,
+  undo: { accountId: string; secondId: string; firstId: string; userId: string },
+): Promise<void> {
+  const { accountId, secondId, firstId } = undo;
+  const items = await trx
+    .selectFrom('inventory_item')
+    .select(['id', 'status', 'pre_archive_status'])
+    .where('account_id', '=', accountId)
+    .where('id', 'in', [firstId, secondId])
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  const second = items.find((item) => item.id === secondId);
+  if (second?.status !== 'archived' || !items.some((item) => item.id === firstId)) {
+    throw new AnswerRefusedError('not_a_candidate', 'That item is no longer in Listora.');
+  }
+  const listings = await trx
+    .selectFrom('marketplace_listing')
+    .select(['id', 'marketplace', 'external_listing_id'])
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', firstId)
+    .where('joined_from_item_id', '=', secondId)
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  const listingIds = listings.map((listing) => listing.id);
+  if (listingIds.length > 0) {
+    const busy = await trx
+      .selectFrom('marketplace_operation')
+      .select('id')
+      .where('account_id', '=', accountId)
+      .where('listing_id', 'in', listingIds)
+      .where('status', 'in', [...UNFINISHED_STATUSES])
+      .executeTakeFirst();
+    if (busy !== undefined) {
+      throw new AnswerRefusedError(
+        'listed_there',
+        'Listora is still changing this listing. Answer again in a moment.',
+      );
+    }
+    const sold = await trx
+      .selectFrom('sale_item')
+      .select('id')
+      .where('account_id', '=', accountId)
+      .where('listing_id', 'in', listingIds)
+      .executeTakeFirst();
+    if (sold !== undefined) {
+      throw new AnswerRefusedError(
+        'listed_there',
+        'This listing sold since you joined the two, so its sale keeps them one item.',
+      );
+    }
+    await trx
+      .updateTable('marketplace_listing')
+      .set({
+        item_id: secondId,
+        joined_by: null,
+        join_confirmed_at: null,
+        joined_from_item_id: null,
+      })
+      .where('account_id', '=', accountId)
+      .where('id', 'in', listingIds)
+      .execute();
+    // What the marketplace said of the listing follows it back: its offers, and what waits.
+    await trx
+      .updateTable('marketplace_offer')
+      .set({ item_id: secondId })
+      .where('account_id', '=', accountId)
+      .where('listing_id', 'in', listingIds)
+      .execute();
+    await trx
+      .updateTable('user_task')
+      .set({ item_id: secondId })
+      .where('account_id', '=', accountId)
+      .where('listing_id', 'in', listingIds)
+      .where('item_id', '=', firstId)
+      .execute();
+    // A task that asked whether to end it, because the first item sold, no longer holds.
+    await trx
+      .updateTable('user_task')
+      .set({ status: 'dismissed', completed_at: sql<Date>`now()` })
+      .where('account_id', '=', accountId)
+      .where('listing_id', 'in', listingIds)
+      .where('status', '=', 'open')
+      .where('operation_id', 'is', null)
+      .where((eb) => eb(eb.ref('payload', '->>').key('ask'), '=', END_STILL_FOR_SALE))
+      .execute();
+  }
+  // The code the join set free, when it is still free: the copy's own history kept it.
+  const joined = await trx
+    .selectFrom('audit_log')
+    .select(sql<string | null>`changes->>'clientCode'`.as('code'))
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', secondId)
+    .where('action', '=', 'item.joined')
+    .orderBy('created_at', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  const code = joined?.code ?? null;
+  const taken =
+    code === null
+      ? undefined
+      : await trx
+          .selectFrom('inventory_item')
+          .select('id')
+          .where('account_id', '=', accountId)
+          .where('client_code', '=', code)
+          .executeTakeFirst();
+  await trx
+    .updateTable('inventory_item')
+    .set({
+      status: second.pre_archive_status ?? 'ready',
+      pre_archive_status: null,
+      ...(code !== null && taken === undefined ? { client_code: code } : {}),
+    })
+    .where('account_id', '=', accountId)
+    .where('id', '=', secondId)
+    .execute();
+  await syncItemListedStatus(trx, accountId, firstId);
+  await syncItemListedStatus(trx, accountId, secondId);
+  await trx
+    .insertInto('audit_log')
+    .values([
+      {
+        account_id: accountId,
+        item_id: secondId,
+        actor_kind: 'user',
+        actor_user_id: undo.userId,
+        action: 'item.separated',
+        changes: jsonb({ from: firstId, listings: listingIds.length }),
+      },
+      ...listings.map((listing) => ({
+        account_id: accountId,
+        item_id: firstId,
+        actor_kind: 'user' as const,
+        actor_user_id: undo.userId,
+        action: 'listing.separated',
+        changes: jsonb({
+          marketplace: listing.marketplace,
+          externalListingId: listing.external_listing_id,
+          to: secondId,
+        }),
+      })),
+    ])
+    .execute();
 }
 
 /** The second copy's open pairs are answered: `same` for the item she named, else `different`. */
@@ -642,7 +954,14 @@ async function joinSecondCopy(
   if (listingIds.length > 0) {
     await trx
       .updateTable('marketplace_listing')
-      .set({ item_id: firstId })
+      // Joined on her answer: not certainly one garment until she says so once more. The
+      // copy it came from stays named, so the two can be separated again.
+      .set({
+        item_id: firstId,
+        joined_by: 'seller',
+        join_confirmed_at: null,
+        joined_from_item_id: secondId,
+      })
       .where('account_id', '=', accountId)
       .where('id', 'in', listingIds)
       .execute();
@@ -703,16 +1022,10 @@ async function joinSecondCopy(
       })
       .execute();
   }
-  // Still up for a garment that sold: ended as the same answer to any import question ends it.
+  // Still for sale for a garment that sold: a task asks her, and nothing is ended.
   if (SOLD.includes(first.status)) {
     for (const listing of live) {
-      await endSoldElsewhere(trx, {
-        accountId,
-        entryId: join.entryId,
-        itemId: firstId,
-        listingId: listing.id,
-        userId: join.userId,
-      });
+      await askAboutSoldItemsListing(trx, { accountId, itemId: firstId, listingId: listing.id });
     }
   }
   // The second copy holds nothing that counts now. It keeps its own details and photos, out

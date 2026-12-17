@@ -25,6 +25,7 @@ import {
 import type { ConnectionRef, DesiredListingState, ListingContent } from '@listora/marketplaces';
 import {
   enqueueOperation,
+  isRemovalKind,
   isReadOnlyMarketplace,
   isWriteKind,
   readOnlyItemMessage,
@@ -36,8 +37,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { writeAudit } from '../audit.ts';
 import type { ConnectionsDependencies } from '../connections/routes.ts';
+import { confirmRemoval, endListingSays } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
+import { ITEM_STANDS } from '../item-words.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import { findItem, lockItem } from '../items/repository.ts';
 import { engineCommand } from '../operations/routes.ts';
@@ -231,7 +234,7 @@ export function registerListingActionRoutes(
       if (row.status !== 'draft' || (await hasSentOperations(trx, tenant, row.id))) {
         throw new ApiError(
           'invalid_state_transition',
-          'This listing was already sent to the marketplace. Change it with a price change or an update.',
+          'This listing is already on the shop. To change it, change its price or update it.',
         );
       }
       const item = await findItem(trx, tenant, row.item_id);
@@ -263,8 +266,8 @@ export function registerListingActionRoutes(
 
   contractRoute(app, deps, 'publishListing', async ({ tenant, db, params, request }) => {
     const { trx, row, item } = await prepareAction(db, tenant, params.listingId, 'publish', views);
-    assertListable(item, 'published');
-    await assertSaleExplained(trx, tenant, item, 'published');
+    assertListable(item, 'listed');
+    await assertSaleExplained(trx, tenant, item, 'listed');
     await assertNotFromReadOnly(trx, tenant, item.id, row.marketplace);
     const variant = variantView(row);
     if (variant === undefined)
@@ -326,7 +329,14 @@ export function registerListingActionRoutes(
   });
 
   contractRoute(app, deps, 'endListing', async ({ tenant, db, params, body, request }) =>
-    endListing(db, tenant, params.listingId, requestKey(request), views, body.reason),
+    endListing(db, tenant, params.listingId, requestKey(request), views, body.reason, (row) =>
+      // The first tap only says what ending does; the same tap again does it (confirm.ts).
+      confirmRemoval(deps, tenant, request, {
+        action: 'end_listing',
+        target: row.id,
+        says: endListingSays(marketplaceName(row.marketplace)),
+      }),
+    ),
   );
 
   contractRoute(app, deps, 'relistListing', async ({ tenant, db, params, request }) => {
@@ -385,7 +395,8 @@ async function prepareAction(
 /**
  * Ends an active listing (the item's screen, and an item given back to its client,
  * docs/features/pickups.md): the same checks as every action, then an `end` operation keyed by
- * `key`.
+ * `key`. `confirm` runs once the checks have passed and before anything is queued: the End
+ * listing tap's own "are you sure" (confirm.ts); a caller that asked her already passes none.
  */
 export async function endListing(
   db: DbExecutor,
@@ -394,8 +405,10 @@ export async function endListing(
   key: string,
   views: ListingViewContext,
   reason: ListingEndReason,
+  confirm?: (row: ListingRow) => Promise<void>,
 ) {
   const { trx, row } = await prepareAction(db, tenant, listingId, 'end', views);
+  await confirm?.(row);
   return queue(
     trx,
     tenant,
@@ -425,14 +438,14 @@ export async function relistListing(
 ) {
   const views: ListingViewContext = { adapters: deps.connections.adapters };
   const { row, item } = await prepareAction(trx, tenant, listingId, 'relist', views);
-  assertListable(item, 'relisted');
+  assertListable(item, 'put back for sale');
   // Relisting a listing that shows as sold is the seller's answer that it did not sell.
-  await assertSaleExplained(trx, tenant, item, 'relisted', row.id);
+  await assertSaleExplained(trx, tenant, item, 'put back for sale', row.id);
   const variant = variantView(row);
   if (variant === undefined) {
     throw new ApiError(
       'marketplace_action_unavailable',
-      `Listora didn't write this ${marketplaceName(row.marketplace)} listing, so it can't relist it.`,
+      `Listora didn't write this ${marketplaceName(row.marketplace)} listing, so it can't put it back for sale. Put it back for sale in the ${marketplaceName(row.marketplace)} app.`,
     );
   }
   const content = await listingContent(trx, tenant, item, variant, deps.storage);
@@ -488,7 +501,7 @@ async function assertSaleExplained(
   const name = marketplaceName(sold.marketplace);
   throw new ApiError(
     'invalid_state_transition',
-    `${name} shows ${item.client_code ?? 'this item'} as sold, so it can't be ${verb} yet. Tap Mark as sold to say where it sold, or relist it on ${name} if it didn't sell.`,
+    `${name} shows ${item.client_code ?? 'this item'} as sold, so it can't be ${verb} yet. Tap Mark as sold to say where it sold. If it didn't sell, tap Relist to put it back for sale on ${name}.`,
   );
 }
 
@@ -510,13 +523,15 @@ function unavailable(row: ListingRow, action: KnownListingAction, stateAllows: b
 }
 
 const STATE_REFUSAL = {
-  publish: 'This listing was already sent. If it failed, use Retry.',
-  revise: 'Only an active listing can be updated, and only once its current change is done.',
+  publish: "This listing was already sent to the shop. If it didn't go through, tap Retry.",
+  revise:
+    'A listing can be updated only while it is for sale, and once Listora has finished its last change. Wait a moment, then try again.',
   change_price:
-    "Only an active listing's price can change, and only once its current change is done.",
-  end: 'Only an active listing can be ended, and only once its current change is done.',
-  relist: 'Only an ended listing can be relisted, and only once its current change is done.',
-  verify: 'This listing can be checked once its current change is done.',
+    'A price can be changed only while the listing is for sale, and once Listora has finished its last change. Wait a moment, then try again.',
+  end: 'A listing can be ended only while it is for sale, and once Listora has finished its last change. Wait a moment, then try again.',
+  relist:
+    'Only a listing that was ended can be put back for sale, and once Listora has finished its last change. Wait a moment, then try again.',
+  verify: 'Listora is still working on this listing. Check it once that is done.',
 } as const satisfies Record<KnownListingAction, string>;
 
 function assertListable(item: InventoryItem, verb: string): void {
@@ -530,7 +545,7 @@ function assertListable(item: InventoryItem, verb: string): void {
   if (!LISTABLE_ITEM_STATUSES.has(item.status)) {
     throw new ApiError(
       'invalid_state_transition',
-      `${item.client_code ?? 'This item'} is ${item.status.replaceAll('_', ' ')}, so it can't be ${verb}.`,
+      `${item.client_code ?? 'This item'} is ${ITEM_STANDS[item.status]}, so it can't be ${verb}.`,
     );
   }
 }
@@ -638,7 +653,7 @@ async function listingConnection(
     if (needsConnection) {
       throw new ApiError(
         'marketplace_not_connected',
-        `Connect your ${name} account first, in Settings > Marketplaces.`,
+        `Link ${name} first: open Marketplaces in Settings.`,
       );
     }
     return null;
@@ -647,7 +662,7 @@ async function listingConnection(
     if (connection.status === 'reauth_required' || connection.status === 'revoked') {
       throw new ApiError(
         'marketplace_reauth_required',
-        `Reconnect your ${name} account in Settings > Marketplaces, then try again.`,
+        `Listora is signed out of ${name}. Open Marketplaces in Settings, link ${name} again, then try once more.`,
       );
     }
   }
@@ -683,6 +698,11 @@ async function queue(
       listingId: row.id,
       idempotencyKey: `${ACTION_PREFIX[operation.kind]}:${requestKey}`,
       origin: 'user',
+      // Every action here is the seller's own tap: what lets an end take a listing off its
+      // shop (docs/features/shop-removal.md).
+      ...(isRemovalKind(operation.kind)
+        ? { cause: { type: 'seller_tap' as const, userId: tenant.userId } }
+        : {}),
     }),
   );
   await writeAudit(trx, tenant, {

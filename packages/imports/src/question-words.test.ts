@@ -18,29 +18,48 @@ const asked: CandidateFacts = {
 };
 
 describe('what a question says under each item', () => {
-  it('says what points to an item that has no listing there, and that tapping it changes nothing on the shop', () => {
+  it('says what points to an item that has no listing there, what yes does, and that the shop is left alone', () => {
     expect(candidateWhy(asked)).toBe(
       "This listing has this item's code. Tap it if this is the same garment. Nothing changes on Poshmark.",
     );
     expect(candidateWhy({ ...asked, reason: 'photo_and_title' })).toMatch(
-      /^A photo and the title look the same\. Tap it if/,
+      /^A photo and the title look the same\. Tap it if this is the same garment/,
     );
-    expect(candidateWhy({ ...asked, reason: 'photo' })).toMatch(
-      /^A photo looks the same\. Tap it if/,
-    );
+    expect(candidateWhy({ ...asked, reason: 'photo' })).toMatch(/^A photo looks the same\. /);
     expect(candidateWhy({ ...asked, reason: 'title' })).toMatch(
-      /^The title is the same or nearly\. Tap it if/,
+      /^The title is the same or nearly\. /,
     );
   });
 
-  it('says that the item sold, and what choosing it does to the listing', () => {
+  it('says that the item sold, that the listing stays for sale, and that a task asks her', () => {
     expect(candidateWhy({ ...asked, standing: 'sold' })).toBe(
-      "This listing has this item's code. This item already sold. If you tap it, Listora ends this Poshmark listing so it can't sell twice.",
+      "This listing has this item's code. This item already sold. Tap it if it's the same garment. The listing stays for sale: a task asks whether to end it.",
     );
     // Listora changes nothing on a read-only account.
     expect(candidateWhy({ ...asked, standing: 'sold', readOnly: true })).toBe(
       "This listing has this item's code. This item already sold. Tap it if it's the same garment, then end this listing yourself: Poshmark is on Read only.",
     );
+  });
+
+  it('never says that an answer ends, hides, or takes a listing down', () => {
+    const reasons = ['sku', 'photo_and_title', 'photo', 'title', 'near'] as const;
+    const standings = ['free', 'unseen', 'listed_there', 'sold'] as const;
+    for (const reason of reasons) {
+      for (const standing of standings) {
+        for (const soldListing of [false, true]) {
+          for (const soldElsewhere of [false, true]) {
+            const facts = { ...asked, reason, standing, soldListing, soldElsewhere };
+            for (const why of [
+              candidateWhy(facts),
+              doubleWhy({ ...facts, review: false }),
+              doubleWhy({ ...facts, review: true }),
+            ]) {
+              expect(why).not.toMatch(/takes? .*down|Listora ends|Listora hides|delist/i);
+            }
+          }
+        }
+      }
+    }
   });
 
   it('says that the item is still listed there, or that its listing left the shop', () => {
@@ -66,9 +85,9 @@ describe('what a question says under each item', () => {
     );
   });
 
-  it('says that the listing sold, and what choosing the item records and takes down', () => {
+  it('says that the listing sold, what choosing the item records, and that no other listing is ended', () => {
     expect(candidateWhy({ ...asked, soldListing: true })).toBe(
-      "This listing has this item's code. This Poshmark listing sold. Tap it to record the sale on this item. Listora then ends its listings on your other shops.",
+      "This listing has this item's code. This Poshmark listing sold. Tap it to record the sale on this item. No other listing is ended: a task asks you first.",
     );
     expect(candidateWhy({ ...asked, soldListing: true, readOnly: true })).toBe(
       "This listing has this item's code. This Poshmark listing sold. Tap it to record the sale on this item. Poshmark is set to Read only, so end its other listings yourself.",
@@ -134,21 +153,31 @@ describe('what a question about a second copy says under the item she had first'
     readOnly: false,
   };
 
-  it('says that both are in Listora, and that choosing it makes them one', () => {
+  it('says that choosing it makes them one item, and that the listing stays for sale', () => {
     expect(doubleWhy(double)).toBe(
       'The title and a photo are close. Listora has this Poshmark listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on Poshmark.',
     );
     expect(doubleWhy({ ...double, reason: 'title' })).toMatch(
-      /^The title is the same or nearly\. Listora has this Poshmark listing as a separate item\./,
+      /^The title is the same or nearly\. Listora has this Poshmark listing as a separate item\. Tap this one if they are one garment/,
     );
   });
 
-  it('says when choosing it takes a listing down: only for an item that sold, never on a read-only shop', () => {
+  it('says for an item that sold that the listing stays for sale and a task asks her', () => {
     expect(doubleWhy({ ...double, standing: 'sold' })).toBe(
-      "The title and a photo are close. This item already sold. If you tap it, Listora ends this Poshmark listing so it can't sell twice.",
+      'The title and a photo are close. This item already sold. Tap it if this Poshmark listing is the same garment. The listing stays for sale: a task asks whether to end it.',
     );
     expect(doubleWhy({ ...double, standing: 'sold', readOnly: true })).toBe(
       'The title and a photo are close. This item already sold. Tap it if this Poshmark listing is the same garment, then end the listing yourself: Poshmark is set to Read only.',
+    );
+  });
+
+  it('asks once more about a pair she joined before, with what yes and no do', () => {
+    expect(doubleWhy({ ...double, review: true })).toBe(
+      "You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on Poshmark.",
+    );
+    // The same words whatever the item's standing: neither answer touches the shop.
+    expect(doubleWhy({ ...double, review: true, standing: 'sold', soldListing: true })).toBe(
+      doubleWhy({ ...double, review: true }),
     );
   });
 
@@ -156,7 +185,7 @@ describe('what a question about a second copy says under the item she had first'
     expect(
       doubleWhy({ ...double, marketplace: 'depop', soldListing: true, standing: 'sold' }),
     ).toBe(
-      'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Tap it if they are one garment, and Listora counts the sale once.',
+      'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
     );
     expect(doubleWhy({ ...double, marketplace: 'depop', soldListing: true })).toBe(
       'The title and a photo are close. You marked this Depop listing as sold. Tap it if they are one garment. Listora makes them one item and asks you where it sold.',
@@ -175,9 +204,18 @@ describe('what a question about a second copy says under the item she had first'
         for (const standing of ['free', 'unseen', 'listed_there', 'sold'] as const) {
           for (const soldListing of [false, true]) {
             for (const readOnly of [false, true]) {
-              const why = doubleWhy({ reason, marketplace, soldListing, standing, readOnly });
-              expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
-              expect(why).not.toMatch(/iphone/i);
+              for (const review of [false, true]) {
+                const why = doubleWhy({
+                  reason,
+                  marketplace,
+                  soldListing,
+                  standing,
+                  readOnly,
+                  review,
+                });
+                expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
+                expect(why).not.toMatch(/iphone/i);
+              }
             }
           }
         }

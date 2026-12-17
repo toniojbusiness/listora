@@ -15,8 +15,9 @@ Shop names and numbers are filled in. "Try again later" is never the whole advic
 says what to do meanwhile.
 
 Before any choice that changes something on her real shop, the words say so, and say what will
-not happen: "If you tap it, Listora ends this Poshmark listing so it can't sell twice", "Tap it
-if this is the same garment. Nothing changes on Poshmark."
+not happen: "This ends the listing on Poshmark: buyers can no longer buy it there. The item stays
+in Listora, and you can put it back for sale later.", "Tap it if this is the same garment.
+Nothing changes on Poshmark."
 
 ## One name for one thing
 

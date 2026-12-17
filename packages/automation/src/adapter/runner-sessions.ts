@@ -31,7 +31,7 @@ import { assertNever, type Logger } from '@listora/shared';
 import { sameCookies, type LoadedSession, type SessionVault } from '@listora/connections';
 
 import { isAutomatedMarketplace, type AutomationProfile } from '../profiles.ts';
-import { rateLimitWait, runUseOf } from './run-budget.ts';
+import { isChangeRun, rateLimitWait, runUseOf } from './run-budget.ts';
 import { isWriteCall } from './script-call.ts';
 import { challengeMessage } from '../safety/challenges.ts';
 import { Pacing, type PacingOptions } from '../safety/pacing.ts';
@@ -212,7 +212,13 @@ export class RunnerSessions implements AutomationSessions {
     request: SessionRequest,
   ): Promise<number | null> {
     const { db } = this.#options;
-    return rateLimitWait(db, key, profile.limits, await runUseOf(db, key, request));
+    return rateLimitWait(
+      db,
+      key,
+      profile.limits,
+      await runUseOf(db, key, request),
+      isChangeRun(request),
+    );
   }
 
   /** Waits out the rest of the pause since the account's last run started. */

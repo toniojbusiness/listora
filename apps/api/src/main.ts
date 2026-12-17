@@ -16,7 +16,7 @@ import {
   useMarketplaceFeatures,
 } from '@listora/marketplaces';
 import { createMetricsEmitter } from '@listora/observability';
-import { scaledRetryPolicy } from '@listora/operations';
+import { onShopRemovalRefused, scaledRetryPolicy } from '@listora/operations';
 import { graphilePhotoJobs, limitImageThreads } from '@listora/photos';
 import { ebaySellerSubscriptionsJob } from '@listora/sales';
 import { createLogger, handleShutdownSignals } from '@listora/shared';
@@ -38,6 +38,15 @@ useMarketplaceFeatures(config.marketplaces.features);
 // The pack check's photo goes through libvips here too; one thread, as in the worker.
 limitImageThreads();
 const logger = createLogger({ service: 'api', level: config.logLevel });
+// A step that would take a listing off a shop without a sale Listora recorded or the seller's
+// own tap is refused where it is queued, and said here for the owner
+// (docs/features/shop-removal.md).
+onShopRemovalRefused((refused) => {
+  logger.error(
+    { event: 'shop_removal_refused', ...refused },
+    'refused to take a listing off its shop: neither a recorded sale nor the seller asked for it',
+  );
+});
 const pool = createPool({
   connectionString: config.databaseUrl,
   connectionTimeoutMillis: config.databaseConnectTimeoutMs,

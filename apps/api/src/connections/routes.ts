@@ -45,6 +45,7 @@ import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
 import { operationSpec } from '../contract/contract.ts';
 import { writeAudit } from '../audit.ts';
+import { confirmRemoval } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
 import { ApiError } from '../errors.ts';
@@ -153,6 +154,26 @@ export function registerConnectionRoutes(
    */
   contractRoute(app, deps, 'disconnectConnection', async ({ tenant, db, params, request }) => {
     const connection = (await accountConnections(db, tenant.accountId)).get(params.marketplace);
+    if (connection !== undefined) {
+      // Asked before the delete's transaction, which may run more than once: a read-only shop
+      // is refused first (and again under its lock, below), then the first tap only says what
+      // unlinking deletes, and the same tap again does it (../confirm.ts).
+      const setting = await db
+        .selectFrom('marketplace_connection')
+        .select('read_only')
+        .where('account_id', '=', tenant.accountId)
+        .where('id', '=', connection.id)
+        .executeTakeFirst();
+      if (setting?.read_only === true) {
+        throw new ApiError('connection_read_only', readOnlyUnlinkMessage(params.marketplace));
+      }
+      const shop = MARKETPLACE_NAMES[params.marketplace];
+      await confirmRemoval(deps, tenant, request, {
+        action: 'unlink_shop',
+        target: params.marketplace,
+        says: `This unlinks ${shop}. Listora deletes what it has from ${shop}: its listings, the items that came only from ${shop}, and its sales. Nothing changes on ${shop} itself.`,
+      });
+    }
     const started =
       connection === undefined
         ? undefined

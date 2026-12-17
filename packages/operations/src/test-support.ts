@@ -15,7 +15,12 @@ import {
   type OperationOrigin,
   type OperationStatus,
 } from '@listora/db';
-import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
+import {
+  createMigratedDatabase,
+  insertAccount,
+  insertMember,
+  type MigratedDatabase,
+} from '@listora/db/testing';
 import {
   createPoshmarkAdapter,
   FakeMarketplace,
@@ -31,6 +36,7 @@ import { createLogger, type Logger } from '@listora/shared';
 
 import { enqueueOperation } from './commands.ts';
 import type { RetryPolicy } from './policy.ts';
+import { isRemovalKind, type RemovalCause } from './shop-removal.ts';
 import type { OperationRow, Tracked } from './transitions.ts';
 import {
   startOperationWorker,
@@ -65,6 +71,8 @@ export interface EngineHarness {
    */
   adapters: AdapterLookup;
   startWorker(options?: Partial<OperationWorkerOptions>): Promise<OperationWorker>;
+  /** A member of the account, made once: the seller whose tap an end names as its cause. */
+  seller(): Promise<string>;
   createListing(marketplace?: Marketplace): Promise<ListingRow>;
   /**
    * Enqueues an operation. A create, revise, or relist publishes `options.content`, or else
@@ -136,6 +144,19 @@ export async function createEngineHarness(prefix: string): Promise<EngineHarness
     );
   }
 
+  let sellerId: Promise<string> | undefined;
+  const seller = (): Promise<string> => (sellerId ??= insertMember(db, accountId));
+  /** Why a test's end is queued: its delist run's sale, or else the seller's tap. */
+  const removalCause = async (delistRunId: string | null): Promise<RemovalCause> => {
+    if (delistRunId === null) return { type: 'seller_tap', userId: await seller() };
+    const run = await db
+      .selectFrom('delist_run')
+      .select('sale_id')
+      .where('account_id', '=', accountId)
+      .where('id', '=', delistRunId)
+      .executeTakeFirstOrThrow();
+    return { type: 'recorded_sale', saleId: run.sale_id };
+  };
   const operation = (operationId: string): Promise<OperationRow> =>
     db
       .selectFrom('marketplace_operation')
@@ -183,6 +204,7 @@ export async function createEngineHarness(prefix: string): Promise<EngineHarness
         },
       };
     },
+    seller,
     async createListing(marketplace = 'ebay') {
       sequence += 1;
       const item = await createInventoryItem(db, accountId, {
@@ -210,7 +232,9 @@ export async function createEngineHarness(prefix: string): Promise<EngineHarness
           ? { ...base, kind, content: options.content ?? contentWith(desired) }
           : kind === 'refresh' && options.content !== undefined
             ? { ...base, kind, desired, content: options.content }
-            : { ...base, kind, desired },
+            : isRemovalKind(kind)
+              ? { ...base, kind, desired, cause: await removalCause(base.delistRunId) }
+              : { ...base, kind, desired },
       );
       return created;
     },

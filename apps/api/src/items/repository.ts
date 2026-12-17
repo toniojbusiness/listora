@@ -356,15 +356,6 @@ export async function liveListingMarketplaces(
   return rows.map((row) => row.marketplace);
 }
 
-/** Whether any of the item's listings may be live (`NOT_LIVE_LISTING_STATUSES`). */
-export async function hasLiveListing(
-  db: DbExecutor,
-  tenant: Tenant,
-  itemId: string,
-): Promise<boolean> {
-  return (await liveListingMarketplaces(db, tenant, itemId)).length > 0;
-}
-
 /** The marketplaces where a change to one of the item's listings is still in flight. */
 export async function inFlightOperationMarketplaces(
   db: DbExecutor,

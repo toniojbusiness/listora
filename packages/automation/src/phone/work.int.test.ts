@@ -18,7 +18,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LocalTokenVault, SessionVault } from '@listora/connections';
 import { createInventoryItem, type Db } from '@listora/db';
 import { createLogger } from '@listora/shared';
-import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
+import {
+  createMigratedDatabase,
+  insertAccount,
+  insertMember,
+  type MigratedDatabase,
+} from '@listora/db/testing';
 import {
   createMarketplaceAdapters,
   useMarketplaceFeatures,
@@ -195,10 +200,13 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
   });
 
   /** The phone's loop: claim work, run each call, answer, until nothing waits. */
-  async function runPhone(answers: HandOffAnswer[] = []): Promise<number> {
+  async function runPhone(
+    answers: HandOffAnswer[] = [],
+    deps: PhoneWorkDependencies = phone,
+  ): Promise<number> {
     let runs = 0;
     for (;;) {
-      let run = await claimPhoneRun(phone, db, {
+      let run = await claimPhoneRun(deps, db, {
         accountId,
         deviceId,
         runtimeVersion: PHONE_RUNTIME_VERSION,
@@ -209,10 +217,14 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
         const host = new PlaywrightPhoneHost(await webData.newPage());
         host.answers = [...answers];
         host.defaultAnswer = 'unavailable';
-        const input = JSON.parse(JSON.stringify(run.call.input)) as PhoneCallInput;
+        // The phone would wait out a call's pause first (`startDelayMs`); the tests don't.
+        const input = {
+          ...(JSON.parse(JSON.stringify(run.call.input)) as PhoneCallInput),
+          startDelayMs: 0,
+        };
         const output = await runPhoneCall(input, host, { pacing: { random: () => 0 } });
         await host.page.close();
-        run = await answerPhoneCall(phone, {
+        run = await answerPhoneCall(deps, {
           accountId,
           deviceId,
           runId: run.id,
@@ -263,7 +275,12 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
       db,
       kind === 'create'
         ? { ...base, kind, content }
-        : { ...base, kind, desired: { status: 'ended' } },
+        : {
+            ...base,
+            kind,
+            desired: { status: 'ended' },
+            cause: { type: 'seller_tap', userId: await insertMember(db, accountId) },
+          },
     );
     return operation;
   }
@@ -1125,9 +1142,8 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     return id;
   }
 
-  it("reads an import's pages on the phone one session each, read-only, with each listing's details", async () => {
-    // The linked session's own check runs first.
-    await runPhone();
+  /** Eleven more listings beside the scarf: two pages of ten on the fake Depop. */
+  function seedElevenMore(): void {
     for (const number of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
       site.seed({
         seller,
@@ -1136,9 +1152,62 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
         photos: [`photo-${String(number)}.jpg`],
       });
     }
+  }
+
+  /** The pause before a read's next page, as it waits in the queue: seconds from now. */
+  const nextPageInSeconds = async () =>
+    (
+      await db
+        .selectFrom('phone_work')
+        .select(sql<number>`extract(epoch from due_at - now())::float8`.as('seconds'))
+        .where('account_id', '=', accountId)
+        .where('purpose', '=', 'listing_import')
+        .executeTakeFirst()
+    )?.seconds;
+
+  /** The pause between two pages of a list read goes by. */
+  async function passThePagePause(): Promise<void> {
+    await db
+      .updateTable('phone_work')
+      .set({ due_at: sql<Date>`now()` })
+      .where('account_id', '=', accountId)
+      .where('purpose', '=', 'listing_import')
+      .execute();
+  }
+
+  /** The connection's runs since the link's own, oldest first. */
+  const importRuns = () =>
+    db
+      .selectFrom('automation_run')
+      .select(['purpose', 'host', 'outcome', 'continues_session'])
+      .where('account_id', '=', accountId)
+      .where('purpose', '=', 'import')
+      .orderBy('started_at')
+      .orderBy('id')
+      .execute();
+
+  it("reads a shop's listings on the phone as one visit: the first page is its run, each later page waits a pause in the queue and is no run, read-only, with each listing's details", async () => {
+    // The linked session's own check runs first.
+    await runPhone();
+    seedElevenMore();
     const importId = await startImport();
     const before = site.requests.length;
-    expect(await runPhone()).toBe(2);
+    // The first page, and no more for now: the second waits 5 to 20 seconds in the queue (as
+    // far apart as Depop's sessions are), where the device holds nothing meanwhile.
+    expect(await runPhone()).toBe(1);
+    const pause = await nextPageInSeconds();
+    expect(pause).toBeGreaterThan(4.5);
+    expect(pause).toBeLessThanOrEqual(20);
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['status', 'pages_read'])
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'reading', pages_read: 1 });
+
+    await passThePagePause();
+    expect(await runPhone()).toBe(1);
     const read = await db
       .selectFrom('listing_import')
       .selectAll()
@@ -1166,20 +1235,297 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     });
     // Nothing on Depop changed, and the worker is asked to settle what was read.
     expect(site.requests.slice(before).filter((request) => request.method !== 'GET')).toEqual([]);
-    const runs = await db
-      .selectFrom('automation_run')
-      .select(['purpose', 'host', 'outcome'])
-      .where('account_id', '=', accountId)
-      .where('purpose', '=', 'import')
-      .execute();
-    expect(runs).toEqual([
-      { purpose: 'import', host: 'phone', outcome: 'succeeded' },
-      { purpose: 'import', host: 'phone', outcome: 'succeeded' },
+    // One visit: the first page is counted against the seller's runs, the second continues it.
+    expect(await importRuns()).toEqual([
+      { purpose: 'import', host: 'phone', outcome: 'succeeded', continues_session: false },
+      { purpose: 'import', host: 'phone', outcome: 'succeeded', continues_session: true },
     ]);
     const { rows } = await sql<{ task_identifier: string }>`
       select task_identifier from graphile_worker.jobs where key = ${`listing-import-apply:${importId}`}
     `.execute(db);
     expect(rows.map((row) => row.task_identifier)).toEqual([LISTING_IMPORT_APPLY_TASK]);
+  });
+
+  it('reads each page as a run of its own, one after another, where the marketplace does not read a list as one visit', async () => {
+    // As Mercari, eBay, and Vinted are read (`listRead: null`), and Depop was until 2026-12-16.
+    const perPage: PhoneWorkDependencies = {
+      ...phone,
+      profiles: { ...phone.profiles, depop: { ...phone.profiles.depop, listRead: null } },
+    };
+    await runPhone([], perPage);
+    seedElevenMore();
+    const importId = await startImport();
+    expect(await runPhone([], perPage)).toBe(2);
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['status', 'pages_read', 'listings_read'])
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'importing', pages_read: 2, listings_read: 12 });
+    expect((await importRuns()).map((run) => run.continues_session)).toEqual([false, false]);
+  });
+
+  it('goes on to the later pages of a read in a full hour, and holds the first page of the next read back', async () => {
+    await runPhone();
+    seedElevenMore();
+    const counted = async () =>
+      Number(
+        (
+          await db
+            .selectFrom('automation_run')
+            .select((eb) => eb.fn.countAll<string>().as('runs'))
+            .where('connection_id', '=', connectionId)
+            .where('continues_session', '=', false)
+            .executeTakeFirstOrThrow()
+        ).runs,
+      );
+    // Room for exactly one more of Listora's own runs this hour: the read's first page. (The
+    // last tenth of the hour is kept for the delist after a sale.)
+    const runsPerHour = 20;
+    const full: PhoneWorkDependencies = {
+      ...phone,
+      profiles: {
+        ...phone.profiles,
+        depop: { ...phone.profiles.depop, limits: { runsPerHour, runsPerDay: 1_000 } },
+      },
+    };
+    for (let run = await counted(); run < runsPerHour - 2 - 1; run += 1) {
+      await db
+        .insertInto('automation_run')
+        .values({
+          account_id: accountId,
+          connection_id: connectionId,
+          marketplace: 'depop',
+          purpose: 'sale_check',
+          script: 'list orders',
+          host: 'phone',
+          started_at: sql<Date>`now() - interval '10 minutes'`,
+          finished_at: sql<Date>`now() - interval '10 minutes'`,
+          outcome: 'succeeded',
+        })
+        .execute();
+    }
+    const importId = await startImport();
+    expect(await runPhone([], full)).toBe(1);
+    expect(await counted()).toBe(runsPerHour - 2);
+    // The hour has no room left for Listora's own runs, and the second page still reads: it is
+    // part of the visit the first page counted.
+    await passThePagePause();
+    expect(await runPhone([], full)).toBe(1);
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['status', 'pages_read', 'listings_read', 'error_code'])
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'importing', pages_read: 2, listings_read: 12, error_code: null });
+    expect(await counted()).toBe(runsPerHour - 2);
+
+    // The next read's first page is a run, and waits for one: put off a minute, with no run
+    // and no request to Depop, and its import goes on reading.
+    await db
+      .updateTable('listing_import')
+      .set({ status: 'finished', finished_at: new Date() })
+      .where('id', '=', importId)
+      .execute();
+    const next = await startImport();
+    const before = site.requests.length;
+    await runPhone([], full);
+    expect(site.requests.length).toBe(before);
+    expect(await counted()).toBe(runsPerHour - 2);
+    expect(await nextPageInSeconds()).toBeGreaterThan(50);
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['status', 'pages_read', 'error_code'])
+        .where('id', '=', next)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'reading', pages_read: 0, error_code: null });
+  });
+
+  it('lets a sale check and a change of her own go ahead of the next page, and keeps every run apart from a page', async () => {
+    await runPhone();
+    seedElevenMore();
+    // A pause of a minute between sessions, so what is left of it shows.
+    const paced: PhoneWorkDependencies = {
+      ...phone,
+      profiles: {
+        ...phone.profiles,
+        depop: {
+          ...phone.profiles.depop,
+          pacing: { ...QUICK_PACING, sessionGapMs: [60_000, 60_000] },
+        },
+      },
+    };
+    const longAgo = () =>
+      sql`
+        update automation_run
+        set started_at = started_at - interval '10 minutes',
+            finished_at = finished_at - interval '10 minutes'
+        where account_id = ${accountId}
+      `.execute(db);
+    /** The device's next run, which is for `purpose`. */
+    const claim = async (purpose: string) => {
+      const run = await claimPhoneRun(paced, db, {
+        accountId,
+        deviceId,
+        runtimeVersion: PHONE_RUNTIME_VERSION,
+      });
+      if (run?.purpose !== purpose) {
+        throw new Error(`the device's next run is ${run?.purpose ?? 'nothing'}, not ${purpose}`);
+      }
+      return run;
+    };
+    /** Runs the claimed run's calls; the test does not wait out their pauses. */
+    const finish = async (claimed: Awaited<ReturnType<typeof claim>>) => {
+      let run = claimed;
+      while (run.call !== null) {
+        const host = new PlaywrightPhoneHost(await webData.newPage());
+        const output = await runPhoneCall({ ...run.call.input, startDelayMs: 0 }, host, {
+          pacing: { random: () => 0 },
+        });
+        await host.page.close();
+        run = await answerPhoneCall(paced, {
+          accountId,
+          deviceId,
+          runId: run.id,
+          index: run.call.index,
+          answer: asTheAppSendsIt(output),
+        });
+      }
+    };
+    await longAgo();
+    const importId = await startImport();
+    const firstPage = await claim('listing_import');
+    expect(firstPage.call?.input.startDelayMs).toBe(0);
+    await finish(firstPage);
+
+    // While the second page waits its pause, the timer asks for a sale check and she posts a
+    // listing. The pause passes: both still go first, the sale check before her change.
+    expect(await enqueueSaleCheck(db, { accountId, connectionId, marketplace: 'depop' })).toBe(
+      true,
+    );
+    const posting = await enqueue(await newListing(), 'create');
+    await step(posting);
+    await passThePagePause();
+    await longAgo();
+    await finish(await claim('sale_check'));
+    const change = await claim('operation');
+    expect(change.operationId).toBe(posting.id);
+    await finish(change);
+    expect(await operation(posting.id)).toMatchObject({ status: 'succeeded' });
+
+    // The second page follows her change, and not at once: what is left of the shortest pause
+    // between pages since that run ended, 5 seconds.
+    const secondPage = await claim('listing_import');
+    expect(secondPage.call?.input.startDelayMs).toBeGreaterThan(4_000);
+    expect(secondPage.call?.input.startDelayMs).toBeLessThanOrEqual(5_000);
+    await finish(secondPage);
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['status', 'pages_read'])
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'importing', pages_read: 2 });
+
+    // A sale check asked for right after that page waits out the pause between sessions since
+    // the page started, though the page was no run of its own. (Every other run was long ago.)
+    await sql`
+      update automation_run set started_at = started_at - interval '10 minutes'
+      where account_id = ${accountId} and not (continues_session and script = 'list listings')
+    `.execute(db);
+    await db.deleteFrom('phone_work').where('account_id', '=', accountId).execute();
+    expect(await enqueueSaleCheck(db, { accountId, connectionId, marketplace: 'depop' })).toBe(
+      true,
+    );
+    const after = await claim('sale_check');
+    expect(after.call?.input.startDelayMs).toBeGreaterThan(30_000);
+  });
+
+  it('stops a read at a check on a later page: the pages before it are kept, no further page is asked for, and nothing is read around it', async () => {
+    await runPhone();
+    seedElevenMore();
+    for (const number of [12, 13, 14, 15, 16, 17, 18, 19, 20, 21]) {
+      site.seed({ seller, description: `Listing ${String(number)}.`, priceCents: 1000 + number });
+    }
+    // 22 listings: three pages. The first is read.
+    const importId = await startImport();
+    expect(await runPhone()).toBe(1);
+    // Depop answers the second page with a check, and the seller is not there to complete it.
+    site.inject({ action: 'listings', fault: { type: 'bot_check' } });
+    await passThePagePause();
+    const before = site.requests.length;
+    await runPhone();
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['status', 'pages_read', 'listings_read', 'error_code'])
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({
+      status: 'importing',
+      pages_read: 1,
+      listings_read: 10,
+      error_code: 'stopped_for_check',
+    });
+    // The check was met once, and the third page is never asked for: nothing of the read waits
+    // for the device, now or after any pause.
+    expect(
+      site.requests.slice(before).filter((request) => request.action === 'listings'),
+    ).toHaveLength(1);
+    expect(await nextPageInSeconds()).toBeUndefined();
+    const after = site.requests.length;
+    expect(await runPhone()).toBe(0);
+    expect(site.requests.length).toBe(after);
+    // The shop stays linked: the check is hers to complete in the app, not a reason to relink.
+    expect(
+      await db
+        .selectFrom('marketplace_connection')
+        .select('status')
+        .where('id', '=', connectionId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'connected' });
+  });
+
+  it('stops all reading of the shop when a later page meets a sign-in page she declines: the session is discarded and nothing more reaches Depop', async () => {
+    await runPhone();
+    seedElevenMore();
+    const importId = await startImport();
+    expect(await runPhone()).toBe(1);
+    // Depop signs the session out before the second page, and she won't sign in again now.
+    site.inject({ action: 'health', fault: { type: 'session_expired' } });
+    await passThePagePause();
+    await runPhone(['declined']);
+    expect(
+      await db
+        .selectFrom('marketplace_connection')
+        .select('status')
+        .where('id', '=', connectionId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'reauth_required' });
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['status', 'pages_read', 'listings_read'])
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'importing', pages_read: 1, listings_read: 10 });
+    // Nothing more is read on Depop: no page of the read waits, and a sale check that is asked
+    // for anyway is dropped by the device's claim without a request there.
+    expect(await nextPageInSeconds()).toBeUndefined();
+    const before = site.requests.length;
+    await enqueueSaleCheck(db, { accountId, connectionId, marketplace: 'depop' });
+    await runPhone();
+    expect(site.requests.length).toBe(before);
+    expect(
+      await db
+        .selectFrom('phone_work')
+        .select('purpose')
+        .where('account_id', '=', accountId)
+        .execute(),
+    ).toEqual([]);
   });
 
   it('reads on the phone the own page of only the listings Listora does not have yet', async () => {

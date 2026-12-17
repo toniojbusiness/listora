@@ -11,10 +11,11 @@
  *   not show that listing, it may be gone (relisted as this one), but an absence alone decides
  *   nothing: the words say that Listora is checking, and the listing joins once the old one's
  *   own page was read as gone.
- * - **It sold or shipped**: the listing is still up for a garment that is gone, so Listora ends
- *   it, exactly as the seller's own End listing, sold elsewhere, would. Never on a read-only
- *   connection, nor for an item from one (docs/features/read-only.md): the listing then stays
- *   as it is, for the seller to take down.
+ * - **It sold or shipped**: the listing is still for sale for a garment that is gone. Listora
+ *   ends nothing on her answer: it leaves a task that says so and asks whether to end the
+ *   listing, and only her tap on that task ends it (docs/features/shop-removal.md). Never for a
+ *   listing on a read-only connection, nor for an item from one (docs/features/read-only.md):
+ *   that listing stays as it is, for the seller to end.
  *
  * A question about a sold listing (a sale check's order, `sale_event_id`) only records the
  * answer here: the worker's sale job then records the sale on the item it is, makes a sold item
@@ -34,10 +35,10 @@ import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { syncItemListedStatus } from '@listora/operations';
 import type { Selectable } from 'kysely';
 
-import { AnswerRefusedError, type ImportAnswer } from './answers.ts';
+import { ANSWER_GAP_SECONDS, AnswerRefusedError, type ImportAnswer } from './answers.ts';
 import { insertListing, listingNotShown, lockImportConnection, recount, settle } from './apply.ts';
 import { answerDoubleQuestion } from './doubles.ts';
-import { endSoldElsewhere } from './end-sold-elsewhere.ts';
+import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import { listedListing } from './read-entry.ts';
 
 type EntryRow = Selectable<ListingImportEntryTable>;
@@ -45,14 +46,19 @@ type EntryRow = Selectable<ListingImportEntryTable>;
 /** The statuses of an item that sold. */
 const SOLD = ['sold_pending_delist', 'sold', 'shipped'];
 
-export { AnswerRefusedError } from './answers.ts';
+export { ANSWER_GAP_SECONDS, AnswerRefusedError } from './answers.ts';
 export type { AnswerRefusal, ImportAnswer } from './answers.ts';
 
-/** Applies the seller's answer to the entry's question. */
+/**
+ * Applies the seller's answer to the entry's question. One at a time: a "same item" answer
+ * that comes within `gapSeconds` of her last one is refused in plain words and changes nothing
+ * (`ANSWER_GAP_SECONDS`; a test that answers in a row passes 0).
+ */
 export async function answerImportQuestion(
   executor: DbExecutor,
   question: { accountId: string; userId: string; importId: string; entryId: string },
   answer: ImportAnswer,
+  gapSeconds: number = ANSWER_GAP_SECONDS,
 ): Promise<void> {
   await inTransaction(executor, async (trx) => {
     await sql`select pg_advisory_xact_lock(hashtextextended(${`listing_import:${question.accountId}`}, 0))`.execute(
@@ -77,6 +83,22 @@ export async function answerImportQuestion(
         'answered',
         'This question was already answered. Pull down to see the ones that are left.',
       );
+    }
+    if (answer.answer === 'same_item' && gapSeconds > 0) {
+      const last = await trx
+        .selectFrom('listing_import_entry')
+        .select('id')
+        .where('account_id', '=', question.accountId)
+        .where('match', '=', 'seller')
+        .where('settled_at', '>', sql<Date>`now() - make_interval(secs => ${gapSeconds})`)
+        .limit(1)
+        .executeTakeFirst();
+      if (last !== undefined) {
+        throw new AnswerRefusedError(
+          'too_fast',
+          'One at a time. Listora kept your last answer and did not take this one. Read what choosing an item does, then answer again.',
+        );
+      }
     }
     if (entry.sale_event_id !== null) {
       await answerSaleQuestion(trx, entry, entry.sale_event_id, answer);
@@ -163,7 +185,7 @@ export async function answerImportQuestion(
           }
           throw listedThere;
         }
-        const listingId = await insertListing(trx, entry, listing, item.id);
+        const listingId = await insertListing(trx, entry, listing, item.id, 'seller');
         if (listingId === null) throw listedThere;
         await syncItemListedStatus(trx, entry.account_id, item.id);
         await trx
@@ -182,13 +204,12 @@ export async function answerImportQuestion(
             }),
           })
           .execute();
+        // Still for sale for a garment that sold: a task asks her, and nothing is ended.
         if (SOLD.includes(item.status)) {
-          await endSoldElsewhere(trx, {
+          await askAboutSoldItemsListing(trx, {
             accountId: entry.account_id,
-            entryId: entry.id,
             itemId: item.id,
             listingId,
-            userId: question.userId,
           });
         }
         await settle(trx, entry, 'merged', {

@@ -41,6 +41,7 @@ import { syncItemListedStatus } from './item-status.ts';
 import { removeOperationJob, scheduleOperationJob } from './jobs.ts';
 import { createdAfter } from './ordering.ts';
 import { assertWritableListing } from './read-only.ts';
+import { assertRemovalAllowed, type RemovalCause, type RemovalKind } from './shop-removal.ts';
 import {
   attemptNow,
   eventDetail,
@@ -76,7 +77,16 @@ export type NewOperation = NewOperationBase &
      * posts; any other refresh carries none.
      */
     | { kind: 'refresh'; desired: DesiredListingState; content?: ListingContent }
-    | { kind: Exclude<OperationKind, ContentKind | 'refresh'>; desired: DesiredListingState }
+    /**
+     * An end or a mark-sold takes the listing off its shop, so it names its cause: a sale
+     * Listora recorded as it happened, or the seller's own tap (shop-removal.ts). Any other
+     * cause, or none, is refused.
+     */
+    | { kind: RemovalKind; desired: DesiredListingState; cause: RemovalCause }
+    | {
+        kind: Exclude<OperationKind, ContentKind | 'refresh' | RemovalKind>;
+        desired: DesiredListingState;
+      }
   );
 
 export interface EnqueueResult {
@@ -89,7 +99,10 @@ export interface EnqueueResult {
  * Records a new `queued` operation and enqueues its job in the same transaction. Enqueueing
  * the same idempotency key again returns the existing operation; reusing a key for a different
  * operation throws `IdempotencyConflictError`. A change to a listing on a read-only connection
- * throws `ReadOnlyConnectionError` and queues nothing (read-only.ts).
+ * throws `ReadOnlyConnectionError` and queues nothing (read-only.ts). An end or a mark-sold whose
+ * cause is not a sale Listora recorded as it happened, or the seller's own tap, throws
+ * `ShopRemovalRefusedError` and queues nothing (shop-removal.ts): this is the one place every
+ * step that takes a listing off a shop is queued.
  */
 export async function enqueueOperation(
   executor: DbExecutor,
@@ -115,6 +128,15 @@ export async function enqueueOperation(
       accountId: input.accountId,
       listingId: input.listingId,
       kind: input.kind,
+    });
+    const cause: unknown = 'cause' in input ? input.cause : undefined;
+    await assertRemovalAllowed(trx, {
+      accountId: input.accountId,
+      listingId: input.listingId,
+      kind: input.kind,
+      origin: input.origin,
+      delistRunId,
+      cause,
     });
     const inserted = await trx
       .insertInto('marketplace_operation')
@@ -167,7 +189,14 @@ export async function enqueueOperation(
         from_status: null,
         to_status: 'queued',
         attempt: 0,
-        detail: jsonb(eventDetail({ kind: inserted.kind, origin: inserted.origin })),
+        detail: jsonb(
+          eventDetail({
+            kind: inserted.kind,
+            origin: inserted.origin,
+            // Why a listing is taken off its shop stays in the operation's history.
+            ...(cause === undefined ? {} : { cause }),
+          }),
+        ),
       })
       .execute();
     await scheduleOperationJob(trx, {

@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEPOP_PACING, DEPOP_READ_ONLY_PACING } from './depop/site.ts';
-import { DEFAULT_LIMITS, DEFAULT_PACING, PACING_FLOOR, READ_ONLY_PACING } from './profiles.ts';
+import {
+  changeLimits,
+  DEFAULT_LIMITS,
+  DEFAULT_PACING,
+  LIST_PAGE_GAP_FLOOR,
+  LIST_READ,
+  listReadFor,
+  PACING_FLOOR,
+  READ_ONLY_PACING,
+  READING_LIMITS,
+} from './profiles.ts';
 import { AutomationConfigError, loadAutomationSettings } from './settings.ts';
 import { VINTED_LIMITS, VINTED_PACING, VINTED_READ_ONLY_PACING } from './vinted/site.ts';
 
 const HOUR = 3_600_000;
+/**
+ * Depop's pages keep the pause they had while each was a session (5 to 20 seconds); Poshmark's
+ * went from 2 to 4 seconds to `LIST_READ`'s 4 to 8.
+ */
+const DEPOP_LIST_READ = { ...LIST_READ, pageGapMs: [5_000, 20_000] };
 
 describe('loadAutomationSettings', () => {
   it('has careful defaults: polite pacing, modest limits, a sale check every 12 hours', () => {
@@ -30,18 +45,40 @@ describe('loadAutomationSettings', () => {
     for (const profile of Object.values(settings.profiles)) {
       // Depop's own pace is quicker, still a person's (depop/site.ts); Vinted's slower and with
       // fewer runs, while it has no live run behind it (vinted/site.ts).
+      // Depop and Poshmark have twice the runs, for reading (`READING_LIMITS`), and read a
+      // seller's whole list as one visit.
       const own = {
-        depop: [DEPOP_PACING, DEPOP_READ_ONLY_PACING, DEFAULT_LIMITS],
-        vinted: [VINTED_PACING, VINTED_READ_ONLY_PACING, VINTED_LIMITS],
+        depop: [DEPOP_PACING, DEPOP_READ_ONLY_PACING, READING_LIMITS, DEPOP_LIST_READ],
+        poshmark: [DEFAULT_PACING, READ_ONLY_PACING, READING_LIMITS, LIST_READ],
+        vinted: [VINTED_PACING, VINTED_READ_ONLY_PACING, VINTED_LIMITS, null],
       } as const;
-      const [pacing, readOnlyPacing, limits] =
-        profile.marketplace === 'depop' || profile.marketplace === 'vinted'
+      const [pacing, readOnlyPacing, limits, listRead] =
+        profile.marketplace === 'depop' ||
+        profile.marketplace === 'poshmark' ||
+        profile.marketplace === 'vinted'
           ? own[profile.marketplace]
-          : [DEFAULT_PACING, READ_ONLY_PACING, DEFAULT_LIMITS];
+          : [DEFAULT_PACING, READ_ONLY_PACING, DEFAULT_LIMITS, null];
       expect(profile.pacing).toEqual(pacing);
       expect(profile.readOnlyPacing).toEqual(readOnlyPacing);
-      expect(profile.limits).toEqual(limits);
+      // The changes are always spelled out: as many as the runs unless the marketplace has fewer.
+      const changes = changeLimits(limits);
+      expect(profile.limits).toEqual({
+        runsPerHour: limits.runsPerHour,
+        runsPerDay: limits.runsPerDay,
+        changesPerHour: changes.runsPerHour,
+        changesPerDay: changes.runsPerDay,
+      });
+      expect(profile.listRead).toEqual(listRead);
     }
+    // The raise is for reading: a seller's shop is changed no more often than before it.
+    expect(READING_LIMITS).toEqual({
+      runsPerHour: 60,
+      runsPerDay: 400,
+      changesPerHour: 30,
+      changesPerDay: 200,
+    });
+    expect(changeLimits(READING_LIMITS)).toEqual(DEFAULT_LIMITS);
+    expect(changeLimits(DEFAULT_LIMITS)).toEqual(DEFAULT_LIMITS);
     expect(settings.profiles.poshmark.origins).toContain('https://poshmark.com');
   });
 
@@ -85,8 +122,19 @@ describe('loadAutomationSettings', () => {
     });
     expect(settings.profiles.poshmark.pacing.actionDelayMs).toEqual([1500, 4000]);
     expect(settings.profiles.poshmark.pacing.sessionGapMs).toEqual([10_000, 30_000]);
-    expect(settings.profiles.poshmark.limits).toEqual({ runsPerHour: 10, runsPerDay: 200 });
-    expect(settings.profiles.mercari.limits).toEqual({ runsPerHour: 30, runsPerDay: 50 });
+    // The changes follow a lower run limit down: never more changes than runs.
+    expect(settings.profiles.poshmark.limits).toEqual({
+      runsPerHour: 10,
+      runsPerDay: 400,
+      changesPerHour: 10,
+      changesPerDay: 200,
+    });
+    expect(settings.profiles.mercari.limits).toEqual({
+      runsPerHour: 30,
+      runsPerDay: 50,
+      changesPerHour: 30,
+      changesPerDay: 50,
+    });
     expect(settings.profiles.depop.pacing).toEqual(DEPOP_PACING);
     expect(settings.saleChecks).toMatchObject({
       defaultIntervalMs: 8 * HOUR,
@@ -95,6 +143,65 @@ describe('loadAutomationSettings', () => {
       overdueMs: 12 * HOUR,
     });
     expect(settings.readAlerts).toEqual({ alertAfterFailures: 5, noSuccessMs: 12 * HOUR });
+  });
+
+  it("sets the changes among a marketplace's runs, and the pause between the pages of a list read", () => {
+    const settings = loadAutomationSettings({
+      AUTOMATION_DEPOP_RUNS_PER_HOUR: '120',
+      AUTOMATION_DEPOP_CHANGES_PER_HOUR: '90',
+      AUTOMATION_DEPOP_CHANGES_PER_DAY: '50',
+      AUTOMATION_DEPOP_LIST_PAGE_GAP_MS: '2000-3000',
+      // A marketplace whose runs are raised keeps the changes it had, as Depop's own are kept.
+      AUTOMATION_MERCARI_RUNS_PER_HOUR: '120',
+      AUTOMATION_POSHMARK_RUNS_PER_HOUR: '120',
+      // Each page of Mercari's list is a run of its own: it has no pause between pages to set.
+      AUTOMATION_MERCARI_LIST_PAGE_GAP_MS: '2000-3000',
+    });
+    expect(settings.profiles.depop.limits).toEqual({
+      runsPerHour: 120,
+      runsPerDay: 400,
+      changesPerHour: 90,
+      changesPerDay: 50,
+    });
+    expect(settings.profiles.depop.listRead).toEqual({ ...LIST_READ, pageGapMs: [2_000, 3_000] });
+    expect(loadAutomationSettings({}).profiles.depop.listRead).toEqual(DEPOP_LIST_READ);
+    expect(settings.profiles.poshmark.limits).toMatchObject({
+      runsPerHour: 120,
+      changesPerHour: 30,
+    });
+    expect(settings.profiles.poshmark.listRead).toEqual(LIST_READ);
+    expect(settings.profiles.mercari.limits).toMatchObject({
+      runsPerHour: 120,
+      changesPerHour: 120,
+    });
+    expect(settings.profiles.mercari.listRead).toBeNull();
+    expect(LIST_READ.pageGapMs[0]).toBeGreaterThanOrEqual(LIST_PAGE_GAP_FLOOR[0]);
+    // Never closer together than the marketplace's sessions: no list is paged faster than before.
+    expect(listReadFor(DEPOP_PACING).pageGapMs).toEqual(DEPOP_PACING.sessionGapMs);
+    expect(listReadFor(DEFAULT_PACING).pageGapMs).toEqual(LIST_READ.pageGapMs);
+    expect(listReadFor({ ...DEFAULT_PACING, sessionGapMs: [6_000, 7_000] }).pageGapMs).toEqual([
+      6_000, 8_000,
+    ]);
+  });
+
+  it('refuses more changes than runs, and pages of a list closer together than the floor', () => {
+    let error: unknown;
+    try {
+      loadAutomationSettings({
+        AUTOMATION_DEPOP_CHANGES_PER_HOUR: '61',
+        AUTOMATION_DEPOP_LIST_PAGE_GAP_MS: '500-900',
+        AUTOMATION_POSHMARK_RUNS_PER_DAY: '100',
+        AUTOMATION_POSHMARK_CHANGES_PER_DAY: '101',
+      });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(AutomationConfigError);
+    expect((error as AutomationConfigError).issues).toEqual([
+      'AUTOMATION_POSHMARK_CHANGES_PER_DAY must be an integer from 1 to 100',
+      'AUTOMATION_DEPOP_CHANGES_PER_HOUR must be an integer from 1 to 60',
+      'AUTOMATION_DEPOP_LIST_PAGE_GAP_MS must be min-max milliseconds, from 2000 up to 60000',
+    ]);
   });
 
   it('refuses anything faster than the pacing floor or above the limit ceiling', () => {
