@@ -46,6 +46,7 @@ import { CommandError, type CommandContext } from './commands.ts';
 
 type ClientCodesCommand = Extract<Command, { name: 'client-codes' | 'client-codes-listings' }>;
 type SetListingCodesCommand = Extract<Command, { name: 'client-codes-set-listing-codes' }>;
+type ItemsCommand = Extract<Command, { name: 'client-codes-items' }>;
 
 /** One client's code numbers, by where each is held. */
 export interface ClientCodes {
@@ -212,9 +213,13 @@ function namedClients(
 }
 
 export async function runClientCodesCommand(
-  command: ClientCodesCommand | SetListingCodesCommand,
+  command: ClientCodesCommand | SetListingCodesCommand | ItemsCommand,
   context: CommandContext,
 ): Promise<void> {
+  if (command.name === 'client-codes-items') {
+    await itemsRead(command, context);
+    return;
+  }
   if (command.name === 'client-codes-set-listing-codes') {
     await setCodes(command, context);
     return;
@@ -441,6 +446,175 @@ async function listings(command: ClientCodesCommand, { db, write }: CommandConte
     return lines.join('\n');
   });
   write(`${blocks.join('\n\n')}\n`);
+}
+
+/** How one item of a client came to be, and its listings. */
+export interface ItemOrigin {
+  /** The number of the item's code. */
+  code: number;
+  status: string;
+  madeAt: string;
+  history: ClientCodeHistoryLine[];
+  listings: {
+    marketplace: ListingUnlikeItsItem['marketplace'];
+    status: string;
+    hasShopId: boolean;
+    /** The number of the code the listing stores; `null` when it stores no client code. */
+    storedNumber: number | null;
+    madeAt: string;
+    joinedBy: string | null;
+    /** Each posting Listora made for it, oldest first. */
+    postings: { at: string; kind: string; status: string; proof: string | null }[];
+    /** The first import that named it, and how many did. */
+    firstImport: { at: string | null; outcome: string; match: string | null } | null;
+    imports: number;
+  }[];
+}
+
+/** Reads how the client's items from a code number on came to be; nothing is written. */
+export async function clientItemOrigins(
+  db: Db,
+  query: { accountId: string; clientNumber: number; from: number },
+): Promise<ItemOrigin[] | undefined> {
+  return db
+    .transaction()
+    .setAccessMode('read only')
+    .setIsolationLevel('repeatable read')
+    .execute(async (trx) => {
+      const [client] = await namedClients(trx, query);
+      if (client === undefined) return undefined;
+      const rows = await trx
+        .selectFrom('inventory_item')
+        .select(['id', 'client_code', 'status', 'created_at'])
+        .where('account_id', '=', query.accountId)
+        .where('client_id', '=', client.id)
+        .where('client_code', 'is not', null)
+        .execute();
+      const origins: ItemOrigin[] = [];
+      for (const row of rows) {
+        const code = numberOf(row.client_code ?? '');
+        if (code < query.from) continue;
+        const listings = await trx
+          .selectFrom('marketplace_listing')
+          .select([
+            'id',
+            'marketplace',
+            'status',
+            'external_listing_id',
+            'pending_external_listing_id',
+            'external_sku',
+            'created_at',
+            'joined_by',
+          ])
+          .where('account_id', '=', query.accountId)
+          .where('item_id', '=', row.id)
+          .orderBy('created_at')
+          .orderBy('id')
+          .execute();
+        const facts: ItemOrigin['listings'] = [];
+        for (const listing of listings) {
+          const [postings, imports] = await Promise.all([
+            trx
+              .selectFrom('marketplace_operation')
+              .select(['created_at', 'kind', 'status', 'success_evidence'])
+              .where('account_id', '=', query.accountId)
+              .where('listing_id', '=', listing.id)
+              .where('kind', 'in', ['create', 'relist'])
+              .orderBy('created_at')
+              .orderBy('id')
+              .execute(),
+            trx
+              .selectFrom('listing_import_entry')
+              .select(['settled_at', 'outcome', 'match'])
+              .where('account_id', '=', query.accountId)
+              .where('listing_id', '=', listing.id)
+              .orderBy('created_at')
+              .orderBy('id')
+              .execute(),
+          ]);
+          const [first] = imports;
+          const stored = parseClientCode(listing.external_sku ?? '')?.number ?? null;
+          facts.push({
+            marketplace: listing.marketplace,
+            status: listing.status,
+            hasShopId:
+              listing.external_listing_id !== null || listing.pending_external_listing_id !== null,
+            storedNumber: stored,
+            madeAt: listing.created_at.toISOString(),
+            joinedBy: listing.joined_by,
+            postings: postings.map((posting) => ({
+              at: posting.created_at.toISOString(),
+              kind: posting.kind,
+              status: posting.status,
+              proof: posting.success_evidence,
+            })),
+            firstImport:
+              first === undefined
+                ? null
+                : {
+                    at: first.settled_at?.toISOString() ?? null,
+                    outcome: first.outcome,
+                    match: first.match,
+                  },
+            imports: imports.length,
+          });
+        }
+        origins.push({
+          code,
+          status: row.status,
+          madeAt: row.created_at.toISOString(),
+          history: await clientCodeHistory(trx, query.accountId, row.id),
+          listings: facts,
+        });
+      }
+      return origins.sort((a, b) => a.code - b.code || a.madeAt.localeCompare(b.madeAt));
+    });
+}
+
+async function itemsRead(command: ItemsCommand, { db, write }: CommandContext): Promise<void> {
+  const origins = await clientItemOrigins(db, command);
+  if (origins === undefined) throw new CommandError('No such client in this account.');
+  if (command.json) {
+    write(`${JSON.stringify(origins, null, 2)}\n`);
+    return;
+  }
+  const lines = [`Account ${command.accountId}, Client ${String(command.clientNumber)}`];
+  if (origins.length === 0) lines.push('No item has a code number that high.');
+  for (const item of origins) {
+    lines.push(
+      '',
+      `The item with code number ${String(item.code)} (${item.status}), made ${item.madeAt}:`,
+    );
+    for (const line of item.history) {
+      const said = [
+        ...line.codes.map((code) => `${code.what} ${String(code.number)}`),
+        ...line.kinds,
+      ].join(', ');
+      lines.push(`  ${line.at.toISOString()}  ${line.action}  by ${line.actor}  ${said}`.trimEnd());
+    }
+    if (item.listings.length === 0) lines.push('  no listing');
+    for (const listing of item.listings) {
+      lines.push(
+        `  ${MARKETPLACE_NAMES[listing.marketplace]} listing, ${listing.status}, ` +
+          `${listing.hasShopId ? 'with its id on the shop' : 'with no id on the shop'}, ` +
+          `stored code ${listing.storedNumber === null ? 'none' : String(listing.storedNumber)}, ` +
+          `row made ${listing.madeAt}${listing.joinedBy === null ? '' : `, joined by ${listing.joinedBy}`}`,
+      );
+      for (const posting of listing.postings) {
+        lines.push(
+          `    ${posting.at}  ${posting.kind}  ${posting.status}${posting.proof === null ? '' : `  proof: ${posting.proof}`}`,
+        );
+      }
+      if (listing.firstImport !== null) {
+        lines.push(
+          `    first named by an import ${listing.firstImport.at ?? 'not settled'}: ${listing.firstImport.outcome}` +
+            `${listing.firstImport.match === null ? '' : `, match: ${listing.firstImport.match}`}; ` +
+            `${String(listing.imports)} in all`,
+        );
+      }
+    }
+  }
+  write(`${lines.join('\n')}\n`);
 }
 
 const BLOCKED_WORDS: Record<

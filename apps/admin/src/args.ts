@@ -102,6 +102,13 @@ Client codes (docs/features/clients.md, "Where a next code comes from"):
                        named it), when it was last read and whether the stored text is what
                        that read showed, and what its item's history says of its code. A read:
                        numbers, kinds, and times only
+  client-codes items --account ID --client N [--from M]
+                       how each item of the client came to be, from the code number M on: when
+                       it was made, what its history says of its code and owner (made by her or
+                       by an import, on which shop), and each of its listings (shop, stored
+                       code number, whether Listora has its id on the shop, when its row was
+                       made, the postings Listora made for it, the imports that named it). A
+                       read: numbers, kinds, and times only
   client-codes set-listing-codes --account ID --client N --actor <name> --reason <text>
                         [--confirm]
                        set the stored code of each of those listings to its own item's code,
@@ -254,6 +261,14 @@ export type Command =
       readonly json: boolean;
     }
   | {
+      readonly name: 'client-codes-items';
+      readonly accountId: string;
+      readonly clientNumber: number;
+      /** Only items whose code number is at least this. */
+      readonly from: number;
+      readonly json: boolean;
+    }
+  | {
       readonly name: 'client-codes-set-listing-codes';
       readonly accountId: string;
       readonly clientNumber: number;
@@ -321,6 +336,7 @@ const OPTIONS = {
   shop: { type: 'string' },
   client: { type: 'string' },
   letters: { type: 'string' },
+  from: { type: 'string' },
   'time-zone': { type: 'string' },
   'when-added': { type: 'boolean' },
   run: { type: 'string' },
@@ -582,14 +598,39 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
       };
     }
     case 'client-codes': {
-      if (action !== undefined && action !== 'listings' && action !== 'set-listing-codes') {
-        throw new UsageError('client-codes takes listings or set-listing-codes, or neither');
+      if (
+        action !== undefined &&
+        action !== 'listings' &&
+        action !== 'items' &&
+        action !== 'set-listing-codes'
+      ) {
+        throw new UsageError(
+          'client-codes takes listings, items, or set-listing-codes, or neither',
+        );
       }
       expectArgs(command, rest, 0);
       const account = optionalAccount(values);
       const client = typeof values.client === 'string' ? values.client : undefined;
       if (client !== undefined && !/^[1-9][0-9]{0,5}$/.test(client)) {
         throw new UsageError('--client must be the number of the client, such as 2');
+      }
+      if (action === 'items') {
+        allowOnly(command, values, ['account', 'client', 'from', 'json']);
+        if (account === undefined) throw new UsageError('--account is required: the account id');
+        if (client === undefined) {
+          throw new UsageError('--client is required: the number of the client, such as 2');
+        }
+        const from = typeof values.from === 'string' ? values.from : '1';
+        if (!/^[1-9][0-9]{0,5}$/.test(from)) {
+          throw new UsageError('--from must be a code number, such as 15');
+        }
+        return {
+          name: 'client-codes-items',
+          accountId: account,
+          clientNumber: Number(client),
+          from: Number(from),
+          json: values.json === true,
+        };
       }
       if (action === 'set-listing-codes') {
         allowOnly(command, values, ['account', 'client', 'actor', 'reason', 'confirm']);
