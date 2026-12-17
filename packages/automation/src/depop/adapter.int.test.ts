@@ -31,6 +31,7 @@ import {
   type FakeDepopSiteFault,
   type FakeDepopSiteOptions,
 } from './fake/fake-depop-site.ts';
+import type { FillWaits } from './pages/listing-form.ts';
 import type { DepopAutomationPayload } from './payload.ts';
 
 const connection = { id: 'connection-depop', mode: 'automation', status: 'connected' } as const;
@@ -43,7 +44,8 @@ describe('Depop automation adapter on the fake Depop site', () => {
   let adapter: ReturnType<typeof createDepopAutomationAdapter>;
   let sequence = 0;
 
-  function adapterOn(fake: FakeDepopSite, photosWaitMs?: number) {
+  /** The form is looked at again after a short while here, so the suite stays quick. */
+  function adapterOn(fake: FakeDepopSite, waits: FillWaits = {}) {
     const profile = { ...automationProfile('depop'), pacing: QUICK_PACING };
     const own = new FakeSiteSessions(fake, runner, standInProfile(profile, fake.url));
     return {
@@ -54,7 +56,7 @@ describe('Depop automation adapter on the fake Depop site', () => {
         sessions: own,
         photos: stubPhotos,
         logger: silentLogger,
-        ...(photosWaitMs === undefined ? {} : { photosWaitMs }),
+        waits: { settleMs: 150, ...waits },
       }),
     };
   }
@@ -610,19 +612,35 @@ describe('Depop automation adapter on the fake Depop site', () => {
     });
   });
 
-  it('posts once more on its own when Depop marks a field without saying why, then names it', async () => {
+  it('fills the form again and posts once more in the same run when Depop marks a field without saying why', async () => {
     // A seller's bulk listing (2026-11-05 and -07): Depop marked a field on Post with no word of
     // why, on a form Listora's check passed, and took the same content a minute later.
     const ref = newRef();
     inject('form', { type: 'marks_on_post', field: 'photos', words: null });
+    expect(await adapter.execute(request('create', ref), ctx())).toMatchObject({
+      type: 'confirmed',
+      excerpt: {
+        steps: expect.arrayContaining([
+          'post',
+          'fill in the listing again',
+          'post again',
+        ]) as unknown,
+      },
+    });
+    expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(1);
+  });
+
+  it('tries again later when Depop marks a field twice in one run without saying why, then names it', async () => {
+    const ref = newRef();
+    inject('form', { type: 'marks_on_post', field: 'photos', words: null, times: 2 });
     expect(await adapter.execute(request('create', ref), ctx())).toMatchObject({
       type: 'transient',
       code: 'form_not_ready',
       message: expect.stringContaining('Depop marked the photos when Listora posted') as string,
     });
     expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(0);
-    // Marked again on the next attempt: a failure with a Retry, naming the field.
-    inject('form', { type: 'marks_on_post', field: 'description', words: null });
+    // Marked twice again on the next attempt: a failure with a Retry, naming the field.
+    inject('form', { type: 'marks_on_post', field: 'description', words: null, times: 2 });
     expect(await adapter.execute(request('create', ref, { attempt: 2 }), ctx())).toMatchObject({
       type: 'rejected',
       code: 'form_refused',
@@ -661,7 +679,7 @@ describe('Depop automation adapter on the fake Depop site', () => {
 
   it('adds the photos once more on a fresh form when Depop never shows them, then posts', async () => {
     // 2026-11-07: the form showed 0 of 6 photos after 30 seconds, and the next try went through.
-    const quick = adapterOn(site, 1_500).adapter;
+    const quick = adapterOn(site, { photosMs: 1_500 }).adapter;
     const ref = newRef();
     site.inject({ action: 'form', fault: { type: 'photos_stall' } });
     expect(await quick.execute(request('create', ref), ctx())).toMatchObject({

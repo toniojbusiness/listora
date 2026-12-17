@@ -91,6 +91,8 @@ import {
   productPage,
   soldItemsPage,
   verifyPage,
+  type FakeDepopMarksOnPost,
+  type FakeDepopPhotoFill,
 } from './fake-depop-pages.ts';
 
 export { FAKE_DEPOP_BRANDS, FAKE_DEPOP_SHIPPING } from './fake-depop-pages.ts';
@@ -143,14 +145,15 @@ export type FakeDepopSiteFault =
    * The sell form marks a field as needing a fix on its first Post and sends nothing
    * (`ListingFormView.marksOnPost`; `form` only).
    */
-  | {
-      type: 'marks_on_post';
-      field: 'photos' | 'description';
-      words: string | null;
-      thenPosts?: boolean;
-    }
+  | ({ type: 'marks_on_post' } & FakeDepopMarksOnPost)
   /** The sell form never shows its photos as added (`form` only). */
-  | { type: 'photos_stall' };
+  | { type: 'photos_stall' }
+  /**
+   * Depop's own fill from the photos lands late, several times, or over the description
+   * (`FakeDepopPhotoFill`; `form` only). A part left out is the fill's usual: once, with the
+   * photos, over the category, brand, condition, and colour.
+   */
+  | ({ type: 'photo_fill' } & Partial<FakeDepopPhotoFill>);
 
 export interface FakeDepopSiteFaultRule {
   action: FakeDepopSiteAction;
@@ -300,6 +303,8 @@ export class FakeDepopSite {
   /** Buyers' offers on the seller's products, and the answers the fake took. */
   readonly offers = new FakeOfferDesk();
   #sequence = 0;
+  /** How many times the sell form was saved as a draft. */
+  #drafts = 0;
   #purchases = 0;
   #url = '';
 
@@ -376,6 +381,11 @@ export class FakeDepopSite {
   product(slug: string): FakeDepopProduct | undefined {
     const stored = this.#products.get(slug);
     return stored === undefined ? undefined : copy(stored.current);
+  }
+
+  /** How many times a seller's session saved the sell form as a draft. */
+  drafts(): number {
+    return this.#drafts;
   }
 
   /** The products whose text carries Listora's line for this SKU (deleted ones included). */
@@ -688,6 +698,7 @@ export class FakeDepopSite {
       case 'stale_read':
       case 'marks_on_post':
       case 'photos_stall':
+      case 'photo_fill':
       case undefined:
         break;
     }
@@ -744,10 +755,23 @@ export class FakeDepopSite {
                       field: fault.field,
                       words: fault.words,
                       ...(fault.thenPosts === true ? { thenPosts: true } : {}),
+                      ...(fault.times === undefined ? {} : { times: fault.times }),
+                      ...(fault.empties === true ? { empties: true } : {}),
                     },
                   }
                 : {}),
               ...(fault?.type === 'photos_stall' ? { photosStall: true } : {}),
+              ...(fault?.type === 'photo_fill'
+                ? {
+                    photoFill: {
+                      afterMs: fault.afterMs ?? 0,
+                      landings: fault.landings ?? 1,
+                      everyMs: fault.everyMs ?? 0,
+                      takes: fault.takes ?? ['picks'],
+                      again: fault.again ?? 0,
+                    },
+                  }
+                : {}),
             }),
           };
         }
@@ -766,6 +790,11 @@ export class FakeDepopSite {
               redirect(`/products/${stored.current.slug}/`),
         );
       case 'create': {
+        if (form?.text('draft') === '1') {
+          // "Save as a draft": kept among the seller's drafts, never listed.
+          this.#drafts += 1;
+          return redirect('/sellinghub/');
+        }
         const fields = listingFields(form, null);
         if (typeof fields === 'string') return this.#refused(fields, null, session);
         const slug = this.#newSlug(session.seller, fields.description);

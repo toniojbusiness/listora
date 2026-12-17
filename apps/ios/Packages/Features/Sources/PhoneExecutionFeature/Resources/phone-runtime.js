@@ -6788,6 +6788,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	var StepTimeoutError = class extends Error {};
 	/** How long a page Listora no longer understands settles before its evidence is read. */
 	const EVIDENCE_SETTLE_MS = 3e3;
+	/**
+	* How long a stopped run's report may take in all (its screenshot, the settle, and the reads of
+	* the page's evidence), whatever the page does. The step's own limit ended with the step, so
+	* without this a page that stopped answering held the report for one whole wait per read: a run
+	* whose step had 120 seconds ended after 984 (2026-11-07).
+	*/
+	const REPORT_LIMIT_MS = 1e4;
 	/** Bounds of what an inspection reads of the page. */
 	const INSPECTED_TEXT_LENGTH = 4e3;
 	var ScriptSession = class {
@@ -6801,6 +6808,8 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		#challenge = null;
 		/** The page that stopped the current run, if one did. */
 		#stoppedBy = null;
+		/** When the report of the run that stopped last has to be done (`REPORT_LIMIT_MS`). */
+		#reportEndsAt = 0;
 		#closed = null;
 		constructor(backend, deps) {
 			this.marketplace = deps.profile.marketplace;
@@ -6897,8 +6906,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			};
 			outer.addEventListener("abort", onAbort, { once: true });
 			if (outer.aborted) onAbort();
-			this.#backend.setTimeout(Math.floor(timeoutMs * .9));
-			const driver = new Driver(this, controller.signal, readOnly);
+			const waitMs = Math.floor(timeoutMs * .9);
+			this.#backend.setTimeout(waitMs);
+			const driver = new Driver(this, controller.signal, readOnly, {
+				endsAt: Date.now() + timeoutMs,
+				waitMs
+			});
 			let timer;
 			const deadline = new Promise((_, reject) => {
 				timer = setTimeout(() => {
@@ -6929,6 +6942,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			}
 		}
 		async #failure(thrown, step, signal) {
+			this.#reportEndsAt = Date.now() + REPORT_LIMIT_MS;
 			if (thrown instanceof PageProblemError) {
 				const { problem } = thrown;
 				switch (problem.type) {
@@ -6985,19 +6999,40 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		#stop() {
 			return this.#stoppedBy;
 		}
+		/**
+		* `work` within what is left of the report's time, else `fallback`: the backend's own waits
+		* get no more than that, and a page that never answers is not waited for.
+		*/
+		async #withinReport(work, fallback) {
+			const left = this.#reportEndsAt - Date.now();
+			if (left <= 0) return fallback;
+			this.#backend.setTimeout(left);
+			let timer;
+			const limit = new Promise((resolve) => {
+				timer = setTimeout(() => {
+					resolve(fallback);
+				}, left);
+			});
+			try {
+				return await Promise.race([work().catch(() => fallback), limit]);
+			} finally {
+				clearTimeout(timer);
+			}
+		}
 		#screenshot() {
-			return this.#backend.screenshot(this.#typed).catch(() => null);
+			return this.#withinReport(() => this.#backend.screenshot(this.#typed), null);
 		}
 		/** What the page has instead of what the script expected, structure only; none if unreadable. */
 		async #evidence() {
+			await this.#withinReport(() => new Promise((resolve) => setTimeout(resolve, EVIDENCE_SETTLE_MS)), void 0);
+			const raw = await this.#withinReport(() => this.#backend.read(EVIDENCE_SCRIPT), null);
+			if (raw === null) return {};
+			const data = {};
+			for (const name of DATA_GLOBALS) {
+				const value = await this.#withinReport(() => this.#backend.pageData(name), null);
+				if (value !== null) data[name] = value;
+			}
 			try {
-				await new Promise((resolve) => setTimeout(resolve, EVIDENCE_SETTLE_MS));
-				const raw = await this.#backend.read(EVIDENCE_SCRIPT);
-				const data = {};
-				for (const name of DATA_GLOBALS) {
-					const value = await this.#backend.pageData(name).catch(() => null);
-					if (value !== null) data[name] = value;
-				}
 				const evidence = redactEvidence(raw, data, {
 					cookieDomains: this.#deps.profile.cookieDomains,
 					typed: this.#typed
@@ -7170,15 +7205,22 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
     return { title: document.title, challengeFrames, hasPasswordField, matchedSelectors, text };
   })()`;
 	}
+	/**
+	* How long past a step's end a backend's wait may run, so a step that runs out of time during
+	* one is reported by its own timer (a timeout) and never by the wait (a missing element).
+	*/
+	const WAIT_GRACE_MS = 1e3;
 	var Driver = class {
 		#session;
 		#signal;
 		#readOnly;
+		#time;
 		#retired = false;
-		constructor(session, signal, readOnly) {
+		constructor(session, signal, readOnly, time) {
 			this.#session = session;
 			this.#signal = signal;
 			this.#readOnly = readOnly;
+			this.#time = time;
 		}
 		retire() {
 			this.#retired = true;
@@ -7325,42 +7367,56 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		async #act(action) {
 			this.#active();
 			await this.#session.pacing.wait("action", this.#signal);
-			this.#active();
 			try {
-				await action(this.#session.backend);
+				await action(this.#backend());
 			} catch (thrown) {
-				throw this.#session.translate(thrown);
+				throw this.#failed(thrown);
 			}
 			this.#active();
 			await this.#inspect();
 		}
 		/** A wait for the page, inspected afterwards (whether or not what it waited for came). */
 		async #observe(wait) {
-			this.#active();
 			let failure = null;
 			try {
-				await wait(this.#session.backend);
+				await wait(this.#backend());
 			} catch (thrown) {
-				failure = this.#session.translate(thrown);
+				failure = this.#failed(thrown);
 			}
 			this.#active();
 			await this.#inspect();
 			if (failure !== null) throw failure;
 		}
 		async #query(read) {
-			this.#active();
 			try {
-				return await read(this.#session.backend);
+				return await read(this.#backend());
 			} catch (thrown) {
-				throw this.#session.translate(thrown);
+				throw this.#failed(thrown);
 			}
 		}
 		async #inspect() {
 			try {
 				await this.#session.inspect();
 			} catch (thrown) {
-				throw this.#session.translate(thrown);
+				throw this.#failed(thrown);
 			}
+		}
+		/**
+		* The backend for one more use in this step, its own waits given no more than the time the
+		* step has left and a moment (`WAIT_GRACE_MS`): a wait that starts late in a step ends with
+		* it, timer or no timer, and the step's own end still reports first.
+		*/
+		#backend() {
+			this.#active();
+			const backend = this.#session.backend;
+			const left = this.#time.endsAt - Date.now() + WAIT_GRACE_MS;
+			backend.setTimeout(Math.min(this.#time.waitMs, left));
+			return backend;
+		}
+		/** A failed use of the backend in the step's terms: past the step's time, it ran out of time. */
+		#failed(thrown) {
+			if (!this.#retired && Date.now() >= this.#time.endsAt) return new StepTimeoutError("the step ran out of time");
+			return this.#session.translate(thrown);
 		}
 		#input(method) {
 			if (this.#readOnly) throw new StepError("script_error", `a read cannot ${method}: it would change the listing`);
@@ -7368,6 +7424,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		#active() {
 			this.#session.ensureGoing();
 			if (this.#retired || this.#signal.aborted) throw new StepError("aborted", "the step is over");
+			if (Date.now() >= this.#time.endsAt) throw new StepTimeoutError("the step ran out of time");
 		}
 	};
 	function failed(steps, stepMs, mutated, failure) {
@@ -9810,14 +9867,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* on a listing's edit page (`/products/edit/<slug>/`). Filling it changes nothing; only
 	* submitting it does.
 	*
-	* The form, in the order the script fills it: the description (the whole listing text: copy,
+	* The form, in the order the script fills it: first the photos (one file input, in posting
+	* order, the first the cover), because Depop then fills the form from them itself, over what it
+	* holds; then, once Depop's fill is in, the description (the whole listing text: copy,
 	* Listora's SKU line, hashtags; Depop listings have no title), the category (searched for, and
 	* picked in its group, headed by department and category), size (from the product type's size
 	* list), brand (typed into Depop's brand search and picked from its suggestions; without an
 	* exact suggestion the listing is posted without a brand, since the form takes only brands from
-	* its own list), condition, colours and material, the price in dollars and cents, Boost off, and
-	* last the photos (one file input, in posting order, the first the cover), so Depop's own fill
-	* from them finds Listora's values in place (docs/features/depop-automation.md, "Filling the
+	* its own list), condition, colours and material, the price in dollars and cents, and Boost off.
+	* Every field is then read back, and one Depop emptied or changed is filled again, until the
+	* form shows them all on two looks in a row (docs/features/depop-automation.md, "Filling the
 	* form"). Shipping is left as the seller set it up on Depop: the form starts with the seller's
 	* own shipping choice, and a seller with none gets Depop's own message asking for one (a
 	* rejection the user can fix).
@@ -9854,6 +9913,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		photosError: "error-pictureIds",
 		clearBrand: "button[data-testid=\"brandButton__clear\"]",
 		clearCategory: "button[data-testid=\"groupButton__clear\"]",
+		/**
+		* Read on the captain's session (2026-10-26), and on every one of a seller's stopped posts
+		* (2026-12-16 and -17): once photos are added, Depop fills in item info from them itself (a
+		* category, a brand, a condition, a colour), and says so with this mark.
+		*/
+		itemInfoAdded: "[data-testid=\"Item info added\"]",
 		/**
 		* "Boost your listing" (an extra 12% fee when it sells): Listora never turns it on. Read on
 		* the captain's session (2026-10-27): the form's only switch.
@@ -9899,30 +9964,86 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		await page.goto(absolute$3(site, DEPOP_PATHS.sell));
 		await awaitElement$2(page, LISTING_FORM$2.form, "sell page", FORM$3);
 	}
+	const EVERY_FIELD = [
+		"description",
+		"category",
+		"size",
+		"brand",
+		"condition",
+		"details",
+		"price",
+		"boost"
+	];
+	/** How long Depop gets to take the photos (it uploads them to its image server first). */
+	const PHOTOS_MS$1 = 3e4;
 	/**
-	* Fills the whole form from the payload, with the SKU line in the text. `photos` are uploaded
-	* in the order given; `null` leaves the listing's photos as they are (an edit).
+	* How long Depop gets, once the photos show as added, to fill the form from them ("Item info
+	* added") before Listora fills it anyway; a fill that lands later is found by the read-back.
 	*/
-	async function fillListing$3(page, payload, sku, photos, photosWaitMs = PHOTOS_MS$1) {
+	const ITEM_INFO_MS = 15e3;
+	/**
+	* How long the form is left alone between two looks at it: before a field Depop changed is
+	* filled again (its fill gets to finish), and before the look that confirms the form kept
+	* everything.
+	*/
+	const SETTLE_MS = 1500;
+	/** How many times the form is filled in one step: once, and twice more for what Depop changed. */
+	const FILLS = 3;
+	/**
+	* Fills the whole form from the payload, with the SKU line in the text, and returns what it
+	* filled. `photos` are uploaded in the order given; `null` leaves the listing's photos as they
+	* are (an edit).
+	*
+	* The photos come first. Depop fills the form from them itself, a while after they show as
+	* added and over what the form holds: with the photos last, its fill put its own category over
+	* Listora's on every one of a seller's 22 posts (2026-12-16 and -17, "no longer shows the
+	* category"), and emptied a description Listora had filled (2026-11-07, "Description: This
+	* field is required"). So Listora fills the form after Depop's fill, reads every field back,
+	* and fills again what Depop emptied or changed since, until two looks in a row show them all.
+	*/
+	async function fillListing$3(page, payload, sku, photos, waits = {}) {
 		await awaitElement$2(page, LISTING_FORM$2.form, FORM$3, FORM$3);
-		await page.fill(LISTING_FORM$2.description, depopListingText(payload, sku));
-		let brand = await fillPicks(page, payload);
-		await fillPrice$3(page, payload.price.amountCents);
-		await noBoost(page);
 		if (photos !== null) {
 			await awaitElement$2(page, LISTING_FORM$2.photos, FORM$3, "photo input");
 			await page.upload(LISTING_FORM$2.photos, photos);
-			await photosAdded(page, photos.length, photosWaitMs);
-			await lookAgain$2(page, PHOTO_FILL_MS);
-			if (await mismatch(page, payload, brand) !== null) brand = await fillPicks(page, payload);
+			await photosAdded(page, photos.length, waits.photosMs ?? 3e4);
+			await appears$3(page, LISTING_FORM$2.itemInfoAdded, waits.itemInfoMs ?? 15e3);
 		}
-		await expectPicked(page, payload, brand);
+		const filled = {
+			payload,
+			text: depopListingText(payload, sku),
+			brand: null,
+			fresh: photos !== null
+		};
+		await keepFilled(page, filled, EVERY_FIELD, waits.settleMs ?? 1500);
 		await expectComplete(page);
+		return filled;
 	}
-	/** How long Depop gets to fill in item info from the photos once they are added. */
-	const PHOTO_FILL_MS = 1500;
-	/** How long Depop gets to take the photos (it uploads them to its image server first). */
-	const PHOTOS_MS$1 = 3e4;
+	/**
+	* Fills again, on a form Depop marked after a Post and sent nothing of, every field it marked
+	* and every field it no longer shows as Listora filled it, so the same run can post once more.
+	*/
+	async function refillListing(page, filled, marked, photos, waits = {}) {
+		await expectElement$2(page, LISTING_FORM$2.form, FORM$3, FORM$3);
+		await photosAdded(page, photos, waits.photosMs ?? 3e4);
+		const again = new Set(await notKept(page, filled));
+		for (const field of marked) {
+			const own = field.id === null ? void 0 : MARKED_FIELDS[field.id];
+			if (own !== void 0) again.add(own);
+		}
+		if (again.has("description")) await page.fill(LISTING_FORM$2.description, "");
+		if (again.has("price")) await page.fill(LISTING_FORM$2.price, "");
+		await keepFilled(page, filled, EVERY_FIELD.filter((field) => again.has(field)), waits.settleMs ?? 1500);
+	}
+	/** The fields Listora fills, by the id of the element Depop marks for each. */
+	const MARKED_FIELDS = {
+		description: "description",
+		"group-input": "category",
+		"variants-input": "size",
+		"brand-input": "brand",
+		"condition-input": "condition",
+		priceAmount__input: "price"
+	};
 	/**
 	* The form never showed every photo as added in time (`PHOTOS_MS`). Nothing was sent: the script
 	* opens a fresh form and adds them once more before it gives the listing to the seller
@@ -9935,6 +10056,32 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			this.name = "PhotosNotAddedError";
 		}
 	};
+	/**
+	* Depop changed fields Listora filled each time they were filled again (`FILLS`). Nothing was
+	* sent, and the form itself is as Listora knows it, so a later try can go through.
+	*/
+	var FieldsNotKeptError = class extends PageChangedError {
+		fields;
+		constructor(filled, fields) {
+			super(`Depop's ${FORM$3} no longer shows ${fields.map((field) => shownAs(filled, field)).join(", ")}.`);
+			this.name = "FieldsNotKeptError";
+			this.fields = fields;
+		}
+	};
+	/** A field with the value Listora filled, for a stopped run's reason (`the category "Jeans"`). */
+	function shownAs(filled, field) {
+		const { payload } = filled;
+		switch (field) {
+			case "description": return "the description";
+			case "category": return `the category "${payload.category?.[2] ?? ""}"`;
+			case "size": return `the size "${payload.size ?? ""}"`;
+			case "brand": return `the brand "${filled.brand ?? payload.brand ?? ""}"`;
+			case "condition": return `the condition "${payload.condition?.label ?? ""}"`;
+			case "details": return `the ${(payload.details ?? []).map((detail) => `${detail.field} "${detail.values.join(", ")}"`).join(", ")}`;
+			case "price": return "the price";
+			case "boost": return "\"Boost your listing\" off";
+		}
+	}
 	/** Waits until Depop shows every photo as added: Post refuses a form whose photos are still going. */
 	async function photosAdded(page, count, waitMs) {
 		if (!await appears$3(page, `${LISTING_FORM$2.photoPreview} >> nth=${String(count - 1)}`, waitMs)) {
@@ -9942,16 +10089,81 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			throw new PhotosNotAddedError(`Depop's ${FORM$3} shows ${String(shown)} of ${String(count)} photos as added.`);
 		}
 	}
-	/** The category and every picker the payload fills; the brand the form then shows. */
-	async function fillPicks(page, payload) {
-		if (payload.category === null) throw new Error("a listing without a category passed validation");
-		await pickCategory$2(page, payload.category);
-		if (payload.size !== null) await pickSize$2(page, payload.size);
-		const brand = await pickBrand$2(page, payload.brand);
-		if (payload.condition === null) throw new Error("a listing without a condition passed validation");
-		await pick$1(page, "condition", payload.condition.label, `condition "${payload.condition.label}"`);
-		for (const detail of payload.details ?? []) await pickAll(page, detail.field, detail.values);
-		return brand;
+	/**
+	* Fills `fields`, then reads every field back and fills again any the form no longer shows as
+	* Listora filled it, until two looks in a row, `settleMs` apart, show them all (an edit, which
+	* Depop doesn't fill itself, needs one). A fill that stopped at a part of the form it didn't
+	* find is filled again only when a field it had just filled is changed too: then Depop's own
+	* fill cut it short (its category took the size list from under a pick). Otherwise the form is
+	* not as Listora knows it, and the failure stands, as does the last fill's.
+	*/
+	async function keepFilled(page, filled, fields, settleMs) {
+		let missing = fields;
+		let seenKept = false;
+		for (let fills = 0;;) {
+			if (missing.length > 0) {
+				if (fills === 3) throw new FieldsNotKeptError(filled, missing);
+				if (fills > 0) await lookAgain$2(page, settleMs);
+				fills += 1;
+				seenKept = false;
+				const done = [];
+				try {
+					await fillFields(page, filled, missing, done);
+				} catch (thrown) {
+					if (!(thrown instanceof PageChangedError) || fills === 3) throw thrown;
+					missing = await notKept(page, filled);
+					if (!done.some((field) => missing.includes(field))) throw thrown;
+					continue;
+				}
+			} else {
+				if (seenKept || !filled.fresh) return;
+				seenKept = true;
+				await lookAgain$2(page, settleMs);
+			}
+			missing = await notKept(page, filled);
+		}
+	}
+	/**
+	* Fills these fields, in the form's order, noting each one in `done` as it is filled; a new
+	* category takes its size and details with it.
+	*/
+	async function fillFields(page, filled, fields, done) {
+		const { payload } = filled;
+		const has = (field) => fields.includes(field);
+		if (has("description")) {
+			await page.fill(LISTING_FORM$2.description, filled.text);
+			done.push("description");
+		}
+		if (has("category")) {
+			if (payload.category === null) throw new Error("a listing without a category passed validation");
+			await pickCategory$2(page, payload.category);
+			done.push("category");
+		}
+		if (payload.size !== null && (has("category") || has("size"))) {
+			await pickSize$2(page, payload.size);
+			done.push("size");
+		}
+		if (has("brand")) {
+			filled.brand = await pickBrand$2(page, payload.brand, filled.fresh);
+			done.push("brand");
+		}
+		if (has("condition")) {
+			if (payload.condition === null) throw new Error("a listing without a condition passed validation");
+			await pick$1(page, "condition", payload.condition.label, `condition "${payload.condition.label}"`);
+			done.push("condition");
+		}
+		if (has("category") || has("details")) {
+			for (const detail of payload.details ?? []) await pickAll(page, detail.field, detail.values);
+			done.push("details");
+		}
+		if (has("price")) {
+			await fillPrice$3(page, payload.price.amountCents);
+			done.push("price");
+		}
+		if (has("boost")) {
+			await noBoost(page);
+			done.push("boost");
+		}
 	}
 	/** Turns "Boost your listing" off when Depop drew it on. */
 	async function noBoost(page) {
@@ -9961,31 +10173,36 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	async function checked(page) {
 		return page.exists(`${LISTING_FORM$2.boost}:checked`);
 	}
-	/**
-	* The first pick the form no longer shows (one Depop's own fill took over), in words, or
-	* `null`. `brand` is the brand Listora picked, `''` for none.
-	*/
-	async function mismatch(page, payload, brand) {
-		const shown = async (name) => (await page.value(combo(name).input))?.trim() ?? "";
-		if (brand !== "" && await shown("brand") !== brand) return `the brand "${brand}"`;
-		const type = payload.category?.[2];
-		if (type !== void 0 && await shown("group") !== type) return `the category "${type}"`;
-		if (payload.size !== null && await shown("variants") !== payload.size) return `the size "${payload.size}"`;
-		if (payload.condition !== null && await shown("condition") !== payload.condition.label) return `the condition "${payload.condition.label}"`;
-		for (const detail of payload.details ?? []) {
-			const picked = await pickedValues(page, detail.field);
-			if (picked.length !== detail.values.length || detail.values.some((v) => !picked.includes(v))) return `the ${detail.field} "${detail.values.join(", ")}"`;
-		}
-		return null;
+	/** A text field's value as the form holds it: line breaks as `\n`, whatever the page keeps. */
+	function fieldText(value) {
+		return (value ?? "").replaceAll("\r\n", "\n");
 	}
 	/**
-	* The form still shows what Listora picked, and "Boost your listing" is off, just before the
-	* step that submits it.
+	* The fields the form no longer shows as Listora filled them (ones Depop's own fill emptied or
+	* took over), in the form's order: the description to the letter, each pick by what its picker
+	* shows, the price as an amount, and "Boost your listing" off.
 	*/
-	async function expectPicked(page, payload, brand) {
-		const missing = await mismatch(page, payload, brand);
-		if (missing !== null) throw changed$4(FORM$3, `no longer shows ${missing}`);
-		if (await page.exists(LISTING_FORM$2.boost) && await checked(page)) throw changed$4(FORM$3, "keeps \"Boost your listing\" on");
+	async function notKept(page, filled) {
+		const { payload } = filled;
+		const shown = async (name) => (await page.value(combo(name).input))?.trim() ?? "";
+		const missing = [];
+		if (fieldText(await page.value(LISTING_FORM$2.description)) !== fieldText(filled.text)) missing.push("description");
+		const type = payload.category?.[2];
+		if (type !== void 0 && await shown("group") !== type) missing.push("category");
+		if (payload.size !== null && await shown("variants") !== payload.size) missing.push("size");
+		if (filled.brand === null || (payload.brand !== null || !filled.fresh) && await shown("brand") !== filled.brand) missing.push("brand");
+		if (payload.condition !== null && await shown("condition") !== payload.condition.label) missing.push("condition");
+		for (const detail of payload.details ?? []) {
+			const picked = await pickedValues(page, detail.field);
+			if (picked.length !== detail.values.length || detail.values.some((v) => !picked.includes(v))) {
+				missing.push("details");
+				break;
+			}
+		}
+		const price = (await page.value(LISTING_FORM$2.price))?.trim() ?? "";
+		if (price === "" || Math.round(Number(price) * 100) !== payload.price.amountCents) missing.push("price");
+		if (await page.exists(LISTING_FORM$2.boost) && await checked(page)) missing.push("boost");
+		return missing;
 	}
 	/**
 	* Picks exactly these values in one of the form's multi-value pickers (colours, material),
@@ -10096,10 +10313,13 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			const error = errors[index] ?? null;
 			const label = id === null ? null : await page.text(`label[for="${cssString(id)}"]`);
 			const words = error === null ? null : await page.text(`[id="${cssString(error)}"]`);
+			const value = id === null ? null : await page.value(`[id="${cssString(id)}"]`);
 			fields.push({
+				id,
 				name: clean(label) ?? clean(labels[index] ?? null) ?? id ?? "a field",
 				words: clean(words),
-				photos: id === "upload-input__input" || error === LISTING_FORM$2.photosError
+				photos: id === "upload-input__input" || error === LISTING_FORM$2.photosError,
+				empty: id !== null && (value ?? "").trim() === ""
 			});
 		}
 		return fields;
@@ -10181,13 +10401,29 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		if (label === void 0) throw changed$4(FORM$3, `offers no size "${size}" for this category`);
 		await page.click(box.option(label));
 	}
-	/** Searches Depop's brand list and picks the exact brand, or leaves the brand empty. */
-	/** Picks the brand, or leaves it empty; the brand the form then shows (`''` for none). */
-	async function pickBrand$2(page, brand) {
+	/**
+	* Picks the brand; the brand the form then shows for Listora's (`''` for none). The form takes
+	* only brands from Depop's list: without Listora's among them the listing goes without one, or,
+	* on a new listing (`fresh`), with the one Depop filled in from the photos, which also stays
+	* when Listora has no brand at all, as it does for a seller filling the form by hand.
+	*/
+	async function pickBrand$2(page, brand, fresh) {
 		const box = combo("brand");
-		if (await page.exists(LISTING_FORM$2.clearBrand)) await page.click(LISTING_FORM$2.clearBrand);
+		const held = await page.exists(LISTING_FORM$2.clearBrand);
+		if (brand === null && fresh) {
+			await expectElement$2(page, box.input, FORM$3, "brand search");
+			return "";
+		}
+		const depops = fresh && held ? (await page.value(box.input))?.trim() ?? "" : "";
+		if (held) await page.click(LISTING_FORM$2.clearBrand);
 		await expectElement$2(page, box.input, FORM$3, "brand search");
 		if (brand === null) return "";
+		const picked = await searchBrand(page, brand);
+		return picked === "" && depops !== "" ? searchBrand(page, depops) : picked;
+	}
+	/** Searches Depop's brand list and picks the exact brand, or leaves the brand empty (`''`). */
+	async function searchBrand(page, brand) {
+		const box = combo("brand");
 		await page.type(box.input, brand);
 		await awaitElement$2(page, box.anyOption, FORM$3, "brand suggestions");
 		const suggestions = (await page.texts(box.anyOption)).map((suggestion) => suggestion.trim());
@@ -11926,9 +12162,41 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 			};
 		}
 		/**
+		* Depop changed fields Listora filled each time Listora filled them again, so the form was
+		* never posted: a failure with a Retry, in plain words, never a listing.
+		*/
+		function notKept(fields) {
+			return {
+				type: "rejected",
+				code: "form_not_kept",
+				message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? "it" : "them"} in, so Listora did not post this listing.`,
+				fixHint: "Nothing is on Depop. Tap Retry to try again."
+			};
+		}
+		/**
+		* Fields Depop marked on both Posts of one run, the second right after Listora filled them
+		* again: nothing was posted. A field that is empty now is one Depop emptied, whatever its
+		* words for it ("This field is required" for a description that was fine, 2026-11-07): a
+		* failure with a Retry. Any other is told as a first mark is (`marked`).
+		*/
+		function markedTwice(fields, op) {
+			const emptied = fields.filter((field) => !field.photos && field.empty);
+			if (emptied.length === 0) return marked(fields, op);
+			return {
+				type: "rejected",
+				code: "form_refused",
+				message: `Depop emptied ${fieldNames$1(emptied)} when Listora posted, so this listing is not on Depop.`,
+				fixHint: "Tap Retry to try again."
+			};
+		}
+		/**
 		* Posts a new listing (a create, a relist, or a refresh's fresh copy); an attempt after one
 		* that may have posted first looks for it. `except` is the listing a refresh copies, which
 		* has the same SKU and is never taken for the new one.
+		*
+		* A Post Depop answers by marking a field Listora filled (one it emptied, one it doesn't
+		* explain, or the photos while it still takes them) sent nothing, so the same run fills those
+		* fields again on the same form and posts once more; a second mark ends it.
 		*/
 		async function post(op, step, except = null) {
 			const payload = op.payload;
@@ -11942,30 +12210,62 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				};
 			}
 			const files = await step("get the photos", { mutates: false }, (_page, signal) => Promise.all(payload.photos.map((photo) => options.photos.fetch(photo.url, signal))));
+			/** A sell form filled and ready to post, or the fields Depop would not keep. */
 			const fill = async (page) => {
 				await openSellForm$1(page, site);
-				await fillListing$3(page, payload, sku, files, options.photosWaitMs);
-				await expectSubmit(page, "post");
+				try {
+					const filled = await fillListing$3(page, payload, sku, files, options.waits);
+					await expectSubmit(page, "post");
+					return filled;
+				} catch (thrown) {
+					if (thrown instanceof FieldsNotKeptError) return { notKept: thrown.fields };
+					throw thrown;
+				}
 			};
-			if (!await step("fill in the listing", {
+			let filled = await step("fill in the listing", {
 				mutates: false,
 				timeScale: 4
 			}, async (page) => {
 				try {
-					await fill(page);
-					return true;
+					return await fill(page);
 				} catch (thrown) {
-					if (thrown instanceof PhotosNotAddedError) return false;
+					if (thrown instanceof PhotosNotAddedError) return null;
 					throw thrown;
 				}
-			})) await step("add the photos again", {
+			});
+			filled ??= await step("add the photos again", {
 				mutates: false,
 				timeScale: 4
 			}, fill);
-			const result = await step("post", {
+			if ("notKept" in filled) return notKept(filled.notKept);
+			const form = filled;
+			let outcome = await step("post", {
 				mutates: true,
 				timeScale: 2
-			}, async (page) => submitted(await submitListing$2(page, "post"), op));
+			}, (page) => submitListing$2(page, "post"));
+			if (outcome.type === "marked" && outcome.fields.some(worthFillingAgain)) {
+				const fields = outcome.fields;
+				const changed = await step("fill in the listing again", {
+					mutates: false,
+					timeScale: 4
+				}, async (page) => {
+					try {
+						await refillListing(page, form, fields, files.length, options.waits);
+						await expectSubmit(page, "post");
+						return null;
+					} catch (thrown) {
+						if (thrown instanceof FieldsNotKeptError) return thrown.fields;
+						throw thrown;
+					}
+				});
+				if (changed !== null) return notKept(changed);
+				outcome = await step("post again", {
+					mutates: true,
+					timeScale: 2
+				}, (page) => submitListing$2(page, "post"));
+				if (outcome.type === "marked") return markedTwice(outcome.fields, op);
+			}
+			const result = submitted(outcome, op);
 			if (result.type !== "applied" || result.externalListingId !== void 0) return result;
 			try {
 				const found = await findBySku(step, sku, except);
@@ -12220,9 +12520,35 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 			revision: read.state.revision
 		} : { type: "applied" };
 	}
+	/**
+	* Whether a field Depop marked on a Post is worth filling again in the same run: one it emptied,
+	* one it doesn't explain, or the photos. One it explains while it holds what Listora filled is
+	* about the listing's own content, which a second Post would only show again.
+	*/
+	function worthFillingAgain(field) {
+		return field.photos || field.empty || field.words === null;
+	}
 	/** "the description", "the photos", "the description and the photos". */
 	function fieldNames$1(fields) {
-		const names = [...new Set(fields.map((field) => field.photos ? "the photos" : `the ${field.name.toLowerCase()}`))];
+		return listed$1(fields.map((field) => field.photos ? "the photos" : `the ${field.name.toLowerCase()}`));
+	}
+	/** The fields Listora fills, as the seller knows them. */
+	const FIELD_WORDS = {
+		description: "the description",
+		category: "the category",
+		size: "the size",
+		brand: "the brand",
+		condition: "the condition",
+		details: "the item details",
+		price: "the price",
+		boost: "Boost"
+	};
+	/** "the category", "the category and the size". */
+	function fieldWords(fields) {
+		return listed$1(fields.map((field) => FIELD_WORDS[field]));
+	}
+	function listed$1(words) {
+		const names = [...new Set(words)];
 		if (names.length === 0) return "a field";
 		if (names.length === 1) return names[0] ?? "a field";
 		return `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;

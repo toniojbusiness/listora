@@ -159,8 +159,9 @@ describe('a step and its time limit', () => {
     );
 
     expect(result).toMatchObject({ ok: true, value: 'filled' });
-    // The step's own wait (nine tenths of its time), the same for an early read, then what is left.
-    expect(page.timeouts).toEqual([STEP_MS * 0.9, STEP_MS * 0.9, 4_000]);
+    // The step's own wait (nine tenths of its time), the same for an early read, then what is
+    // left and a second, so the step's own end is what reports.
+    expect(page.timeouts).toEqual([STEP_MS * 0.9, STEP_MS * 0.9, 5_000]);
   });
 
   it('reports a stopped run within its own limit when the page no longer answers', async () => {

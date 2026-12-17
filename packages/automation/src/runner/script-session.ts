@@ -722,6 +722,12 @@ export function inspectionScript(selectors: readonly string[]): string {
   })()`;
 }
 
+/**
+ * How long past a step's end a backend's wait may run, so a step that runs out of time during
+ * one is reported by its own timer (a timeout) and never by the wait (a missing element).
+ */
+const WAIT_GRACE_MS = 1_000;
+
 /** A step's time, as its driver holds it. */
 interface StepTime {
   /** When the step's time is over, by the clock. */
@@ -969,12 +975,14 @@ class Driver implements PageDriver {
 
   /**
    * The backend for one more use in this step, its own waits given no more than the time the
-   * step has left: a wait that starts late in a step ends with it, timer or no timer.
+   * step has left and a moment (`WAIT_GRACE_MS`): a wait that starts late in a step ends with
+   * it, timer or no timer, and the step's own end still reports first.
    */
   #backend(): PageBackend {
     this.#active();
     const backend = this.#session.backend;
-    backend.setTimeout(Math.max(1, Math.min(this.#time.waitMs, this.#time.endsAt - Date.now())));
+    const left = this.#time.endsAt - Date.now() + WAIT_GRACE_MS;
+    backend.setTimeout(Math.min(this.#time.waitMs, left));
     return backend;
   }
 
