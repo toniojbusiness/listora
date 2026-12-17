@@ -359,9 +359,9 @@ of its latest sale that stands.
   number. It keeps one Idempotency-Key per filled-in form, so a lost answer never records two
   sales. A sold item shows a "Sold" card with its profit, ROI, and the delist run's status; after
   a cancel or return it shows "Relist it?".
-- **Sale screen.** The header and status, "Relist it?" with one choice per relistable listing,
-  the delist on every other marketplace as the server words it (it keeps reading the server while
-  a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
+- **Sale screen.** The header and status, "Put it back for sale?" with one choice per relistable
+  listing, the delist on each other shop as the server words it, under "Other shops" (it keeps
+  reading the server while a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
   and ROI, "How Listora found it" (which check saw the sale, where and when, and each delist's
   result and when it settled; [activity.md](activity.md)), and the actions the sale allows
   (cancel and return ask first). **Edit**, in the top bar of a sale that stands and was read

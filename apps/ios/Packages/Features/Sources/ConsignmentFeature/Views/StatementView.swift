@@ -123,7 +123,7 @@ struct StatementView: View {
                 "Couldn't refresh",
                 message: message,
                 tone: .failed,
-                action: .init("Retry") { Task { await model.load() } },
+                action: .init("Try again") { Task { await model.load() } },
             )
         }
         if let message = statement.payBlockerMessage {
