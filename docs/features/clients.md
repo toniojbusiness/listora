@@ -163,10 +163,13 @@ what this item sold for, and where (`itemSummarySales`, `apps/api/src/items/sold
 | Check codes                  | as a client's page                                 | By code on the device, sold or not, as meant                                 | By code, sold or not, as meant (`byCode`)                  |
 | What a sold item's card says | `ItemSummary.sale`                                 | Its code, its list price, "Sold": it does not read `sale`                    | Its code, what it sold for, "Sold Dec 7"                   |
 
-So on the iPad two things wait for the next app install: Everyone's client groups keeping the
-server's order (`EveryoneModel.groups` cutting the list without `linedUp`, which stays for Check
-codes), and a sold card saying what the item sold for and when (`ItemCardTags` and
-`ClientItem` reading `ItemSummary.sale`).
+So on the iPad two things wait for the next app install, and both are in the app's source now:
+Everyone's client groups keep the server's order (`EveryoneModel.groups` cuts the list without
+`linedUp`, which stays for Check codes), and a sold card says what the item sold for and when
+(`ItemCardTags`, `ItemSummary.shownPrice` and `soldLabel`, and `ClientItem.sale` read
+`ItemSummary.sale`): "Sold Dec 7" with the sale's price, or "Sold" with the list price while no
+sale is recorded. A client's page also shows the server's sentence about the day its sales count
+from (`Client.salesNote`), as the website's does.
 
 **The counts.** "12 items" under a client's name, beside a client in the side list, and beside
 Everyone and My own is every item the owner has in Listora, sold and given back ones included
@@ -287,9 +290,11 @@ client, `setClientNextCode` in the API (`PUT /v1/clients/{clientId}/next-code`).
 - A code in other letters, text that is no code, and a number outside 1 to 999999 are `422`
   with a sentence for the field.
 
-The installed iPad build (`a4e732bd`) shows the next code and has no field to set it; its
-field is for the next app install. Until then the seller sets a number on the iPad the way she
-always could: by typing a code on an item.
+The installed iPad build (`a4e732bd`) shows the next code and has no field to set it. The app's
+Edit client has the field now (`ClientEditorModel.nextCode`, `ClientRules.nextCode`, saved by
+`setClientNextCode` in a call of its own, after the details), with the same words under it as
+the website's; it reaches her with the next app install. Until then the seller sets a number on
+the iPad the way she always could: by typing a code on an item.
 
 ### Where a next code comes from
 

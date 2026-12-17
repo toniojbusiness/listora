@@ -48,7 +48,7 @@ struct InventoryRow: View {
                                 .foregroundStyle(Palette.textSecondary)
                         }
                         .frame(maxWidth: isAccessibilitySize ? nil : .infinity, alignment: .leading)
-                        if let price = item.listPrice {
+                        if let price = item.shownPrice {
                             Text(Formatting.money(price))
                                 .font(Typography.price)
                                 .foregroundStyle(Palette.brand)
@@ -144,7 +144,7 @@ struct InventoryGridCell: View {
 
     @ViewBuilder
     private var price: some View {
-        if let price = item.listPrice {
+        if let price = item.shownPrice {
             Text(Formatting.money(price))
                 .font(Typography.price)
                 .foregroundStyle(Palette.brand)
