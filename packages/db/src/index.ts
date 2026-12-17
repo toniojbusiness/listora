@@ -10,11 +10,13 @@ export {
   allocateClientNumber,
   CLIENT_CODE_LETTERS_PATTERN,
   CLIENT_CODE_PATTERN,
+  clientCodeHistory,
   clientCodeHolders,
   clientCodeTaken,
   ClientCodeAllocationError,
   followItemCodes,
   formatClientCode,
+  itemsUnlikeTheirListings,
   leastUsedClientColor,
   listingCarriedCode,
   MAX_CLIENT_CODE_NUMBER,
@@ -23,8 +25,15 @@ export {
   nextClientCodeOffers,
   nextClientCodes,
   parseClientCode,
+  takeListingCodes,
 } from './client-codes.ts';
-export type { ClientCodeHolder, ClientCodeOwner, NextClientCode } from './client-codes.ts';
+export type {
+  ClientCodeHistoryLine,
+  ClientCodeHolder,
+  ClientCodeOwner,
+  ItemUnlikeItsListings,
+  NextClientCode,
+} from './client-codes.ts';
 export {
   ClientSalesFromError,
   listClientSalesFrom,

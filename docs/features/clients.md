@@ -338,6 +338,46 @@ client's items, the next number, and every code number by where it is held:
 It is a read in a read-only transaction, and it prints kinds and numbers only: no title, text,
 name, price, or letters.
 
+### Items whose listings carry another code
+
+Found on the live account on 2026-12-16 with the read above: one client had codes 1 to 14 on
+its items, and its next code was 21. Codes 15 to 20 were on no item. Each was carried by the
+shop listings of one of the client's own items that had a code six lower (15 on the listings of
+the item with 9, and so on): the garments went by one code on the shops and another in Listora.
+A posted listing keeps its line ([The code in a listing](#the-code-in-a-listing)), so those
+codes stay in use and are passed over.
+
+Two operator commands are for this, both in `apps/admin/src/client-codes.ts`:
+
+- `npm run admin -- client-codes history --account <account id> --client 2` (a read): for
+  each item of the client whose own listings carry one other code than the item has, what the
+  item's history says of its code and owner, oldest first: when, which change
+  (`item.imported`, `item.owner_changed`, `item.code_changed`, ...), by a user or by Listora,
+  and from which number to which. A code that went from one number to another in an
+  `item.code_changed` by a user was typed by her: the next code is only ever given to an item
+  that has none. Numbers, kinds, and times only.
+- `npm run admin -- client-codes take-listing-codes --account <account id> --client 2 --actor
+<name> --reason <text>` says what it would do and writes nothing. With `--confirm` it gives each
+  of those items the code its own listings carry (`takeListingCodes` in
+  `packages/db/src/client-codes.ts`) and prints each item's number before and after. Only
+  `client_code` of those items changes, each with an `item.code_changed` line in the item's
+  history that names who asked and why; a draft of theirs that was never posted follows the
+  code, as after any code change. No posted listing, no other item, and nothing of the client
+  changes. An item is left as it is when another item has the code its listings carry, or when
+  the listings of two items carry the same code. It is run only on the seller's word that the
+  codes on her listings are the true ones.
+
+The other way round, making the shop listings read the items' codes, is not built. It would
+take a change to each listing on its marketplace: the reference (`external_sku`) set to the
+item's code and a revise that writes it. Depop's revise writes the listing's whole text again
+with the stored line; Poshmark's revise does not touch the private SKU at all, so that needs a
+new script step. It is the riskier way: it writes to the seller's live shop listings through
+her signed-in session (twelve writes for six garments on two shops), a shop held read only
+refuses them, a revise that fails half way leaves a listing whose line Listora no longer knows,
+which is the line the scripts find the listing again by, and a listing with no marketplace id
+on record cannot be named for a revise at all. Changing six codes in Listora writes nothing
+outside it and is undone by typing the codes again.
+
 ### The code in a listing
 
 The marketplace scripts write a reference line into each listing's text and look for it to find

@@ -95,6 +95,16 @@ Client codes (docs/features/clients.md, "Where a next code comes from"):
                        in a listing's text only; with the highest number on its items and the
                        next one. Without --account, --letters reads every account's client with
                        those letters. A read: numbers only, no title, text, name, or price
+  client-codes history [--account ID] --client N | --letters XX
+                       for each item of the client whose own listings carry another code than
+                       the item has: what its history says of its code and owner, oldest first
+                       (when, which change, by a user or by Listora, from which number to
+                       which). A read: numbers, kinds, and times only
+  client-codes take-listing-codes --account ID --client N --actor <name> --reason <text>
+                        [--confirm]
+                       give each of those items the code its own listings carry, and nothing
+                       else: prints each item's number before and after. Without --confirm it
+                       only says what it would do and writes nothing
 
 Account import (docs/features/account-import.md):
   import-copy check --run ID --account ID [--manifest SHA256]
@@ -232,7 +242,7 @@ export type Command =
       readonly change: { readonly actor: string; readonly reason: string };
     }
   | {
-      readonly name: 'client-codes';
+      readonly name: 'client-codes' | 'client-codes-history';
       /** Every account when undefined, which only goes with `letters`. */
       readonly accountId: string | undefined;
       /** "Client 2": the client's number in the account. */
@@ -240,6 +250,14 @@ export type Command =
       /** The capitals the client's codes start with. */
       readonly letters: string | undefined;
       readonly json: boolean;
+    }
+  | {
+      readonly name: 'client-codes-take-listing-codes';
+      readonly accountId: string;
+      readonly clientNumber: number;
+      /** False: say what would change and write nothing. */
+      readonly confirm: boolean;
+      readonly change: { readonly actor: string; readonly reason: string };
     }
   | {
       readonly name: 'import-copy-queue';
@@ -562,17 +580,34 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
       };
     }
     case 'client-codes': {
-      expectArgs('client-codes', action === undefined ? rest : [action, ...rest], 0);
-      allowOnly('client-codes', values, ['account', 'client', 'letters', 'json']);
+      if (action !== undefined && action !== 'history' && action !== 'take-listing-codes') {
+        throw new UsageError('client-codes takes history or take-listing-codes, or neither');
+      }
+      expectArgs(command, rest, 0);
       const account = optionalAccount(values);
       const client = typeof values.client === 'string' ? values.client : undefined;
+      if (client !== undefined && !/^[1-9][0-9]{0,5}$/.test(client)) {
+        throw new UsageError('--client must be the number of the client, such as 2');
+      }
+      if (action === 'take-listing-codes') {
+        allowOnly(command, values, ['account', 'client', 'actor', 'reason', 'confirm']);
+        if (account === undefined) throw new UsageError('--account is required: the account id');
+        if (client === undefined) {
+          throw new UsageError('--client is required: the number of the client, such as 2');
+        }
+        return {
+          name: 'client-codes-take-listing-codes',
+          accountId: account,
+          clientNumber: Number(client),
+          confirm: values.confirm === true,
+          change: parseChange(values),
+        };
+      }
+      allowOnly(command, values, ['account', 'client', 'letters', 'json']);
       const letters =
         typeof values.letters === 'string' ? values.letters.trim().toUpperCase() : undefined;
       if ((client === undefined) === (letters === undefined)) {
-        throw new UsageError('client-codes needs --client N or --letters XX, one of them');
-      }
-      if (client !== undefined && !/^[1-9][0-9]{0,5}$/.test(client)) {
-        throw new UsageError('--client must be the number of the client, such as 2');
+        throw new UsageError(`${command} needs --client N or --letters XX, one of them`);
       }
       if (client !== undefined && account === undefined) {
         throw new UsageError('--client needs --account: client numbers are per account');
@@ -581,7 +616,7 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
         throw new UsageError("--letters must be the 2 to 4 letters of the client's codes");
       }
       return {
-        name: 'client-codes',
+        name: action === 'history' ? 'client-codes-history' : 'client-codes',
         accountId: account,
         clientNumber: client === undefined ? undefined : Number(client),
         letters,

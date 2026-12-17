@@ -20,8 +20,10 @@
 import { sql } from 'kysely';
 
 import type { DbExecutor, DbTransaction } from './database.ts';
+import { jsonb, type JsonObject } from './json.ts';
 import {
   CLIENT_COLORS,
+  type AuditActorKind,
   type ClientColor,
   type ItemOwnership,
   type ItemStatus,
@@ -475,6 +477,276 @@ export async function listingCarriedCode(
     .where('client_code', '=', code)
     .executeTakeFirst();
   return holder === undefined ? code : undefined;
+}
+
+/**
+ * An item of a client whose own listings carry another code than the item has: the garment
+ * goes by one code on the marketplace and another in Listora (`itemsUnlikeTheirListings`).
+ */
+export interface ItemUnlikeItsListings {
+  itemId: string;
+  /** The code the item has. */
+  has: string;
+  /** The one code in the client's letters that its listings carry. */
+  carried: string;
+  /**
+   * Why the item cannot take the code its listings carry: an item outside this list has it
+   * (`another_item`), or two items of this list would take it (`carried_twice`). Undefined
+   * when it can.
+   */
+  blocked?: 'another_item' | 'carried_twice';
+}
+
+/**
+ * The client's items that have a code while every code in the client's letters that their own
+ * listings carry is one other code, ordered by the code they have. An item whose listings
+ * carry two different codes of the client (its own on a posted listing among them) is left
+ * out: its listings name no one code. A draft that was never posted is not looked at.
+ */
+export async function itemsUnlikeTheirListings(
+  executor: DbExecutor,
+  accountId: string,
+  client: ClientCodeOwner,
+): Promise<ItemUnlikeItsListings[]> {
+  if (!CLIENT_CODE_LETTERS_PATTERN.test(client.code_letters)) return [];
+  const ofLetters = `^${client.code_letters}([0-9]{3}|[1-9][0-9]{3,5})$`;
+  const rows = await executor
+    .selectFrom('inventory_item as item')
+    .innerJoin('marketplace_listing as listing', (join) =>
+      join
+        .onRef('listing.account_id', '=', 'item.account_id')
+        .onRef('listing.item_id', '=', 'item.id'),
+    )
+    .select([
+      'item.id',
+      'item.client_code',
+      'listing.external_sku',
+      'listing.status',
+      'listing.external_listing_id',
+      'listing.pending_external_listing_id',
+    ])
+    .where('item.account_id', '=', accountId)
+    .where('item.client_id', '=', client.id)
+    .where('item.client_code', 'is not', null)
+    .where(sql<boolean>`listing.external_sku ~ ${ofLetters}`)
+    .execute();
+  const carriedBy = new Map<string, { has: string; carried: Set<string> }>();
+  for (const row of rows) {
+    if (row.client_code === null || row.external_sku === null) continue;
+    // A draft that was never posted carries the item's code and follows it (`followItemCodes`):
+    // it says nothing of what the marketplace shows.
+    if (
+      row.external_sku === row.client_code &&
+      row.status === 'draft' &&
+      row.external_listing_id === null &&
+      row.pending_external_listing_id === null
+    ) {
+      continue;
+    }
+    const entry = carriedBy.get(row.id) ?? { has: row.client_code, carried: new Set<string>() };
+    entry.carried.add(row.external_sku);
+    carriedBy.set(row.id, entry);
+  }
+  const unlike: ItemUnlikeItsListings[] = [];
+  for (const [itemId, { has, carried }] of carriedBy) {
+    const [code] = [...carried];
+    // One code, and not the item's own: a listing that carries the item's code is in step.
+    if (code === undefined || carried.size > 1 || code === has) continue;
+    unlike.push({ itemId, has, carried: code });
+  }
+  if (unlike.length === 0) return unlike;
+  const ids = new Set(unlike.map((item) => item.itemId));
+  const holders = await executor
+    .selectFrom('inventory_item')
+    .select(['id', 'client_code'])
+    .where('account_id', '=', accountId)
+    .where(
+      'client_code',
+      'in',
+      unlike.map((item) => item.carried),
+    )
+    .execute();
+  const heldOutside = new Set(
+    holders.flatMap((row) =>
+      ids.has(row.id) || row.client_code === null ? [] : [row.client_code],
+    ),
+  );
+  const wanted = Map.groupBy(unlike, (item) => item.carried);
+  const number = (code: string): number => Number(/[0-9]+$/.exec(code)?.[0]);
+  return unlike
+    .map((item) => ({
+      ...item,
+      ...(heldOutside.has(item.carried)
+        ? { blocked: 'another_item' as const }
+        : (wanted.get(item.carried)?.length ?? 0) > 1
+          ? { blocked: 'carried_twice' as const }
+          : {}),
+    }))
+    .sort((a, b) => number(a.has) - number(b.has) || a.itemId.localeCompare(b.itemId));
+}
+
+/**
+ * Gives each item of the client whose listings carry another code than it has
+ * (`itemsUnlikeTheirListings`) the code its listings carry, and answers what it did. Only
+ * `inventory_item.client_code` of those items changes (their `version` goes up with it), each
+ * with an `item.code_changed` line in the item's history that names who asked and why; a
+ * listing of theirs that was never posted follows the code as after any code change
+ * (`followItemCodes`). No listing that was posted, no other item, and nothing of the client
+ * changes. An item that cannot take the code (`blocked`) is left as it is.
+ *
+ * It must run in a transaction: the client's row is locked first, then the items' in id order,
+ * as every change of a client's codes takes them.
+ */
+export async function takeListingCodes(
+  trx: DbTransaction,
+  accountId: string,
+  clientId: string,
+  by: { actor: string; reason: string },
+): Promise<ItemUnlikeItsListings[]> {
+  const client = await trx
+    .selectFrom('client')
+    .select(['id', 'code_letters'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', clientId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (client === undefined) {
+    throw new ClientCodeAllocationError(`Client ${clientId} does not exist`);
+  }
+  const found = await itemsUnlikeTheirListings(trx, accountId, client);
+  const ids = found.map((item) => item.itemId).sort();
+  if (ids.length === 0) return found;
+  await trx
+    .selectFrom('inventory_item')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('id', 'in', ids)
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  // Read again under the locks: what is changed is what is true now.
+  const unlike = await itemsUnlikeTheirListings(trx, accountId, client);
+  const taking = unlike.filter((item) => item.blocked === undefined);
+  if (taking.length === 0) return unlike;
+  const takingIds = taking.map((item) => item.itemId);
+  // One of them may have the code another is to take: the codes go first, then the new ones.
+  await trx
+    .updateTable('inventory_item')
+    .set({ client_code: null })
+    .where('account_id', '=', accountId)
+    .where('id', 'in', takingIds)
+    .execute();
+  for (const item of taking) {
+    await trx
+      .updateTable('inventory_item')
+      .set({ client_code: item.carried })
+      .where('account_id', '=', accountId)
+      .where('id', '=', item.itemId)
+      .execute();
+    const actor: AuditActorKind = 'system';
+    const changes: JsonObject = {
+      clientCode: { from: item.has, to: item.carried },
+      by: 'operator',
+      actor: by.actor,
+      reason: by.reason,
+    };
+    await trx
+      .insertInto('audit_log')
+      .values({
+        account_id: accountId,
+        item_id: item.itemId,
+        actor_kind: actor,
+        action: 'item.code_changed',
+        changes: jsonb(changes),
+      })
+      .execute();
+  }
+  await followItemCodes(trx, accountId, takingIds);
+  return unlike;
+}
+
+/** One line of an item's history that says something of its code or its owner. */
+export interface ClientCodeHistoryLine {
+  at: Date;
+  action: string;
+  actor: AuditActorKind;
+  /** The numbers of the codes the line names, each with what it is of. */
+  codes: { what: string; number: number }[];
+  /** Kinds the line names, never a text: a marketplace, how a listing joined, an ownership. */
+  kinds: string[];
+}
+
+/** The history actions that say something of an item's code or its owner. */
+const CODE_HISTORY_ACTIONS = [
+  'item.created',
+  'item.imported',
+  'listing.imported',
+  'item.owner_changed',
+  'item.code_changed',
+  'item.joined',
+] as const;
+
+/**
+ * What an item's history says of its code and its owner, oldest first: when, which action,
+ * what kind of actor, and the numbers of the codes named. Nothing else of a line is read out:
+ * no title, text, price, or name.
+ */
+export async function clientCodeHistory(
+  executor: DbExecutor,
+  accountId: string,
+  itemId: string,
+): Promise<ClientCodeHistoryLine[]> {
+  const rows = await executor
+    .selectFrom('audit_log')
+    .select(['created_at', 'action', 'actor_kind', 'changes'])
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', itemId)
+    .where('action', 'in', [...CODE_HISTORY_ACTIONS])
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
+  return rows.map((row) => {
+    const codes: ClientCodeHistoryLine['codes'] = [];
+    const kinds: string[] = [];
+    const code = (what: string, value: unknown): void => {
+      const parsed = typeof value === 'string' ? parseClientCode(value) : undefined;
+      if (parsed !== undefined) codes.push({ what, number: parsed.number });
+      else if (value === null) kinds.push(`${what}: none`);
+    };
+    const kind = (what: string, value: unknown): void => {
+      if (typeof value === 'string' && /^[a-z_]{1,40}$/.test(value))
+        kinds.push(`${what}: ${value}`);
+      else if (typeof value === 'number') kinds.push(`${what}: ${String(value)}`);
+    };
+    const object = (value: unknown): Record<string, unknown> =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    const changes = object(row.changes);
+    const owner = object(changes['owner']);
+    const typed = object(changes['clientCode']);
+    if ('from' in typed || 'to' in typed) {
+      code('from', typed['from']);
+      code('to', typed['to']);
+    } else {
+      code('code', changes['clientCode']);
+    }
+    kind('ownership', changes['ownership']);
+    kind('client', changes['clientNumber']);
+    code('code taken by another item', changes['codeTaken']);
+    for (const side of ['from', 'to'] as const) {
+      const part = object(owner[side]);
+      kind(`${side} ownership`, part['ownership']);
+      kind(`${side} client`, part['clientNumber']);
+      code(`${side} code`, part['clientCode']);
+      code(`${side} code taken by another item`, part['codeTaken']);
+    }
+    kind('marketplace', changes['marketplace']);
+    kind('match', changes['match']);
+    kind('by', changes['by']);
+    if (changes['secondCopy'] === true) kinds.push('second copy');
+    return { at: row.created_at, action: row.action, actor: row.actor_kind, codes, kinds };
+  });
 }
 
 /** Whether an item of the account already has this code. */

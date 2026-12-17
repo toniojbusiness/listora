@@ -429,6 +429,8 @@ export async function runCommand(command: Command, context: CommandContext): Pro
       return;
 
     case 'client-codes':
+    case 'client-codes-history':
+    case 'client-codes-take-listing-codes':
       await runClientCodesCommand(command, context);
       return;
 
