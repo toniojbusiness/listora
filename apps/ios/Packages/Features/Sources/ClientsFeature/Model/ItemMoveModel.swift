@@ -81,6 +81,18 @@ public final class ItemMoveModel: Identifiable {
         destination != nil && !items.isEmpty && !isMoving
     }
 
+    /// The codes the move takes away for good: an item that changes hands loses the code it had
+    /// from its client (`setItemsOwner`). None while no destination is chosen.
+    public var codesLost: [String] {
+        guard let destination else { return [] }
+        return items.compactMap { item in
+            if case let .client(id) = destination, item.client?.id == id {
+                return nil
+            }
+            return item.code
+        }
+    }
+
     /// Moves the items, a batch at a time in order, and answers what moved once all have. A
     /// batch that fails stops the move: the ones before it stay moved, and Move tries the rest.
     public func move() async -> ItemMoveOutcome? {

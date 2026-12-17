@@ -13,7 +13,7 @@ struct BatchView: View {
     let onEditPhotos: @MainActor (String) -> Void
     let onDeleted: @MainActor () -> Void
 
-    @State private var isConfirmingDelete = false
+    @State private var deletion: RemovalConfirmation?
     @ScaledMetric(relativeTo: .headline) private var thumbnailSize: CGFloat = 56
 
     var body: some View {
@@ -38,7 +38,9 @@ struct BatchView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Delete batch", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                    Button("Delete batch", systemImage: "trash", role: .destructive) {
+                        deletion = AddItemRemovals.deleteBatch
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }
@@ -49,14 +51,9 @@ struct BatchView: View {
         .task { await model.observe() }
         .task(id: model.batch?.record.serverBatchID) { await model.poll() }
         .measuresInteraction(model.meter, session: BatchRecord.meterSession(model.batchID))
-        .confirmationDialog("Delete this batch?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete batch", role: .destructive) {
-                model.deleteBatch()
-                onDeleted()
-            }
-            Button("Keep it", role: .cancel) {}
-        } message: {
-            Text("Its photos and the items you haven't saved are deleted. Saved items stay in your inventory.")
+        .removalConfirmation($deletion) { _ in
+            model.deleteBatch()
+            onDeleted()
         }
         .alert("Couldn't save", isPresented: errorBinding) {
             Button("OK", role: .cancel) {}

@@ -72,6 +72,7 @@ final class BulkActionsUITests: XCTestCase {
         app.buttons["inventory.bulk.end"].tap()
         app.buttons["bulk.end.notAvailable"].tap()
         try start()
+        try require(app.confirmRemoval("bulk.end.confirm"), "ending the listings did not ask first")
         try require(app.buttons["bulk.done"].waitForExistence(timeout: 30))
         app.buttons["bulk.done"].tap()
         // The list reads the server when its filter changes; the refusal lands within seconds.
@@ -101,7 +102,7 @@ final class BulkActionsUITests: XCTestCase {
         try start()
         try require(app.buttons["bulk.delete.leaveListings"].waitForExistence(timeout: 5), "no Listora-only choice")
         keepScreenshot("Delete asks")
-        app.buttons["bulk.delete.endFirst"].firstMatch.tap()
+        try require(app.confirmRemoval("bulk.delete.endFirst"), "the delete was not confirmed")
         try require(waitForLabel(of: outcome(spare, "item"), "Deleted.", timeout: 30, contains: true))
         try require(waitForLabel(of: outcome(live, "ebay"), "Ended on eBay.", timeout: 150, contains: true))
         try require(waitForLabel(of: outcome(live, "item"), "Deleted.", timeout: 5, contains: true))

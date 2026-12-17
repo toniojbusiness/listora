@@ -9,7 +9,7 @@ import {
   Banner,
   Button,
   Card,
-  ConfirmDialog,
+  RemovalDialog,
   ErrorState,
   IconButton,
   List,
@@ -157,12 +157,12 @@ export function SuppliesPage() {
           />
         </>
       )}
-      <ConfirmDialog
+      <RemovalDialog
         open={deleting !== undefined}
         title="Delete this purchase?"
-        message="It is taken out of the supplies log, your take-home, and Reports' expenses. Use this for one recorded by mistake."
+        message="It is taken out of the supplies log, your take-home, and Reports' expenses, for good. Use this for one recorded by mistake."
         confirmLabel="Delete purchase"
-        destructive
+        keepLabel="Keep it"
         busy={removing}
         onConfirm={() => {
           if (deleting !== undefined) remove(deleting);

@@ -184,7 +184,7 @@ struct BinDetailView: View {
     @State private var model: BinDetailModel
     @State private var form: BinFormModel?
     @State private var printing: StickerRequest?
-    @State private var confirmsDelete = false
+    @State private var deletion: RemovalConfirmation?
     @Environment(\.dismiss) private var dismiss
 
     init(environment: PackCheckEnvironment, binID: String, onChange: @escaping @MainActor () -> Void) {
@@ -199,14 +199,8 @@ struct BinDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $form) { BinFormView(model: $0) }
             .sheet(item: $printing) { StickerPrintView(stickers: [$0]) }
-            .confirmationDialog(
-                "Delete this bin?",
-                isPresented: $confirmsDelete,
-                titleVisibility: .visible,
-            ) {
-                Button("Delete bin", role: .destructive) { Task { await model.delete() } }
-            } message: {
-                Text("Its items stay in your inventory, in no bin.")
+            .removalConfirmation($deletion) { _ in
+                Task { await model.delete() }
             }
             .task { await model.load() }
             .refreshable { await model.load() }
@@ -275,9 +269,11 @@ struct BinDetailView: View {
                     Button("Rename") { form = model.makeRenameForm() }
                         .buttonStyle(.listoraSecondary)
                         .accessibilityIdentifier("bin.rename")
-                    Button("Delete bin", role: .destructive) { confirmsDelete = true }
-                        .buttonStyle(.listora(.destructiveText, size: .compact))
-                        .accessibilityIdentifier("bin.delete")
+                    Button("Delete bin", role: .destructive) {
+                        deletion = PackRemovals.deleteBin(code: detail.location.code)
+                    }
+                    .buttonStyle(.listora(.destructiveText, size: .compact))
+                    .accessibilityIdentifier("bin.delete")
                 }
                 .disabled(model.isWorking)
             }

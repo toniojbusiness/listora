@@ -7,6 +7,8 @@ import SwiftUI
 struct MoveItemsView: View {
     @Bindable var model: ItemMoveModel
     let onMoved: @MainActor (ItemMoveOutcome) -> Void
+    /// The question before a move that takes codes away.
+    @State private var takingCodes: RemovalConfirmation?
     @Environment(\.dismiss) private var dismiss
 
     private var title: String {
@@ -39,11 +41,14 @@ struct MoveItemsView: View {
             }
             .bottomActionBar {
                 Button("Move") {
-                    Task {
-                        if let outcome = await model.move() {
-                            onMoved(outcome)
-                            dismiss()
-                        }
+                    let codes = model.codesLost
+                    if codes.isEmpty {
+                        move()
+                    } else {
+                        takingCodes = ClientRemovals.moveTakingCodes(
+                            codes,
+                            to: model.destinationClient?.reference.label ?? "My own",
+                        )
                     }
                 }
                 .buttonStyle(.listoraPrimary)
@@ -52,6 +57,16 @@ struct MoveItemsView: View {
                 .accessibilityIdentifier("clients.move.confirm")
             }
             .interactiveDismissDisabled(model.isMoving)
+            .removalConfirmation($takingCodes) { _ in move() }
+        }
+    }
+
+    private func move() {
+        Task {
+            if let outcome = await model.move() {
+                onMoved(outcome)
+                dismiss()
+            }
         }
     }
 

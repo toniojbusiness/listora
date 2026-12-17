@@ -73,6 +73,17 @@ public struct MarketplaceLink: Identifiable, Equatable, Sendable {
             + "in its listings and sales afresh."
     }
 
+    /// The question before unlinking, answered with the word typed.
+    public var unlinkConfirmation: RemovalConfirmation {
+        RemovalConfirmation(
+            id: "linkAccounts.unlink.\(marketplace)",
+            title: "Unlink \(name)?",
+            message: unlinkMessage,
+            choices: [.init(id: "linkAccounts.confirmUnlink", title: "Unlink \(name)")],
+            keep: "Keep \(name) linked",
+        )
+    }
+
     /// Whether the account can be made read only, or writable again: only a linked one.
     public var canSetReadOnly: Bool {
         state != .notLinked

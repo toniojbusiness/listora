@@ -162,11 +162,7 @@ extension DraftListView {
                     )
                 }
                 .accessibilityIdentifier("draft.row")
-            }
-            .onDelete { offsets in
-                for index in offsets {
-                    model.deleteDraft(drafts[index].id)
-                }
+                .modifier(DraftSwipeDelete { model.deleteDraft(draft.id) })
             }
         } header: {
             SectionHeader(
@@ -177,5 +173,22 @@ extension DraftListView {
         }
         .listRowBackground(Palette.surface.color)
         .listSectionSeparatorTint(Palette.separator.color)
+    }
+}
+
+/// Delete on a draft's row, by a swipe: it asks first, with the word typed.
+struct DraftSwipeDelete: ViewModifier {
+    let delete: () -> Void
+    @State private var deletion: RemovalConfirmation?
+
+    func body(content: Content) -> some View {
+        content
+            .swipeActions {
+                // No destructive role: the row stays until she has confirmed.
+                Button("Delete", systemImage: "trash") { deletion = AddItemRemovals.deleteDraft }
+                    .tint(Palette.danger.color)
+                    .accessibilityIdentifier("draft.row.delete")
+            }
+            .removalConfirmation($deletion) { _ in delete() }
     }
 }

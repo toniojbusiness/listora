@@ -20,7 +20,7 @@ struct DraftEditorView: View {
     /// takes to reach the observed draft.
     @State private var shownPhoto: DraftPhotoRecord?
     @State private var isCapturing = false
-    @State private var isConfirmingDelete = false
+    @State private var deletion: RemovalConfirmation?
     @State private var unloadedPhotos: PickedPhotos<PhotosPickerItem>?
     /// "Review item" was tapped before the upload finished.
     @State private var isWaitingToReview = false
@@ -74,7 +74,9 @@ struct DraftEditorView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button("Delete draft", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
+                    Button("Delete draft", systemImage: "trash", role: .destructive) {
+                        deletion = AddItemRemovals.deleteDraft
+                    }
                 } label: {
                     Label("More", systemImage: "ellipsis")
                 }
@@ -105,11 +107,7 @@ struct DraftEditorView: View {
                 model.meter.setWaiting(false, for: draftID)
             }
         }
-        .confirmationDialog("Delete this draft?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { model.deleteDraft(draftID) }
-        } message: {
-            Text("Its photos are removed from this \(ThisDevice.name) and from Listora.")
-        }
+        .removalConfirmation($deletion) { _ in model.deleteDraft(draftID) }
         .sheet(
             item: $selection,
             onDismiss: { shownPhoto = nil },

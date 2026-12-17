@@ -15,6 +15,8 @@ struct BatchGroupingView: View {
     let onKeepShooting: @MainActor () -> Void
 
     @State private var selectedShot: BatchShotRecord?
+    /// The photo she chose Remove for, until she confirms.
+    @State private var removingShot: BatchShotRecord?
     @State private var isConfirming = false
     @State private var targetedStackID: String?
 
@@ -42,6 +44,11 @@ struct BatchGroupingView: View {
             presenting: selectedShot,
         ) { shot in
             photoActions(shot)
+        }
+        .removalConfirmation(for: $removingShot) { _ in
+            AddItemRemovals.removeBatchPhoto
+        } perform: { shot, _ in
+            model.remove(shot.id)
         }
         .alert("Couldn't save", isPresented: errorBinding) {
             Button("OK", role: .cancel) {}
@@ -186,7 +193,7 @@ struct BatchGroupingView: View {
         if let index, stacks[index].shots.count > 1 {
             Button("Make it an item of its own") { model.moveToNewItem(shot.id) }
         }
-        Button("Remove photo", role: .destructive) { model.remove(shot.id) }
+        Button("Remove photo", role: .destructive) { removingShot = shot }
         Button("Cancel", role: .cancel) {}
     }
 

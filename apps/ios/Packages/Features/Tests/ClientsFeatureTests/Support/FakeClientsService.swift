@@ -21,7 +21,8 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
     var codeFailure: APIFailure?
     /// The move call (1 for the first) that fails, with what it fails with.
     var moveFailure: (call: Int, failure: APIFailure)?
-    /// Runs inside `directory`, before it answers: a test changes the world mid-read with it.
+    /// Runs inside `directory`, after it read and before it answers: a test changes the world
+    /// mid-read with it, one call at a time (the fake is not made for calls that overlap).
     var duringDirectory: (@Sendable () async -> Void)?
     /// Runs inside `suggestedLetters`, before it answers.
     var duringSuggestion: (@Sendable () async -> Void)?
@@ -93,15 +94,18 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
 
     func directory() async throws(APIFailure) -> ClientDirectory {
         directoryCalls += 1
-        await duringDirectory?()
-        if let directoryFailure {
-            throw directoryFailure
-        }
-        return ClientDirectory(
+        // Read before `duringDirectory` runs: an answer on its way is as old as its read, so a
+        // change made meanwhile is not in it.
+        let answer = ClientDirectory(
             clients: clients.map(current),
             unsortedItemCount: items.count { $0.ownership == .unsorted },
             ownItemCount: items.count { $0.ownership == .own },
         )
+        await duringDirectory?()
+        if let directoryFailure {
+            throw directoryFailure
+        }
+        return answer
     }
 
     func create(_ details: ClientDetails, idempotencyKey: String) async throws(APIFailure) -> Client {

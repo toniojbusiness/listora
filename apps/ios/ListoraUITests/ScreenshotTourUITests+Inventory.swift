@@ -81,9 +81,7 @@ extension ScreenshotTourUITests {
     private func delistFailureTour(stack: E2EStack, status: XCUIElement) async throws {
         try await stack.injectEbayFault(action: "end", type: "reject", message: "The listing cannot be ended now.")
         app.buttons["marketplace.ebay.action.end"].tap()
-        let endButton = app.buttons["End: no longer available"].firstMatch
-        XCTAssertTrue(endButton.waitForExistence(timeout: 5))
-        endButton.tap()
+        XCTAssertTrue(app.confirmRemoval("end.notAvailable"), "ending the listing did not ask first")
         XCTAssertTrue(waitForLabel(of: status, "Couldn't end the listing. Tap Retry.", timeout: 60), status.label)
         try shot("33-item-delist-failed")
         try await stack.clearEbayFaults()

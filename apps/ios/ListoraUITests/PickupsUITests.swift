@@ -60,10 +60,7 @@ final class PickupsUITests: XCTestCase {
         let returned = app.buttons["pickups.returned.\(seed.listed.sku)"]
         try require(scroll(to: returned), "no Returned button on the listed item")
         returned.tap()
-        // The confirmation is a dialog: its button is found once for each of its layers.
-        let confirm = app.buttons["pickups.confirmReturn"].firstMatch
-        try require(confirm.waitForExistence(timeout: 5), "no confirmation before giving the item back")
-        confirm.tap()
+        try require(app.confirmRemoval("pickups.confirmReturn"), "no confirmation before giving the item back")
         let outcome = app.descendants(matching: .any)["pickups.outcome"]
         try require(scroll(to: outcome, down: true), "nothing said what the return did")
         try require(outcome.label.contains("\(listedCode) returned"), outcome.label)
@@ -137,10 +134,7 @@ final class PickupsUITests: XCTestCase {
         let returned = app.buttons["pickups.returned.\(seed.unlisted.sku)"]
         try require(scroll(to: returned), "no Returned button on the never-listed item")
         returned.tap()
-        // The confirmation is a dialog: its button is found once for each of its layers.
-        let confirm = app.buttons["pickups.confirmReturn"].firstMatch
-        try require(confirm.waitForExistence(timeout: 5), "no confirmation before giving the item back")
-        confirm.tap()
+        try require(app.confirmRemoval("pickups.confirmReturn"), "no confirmation before giving the item back")
         let undo = app.buttons["pickups.undo"]
         try require(scroll(to: undo, down: true), "nothing said what the return did")
 

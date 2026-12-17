@@ -161,6 +161,7 @@ final class PackCheckUITests: XCTestCase {
         app.buttons["sale.package.open"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["pack.packedBanner"].waitForExistence(timeout: 10))
         app.buttons["pack.unpack"].tap()
+        XCTAssertTrue(app.confirmRemoval("pack.unpack.confirm"), "unpacking did not ask first")
         XCTAssertTrue(app.buttons["pack.scanLabel"].waitForExistence(timeout: 10), "not unpacked")
         app.buttons["pack.end"].tap()
         let close = app.buttons["pack.close"]

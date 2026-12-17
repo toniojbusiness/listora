@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Button } from './Button.tsx';
-import { ConfirmDialog, Dialog } from './Dialog.tsx';
+import { ConfirmDialog, Dialog, RemovalDialog, isRemovalWord } from './Dialog.tsx';
 import { TextField } from './fields.tsx';
 
 // The page these tests draw on has no modal dialogs, so the dialog is simply open or not here.
@@ -174,6 +174,114 @@ describe('ConfirmDialog', () => {
     expect(confirm.className).toContain('ds-button-primary');
     await userEvent.click(confirm);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel', hidden: true }));
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+});
+
+describe('RemovalDialog', () => {
+  const draw = (busy = false) => {
+    const onConfirm = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <RemovalDialog
+        open
+        busy={busy}
+        title="Delete Client 3?"
+        message="Client 3 has no items, so no item changes. Nothing changes on your shops."
+        confirmLabel="Delete client"
+        keepLabel="Keep the client"
+        onConfirm={onConfirm}
+        onCancel={onCancel}
+      />,
+    );
+    const dialog = dialogElement();
+    return {
+      onConfirm,
+      onCancel,
+      dialog,
+      word: within(dialog).getByLabelText('Type the word remove to go ahead'),
+      confirm: within(dialog).getByRole<HTMLButtonElement>('button', {
+        name: 'Delete client',
+        hidden: true,
+      }),
+    };
+  };
+
+  it('says what will happen, and its button waits for the word "remove"', async () => {
+    const { dialog, word, confirm, onConfirm } = draw();
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
+    const message = document.getElementById(dialog.getAttribute('aria-describedby') ?? '');
+    expect(message?.textContent).toBe(
+      'Client 3 has no items, so no item changes. Nothing changes on your shops.',
+    );
+    expect(confirm.className).toContain('ds-button-destructive');
+    expect(confirm.disabled).toBe(true);
+    // A click on the button and Enter in the box do nothing before the word is there.
+    await userEvent.click(confirm);
+    await userEvent.type(word, 'remov{Enter}');
+    expect(confirm.disabled).toBe(true);
+    expect(onConfirm).not.toHaveBeenCalled();
+    await userEvent.type(word, 'e');
+    expect(confirm.disabled).toBe(false);
+    await userEvent.click(confirm);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the word in any capitals, with spaces or quotes around it, and nothing else', () => {
+    for (const typed of [
+      'remove',
+      'Remove',
+      'REMOVE',
+      '  remove ',
+      '"remove"',
+      '\u201cRemove\u201d',
+      'remove.',
+    ]) {
+      expect(isRemovalWord(typed), typed).toBe(true);
+    }
+    for (const typed of ['', 'remov', 'removed', 'remove it', 'delete', 'yes', 're move']) {
+      expect(isRemovalWord(typed), typed).toBe(false);
+    }
+  });
+
+  it('changes nothing on the keep button, Escape, or the close button', async () => {
+    const { dialog, onCancel, onConfirm } = draw();
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Keep the client', hidden: true }),
+    );
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Close', hidden: true }));
+    expect(onCancel).toHaveBeenCalledTimes(3);
+    expect(onConfirm).not.toHaveBeenCalled();
+  });
+
+  it('asks for the word again each time it opens', async () => {
+    const props = {
+      title: 'Delete this pickup?',
+      message: 'Nothing came in it, so no item changes.',
+      confirmLabel: 'Delete pickup',
+      onConfirm: vi.fn(),
+      onCancel: vi.fn(),
+    };
+    const { rerender } = render(<RemovalDialog open {...props} />);
+    await userEvent.type(screen.getByLabelText('Type the word remove to go ahead'), 'remove');
+    rerender(<RemovalDialog open={false} {...props} />);
+    rerender(<RemovalDialog open {...props} />);
+    expect(screen.getByLabelText('Type the word remove to go ahead')).toHaveProperty('value', '');
+    expect(
+      within(dialogElement()).getByRole('button', { name: 'Delete pickup', hidden: true }),
+    ).toHaveProperty('disabled', true);
+  });
+
+  it('starts nothing twice and cannot be cancelled while it runs', async () => {
+    const { dialog, confirm, onConfirm, onCancel } = draw(true);
+    expect(confirm.getAttribute('aria-busy')).toBe('true');
+    await userEvent.click(confirm);
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Keep the client', hidden: true }),
+    );
     fireEvent(dialog, new Event('cancel', { cancelable: true }));
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onCancel).not.toHaveBeenCalled();

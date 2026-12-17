@@ -35,9 +35,7 @@ final class ListingFlowUITests: XCTestCase {
         // eBay refuses the delist: the failure is shown, with Retry.
         try await stack.injectEbayFault(action: "end", type: "reject", message: "The listing cannot be ended now.")
         end.tap()
-        let endButton = app.buttons["End: no longer available"].firstMatch
-        XCTAssertTrue(endButton.waitForExistence(timeout: 5))
-        endButton.tap()
+        XCTAssertTrue(app.confirmRemoval("end.notAvailable"), "ending the listing did not ask first")
         XCTAssertTrue(waitForLabel(of: status, "Couldn't end the listing. Tap Retry.", timeout: 60), status.label)
         keepScreenshot("Delist failed")
 

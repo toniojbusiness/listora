@@ -5,7 +5,7 @@ import SwiftUI
 /// then the result, including the marketplaces whose access the seller must still remove.
 struct DeleteAccountView: View {
     @Bindable var model: AccountDeletionModel
-    @State private var isConfirming = false
+    @State private var deletion: RemovalConfirmation?
 
     var body: some View {
         ScrollView {
@@ -28,23 +28,17 @@ struct DeleteAccountView: View {
             if case .deleted = model.phase {
                 EmptyView()
             } else {
-                Button("Delete my account", systemImage: "trash", role: .destructive) { isConfirming = true }
-                    .buttonStyle(.listora(.destructive, size: .large))
-                    .loading(model.phase == .deleting)
-                    .disabled(model.phase == .deleting)
-                    .accessibilityIdentifier("account.delete")
-                    .confirmationDialog(
-                        "Delete your Listora account?",
-                        isPresented: $isConfirming,
-                        titleVisibility: .visible,
-                    ) {
-                        Button("Delete my account", role: .destructive) { Task { await model.delete() } }
-                            .accessibilityIdentifier("account.delete.confirm")
-                        Button("Keep my account", role: .cancel) {}
-                    } message: {
-                        Text("This can't be undone.")
-                    }
+                Button("Delete my account", systemImage: "trash", role: .destructive) {
+                    deletion = SettingsRemovals.deleteAccount
+                }
+                .buttonStyle(.listora(.destructive, size: .large))
+                .loading(model.phase == .deleting)
+                .disabled(model.phase == .deleting)
+                .accessibilityIdentifier("account.delete")
             }
+        }
+        .removalConfirmation($deletion) { _ in
+            Task { await model.delete() }
         }
         .onDisappear {
             if case .failed = model.phase {
