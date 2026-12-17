@@ -3,7 +3,11 @@ name: Deploy personal
 # Deploys the personal environment with scripts/deploy-personal.sh --ci (infra/README.md,
 # Deploying from GitHub): after every push to main whose server checks passed, and by hand from the
 # Actions tab. The server checks are CI's jobs that cover the server (SERVER_CHECKS below); the
-# iPhone checks do not hold a server deploy back, because nothing they test ships with it. AWS access is short-lived OIDC role assumption; no AWS keys are stored in GitHub.
+# iPhone checks do not hold a server deploy back, because nothing they test ships with it. They
+# count when they passed in main's own run for the commit, or in the run of the pull request
+# merged as that commit, for the same files changed from the same commit (the proof below): then
+# the deploy starts without waiting for main's run to repeat them. AWS access is short-lived
+# OIDC role assumption; no AWS keys are stored in GitHub.
 # The deploy role trusts only this workflow file, on this repository's main branch, in the
 # protected `personal` GitHub environment: renaming the file needs the deploy-access stack
 # redeployed first (infra/README.md). scripts/deploy-personal.sh --profile <profile> from a Mac
@@ -32,12 +36,26 @@ jobs:
     permissions:
       contents: read
       checks: read
+      # Finds the pull request merged as the commit.
+      pull-requests: read
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
     steps:
       # The pushed commit (or main's head, by hand), once CI's server checks passed for it, and
       # unless main has moved past it: the newer commit's own run deploys that, so an older one
       # never replaces it. A server check that fails fails this job, so nothing deploys.
+      #
+      # The checks passed for the commit when either is true:
+      # - every one of SERVER_CHECKS passed in main's own CI run for it;
+      # - none of them has failed there, and the pull request merged as this commit carries the
+      #   proof, passed: CI's `server` job, whose name holds the tree its run tested and the
+      #   commit that tree changes (.github/workflows/ci.yml). Its run tested GitHub's merge of
+      #   the branch into main, so when main had not moved between that run and the merge, the
+      #   name is this commit's tree on this commit's parent: the same files, changed from the
+      #   same commit, already passed the same checks, and main's run would only repeat them.
+      #   When main had moved, the names differ and main's run is waited for.
+      # The match is on the tree, which is the files themselves: no commit name, branch name, or
+      # pull request number can stand in for it.
       - name: Wait for the server checks, then pick the commit
         id: pick
         env:
@@ -49,6 +67,22 @@ jobs:
             Backend check (Linux)
             Application image build and smoke test (Linux)
         run: |
+          # The newest run of a check for a commit, from this repository's CI.
+          check_state() { # <commit> <check name>
+            gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$1/check-runs" \
+              -f check_name="$2" -f filter=latest \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")][0] | "\(.status) \(.conclusion)"'
+          }
+          # What is being released: the commit's tree, and the commit it changes (its first
+          # parent), and the name CI's `server` job has for them.
+          content=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SHA" \
+            --jq '"\(.tree.sha) \(.parents[0].sha)"')
+          tree=${content% *}
+          base=${content#* }
+          proof="Server checks (tree $tree on $base)"
+          # The head of the pull request merged as this commit (none for a direct push).
+          pull_heads=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
+            --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\") | .head.sha")
           while :; do
             # Once main has moved past this commit, the newer commit's run deploys it (and CI
             # cancels this commit's superseded run, so its checks may never finish).
@@ -60,10 +94,7 @@ jobs:
             pending=0
             while IFS= read -r check; do
               [ -n "$check" ] || continue
-              # The newest run of the check for this commit, from this repository's CI.
-              state=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" \
-                -f check_name="$check" -f filter=latest \
-                --jq '[.check_runs[] | select(.app.slug == "github-actions")][0] | "\(.status) \(.conclusion)"')
+              state=$(check_state "$SHA" "$check")
               case "$state" in
                 'completed success') ;;
                 completed*)
@@ -72,7 +103,16 @@ jobs:
                 *) pending=1 ;;
               esac
             done <<<"$SERVER_CHECKS"
-            [ "$pending" = 0 ] && break
+            if [ "$pending" = 0 ]; then
+              echo "The server checks passed for $SHA in main's own run."
+              break
+            fi
+            for pull_head in $pull_heads; do
+              if [ "$(check_state "$pull_head" "$proof")" = 'completed success' ]; then
+                echo "'$proof' passed on the pull request (its head $pull_head): the same files, changed from the same commit, so main's run is not waited for."
+                break 2
+              fi
+            done
             sleep 30
           done
           head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)

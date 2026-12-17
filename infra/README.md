@@ -610,7 +610,36 @@ that commit (`Detect changed areas`, `Backend check (Linux)`, and
 `Application image build and smoke test (Linux)`; the iPhone checks test nothing that ships with
 the server, so they never hold a deploy back), fails without deploying when one of them fails,
 deploys the commit unless `main` has moved past it (the newer commit's run deploys that), and runs one
-deploy at a time without ever cancelling one that started. Its one deploy step is
+deploy at a time without ever cancelling one that started.
+
+**When the server checks have passed for a commit.** Either in `main`'s own CI run for it, or in
+the run of the pull request merged as it, when that run tested the same files changed from the
+same commit. CI's `server` job is the proof: it passes only when the three server checks passed,
+and its name, `Server checks (tree <tree> on <commit>)`, holds the tree its run checked out and
+that tree's first parent. A pull request's run checks out GitHub's merge of the branch into
+`main`; the gate (the `Pick the commit` job) reads the tree and the first parent of the commit on
+`main` and asks the head of the pull request merged as that commit for the check with exactly
+that name. So:
+
+- the match is on the files, not on a name: a squash merge gives the commit on `main` another
+  id than anything the pull request ran on, and the tree is the same only when every file is;
+- when `main` had not moved between the pull request's run and the merge, the names are equal,
+  and the deploy starts within the minute instead of after `main`'s run (about 10 minutes);
+- when `main` had moved, the pull request tested other files or the same change on another
+  commit, the name is not there, and the gate waits for `main`'s run, as it always did;
+- a change that never passed is never released: a failed, cancelled, or unfinished check is not
+  a proof, a re-run counts by its newest result, and only the pull request merged as this very
+  commit is asked;
+- nothing is released from a red `main`: a server check that has failed in `main`'s own run for
+  the commit stops the deploy first, whatever the pull request showed;
+- the migration order rule holds: the static job of every run checks its migrations against
+  the first parent of the commit it checked out, the commit in the name, so the pull request's
+  run made the comparison `main`'s run makes, with the commit before this one. (It also checks
+  them against the base branch as it is when the job runs, which after the merge holds the
+  change itself; that comparison alone would let a re-run after the merge pass.)
+
+`infra/src/release-gate.test.ts` runs the gate's own shell against a fake GitHub for each of
+these, and CI's naming step in a real repository. Its one deploy step is
 `scripts/deploy-personal.sh --ci`: the full deploy, with the same checks, health check, smoke
 test, and rollback, using the AWS credentials of the role the job assumes through OIDC (no AWS
 keys exist in GitHub). With `--ci` the script:

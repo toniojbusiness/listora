@@ -185,6 +185,7 @@ do not run CI, so one commit never runs twice. Its jobs:
 | `Backend unit tests (Linux)`                      | Linux              | Always                                                             |
 | `Backend integration tests (Linux, shard N of 2)` | Linux, two of them | Always                                                             |
 | `Backend check (Linux)`                           | Linux              | Always; passes when every backend job passed                       |
+| `Server checks (tree <tree> on <commit>)`         | Linux              | Always; passes when every server check passed, and names its files |
 | `Web app (Linux)`                                 | Linux              | Every push to `main`; a pull request only when a web input changed |
 | `Application image build and smoke test (Linux)`  | Linux              | Only when an image input changed; otherwise a passing no-op        |
 | `iOS lint (Linux)`                                | Linux              | Only when an iOS input changed; otherwise skipped                  |
@@ -223,8 +224,9 @@ each line it changed.
 The backend check is `npm run check` split into jobs that run side by side, so its result takes
 about the longest of them instead of all of them in a row (about 18 minutes in one job before,
 October 2026). The static job checks the migration order (`scripts/check-migration-order.sh`:
-every migration a pull request adds sorts after the newest on its base branch, and on `main`
-after the newest before the push; [architecture.md](docs/architecture.md#6-data-model)), then
+every migration a pull request adds sorts after the newest on its base branch, on `main`
+after the newest before the push, and in every run after the newest on the first parent of the
+commit it checked out; [architecture.md](docs/architecture.md#6-data-model)), then
 runs `npm run check:static` (format, lint, type check, the API contract check with the Swift
 that comes with the runner image, and the infra synth). The unit job runs `npm run test:unit`.
 Each integration shard installs PostgreSQL 18 from the PGDG apt repository, runs
@@ -233,6 +235,22 @@ Each integration shard installs PostgreSQL 18 from the PGDG apt repository, runs
 of the test files, `npm run test:integration -- --shard=<n>/2`. `Backend check (Linux)` sums them
 up, and is the server check Deploy personal waits for. Every job installs with
 `.github/actions/npm-ci` (Node from `.nvmrc`, then `npm ci`).
+
+**The server checks run once (December 2026).** The server checks are `Detect changed areas`,
+`Backend check (Linux)`, and the image job. `Server checks (tree <tree> on <commit>)` sums them
+up under a name that says what the run tested: the tree of the commit every job checked out
+(its files, whatever the commit is called) and the commit that tree changes, its first parent.
+A pull request's run checks out GitHub's merge of the branch into `main`, so its name holds the
+files `main` gets if the pull request is merged before `main` moves, on the commit `main` is at.
+When it is merged, Deploy personal asks the pull request for the check named after the tree and
+parent of the new commit on `main`: found and passed, the same files changed from the same
+commit already passed every server check, and the deploy starts without waiting for `main`'s
+run to repeat them (about 10 minutes sooner; of the 15 pull requests merged before this rule,
+10 were merged before `main` moved). When `main` had moved between the pull request's run and the merge, the
+merged files are not the ones that were tested, no check has that name, and the deploy waits for
+`main`'s run as before. `main`'s own run still runs every job, and a server check that fails
+there stops the deploy, whatever the pull request showed
+([infra/README.md](infra/README.md#deploying-from-github)).
 
 `Web app (Linux)` runs the web app's tests (`npm run test:web`), builds it with the bundle guard
 (`npm run web:build`), then runs its browser tests on Chromium, WebKit, and Firefox against the local stack
