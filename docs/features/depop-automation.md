@@ -296,7 +296,8 @@ mark "Item info added"), a while after they show as added and **over what the fo
    mark the form is filled anyway).
 3. It fills the description, the category (searched for by the product type, then by the category
    for a common name such as "Other", and picked in its group), the size, the brand, the
-   condition, the item details, and the price, and turns Boost off.
+   condition, the item details, and the price, and turns Boost off. An open picker's options
+   are waited for 10 seconds (`OPTIONS_MS`), not the step's whole time.
 4. It reads every field back: the description to the letter, each pick by what its picker shows,
    the price as an amount, Boost off. A field Depop emptied or changed since is filled again
    after 1.5 seconds (`SETTLE_MS`, so Depop's fill is done), at most twice (`FILLS`), and the
@@ -512,7 +513,10 @@ paid (the receipts' totals to the cent) and with its sold listing, and whether i
 listings marked as sold have no receipt and were left out. Her data stays off the repository:
 the tests use invented receipts in the fake's real shape.
 
-Still to verify: a run on the iPhone itself (the web API's reads from the app's web view).
+Still to verify: a run on the iPhone itself (the web API's reads from the app's web view); and
+the fill order of 2026-12-17 (photos first, the read-back, the second try) on Depop's own form:
+it is proved on the fake Depop, through the phone runtime, and its read-back on the 18 recorded
+real forms, and no listing has been posted with it on Depop yet.
 
 When the live site differs, the step stops before it sends anything and the user does it, so a
 change can never cause a false success. The run logs what the page has instead
