@@ -358,8 +358,12 @@ describe('the Today summary (real Postgres)', () => {
 
     it("says the fact and never Listora's own problem behind it", async () => {
       const accountId = await harness.account();
+      // Last checked at a moment whose own digits hold the count of failed checks, :40.400, as
+      // one in twenty moments do: the card says when, and that is not the count.
+      const checked = ago(3 * DAY + HOUR);
+      checked.setUTCSeconds(40, 400);
       const failing = await shop(accountId, 'depop', {
-        checked: ago(3 * DAY + HOUR),
+        checked,
         failing: { code: 'element_missing', times: 40 },
       });
       const working = await harness.account();
@@ -378,10 +382,14 @@ describe('the Today summary (real Postgres)', () => {
         same?.action.label,
       ]);
       expect(same?.id).toBe(`sales_unchecked:${fine}`);
-      // Its own id aside, which is random and can hold any digits.
-      expect(JSON.stringify(told).replaceAll(failing, '')).not.toMatch(
-        /element_missing|internal words|failing|40/,
-      );
+      // Everything the card holds but its own id, which is random, and the moment of the last
+      // check, which is a time and no words: either can hold any digits, the count of failed
+      // checks (40) among them, as in 01:42:40.988.
+      expect(told?.lastCheckedAt).toEqual(checked);
+      const words = JSON.stringify(told, (key, value: unknown) =>
+        key === 'lastCheckedAt' ? undefined : value,
+      ).replaceAll(failing, '');
+      expect(words).not.toMatch(/element_missing|internal words|failing|40/);
     });
 
     it('has none for a shop that waits for the seller, one not linked by signing in, or sales Listora does not check', async () => {
