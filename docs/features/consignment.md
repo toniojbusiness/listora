@@ -219,10 +219,10 @@ line per sold item, `consignment_statement_line_sale_item_key`).
   `createExpense` under the category `Supplies`. `getSuppliesLog` reads a month's expenses of
   that category, whatever its case (`categorySpendRows`): the entries, their total, the days
   supplies were bought on, and, over the year up to the month's end, the last restock day and
-  the average gap between restock days. In the app a tap on a purchase opens it to change
-  (`replaceExpense`, kept under the same category): the Add sheet filled in, "Save changes" off
-  until something differs, and a line that the change is in her Listora records and take-home
-  only.
+  the average gap between restock days. In the app a tap on a purchase, and on the website the
+  Edit beside it, opens it to change (`replaceExpense`, kept under the same category): the Add
+  form filled in, "Save changes" off until something differs, and a line that the change is in
+  her Listora records and take-home only.
 - **Take-home** (`getTakeHome`, `takeHome`): what the seller keeps of the clients' items sold
   in the month, plus the profit of the seller's own and unsorted items (their net less their
   cost), minus the month's supplies. A sale counts in the month it sold, paid out or not; the

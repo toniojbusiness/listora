@@ -594,6 +594,63 @@ test("the supplies log adds a purchase under the log's category and deletes one 
   expect(changes()[0]?.typedRemoval).toBeNull();
 });
 
+test('a supplies purchase opens with Edit as it is, and a change is saved under the same category', async () => {
+  // A purchase on the first of the month shown, so its day is in the month whenever this runs.
+  const first = {
+    id: 'expense-1',
+    incurredOn: `${thisMonth}-01`,
+    category: 'Supplies',
+    description: 'Poly mailers',
+    amount: usd(12_00),
+    createdAt: `${thisMonth}-01T15:00:00Z`,
+  };
+  let log = supplies({ month: thisMonth, entries: [first] });
+  const { user, changes } = await openMoney('/money/supplies', ({ method, path, body }) => {
+    if (method === 'GET' && path === '/v1/consignment/supplies') return Response.json(log);
+    if (method === 'PUT' && path === '/v1/expenses/expense-1') {
+      const changed = { ...first, ...(body as object) };
+      log = supplies({ month: thisMonth, entries: [changed], total: usd(14_00) });
+      return Response.json(changed);
+    }
+    return undefined;
+  });
+  expect((await screen.findByText('Poly mailers')).closest('li')?.textContent).toContain('$12.00');
+
+  await user.click(screen.getByRole('button', { name: /^Edit Poly mailers/ }));
+  const edit = within(screen.getByRole('dialog', { name: 'Edit supplies' }));
+  // It opens as it is, with nothing to save, and says what a change does.
+  expect(edit.getByLabelText('Bought on')).toHaveProperty('value', `${thisMonth}-01`);
+  expect(edit.getByLabelText('What you bought')).toHaveProperty('value', 'Poly mailers');
+  expect(edit.getByRole('button', { name: 'Save changes' })).toHaveProperty('disabled', true);
+  expect(
+    edit.getByText(
+      'Saving changes this purchase in your Listora records and your take-home. Nothing changes on a shop.',
+    ),
+  ).toBeDefined();
+  expect(changes()).toEqual([]);
+
+  await user.clear(edit.getByLabelText('Amount'));
+  await user.type(edit.getByLabelText('Amount'), '14.00');
+  await user.click(edit.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Edit supplies' })).toBeNull();
+  });
+  expect((await screen.findByText('Poly mailers')).closest('li')?.textContent).toContain('$14.00');
+  expect(changes()).toHaveLength(1);
+  expect(changes()[0]).toMatchObject({
+    method: 'PUT',
+    path: '/v1/expenses/expense-1',
+    body: {
+      incurredOn: `${thisMonth}-01`,
+      category: 'Supplies',
+      description: 'Poly mailers',
+      amount: { amountCents: 1400, currency: 'USD' },
+    },
+  });
+  // A change removes nothing, so it carries no typed word.
+  expect(changes()[0]?.typedRemoval).toBeNull();
+});
+
 test('an empty supplies log of an earlier month says what to add, and asks for the day', async () => {
   const before = shiftMonth(thisMonth, -1);
   const { user } = await openMoney(`/money/supplies?month=${before}`, ({ path }) =>

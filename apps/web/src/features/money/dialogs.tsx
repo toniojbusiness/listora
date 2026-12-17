@@ -297,36 +297,50 @@ export function PayStatementDialog({
 }
 
 /**
- * A supplies purchase: the day (within the month shown, never after today), what was bought,
- * and what it cost. It is recorded as an expense under the log's category.
+ * A supplies purchase, new or one she opened to change: the day (within the month shown, never
+ * after today), what was bought, and what it cost. It is recorded as an expense under the
+ * log's category; changing one changes Listora's records only, and the form says so.
  */
 export function AddSupplyDialog({
   open,
   onClose,
   supplies,
+  editing,
 }: {
   readonly open: boolean;
   readonly onClose: () => void;
   /** The log the purchase goes into: its month, its category, its currency. */
   readonly supplies: SuppliesLog;
+  /** The purchase being changed; left out for a new one. */
+  readonly editing?: SuppliesLog['entries'][number];
 }) {
   const actions = useMoneyActions();
   const formId = useId();
   const today = todayIn(sellerTimeZone());
   const { month } = supplies;
-  // Today for the month that contains today; else the seller picks the day of that month.
-  const [day, setDay] = useState(monthOfDay(today) === month ? today : '');
-  const [what, setWhat] = useState('');
-  const [cents, setCents] = useState<number | null>(null);
+  // The purchase's own day, what, and cost when one is being changed. For a new one: today for
+  // the month that contains today; else the seller picks the day of that month.
+  const [day, setDay] = useState(
+    editing === undefined ? (monthOfDay(today) === month ? today : '') : editing.incurredOn,
+  );
+  const [what, setWhat] = useState(editing?.description ?? '');
+  const [cents, setCents] = useState<number | null>(editing?.amount?.amountCents ?? null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string>();
   const [dayProblem, setDayProblem] = useState<string>();
   // One key per form as opened, so a retry after a lost answer records the purchase once.
   const [key] = useState(actions.newKey);
 
+  // Nothing to save until there is an amount and, for a purchase being changed, a change.
+  const changed =
+    day !== editing?.incurredOn ||
+    what.trim() !== (editing.description ?? '') ||
+    cents !== (editing.amount?.amountCents ?? null);
+  const ready = cents !== null && cents > 0 && changed;
+
   const save = (event: SyntheticEvent): void => {
     event.preventDefault();
-    if (saving || cents === null || cents <= 0) return;
+    if (saving || cents === null || cents <= 0 || !changed) return;
     // A day in the month shown and not after today, compared as text: no day is counted.
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || monthOfDay(day) !== month || day > today) {
       setDayProblem(`Choose a day in ${monthTitle(month)}, today or earlier.`);
@@ -336,19 +350,19 @@ export function AddSupplyDialog({
     const description = what.trim();
     setSaving(true);
     setFailure(undefined);
-    actions
-      .addSupply(
-        {
-          incurredOn: day,
-          category: supplies.category,
-          amount: { amountCents: cents, currency: supplies.total.currency },
-          ...(description === '' ? {} : { description }),
-        },
-        key,
-      )
+    const purchase = {
+      incurredOn: day,
+      category: supplies.category,
+      amount: { amountCents: cents, currency: supplies.total.currency },
+      ...(description === '' ? {} : { description }),
+    };
+    (editing === undefined
+      ? actions.addSupply(purchase, key)
+      : actions.changeSupply(editing.id, purchase)
+    )
       .then(
         () => {
-          toast('Supplies added', { tone: 'success' });
+          toast(editing === undefined ? 'Supplies added' : 'Supplies changed', { tone: 'success' });
           onClose();
         },
         (problem: unknown) => {
@@ -364,7 +378,7 @@ export function AddSupplyDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title="Add supplies"
+      title={editing === undefined ? 'Add supplies' : 'Edit supplies'}
       busy={saving}
       actions={
         <>
@@ -373,13 +387,13 @@ export function AddSupplyDialog({
           </Button>
           <Button
             variant="primary"
-            icon="plus"
+            icon={editing === undefined ? 'plus' : 'check'}
             type="submit"
             form={formId}
             loading={saving}
-            disabled={cents === null || cents <= 0}
+            disabled={!ready}
           >
-            Add supplies
+            {editing === undefined ? 'Add supplies' : 'Save changes'}
           </Button>
         </>
       }
@@ -412,6 +426,12 @@ export function AddSupplyDialog({
           onChange={setCents}
           currency={supplies.total.currency}
         />
+        {editing === undefined ? null : (
+          <p className="money-words">
+            Saving changes this purchase in your Listora records and your take-home. Nothing changes
+            on a shop.
+          </p>
+        )}
         {failure === undefined ? null : (
           <Banner tone="danger" title="Not saved">
             {failure}
