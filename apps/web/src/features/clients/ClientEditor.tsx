@@ -1,7 +1,10 @@
 // Adding a client, or editing one: the name, the letters their codes start with, their color,
 // when they want updates, how to reach them, and how they are paid (the iPad's ClientEditorView
 // and ClientEditorModel). The letters are suggested from the name until she types her own, and
-// letters another client has are warned about as they are typed. Nothing is saved until Save.
+// letters another client has are warned about as they are typed. Editing a client also has its
+// next code: the code its codes go on from, which she can set herself or leave to follow the
+// highest code on its items (docs/features/clients.md, "A next code the seller set"). Nothing
+// is saved until Save.
 import { useEffect, useRef, useState } from 'react';
 
 import { newIdempotencyKey } from '../../api/client.ts';
@@ -27,6 +30,7 @@ import {
   checkEmail,
   checkLetters,
   checkName,
+  checkNextCode,
   checkPayout,
   checkPhone,
   countOf,
@@ -111,6 +115,8 @@ export function ClientEditor({
   const [email, setEmail] = useState(editing?.email ?? '');
   const [payoutLabel, setPayoutLabel] = useState(editing?.payoutMethod?.label ?? '');
   const [payoutHandle, setPayoutHandle] = useState(editing?.payoutMethod?.handle ?? '');
+  /** The code she set the next code to, as typed; empty while it follows the items. */
+  const [nextCode, setNextCode] = useState(editing?.nextCodeSet ?? '');
 
   /** She typed letters of her own, so the name no longer changes them. */
   const [lettersAreTyped, setLettersAreTyped] = useState(false);
@@ -202,6 +208,27 @@ export function ClientEditor({
     return '2 to 4 letters, usually the initials.';
   })();
 
+  // The next code is checked in the letters as they will be saved.
+  const nextCodeCheck = checkNextCode(nextCode, typed ?? editing?.codeLetters ?? '');
+  const nextCodeTyped = valueOf(nextCodeCheck);
+  /** True when Save has a next code to set or to take away. */
+  const nextCodeChanged =
+    editing !== undefined && (!nextCodeCheck.ok || nextCodeTyped !== editing.nextCodeSet);
+  const nextCodeHint = ((): string | undefined => {
+    if (editing === undefined) return undefined;
+    if (nextCodeTyped === undefined) {
+      const follows =
+        editing.nextCodeSet === undefined
+          ? `The next item takes ${editing.nextCode}.`
+          : 'The next code will follow the highest code on their items again.';
+      return `${editing.nextCodeSet === undefined ? (editing.nextCodeNote ?? follows) : follows} Type a code to go on from it instead.`;
+    }
+    if (nextCodeTyped === editing.nextCodeSet) {
+      return `${editing.nextCodeNote ?? `The next item takes ${editing.nextCode}.`} Clear this to follow the highest code on their items again.`;
+    }
+    return `The next item takes ${nextCodeTyped}, or the first code after it that is not in use.`;
+  })();
+
   /** The details as they would be saved with these letters; undefined while a field is wrong. */
   const detailsWith = (codeLetters: string): ClientDetails | undefined => {
     if (!nameCheck.ok || !phoneCheck.ok || !emailCheck.ok || !payoutCheck.ok) return undefined;
@@ -237,7 +264,9 @@ export function ClientEditor({
     now.email !== saved.email ||
     now.payoutMethod?.label !== saved.payoutMethod?.label ||
     now.payoutMethod?.handle !== saved.payoutMethod?.handle;
-  const hasChanges = editing === undefined || details === undefined || differs(editing, details);
+  const detailsChanged =
+    editing === undefined || details === undefined || differs(editing, details);
+  const hasChanges = detailsChanged || nextCodeChanged;
 
   const title = editing === undefined ? 'New client' : clientLabel(editing);
 
@@ -269,7 +298,7 @@ export function ClientEditor({
         // No letters came: the field says to type them.
       }
     }
-    if (!hasChanges || sent === undefined) {
+    if (!hasChanges || sent === undefined || !nextCodeCheck.ok) {
       setBusy(undefined);
       return;
     }
@@ -283,12 +312,23 @@ export function ClientEditor({
           }),
         );
       } else {
-        unwrap(
-          await api.PUT('/v1/clients/{clientId}', {
-            params: { path: { clientId: editing.id } },
-            body: sent,
-          }),
-        );
+        if (detailsChanged) {
+          unwrap(
+            await api.PUT('/v1/clients/{clientId}', {
+              params: { path: { clientId: editing.id } },
+              body: sent,
+            }),
+          );
+        }
+        // The next code is its own call: saving the details never changes it.
+        if (nextCodeChanged) {
+          unwrap(
+            await api.PUT('/v1/clients/{clientId}/next-code', {
+              params: { path: { clientId: editing.id } },
+              body: nextCodeCheck.value === undefined ? {} : { code: nextCodeCheck.value },
+            }),
+          );
+        }
       }
       await changed();
       setBusy(undefined);
@@ -398,6 +438,22 @@ export function ClientEditor({
               <Banner tone="warning" title="Those letters are taken">
                 {lettersClash}
               </Banner>
+            )}
+            {editing === undefined ? null : (
+              <TextField
+                label="Next code"
+                name="client-next-code"
+                value={nextCode}
+                placeholder={editing.nextCode}
+                hint={nextCodeHint}
+                error={shown(messageOf(nextCodeCheck))}
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                onChange={(event) => {
+                  setNextCode(event.target.value);
+                }}
+              />
             )}
           </Stack>
           <ClientColorPicker
