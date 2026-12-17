@@ -87,6 +87,7 @@ describe('Vinted automation adapter on the fake Vinted site', () => {
   });
 
   afterEach(() => {
+    site.wardrobeTextLength = null;
     site.clearFaults();
     sessions.challenges.length = 0;
     login = 'Vinted-Test.Shop';
@@ -245,6 +246,40 @@ describe('Vinted automation adapter on the fake Vinted site', () => {
       expect(reads).not.toContain('/api/v2/items/6002');
       const second = await adapter.listListings('2', ctx());
       expect(second).toMatchObject({ next: null, listings: [{ externalListingId: '6003' }] });
+    });
+
+    it("never takes a held listing's text from the wardrobe's list, even where the list shows a part of it", async () => {
+      site.items = [
+        item('6501', {
+          title: 'Wool coat, camel',
+          description: 'Lined, with deep pockets and a belt.\n\nJR021',
+        }),
+      ];
+      // A list that shows the start of each text, which would cut the code line off.
+      site.wardrobeTextLength = 12;
+      const from = site.requests.length;
+      const page = await adapter.listListings(null, ctx(), ['6501']);
+      expect(page.listings).toMatchObject([
+        {
+          externalListingId: '6501',
+          fromList: true,
+          // What the list does show of it: its title and price now.
+          title: 'Wool coat, camel',
+          priceCents: 1800,
+          // Its text is left unsaid, so nothing Listora stores of it is replaced.
+          description: null,
+          details: { sku: null },
+        },
+      ]);
+      expect(page.ownPages).toBeUndefined();
+      expect(site.requests.slice(from).map((request) => request.path)).not.toContain(
+        '/api/v2/items/6501',
+      );
+      // Read on its own record (a listing Listora does not hold), the whole text comes.
+      const own = await adapter.listListings(null, ctx());
+      expect(own.listings).toMatchObject([
+        { externalListingId: '6501', description: 'Lined, with deep pockets and a belt.\n\nJR021' },
+      ]);
     });
 
     it('reads three new listings a call, goes on in the same wardrobe page, and names the ones it read', async () => {

@@ -149,6 +149,10 @@ Not on Vinted yet:
   checked: Vinted's reads carry no revision, which one read is recorded from. A listing she
   hides, deletes, or marks as sold in Vinted stays "Listed" in Listora until she ends it there,
   and one she relists by hand waits un-imported.
+- **A change she makes to a held listing's text or code line in Vinted** is not noticed: a
+  listing Listora holds is read from the wardrobe's list, whose text is never taken
+  ([imports.md](imports.md#a-listing-she-changed-on-the-shop)), since no real wardrobe has been
+  read to say whether the list shows the whole text. Its title and price follow the shop.
 - **A past sale whose listing looks unlike the item she has of that garment** (other photos
   and other words, and no code) is still a sold item of its own: nothing but a code or its
   looks says two listings are one garment ([imports.md](imports.md#measuring-doubles)).
@@ -254,7 +258,7 @@ API from the seller's settings page, on their iPhone, with GETs only
   first, `pagination.total_pages`), then each listing for sale's own item read
   (`/api/v2/items/<id>`) for its description, category id, and colours, three a call
   ([Pace](#pace)). A listing Listora has is taken from the wardrobe's record alone
-  (`fromList`). Hidden listings, drafts, and sold ones
+  (`fromList`), without its text (`fromWardrobe`). Hidden listings, drafts, and sold ones
   are not for sale; one reserved for a buyer is. The details (`pages/listing-details.ts`): the
   photos' `full_size_url`s, `brand_title` ("No brand" is none), `size_title`, the condition
   ("New with tags", "New without tags", "Very good" is pre-owned excellent, "Good",

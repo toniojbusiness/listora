@@ -434,7 +434,12 @@ the shop's own app, what Listora stores for the listing is what the shop shows n
   its own reference in Poshmark's SKU field, which no list shows: the stored line is taken out
   only when the text showed it at the last read.
 - **Only what the read shows.** A list that shows no text (`fromList` with no description)
-  changes neither the text nor the line.
+  changes neither the text nor the line. On Vinted a listing Listora holds is read from the
+  wardrobe's list, and its text is never taken from there, whatever the list's record carries
+  (`fromWardrobe`, vinted/scripts.ts): a list that showed only a part of the text would
+  otherwise replace the stored text and cut her code line off. So on Vinted a held listing's
+  title and price follow the shop, and its text and code line stay as its own record showed
+  them when it came in ([vinted.md](vinted.md#what-a-sellers-vinted-brings-in)).
 - **Never over her own change.** A listing with a change of hers that has not reached the shop
   yet (`desired_version` ahead of `applied_version`), with a change under way, or with a newer
   read, is left as it is, as for the price.
