@@ -25,6 +25,7 @@ import {
 import type { ConnectionRef, DesiredListingState, ListingContent } from '@listora/marketplaces';
 import {
   enqueueOperation,
+  isRemovalKind,
   isReadOnlyMarketplace,
   isWriteKind,
   readOnlyItemMessage,
@@ -36,6 +37,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { writeAudit } from '../audit.ts';
 import type { ConnectionsDependencies } from '../connections/routes.ts';
+import { confirmRemoval, endListingSays } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
@@ -326,7 +328,14 @@ export function registerListingActionRoutes(
   });
 
   contractRoute(app, deps, 'endListing', async ({ tenant, db, params, body, request }) =>
-    endListing(db, tenant, params.listingId, requestKey(request), views, body.reason),
+    endListing(db, tenant, params.listingId, requestKey(request), views, body.reason, (row) =>
+      // The first tap only says what ending does; the same tap again does it (confirm.ts).
+      confirmRemoval(deps, tenant, request, {
+        action: 'end_listing',
+        target: row.id,
+        says: endListingSays(marketplaceName(row.marketplace)),
+      }),
+    ),
   );
 
   contractRoute(app, deps, 'relistListing', async ({ tenant, db, params, request }) => {
@@ -385,7 +394,8 @@ async function prepareAction(
 /**
  * Ends an active listing (the item's screen, and an item given back to its client,
  * docs/features/pickups.md): the same checks as every action, then an `end` operation keyed by
- * `key`.
+ * `key`. `confirm` runs once the checks have passed and before anything is queued: the End
+ * listing tap's own "are you sure" (confirm.ts); a caller that asked her already passes none.
  */
 export async function endListing(
   db: DbExecutor,
@@ -394,8 +404,10 @@ export async function endListing(
   key: string,
   views: ListingViewContext,
   reason: ListingEndReason,
+  confirm?: (row: ListingRow) => Promise<void>,
 ) {
   const { trx, row } = await prepareAction(db, tenant, listingId, 'end', views);
+  await confirm?.(row);
   return queue(
     trx,
     tenant,
@@ -683,6 +695,11 @@ async function queue(
       listingId: row.id,
       idempotencyKey: `${ACTION_PREFIX[operation.kind]}:${requestKey}`,
       origin: 'user',
+      // Every action here is the seller's own tap: what lets an end take a listing off its
+      // shop (docs/features/shop-removal.md).
+      ...(isRemovalKind(operation.kind)
+        ? { cause: { type: 'seller_tap' as const, userId: tenant.userId } }
+        : {}),
     }),
   );
   await writeAudit(trx, tenant, {

@@ -203,7 +203,7 @@ describe('listing imports (real Postgres)', () => {
               sku: item.sku,
               title: 'Floral maxi dress',
               reason: 'photo',
-              why: 'A photo looks the same',
+              why: 'A photo looks the same. Choose it if this is the same garment: the listing joins it. Nothing changes on Depop.',
             },
           ],
         },

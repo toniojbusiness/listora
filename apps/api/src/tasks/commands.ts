@@ -5,10 +5,15 @@
  * a Retry, and is never counted as done).
  */
 import type { FieldError, UserTaskCompletion } from '@listora/api-contract';
-import type { DbTransaction } from '@listora/db';
+import type { DbTransaction, Marketplace } from '@listora/db';
 import { emailSaleOfTask } from '@listora/email-sales';
 import type { AdapterLookup } from '@listora/marketplaces';
-import { confirmOperationByUser, dismissOperationByUser } from '@listora/operations';
+import {
+  confirmOperationByUser,
+  dismissOperationByUser,
+  endStillForSale,
+  stillForSaleOf,
+} from '@listora/operations';
 
 import { writeAudit } from '../audit.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
@@ -43,7 +48,9 @@ function isKnownKind(kind: string): kind is KnownKind {
  * The user confirms they did the task. For a list task, the listing's URL (pasted, or shared
  * from the marketplace) links the listing first, so later tasks open the listing itself. A sale
  * email's confirm or review task records the sale the user confirmed (sale-email-tasks.ts),
- * which starts its auto-delist; `adapters` decide each delist.
+ * which starts its auto-delist; `adapters` decide each delist. A task that asks whether to end a
+ * listing still for sale ends it, as her own End listing would: `confirmEnd` is that tap's "are
+ * you sure" (../confirm.ts), asked only while the listing is still on its shop.
  */
 export async function completeUserTask(
   trx: DbTransaction,
@@ -51,6 +58,7 @@ export async function completeUserTask(
   taskId: string,
   completion: UserTaskCompletion,
   adapters: AdapterLookup,
+  confirmEnd?: (listing: { id: string; marketplace: Marketplace }) => Promise<void>,
 ): Promise<TaskRow> {
   const task = await openTask(trx, tenant, taskId);
   if (!isKnownKind(task.kind)) {
@@ -78,7 +86,34 @@ export async function completeUserTask(
       ? emailSaleOfTask(task.payload)
       : undefined;
   let saleId: string | null = null;
-  if (email !== undefined) {
+  const still =
+    task.kind === 'delist_manually' && operationId === null
+      ? stillForSaleOf(task.payload)
+      : undefined;
+  if (still !== undefined) {
+    const { listing_id: listingId, marketplace } = task;
+    if (listingId === null || marketplace === null) {
+      throw new Error(`task ${task.id} asks about a listing it does not name`);
+    }
+    // Her tap on the task: the listing is ended on its shop, and only now.
+    const ended = await engineCommand(() =>
+      endStillForSale(trx, {
+        accountId: tenant.accountId,
+        taskId: task.id,
+        listingId,
+        userId: tenant.userId,
+        confirm: () => confirmEnd?.({ id: listingId, marketplace }) ?? Promise.resolve(),
+      }),
+    );
+    await settleTask(trx, tenant, task.id, 'done');
+    if (ended !== null) {
+      await writeAudit(trx, tenant, {
+        ...(task.item_id === null ? {} : { itemId: task.item_id }),
+        action: 'listing.end_requested',
+        changes: { listingId, operationId: ended.id, reason: 'sold_elsewhere', taskId: task.id },
+      });
+    }
+  } else if (email !== undefined) {
     saleId = await finishSaleEmailTask(trx, tenant, task, email, completion, adapters);
     await settleTask(trx, tenant, task.id, 'done', saleId ?? undefined);
   } else if (operationId !== null) {

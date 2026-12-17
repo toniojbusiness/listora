@@ -2,6 +2,7 @@ import { inTransaction } from '@listora/db';
 import type { ObjectStorage } from '@listora/storage';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
+import { confirmRemoval } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import type { InvitesDependencies } from '../invites/routes.ts';
 import { deletePhotoObjects } from '../photos/stored-objects.ts';
@@ -28,6 +29,12 @@ export function registerAccountRoutes(app: FastifyInstance, deps: AccountRouteDe
    * marketplace grants, retrying until done (`@listora/accounts`).
    */
   contractRoute(app, deps, 'deleteAccount', async ({ tenant, identity, db, request }) => {
+    // The first tap only says what is deleted; the same tap again does it.
+    await confirmRemoval(deps, tenant, request, {
+      action: 'delete_account',
+      target: tenant.accountId,
+      says: 'This deletes your Listora account and everything in it for good. Nothing changes on your shops.',
+    });
     const { deleted, invitedEmail } = await inTransaction(db, async (trx) => {
       // Read first: deleting the account deletes the invite it was created from.
       const email = await invitedEmailOf(trx, tenant);

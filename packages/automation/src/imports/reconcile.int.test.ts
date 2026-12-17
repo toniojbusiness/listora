@@ -21,7 +21,12 @@ import {
   type Db,
   type NewInventoryItem,
 } from '@listora/db';
-import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
+import {
+  createMigratedDatabase,
+  insertAccount,
+  insertMember,
+  type MigratedDatabase,
+} from '@listora/db/testing';
 import { createMarketplaceAdapters, type AdapterLookup } from '@listora/marketplaces';
 import { enqueueOperation } from '@listora/operations';
 import { changeSale, recordSale } from '@listora/sales';
@@ -677,6 +682,13 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
     const before = site.requests.length;
     expect((await runPhoneOnce())?.purpose).toBe('listing_import');
     site.inject({ action: 'listings', fault: { type: 'bot_check' } });
+    // The pause before the read's second page (docs/features/sync.md) goes by.
+    await db
+      .updateTable('phone_work')
+      .set({ due_at: sql<Date>`now()` })
+      .where('account_id', '=', accountId)
+      .where('purpose', '=', 'listing_import')
+      .execute();
     expect(await runPhone()).toEqual(['listing_import']);
     expect(
       await db
@@ -899,6 +911,7 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
       idempotencyKey: crypto.randomUUID(),
       origin: 'user',
       delistRunId: null,
+      cause: { type: 'seller_tap', userId: await insertMember(db, accountId) },
     });
     await db.deleteFrom('phone_work').where('account_id', '=', accountId).execute();
     // The lost one was looked at two days ago; the others never.

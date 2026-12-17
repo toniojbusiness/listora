@@ -70,6 +70,7 @@ describe('the delist SLA', () => {
         saleId,
         marketplace: 'ebay',
         detectionSource: 'webhook',
+        soldAt: new Date(),
         items: [{ itemId: item.id, listingId: ebay }],
       },
       { adapters: harness.adapters },

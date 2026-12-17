@@ -40,7 +40,9 @@ listing's operations moved onto its `deleted_listing` row (`deleted_listing_id`;
 delete clears `listing_id`). The operations' events, browser sessions, and phone work stay with
 them. An operation still waiting for the seller is canceled first (reason `item_deleted`), since
 its task goes with the listing. Photos, analyses, tasks, and the item's own change history go with
-the item. It never changes a marketplace.
+the item. It never changes a marketplace. The first Delete only says what it does, and the same tap again
+does it ([shop-removal.md](shop-removal.md#before-anything-is-removed)); a draft that was never
+on a shop is deleted at once.
 
 Unlinking a marketplace keeps its listings' history the same way, on `deleted_listing` rows
 marked `reason = 'unlinked'` (and a `deleted_item` for each item only its import brought in),

@@ -12,7 +12,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { LocalTokenVault, SessionVault } from '@listora/connections';
 import { createInventoryItem, type Db } from '@listora/db';
-import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
+import {
+  createMigratedDatabase,
+  insertAccount,
+  insertMember,
+  type MigratedDatabase,
+} from '@listora/db/testing';
 import { createMarketplaceAdapters, type AdapterLookup } from '@listora/marketplaces';
 import { sampleListingContent } from '@listora/marketplaces/testing';
 import {
@@ -211,7 +216,12 @@ describe('room for the delist after a sale on the device (real Postgres, the pho
       db,
       kind === 'create'
         ? { ...base, kind, content: sampleListingContent() }
-        : { ...base, kind, desired: { status: 'ended' } },
+        : {
+            ...base,
+            kind,
+            desired: { status: 'ended' },
+            cause: { type: 'seller_tap', userId: await insertMember(db, accountId) },
+          },
     );
     return queued;
   }

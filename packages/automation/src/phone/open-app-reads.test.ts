@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_LIMITS } from '../profiles.ts';
+import { automationProfile, DEFAULT_LIMITS, LIST_READ, READING_LIMITS } from '../profiles.ts';
 import {
   OPEN_APP_READ_INTERVAL_MS,
   OPEN_APP_RUN_SHARE,
@@ -25,9 +25,11 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 const [MIN, MAX] = OPEN_APP_READ_INTERVAL_MS;
 
-const usage = (hour: [number, number], day: [number, number] = hour): RunUsage => ({
-  hour: { runs: hour[0], saleChecks: hour[1] },
-  day: { runs: day[0], saleChecks: day[1] },
+/** `[runs, sale checks, pages of the list]` in the hour and in the day. */
+type Used = [runs: number, saleChecks: number, listPages?: number];
+const usage = (hour: Used, day: Used = hour): RunUsage => ({
+  hour: { runs: hour[0], saleChecks: hour[1], listPages: hour[2] ?? 0 },
+  day: { runs: day[0], saleChecks: day[1], listPages: day[2] ?? 0 },
 });
 const NOTHING_USED = usage([0, 0]);
 
@@ -90,7 +92,7 @@ describe('how often an open app is read again', () => {
   });
 });
 
-describe("which reads fit in what is spare of the seller's runs", () => {
+describe("which reads fit in what is spare of the seller's runs, where each page of the list is a run", () => {
   const limits = DEFAULT_LIMITS;
   const hourShare = Math.floor(limits.runsPerHour * OPEN_APP_RUN_SHARE);
   const dayShare = Math.floor(limits.runsPerDay * OPEN_APP_RUN_SHARE);
@@ -180,6 +182,7 @@ describe("which reads fit in what is spare of the seller's runs", () => {
         return {
           runs: inWindow.length,
           saleChecks: inWindow.filter((run) => run.saleCheck).length,
+          listPages: inWindow.filter((run) => !run.saleCheck).length,
         };
       };
       const connectionId = randomUUID();
@@ -217,6 +220,138 @@ describe("which reads fit in what is spare of the seller's runs", () => {
       // A shop of up to nine pages has its listings read, a larger one only when the seller asks.
       if (pages <= 9) expect(listingReads).toBeGreaterThan(0);
       else expect(listingReads).toBe(0);
+    },
+  );
+});
+
+describe('which reads fit where a read of the listings is one visit (Depop and Poshmark)', () => {
+  const limits = READING_LIMITS;
+  const listRead = LIST_READ;
+  const hourShare = Math.floor(limits.runsPerHour * OPEN_APP_RUN_SHARE);
+  const dayShare = Math.floor(limits.runsPerDay * OPEN_APP_RUN_SHARE);
+  const listings = (pages: number, used: RunUsage, sales = true) =>
+    openAppReadsThatFit(used, { sales, listingPages: pages }, limits, listRead).listings;
+
+  it('is how Depop and Poshmark are read, and no other marketplace', () => {
+    const pages = { pagesPerHour: listRead.pagesPerHour, pagesPerDay: listRead.pagesPerDay };
+    expect(automationProfile('depop')).toMatchObject({ limits, listRead: pages });
+    expect(automationProfile('poshmark')).toMatchObject({ limits, listRead: pages });
+    for (const marketplace of ['mercari', 'ebay', 'vinted'] as const) {
+      expect(automationProfile(marketplace).listRead).toBeNull();
+    }
+    expect(automationProfile('mercari').limits).toEqual(DEFAULT_LIMITS);
+    expect([hourShare, dayShare]).toEqual([30, 200]);
+  });
+
+  it('takes one run for a read of any size, beside the sale checks', () => {
+    // 1,000 listings on Depop are 42 pages, 1,500 are 63: one run each, as one page is.
+    for (const pages of [1, 9, 42, 63]) expect(listings(pages, NOTHING_USED)).toBe(true);
+    // The hour's six sale checks keep their room: 23 runs, the check, the read, five to come.
+    expect(listings(63, usage([23, 0]))).toBe(true);
+    expect(listings(63, usage([24, 0]))).toBe(false);
+    // Where each page is a run, the same shop never fits in the same hour.
+    expect(
+      openAppReadsThatFit(NOTHING_USED, { sales: true, listingPages: 63 }, limits).listings,
+    ).toBe(false);
+  });
+
+  it("holds the pages to the hour's and the day's, every page counted, whoever asked", () => {
+    expect([listRead.pagesPerHour, listRead.pagesPerDay]).toEqual([90, 1_000]);
+    // A shop of 1,000 listings (42 pages) is read twice in an hour, not three times.
+    expect(listings(42, usage([2, 1, 42]))).toBe(true);
+    expect(listings(42, usage([4, 2, 84]))).toBe(false);
+    // A shop of 1,500 (63 pages) once: again when 27 or fewer of the hour's pages are left.
+    expect(listings(63, usage([2, 1, 63]))).toBe(false);
+    expect(listings(63, usage([2, 1, 28], [2, 1, 63]))).toBe(false);
+    expect(listings(63, usage([2, 1, 27], [2, 1, 63]))).toBe(true);
+    // The day: 15 whole reads of that shop, and no sixteenth.
+    expect(listings(63, usage([0, 0, 0], [28, 14, 14 * 63]))).toBe(true);
+    expect(listings(63, usage([0, 0, 0], [30, 15, 15 * 63]))).toBe(false);
+  });
+
+  it("reads a shop with more pages than the hour's once the hour held none", () => {
+    // 100 pages, as many as one read takes (2,400 Depop listings).
+    expect(listings(100, NOTHING_USED)).toBe(true);
+    expect(listings(100, usage([1, 0, 1]))).toBe(false);
+    expect(listings(100, usage([0, 0, 0], [3, 1, 100]))).toBe(true);
+  });
+
+  it('still asks for the sale check when the listings do not fit', () => {
+    expect(
+      openAppReadsThatFit(usage([4, 2, 84]), { sales: true, listingPages: 42 }, limits, listRead),
+    ).toEqual({ sales: true, listings: false });
+  });
+
+  it.each([
+    // The whole reads of a 16-hour day: the half of the day's runs kept for sale checks bounds
+    // a small shop's (two runs a read), the hour's and the day's pages a large one's.
+    { pages: 1, listings: 24, least: 50 },
+    { pages: 9, listings: 216, least: 50 },
+    { pages: 42, listings: 1_000, least: 20 },
+    { pages: 63, listings: 1_500, least: 14 },
+    { pages: 100, listings: 2_400, least: 9 },
+  ])(
+    'reads a shop of $listings listings ($pages pages) whole at least $least times in a 16-hour day of an open app, inside half of the runs and the pages, with every sale check made',
+    ({ pages, least }) => {
+      // Every run of the day, as the rate limit counts them, and every page of the list.
+      const runs: { at: number; saleCheck: boolean }[] = [];
+      const pageLoads: number[] = [];
+      const used = (now: number, windowMs: number) => {
+        const inWindow = runs.filter((run) => run.at > now - windowMs && run.at <= now);
+        return {
+          runs: inWindow.length,
+          saleChecks: inWindow.filter((run) => run.saleCheck).length,
+          listPages: pageLoads.filter((at) => at > now - windowMs && at <= now).length,
+        };
+      };
+      const connectionId = randomUUID();
+      const start = Date.UTC(2026, 11, 16, 8, 0, 0);
+      // A page every 22 seconds: Depop's longest pause, and two seconds to load it.
+      const pageMs = (automationProfile('depop').listRead?.pageGapMs[1] ?? 0) + 2_000;
+      expect(pageMs).toBe(22_000);
+      let lastCheck: Date | null = null;
+      let lastListings: Date | null = null;
+      let readingUntil = 0;
+      let skippedChecks = 0;
+      let listingReads = 0;
+      for (let now = start; now < start + 16 * HOUR; now += MINUTE) {
+        const cost = {
+          sales: openAppReadDue(connectionId, lastCheck, new Date(now)),
+          // Never a second read while one is under way.
+          listingPages:
+            now >= readingUntil && openAppReadDue(connectionId, lastListings, new Date(now))
+              ? pages
+              : null,
+        };
+        const fit = openAppReadsThatFit(
+          { hour: used(now, HOUR), day: used(now, DAY) },
+          cost,
+          limits,
+          listRead,
+        );
+        if (cost.sales && !fit.sales) skippedChecks += 1;
+        if (fit.sales) {
+          runs.push({ at: now, saleCheck: true });
+          lastCheck = new Date(now);
+        }
+        if (fit.listings) {
+          // One run for the read, and one for the check of the listings it no longer showed.
+          runs.push({ at: now, saleCheck: false }, { at: now, saleCheck: false });
+          for (let page = 0; page < pages; page += 1) pageLoads.push(now + page * pageMs);
+          readingUntil = now + pages * pageMs;
+          lastListings = new Date(now);
+          listingReads += 1;
+        }
+        expect(used(now, HOUR).runs).toBeLessThanOrEqual(hourShare);
+        expect(used(now, DAY).runs).toBeLessThanOrEqual(dayShare);
+        if (pages <= listRead.pagesPerHour) {
+          expect(used(now, HOUR).listPages).toBeLessThanOrEqual(listRead.pagesPerHour);
+        }
+        expect(used(now, DAY).listPages).toBeLessThanOrEqual(listRead.pagesPerDay);
+      }
+      // Every sale check that came due in the 16 hours was made.
+      expect(skippedChecks).toBe(0);
+      expect(listingReads).toBeGreaterThanOrEqual(least);
     },
   );
 });

@@ -555,11 +555,11 @@ describe("every photo of a Poshmark listing (processes, the fake shops, the inst
       (await items(seller)).get(title)?.photos.length ?? 0;
 
     // An hour in which the shop already had the runs the open app's own reads may take
-    // (half of the 30): the visit waits, and no listing's page is opened.
+    // (half of Poshmark's 60): the visit waits, and no listing's page is opened.
     const busy = await db
       .insertInto('automation_run')
       .values(
-        Array.from({ length: 15 }, () => ({
+        Array.from({ length: 30 }, () => ({
           account_id: seller.accountId,
           connection_id: connectionId,
           marketplace: 'poshmark' as const,

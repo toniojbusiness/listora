@@ -54,7 +54,12 @@ each sold item:
    pending listing id a relist may have left), or a draft that was never sent anywhere, in
    both cases with nothing in flight. The listing that sold is never touched, and neither is one
    on a read-only connection: it gets no delist, no task, and no word in the push
-   ([read-only.md](read-only.md)).
+   ([read-only.md](read-only.md)). **A delist is automatic only where the listing that sold
+   and the one to end are certainly one garment** (Listora posted them, their item was made
+   from them, or they joined by Listora's SKU or her code), and never after a sale from her
+   sales history. A listing that joined on her "same item" answer or by its looks gets a task
+   that asks her whether to end it instead, and only her tap ends it
+   ([shop-removal.md](shop-removal.md#certainly-one-garment)).
 6. **Push.** One time-sensitive notification: "Levi's trucker jacket sold on eBay. Listora is
    delisting it on Depop. Delist it on Mercari and Poshmark now." Delists that run on the phone
    add "Tap to delist it on Depop from your iPhone.": tapping opens the app, which runs them, and
@@ -102,8 +107,9 @@ there:
   marketplace in a lane of its own on the phone, so Depop, Mercari, and Poshmark delist at once
   while eBay ends through its API.
 - **Room in a full hour.** The last tenth of a marketplace's runs per hour and per day is kept
-  from background reads (the timer's sale checks, a listing read's pages), so a delist does not
+  from background reads (the timer's sale checks, a read of the listings), so a delist does not
   wait for a run to age out behind them ([sync.md](sync.md#room-for-the-delist-after-a-sale)).
+  It grows with the limit: 6 of the 60 runs an hour on Depop and Poshmark.
 - **No backoff to wait out.** A delist behind an older change on its listing (one still being
   read back, say) runs that change's read-back at once and looks again every 30 seconds, never
   waiting out a backoff of minutes ([operations.md](operations.md)).

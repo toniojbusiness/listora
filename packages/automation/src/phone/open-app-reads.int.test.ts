@@ -193,11 +193,53 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
         profile.limits,
       ]),
     ) as Parameters<typeof dueOpenAppReads>[1]['limits'];
+  const listReads = () =>
+    Object.fromEntries(
+      Object.entries(settings.profiles).map(([marketplace, profile]) => [
+        marketplace,
+        profile.listRead,
+      ]),
+    ) as NonNullable<Parameters<typeof dueOpenAppReads>[1]['listReads']>;
   /** The reads due for this seller, `ms` after the app opened. */
   const due = async (ms: number): Promise<OpenAppRead[]> =>
-    (await dueOpenAppReads(db, { at: new Date(opened.getTime() + ms), limits: limits() })).filter(
-      (read) => read.accountId === accountId,
-    );
+    (
+      await dueOpenAppReads(db, {
+        at: new Date(opened.getTime() + ms),
+        limits: limits(),
+        listReads: listReads(),
+      })
+    ).filter((read) => read.accountId === accountId);
+
+  /**
+   * Pages of the connection's list of listings loaded `minutesAgo` before the app opened, as
+   * reads that are one visit record them: each read's first page a run, the rest none.
+   */
+  async function listPagesLoaded(
+    connectionId: string,
+    marketplace: Marketplace,
+    pages: number,
+    options: { minutesAgo?: number; reads?: number } = {},
+  ): Promise<void> {
+    const at = new Date(opened.getTime() - (options.minutesAgo ?? 0) * MINUTE);
+    const reads = options.reads ?? 1;
+    await db
+      .insertInto('automation_run')
+      .values(
+        Array.from({ length: pages * reads }, (_, index) => ({
+          account_id: accountId,
+          connection_id: connectionId,
+          marketplace,
+          purpose: 'import' as const,
+          script: 'list listings',
+          host: 'phone' as const,
+          started_at: at,
+          finished_at: at,
+          outcome: 'succeeded' as const,
+          continues_session: index % pages !== 0,
+        })),
+      )
+      .execute();
+  }
   const work = async () =>
     (
       await db
@@ -397,9 +439,9 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
     expect(operations).toEqual([]);
   });
 
-  it("stops at half of the seller's runs an hour and a day, the sale check last", async () => {
-    // Depop allows 30 runs an hour and 200 a day; this shop's listings take 3 pages to read.
-    const connectionId = await linked('depop', { pages: 3 });
+  it("stops at half of the seller's runs an hour and a day, the sale check last, where each page of the list is a run (Mercari)", async () => {
+    // Mercari allows 30 runs an hour and 200 a day; this shop's listings take 3 pages to read.
+    const connectionId = await linked('mercari', { pages: 3 });
     await waiting();
     const reads = async () => {
       const [read] = await due(MAX);
@@ -409,12 +451,46 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
 
     // The seller listed six items this hour: the 3 pages no longer fit beside the hour's sale
     // checks, the sale check does.
-    await ran(connectionId, 'depop', 6);
+    await ran(connectionId, 'mercari', 6);
+    expect(await reads()).toEqual({ sales: true, listings: true });
+    await ran(connectionId, 'mercari', 1);
+    expect(await reads()).toEqual({ sales: true, listings: false });
+    // 14 runs this hour leave room for the check, 15 for nothing: the other 15 stay theirs.
+    await ran(connectionId, 'mercari', 7);
+    expect(await reads()).toEqual({ sales: true, listings: false });
+    await ran(connectionId, 'mercari', 1);
+    expect(await reads()).toBe('nothing');
+    const { dispatch, started } = dispatcher({ ms: MAX });
+    await dispatch();
+    expect(await work()).toEqual([]);
+    expect(started).toEqual([]);
+
+    // The day: 100 runs earlier today, none in the last hour.
+    await db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
+    await ran(connectionId, 'mercari', 99, { minutesAgo: 180 });
+    expect(await reads()).toEqual({ sales: true, listings: false });
+    await ran(connectionId, 'mercari', 1, { minutesAgo: 180 });
+    expect(await reads()).toBe('nothing');
+  });
+
+  it("stops at half of the seller's runs an hour and a day, the sale check last, with a read of a shop of 1,500 listings one run (Depop)", async () => {
+    // Depop allows 60 runs an hour and 400 a day; this shop's listings take 63 pages to read.
+    const connectionId = await linked('depop', { pages: 63 });
+    await waiting();
+    const reads = async () => {
+      const [read] = await due(MAX);
+      return read === undefined ? 'nothing' : { sales: read.sales, listings: read.listings };
+    };
+    expect(await reads()).toEqual({ sales: true, listings: true });
+
+    // 23 runs of her own this hour: the check, the read as one run, and the hour's five sale
+    // checks to come make 30. One more, and the read no longer fits; the sale check does.
+    await ran(connectionId, 'depop', 23);
     expect(await reads()).toEqual({ sales: true, listings: true });
     await ran(connectionId, 'depop', 1);
     expect(await reads()).toEqual({ sales: true, listings: false });
-    // 14 runs this hour leave room for the check, 15 for nothing: the other 15 stay theirs.
-    await ran(connectionId, 'depop', 7);
+    // 29 runs this hour leave room for the check, 30 for nothing: the other 30 stay theirs.
+    await ran(connectionId, 'depop', 5);
     expect(await reads()).toEqual({ sales: true, listings: false });
     await ran(connectionId, 'depop', 1);
     expect(await reads()).toBe('nothing');
@@ -423,9 +499,9 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
     expect(await work()).toEqual([]);
     expect(started).toEqual([]);
 
-    // A run that continued a session was part of its run's visit and never counted.
+    // A run that continued a visit was part of its run and never counted.
     await db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
-    await ran(connectionId, 'depop', 14);
+    await ran(connectionId, 'depop', 29);
     await sql`
       insert into automation_run
         (account_id, connection_id, marketplace, purpose, script, host, continues_session)
@@ -434,16 +510,69 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
     `.execute(db);
     expect(await reads()).toEqual({ sales: true, listings: false });
 
-    // The day: 100 runs earlier today, none in the last hour.
+    // The day: 200 runs earlier today, none in the last hour.
     await db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
-    await ran(connectionId, 'depop', 99, { minutesAgo: 180 });
+    await ran(connectionId, 'depop', 199, { minutesAgo: 180 });
     expect(await reads()).toEqual({ sales: true, listings: false });
     await ran(connectionId, 'depop', 1, { minutesAgo: 180 });
     expect(await reads()).toBe('nothing');
     // Runs older than a day are gone from both.
     await db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
-    await ran(connectionId, 'depop', 150, { minutesAgo: 25 * 60 });
+    await ran(connectionId, 'depop', 300, { minutesAgo: 25 * 60 });
     expect(await reads()).toEqual({ sales: true, listings: true });
+  });
+
+  it('pages a large shop through about once an hour and at most 1,000 pages a day, every page of the list counted, whoever asked for its read', async () => {
+    const connectionId = await linked('depop', { pages: 63 });
+    await waiting();
+    const listings = async () => (await due(MAX))[0]?.listings ?? false;
+    const forget = () =>
+      db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
+
+    // The read on opening the app loaded the shop's 63 pages (her own sync's: they count the
+    // same). 63 more would make 126 of the hour's 90, so the timer's read waits; the sale
+    // check goes.
+    await listPagesLoaded(connectionId, 'depop', 63);
+    expect(await due(MAX)).toEqual([
+      { accountId, connectionId, marketplace: 'depop', sales: true, listings: false },
+    ]);
+    // Once 27 or fewer of them are inside the hour, the whole read fits again.
+    await forget();
+    await listPagesLoaded(connectionId, 'depop', 28);
+    await listPagesLoaded(connectionId, 'depop', 35, { minutesAgo: 61 });
+    expect(await listings()).toBe(false);
+    await forget();
+    await listPagesLoaded(connectionId, 'depop', 27);
+    await listPagesLoaded(connectionId, 'depop', 36, { minutesAgo: 61 });
+    expect(await listings()).toBe(true);
+
+    // The day: 14 whole reads earlier today leave room for a 15th, 15 for none.
+    await forget();
+    await listPagesLoaded(connectionId, 'depop', 63, { minutesAgo: 120, reads: 14 });
+    expect(await listings()).toBe(true);
+    await listPagesLoaded(connectionId, 'depop', 63, { minutesAgo: 120 });
+    expect(await listings()).toBe(false);
+    // Each of those reads was one run of the day's 400, not 63.
+    const counted = await db
+      .selectFrom('automation_run')
+      .select((eb) => eb.fn.countAll<string>().as('runs'))
+      .where('connection_id', '=', connectionId)
+      .where('continues_session', '=', false)
+      .executeTakeFirstOrThrow();
+    expect(Number(counted.runs)).toBe(15);
+  });
+
+  it("reads a shop with more pages than the hour's whole, once the hour held none of its pages", async () => {
+    // 100 pages: 2,400 listings on Depop, as many as one read takes.
+    const connectionId = await linked('depop', { pages: 100 });
+    await waiting();
+    const listings = async () => (await due(MAX))[0]?.listings ?? false;
+    expect(await listings()).toBe(true);
+    await listPagesLoaded(connectionId, 'depop', 1);
+    expect(await listings()).toBe(false);
+    await db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
+    await listPagesLoaded(connectionId, 'depop', 100, { minutesAgo: 61 });
+    expect(await listings()).toBe(true);
   });
 
   it("goes on with the other shops when one shop's read cannot be asked for", async () => {
