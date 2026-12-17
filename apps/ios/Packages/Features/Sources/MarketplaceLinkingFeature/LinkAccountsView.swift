@@ -113,7 +113,7 @@ private struct LinkAccountRow: View {
     let link: MarketplaceLink
     let installationID: String
     let progress: LinkAccountsModel.LinkProgress?
-    /// "Last synced 5 minutes ago".
+    /// "Last checked 5 minutes ago".
     let lastSynced: String?
     let onLink: () -> Void
     let onCheckAgain: () -> Void
