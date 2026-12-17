@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 
 import { Button, IconButton } from './Button.tsx';
+import { TextField } from './fields.tsx';
 import './dialog.css';
 
 export interface DialogProps {
@@ -176,6 +177,117 @@ export function ConfirmDialog({
       <p className="ds-dialog-message" id={messageId}>
         {message}
       </p>
+    </Dialog>
+  );
+}
+
+/** The word a removal waits for. The server asks for the same word with the request. */
+export const REMOVAL_WORD = 'remove';
+
+/**
+ * Whether `typed` is the word: any capitals, and spaces, quotes, or a full stop around it are
+ * fine (a keyboard capitalizes the first letter, and a label may show the word in quotes).
+ */
+export function isRemovalWord(typed: string): boolean {
+  return (
+    typed
+      .trim()
+      .replace(/^["'.\u2018\u2019\u201c\u201d\s]+|["'.\u2018\u2019\u201c\u201d\s]+$/g, '')
+      .toLowerCase() === REMOVAL_WORD
+  );
+}
+
+export interface RemovalDialogProps {
+  readonly open: boolean;
+  /** The question: "Delete Client 3?". */
+  readonly title: string;
+  /** What will happen on the shop and in Listora, and what will not. */
+  readonly message: string;
+  /** The button that goes ahead, named for what it does: "Delete client". Never "OK". */
+  readonly confirmLabel: string;
+  /** The button that changes nothing, named for it: "Keep the client". */
+  readonly keepLabel?: string;
+  /** The removal is running: its button shows a spinner and nothing closes the dialog. */
+  readonly busy?: boolean;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}
+
+/**
+ * The one question before anything that ends a listing on a shop, or deletes, hides, or wipes
+ * something in Listora, as the iPad's `RemovalConfirmation`: what will happen and what will
+ * not, and a box where the seller types the word "remove". Only then does the button that goes
+ * ahead work. Escape, the close button, a click outside, and the keep button change nothing.
+ */
+export function RemovalDialog({
+  open,
+  title,
+  message,
+  confirmLabel,
+  keepLabel = 'Cancel',
+  busy = false,
+  onConfirm,
+  onCancel,
+}: RemovalDialogProps) {
+  const messageId = useId();
+  const formId = useId();
+  const [typed, setTyped] = useState('');
+  const ready = isRemovalWord(typed);
+
+  // The word is asked for again each time the question is.
+  useEffect(() => {
+    if (!open) setTyped('');
+  }, [open]);
+
+  const submit = (event: SyntheticEvent): void => {
+    event.preventDefault();
+    if (ready && !busy) onConfirm();
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onCancel}
+      title={title}
+      size="small"
+      busy={busy}
+      role="alertdialog"
+      describedBy={messageId}
+      actions={
+        <>
+          <Button variant="tertiary" onClick={onCancel} disabled={busy}>
+            {keepLabel}
+          </Button>
+          <Button
+            variant="destructive"
+            type="submit"
+            form={formId}
+            loading={busy}
+            disabled={!ready}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <p className="ds-dialog-message ds-dialog-message-removal" id={messageId}>
+        {message}
+      </p>
+      <form id={formId} onSubmit={submit} noValidate>
+        <TextField
+          label="Type the word remove to go ahead"
+          hint="Nothing changes until you type it and press the button."
+          value={typed}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          disabled={busy}
+          onChange={(event) => {
+            setTyped(event.target.value);
+          }}
+        />
+      </form>
     </Dialog>
   );
 }
