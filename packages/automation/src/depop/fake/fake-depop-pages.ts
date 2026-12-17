@@ -389,10 +389,58 @@ export interface ListingFormView {
    * seller's phone (2026-11-05 and -07): with Depop's own `words` under it, or none; with
    * `thenPosts`, Depop takes the submit a moment later anyway.
    */
-  marksOnPost?: { field: 'photos' | 'description'; words: string | null; thenPosts?: boolean };
+  marksOnPost?: FakeDepopMarksOnPost;
   /** The photos never show as added on this form (2026-11-07: 0 of 6 after 30 seconds). */
   photosStall?: boolean;
+  /** When and how Depop's own fill from the photos lands; once, with the photos, without it. */
+  photoFill?: FakeDepopPhotoFill;
+  /**
+   * How many times the form loses a description as soon as it is filled in: on 8 of the 18 real
+   * sell forms recorded on 2026-10-27 the description, filled first as the form was drawn, was
+   * empty the moment after and stayed so (`depop/recordings/`).
+   */
+  losesDescription?: number;
 }
+
+/**
+ * A Post that marks a field as needing a fix and sends nothing: `times` Posts in a row (default
+ * one); with `empties`, Depop empties the field as it marks it (a description Listora had
+ * filled was empty at Post on 2026-11-07, "This field is required").
+ */
+export interface FakeDepopMarksOnPost {
+  field: 'photos' | 'description';
+  words: string | null;
+  thenPosts?: boolean;
+  times?: number;
+  empties?: boolean;
+}
+
+/**
+ * Depop's own fill from the photos ("Item info added"), as a seller's posts showed it
+ * (2026-12-16 and -17, 22 of 22: a category set by Depop after Listora's, its menu never
+ * searched; and the description emptied on 2026-11-07): it lands `afterMs` after the photos
+ * show as added, `landings` times in all, `everyMs` apart. Each landing puts Depop's own
+ * category, brand, condition, and colour over what the form holds (`picks`), empties the
+ * description (`description`), or both. `again`: how many more times it lands, at once, when
+ * the seller picks another category than the one it set (the stopped posts: once, after
+ * Listora had put its own picks back).
+ */
+export interface FakeDepopPhotoFill {
+  afterMs: number;
+  landings: number;
+  everyMs: number;
+  takes: readonly ('picks' | 'description')[];
+  again: number;
+}
+
+/** Depop's fill as it lands when nothing says otherwise: once, with the photos. */
+const PHOTO_FILL: FakeDepopPhotoFill = {
+  afterMs: 0,
+  landings: 1,
+  everyMs: 0,
+  takes: ['picks'],
+  again: 0,
+};
 
 /**
  * The listing form: the sell page (`/products/create/`), drawn by its script once the document
@@ -405,10 +453,12 @@ export interface ListingFormView {
  * the brand search offers Depop's brands; the condition is a list; the colours and the material
  * take several values, each shown with its own "Remove <value>" button. Photos show as added a
  * moment after they are picked, and on the sell page Depop then fills in item info from them,
- * only where a field is still empty, and marks it. "Boost your listing" is a switch, off unless
- * `boosted`. A submit without what the form needs marks those fields as needing a fix and sends
+ * over whatever the form holds (`FakeDepopPhotoFill`), and marks it. "Boost your listing" is a
+ * switch, off unless `boosted`. A submit without what the form needs marks those fields as
+ * needing a fix (an empty description with Depop's words, "This field is required") and sends
  * nothing; one before the photos are added gets Depop's message; Depop's own checks answer the
- * submit with the form and its message.
+ * submit with the form and its message. "Save as a draft" keeps the form as a draft, which
+ * Listora never asks for.
  */
 export function listingFormPage(view: ListingFormView): string {
   const { product } = view;
@@ -445,6 +495,7 @@ ${FAKE_DEPOP_DETAILS.map((detail, index) => `<div id="detail-${String(index)}-fi
 <input type="hidden" name="shipping" value="${escape(shipping ?? '')}">
 ${create ? '<label><input type="checkbox" id="post-another" name="postAnother"> Post and add another</label>' : ''}
 <button type="submit">${create ? 'Post' : 'Save changes'}</button>
+${create ? '<button type="submit" name="draft" value="1">Save as a draft</button>' : ''}
 </form>`;
   const current = {
     category: product?.category.join(' > ') ?? '',
@@ -467,6 +518,8 @@ ${create ? '<label><input type="checkbox" id="post-another" name="postAnother"> 
       script: formScript(create, form, current, {
         marksOnPost: view.marksOnPost ?? null,
         photosStall: view.photosStall === true,
+        photoFill: view.photoFill ?? PHOTO_FILL,
+        losesDescription: view.losesDescription ?? 0,
       }),
     },
   );
@@ -486,8 +539,10 @@ function formScript(
     details: Readonly<Record<string, readonly string[]>>;
   },
   faults: {
-    marksOnPost: NonNullable<ListingFormView['marksOnPost']> | null;
+    marksOnPost: FakeDepopMarksOnPost | null;
     photosStall: boolean;
+    photoFill: FakeDepopPhotoFill;
+    losesDescription: number;
   },
 ): string {
   return `(() => {
@@ -593,7 +648,16 @@ function formScript(
 
     // The category: product types and categories searched for, in groups headed by department
     // and category.
+    // Depop's own fill from the photos (below): the category it set, and how often it still
+    // lands again when the seller picks another.
+    let landing = false;
+    let ownCategory = null;
+    let againLeft = faults.photoFill.again;
     const setCategory = (entry) => {
+      if (!landing && entry && ownCategory && entry !== ownCategory && againLeft > 0) {
+        againLeft -= 1;
+        setTimeout(() => { landItemInfo(1); }, 0);
+      }
       field('category').value = entry ? entry.path.join(' > ') : '';
       $('group-input').value = entry ? entry.path[2] : '';
       $('group-clear').replaceChildren(...(entry ? [clearButton('group', () => { setCategory(null); })] : []));
@@ -673,7 +737,31 @@ function formScript(
     const colour = multi('colour', 'colour', 2, colours);
 
     // The photos: shown as added once Depop has them; on the sell page Depop then fills in item
-    // info from them where a field is still empty, and says so.
+    // info from them, over what the form holds, and says so.
+    const landItemInfo = (left) => {
+      const fill = faults.photoFill;
+      if (fill.takes.includes('picks')) {
+        const suggested = tree.find((entry) => entry.path.join(' > ') === itemInfo.category);
+        landing = true;
+        if (suggested) setCategory(suggested);
+        landing = false;
+        ownCategory = suggested || null;
+        // A category Depop set was never searched for: its menu is as on a new form.
+        const none = document.createElement('p');
+        none.textContent = 'No option';
+        $('group-menu').replaceChildren(none);
+        pickBrand(itemInfo.brand);
+        pickCondition(itemInfo.condition);
+        colour.picked.length = 0;
+        colour.add(itemInfo.colour);
+      }
+      if (fill.takes.includes('description')) $('description').value = '';
+      const mark = document.createElement('p');
+      mark.dataset.testid = 'Item info added';
+      mark.textContent = 'Item info added';
+      $('item-info').replaceChildren(mark);
+      if (left > 1) setTimeout(() => { landItemInfo(left - 1); }, fill.everyMs);
+    };
     let added = !create;
     const drawPhotos = () => {
       const input = document.createElement('input');
@@ -699,15 +787,9 @@ function formScript(
             return preview;
           }));
           added = true;
-          if (field('brand').value === '') pickBrand(itemInfo.brand);
-          if (field('condition').value === '') pickCondition(itemInfo.condition);
-          if (colour.picked.length === 0) colour.add(itemInfo.colour);
-          const suggested = tree.find((entry) => entry.path.join(' > ') === itemInfo.category);
-          if (field('category').value === '' && suggested) setCategory(suggested);
-          const mark = document.createElement('p');
-          mark.dataset.testid = 'Item info added';
-          mark.textContent = 'Item info added';
-          $('item-info').replaceChildren(mark);
+          const { afterMs, landings } = faults.photoFill;
+          if (afterMs === 0) landItemInfo(landings);
+          else setTimeout(() => { landItemInfo(landings); }, afterMs);
         }, ${String(DRAW_MS)});
       });
       $('photos').append(input);
@@ -715,10 +797,25 @@ function formScript(
     if (create) setTimeout(drawPhotos, ${String(DRAW_MS)});
     else drawPhotos();
 
+    // A description typed again is no longer marked; one the form loses is empty a moment later.
+    $('description').addEventListener('input', () => {
+      $('description').setAttribute('aria-invalid', 'false');
+      $('error-description').textContent = '';
+      if (faults.losesDescription > 0) {
+        faults.losesDescription -= 1;
+        setTimeout(() => { $('description').value = ''; }, 0);
+      }
+    });
+
     // What the form needs before it sends anything.
     form.addEventListener('submit', (event) => {
+      // A draft is kept as it is.
+      if (event.submitter && event.submitter.name === 'draft') return;
       const missing = [];
-      if (field('description').value.trim() === '') missing.push($('description'));
+      if (field('description').value.trim() === '') {
+        missing.push($('description'));
+        $('error-description').textContent = 'This field is required';
+      }
       if (field('category').value === '') missing.push($('group-input'));
       const entry = leaf();
       if (entry && entry.sizes.length > 0 && field('size').value === '') missing.push($('variants-input'));
@@ -733,9 +830,11 @@ function formScript(
       }
       const mark = faults.marksOnPost;
       if (mark !== null) {
-        faults.marksOnPost = null;
+        mark.times = (mark.times || 1) - 1;
+        if (mark.times === 0) faults.marksOnPost = null;
         event.preventDefault();
         const marked = mark.field === 'photos' ? $('upload-input__input') : $('description');
+        if (mark.empties && mark.field === 'description') marked.value = '';
         marked.setAttribute('aria-invalid', 'true');
         const words = $(marked.getAttribute('aria-errormessage'));
         if (words && mark.words !== null) words.textContent = mark.words;
