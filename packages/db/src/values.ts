@@ -421,8 +421,11 @@ export type LabelReadStatus = (typeof LABEL_READ_STATUSES)[number];
 export const LABEL_ORDER_STATES = ['to_ship', 'shipped', 'canceled'] as const;
 export type LabelOrderState = (typeof LABEL_ORDER_STATES)[number];
 
-/** How a packed order's label was known to be its own (`sale_pack.matched_by`). */
-export const PACK_MATCHES = ['sticker', 'label', 'photo'] as const;
+/**
+ * How a packed order's label was known to be its own (`sale_pack.matched_by`); `pull` when the
+ * label matched and every item of the order had been pulled from the shelf for it.
+ */
+export const PACK_MATCHES = ['sticker', 'label', 'photo', 'pull'] as const;
 export type PackMatch = (typeof PACK_MATCHES)[number];
 
 /** `marketplace_offer.status` (docs/features/offers.md). */

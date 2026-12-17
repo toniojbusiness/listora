@@ -37,6 +37,10 @@ scanner and sticker printing), the item screen's Bin row (`InventoryFeature`), t
   B-12". Pack check's to-ship cards and its packing session show the same line, and item
   stickers print "Bin B-12" (they said "Shelf" before). Today's ship card already showed the
   bin.
+- **Pull by bin.** Pack check's To pull list groups the sold items still on the shelf by bin, in
+  the order the bins list, so one trip gathers them; scanning an item's sticker there marks it
+  ready to pack and never moves it out of its bin
+  ([pack-check.md](pack-check.md#pulling)).
 
 ## The rules
 
