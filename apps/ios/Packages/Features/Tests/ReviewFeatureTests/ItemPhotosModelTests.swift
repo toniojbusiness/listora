@@ -84,7 +84,7 @@ struct ItemPhotosModelTests {
     }
 
     @Test
-    func `Edit opens with the saved item's photos, changes none of them, and sends nothing`() async {
+    func `edit opens with the saved item's photos, changes none of them, and sends nothing`() async {
         let reviews = FakeReviewService()
         var item = Fixtures.appliedItem(version: 7)
         item.status = .init(value1: .ready, value2: "ready")
