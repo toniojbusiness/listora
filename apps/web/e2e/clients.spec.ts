@@ -174,6 +174,26 @@ test('add a client with the letters warning, change the color, and delete the cl
   await main(page).getByRole('button', { name: 'Edit client' }).click();
   await expect(edit.getByRole('radio', { name: other })).toBeChecked();
 
+  // Set the next code: the number alone is enough, and the page shows the code once saved.
+  await expect(edit.getByLabel('Next code')).toHaveValue('');
+  await edit.getByLabel('Next code').fill('15');
+  await expect(
+    edit.getByText(
+      `The next item takes ${letters}015, or the first code after it that is not in use.`,
+    ),
+  ).toBeVisible();
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await expect(main(page).getByText(`${letters}015`)).toBeVisible();
+  // Taken away again, the next code follows the client's items.
+  await main(page).getByRole('button', { name: 'Edit client' }).click();
+  await expect(edit.getByLabel('Next code')).toHaveValue(`${letters}015`);
+  await edit.getByLabel('Next code').fill('');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await expect(main(page).getByText(`${letters}001`)).toBeVisible();
+  await main(page).getByRole('button', { name: 'Edit client' }).click();
+
   // A client with no items can be deleted, after a question; Everyone opens without them.
   await edit.getByRole('button', { name: 'Delete client' }).click();
   const question = page.getByRole('alertdialog', { name: `Delete Client ${number}?` });
