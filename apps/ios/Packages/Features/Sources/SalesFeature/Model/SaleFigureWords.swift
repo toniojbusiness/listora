@@ -23,6 +23,16 @@ enum SaleFigureWords {
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
+    /// Whose a fee line is, under its amount: Listora's estimate, hers once she corrected the
+    /// fees, or the shop's.
+    static func feeNote(_ fee: Components.Schemas.FeeLine, of sale: Sale) -> String {
+        if fee.source == .estimated {
+            return "Estimated"
+        }
+        let hers = sale.correctedFigures?.contains { $0.value1 == .fees } == true
+        return hers ? "Corrected by you" : "From \(sale.marketplace.name)"
+    }
+
     private typealias KnownSaleFigure = Components.Schemas.KnownSaleFigure
 
     private static func order(_ figures: [KnownSaleFigure]) -> [KnownSaleFigure] {

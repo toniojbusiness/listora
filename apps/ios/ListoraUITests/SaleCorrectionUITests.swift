@@ -84,6 +84,10 @@ final class SaleCorrectionUITests: XCTestCase {
 
         try requireLabel(of: "sale.payout", contains: "$80.00")
         try requireLabel(of: "sale.figures", contains: "You corrected the fees")
+        // The fee line is hers now, and no longer said to be from the shop.
+        let hers = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Corrected by you")).firstMatch
+        try require(hers.waitForExistence(timeout: 5), "the corrected fee still reads as the shop's")
         // The split's line is on the paid statement, so it stays as it was paid.
         try requireLabel(of: "saleSplit.line.0.clientShare", contains: "$33.00")
         try shot("sale-corrected")

@@ -207,7 +207,7 @@ struct MoneySection: View {
                         fee.description ?? fee._type.label,
                         fee.amount,
                         negative: true,
-                        note: fee.source == .estimated ? "Estimated" : "From \(sale.marketplace.name)",
+                        note: SaleFigureWords.feeNote(fee, of: sale),
                     )
                 }
                 if let payout = sale.netProceeds {

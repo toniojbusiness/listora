@@ -213,4 +213,14 @@ struct SaleEditModelTests {
         #expect(SaleFigureWords.note(for: Self.sale(corrected: [.shippingCost, .soldAt, .marketplace]))
             == "You corrected the day, where it sold, and the label cost.")
     }
+
+    @Test
+    func `a fee line says whose it is: Listora's estimate, the shop's, or hers once corrected`() throws {
+        let estimated = Self.sale()
+        #expect(try SaleFigureWords.feeNote(#require(estimated.fees?.first), of: estimated) == "Estimated")
+        let reported = Self.sale(source: .poll, estimated: false)
+        #expect(try SaleFigureWords.feeNote(#require(reported.fees?.first), of: reported) == "From Depop")
+        let hers = Self.sale(source: .poll, corrected: [.fees], estimated: false)
+        #expect(try SaleFigureWords.feeNote(#require(hers.fees?.first), of: hers) == "Corrected by you")
+    }
 }
