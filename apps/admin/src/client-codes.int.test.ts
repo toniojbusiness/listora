@@ -4,7 +4,13 @@
  * What it prints is kinds and numbers: no title, text, name, price, or letters. Every client,
  * item, and listing is invented.
  */
-import { createInventoryItem, type Db, type ItemStatus, type ListingStatus } from '@listora/db';
+import {
+  createInventoryItem,
+  jsonb,
+  type Db,
+  type ItemStatus,
+  type ListingStatus,
+} from '@listora/db';
 import { createLogger } from '@listora/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -127,6 +133,27 @@ describe('client-codes (real Postgres)', () => {
       'error',
       false,
     );
+    // Poshmark listings: one whose text showed the code when it was last read, one whose text
+    // did not (the code is in Poshmark's own SKU field), and one never read.
+    const onPoshmark = (itemId: string, reference: string, text: string | null) =>
+      db
+        .insertInto('marketplace_listing')
+        .values({
+          account_id: account,
+          item_id: itemId,
+          marketplace: 'poshmark',
+          status: 'active',
+          external_listing_id: `invented-poshmark-${reference}`,
+          external_sku: reference,
+          title: TITLE,
+          description: TEXT,
+          price_cents: 4321,
+          remote_snapshot: text === null ? null : jsonb({ title: TITLE, description: text }),
+        })
+        .execute();
+    await onPoshmark(forSale[1] ?? '', 'KV022', `${TEXT}\n\nSKU: KV022`);
+    await onPoshmark(forSale[2] ?? '', 'KV023', TEXT);
+    await onPoshmark(forSale[3] ?? '', 'KV024', null);
     // A listing whose code an item has is the item's, not a listing's alone.
     await listing(account, forSale[0] ?? '', 'KV001', 'active');
     // Another account has a client with the same letters.
@@ -144,7 +171,7 @@ describe('client-codes (real Postgres)', () => {
       [
         `Account ${account}, Client 1`,
         'Highest code number on its items: 17',
-        'Next code number: 22',
+        'Next code number: 25',
         '',
         "On the client's own items, by status:",
         '  listed: 1-11, 13-14 (13)',
@@ -157,9 +184,12 @@ describe('client-codes (real Postgres)', () => {
         '  shipped, an item of Client 2: 18 (1)',
         '',
         'Listing text only: a listing carries the code and no item has it:',
-        "  Depop listing, active, posted; of this client's item (listed), whose code number is 9: 19 (1)",
-        "  Depop listing, ended, posted; of the seller's own item (listed), which has no code: 20 (1)",
-        "  Depop listing, error, never posted; of this client's item (listed), which has no code: 21 (1)",
+        "  Depop listing, active, with its id on the shop; of this client's item (listed), whose code number is 9: 19 (1)",
+        "  Depop listing, ended, with its id on the shop; of the seller's own item (listed), which has no code: 20 (1)",
+        "  Depop listing, error, with no id on the shop; of this client's item (listed), which has no code: 21 (1)",
+        "  Poshmark listing, active, with its id on the shop, its text showed the code at the last read; of this client's item (listed), whose code number is 2: 22 (1)",
+        "  Poshmark listing, active, with its id on the shop, its text did not show the code at the last read; of this client's item (listed), whose code number is 3: 23 (1)",
+        "  Poshmark listing, active, with its id on the shop, no read of it kept; of this client's item (listed), whose code number is 4: 24 (1)",
         '',
       ].join('\n'),
     );
@@ -186,7 +216,7 @@ describe('client-codes (real Postgres)', () => {
       expect(output).not.toMatch(/\b(KV|KO|SP)\b|[A-Z]{2,4}[0-9]{3}/);
     }
     expect(JSON.parse(json)).toMatchObject([
-      { accountId: account, clientNumber: 1, highestOnItems: 17, nextNumber: 22 },
+      { accountId: account, clientNumber: 1, highestOnItems: 17, nextNumber: 25 },
     ]);
   });
 
@@ -196,7 +226,7 @@ describe('client-codes (real Postgres)', () => {
     const all = await clientCodes(db, { letters: 'KV' });
     expect(all.map((read) => [read.accountId, read.clientNumber, read.nextNumber])).toEqual(
       [
-        [account, 1, 22],
+        [account, 1, 25],
         [other, 1, 2],
       ].sort(([a], [b]) => String(a).localeCompare(String(b))),
     );

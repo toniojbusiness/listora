@@ -39,7 +39,7 @@ import {
 } from '@listora/automation';
 import { TestPhone } from '@listora/automation/testing';
 import { LocalTokenVault, SessionVault, type SessionCookie } from '@listora/connections';
-import type { Db } from '@listora/db';
+import { nextClientCodes, type Db } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import {
   answerImportQuestion,
@@ -778,5 +778,113 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     const now = await setup(seller);
     expect(now).toHaveLength(6);
     expect(now.filter((item) => item.title !== 'Canvas tote bag')).toEqual(before);
+  }, 300_000);
+  it("takes a code line she corrected in the shops' own apps into the listings Listora holds, so the old code is free again; her items stay as they are and neither shop is written", async () => {
+    // A shirt on both shops whose listings end with the line Listora wrote them with, TW015.
+    const seller = await newSeller('invented_words');
+    const onDepop = depop.seed({
+      seller: seller.name,
+      description: 'Linen shirt\nWorn twice.\n\nSKU: TW015\n\n#linen #shirt',
+      priceCents: 2800,
+      photos: ['shirt.jpg'],
+    });
+    const onPoshmark = poshmark.seed({
+      seller: seller.name,
+      title: 'Linen button-up shirt',
+      description: 'Relaxed linen shirt.\n\nSKU: TW015',
+      priceCents: 3000,
+      photoSizes: [21],
+    });
+    await link(seller, 'depop');
+    await sync(seller, 'depop');
+    await link(seller, 'poshmark');
+    await sync(seller, 'poshmark');
+    const held = () =>
+      db
+        .selectFrom('marketplace_listing')
+        .select(['marketplace', 'status', 'title', 'description', 'external_sku'])
+        .where('account_id', '=', seller.accountId)
+        .orderBy('marketplace')
+        .execute();
+    // One item of the client the code names, listed on both shops under TW015.
+    expect((await items(seller)).map((item) => [item.client, item.client_code])).toEqual([
+      ['TW', 'TW015'],
+    ]);
+    expect((await held()).map((row) => [row.marketplace, row.status, row.external_sku])).toEqual([
+      ['depop', 'active', 'TW015'],
+      ['poshmark', 'active', 'TW015'],
+    ]);
+    // She gave the item the code on its tag, TW014: the posted listings keep their line.
+    await db
+      .updateTable('inventory_item')
+      .set({ client_code: 'TW014' })
+      .where('account_id', '=', seller.accountId)
+      .execute();
+    const client = await db
+      .selectFrom('client')
+      .select(['id', 'code_letters'])
+      .where('account_id', '=', seller.accountId)
+      .executeTakeFirstOrThrow();
+    const nextCode = async () =>
+      (await nextClientCodes(db, seller.accountId, [client])).get(client.id);
+    /** Everything she set up: her items and clients, whole. */
+    const everything = async () => ({
+      items: await db
+        .selectFrom('inventory_item')
+        .selectAll()
+        .where('account_id', '=', seller.accountId)
+        .orderBy('id')
+        .execute(),
+      clients: await db
+        .selectFrom('client')
+        .selectAll()
+        .where('account_id', '=', seller.accountId)
+        .orderBy('id')
+        .execute(),
+    });
+    const hers = await everything();
+    // The lines on the shops still hold TW015, so the next code passes over it.
+    expect(await nextCode()).toBe('TW016');
+    // A sync with nothing changed on the shops changes nothing.
+    await sync(seller, 'depop');
+    await sync(seller, 'poshmark');
+    expect((await held()).map((row) => row.external_sku)).toEqual(['TW015', 'TW015']);
+    expect(await nextCode()).toBe('TW016');
+
+    // She corrects both listings by hand, in Depop's and Poshmark's own apps.
+    depop.rewrite(onDepop, 'Linen shirt\nWorn twice, washed.\n\nSKU: TW014\n\n#linen #shirt');
+    poshmark.rewrite(onPoshmark, {
+      title: 'Linen button-up shirt, white',
+      description: 'Relaxed linen shirt.\n\nSKU: TW014',
+    });
+    const depopFrom = depop.requests.length;
+    const poshmarkFrom = poshmark.requests.length;
+    // Her app syncs both shops through the phone.
+    expect(await sync(seller, 'depop')).toMatchObject({ imported: 0, failed: 0 });
+    expect(await sync(seller, 'poshmark')).toMatchObject({ imported: 0, failed: 0 });
+
+    // Each listing Listora holds reads as its shop shows it now.
+    expect(await held()).toEqual([
+      {
+        marketplace: 'depop',
+        status: 'active',
+        title: null,
+        description: 'Linen shirt\nWorn twice, washed.',
+        external_sku: 'TW014',
+      },
+      {
+        marketplace: 'poshmark',
+        status: 'active',
+        title: 'Linen button-up shirt, white',
+        description: 'Relaxed linen shirt.',
+        external_sku: 'TW014',
+      },
+    ]);
+    // TW015 is free again, and the next code is the one after her highest.
+    expect(await nextCode()).toBe('TW015');
+    // Her item and her client are the rows they were, and the shops were only read.
+    expect(await everything()).toEqual(hers);
+    expect(writes(depop.requests, depopFrom)).toEqual([]);
+    expect(writes(poshmark.requests, poshmarkFrom)).toEqual([]);
   }, 300_000);
 });
