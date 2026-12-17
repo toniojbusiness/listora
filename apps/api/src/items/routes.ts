@@ -104,10 +104,11 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
     ]);
     const states = await listingStates(db, tenant, [...listingRows.values()].flat());
     const listings = Map.groupBy(states, (state) => state.row.item_id);
+    // One statement whatever the page holds, so a page costs the same at any size.
     const joinedCopies = await joinedCopyStatuses(
       db,
       tenant,
-      page.filter((row) => row.status === 'archived').map((row) => row.id),
+      page.map((row) => row.id),
     );
     const last = page.at(-1);
     return {
