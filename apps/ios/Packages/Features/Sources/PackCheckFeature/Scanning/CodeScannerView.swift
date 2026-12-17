@@ -128,10 +128,13 @@ struct CodeScannerView: View {
 
 /// The camera reading one barcode, or in UI tests the Scan button that hands out the next
 /// scripted code. Asks for the camera with plain words first; where it can't scan, says so and
-/// what to do instead (`withoutCamera`). It reads once: a new one (a new `id`) reads again.
+/// what to do instead (`withoutCamera`). It reads once: a new one (a new `id`) reads again. With
+/// `keepsReading` it stays open and hands on every code that comes into view, one after another
+/// (Pull items, where the seller walks the shelves without tapping).
 struct ScannerPane: View {
     let source: ScanSource
     let withoutCamera: String?
+    var keepsReading = false
     let onCode: @MainActor (String) -> Void
     @State private var access: CameraAccess = .unknown
 
@@ -165,7 +168,7 @@ struct ScannerPane: View {
             case .unknown:
                 askFirst
             case .granted where DataScannerViewController.isSupported && DataScannerViewController.isAvailable:
-                DataScanner(onCode: onCode)
+                DataScanner(keepsReading: keepsReading, onCode: onCode)
                     .accessibilityLabel("Camera, looking for a barcode")
             case .granted:
                 unavailable("This \(ThisDevice.name) can't scan barcodes here.")
@@ -234,8 +237,10 @@ enum CameraAccess: Equatable {
     }
 }
 
-/// VisionKit's live barcode scanner; the first barcode it reads is the scan.
+/// VisionKit's live barcode scanner; the first barcode it reads is the scan, or with
+/// `keepsReading` every barcode is, as it comes into view.
 private struct DataScanner: UIViewControllerRepresentable {
+    var keepsReading = false
     let onCode: @MainActor (String) -> Void
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
@@ -258,24 +263,28 @@ private struct DataScanner: UIViewControllerRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(onCode: onCode)
+        Coordinator(keepsReading: keepsReading, onCode: onCode)
     }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        private let keepsReading: Bool
         private let onCode: @MainActor (String) -> Void
         private var delivered = false
 
-        init(onCode: @escaping @MainActor (String) -> Void) {
+        init(keepsReading: Bool, onCode: @escaping @MainActor (String) -> Void) {
+            self.keepsReading = keepsReading
             self.onCode = onCode
         }
 
         func dataScanner(_: DataScannerViewController, didAdd items: [RecognizedItem], allItems _: [RecognizedItem]) {
-            guard !delivered else { return }
+            guard keepsReading || !delivered else { return }
             for item in items {
                 if case let .barcode(barcode) = item, let payload = barcode.payloadStringValue, !payload.isEmpty {
                     delivered = true
                     onCode(payload)
-                    return
+                    if !keepsReading {
+                        return
+                    }
                 }
             }
         }

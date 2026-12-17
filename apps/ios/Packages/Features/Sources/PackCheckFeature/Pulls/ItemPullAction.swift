@@ -1,4 +1,5 @@
 import APIClient
+import Core
 import DesignSystem
 import Observation
 import SwiftUI
@@ -26,7 +27,7 @@ final class ItemPullModel {
         service: any PullService,
         feedback: @escaping @MainActor (PullScan) -> Void = PullFeedback.play,
     ) {
-        code = "LISTORA:\(sku)"
+        code = StickerScan.itemCode(sku: sku)
         self.service = service
         self.feedback = feedback
     }
