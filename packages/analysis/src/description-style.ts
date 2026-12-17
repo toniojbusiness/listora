@@ -12,9 +12,10 @@
  * takes one: the Depop draft, the Poshmark draft, and the item's own title and description,
  * which a Vinted listing starts from. A layout is written once, in Depop's terms (the title
  * line inside the description, hashtags named apart), and the system prompt says how each of
- * the other sites takes it (`ITEM_ANALYSIS_SYSTEM`, "Description style"). The field that holds
- * it is still named `depop`, in the table, the contract, and here: renaming it would break the
- * rows and the apps that have it.
+ * the other sites takes it (`ITEM_ANALYSIS_SYSTEM`, "Listing style"). Whatever the layout, a
+ * listing is held to the listing rules (`listing-rules.ts`). The field that holds a layout is
+ * still named `depop`, in the table, the contract, and here: renaming it would break the rows
+ * and the apps that have it.
  */
 import type { DbExecutor } from '@listora/db';
 
@@ -22,47 +23,61 @@ import type { DbExecutor } from '@listora/db';
 export const MAX_DESCRIPTION_STYLE_LENGTH = 4_000;
 
 /**
- * Listora's default Depop style. The example is invented (no real listing's text), and it
- * follows every rule of the system prompt: it describes only what the photos would show.
+ * Listora's default listing style: the structure measured on a working Depop shop's listings,
+ * written to the listing rules (`listing-rules.ts`): every detail, searchable words worked in,
+ * a lead and a styling suggestion with some life in them, the condition with every flaw, and
+ * three hashtags. The example is invented (no real listing's text), and it follows every rule
+ * of the system prompt: it describes only what the photos would show. It shows the layout; the
+ * system prompt tells the model never to copy its sentences.
  */
 export const DEFAULT_DEPOP_DESCRIPTION_STYLE = `Write the description in these parts, each separated by a blank line:
 1. A title line: the brand, the key details, and the item type in title case, then the size
    ("– Size M"), then one emoji that matches the item's main color (🤍 white or cream, 🖤 black,
    💙 blue or denim, 🤎 brown or tan, ❤️ red, 💚 green, 💜 purple, 🩷 pink, 💛 yellow, ✨ metallic
    or sparkly). No hashtags on this line.
-2. One to three sentences that open with an enthusiastic lead ("Such a cute…", "Super soft…",
-   "Cute … by <brand>"), then run through the fabric, construction, and details (collar, cuffs,
-   pockets, hems, lining, print colors).
-3. Optional: one or two sentences on how to style it or its vibe ("Perfect for…", "looks so cute
-   with…"), naming an era or aesthetic when it fits (Y2K, 70s, 90s, boho, coquette, gorpcore).
-4. A list of "• " lines: "• Brand: …" and "• Size: …" first (sizes spelled out: Small, Medium,
-   One Size; numeric sizes as they are), then the color, the material as percentages ("95%
-   cotton / 5% elastane"), the origin ("Made in USA"), and one feature per line.
-5. A condition sentence that is hedged and points at the photos ("Preowned condition. Please
-   review photos for overall condition and normal signs of wear."), naming each flaw plainly and
-   where it is.
-Hashtags: 4 or 5, lowercase: the brand first, then the item type and the aesthetic.
-Tone: warm and upbeat, like telling a friend about it; never pushy, and never mention shipping,
-bundles, or offers. Use "/" for alternatives ("cream / ivory") and "+" for "and" in colors
-("navy + white"). Aim for 500 to 800 characters before the hashtags.
+2. The lead, two or three sentences: an opening with some life in it, then the fabric, the
+   cut, and the details (collar, cuffs, pockets, hems, lining, print colors) in the words a
+   buyer would search for.
+3. The styling, one or two sentences: a real outfit or a real place for this piece ("over a
+   white tank with a slip skirt"), naming an era or aesthetic when it truly fits (Y2K, 70s,
+   90s, boho, coquette, gorpcore).
+4. A details list of "• " lines, in this order, each left out when the photos and tags do
+   not show its value:
+   "• Brand: …"
+   "• Size: …" (spelled out: Small, Medium, One Size; numeric sizes as they are)
+   "• Material: …" (as the tag gives it, with its percentages: "95% cotton / 5% elastane")
+   "• Color: …"
+   then up to three lines for facts worth a line each (the origin, "Made in USA"; a feature).
+   Listora adds the seller's measurements to the end of this list itself, so never write or
+   guess a measurement.
+5. The condition, in a sentence or two, said to the buyer: the condition in plain words,
+   then every flaw named plainly with where it is, then a pointer to the photos ("Please
+   review the photos."). With no flaw to name, say so honestly ("No flaws visible in the
+   photos."). Never write that the condition is unknown, unclear, or not confirmed.
+Hashtags: exactly 3, lowercase: the brand, the item type ("truckerjacket", not "jacket"), and
+the style or era.
+Tone: the seller telling a friend who would love this piece about it: warm, specific, a
+little playful, in everyday words; never pushy, and never mention shipping, bundles, or
+offers. Use "/" for alternatives ("cream
+/ ivory") and "+" for "and" in colors ("navy + white"). Aim for 600 to 780 characters with the
+hashtags.
 
 Example (an invented item):
 Levi's Light Wash Denim Trucker Jacket – Size M 💙
 
-Such a classic piece by Levi's in a soft light wash. Features a point collar, button front, two flap chest pockets, side hand pockets and adjustable button tabs at the waist.
+Light wash, boxy, and already broken in: the trucker jacket everyone ends up borrowing. Point collar, button front, two flap chest pockets, side hand pockets, and button tabs at the waist to wear it boxy or closer.
 
-Looks so cute thrown over a sundress or with matching jeans for a full 90s denim moment.
+Throw it over a white tank and a slip skirt, or go full 90s with baggy jeans and beat-up sneakers.
 
 • Brand: Levi's
 • Size: Medium
-• Light wash blue
-• 100% cotton
-• Button front
-• Flap chest pockets
+• Material: 100% cotton
+• Color: Light wash blue
+• Made in USA
 
-Preowned condition with light fading at the cuffs. Please review photos for overall condition and normal signs of wear.
+Good preowned condition, with light fading at the cuffs and a small mark inside the collar. Please review the photos.
 
-Hashtags for it: levis, denimjacket, truckerjacket, 90s, vintage`;
+Hashtags for it: levis, truckerjacket, 90sdenim`;
 
 /**
  * The details-list layout: a title line, a short paragraph, a list of the facts a buyer checks
@@ -118,8 +133,8 @@ export const DESCRIPTION_STYLE_LAYOUTS: readonly DescriptionStyleLayout[] = [
     id: 'default',
     name: "Listora's default",
     summary:
-      'A title line with the size and a color emoji, an upbeat paragraph, a styling note, a ' +
-      'spec list, a condition sentence, and 4 or 5 hashtags. Used on Depop only.',
+      'A title line with the size and a color emoji, a lively lead, a styling idea, a details ' +
+      'list, the condition with every flaw, and 3 hashtags. Used on Depop only.',
     depop: DEFAULT_DEPOP_DESCRIPTION_STYLE,
   },
   {

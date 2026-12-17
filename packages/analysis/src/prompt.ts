@@ -3,8 +3,9 @@
  * holds every rule and vocabulary and nothing about one item; the per-request prompt carries
  * the item's evidence: which image is which photo, the on-device reads, the deterministic tag
  * facts, the seller's own description style when they saved one (it shapes the Depop and
- * Poshmark variants and the item's own copy, which Vinted starts from), the title words of
- * their own sold items, and, for an escalation, the first analysis.
+ * Poshmark variants and the item's own copy, which Vinted starts from), how the listing's lead
+ * starts (`listingOpening`), the title words of their own sold items, and, for an escalation,
+ * the first analysis.
  */
 import type { AiImage } from '@listora/ai';
 import type { AnalysisResult } from '@listora/api-contract';
@@ -13,7 +14,8 @@ import { parseTagText, type TagFacts, type TagField } from '@listora/tag-parse';
 import { MAX_TAG_CROPS, selectAnalysisPhotos, type AnalysisInput } from './input.ts';
 import { DEFAULT_DEPOP_DESCRIPTION_STYLE } from './description-style.ts';
 import {
-  DEPOP_DRAFT_LENGTH,
+  DEPOP_COPY_LENGTH,
+  LISTING_HASHTAGS,
   MARKETPLACE_COPY_LIMITS as LIMITS,
   POSHMARK_DRAFT_LENGTH,
   VINTED_COPY_LIMITS,
@@ -78,37 +80,65 @@ Listing copy
 - variants, one per marketplace:
   - ebay: a keyword title of at most ${String(LIMITS.ebay.title)} characters (brand, item type, key
     attributes, size; no filler words or punctuation runs) and a factual description.
-  - depop: style-forward, casual copy in the Depop description style below that fits in
-    ${String(DEPOP_DRAFT_LENGTH)} characters together with up to ${String(LIMITS.depop.hashtags)} hashtags (lowercase, without the #,
-    in hashtags and never in the description); no email addresses. The title is a short
-    headline.
+  - depop: the listing (below), in the listing style. It fits in ${String(DEPOP_COPY_LENGTH)} characters
+    together with its ${String(LISTING_HASHTAGS)} hashtags (lowercase, without the #, in hashtags and never in the
+    description); no email addresses. The title is a short headline.
   - poshmark: fashion copy (brand, style, fit, how to wear it); title at most
     ${String(LIMITS.poshmark.title)} characters, description at most ${String(POSHMARK_DRAFT_LENGTH)}.
   - mercari: plain, factual copy; title at most ${String(LIMITS.mercari.title)} characters,
     description at most ${String(LIMITS.mercari.description)}.
 
-Description style
+The listing
+- The depop variant is the listing: copy the seller posts as it stands. Whatever its style,
+  it is all of this:
+  - Complete. Every detail the photos and tags show: the brand, the size, the material, the
+    color, the condition, and every entry of "flaws", in the same words, each with where it
+    is. Never a measurement: the seller measures the item, and Listora writes that in.
+    Nothing guessed, and nothing known left out.
+  - Searchable. The words a buyer would type (your "keywords": the item type, the fit, the
+    style, the era) are worked into its sentences.
+  - Alive. It reads as the seller talking about this one item: someone who picked the piece
+    out and likes it. Everyday words, contractions, a short sentence next to a long one, and
+    one small human touch in the lead (a reaction, a wink). One or two styling suggestions
+    that fit only this item: what to wear it with, and where to. No stock opener ("This is
+    a", "Introducing", "Elevate your", "Add a touch of", "Such a cute"), no filler ("a
+    must-have", "wardrobe staple", "timeless piece", "perfect for any occasion"), no
+    brochure words ("boasts", "exudes", "showcases"), and no sentence that could sit under
+    another item.
+  - Opened its own way. The request's "opening" says how this item's lead starts: the lead's
+    first sentence does exactly that, in your own words. It differs from item to item, so
+    that a shop's listings never all start alike. The lead comes after the style's title
+    line, which is never left out. A style's example shows its layout only; never reuse a
+    sentence of it.
+  - Exactly ${String(LISTING_HASHTAGS)} hashtags, each about this very item: its brand, its item type
+    ("denimjacket", not "jacket"), and its style or era. Never a generic one ("fashion",
+    "style", "thrifted", "ootd").
+  - Short enough to post. When the facts need the room, shorten the lead and the styling;
+    never drop a detail or a flaw.
+
+Listing style
 - The default style below shapes the depop variant only.
 - The request's "depopStyle", when it has one, is the seller's own style, and their layout on
   every site: follow it instead of the default in the depop variant, and write the poshmark
   variant and the item's own title and description (Vinted's) in it too, in place of the
-  fashion copy and the neutral copy. Each takes the layout as far as its own form allows:
+  fashion copy and the neutral copy. The poshmark variant is then the same listing, held to
+  what the listing is. Each takes the layout as far as its own form allows:
   - depop has no title field: the style's title line is the first line of the description,
     and the hashtags go in "hashtags", never in the description.
-  - poshmark and the item's own copy have a title field: the style's title line is the title
-    and is not repeated in the description, which starts at the style's next part. A title
-    line too long for the title drops its least telling words; the brand, the item type, and
-    the size stay.
+  - poshmark and the item's own copy have a title field: the style's title line, without
+    an emoji, is the title and is not repeated in the description, which starts at the
+    style's next part. A title line too long for the title drops its least telling words;
+    the brand, the item type, and the size stay.
   - poshmark and the item's own copy have no hashtags field: end the description with the
-    style's hashtags, the same ones as depop's, on a line of their own after a blank line,
-    each with its "#" ("#levis #denimjacket #90s"). A style that asks for no hashtags gets no
-    such line.
-  - A part the style leaves to Listora (the measurements, the item's code) is left out of all
-    three.
+    hashtags, the same ones as depop's, on a line of their own after a blank line, each
+    with its "#" ("#levis #denimjacket #90s").
+  - A part the style leaves to Listora (the measurements, the item's code) is left out of
+    all three.
   - The style's parts, their order, and its length aim are the same in all three, and all
     three state the same facts: one brand, size, material, and condition, and every flaw.
-- Either style shapes only wording and layout; the rules above still hold (accuracy, every
-  flaw named, each site's limits, depop's hashtags in their own field).
+- Either style shapes only wording and layout; the rules above hold under any style
+  (accuracy, what the listing is, each site's limits, depop's hashtags in their own field). A
+  style that asks for more hashtags, or for none, still gets exactly ${String(LISTING_HASHTAGS)}.
 - The default style:
 ${DEFAULT_DEPOP_DESCRIPTION_STYLE}
 
@@ -139,6 +169,29 @@ Scan read
   is a quick model's read of one shot of the item in hand, before these photos were taken.
   Use it as a hint only. Keep what these photos confirm, correct what they contradict, and
   never copy a detail from it that these photos do not show; these photos always win.`;
+
+/**
+ * How a listing's lead can start. Every call is the model's first, so told nothing it starts
+ * every listing alike; the request names one of these for each item, and a shop's listings
+ * read as written one by one.
+ */
+export const LISTING_OPENINGS = [
+  'Start with a short reaction to the piece, said out loud, in six words or fewer.',
+  'Start with the color or the print, before anything else.',
+  'Start with how the fabric feels to the touch.',
+  'Start with the fit: how it sits and moves.',
+  'Start with the era or the mood the piece brings.',
+  'Start with the day or the place the piece is made for.',
+  'Start with the one detail that sets the piece apart.',
+  'Start with what someone would notice first across a room.',
+] as const;
+
+/** The opening of one photo set's listing: the same one whenever that set is analyzed. */
+export function listingOpening(photoSetHash: string): string {
+  let hash = 0;
+  for (const character of photoSetHash) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return LISTING_OPENINGS[hash % LISTING_OPENINGS.length] ?? LISTING_OPENINGS[0];
+}
 
 /** One image of the request and what it shows. */
 interface ImageEntry {
@@ -212,6 +265,7 @@ export function buildAnalysisRequest(
       })),
     })),
     parsedTagFacts: parsedFactsForPrompt(tagFacts),
+    opening: listingOpening(input.photoSetHash),
     ...(input.depopStyle === undefined ? {} : { depopStyle: input.depopStyle }),
     ...(input.ownTitleWords === undefined || input.ownTitleWords.length === 0
       ? {}

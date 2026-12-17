@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_DEPOP_DESCRIPTION_STYLE } from './description-style.ts';
-import { MAX_ANALYSIS_PHOTOS, scanReadHint, selectAnalysisPhotos } from './input.ts';
 import {
+  MAX_ANALYSIS_PHOTOS,
+  scanReadHint,
+  selectAnalysisPhotos,
+  type AnalysisInput,
+} from './input.ts';
+import {
+  CODE_LINE_RESERVE,
+  DEPOP_COPY_LENGTH,
   MARKETPLACE_COPY_LIMITS,
   MEASUREMENT_LINES_RESERVE,
   POSHMARK_DRAFT_LENGTH,
   VINTED_COPY_LIMITS,
   VINTED_DRAFT_LENGTH,
 } from './marketplace-copy.ts';
-import { buildAnalysisRequest, ITEM_ANALYSIS_SYSTEM } from './prompt.ts';
+import {
+  buildAnalysisRequest,
+  ITEM_ANALYSIS_SYSTEM,
+  LISTING_OPENINGS,
+  listingOpening,
+} from './prompt.ts';
 import { image, photo, tagInput } from './test-support.ts';
 
 describe('buildAnalysisRequest', () => {
@@ -57,9 +69,13 @@ describe('buildAnalysisRequest', () => {
     expect(ITEM_ANALYSIS_SYSTEM).toContain('at most 80 characters');
   });
 
-  it("holds Listora's default Depop style, and sends a seller's own style with the item", () => {
+  it("holds Listora's default listing style, and sends a seller's own style with the item", () => {
     expect(ITEM_ANALYSIS_SYSTEM).toContain(DEFAULT_DEPOP_DESCRIPTION_STYLE);
-    expect(ITEM_ANALYSIS_SYSTEM).toContain('fits in\n    929 characters');
+    // Depop's 1,000 less the code line and the seller's measurement lines.
+    expect(DEPOP_COPY_LENGTH).toBe(1_000 - CODE_LINE_RESERVE - MEASUREMENT_LINES_RESERVE);
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      `It fits in ${String(DEPOP_COPY_LENGTH)} characters\n    together with its 3 hashtags`,
+    );
     const plain = JSON.parse(buildAnalysisRequest(tagInput()).prompt) as Record<string, unknown>;
     expect(plain).not.toHaveProperty('depopStyle');
 
@@ -71,6 +87,51 @@ describe('buildAnalysisRequest', () => {
     expect(prompt['depopStyle']).toBe(depopStyle);
   });
 
+  it('asks for the listing rules under any style: complete, searchable, alive, three hashtags', () => {
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'The depop variant is the listing: copy the seller posts as it stands.',
+    );
+    for (const rule of [
+      'Complete. Every detail the photos and tags show',
+      'every entry of "flaws", in the same words',
+      'Never a measurement: the seller measures the item',
+      'Searchable. The words a buyer would type',
+      'Alive. It reads as the seller talking about this one item',
+      'One or two styling suggestions\n    that fit only this item',
+      'No stock opener',
+      'Exactly 3 hashtags, each about this very item',
+      'Never a generic one',
+      'shorten the lead and the styling;\n    never drop a detail or a flaw',
+    ]) {
+      expect(ITEM_ANALYSIS_SYSTEM).toContain(rule);
+    }
+    // A style never takes a rule away.
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('the rules above hold under any style');
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'A\n  style that asks for more hashtags, or for none, still gets exactly 3.',
+    );
+  });
+
+  it('tells each item how its lead starts, the same way whenever its photos are analyzed', () => {
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'The request\'s "opening" says how this item\'s lead starts',
+    );
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('line, which is never left out');
+    const opening = (input: AnalysisInput) =>
+      (JSON.parse(buildAnalysisRequest(input).prompt) as { opening: string }).opening;
+    const input = tagInput();
+    expect(LISTING_OPENINGS).toContain(opening(input));
+    expect(opening(input)).toBe(opening(tagInput()));
+    expect(opening(input)).toBe(listingOpening(input.photoSetHash));
+    // It travels in the request, so the cached system prompt stays the same.
+    expect(buildAnalysisRequest(input).system).toBe(ITEM_ANALYSIS_SYSTEM);
+    // Different photo sets do not all start alike: every opening comes up.
+    const seen = new Set(
+      Array.from({ length: 200 }, (_, index) => listingOpening(`photo-set-${String(index)}`)),
+    );
+    expect(seen.size).toBe(LISTING_OPENINGS.length);
+  });
+
   it("takes a seller's own style to Poshmark and Vinted, and keeps the default on Depop", () => {
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
       'The default style below shapes the depop variant only.',
@@ -78,20 +139,21 @@ describe('buildAnalysisRequest', () => {
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
       "write the poshmark\n  variant and the item's own title and description (Vinted's) in it too",
     );
+    // Under a seller's own style the Poshmark draft is the listing too, with its rules.
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'The poshmark variant is then the same listing, held to\n  what the listing is.',
+    );
     // What each site's form forces: a title field, and no field for hashtags.
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      "the style's title line is the title\n    and is not repeated in the description",
+      "the style's title line, without\n    an emoji, is the title and is not repeated in the description",
     );
-    expect(ITEM_ANALYSIS_SYSTEM).toContain('the brand, the item type, and\n    the size stay');
+    expect(ITEM_ANALYSIS_SYSTEM).toContain('the brand, the item type, and the size stay');
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      'on a line of their own after a blank line,\n    each with its "#" ("#levis #denimjacket #90s")',
-    );
-    expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      'A style that asks for no hashtags gets no\n    such line',
+      'on a line of their own after a blank line, each\n    with its "#" ("#levis #denimjacket #90s")',
     );
     // Listora's own lines stay out of every site's copy, and the facts never differ.
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      "(the measurements, the item's code) is left out of all\n    three",
+      "(the measurements, the item's code) is left out of\n    all three",
     );
     expect(ITEM_ANALYSIS_SYSTEM).toContain('all\n    three state the same facts');
     // The style travels once, under the key it always had.
@@ -124,6 +186,8 @@ describe('buildAnalysisRequest', () => {
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
       "each site's limits, depop's hashtags in their own field",
     );
+    // Poshmark's description ends with its hashtags, which count toward the same length.
+    expect(POSHMARK_DRAFT_LENGTH).toBeLessThan(poshmark.description);
   });
 
   it("sends the seller's own title words with the item, and none without sales to learn from", () => {

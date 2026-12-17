@@ -34,7 +34,7 @@ import { loadDescriptionStyle, saveDescriptionStyle } from './description-style.
 import { runItemAnalysis, type AnalysisJobDependencies } from './job.ts';
 import { ITEM_ANALYSIS_SYSTEM } from './prompt.ts';
 import type { AnalysisJobPayload } from './queue.ts';
-import { requestAnalysis } from './repository.ts';
+import { analysisResultOf, requestAnalysis } from './repository.ts';
 import { analysisFixture, answer } from './test-support.ts';
 
 const logger = createLogger({ service: 'analysis-test', level: 'silent' });
@@ -394,5 +394,127 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
       firstAnalysis: { needsEscalation: true, escalationReason: 'It looks vintage.' },
     });
     expect((await analysisRow(premium.id)).output).toMatchObject({ needsEscalation: false });
+  });
+
+  it("rewrites nothing the seller already has: a finished analysis, the item's own words, her code, and a draft keep theirs", async () => {
+    const { itemId, hash, analysisId } = await queuedAnalysis(['front']);
+    // What she has (all invented): an analysis from before the listing rules, in the old
+    // layout with five hashtags; the item with words and a client code she typed; and a Depop
+    // draft she edited.
+    const stored = {
+      details: { title: { value: 'Denim jacket', confidence: 0.8, provenance: 'ai' } },
+      variants: [
+        {
+          marketplace: 'depop',
+          title: 'Denim jacket',
+          description: 'Such a cute denim jacket, perfect for any occasion!',
+          hashtags: ['denim', 'jacket', 'vintage', 'fashion', 'cute'],
+        },
+        { marketplace: 'poshmark', title: 'Denim jacket', description: 'A wardrobe staple.' },
+      ],
+      needsEscalation: false,
+    };
+    await db
+      .updateTable('ai_analysis')
+      .set({
+        status: 'succeeded',
+        output: jsonb(stored as unknown as JsonObject),
+        attempts: 1,
+        completed_at: new Date('2026-12-10T12:00:00Z'),
+      })
+      .where('id', '=', analysisId)
+      .execute();
+    const client = await db
+      .insertInto('client')
+      .values({
+        account_id: accountId,
+        number: 1,
+        name: 'Client 1',
+        code_letters: 'QA',
+        next_code_number: 18,
+        color: 'teal',
+      })
+      .returning(['id', 'next_code_number'])
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable('inventory_item')
+      .set({
+        title: 'My denim jacket',
+        description: 'The one with the worn elbows.\n\nQA017',
+        ownership: 'client',
+        client_id: client.id,
+        client_code: 'QA017',
+      })
+      .where('id', '=', itemId)
+      .execute();
+    await db
+      .insertInto('marketplace_listing')
+      .values({
+        account_id: accountId,
+        item_id: itemId,
+        marketplace: 'depop',
+        status: 'draft',
+        external_sku: 'QA017',
+        title: 'Denim jacket',
+        description: 'My own words for this one.',
+        hashtags: ['denim', 'jacket', 'vintage', 'fashion', 'cute'],
+        price_cents: 3_200,
+      })
+      .execute();
+    const all = async () => ({
+      analysis: await analysisRow(analysisId),
+      client: await db
+        .selectFrom('client')
+        .selectAll()
+        .where('id', '=', client.id)
+        .executeTakeFirstOrThrow(),
+      item: await db
+        .selectFrom('inventory_item')
+        .selectAll()
+        .where('id', '=', itemId)
+        .executeTakeFirstOrThrow(),
+      listings: await db
+        .selectFrom('marketplace_listing')
+        .selectAll()
+        .where('item_id', '=', itemId)
+        .execute(),
+    });
+    const had = await all();
+
+    // The same photos asked for again: the analysis she has comes back, and nothing is queued.
+    const again = await requestAnalysis(db, deps().jobs, {
+      accountId,
+      itemId,
+      photoSetHash: hash,
+      tier: 'standard',
+      model: 'claude-haiku-5-5',
+      requestedByUserId: null,
+    });
+    expect(again).toMatchObject({ queued: false, row: { id: analysisId } });
+    // Its job delivered once more: skipped, with no call to the AI.
+    expect(await runItemAnalysis(deps(), { accountId, analysisId })).toBe('skipped');
+    expect(queued).toEqual([]);
+    expect(provider.requests).toEqual([]);
+    expect(await all()).toEqual(had);
+    expect(analysisResultOf(had.analysis)).toEqual(stored);
+
+    // A redo she asks for ("Identify harder") is written by the rules, into its own row only.
+    const redo = await requestAnalysis(db, deps().jobs, {
+      accountId,
+      itemId,
+      photoSetHash: hash,
+      tier: 'premium',
+      model: 'claude-sonnet-5-5',
+      requestedByUserId: null,
+      escalatedFromAnalysisId: analysisId,
+    });
+    expect(await runItemAnalysis(deps(), { accountId, analysisId: redo.row.id })).toBe('succeeded');
+    const rewritten = analysisResultOf(await analysisRow(redo.row.id));
+    expect(rewritten?.variants.find(({ marketplace }) => marketplace === 'depop')).toMatchObject({
+      description: answer().variants.depop.description,
+      hashtags: ['levis', '501jeans', 'straightleg'],
+    });
+    // The analysis she had, her item, its code, and her draft are word for word as they were.
+    expect(await all()).toEqual(had);
   });
 });

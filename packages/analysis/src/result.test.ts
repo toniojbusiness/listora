@@ -230,8 +230,8 @@ describe('buildAnalysisResult copy and price', () => {
     expect(variants[1]).toEqual({
       marketplace: 'depop',
       title: "Levi's 501s",
-      description: 'Classic blue 501s, broken in just right.',
-      hashtags: ['levis', 'denim', 'vintage'],
+      description: answer().variants.depop.description,
+      hashtags: ['levis', '501jeans', 'straightleg'],
     });
   });
 

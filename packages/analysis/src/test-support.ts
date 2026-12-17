@@ -69,6 +69,25 @@ export function tagInput(overrides: Partial<AnalysisInput> = {}): AnalysisInput 
   };
 }
 
+/**
+ * The listing of `answer()`: it follows the listing rules (`listing-rules.ts`), so decoding the
+ * answer leaves it exactly as written.
+ */
+export const LISTING = {
+  hashtags: ['levis', '501jeans', 'straightleg'],
+  body: [
+    'Broken in just right: classic blue denim 501s with a straight leg and a button fly.',
+    'Wear them with a white tee and loafers.',
+    [
+      "• Brand: Levi's",
+      '• Size: Medium',
+      '• Material: 60% cotton / 40% polyester',
+      '• Color: Blue',
+    ].join('\n'),
+    'Good preowned condition. Light fading at the knees. Please review the photos.',
+  ].join('\n\n'),
+} as const;
+
 /** A valid answer for `tagInput()`; tests override the parts they look at. */
 export function answer(overrides: Partial<ItemAnalysisOutput> = {}): ItemAnalysisOutput {
   const base: ItemAnalysisOutput = {
@@ -97,8 +116,8 @@ export function answer(overrides: Partial<ItemAnalysisOutput> = {}): ItemAnalysi
       ebay: { title: "Levi's 501 Original Jeans Mens M Blue Denim", description: 'Blue jeans.' },
       depop: {
         title: "Levi's 501s",
-        description: 'Classic blue 501s, broken in just right.',
-        hashtags: ['levis', 'denim', 'vintage'],
+        description: `Levi's 501 Original Straight Leg Jeans – Size M 💙\n\n${LISTING.body}`,
+        hashtags: [...LISTING.hashtags],
       },
       poshmark: { title: "Levi's 501 Original Jeans", description: 'A wardrobe staple.' },
       mercari: { title: "Levi's 501 Jeans Men's M", description: 'Blue jeans, light fading.' },
