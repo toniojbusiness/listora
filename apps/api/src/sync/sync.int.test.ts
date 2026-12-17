@@ -534,8 +534,10 @@ describe('sync (real Postgres)', () => {
       const shop = await seller([
         { marketplace: 'depop', runsOn: 'phone' },
         { marketplace: 'poshmark', runsOn: 'phone', readOnly: true },
-        // Vinted has no read that is shown: it is no part of a sync, linked or not.
+        // Vinted's reads are on for every seller: a check that stopped it is told like any.
         { marketplace: 'vinted', runsOn: 'phone' },
+        // eBay has no read that is shown: it is no part of a sync, linked or not.
+        { marketplace: 'ebay', runsOn: 'phone' },
       ]);
       const { accountId, ids, token, phoneWork } = shop;
       await api.db
@@ -576,8 +578,9 @@ describe('sync (real Postgres)', () => {
           .execute();
       await relink('depop', 'reauth_required', 'session_rejected');
       await relink('poshmark', 'revoked', 'captcha');
-      await relink('vinted', 'reauth_required', 'session_rejected');
-      // As every seller's server runs: only the reads that passed live are shown.
+      await relink('vinted', 'reauth_required', 'captcha');
+      await relink('ebay', 'reauth_required', 'session_rejected');
+      // As every seller's server runs: only the reads that are on for sellers are shown.
       useMarketplaceFeatures('verified');
       onTestFinished(() => {
         useMarketplaceFeatures('all');
@@ -597,6 +600,12 @@ describe('sync (real Postgres)', () => {
           statusText:
             "Needs linking again, so its sales aren't being checked. Link Poshmark again.",
           readOnly: true,
+        },
+        {
+          marketplace: 'vinted',
+          state: 'failed',
+          statusText: "Needs linking again, so its sales aren't being checked. Link Vinted again.",
+          readOnly: false,
         },
       ];
       expect((await api.call('getSyncStatus', { token })).body.data).toEqual(expected);

@@ -11,8 +11,10 @@ Anything not verified is hidden:
 Poshmark's offers are the first case. No Poshmark account with offers has been tested yet, so
 Poshmark offer reads failed and showed the seller an error. Now Poshmark offers don't show at all.
 
-One exception, the owner's call: Poshmark's three reads are on for every seller, two of them
-ahead of their full live run ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision)).
+Two exceptions, each the owner's call: Poshmark's three reads are on for every seller, two of
+them ahead of their full live run ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision)),
+and so are linking Vinted and Vinted's three reads, every one ahead of its live run
+([Vinted's reads](#vinteds-reads-on-by-the-owners-decision)).
 
 | Where                                                          | What                                                                            |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
@@ -73,7 +75,7 @@ The other listing actions (publish, price, end, relist) are not on this list. Th
   "Offers not read" banner. Sync still says "Couldn't check sales. Sync again to try again.",
   because the seller can act on that.
 - **A hidden overdue check sends nothing.** A hidden sale check is never marked overdue, so the
-  seller never gets "Open Listora to keep Vinted in sync".
+  seller never gets "Open Listora to keep eBay in sync".
 - **A marketplace with no verified read** is left out of a sync and its status. A verified
   read's status uses only its own records.
 
@@ -104,15 +106,20 @@ The tests run like this:
 - Vitest runs every test file with `all` (`packages/marketplaces/src/vitest-setup.ts`). That
   way, each feature's own tests test it whether or not it has passed live.
 - The gate's own tests switch to `verified` and back:
-  - `marketplace-features.int.test.ts` (API): the list, a sync without Vinted and without
-    Poshmark's offers, no hidden offer reads, a failed read with no error, offers without
-    answers and a refused answer, and imports only from Depop, Poshmark, and Mercari.
+  - `marketplace-features.int.test.ts` (API): the list, a sync without eBay and without
+    Poshmark's and Vinted's offers, no hidden offer reads, a failed read with no error, offers
+    without answers and a refused answer, and imports only from Depop, Poshmark, Mercari, and
+    Vinted.
   - `phone/work.int.test.ts`: hidden work dropped unrun, and a hidden answer never sent.
-  - `sale-checks.int.test.ts`: no check, overdue mark, or push for Vinted.
+  - `sale-checks.int.test.ts`: no check, overdue mark, or push for eBay.
+  - `apps/worker/src/vinted-seller.int.test.ts`: what a seller gets of Vinted, as processes on
+    the verified features: its reads run, Vinted gets no request that could change it, a price
+    change and a delist there are her tasks, and a sale found there ends the Depop listing by
+    itself only where the two joined by her code; where they joined by their looks, a task asks.
   - `marketplace-features.int.test.ts` also: no revise offered or queued on a live listing,
     while a draft still edits.
   - `features.test.ts`: the list's evidence, what each feature requires, the key, and
-    Poshmark's three reads with nothing that writes there by itself.
+    Poshmark's and Vinted's three reads with nothing that writes there by itself.
   - `cadence.test.ts`: refresh unavailable.
   - `price-drops.int.test.ts` (API) and `scheduler.int.test.ts` (price drops): Depop's drops
     shown and run for every seller, a hidden marketplace's listing neither planned nor dropped
@@ -123,38 +130,40 @@ The tests run like this:
 
 Only live runs on real accounts count here. A run on a fake site or a recorded page doesn't. A
 write ran only on the captain's own accounts. A seller's live Depop shop was only ever read. Two
-rows are on without that run, by the owner's decision, and say so.
+rows on Poshmark and three on Vinted are on without that run, by the owner's decision, and say
+so.
 
-| Marketplace | Feature                           | Verdict                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Depop       | `sales_history`                   | **Verified** 2026-10-28: the new sale check read every sale on a real shop's receipts, refund left out, totals matching to the cent                                                                                                                                                                                                                                                   |
-| Depop       | `sale_checks`                     | **Verified** 2026-10-28: a check on the iPhone found a new sale on a real shop (found by the check itself, not by reading the history)                                                                                                                                                                                                                                                |
-| Depop       | `offers`                          | **Verified** 2026-10-28: an offer read on the iPhone succeeded on a real shop, and its one waiting buyer offer became a task                                                                                                                                                                                                                                                          |
-| Depop       | `listing_import`                  | **Verified** 2026-10-28: an import read and imported all 118 listings of a real shop, with none failed (the import detail fix after it is not re-run)                                                                                                                                                                                                                                 |
-| Depop       | `offer_answers`                   | Hidden: tested only on the fakes; no answer has run on a real shop                                                                                                                                                                                                                                                                                                                    |
-| Depop       | `listing_refresh`                 | **Verified** 2026-10-31: on the captain's test shop, a refresh relisted a test listing: a fresh copy posted and read on sale with the same content, refreshed after the send, then the old listing deleted and read back as gone ([listing-refresh.md](listing-refresh.md#live-verification)). An unchanged save, tried first, moved the change time but Depop doesn't show it as new |
-| Depop       | `price_drops`                     | **Verified** 2026-10-31: on the captain's test shop a rule's drop showed a day ahead, then the schedule ran it to the rule's floor ($250 to $200), confirmed by read-back, and queued nothing more past the floor or the daily cap                                                                                                                                                    |
-| Mercari     | `sales_history`                   | **Verified** 2026-10-27: the captain's one real sale read correctly, with its listing                                                                                                                                                                                                                                                                                                 |
-| Mercari     | `sale_checks`                     | **Verified** 2026-10-28: checks on the iPhone's mobile layout read the real sold page and succeed since that day's fix; no new sale has happened yet                                                                                                                                                                                                                                  |
-| Mercari     | `listing_import`                  | **Verified** 2026-10-27: an import read all 11 of the captain's listings for sale                                                                                                                                                                                                                                                                                                     |
-| Mercari     | `offers`, answers                 | Hidden: not built; Mercari's website shows no offers page ([offers.md](offers.md))                                                                                                                                                                                                                                                                                                    |
-| Mercari     | `listing_refresh`                 | Hidden: no live refresh yet                                                                                                                                                                                                                                                                                                                                                           |
-| Mercari     | `price_drops`                     | Hidden: no live run yet                                                                                                                                                                                                                                                                                                                                                               |
-| Mercari     | `market_comps`                    | Hidden: the logged-out reader is tested on stand-in pages (Mercari showed the recorder a bot check); its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                    |
-| Every one   | `revise`                          | Hidden: no revise has run live on any marketplace (see below)                                                                                                                                                                                                                                                                                                                         |
-| Depop       | `market_comps`                    | Hidden: the logged-out reader is tested on a recorded public search; its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                                                    |
-| Poshmark    | `offers`                          | Hidden: the live read failed (`element_missing`, 2026-10-28) on an account with no offers                                                                                                                                                                                                                                                                                             |
-| Poshmark    | `sales_history`                   | **Verified** 2026-12-16: a read-only history read on the seller's device read a real closet's sold listings: 14 sold orders on one page, each with its listing, sale day, and price, and no error. The closet shows no order number, payout, or fees, so there are no totals to match as on Depop                                                                                     |
-| Poshmark    | `sale_checks`                     | **On by the owner's decision** (2026-12-15), still to prove: the check's own script read a real closet's sold page (the history read above, 2026-12-16), but no check has found a new Poshmark sale live yet ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision))                                                                                                         |
-| Poshmark    | `listing_import`                  | **On by the owner's decision** (2026-12-15), still to prove: the only live run (2026-10-27) read the captain's closet, which had no listings for sale, to its end, and a closet record's shape on a public page; no closet with listings has been imported live yet ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision))                                                  |
-| Poshmark    | answers, refresh, `price_drops`   | Hidden: no live run                                                                                                                                                                                                                                                                                                                                                                   |
-| Poshmark    | `market_comps`                    | Hidden: the logged-out reader is tested on a recorded public search (2026-11-02); its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                                       |
-| eBay        | every feature                     | Hidden: no eBay connection has run live                                                                                                                                                                                                                                                                                                                                               |
-| eBay        | `market_comps`                    | Hidden: the logged-out reader is tested on stand-in pages (eBay showed the recorder a bot check); its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                       |
-| Vinted      | `listing_import`, `sales_history` | Hidden: built (Vinted plan M4); a read-only run on the test account (2026-11-05) read its member, an empty wardrobe, and a sold-orders answer that waits for the account's verification; Listora's own read from the Mac stopped at a bot check, as it must. Its live test is the captain's import on the iPhone ([vinted.md](vinted.md))                                             |
-| Vinted      | `offers`, `offer_answers`         | Hidden: built (Vinted plan M7) on modeled pages: the offers read from the seller's conversations, and accept, decline, and counter (none below Vinted's 40% floor) on the offer's own conversation, read back; no live run. Its live test is the captain's, on the iPhone in Test mode, with offers from a second account on a toniojx test listing ([vinted.md](vinted.md))          |
-| Vinted      | every other feature               | Hidden: built through M5 (and M8's label read) at most, no live run ([vinted.md](vinted.md))                                                                                                                                                                                                                                                                                          |
-| Vinted      | `market_comps`                    | Hidden: the logged-out reader is tested on a recorded public search (2026-11-05, no bot check); its live test is the captain's, on the iPhone at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                           |
+| Marketplace | Feature                         | Verdict                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Depop       | `sales_history`                 | **Verified** 2026-10-28: the new sale check read every sale on a real shop's receipts, refund left out, totals matching to the cent                                                                                                                                                                                                                                                   |
+| Depop       | `sale_checks`                   | **Verified** 2026-10-28: a check on the iPhone found a new sale on a real shop (found by the check itself, not by reading the history)                                                                                                                                                                                                                                                |
+| Depop       | `offers`                        | **Verified** 2026-10-28: an offer read on the iPhone succeeded on a real shop, and its one waiting buyer offer became a task                                                                                                                                                                                                                                                          |
+| Depop       | `listing_import`                | **Verified** 2026-10-28: an import read and imported all 118 listings of a real shop, with none failed (the import detail fix after it is not re-run)                                                                                                                                                                                                                                 |
+| Depop       | `offer_answers`                 | Hidden: tested only on the fakes; no answer has run on a real shop                                                                                                                                                                                                                                                                                                                    |
+| Depop       | `listing_refresh`               | **Verified** 2026-10-31: on the captain's test shop, a refresh relisted a test listing: a fresh copy posted and read on sale with the same content, refreshed after the send, then the old listing deleted and read back as gone ([listing-refresh.md](listing-refresh.md#live-verification)). An unchanged save, tried first, moved the change time but Depop doesn't show it as new |
+| Depop       | `price_drops`                   | **Verified** 2026-10-31: on the captain's test shop a rule's drop showed a day ahead, then the schedule ran it to the rule's floor ($250 to $200), confirmed by read-back, and queued nothing more past the floor or the daily cap                                                                                                                                                    |
+| Mercari     | `sales_history`                 | **Verified** 2026-10-27: the captain's one real sale read correctly, with its listing                                                                                                                                                                                                                                                                                                 |
+| Mercari     | `sale_checks`                   | **Verified** 2026-10-28: checks on the iPhone's mobile layout read the real sold page and succeed since that day's fix; no new sale has happened yet                                                                                                                                                                                                                                  |
+| Mercari     | `listing_import`                | **Verified** 2026-10-27: an import read all 11 of the captain's listings for sale                                                                                                                                                                                                                                                                                                     |
+| Mercari     | `offers`, answers               | Hidden: not built; Mercari's website shows no offers page ([offers.md](offers.md))                                                                                                                                                                                                                                                                                                    |
+| Mercari     | `listing_refresh`               | Hidden: no live refresh yet                                                                                                                                                                                                                                                                                                                                                           |
+| Mercari     | `price_drops`                   | Hidden: no live run yet                                                                                                                                                                                                                                                                                                                                                               |
+| Mercari     | `market_comps`                  | Hidden: the logged-out reader is tested on stand-in pages (Mercari showed the recorder a bot check); its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                    |
+| Every one   | `revise`                        | Hidden: no revise has run live on any marketplace (see below)                                                                                                                                                                                                                                                                                                                         |
+| Depop       | `market_comps`                  | Hidden: the logged-out reader is tested on a recorded public search; its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                                                    |
+| Poshmark    | `offers`                        | Hidden: the live read failed (`element_missing`, 2026-10-28) on an account with no offers                                                                                                                                                                                                                                                                                             |
+| Poshmark    | `sales_history`                 | **Verified** 2026-12-16: a read-only history read on the seller's device read a real closet's sold listings: 14 sold orders on one page, each with its listing, sale day, and price, and no error. The closet shows no order number, payout, or fees, so there are no totals to match as on Depop                                                                                     |
+| Poshmark    | `sale_checks`                   | **On by the owner's decision** (2026-12-15), still to prove: the check's own script read a real closet's sold page (the history read above, 2026-12-16), but no check has found a new Poshmark sale live yet ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision))                                                                                                         |
+| Poshmark    | `listing_import`                | **On by the owner's decision** (2026-12-15), still to prove: the only live run (2026-10-27) read the captain's closet, which had no listings for sale, to its end, and a closet record's shape on a public page; no closet with listings has been imported live yet ([Poshmark's reads](#poshmarks-reads-on-by-the-owners-decision))                                                  |
+| Poshmark    | answers, refresh, `price_drops` | Hidden: no live run                                                                                                                                                                                                                                                                                                                                                                   |
+| Poshmark    | `market_comps`                  | Hidden: the logged-out reader is tested on a recorded public search (2026-11-02); its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                                       |
+| eBay        | every feature                   | Hidden: no eBay connection has run live                                                                                                                                                                                                                                                                                                                                               |
+| eBay        | `market_comps`                  | Hidden: the logged-out reader is tested on stand-in pages (eBay showed the recorder a bot check); its live test is the captain's, at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                                       |
+| Vinted      | `listing_import`                | **On by the owner's decision**, still to prove: the only live run (2026-11-05, read-only, the owner's test account, a Mac's browser) read the member and an empty wardrobe in the shape the import reads; no wardrobe with listings has been imported live, and none from a device ([Vinted's reads](#vinteds-reads-on-by-the-owners-decision))                                       |
+| Vinted      | `sales_history`, `sale_checks`  | **On by the owner's decision**, still to prove: the sold-orders read was asked on the test account (2026-11-05) and answered that the member must verify their account first, which the read stops at; no sold order has been read live, and no check has found a Vinted sale ([Vinted's reads](#vinteds-reads-on-by-the-owners-decision))                                            |
+| Vinted      | `offers`, `offer_answers`       | Hidden: built (Vinted plan M7) on modeled pages: the offers read from the seller's conversations, and accept, decline, and counter (none below Vinted's 40% floor) on the offer's own conversation, read back; no live run. Its live test is the captain's, on the iPhone in Test mode, with offers from a second account on a toniojx test listing ([vinted.md](vinted.md))          |
+| Vinted      | every other feature             | Hidden: built through M5 (and M8's label read) at most, no live run; its listing steps stay the seller's tasks and its labels are not read ([vinted.md](vinted.md))                                                                                                                                                                                                                   |
+| Vinted      | `market_comps`                  | Hidden: the logged-out reader is tested on a recorded public search (2026-11-05, no bot check); its live test is the captain's, on the iPhone at a store ([thrift-scan.md](thrift-scan.md))                                                                                                                                                                                           |
 
 Listing actions, as they ran live (only revise is gated, see above, and the automated listing
 steps of a marketplace that joins automation in milestones, below):
@@ -167,6 +176,8 @@ steps of a marketplace that joins automation in milestones, below):
 | eBay        | Not run live                             | Not run live     |
 | Vinted      | Built (M5), not run live: Test mode only | Assisted only    |
 
+A seller's Vinted listing steps stay her tasks while Vinted's reads are on.
+
 Mark a feature verified only after a live end-to-end run proves it. Make one change that adds
 its entry to `VERIFIED_FEATURES`, with the date and what the run proved, and adds its row here.
 A Test mode run's passed entry in the owner's log (`npm run admin -- feature-tests`,
@@ -178,8 +189,8 @@ On 2026-12-15 the owner decided that Poshmark's reads go on from the server for 
 with nothing for a seller to switch on, and that they are tested once, on the seller's own
 closet, after they are live. So `VERIFIED_FEATURES.poshmark` holds three entries, and two of
 them carry `stillToProve`: what no live run has shown yet. That field is the only way a feature
-is on ahead of its run; the list's test allows it on no other marketplace, and each entry loses
-it in the change that records its run.
+is on ahead of its run; the list's test allows it on Poshmark and Vinted only, and each entry
+loses it in the change that records its run.
 
 | Feature          | What ran live                                                                             | Still to prove                             |
 | ---------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------ |
@@ -226,15 +237,90 @@ the sales. A single account that needs them back meanwhile gets them through Tes
 ([test-mode.md](test-mode.md)), which also turns on what writes, so its Poshmark connection is
 made read only first.
 
+## Vinted's reads: on by the owner's decision
+
+The owner asked for Vinted on 2026-12-16, the day Poshmark's reads went live for a seller's
+real closet. Linking Vinted and Vinted's three reads go on from the server for every seller,
+with nothing for a seller to switch on and no app update: the change that turns them on is
+merged only on the owner's go. So `VERIFIED_FEATURES.vinted` holds three entries, every one
+with `stillToProve`, and Vinted left `LINKING_NOT_VERIFIED`.
+
+| Feature          | What ran live                                                                                   | Still to prove                                        |
+| ---------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Linking          | 2026-11-05: the session check's reads on the owner's test account, from a Mac's browser         | A link from a seller's device                         |
+| `listing_import` | 2026-11-05: the member and an empty wardrobe, in the shape the import reads                     | An import of a wardrobe with listings, from a device  |
+| `sales_history`  | 2026-11-05: the sold-orders read, answered "Member verification required", which the read stops | A read of a sold order                                |
+| `sale_checks`    | The same read                                                                                   | A check that reads, and one that finds, a Vinted sale |
+
+No read of a Vinted account with listings or sales has run, and none from an iPad or iPhone:
+Vinted's item and order records are still Listora's model ([vinted.md](vinted.md)). A record
+that differs stops that read before anything is saved, and needs a fix on the server.
+
+**What is on.** A seller links Vinted in Link accounts, on her device, where Vinted then runs
+(never in the cloud). Linking starts her session check, her sales history (the newest twelve
+sales in progress and twelve completed), and the import of her listings for sale; a sync and
+the open app's timer read both again ([sync.md](sync.md)). Import listings offers Vinted, and
+Today and the sync line name it like any shop. Every read waits at least 30 seconds before
+each page read, and a check she did not complete stops Vinted until she links it again
+([vinted.md](vinted.md#the-rules-of-a-sellers-reads)).
+
+**What stays off.** Everything that would change something on Vinted:
+
+- its listing steps: posting, price changes, hiding, and unhiding stay the seller's tasks in
+  the Vinted app (`LISTING_AUTOMATION_NOT_VERIFIED`), a delist after a sale elsewhere among
+  them;
+- offers and their answers, listing refresh, Edit listing, price drops, and the thrift scan's
+  comparisons (not on the list);
+- label reads for Pack check (`LABEL_READS_NOT_VERIFIED`).
+
+**What comes with finding a sale.** A sale starts its delists ([auto-delist.md](auto-delist.md)),
+under the rule of every shop ([shop-removal.md](shop-removal.md)):
+
+- A **new** sale a check finds on Vinted ends the item's listing on another shop by itself,
+  on her device while Listora is open there, only where the two listings are certainly one
+  garment: Listora posted them, the item was made from one, or the Vinted listing joined by
+  Listora's SKU or her code. Where it joined by its looks or on her answer, the other listing
+  stays for sale and a task asks her whether to end it.
+- A sale from her **sales history** ends nothing: a task asks.
+- Her **"It is that item"** to a question (a past Vinted sale, by its code or by its looks)
+  records the sale on that item and ends nothing: a task asks.
+- A sale on a **read-only** Vinted ends nothing and asks nothing ([read-only.md](read-only.md)).
+- A sale found **elsewhere** cannot end the item's Vinted listing: it becomes an urgent task
+  for her to hide it in Vinted.
+
+**Known limits.**
+
+- The sales history is her newest sales only. A past sale with no code that looks like an
+  item she has asks her and makes no second item; one whose listing shares neither a close
+  title nor a close photo with her item of that garment is still a sold item of its own
+  ([imports.md](imports.md#one-garment-one-item), case 5).
+- A listing she marked as sold by hand on Vinted is not read, and one she hides, deletes, or
+  marks as sold in Vinted stays "Listed" in Listora until she ends it there
+  ([vinted.md](vinted.md#what-a-sellers-vinted-brings-in)).
+- An imported Vinted item has no category until Vinted's taxonomy is mapped.
+- Fees: Vinted charges sellers nothing, and its fee table is unverified until a real sale
+  confirms it ([pricing.md](pricing.md)).
+
+**Switching it back off.** Revert the change that turned them on (the pull request's Revert
+button), or by hand: empty `VERIFIED_FEATURES.vinted` so it reads `vinted: {},` and put
+`'vinted'` back in `LINKING_NOT_VERIFIED`, with the tests that changed with them. Deploy. From
+that deploy no Vinted read is queued, one still waiting is dropped unrun, Vinted leaves Sync,
+Import listings, and Today's cards, and Link accounts no longer lists it for an account that
+has not linked it. No seller is told anything. An account that linked it keeps its row, so it
+can still relink or unlink, but nothing reads it. What the reads already brought in stays: the
+items, their Vinted listings, and the sales; unlinking Vinted in the app removes them
+([privacy.md](privacy.md)). A delist that a Vinted sale already started is not undone.
+
 ## Open items
 
 - Whether the eBay listing actions that haven't run live should fall back to assisted mode
   until they pass.
 - Pack check's label reads (live on Depop) and linking are not on the list yet. Linking a
-  marketplace that joins automation in milestones is held back instead (`LINKING_NOT_VERIFIED`,
-  `isLinkingOn`): Vinted's Link accounts row shows only in Test mode, or once the account linked
-  it, until its live link ([vinted.md](vinted.md)). Putting linking on the list for every
-  marketplace would hide eBay's linking, which never ran live either.
+  marketplace that joins automation in milestones can be held back instead
+  (`LINKING_NOT_VERIFIED`, `isLinkingOn`): its Link accounts row then shows only in Test mode,
+  or once the account linked it. None is held back today: Vinted's linking went on with its
+  reads ([above](#vinteds-reads-on-by-the-owners-decision)). Putting linking on the list for
+  every marketplace would hide eBay's linking, which never ran live either.
 - The automated listing steps (publish, price, end, relist) of such a marketplace are held back
   the same way (`LISTING_AUTOMATION_NOT_VERIFIED`, `isListingAutomationOn`): on a seller's linked
   Vinted they stay the seller's assisted tasks, and run automated only for an account in Test

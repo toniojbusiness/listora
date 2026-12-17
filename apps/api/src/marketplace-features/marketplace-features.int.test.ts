@@ -1,9 +1,10 @@
 /**
  * The marketplace feature gate in the API (docs/features/verified-features.md), on real
  * Postgres, with the features that passed live (every deployment's set): the app is told each
- * marketplace's verified features; a feature not verified (Poshmark's offers and every read of
- * Vinted today, offer answers everywhere) queues no check, and shows no row, button, or error anywhere the
- * seller looks (Sync, Tasks, Import listings); and a failed read of a verified feature carries no
+ * marketplace's verified features; a feature not verified (Poshmark's and Vinted's offers, every
+ * read of eBay today, offer answers everywhere) queues no check, and shows no row, button, or
+ * error anywhere the seller looks (Sync, Tasks, Import listings); and a failed read of a verified
+ * feature carries no
  * error for the seller. Revise (editing a live listing's details) is offered nowhere and refused
  * before it is queued, while the item and draft listings stay editable.
  */
@@ -120,8 +121,8 @@ describe('marketplace features (real Postgres, verified features)', () => {
       // Poshmark's three reads, and nothing that writes there by itself.
       { marketplace: 'poshmark', features: ['sales_history', 'sale_checks', 'listing_import'] },
       { marketplace: 'mercari', features: ['sales_history', 'sale_checks', 'listing_import'] },
-      // Vinted is assisted only: none of its automation has passed live.
-      { marketplace: 'vinted', features: [] },
+      // Vinted's three reads, by the owner's decision, and nothing that writes there.
+      { marketplace: 'vinted', features: ['sales_history', 'sale_checks', 'listing_import'] },
     ]);
     // Listora's own features that have not passed live, the thrift scan among them, are hidden.
     expect([...knownAppFeatureValues]).toEqual([...APP_FEATURES]);
@@ -129,11 +130,11 @@ describe('marketplace features (real Postgres, verified features)', () => {
   });
 
   it('syncs only the verified reads, and leaves a marketplace with none out of the sync', async () => {
-    const { token, phoneWork } = await seller(['depop', 'poshmark', 'mercari', 'vinted']);
+    const { token, phoneWork } = await seller(['depop', 'poshmark', 'mercari', 'vinted', 'ebay']);
     const synced = await api.call('requestSync', { token });
     expect(synced.status).toBe(200);
-    // Poshmark's sales and listings are read, its offers are not: its offer read never passed
-    // live. No read of Vinted has, so nothing of it is queued or shown.
+    // Poshmark's and Vinted's sales and listings are read, their offers are not: no offer read
+    // of theirs passed live. No read of eBay has, so nothing of it is queued or shown.
     expect(await phoneWork()).toEqual([
       'depop:listing_import',
       'depop:offer_check',
@@ -142,8 +143,10 @@ describe('marketplace features (real Postgres, verified features)', () => {
       'mercari:sale_check',
       'poshmark:listing_import',
       'poshmark:sale_check',
+      'vinted:listing_import',
+      'vinted:sale_check',
     ]);
-    const read = ['depop', 'mercari', 'poshmark'];
+    const read = ['depop', 'mercari', 'poshmark', 'vinted'];
     expect(synced.body.data.map((sync) => sync.marketplace)).toEqual(read);
     const status = await api.call('getSyncStatus', { token });
     expect(status.body.data.map((sync) => sync.marketplace)).toEqual(read);
@@ -226,17 +229,19 @@ describe('marketplace features (real Postgres, verified features)', () => {
   });
 
   it('offers imports only from marketplaces whose imports passed live', async () => {
-    const { token } = await seller(['depop', 'poshmark', 'mercari', 'vinted']);
+    const { token } = await seller(['depop', 'poshmark', 'mercari', 'vinted', 'ebay']);
     const listed = await api.call('listListingImports', { token });
+    // Vinted's is offered to every seller by the owner's decision, ahead of its live import.
     expect(listed.body.marketplaces.map((entry) => entry.marketplace)).toEqual([
       'depop',
       'poshmark',
       'mercari',
+      'vinted',
     ]);
-    // Vinted's import is built and has not run live.
+    // eBay has no import.
     const refused = await api.call('startListingImport', {
       token,
-      body: { marketplace: 'vinted' },
+      body: { marketplace: 'ebay' },
     });
     expect(refused.status).toBeGreaterThanOrEqual(400);
   });

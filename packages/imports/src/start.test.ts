@@ -1,8 +1,8 @@
 /**
  * Where Listora imports from (docs/features/imports.md): only marketplaces whose reads carry each
  * listing's photos and details, and of those only the ones whose imports passed live, except in
- * the owner's Test mode. Vinted's import is built (Vinted plan M4) and hidden until its live
- * import on the captain's test account.
+ * the owner's Test mode. Vinted's import is on for every seller by the owner's decision, ahead
+ * of its live import (docs/features/verified-features.md, "Vinted's reads").
  */
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -15,13 +15,18 @@ describe('importsFrom', () => {
     useMarketplaceFeatures('all');
   });
 
-  it('keeps Vinted hidden from a seller until its import passes live', () => {
+  it("offers Vinted to every seller, by the owner's decision", () => {
     useMarketplaceFeatures('verified');
-    expect(importsFrom('vinted', SELLER_FEATURES)).toBe(false);
-    expect(importableMarketplaces(SELLER_FEATURES)).not.toContain('vinted');
+    expect(importsFrom('vinted', SELLER_FEATURES)).toBe(true);
+    expect(importableMarketplaces(SELLER_FEATURES)).toEqual([
+      'depop',
+      'poshmark',
+      'mercari',
+      'vinted',
+    ]);
   });
 
-  it("offers Vinted in the owner's Test mode, where its live import runs", () => {
+  it("offers the same marketplaces in the owner's Test mode", () => {
     useMarketplaceFeatures('verified');
     expect(importsFrom('vinted', { testMode: true })).toBe(true);
     expect(importableMarketplaces({ testMode: true })).toEqual([

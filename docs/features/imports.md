@@ -35,9 +35,9 @@ waits to be sorted by hand ([Client codes](#client-codes)).
 | `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen              |
 
 Imports are offered only from marketplaces whose imports passed live (Depop and Mercari today,
-[verified-features.md](verified-features.md)), and from Poshmark, by the owner's decision ahead
-of its live import of a closet with listings; Vinted's is built and offered only in Test mode
-until its live import. Starting one elsewhere is refused.
+[verified-features.md](verified-features.md)), and from Poshmark and Vinted, by the owner's
+decision ahead of each one's live import of a shop with listings. Starting one elsewhere is
+refused.
 
 ## How it works
 
