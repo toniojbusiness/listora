@@ -57,10 +57,12 @@ extension ClientsUITests {
 
         // Removed, after asking: the plain row is back, and the server keeps nothing.
         app.buttons["clientPage.agreement.remove"].tap()
-        let confirm = app.buttons["Remove agreement"]
-        try require(confirm.waitForExistence(timeout: 5), "Remove did not ask first")
+        try require(app.textFields["removal.word"].waitForExistence(timeout: 5), "Remove did not ask first")
         try shot("agreement-remove")
-        confirm.tap()
+        try require(
+            app.confirmRemoval("clientPage.agreement.confirmRemove"),
+            "the agreement's removal was not confirmed",
+        )
         try require(add.waitForExistence(timeout: 15), "the agreement was not removed")
         let last = try await api.agreementPageIDs(of: client.id)
         XCTAssertTrue(last.isEmpty)

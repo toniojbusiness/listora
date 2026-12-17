@@ -5,7 +5,7 @@
  * a Retry, and is never counted as done).
  */
 import type { FieldError, UserTaskCompletion } from '@listora/api-contract';
-import type { DbTransaction, Marketplace } from '@listora/db';
+import { codeLineTaskOf, type DbTransaction, type Marketplace } from '@listora/db';
 import { emailSaleOfTask } from '@listora/email-sales';
 import type { AdapterLookup } from '@listora/marketplaces';
 import {
@@ -124,8 +124,14 @@ export async function completeUserTask(
         userId: tenant.userId,
       }),
     );
-  } else if (task.kind === 'reconnect' || task.kind === 'resolve_double_sale') {
-    // The user's word that they reconnected, or canceled the second order.
+  } else if (
+    task.kind === 'reconnect' ||
+    task.kind === 'resolve_double_sale' ||
+    (task.kind === 'edit_manually' && codeLineTaskOf(task.payload) !== undefined)
+  ) {
+    // The user's word that they reconnected, canceled the second order, or changed the code
+    // in the listing's description on its shop (the code Listora stores for that listing
+    // still follows only a read of it).
     await settleTask(trx, tenant, task.id, 'done');
   } else {
     // Match reviews of imported listings finish with their own decisions, which land with the

@@ -46,22 +46,10 @@ struct BackupScreen: View {
         .sheet(item: $passwordPurpose) { purpose in
             BackupPasswordSheet(purpose: purpose, model: model)
         }
-        .confirmationDialog(
-            "Delete this backup?",
-            isPresented: Binding(get: { copyToDelete != nil }, set: {
-                if !$0 {
-                    copyToDelete = nil
-                }
-            }),
-            titleVisibility: .visible,
-            presenting: copyToDelete,
-        ) { copy in
-            Button("Delete backup", role: .destructive) {
-                model.delete(copy)
-            }
-            Button("Keep", role: .cancel) {}
-        } message: { copy in
-            Text("\(copy.fileName) will be deleted from this device. Copies you saved elsewhere stay.")
+        .removalConfirmation(for: $copyToDelete) { copy in
+            BackupRemovals.deleteBackup(fileName: copy.fileName)
+        } perform: { copy, _ in
+            model.delete(copy)
         }
     }
 

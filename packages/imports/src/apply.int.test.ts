@@ -27,6 +27,7 @@ import {
 import { LocalTokenVault, SessionVault, startConnectionDeletion } from '@listora/connections';
 import {
   clientCodeHolders,
+  CORRECT_CODE_LINE,
   createInventoryItem,
   inTransaction,
   jsonb,
@@ -486,8 +487,31 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     // The old line holds JR015, so the next code passes over it.
     expect(await nextCode()).toBe('JR016');
 
-    // Read again as it was: the listing's words stay.
+    // Her task about that line, as the code change left it (`followItemCodeChanges`).
+    const heldListing = await held();
+    const task = await db
+      .insertInto('user_task')
+      .values({
+        account_id: accountId,
+        kind: 'edit_manually',
+        item_id: item.id,
+        listing_id: heldListing?.id ?? '',
+        payload: jsonb({ ask: CORRECT_CODE_LINE, shows: 'JR015', code: 'JR014' }),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const taskStatus = async () =>
+      (
+        await db
+          .selectFrom('user_task')
+          .select(['status', 'completed_at'])
+          .where('id', '=', task.id)
+          .executeTakeFirstOrThrow()
+      ).status;
+
+    // Read again as it was: the listing's words stay, and so does the task.
     await settled(await imported('depop', [coat({ fromList: true })]));
+    expect(await taskStatus()).toBe('open');
     expect(await held()).toMatchObject({
       title: 'Wool coat',
       description: 'Camel wool coat.',
@@ -516,6 +540,8 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     // Her items and clients are the rows they were, and JR015 is free again.
     expect(await setup()).toEqual(hers);
     expect(await nextCode()).toBe('JR015');
+    // The shop no longer shows the old code, so her task closed by itself.
+    expect(await taskStatus()).toBe('done');
     const history = await db
       .selectFrom('audit_log')
       .select(['action', 'changes'])

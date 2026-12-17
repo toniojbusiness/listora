@@ -11,7 +11,7 @@ import {
   Button,
   Card,
   ClientMark,
-  ConfirmDialog,
+  RemovalDialog,
   EmptyState,
   ErrorState,
   Fact,
@@ -313,13 +313,12 @@ function Statement({ clientId, month }: { readonly clientId: string; readonly mo
         site={marketplaceName(typingFor?.marketplace ?? '')}
         currency={statement.totals.clientTotal.currency}
       />
-      <ConfirmDialog
+      <RemovalDialog
         open={confirmingUndo}
         title="Undo this payout?"
-        message="The statement is open again and follows the sales as they are now. Use this for a payout marked by mistake."
+        message="The statement is open again and follows the sales as they are now. The day you paid and your note leave Listora. Use this for a payout marked by mistake. Nothing is sent to your client."
         confirmLabel="Undo payout"
-        cancelLabel="Keep it"
-        destructive
+        keepLabel="Keep it paid"
         busy={undoing}
         onConfirm={undo}
         onCancel={() => {

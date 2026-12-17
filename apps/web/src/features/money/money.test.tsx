@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import { AppContext } from '../../app-context.tsx';
 import { dismissToasts } from '../../design/index.ts';
 import { errorResponse } from '../../testing/app.tsx';
+import { typeRemove } from '../../testing/removal.ts';
 import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { feature } from './feature.ts';
 import { EveryoneMoneySection, MoneySection, owedNow } from './MoneySection.tsx';
@@ -415,14 +416,16 @@ test('a paid statement shows how it was paid, and its payout is undone only afte
   const ask = within(screen.getByRole('alertdialog', { name: 'Undo this payout?' }));
   expect(
     ask.getByText(
-      'The statement is open again and follows the sales as they are now. Use this for a payout marked by mistake.',
+      'The statement is open again and follows the sales as they are now. The day you paid and your note leave Listora. Use this for a payout marked by mistake. Nothing is sent to your client.',
     ),
   ).toBeDefined();
-  // "Keep it" changes nothing.
-  await user.click(ask.getByRole('button', { name: 'Keep it' }));
+  // The button that undoes waits for the word, and "Keep it paid" changes nothing.
+  expect(ask.getByRole('button', { name: 'Undo payout' })).toHaveProperty('disabled', true);
+  await user.click(ask.getByRole('button', { name: 'Keep it paid' }));
   expect(changes()).toEqual([]);
 
   await user.click(payout.getByRole('button', { name: 'Undo payout' }));
+  await typeRemove(user);
   await user.click(
     within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo payout' }),
   );
@@ -431,11 +434,16 @@ test('a paid statement shows how it was paid, and its payout is undone only afte
   expect(screen.getByRole('region', { name: 'Payout' })).toBeDefined();
 
   await user.click(payout.getByRole('button', { name: 'Undo payout' }));
+  await typeRemove(user);
   await user.click(
     within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Undo payout' }),
   );
   expect(await screen.findByRole('button', { name: 'Mark paid · $36.00' })).toBeDefined();
   expect(screen.queryByRole('region', { name: 'Payout' })).toBeNull();
+  // Each undo carried the word she typed, and nothing else did.
+  expect(changes().map((one) => one.typedRemoval)).toEqual(
+    changes().map((one) => (one.method === 'DELETE' ? 'remove' : null)),
+  );
   expect(changes().map((one) => `${one.method} ${one.path}`)).toEqual([
     `DELETE ${STATEMENT}/payout`,
     `DELETE ${STATEMENT}/payout`,
@@ -568,6 +576,7 @@ test("the supplies log adds a purchase under the log's category and deletes one 
   expect(screen.getByText('Spent on supplies').closest('div')?.textContent).toContain('$20.50');
 
   await user.click(screen.getByRole('button', { name: /^Delete Poly mailers/ }));
+  await typeRemove(user);
   await user.click(
     within(screen.getByRole('alertdialog', { name: 'Delete this purchase?' })).getByRole('button', {
       name: 'Delete purchase',
@@ -576,7 +585,13 @@ test("the supplies log adds a purchase under the log's category and deletes one 
   await waitFor(() => {
     expect(screen.queryByText('Poly mailers')).toBeNull();
   });
-  expect(changes()[1]).toMatchObject({ method: 'DELETE', path: '/v1/expenses/expense-1' });
+  expect(changes()[1]).toMatchObject({
+    method: 'DELETE',
+    path: '/v1/expenses/expense-1',
+    typedRemoval: 'remove',
+  });
+  // Adding the purchase carried no word: nothing was removed.
+  expect(changes()[0]?.typedRemoval).toBeNull();
 });
 
 test('an empty supplies log of an earlier month says what to add, and asks for the day', async () => {
@@ -788,8 +803,17 @@ test("a sale's split is estimated until the site's payout is typed, then it can 
   form = within(screen.getByRole('dialog', { name: "Site's payout" }));
   expect(form.getByLabelText('Payout Poshmark showed')).toHaveProperty('value', '90.00');
   await user.click(form.getByRole('button', { name: 'Go back to the estimate' }));
+  // It asks first: the payout she typed is taken away.
+  const ask = screen.getByRole('alertdialog', { name: 'Go back to the estimate?' });
+  expect(ask.textContent).toContain(
+    "The payout you typed for this sale leaves Listora, and the sale's fees are Listora's estimate again. Nothing changes on Poshmark.",
+  );
+  expect(changes().map((one) => one.method)).toEqual(['PUT']);
+  await typeRemove(user, ask);
+  await user.click(within(ask).getByRole('button', { name: 'Go back to the estimate' }));
   expect(await section.findByText("Estimated until you type Poshmark's payout")).toBeDefined();
   expect(changes().map((one) => one.method)).toEqual(['PUT', 'DELETE']);
+  expect(changes().map((one) => one.typedRemoval)).toEqual([null, 'remove']);
 });
 
 test("a refused payout shows the API's words and keeps what was typed", async () => {

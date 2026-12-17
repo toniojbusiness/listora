@@ -54,6 +54,8 @@ struct SuppliesView: View {
     let model: MoneyModel
     @State private var adding = false
     @State private var failure: String?
+    /// The purchase she swiped Delete on, until she confirms.
+    @State private var deleting: Expense?
 
     var body: some View {
         List {
@@ -95,9 +97,9 @@ struct SuppliesView: View {
                     SupplyRow(entry: entry, year: model.month.year)
                         .listRowBackground(Palette.background.color)
                         .swipeActions {
-                            Button("Delete", role: .destructive) {
-                                Task { failure = await model.deleteSupply(id: entry.id) }
-                            }
+                            // No destructive role: the row stays until she has confirmed.
+                            Button("Delete", systemImage: "trash") { deleting = entry }
+                                .tint(Palette.danger.color)
                         }
                 }
             } else {
@@ -127,6 +129,11 @@ struct SuppliesView: View {
         }
         .sheet(isPresented: $adding) {
             AddSupplySheet(model: model)
+        }
+        .removalConfirmation(for: $deleting) { entry in
+            MoneyRemovals.deleteSupply(entry.description ?? entry.category)
+        } perform: { entry, _ in
+            Task { failure = await model.deleteSupply(id: entry.id) }
         }
         .refreshable { await model.load() }
     }
