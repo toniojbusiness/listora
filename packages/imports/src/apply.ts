@@ -187,9 +187,11 @@ async function decide(
   // listing takes the shop's id and is settled as the listing Listora already has; several are
   // the seller's to tell apart. Never a second item, and nothing of the item changes.
   if (existing === undefined && listing.fromList !== true) {
+    const columns = importedListingColumns(entry.marketplace, listing);
     const held = await heldWithoutShopId(trx, entry, {
       line: listing.details.sku,
-      code: listingClientCode(importedListingColumns(entry.marketplace, listing))?.code ?? null,
+      code: listingClientCode(columns)?.code ?? null,
+      text: columns.description,
     });
     const [only] = held;
     if (held.length === 1 && only !== undefined) {
@@ -643,7 +645,7 @@ export interface HeldWithoutShopId {
 export async function heldWithoutShopId(
   trx: DbTransaction,
   entry: Pick<EntryRow, 'account_id' | 'marketplace' | 'import_id'>,
-  named: { line: string | null; code: string | null; itemId?: string },
+  named: { line: string | null; code: string | null; text?: string | null; itemId?: string },
 ): Promise<HeldWithoutShopId[]> {
   if (named.line === null && named.code === null && named.itemId === undefined) return [];
   const { connection_id: connectionId } = await importConnection(trx, entry);
@@ -654,7 +656,13 @@ export async function heldWithoutShopId(
         .onRef('item.account_id', '=', 'listing.account_id')
         .onRef('item.id', '=', 'listing.item_id'),
     )
-    .select(['listing.id', 'listing.item_id', 'listing.external_sku', 'item.client_code'])
+    .select([
+      'listing.id',
+      'listing.item_id',
+      'listing.external_sku',
+      'listing.description',
+      'item.client_code',
+    ])
     .where('listing.account_id', '=', entry.account_id)
     .where('listing.marketplace', '=', entry.marketplace)
     .where('listing.status', 'in', ['active', 'unknown'])
@@ -695,17 +703,38 @@ export async function heldWithoutShopId(
   // A held listing that stores that very code is the listing: it went up under it. Only when
   // none does is it the held listing of the item that has the code now.
   const byLine = rows.filter((row) => row.external_sku !== null && shown.has(row.external_sku));
-  // Among those, the listing of the item that has that code is the one: a held listing that
-  // stores a code its own item no longer has is out of date, and never stands in the way of
-  // the item the code belongs to now.
-  const ofItsItem = byLine.filter((row) => row.client_code === row.external_sku);
-  const stored = ofItsItem.length > 0 ? ofItsItem : byLine;
+  // Several held listings can store one code: one went up under it, and its item was given
+  // another code since, while another item took that code and went up under it too. The code
+  // alone does not say which of them a shop listing is. The text does, when the shop's text is
+  // the text exactly one of them holds (she posted it by hand from Listora's own words);
+  // otherwise they are all named, and the seller says which it is.
+  const sameText =
+    byLine.length > 1 ? byLine.filter((row) => sameWords(row.description, named.text)) : [];
+  const stored = sameText.length === 1 ? sameText : byLine;
   if (stored.length > 0) {
     return stored.map((row) => ({ id: row.id, item_id: row.item_id, by: 'code_line' }));
   }
   return rows
     .filter((row) => named.code !== null && row.client_code === named.code)
     .map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
+}
+
+/**
+ * Whether a shop listing's text is the text Listora holds for a listing: the same words once
+ * the lines that are only a code (`TW016`, `SKU: TW016`) and the spacing are left out. Never
+ * true for two empty texts.
+ */
+function sameWords(held: string | null, shown: string | null | undefined): boolean {
+  const words = (text: string | null | undefined): string =>
+    (text ?? '')
+      .split(/\r\n|[\r\n]/)
+      .filter((line) => listingClientCode({ title: null, description: line, sku: null }) === null)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  const text = words(held);
+  return text !== '' && text === words(shown);
 }
 
 /**

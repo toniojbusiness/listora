@@ -456,9 +456,13 @@ as one Listora does not have. Before any matching, the read listing is set again
 (`heldWithoutShopId` in `apply.ts`): one whose own stored code is the code the read listing
 shows, **however the shop writes it** (the `SKU:` line that ends its text, a code on a line of
 its own, a code set apart in the title); or, when no held listing stores that code, the held
-listing of the item that has the code now. Where several held listings store the code, the one
-whose own item has that code is the listing: a held listing that still stores a code its item
-no longer has never stands in the way of the item the code belongs to now.
+listing of the item that has the code now. Several held listings can store one code (one went
+up under it and its item was given another code since, while another item took the code and
+went up under it too): then the shop's text says which it is, when it is the text exactly one
+of them holds (`sameWords`: the same words, lines that are only a code left out), and
+otherwise the seller is asked, with those items as the candidates. A held listing that still
+stores a code its item no longer has heals at the next read of its shop's listing: it takes
+the shop's id and the code line the shop shows now, or none.
 
 - **Exactly one**: the read listing is that listing. The row takes the shop's id and the
   import's connection and is read as any listing Listora holds (its price, its address, the
