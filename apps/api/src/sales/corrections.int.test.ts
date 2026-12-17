@@ -350,6 +350,8 @@ describe('correcting a sale (real Postgres)', () => {
       query: ZONE,
     });
     expect(split.body.sitePayout).toEqual(usd(9000));
+    // It is still the payout she typed, and the split does not say otherwise.
+    expect(split.body.sitePayoutFromCorrection).toBeUndefined();
 
     // A price under the payout she typed cannot be: it is refused, and nothing changes.
     const under = await correct(sold.id, { items: [{ itemId: coat.id, salePrice: usd(8000) }] });
@@ -372,7 +374,20 @@ describe('correcting a sale (real Postgres)', () => {
       query: ZONE,
     });
     expect(after.body.sitePayout).toEqual(usd(7300));
+    // The payout is now what her corrected fees come to, and the split says so.
+    expect(after.body.sitePayoutFromCorrection).toBe(true);
     expect(both.body.correctedFigures).toEqual(['fees', 'sale_price']);
+
+    // A payout typed after that is a typed payout again.
+    const retyped = await api.call('setSaleSitePayout', {
+      token,
+      params: { saleId: sold.id },
+      query: ZONE,
+      body: { payout: usd(7000) },
+    });
+    expect(retyped.status).toBe(200);
+    expect(retyped.body.sitePayout).toEqual(usd(7000));
+    expect(retyped.body.sitePayoutFromCorrection).toBeUndefined();
 
     // Going back to the estimate gives the fees up as hers: they are an estimate again.
     const cleared = await api.call('clearSaleSitePayout', { token, params: { saleId: sold.id } });
