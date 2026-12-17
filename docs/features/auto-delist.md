@@ -107,8 +107,9 @@ there:
   marketplace in a lane of its own on the phone, so Depop, Mercari, and Poshmark delist at once
   while eBay ends through its API.
 - **Room in a full hour.** The last tenth of a marketplace's runs per hour and per day is kept
-  from background reads (the timer's sale checks, a listing read's pages), so a delist does not
+  from background reads (the timer's sale checks, a read of the listings), so a delist does not
   wait for a run to age out behind them ([sync.md](sync.md#room-for-the-delist-after-a-sale)).
+  It grows with the limit: 6 of the 60 runs an hour on Depop and Poshmark.
 - **No backoff to wait out.** A delist behind an older change on its listing (one still being
   read back, say) runs that change's read-back at once and looks again every 30 seconds, never
   waiting out a backoff of minutes ([operations.md](operations.md)).

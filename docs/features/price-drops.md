@@ -78,8 +78,9 @@ Drops are automatic writes on live listings, so they stay well inside the shared
 (`PRICE_DROP_PACE`):
 
 - At most **10 drops a day per connection** (the daily cap), and no more than a quarter of the
-  connection's automation run limits per hour and per day (two runs per drop: the edit and its
-  read-back). Listing refresh may use half ([listing-refresh.md](listing-refresh.md)), so the
+  changes the connection may make per hour and per day (`changeLimits`: its automation run
+  limits, or fewer where the runs were raised for reading, as on Depop and Poshmark; two runs
+  per drop: the edit and its read-back). Listing refresh may use half ([listing-refresh.md](listing-refresh.md)), so the
   seller's own changes, delists, and sale checks always have room.
 - **One at a time** per connection, and at least **10 minutes** apart.
 - The longest-due listing goes first; the rest wait their turn and stay on Coming up.

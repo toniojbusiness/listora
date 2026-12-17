@@ -682,6 +682,13 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
     const before = site.requests.length;
     expect((await runPhoneOnce())?.purpose).toBe('listing_import');
     site.inject({ action: 'listings', fault: { type: 'bot_check' } });
+    // The pause before the read's second page (docs/features/sync.md) goes by.
+    await db
+      .updateTable('phone_work')
+      .set({ due_at: sql<Date>`now()` })
+      .where('account_id', '=', accountId)
+      .where('purpose', '=', 'listing_import')
+      .execute();
     expect(await runPhone()).toEqual(['listing_import']);
     expect(
       await db

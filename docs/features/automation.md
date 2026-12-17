@@ -86,11 +86,16 @@ from the app
   never below the floors in `profiles.ts`. The default is a practiced seller's pace
   (`DEFAULT_PACING`: 0.3 s before each action, the floor, 45 to 130 ms per keystroke, 2 to 4 s
   between sessions; a read-only connection keeps the 0.45 to 1.1 s of before 2026-10-28,
-  `readOnlyPacing` in [read-only.md](read-only.md); [phone-execution.md](phone-execution.md#speed) has the measurements). Rate limits: runs per hour and per day per seller,
+  `readOnlyPacing` in [read-only.md](read-only.md); [phone-execution.md](phone-execution.md#speed) has the measurements). Rate limits: runs per hour and per day per seller
+  (60 and 400 on Depop and Poshmark, 30 and 200 on Mercari and eBay, 15 and 100 on Vinted),
   counted in `automation_run` across every runner; the last tenth of each is kept from
-  background work (a sale check on the timer, a listing read's pages, a scheduled refresh, a
+  background work (a sale check on the timer, a read of the listings, a scheduled refresh, a
   price drop), so the delist after a sale has room
-  ([sync.md](sync.md#room-for-the-delist-after-a-sale)). Checks: a CAPTCHA widget, a bot-check page
+  ([sync.md](sync.md#room-for-the-delist-after-a-sale)). On Depop and Poshmark a read of the
+  seller's whole list is one run, its pages 5 to 20 seconds apart on Depop and 4 to 8 on
+  Poshmark, and the changes to a shop
+  keep 30 an hour and 200 a day among the runs
+  ([sync.md](sync.md#a-read-of-the-listings-is-one-visit)). Checks: a CAPTCHA widget, a bot-check page
   (titles, wording, a 403), a verification-code step, a login page or password field, or a page
   off the marketplace's own origins (`challenges.ts`) stops the run at once. Nothing after it
   runs, even when a script catches the error: the stop is sticky for the run. The session is
@@ -210,10 +215,12 @@ from the app
   operations, within half of each session's run limits ([listing-refresh.md](listing-refresh.md)).
   Unlike every other kind, a refresh that meets a check or a page Listora no longer understands
   fails instead of becoming an assisted task.
-- **Imports** (`imports/`): an import of the seller's listings reads them a page per browser
-  session, read-only, where the connection runs (the runner's `automation_listing_import` task,
-  or `listing_import` phone work), and keeps what each page showed for `@listora/imports` to
-  turn into items ([imports.md](imports.md)).
+- **Imports** (`imports/`): an import of the seller's listings reads them a page per call,
+  read-only, where the connection runs (the runner's `automation_listing_import` task, or
+  `listing_import` phone work), and keeps what each page showed for `@listora/imports` to
+  turn into items ([imports.md](imports.md)). On Depop and Poshmark the pages of one import are
+  one visit: the first is the seller's run, the rest follow it after a pause each
+  ([sync.md](sync.md#a-read-of-the-listings-is-one-visit)).
 - **Offers** (`offers/`): reads of the buyers' offers waiting on the seller, read-only, and the
   seller's answers to them (accept, decline, counter), sent once only on their confirmed tap and
   done only on a read-back of the offer, where the connection runs (the phone)

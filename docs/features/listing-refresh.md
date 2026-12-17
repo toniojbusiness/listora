@@ -135,10 +135,12 @@ session at a time, under a transaction-scoped advisory lock, and stays well insi
 automation pace ([automation.md](automation.md)), so the seller's own changes, delists, and sale
 checks always have room and an account is never pushed toward the marketplace's limits:
 
-- Refreshes use at most half (`REFRESH_PACE.shareOfLimits`) of the connection's automation run
-  limits per hour and per day (`AUTOMATION_<MARKETPLACE>_*`), at about 2 runs per refresh (the
-  share, save, or relist, and its read-back): with the default 30 runs an hour and 200 a day, up to 7
-  refreshes an hour and 50 a day per marketplace. A seller with more due listings gets the ones
+- Refreshes use at most half (`REFRESH_PACE.shareOfLimits`) of the changes a connection may
+  make per hour and per day (`changeLimits`: its automation run limits,
+  `AUTOMATION_<MARKETPLACE>_*`, or fewer where the runs were raised for reading, as on Depop
+  and Poshmark, [sync.md](sync.md#a-read-of-the-listings-is-one-visit)), at about 2 runs per
+  refresh (the share, save, or relist, and its read-back): with 30 changes an hour and 200 a
+  day, up to 7 refreshes an hour and 50 a day per marketplace. A seller with more due listings gets the ones
   waiting longest first; the rest wait their turn.
 - At most 2 refreshes wait unfinished on one connection, so a phone that is away (Poshmark,
   Mercari, and Depop run on the seller's iPhone, [phone-execution.md](phone-execution.md)) does

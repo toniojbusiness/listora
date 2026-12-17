@@ -48,11 +48,16 @@ until its live import. Starting one elsewhere is refused.
    a seller's listings for sale come in with their sales history without a tap; and every sync
    starts another ([sync.md](sync.md)), the first when the marketplace was linked before this.
    While the app stays open, the worker starts one every 10 to 15 minutes where the seller's
-   run limits leave room for all its pages ([sync.md](sync.md#while-the-app-stays-open)).
-2. **Reading** (automation `imports/`): one page per browser session, where the connection runs:
-   on the seller's iPhone as `listing_import` phone work (behind routine changes, with the pause
-   between sessions and the per-seller rate limits like any run), or in the cloud as the browser
-   runner's `automation_listing_import` task. Each page is the marketplace's own list of the
+   run limits, and on Depop and Poshmark the hour's and the day's pages, leave room for it
+   ([sync.md](sync.md#while-the-app-stays-open)).
+2. **Reading** (automation `imports/`): one page per call, where the connection runs: on the
+   seller's iPhone as `listing_import` phone work (behind routine changes), or in the cloud as
+   the browser runner's `automation_listing_import` task. On Depop and Poshmark the whole read
+   is one visit: its first page takes the pause between sessions and one of the seller's runs
+   like any run, and each later page follows after a pause (5 to 20 seconds on Depop, 4 to 8
+   on Poshmark), with no run
+   of its own ([sync.md](sync.md#a-read-of-the-listings-is-one-visit)). On Mercari each page is
+   a session and a run of its own. Each page is the marketplace's own list of the
    seller's listings for sale, read the way its pages read it:
    - **Depop**: the selling hub's list from Depop's web API (24 a page), then each listing's own
      edit data (`edit-listing`) for its photos, brand, condition, category, colours, and pricing.
@@ -720,9 +725,11 @@ marketplace is configured.
   read-only; on Depop and Mercari, only the listings Listora doesn't have read on their own
   pages. On Mercari's recorded active tab, holding every listing reads none of their pages
   (`recordings/recordings.int.test.ts`).
-- The phone: an import's pages read one session each, read-only, the call naming the listings
-  Listora has so their own pages are not read, and a check or a declined sign-in stopping it with
-  the reason (`phone/work.int.test.ts`).
+- The phone: an import's pages read as one visit (the first page the run, each later one after
+  its pause and no run), or one session each where the marketplace does not read a list as one
+  visit, read-only, the call naming the listings Listora has so their own pages are not read,
+  and a check or a declined sign-in stopping it with the reason, on the first page or a later
+  one (`phone/work.int.test.ts`).
 - Photos the list does not show. The reader (`poshmark/listing-photos.int.test.ts`, on a fake
   closet whose list shows only covers): each new listing's own page read, 20 per call, going on
   in the same closet page; no page of a listing Listora has, or where the list shows every

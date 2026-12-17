@@ -137,12 +137,17 @@ export type { LinkAutomationInput } from './link.ts';
 export {
   AUTOMATED_MARKETPLACES,
   automationProfile,
+  changeLimits,
   DEFAULT_LIMITS,
   DEFAULT_PACING,
   isAutomatedMarketplace,
   LIMITS_CEILING,
+  LIST_PAGE_GAP_FLOOR,
+  LIST_READ,
+  listReadFor,
   PACING_FLOOR,
   READ_ONLY_PACING,
+  READING_LIMITS,
   standInProfile,
 } from './profiles.ts';
 export type {
@@ -150,6 +155,7 @@ export type {
   AutomationProfile,
   ChallengeSigns,
   DelayRange,
+  ListReadSettings,
   PacingSettings,
   RunLimits,
 } from './profiles.ts';
