@@ -4,7 +4,8 @@ import { SignInError } from '../session/driver.ts';
 import { Session } from '../session/session.ts';
 import { FakeDriver, MemoryStore, TestClock } from '../session/testing/fakes.ts';
 import { errorResponse } from '../testing/app.tsx';
-import { createApiClient, newIdempotencyKey, type ApiClient } from './client.ts';
+import { REMOVAL_WORD } from '../design/index.ts';
+import { createApiClient, newIdempotencyKey, TYPED_REMOVAL, type ApiClient } from './client.ts';
 import { ApiProblem, unwrap } from './problem.ts';
 
 let clock: TestClock;
@@ -57,6 +58,21 @@ test('a POST carries the key of its action, and a new action gets a new key', as
   expect(sent[0]?.headers.get('idempotency-key')).toBe(key);
   expect(key).toMatch(/^[0-9a-f-]{36}$/);
   expect(newIdempotencyKey()).not.toBe(key);
+});
+
+test('a removal she confirmed carries the word she typed, and no other request does', async () => {
+  // The header's word is the one the removal's question waits for.
+  expect(TYPED_REMOVAL).toEqual({ 'Listora-Confirm': REMOVAL_WORD });
+  unwrap(
+    await api.DELETE('/v1/clients/{clientId}', {
+      params: { path: { clientId: 'client-1' } },
+      headers: TYPED_REMOVAL,
+    }),
+  );
+  unwrap(
+    await api.DELETE('/v1/clients/{clientId}', { params: { path: { clientId: 'client-2' } } }),
+  );
+  expect(sent.map((request) => request.headers.get('listora-confirm'))).toEqual(['remove', null]);
 });
 
 test('a 401 renews the bearer and sends the same request again, body and key included', async () => {

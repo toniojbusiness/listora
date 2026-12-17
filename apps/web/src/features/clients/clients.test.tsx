@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import { dismissToasts } from '../../design/index.ts';
 import type { Client, ClientSection, EveryoneSection, WebFeature } from '../../frame/feature.ts';
 import { testApp } from '../../testing/app.tsx';
+import { typeRemove } from '../../testing/removal.ts';
 import { feature } from './feature.ts';
 import { fakeServer, type FakeServer } from './testing/fake-server.ts';
 import { client, clientItem, item } from './testing/fixtures.ts';
@@ -518,19 +519,30 @@ test('changing the letters of a client with items says the codes given stay', as
 test('a client with no items can be deleted, after a question, and Everyone opens', async () => {
   const user = userEvent.setup();
   const server = seeded();
-  await open('/clients/client-2', server);
+  const app = await open('/clients/client-2', server);
   await user.click(await screen.findByRole('button', { name: 'Edit client' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'Client 2' }));
   expect(dialog.getByText('Their number is never given to another client.')).toBeTruthy();
   await user.click(dialog.getByRole('button', { name: 'Delete client' }));
-  const question = within(await screen.findByRole('alertdialog', { name: 'Delete Client 2?' }));
-  expect(question.getByText("This can't be undone.")).toBeTruthy();
+  const asked = await screen.findByRole('alertdialog', { name: 'Delete Client 2?' });
+  const question = within(asked);
+  expect(asked.textContent).toContain(
+    'Client 2 has no items, so no item changes. Their details and their pickups leave Listora for good',
+  );
+  expect(asked.textContent).toContain('Nothing changes on your shops.');
+  // The button that deletes waits for the word.
+  expect(isDisabled(question.getByRole('button', { name: 'Delete client' }))).toBe(true);
+  await typeRemove(user, asked);
   await user.click(question.getByRole('button', { name: 'Delete client' }));
   expect(await screen.findByRole('heading', { level: 1, name: 'Everyone' })).toBeTruthy();
   expect(window.location.pathname).toBe('/clients');
   expect(server.changes).toEqual([
     { method: 'DELETE', path: '/v1/clients/client-2', body: undefined },
   ]);
+  // The delete carries the word she typed: the API deletes a client only with it.
+  expect(
+    app.requests.find((request) => request.method === 'DELETE')?.headers.get('listora-confirm'),
+  ).toBe('remove');
   expect(await screen.findByText('1 client · 4 items')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Client 2' })).toBeNull();
 });
