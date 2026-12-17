@@ -49,14 +49,14 @@ private final class FakeCorrections: SaleCorrecting, @unchecked Sendable {
 @MainActor
 struct SaleEditModelTests {
     private let service = FakeCorrections()
-    private static let soldAt = Date(timeIntervalSince1970: 1_797_300_000) // 2026-12-13, 05:20 UTC
+    nonisolated private static let soldAt = Date(timeIntervalSince1970: 1_797_300_000) // 2026-12-13, 05:20 UTC
     private let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "America/New_York") ?? .gmt
         return calendar
     }()
 
-    fileprivate static func sale(
+    nonisolated fileprivate static func sale(
         source: Schemas.KnownSaleDetectionSource = .manual,
         corrected: [Schemas.KnownSaleFigure]? = nil,
         estimated: Bool = true,
