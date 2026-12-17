@@ -6,23 +6,46 @@
  * archived, given back), an item that is not the client's, or a listing that still carries the
  * code while no item has it. This command says which.
  *
- * It reads only, in a read-only transaction. A client is another person and an item is the
- * seller's business: every line is a kind and code numbers. No title, text, name, price, or
- * letters are ever printed, and the client is named by its number.
+ * `client-codes listings` adds, for each listing of the client's items whose stored code is
+ * not its item's code, how the listing came to be and what was read of it since: when its row
+ * was made, the changes Listora made on the shop for it, the imports that named it, when it
+ * was last read, whether the stored text is what that read showed, and what its item's history
+ * says of its code.
+ *
+ * Both read only, in a read-only transaction. A client is another person and an item is the
+ * seller's business: every line is a kind, a time, and code numbers. No title, text, name,
+ * price, or letters are ever printed, and the client is named by its number.
+ *
+ * `client-codes set-listing-codes` is the one change: it sets the stored code of each of those
+ * listings to its own item's code (`setListingCodeLines` in @listora/db) and nothing else.
+ * Without `--confirm` it runs in a read-only transaction and says what it would do. It prints
+ * each listing's number before and after, and the change lands in each item's history and the
+ * operator log.
  */
 import {
+  clientCodeHistory,
   clientCodeHolders,
+  inTransaction,
+  listingsUnlikeTheirItems,
   nextClientCodes,
   parseClientCode,
+  setListingCodeLines,
+  type ClientCodeHistoryLine,
   type ClientCodeHolder,
   type Db,
+  type DbExecutor,
+  type DbTransaction,
+  type ListingUnlikeItsItem,
 } from '@listora/db';
+import { listingClientCode } from '@listora/imports';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
+import { sql } from 'kysely';
 
 import type { Command } from './args.ts';
 import { CommandError, type CommandContext } from './commands.ts';
 
-type ClientCodesCommand = Extract<Command, { name: 'client-codes' }>;
+type ClientCodesCommand = Extract<Command, { name: 'client-codes' | 'client-codes-listings' }>;
+type SetListingCodesCommand = Extract<Command, { name: 'client-codes-set-listing-codes' }>;
 
 /** One client's code numbers, by where each is held. */
 export interface ClientCodes {
@@ -50,18 +73,8 @@ export async function clientCodes(
     .setAccessMode('read only')
     .setIsolationLevel('repeatable read')
     .execute(async (trx) => {
-      let clients = trx
-        .selectFrom('client')
-        .select(['id', 'account_id', 'number', 'code_letters'])
-        .orderBy('account_id')
-        .orderBy('number');
-      if (query.accountId !== undefined)
-        clients = clients.where('account_id', '=', query.accountId);
-      if (query.clientNumber !== undefined)
-        clients = clients.where('number', '=', query.clientNumber);
-      if (query.letters !== undefined) clients = clients.where('code_letters', '=', query.letters);
       const read: ClientCodes[] = [];
-      for (const client of await clients.execute()) {
+      for (const client of await namedClients(trx, query)) {
         const [holders, next] = await Promise.all([
           clientCodeHolders(trx, client.account_id, client),
           nextClientCodes(trx, client.account_id, [client]),
@@ -178,23 +191,444 @@ const HELD_WORDS: Record<ClientCodeHolder['held'], string> = {
   listing: 'Listing text only: a listing carries the code and no item has it',
 };
 
+/** The clients a command names: one by its number, or every one with the letters. */
+function namedClients(
+  executor: DbExecutor,
+  query: {
+    accountId?: string | undefined;
+    clientNumber?: number | undefined;
+    letters?: string | undefined;
+  },
+) {
+  let clients = executor
+    .selectFrom('client')
+    .select(['id', 'account_id', 'number', 'code_letters', 'next_code_from'])
+    .orderBy('account_id')
+    .orderBy('number');
+  if (query.accountId !== undefined) clients = clients.where('account_id', '=', query.accountId);
+  if (query.clientNumber !== undefined) clients = clients.where('number', '=', query.clientNumber);
+  if (query.letters !== undefined) clients = clients.where('code_letters', '=', query.letters);
+  return clients.execute();
+}
+
 export async function runClientCodesCommand(
-  command: ClientCodesCommand,
-  { db, write }: CommandContext,
+  command: ClientCodesCommand | SetListingCodesCommand,
+  context: CommandContext,
 ): Promise<void> {
-  const read = await clientCodes(db, command);
-  if (read.length === 0) {
-    throw new CommandError(
-      command.letters === undefined
-        ? 'No such client in this account.'
-        : 'No client has these letters.',
-    );
+  if (command.name === 'client-codes-set-listing-codes') {
+    await setCodes(command, context);
+    return;
   }
+  if (command.name === 'client-codes-listings') {
+    await listings(command, context);
+    return;
+  }
+  const { db, write } = context;
+  const read = await clientCodes(db, command);
+  if (read.length === 0) throw noClient(command);
   if (command.json) {
     write(`${JSON.stringify(read, null, 2)}\n`);
     return;
   }
   write(`${read.map(report).join('\n\n')}\n`);
+}
+
+function noClient(command: { letters?: string | undefined }): CommandError {
+  return new CommandError(
+    command.letters === undefined
+      ? 'No such client in this account.'
+      : 'No client has these letters.',
+  );
+}
+
+/** The number of a code, which is all of a code these commands print. */
+const numberOf = (code: string): number => parseClientCode(code)?.number ?? 0;
+
+/** What Listora knows of how one listing came to be and what was read of it. */
+export interface ListingFacts {
+  marketplace: ListingUnlikeItsItem['marketplace'];
+  status: ListingUnlikeItsItem['status'];
+  hasShopId: boolean;
+  /** Whether it is on a linked shop's connection. */
+  onConnection: boolean;
+  /** The number of the code the listing stores, and of the code its item has. */
+  storedNumber: number;
+  itemNumber: number;
+  madeAt: string;
+  /** How many listings of the account were made in the same second: a copy makes many at once. */
+  madeWithOthers: number;
+  listedAt: string | null;
+  lastReadAt: string | null;
+  changedAt: string;
+  /** How an import joined it to its item, when one did. */
+  joinedBy: string | null;
+  /** Whether a change made in Listora has not reached the shop. */
+  changeNotSent: boolean;
+  /** Whether a read of it is kept, and whether the stored text is the text that read showed. */
+  readKept: boolean;
+  storedTextIsLastRead: boolean | null;
+  /** Whether the stored text, and the kept read's text, hold the stored code anywhere. */
+  storedTextHoldsCode: boolean;
+  lastReadHoldsCode: boolean | null;
+  /** Each change Listora made on the shop for it, oldest first. */
+  changes: { at: string; kind: string; status: string; origin: string; proof: string | null }[];
+  /** Each import that named it, oldest first. */
+  imports: { at: string | null; outcome: string; match: string | null }[];
+  /** What its item's history says of its code and its listings. */
+  history: ClientCodeHistoryLine[];
+}
+
+/** Reads, for each client the command names, those listings and their facts; nothing is written. */
+export async function clientListingFacts(
+  db: Db,
+  query: {
+    accountId?: string | undefined;
+    clientNumber?: number | undefined;
+    letters?: string | undefined;
+  },
+): Promise<{ accountId: string; clientNumber: number; listings: ListingFacts[] }[]> {
+  return db
+    .transaction()
+    .setAccessMode('read only')
+    .setIsolationLevel('repeatable read')
+    .execute(async (trx) => {
+      const read = [];
+      for (const client of await namedClients(trx, query)) {
+        const unlike = await listingsUnlikeTheirItems(trx, client.account_id, client);
+        const facts: ListingFacts[] = [];
+        for (const listing of unlike) facts.push(await factsOf(trx, client.account_id, listing));
+        read.push({ accountId: client.account_id, clientNumber: client.number, listings: facts });
+      }
+      return read;
+    });
+}
+
+async function factsOf(
+  trx: DbTransaction,
+  accountId: string,
+  listing: ListingUnlikeItsItem,
+): Promise<ListingFacts> {
+  const row = await trx
+    .selectFrom('marketplace_listing')
+    .select([
+      'connection_id',
+      'created_at',
+      'listed_at',
+      'last_verified_at',
+      'updated_at',
+      'joined_by',
+      'desired_version',
+      'applied_version',
+      'description',
+      'remote_snapshot',
+    ])
+    .where('account_id', '=', accountId)
+    .where('id', '=', listing.listingId)
+    .executeTakeFirstOrThrow();
+  const [together, changes, imports, history] = await Promise.all([
+    trx
+      .selectFrom('marketplace_listing')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('account_id', '=', accountId)
+      .where('id', '<>', listing.listingId)
+      .where(
+        sql<boolean>`date_trunc('second', created_at) = date_trunc('second', ${row.created_at}::timestamptz)`,
+      )
+      .executeTakeFirstOrThrow(),
+    trx
+      .selectFrom('marketplace_operation')
+      .select(['created_at', 'kind', 'status', 'origin', 'success_evidence'])
+      .where('account_id', '=', accountId)
+      .where('listing_id', '=', listing.listingId)
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute(),
+    trx
+      .selectFrom('listing_import_entry')
+      .select(['settled_at', 'outcome', 'match'])
+      .where('account_id', '=', accountId)
+      .where('listing_id', '=', listing.listingId)
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute(),
+    clientCodeHistory(trx, accountId, listing.itemId),
+  ]);
+  const lastRead =
+    row.remote_snapshot !== null && typeof row.remote_snapshot['description'] === 'string'
+      ? row.remote_snapshot['description']
+      : null;
+  return {
+    marketplace: listing.marketplace,
+    status: listing.status,
+    hasShopId: listing.hasShopId,
+    onConnection: row.connection_id !== null,
+    storedNumber: numberOf(listing.stored),
+    itemNumber: numberOf(listing.itemCode),
+    madeAt: row.created_at.toISOString(),
+    madeWithOthers: Number(together.count),
+    listedAt: row.listed_at?.toISOString() ?? null,
+    lastReadAt: row.last_verified_at?.toISOString() ?? null,
+    changedAt: row.updated_at.toISOString(),
+    joinedBy: row.joined_by,
+    changeNotSent: row.desired_version !== row.applied_version,
+    readKept: row.remote_snapshot !== null,
+    storedTextIsLastRead:
+      lastRead === null ? null : (row.description ?? '').trim() === lastRead.trim(),
+    storedTextHoldsCode: (row.description ?? '').includes(listing.stored),
+    lastReadHoldsCode: lastRead === null ? null : lastRead.includes(listing.stored),
+    changes: changes.map((change) => ({
+      at: change.created_at.toISOString(),
+      kind: change.kind,
+      status: change.status,
+      origin: change.origin,
+      proof: change.success_evidence,
+    })),
+    imports: imports.map((entry) => ({
+      at: entry.settled_at?.toISOString() ?? null,
+      outcome: entry.outcome,
+      match: entry.match,
+    })),
+    history,
+  };
+}
+
+async function listings(command: ClientCodesCommand, { db, write }: CommandContext): Promise<void> {
+  const read = await clientListingFacts(db, command);
+  if (read.length === 0) throw noClient(command);
+  if (command.json) {
+    write(`${JSON.stringify(read, null, 2)}\n`);
+    return;
+  }
+  const yesNo = (value: boolean | null): string =>
+    value === null ? 'not known' : value ? 'yes' : 'no';
+  const blocks = read.map((client) => {
+    const lines = [`Account ${client.accountId}, Client ${String(client.clientNumber)}`];
+    if (client.listings.length === 0) {
+      lines.push("No listing stores another code than its own item's.");
+    }
+    for (const listing of client.listings) {
+      lines.push(
+        '',
+        `${MARKETPLACE_NAMES[listing.marketplace]} listing of the item with code number ${String(listing.itemNumber)}, stored code ${String(listing.storedNumber)}:`,
+        `  ${listing.status}, ${listing.hasShopId ? 'with its id on the shop' : 'with no id on the shop'}, ${listing.onConnection ? 'on a linked shop' : 'on no linked shop'}${listing.joinedBy === null ? '' : `, joined by ${listing.joinedBy}`}${listing.changeNotSent ? ', with a change not sent yet' : ''}`,
+        `  row made ${listing.madeAt}, with ${String(listing.madeWithOthers)} other listings in the same second; listed ${listing.listedAt ?? 'not recorded'}; row last changed ${listing.changedAt}`,
+        `  last read ${listing.lastReadAt ?? 'never'}; a read is kept: ${yesNo(listing.readKept)}; the stored text is what that read showed: ${yesNo(listing.storedTextIsLastRead)}`,
+        `  the stored code is in the stored text: ${yesNo(listing.storedTextHoldsCode)}; in the text of the kept read: ${yesNo(listing.lastReadHoldsCode)}`,
+        listing.changes.length === 0
+          ? '  changes Listora made on the shop for it: none on this server'
+          : '  changes Listora made on the shop for it:',
+        ...listing.changes.map(
+          (change) =>
+            `    ${change.at}  ${change.kind}  ${change.status}  by ${change.origin}${change.proof === null ? '' : `  proof: ${change.proof}`}`,
+        ),
+        listing.imports.length === 0 ? '  imports that named it: none' : '  imports that named it:',
+        ...listing.imports.map(
+          (entry) =>
+            `    ${entry.at ?? 'not settled'}  ${entry.outcome}${entry.match === null ? '' : `  match: ${entry.match}`}`,
+        ),
+        listing.history.length === 0
+          ? "  its item's history of codes and listings: nothing"
+          : "  its item's history of codes and listings:",
+        ...listing.history.map((line) => {
+          const said = [
+            ...line.codes.map((code) => `${code.what} ${String(code.number)}`),
+            ...line.kinds,
+          ].join(', ');
+          return `    ${line.at.toISOString()}  ${line.action}  by ${line.actor}  ${said}`.trimEnd();
+        }),
+      );
+    }
+    return lines.join('\n');
+  });
+  write(`${blocks.join('\n\n')}\n`);
+}
+
+const BLOCKED_WORDS: Record<
+  Exclude<NonNullable<ListingUnlikeItsItem['blocked']>, 'not_proven'>,
+  string
+> = {
+  another_item: "an item has that code, so the listing may be that item's",
+  change_under_way: 'a change of the listing is under way',
+};
+
+/** Whether a listing is known to be its item's garment, and what says so. */
+export interface ListingProof {
+  pass: boolean;
+  why: string;
+}
+
+/**
+ * What ties a listing to its item, before its stored code is set to the item's
+ * (docs/features/clients.md, "Listings whose stored code is not their item's"). The codes are
+ * printed on the garments' stickers, so a stored code is corrected only on a listing known to
+ * be that item's garment, read from the records:
+ *
+ * - **Depop**: the text the shop showed for the listing at the last read names the item's
+ *   code. A Depop listing never read, or whose text names no code or another, fails.
+ * - **Any other shop**: the shop's text names the item's code; or Listora posted the listing
+ *   from this very item (a create or relist of this listing that succeeded); or the item's
+ *   own history shows it had the code the listing stores, so the listing went up as this item.
+ * - **Never** a listing whose id on the shop another listing row has too.
+ *
+ * A read: nothing is written.
+ */
+export async function listingProof(
+  trx: DbExecutor,
+  accountId: string,
+  listing: ListingUnlikeItsItem,
+): Promise<ListingProof> {
+  const row = await trx
+    .selectFrom('marketplace_listing')
+    .select(['external_listing_id', 'remote_snapshot'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', listing.listingId)
+    .executeTakeFirstOrThrow();
+  if (row.external_listing_id !== null) {
+    const twin = await trx
+      .selectFrom('marketplace_listing')
+      .select('id')
+      .where('account_id', '=', accountId)
+      .where('marketplace', '=', listing.marketplace)
+      .where('external_listing_id', '=', row.external_listing_id)
+      .where('id', '<>', listing.listingId)
+      .executeTakeFirst();
+    if (twin !== undefined) {
+      return { pass: false, why: 'another listing row has the same id on the shop' };
+    }
+  }
+  const text = (key: string): string | null => {
+    const value = row.remote_snapshot?.[key];
+    return typeof value === 'string' ? value : null;
+  };
+  const shown =
+    row.remote_snapshot === null
+      ? undefined
+      : (listingClientCode({ title: text('title'), description: text('description'), sku: null })
+          ?.code ?? null);
+  if (shown === listing.itemCode) {
+    return { pass: true, why: "the shop's text at the last read names the item's code" };
+  }
+  const read =
+    shown === undefined
+      ? 'no read of the listing on the shop is kept'
+      : shown === null
+        ? "the shop's text at the last read names no code"
+        : `the shop's text at the last read names another code, number ${String(numberOf(shown))}`;
+  if (listing.marketplace === 'depop') return { pass: false, why: read };
+  const posted = await trx
+    .selectFrom('marketplace_operation')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('listing_id', '=', listing.listingId)
+    .where('kind', 'in', ['create', 'relist'])
+    .where('status', '=', 'succeeded')
+    .executeTakeFirst();
+  if (posted !== undefined) {
+    return { pass: true, why: 'Listora posted this listing from this item' };
+  }
+  const stored = numberOf(listing.stored);
+  const history = await clientCodeHistory(trx, accountId, listing.itemId);
+  const had = history.some((line) =>
+    line.codes.some(
+      (code) => code.number === stored && !code.what.includes('taken by another item'),
+    ),
+  );
+  if (had) {
+    return {
+      pass: true,
+      why: "the item's history shows it had the code the listing stores, so the listing went up as this item",
+    };
+  }
+  return {
+    pass: false,
+    why: `${read}, Listora did not post it on this server, and the item's history never shows the stored code`,
+  };
+}
+
+async function setCodes(
+  command: SetListingCodesCommand,
+  { db, write, logger }: CommandContext,
+): Promise<void> {
+  const { accountId, clientNumber, confirm, change } = command;
+  const work = async (trx: DbTransaction) => {
+    const client = await trx
+      .selectFrom('client')
+      .select(['id', 'code_letters', 'next_code_from'])
+      .where('account_id', '=', accountId)
+      .where('number', '=', clientNumber)
+      .executeTakeFirst();
+    if (client === undefined) throw new CommandError('No such client in this account.');
+    const next = async (): Promise<number | null> => {
+      const code = (await nextClientCodes(trx, accountId, [client])).get(client.id);
+      return code === undefined ? null : numberOf(code);
+    };
+    const before = await next();
+    // Each listing's proof is read before anything is written, and decides what is written.
+    const proofs = new Map<string, ListingProof>();
+    for (const listing of await listingsUnlikeTheirItems(trx, accountId, client)) {
+      proofs.set(listing.listingId, await listingProof(trx, accountId, listing));
+    }
+    const rows = confirm
+      ? await setListingCodeLines(trx, accountId, client.id, change, (listing) =>
+          Promise.resolve(proofs.get(listing.listingId)?.pass === true),
+        )
+      : (await listingsUnlikeTheirItems(trx, accountId, client)).map(
+          (listing): ListingUnlikeItsItem =>
+            listing.blocked === undefined && proofs.get(listing.listingId)?.pass !== true
+              ? { ...listing, blocked: 'not_proven' }
+              : listing,
+        );
+    return { rows, proofs, before, after: await next() };
+  };
+  // Without --confirm nothing can be written: the look runs in a read-only transaction.
+  const result = confirm
+    ? await inTransaction(db, work)
+    : await db
+        .transaction()
+        .setAccessMode('read only')
+        .setIsolationLevel('repeatable read')
+        .execute(work);
+  const set = result.rows.filter((row) => row.blocked === undefined);
+  if (confirm) {
+    logger.info(
+      {
+        event: 'client_listing_code_lines_set',
+        accountId,
+        clientNumber,
+        listings: set.length,
+        leftAsTheyAre: result.rows.length - set.length,
+        actor: change.actor,
+        reason: change.reason,
+      },
+      "a client's listings were given their own items' codes as their stored code",
+    );
+  }
+  const lines = [`Account ${accountId}, Client ${String(clientNumber)}`];
+  if (result.rows.length === 0) {
+    lines.push("No listing stores another code than its own item's. Nothing to change.");
+  }
+  for (const row of result.rows) {
+    const proof = result.proofs.get(row.listingId);
+    const what =
+      `code ${String(numberOf(row.itemCode))}  ${MARKETPLACE_NAMES[row.marketplace]} listing ` +
+      `(${row.status}, ${row.hasShopId ? 'with its id on the shop' : 'with no id on the shop'}), ` +
+      `stored code ${String(numberOf(row.stored))}`;
+    if (row.blocked === undefined) {
+      lines.push(
+        `  PASS  ${what} -> ${String(numberOf(row.itemCode))}${confirm ? '' : ' (not changed yet)'}: ${proof?.why ?? ''}`,
+      );
+    } else {
+      const why = row.blocked === 'not_proven' ? (proof?.why ?? '') : BLOCKED_WORDS[row.blocked];
+      lines.push(`  FAIL  ${what}, left as it is: ${why}`);
+    }
+  }
+  const shown = (number: number | null): string => (number === null ? 'none left' : String(number));
+  lines.push(
+    confirm
+      ? `Changed: ${String(set.length)}. Left as they are: ${String(result.rows.length - set.length)}. Next code number: ${shown(result.after)}, was ${shown(result.before)}.`
+      : `Nothing was changed. With --confirm, ${String(set.length)} would change and ${String(result.rows.length - set.length)} would be left as they are. Next code number now: ${shown(result.before)}.`,
+  );
+  write(`${lines.join('\n')}\n`);
 }
 
 function report(client: ClientCodes): string {
