@@ -9,6 +9,8 @@ typealias Photo = Components.Schemas.Photo
 /// already on a shop keeps the photos it has there. A protocol so the model's tests run against
 /// a fake.
 protocol ItemPhotoEditing: Sendable {
+    /// The item's photos as the server has them now, the cover first (`getItem`).
+    func photos(itemID: String) async throws(APIFailure) -> [Photo]
     /// Puts the item's photos in this order, every one of them once, the cover first
     /// (`reorderItemPhotos`); the photos as the server has them now.
     func reorder(itemID: String, photoIDs: [String]) async throws(APIFailure) -> [Photo]
@@ -20,6 +22,25 @@ protocol ItemPhotoEditing: Sendable {
 /// ``ItemPhotoEditing`` over the generated client.
 struct APIItemPhotos: ItemPhotoEditing {
     let client: Client
+
+    func photos(itemID: String) async throws(APIFailure) -> [Photo] {
+        let output: Operations.GetItem.Output
+        do {
+            output = try await client.getItem(path: .init(itemId: itemID))
+        } catch {
+            throw APIFailure(error)
+        }
+        switch output {
+        case let .ok(response):
+            do {
+                return try response.body.json.photos
+            } catch {
+                throw APIFailure(error)
+            }
+        case let .notFound(response): throw APIFailure(statusCode: 404, response: response)
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
 
     func reorder(itemID: String, photoIDs: [String]) async throws(APIFailure) -> [Photo] {
         let output: Operations.ReorderItemPhotos.Output
@@ -63,6 +84,10 @@ struct APIItemPhotos: ItemPhotoEditing {
 struct NoItemPhotos: ItemPhotoEditing {
     private var refusal: APIFailure {
         APIFailure(statusCode: nil, code: "unavailable", message: "Photos can't be changed here.", retryable: false)
+    }
+
+    func photos(itemID _: String) async throws(APIFailure) -> [Photo] {
+        throw refusal
     }
 
     func reorder(itemID _: String, photoIDs _: [String]) async throws(APIFailure) -> [Photo] {

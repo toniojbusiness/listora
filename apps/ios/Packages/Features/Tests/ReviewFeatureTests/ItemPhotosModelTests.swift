@@ -8,6 +8,7 @@ import Testing
 /// and fails the next call with the failure queued for it.
 private final class FakeItemPhotos: ItemPhotoEditing, @unchecked Sendable {
     enum Call: Equatable {
+        case photos
         case reorder([String])
         case remove(String)
     }
@@ -27,6 +28,30 @@ private final class FakeItemPhotos: ItemPhotoEditing, @unchecked Sendable {
 
     func fail(with failure: APIFailure) {
         lock.withLock { _failures.append(failure) }
+    }
+
+    /// What the server has from now on: photos added elsewhere, or made ready.
+    func set(_ photos: [Schemas.Photo]) {
+        lock.withLock { _photos = photos }
+    }
+
+    /// Each read answers the next of `reads`, then the last one again.
+    private var _reads: [[Schemas.Photo]] = []
+
+    func answerReads(with reads: [[Schemas.Photo]]) {
+        lock.withLock { _reads = reads }
+    }
+
+    func photos(itemID _: String) async throws(APIFailure) -> [Schemas.Photo] {
+        lock.withLock {
+            _calls.append(.photos)
+            if _reads.count > 1 {
+                _photos = _reads.removeFirst()
+            } else if let last = _reads.first {
+                _photos = last
+            }
+            return _photos
+        }
     }
 
     func reorder(itemID _: String, photoIDs: [String]) async throws(APIFailure) -> [Schemas.Photo] {
@@ -166,6 +191,22 @@ struct ItemPhotosModelTests {
         #expect(model.asking == nil)
         await model.remove()
         #expect(service.calls.count == 2)
+    }
+
+    @Test
+    func `photos that were added are read again, until the new ones are ready to show`() async {
+        let service = FakeItemPhotos(photos: photos)
+        let model = ItemPhotosModel(itemID: Fixtures.itemID, photos: photos, service: service, pause: {})
+        #expect(model.room == 21)
+        let new = Fixtures.photo(3, status: .processing)
+        let ready = Fixtures.photo(3, status: .ready)
+        service.answerReads(with: [photos + [new], photos + [new], photos + [ready]])
+        await model.photosWereAdded()
+        #expect(service.calls == [.photos, .photos, .photos])
+        #expect(ids(model) == (photos + [ready]).map(\.id))
+        #expect(model.photos.last?.status == .ready)
+        #expect(model.changed)
+        #expect(model.room == 20)
     }
 
     @Test
