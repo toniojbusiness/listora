@@ -440,6 +440,10 @@ test('a paid statement shows how it was paid, and its payout is undone only afte
   );
   expect(await screen.findByRole('button', { name: 'Mark paid · $36.00' })).toBeDefined();
   expect(screen.queryByRole('region', { name: 'Payout' })).toBeNull();
+  // Each undo carried the word she typed, and nothing else did.
+  expect(changes().map((one) => one.typedRemoval)).toEqual(
+    changes().map((one) => (one.method === 'DELETE' ? 'remove' : null)),
+  );
   expect(changes().map((one) => `${one.method} ${one.path}`)).toEqual([
     `DELETE ${STATEMENT}/payout`,
     `DELETE ${STATEMENT}/payout`,
@@ -581,7 +585,13 @@ test("the supplies log adds a purchase under the log's category and deletes one 
   await waitFor(() => {
     expect(screen.queryByText('Poly mailers')).toBeNull();
   });
-  expect(changes()[1]).toMatchObject({ method: 'DELETE', path: '/v1/expenses/expense-1' });
+  expect(changes()[1]).toMatchObject({
+    method: 'DELETE',
+    path: '/v1/expenses/expense-1',
+    typedRemoval: 'remove',
+  });
+  // Adding the purchase carried no word: nothing was removed.
+  expect(changes()[0]?.typedRemoval).toBeNull();
 });
 
 test('an empty supplies log of an earlier month says what to add, and asks for the day', async () => {
@@ -803,6 +813,7 @@ test("a sale's split is estimated until the site's payout is typed, then it can 
   await user.click(within(ask).getByRole('button', { name: 'Go back to the estimate' }));
   expect(await section.findByText("Estimated until you type Poshmark's payout")).toBeDefined();
   expect(changes().map((one) => one.method)).toEqual(['PUT', 'DELETE']);
+  expect(changes().map((one) => one.typedRemoval)).toEqual([null, 'remove']);
 });
 
 test("a refused payout shows the API's words and keeps what was typed", async () => {

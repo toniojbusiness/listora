@@ -519,7 +519,7 @@ test('changing the letters of a client with items says the codes given stay', as
 test('a client with no items can be deleted, after a question, and Everyone opens', async () => {
   const user = userEvent.setup();
   const server = seeded();
-  await open('/clients/client-2', server);
+  const app = await open('/clients/client-2', server);
   await user.click(await screen.findByRole('button', { name: 'Edit client' }));
   const dialog = within(await screen.findByRole('dialog', { name: 'Client 2' }));
   expect(dialog.getByText('Their number is never given to another client.')).toBeTruthy();
@@ -539,6 +539,10 @@ test('a client with no items can be deleted, after a question, and Everyone open
   expect(server.changes).toEqual([
     { method: 'DELETE', path: '/v1/clients/client-2', body: undefined },
   ]);
+  // The delete carries the word she typed: the API deletes a client only with it.
+  expect(
+    app.requests.find((request) => request.method === 'DELETE')?.headers.get('listora-confirm'),
+  ).toBe('remove');
   expect(await screen.findByText('1 client · 4 items')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Client 2' })).toBeNull();
 });
@@ -686,7 +690,7 @@ test('To sort says so once every item is sorted', async () => {
 test('Check codes: the item sheet types a code, and an item moved to My own leaves', async () => {
   const user = userEvent.setup();
   const server = seeded();
-  await open('/clients/client-1/codes', server);
+  const app = await open('/clients/client-1/codes', server);
   expect(await screen.findByRole('heading', { level: 1, name: "Client 1's codes" })).toBeTruthy();
   expect(
     screen.getByText('Choose an item to change its code. The next new item takes JR003.'),
@@ -737,6 +741,9 @@ test('Check codes: the item sheet types a code, and an item moved to My own leav
   await typeRemove(user, asked);
   await user.click(goAhead);
   const moved = within(await screen.findByRole('dialog', { name: 'Item' }));
+  // The move carried the word she typed; the code typed before it carried none.
+  const sent = app.requests.filter((request) => request.method !== 'GET');
+  expect(sent.map((request) => request.headers.get('listora-confirm'))).toEqual([null, 'remove']);
   expect(moved.getByText('My own')).toBeTruthy();
   expect(moved.queryByRole('textbox', { name: 'Code' })).toBeNull();
   await user.click(moved.getByRole('button', { name: 'Done' }));

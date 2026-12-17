@@ -644,6 +644,12 @@ test('a pickup nothing came in can be deleted, and a refusal is said in words', 
   await user.click(
     within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete pickup' }),
   );
+  // Each delete carried the word she typed.
+  expect(
+    app.requests
+      .filter((request) => request.method === 'DELETE')
+      .map((request) => request.headers.get('listora-confirm')),
+  ).toEqual(['remove', 'remove']);
   // Back on that client's pickups, where it is gone.
   expect(
     await screen.findByRole('heading', { level: 1, name: "Client 2's pickups" }),

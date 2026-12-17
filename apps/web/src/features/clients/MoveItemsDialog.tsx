@@ -127,6 +127,8 @@ export function MoveItemsDialog({
             destination,
             assignCodes: givesNextCodes,
             idempotencyKey: state.key,
+            // A move that takes codes away went through the question with the word typed.
+            typedRemoval: codesLost.length > 0,
           })),
         );
         state.done += batch.length;

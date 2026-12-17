@@ -3,7 +3,7 @@
 // payout marked paid also changes what the sale's page, Today, and the client's page show.
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { newIdempotencyKey } from '../../api/client.ts';
+import { newIdempotencyKey, TYPED_REMOVAL } from '../../api/client.ts';
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import { sellerTimeZone } from '../../frame/time-zone.ts';
@@ -159,6 +159,7 @@ export function useMoneyActions() {
       unwrap(
         await api.DELETE('/v1/consignment/sales/{saleId}/site-payout', {
           params: { path: { saleId } },
+          headers: TYPED_REMOVAL,
         }),
       );
       await readAgain(queryClient);
@@ -202,6 +203,7 @@ export function useMoneyActions() {
         unwrap(
           await api.DELETE('/v1/consignment/clients/{clientId}/statements/{month}/payout', {
             params: { path: { clientId, month } },
+            headers: TYPED_REMOVAL,
           }),
         );
       } finally {
@@ -227,7 +229,12 @@ export function useMoneyActions() {
 
     /** Removes a supplies purchase recorded by mistake (`deleteExpense`). */
     async deleteSupply(expenseId: string): Promise<void> {
-      unwrap(await api.DELETE('/v1/expenses/{expenseId}', { params: { path: { expenseId } } }));
+      unwrap(
+        await api.DELETE('/v1/expenses/{expenseId}', {
+          params: { path: { expenseId } },
+          headers: TYPED_REMOVAL,
+        }),
+      );
       await readAgain(queryClient);
     },
   };

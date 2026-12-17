@@ -9,10 +9,11 @@ tap: the keep button, Cancel, a swipe down in the app, Escape or a click outside
 It exists because a seller once ended real listings by following an unclear message. A tap can
 slip; a typed word cannot.
 
-The server asks the same question of the app that was installed before this (the server's
-`confirm.ts`; `docs/features/shop-removal.md`, "Before anything is removed"): there the first tap only
-says what would happen, and the same tap again does it. A client that shows this box sends the
-word the seller typed with the request instead (`Listora-Confirm: remove`).
+The server asks the same question ([shop-removal.md](shop-removal.md#before-anything-is-removed)):
+it ends a listing, or deletes an item, a shop's link, a client, or the account, only for a
+request that carries the word the seller typed, in the header `Listora-Confirm: remove`. The app
+that was installed before this box has no way to send it: there the first tap only says what
+would happen, and the same tap again does it.
 
 ## Where the code lives
 
@@ -29,8 +30,9 @@ word the seller typed with the request instead (`Listora-Confirm: remove`).
   sheet (`RemovalConfirmation`), the website's a dialog (`RemovalDialog`); both take a title (the
   question), a message, the button or buttons that go ahead, and the button that keeps things.
 - **The sentence** says what happens on the shop, what happens in Listora, and what does not
-  happen, in the words of the glossary (`docs/features/wording.md`): shop, listing, for sale, end the listing,
-  delete from Listora. It names the shop, the code, or the count where the screen knows it.
+  happen, in the words of the glossary (`docs/features/wording.md`): shop, listing, for sale, end
+  the listing, delete from Listora. It names the shop, the code, or the count where the screen
+  knows it.
 - **The word** is `remove`, in any capitals, with spaces, quotes, or a full stop around it (a
   keyboard capitalizes the first letter). The box is never filled in for her, and its
   placeholder is never the word itself. It is asked for again each time the question is.
@@ -43,8 +45,10 @@ word the seller typed with the request instead (`Listora-Confirm: remove`).
 - **The word goes with the removal.** In the app, what a confirmed removal does runs with the
   word bound (`TypedRemoval`), so every change it sends, and those of the tasks it starts, carry
   `Listora-Confirm`; reads never do, and nothing outside a confirmed removal sends it. "Try
-  again" on a bulk End or Delete repeats the confirmed removal and carries the word again. The
-  website sends the word once the API lets a browser send that header (open items).
+  again" on a bulk End or Delete repeats the confirmed removal and carries the word again. On
+  the website each call made from the question's own button passes `TYPED_REMOVAL`
+  (`src/api/client.ts`). A test that asks the API itself to end a listing or unlink a shop
+  (`E2EStack.endListing`, `E2EStack.unlink`) sends the word too.
 
 ## What asks
 
@@ -111,10 +115,8 @@ asked nothing before.
 ## Open items
 
 - **The sentence is the client's.** The server knows more in places (which shops a return ends,
-  how many listings). Once the API sends its sentence apart from the installed app's "tap again"
-  instruction, the box shows the server's words.
-- **The website does not send the word yet.** A browser may only send the headers the API allows
-  (`WEB_REQUEST_HEADERS`), and `listora-confirm` is not one of them yet. Until it is, the
-  server's own question answers the website as it does the installed app.
+  how many listings), and its refusal carries its own words for this box (`fieldErrors[0]`,
+  `field: "listora-confirm"`). The box does not ask for them yet: it would take a first request
+  without the word, which the box replaces.
 - **A task that ends a listing** ("still for sale") is answered by the server's question, as in
-  the installed app, until the task's screen shows this box.
+  the installed app (the same button again), until the task's screen shows this box.
