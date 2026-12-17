@@ -2,7 +2,7 @@
  * The open pairs of a second copy (docs/features/imports.md, "Second copies"): the items the
  * seller is asked whether it is, as the import's question lists them.
  */
-import type { DbExecutor, ImportDoubleReason } from '@listora/db';
+import type { DbExecutor, DbTransaction, ImportDoubleReason, Marketplace } from '@listora/db';
 
 import { MAX_CANDIDATES } from './match.ts';
 
@@ -69,4 +69,75 @@ export async function openJoinReview(
         secondId: row.item_id,
         candidate: { itemId: row.candidate_item_id, reason: row.reason },
       };
+}
+
+/**
+ * A second copy made of a listing Listora already held without its id on the shop
+ * (docs/features/imports.md, "A listing Listora holds without its id"). Before a read listing
+ * was set against the held listings' own stored codes however the shop wrote the code, a shop
+ * listing that showed the code its held listing went up under came in as a new item with that
+ * code, while the item it is of, which has another code now, kept its held listing with no id.
+ *
+ * `listing` is a listing with its id on the shop that an import just read. When its item has
+ * a code that a held listing with no shop id of another item of the same client stores, on
+ * the same shop, the two items may be one garment: they become an open pair (`import_double`),
+ * so the import asks the seller with its existing question, and only her answer joins them. A
+ * pair she already answered is never opened again. Nothing else is written.
+ */
+export async function pairWithHeldListing(
+  trx: DbTransaction,
+  accountId: string,
+  marketplace: Marketplace,
+  listing: { id: string; item_id: string },
+): Promise<void> {
+  const second = await trx
+    .selectFrom('inventory_item')
+    .select(['id', 'client_id', 'client_code', 'status', 'created_at'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', listing.item_id)
+    .executeTakeFirst();
+  if (
+    second === undefined ||
+    second.client_id === null ||
+    second.client_code === null ||
+    second.status === 'archived'
+  ) {
+    return;
+  }
+  const firsts = await trx
+    .selectFrom('marketplace_listing as held')
+    .innerJoin('inventory_item as first', (join) =>
+      join.onRef('first.account_id', '=', 'held.account_id').onRef('first.id', '=', 'held.item_id'),
+    )
+    .select('first.id')
+    .distinct()
+    .where('held.account_id', '=', accountId)
+    .where('held.marketplace', '=', marketplace)
+    .where('held.status', 'in', ['active', 'unknown'])
+    .where('held.external_listing_id', 'is', null)
+    .where('held.pending_external_listing_id', 'is', null)
+    .where('held.shop_unlinked_at', 'is', null)
+    .where('held.external_sku', '=', second.client_code)
+    .where('first.id', '<>', second.id)
+    .where('first.client_id', '=', second.client_id)
+    .where('first.status', '<>', 'archived')
+    .where('first.created_at', '<=', second.created_at)
+    .orderBy('first.id')
+    .limit(MAX_CANDIDATES)
+    .execute();
+  for (const [position, first] of firsts.entries()) {
+    await trx
+      .insertInto('import_double')
+      .values({
+        account_id: accountId,
+        item_id: second.id,
+        candidate_item_id: first.id,
+        reason: 'sku',
+        position,
+      })
+      .onConflict((conflict) =>
+        conflict.columns(['account_id', 'item_id', 'candidate_item_id']).doNothing(),
+      )
+      .execute();
+  }
 }

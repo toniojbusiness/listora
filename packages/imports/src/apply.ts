@@ -68,7 +68,7 @@ import {
   type ImportedItem,
   type ImportedListingColumns,
 } from './details.ts';
-import { openDoubleCandidates, openJoinReview } from './double-pairs.ts';
+import { openDoubleCandidates, openJoinReview, pairWithHeldListing } from './double-pairs.ts';
 import { codeHolders, MAX_CANDIDATES, matchListing, type MatchCandidate } from './match.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
@@ -230,6 +230,8 @@ async function decide(
       });
       return 'settled';
     }
+    // Its item may be a second copy made of a listing Listora held without its shop id.
+    await pairWithHeldListing(trx, entry.account_id, entry.marketplace, existing);
     const firsts = await openDoubleCandidates(trx, entry.account_id, existing.item_id);
     if (firsts.length > 0) {
       await settle(trx, entry, 'needs_you', {
@@ -627,9 +629,10 @@ export interface HeldWithoutShopId {
  * The listings Listora holds on the import's marketplace without their id there, which a read
  * listing with this code line or this client code may be (docs/features/imports.md, "A listing
  * Listora holds without its id"). Such a row says its item is for sale on the shop, but names
- * no listing there: it came from an earlier server's copy with no id. It is one of these when
- * its own stored code line is the line the read listing shows, or its item has the code the
- * read listing carries.
+ * no listing there: she posted it by hand and confirmed it, so Listora never had its id. It is
+ * one of these when its own stored code is the code the read listing shows, however the shop
+ * writes it (a `SKU:` line, a code on a line of its own, a code set apart in the title); or,
+ * when no held listing stores that code, when its item has the code the read listing shows.
  *
  * Only a row that could be that listing: `active` or `unknown`, of an item she still has for
  * sale (one that sold is hers to answer about, as ever), of no shop (a copied row) or of the
@@ -683,16 +686,21 @@ export async function heldWithoutShopId(
     .orderBy('listing.id')
     .forUpdate('listing')
     .execute();
-  return rows.flatMap((row): HeldWithoutShopId[] => {
-    if (named.itemId !== undefined) return [{ id: row.id, item_id: row.item_id, by: 'item_code' }];
-    if (named.line !== null && row.external_sku === named.line) {
-      return [{ id: row.id, item_id: row.item_id, by: 'code_line' }];
-    }
-    if (named.code !== null && row.client_code === named.code) {
-      return [{ id: row.id, item_id: row.item_id, by: 'item_code' }];
-    }
-    return [];
-  });
+  if (named.itemId !== undefined) {
+    return rows.map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
+  }
+  // The code the shop shows, however it writes it: as the `SKU:` line that ends its text, or as
+  // a code on a line of its own or set apart in its title (client-code.ts).
+  const shown = new Set([named.line, named.code].filter((code) => code !== null));
+  // A held listing that stores that very code is the listing: it went up under it. Only when
+  // none does is it the held listing of the item that has the code now.
+  const byLine = rows.filter((row) => row.external_sku !== null && shown.has(row.external_sku));
+  if (byLine.length > 0) {
+    return byLine.map((row) => ({ id: row.id, item_id: row.item_id, by: 'code_line' }));
+  }
+  return rows
+    .filter((row) => named.code !== null && row.client_code === named.code)
+    .map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
 }
 
 /**

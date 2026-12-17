@@ -927,6 +927,36 @@ async function joinSecondCopy(
     }
   }
   const live = listings.filter((listing) => !NOT_LIVE.includes(listing.status));
+  if (live.length > 0 && second.client_code !== null) {
+    // The first item's listing there that Listora holds without its id on the shop, under the
+    // very code the second copy was made with, is this same listing: it went up by hand, and
+    // the second copy was made when the shop's listing was read. Her "same item" says so, so
+    // that record is closed and the listing with the shop's id takes its place. Nothing on the
+    // shop changes.
+    await trx
+      .updateTable('marketplace_listing')
+      .set({ status: 'ended', ended_at: sql<Date>`now()` })
+      .where('account_id', '=', accountId)
+      .where('item_id', '=', firstId)
+      .where('marketplace', 'in', [...new Set(live.map((listing) => listing.marketplace))])
+      .where('status', 'in', ['active', 'unknown'])
+      .where('external_listing_id', 'is', null)
+      .where('pending_external_listing_id', 'is', null)
+      .where('external_sku', '=', second.client_code)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('marketplace_operation as operation')
+              .select('operation.id')
+              .whereRef('operation.account_id', '=', 'marketplace_listing.account_id')
+              .whereRef('operation.listing_id', '=', 'marketplace_listing.id')
+              .where('operation.status', 'in', [...UNFINISHED_STATUSES]),
+          ),
+        ),
+      )
+      .execute();
+  }
   if (live.length > 0) {
     // An item has one live listing per marketplace.
     const taken = await trx
