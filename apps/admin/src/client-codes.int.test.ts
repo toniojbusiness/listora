@@ -97,41 +97,41 @@ describe('client-codes (real Postgres)', () => {
     db = database.db;
     account = await insertAccount(db, 'Invented Resale');
     other = await insertAccount(db, 'Another Invented Shop');
-    const wren = await client(account, 1, 'Jo Wren', 'JW');
+    const vale = await client(account, 1, 'Kai Vale', 'KV');
     const poe = await client(account, 2, 'Sam Poe', 'SP');
     // What the seller sees for sale: 1 to 14, one of them (12) under letters the client had before.
     const forSale: string[] = [];
     for (let number = 1; number <= 14; number += 1) {
-      const letters = number === 12 ? 'JO' : 'JW';
+      const letters = number === 12 ? 'KO' : 'KV';
       forSale.push(
         await item(account, {
-          clientId: wren,
+          clientId: vale,
           code: `${letters}${String(number).padStart(3, '0')}`,
         }),
       );
     }
     // What she is not looking at: sold, archived, and given back items of the client.
-    await item(account, { clientId: wren, code: 'JW015' }, 'sold');
-    await item(account, { clientId: wren, code: 'JW016' }, 'archived');
-    await item(account, { clientId: wren, code: 'JW017' }, 'ready', { returnedOn: '2026-12-10' });
+    await item(account, { clientId: vale, code: 'KV015' }, 'sold');
+    await item(account, { clientId: vale, code: 'KV016' }, 'archived');
+    await item(account, { clientId: vale, code: 'KV017' }, 'ready', { returnedOn: '2026-12-10' });
     // An item of another client still has a code in these letters.
-    await item(account, { clientId: poe, code: 'JW018' }, 'shipped');
+    await item(account, { clientId: poe, code: 'KV018' }, 'shipped');
     // Codes no item has, which a listing still carries: on an item of the client that now has
     // another code, on the seller's own item, and on a listing that was never posted.
-    await listing(account, forSale[8] ?? '', 'JW019', 'active');
-    await listing(account, await item(account, 'own'), 'JW020', 'ended');
+    await listing(account, forSale[8] ?? '', 'KV019', 'active');
+    await listing(account, await item(account, 'own'), 'KV020', 'ended');
     await listing(
       account,
-      await item(account, { clientId: wren, code: null }),
-      'JW021',
+      await item(account, { clientId: vale, code: null }),
+      'KV021',
       'error',
       false,
     );
     // A listing whose code an item has is the item's, not a listing's alone.
-    await listing(account, forSale[0] ?? '', 'JW001', 'active');
+    await listing(account, forSale[0] ?? '', 'KV001', 'active');
     // Another account has a client with the same letters.
-    const theirs = await client(other, 1, 'Jules Wade', 'JW');
-    await item(other, { clientId: theirs, code: 'JW001' });
+    const theirs = await client(other, 1, 'Kit Voss', 'KV');
+    await item(other, { clientId: theirs, code: 'KV001' });
   });
 
   afterAll(async () => {
@@ -169,11 +169,21 @@ describe('client-codes (real Postgres)', () => {
     const text = await run('client-codes', '--account', account, '--client', '1');
     const json = await run('client-codes', '--account', account, '--client', '1', '--json');
     for (const output of [text, json]) {
-      for (const secret of [TITLE, TEXT, 'Invented', 'Wren', 'Jo ', 'Poe', '4321', '43.21']) {
+      for (const secret of [
+        TITLE,
+        TEXT,
+        'Invented',
+        'Vale',
+        'Kai',
+        'Voss',
+        'Poe',
+        '4321',
+        '43.21',
+      ]) {
         expect(output).not.toContain(secret);
       }
       // No code is printed whole, and the letters are printed nowhere.
-      expect(output).not.toMatch(/\b(JW|JO|SP)\b|[A-Z]{2,4}[0-9]{3}/);
+      expect(output).not.toMatch(/\b(KV|KO|SP)\b|[A-Z]{2,4}[0-9]{3}/);
     }
     expect(JSON.parse(json)).toMatchObject([
       { accountId: account, clientNumber: 1, highestOnItems: 17, nextNumber: 22 },
@@ -181,16 +191,16 @@ describe('client-codes (real Postgres)', () => {
   });
 
   it('finds the client by its letters, in one account or in every account', async () => {
-    const one = await run('client-codes', '--account', account, '--letters', 'jw');
+    const one = await run('client-codes', '--account', account, '--letters', 'kv');
     expect(one).toBe(await run('client-codes', '--account', account, '--client', '1'));
-    const all = await clientCodes(db, { letters: 'JW' });
+    const all = await clientCodes(db, { letters: 'KV' });
     expect(all.map((read) => [read.accountId, read.clientNumber, read.nextNumber])).toEqual(
       [
         [account, 1, 22],
         [other, 1, 2],
       ].sort(([a], [b]) => String(a).localeCompare(String(b))),
     );
-    const everywhere = await run('client-codes', '--letters', 'JW');
+    const everywhere = await run('client-codes', '--letters', 'KV');
     expect(everywhere).toContain(`Account ${account}, Client 1`);
     expect(everywhere).toContain(`Account ${other}, Client 1`);
   });
@@ -203,7 +213,7 @@ describe('client-codes (real Postgres)', () => {
     await expect(run('client-codes', '--letters', 'ZZ')).rejects.toThrow(
       'No client has these letters.',
     );
-    await run('client-codes', '--letters', 'JW');
+    await run('client-codes', '--letters', 'KV');
     expect(await snapshot()).toEqual(before);
   });
 

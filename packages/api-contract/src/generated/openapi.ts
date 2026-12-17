@@ -3735,6 +3735,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/clients/{clientId}/next-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a client's next code
+         * @description With `code`: the seller sets the code the client's codes go on from. The client's next
+         *     code is then the first one not in use at or after it, and each code after that the first
+         *     one not in use again, so a code an item has or a listing still carries is never given
+         *     out. Without `code`: the next code follows the highest code on the client's items again,
+         *     as it does for a client whose next code was never set. Nothing of an item changes: no
+         *     item is given, loses, or changes a code. The client comes back with its `nextCode`,
+         *     `nextCodeSet`, and, when codes in use were passed over, `nextCodeNote`.
+         */
+        put: operations["setClientNextCode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/item-owners": {
         parameters: {
             query?: never;
@@ -9646,8 +9674,23 @@ export interface components {
              * @description Every item of this client in Listora, sold ones included.
              */
             itemCount: number;
-            /** @description The code this client's next item takes, such as `JR045`. */
+            /**
+             * @description The code this client's next item takes, such as `JR045`: the one after the highest code
+             *     on the client's items, or, when the seller set the next code (`nextCodeSet`), the first
+             *     one not in use at or after the code she set. Never a code in use.
+             */
             nextCode: components["schemas"]["ClientCode"];
+            /**
+             * @description The code the seller set this client's next code to (`setClientNextCode`), such as
+             *     `JR015`. Left out while the next code follows the highest code on the client's items.
+             *     `nextCode` differs from it when that code is in use.
+             */
+            nextCodeSet?: components["schemas"]["ClientCode"];
+            /**
+             * @description A sentence the app shows as given beside the next code, present when codes in use were
+             *     passed over to reach it: `JR015 to JR020 are already in use, so the next code is JR021.`
+             */
+            nextCodeNote?: string;
             /**
              * @description Present and `true` for a client Listora made from a code on the seller's listings
              *     (docs/features/imports.md) that still has only its letters for a name: the app asks
@@ -9782,6 +9825,16 @@ export interface components {
         ItemsOwnerResult: {
             /** @description The named items as they are now, in the order of `itemIds`. */
             data: components["schemas"]["ItemSummary"][];
+        };
+        /** @description The next code the seller sets for a client, or nothing to follow the items again. */
+        ClientNextCodeSet: {
+            /**
+             * @description The code the client's codes go on from, such as `JR015`, as the seller typed it: the
+             *     client's own letters and a number from 1 to 999999, or the number alone (`15`). Small
+             *     letters, a space or dash before the number, and missing or extra leading zeros are
+             *     accepted. Left out: the next code follows the highest code on the client's items again.
+             */
+            code?: string;
         };
         ItemClientCodeSet: {
             /**
@@ -11475,6 +11528,7 @@ export type ClientPickupCreate = components['schemas']['ClientPickupCreate'];
 export type ClientPickupReplace = components['schemas']['ClientPickupReplace'];
 export type ItemsOwnerSet = components['schemas']['ItemsOwnerSet'];
 export type ItemsOwnerResult = components['schemas']['ItemsOwnerResult'];
+export type ClientNextCodeSet = components['schemas']['ClientNextCodeSet'];
 export type ItemClientCodeSet = components['schemas']['ItemClientCodeSet'];
 export type ClientAgreementContentType = components['schemas']['ClientAgreementContentType'];
 export type KnownClientAgreementContentType = components['schemas']['KnownClientAgreementContentType'];
@@ -17086,6 +17140,35 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    setClientNextCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClientNextCodeSet"];
+            };
+        };
+        responses: {
+            /** @description The client with its next code. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Client"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
             default: components["responses"]["DefaultError"];
         };
     };

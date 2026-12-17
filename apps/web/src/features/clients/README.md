@@ -14,7 +14,9 @@ The web's rendering of the iPad's Clients screens ([docs/features/clients.md](..
 | pages that list items      | own, and Open item when a feature has an item page (`/items/:itemId`)                     |                    |
 
 Adding and editing a client is `ClientEditor.tsx`; where items go is `MoveItemsDialog.tsx`; the
-codes typed after a move are `ItemCodesDialog.tsx` and `ItemCodeField.tsx`.
+codes typed after a move are `ItemCodesDialog.tsx` and `ItemCodeField.tsx`. Edit client also
+sets the client's next code, in a call of its own (`setClientNextCode`), and the client's page
+shows the server's sentence when codes in use were passed over (`nextCodeNote`).
 
 ## Rules it keeps
 

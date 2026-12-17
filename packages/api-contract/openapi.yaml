@@ -419,6 +419,8 @@ paths:
     $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1pickups'
   /v1/clients/{clientId}/pickups/{pickupId}:
     $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1pickups~1{pickupId}'
+  /v1/clients/{clientId}/next-code:
+    $ref: './paths/clients.yaml#/~1v1~1clients~1{clientId}~1next-code'
   /v1/item-owners:
     $ref: './paths/clients.yaml#/~1v1~1item-owners'
   /v1/items/{itemId}/client-code:
@@ -1738,6 +1740,8 @@ components:
       $ref: './components/schemas/clients.yaml#/ItemsOwnerSet'
     ItemsOwnerResult:
       $ref: './components/schemas/clients.yaml#/ItemsOwnerResult'
+    ClientNextCodeSet:
+      $ref: './components/schemas/clients.yaml#/ClientNextCodeSet'
     ItemClientCodeSet:
       $ref: './components/schemas/clients.yaml#/ItemClientCodeSet'
     ClientAgreementContentType:

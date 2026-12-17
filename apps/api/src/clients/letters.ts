@@ -3,7 +3,12 @@
  * start with, a code the seller types, and how to reach them. The seller types all of them, so
  * each is stored one way, and the checks here say in plain words why something can't be saved.
  */
-import { CLIENT_CODE_LETTERS_PATTERN, formatClientCode, MAX_CLIENT_CODE_NUMBER } from '@listora/db';
+import {
+  CLIENT_CODE_LETTERS_PATTERN,
+  formatClientCode,
+  MAX_CLIENT_CODE_NUMBER,
+  parseClientCode,
+} from '@listora/db';
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; message: string };
 
@@ -146,4 +151,19 @@ export function checkTypedCode(raw: string, letters: string): Checked<string> {
     };
   }
   return { ok: true, value: formatClientCode(letters, number) };
+}
+
+/**
+ * The number a client's codes are to go on from, as the seller typed its code: a whole code in
+ * the client's letters (`checkTypedCode`), or the number alone, `15`.
+ */
+export function checkNextCode(raw: string, letters: string): Checked<number> {
+  const typed = raw.trim();
+  const bare = /^[0-9]{1,9}$/.test(typed);
+  const checked = checkTypedCode(bare ? `${letters}${typed}` : typed, letters);
+  if (!checked.ok) return checked;
+  const number = parseClientCode(checked.value)?.number;
+  return number === undefined
+    ? { ok: false, message: `must be a code such as ${formatClientCode(letters, 44)}` }
+    : { ok: true, value: number };
 }

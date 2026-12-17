@@ -152,6 +152,17 @@ export function checkTypedCode(raw: string, letters: string): Checked<string> {
 }
 
 /**
+ * The code a client's codes are to go on from, as she typed it in Edit client: a code in the
+ * client's letters, or the number alone (`15` is `JR015`). Left empty, the next code follows
+ * the highest code on the client's items, which is no code to send.
+ */
+export function checkNextCode(raw: string, letters: string): Checked<string | undefined> {
+  const typed = raw.trim();
+  if (typed === '') return valid(undefined);
+  return checkTypedCode(/^[0-9]+$/u.test(typed) ? `${letters}${typed}` : typed, letters);
+}
+
+/**
  * The codes `count` items would take, starting at the client's next one: "JR045", or "JR045 to
  * JR047" for several. It only reads the next code the server sent and writes the last one of
  * the run; the server gives the codes.
