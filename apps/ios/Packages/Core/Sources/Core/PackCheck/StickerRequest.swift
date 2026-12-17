@@ -1,8 +1,9 @@
 /// A sticker to print (docs/features/pack-check.md, "Item stickers"): an item's, which the item
-/// screen and the listing flow ask for and a scan at the packing table reads (its QR code holds
-/// `LISTORA:<SKU>`, the system code, which the seller never reads: the sticker's words are the
-/// item's client code, when it has one); or a bin's (docs/features/storage-bins.md), whose QR code holds
-/// `LISTORA-BIN:<code>`, scanned to put an item in the bin.
+/// screen and the listing flow ask for and Scan a sticker and a scan at the packing table read
+/// (its QR code holds the link `listora://item/<SKU>` with the system code, which the seller
+/// never reads: the sticker's words are the item's client code, when it has one); or a bin's
+/// (docs/features/storage-bins.md), whose QR code holds `LISTORA-BIN:<code>`, scanned to put an
+/// item in the bin. ``StickerScan`` reads them, and the item stickers printed before the link.
 public struct StickerRequest: Hashable, Sendable, Identifiable {
     public enum Kind: Hashable, Sendable {
         case item
@@ -48,7 +49,7 @@ public struct StickerRequest: Hashable, Sendable, Identifiable {
     /// What the sticker's QR code holds.
     public var code: String {
         switch kind {
-        case .item: "LISTORA:\(sku)"
+        case .item: StickerScan.itemLink(sku: sku)
         case .bin: BinCode.stickerPayload(sku)
         }
     }

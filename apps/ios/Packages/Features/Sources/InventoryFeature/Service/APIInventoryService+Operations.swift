@@ -2,9 +2,17 @@ import APIClient
 import Foundation
 import ListoraAPI
 
-/// The actions on an operation itself (Retry a failed one, Try now a waiting one), and deleting an
-/// item.
+/// The actions on an operation itself (Retry a failed one, Try now a waiting one), deleting an
+/// item, and finding one by its system code.
 extension APIInventoryService {
+    func item(sku: String) async throws(APIFailure) -> Item {
+        switch try await call({ try await client.getItemBySku(path: .init(sku: sku)) }) {
+        case let .ok(response): try body { try response.body.json }
+        case let .notFound(response): throw APIFailure(statusCode: 404, response: response)
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
     func deleteItem(id: String, leavingListings: Bool) async throws(APIFailure) {
         let output = try await call {
             try await client.deleteItem(

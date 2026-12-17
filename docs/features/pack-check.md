@@ -271,7 +271,8 @@ Listora, or "You" without one. A package matched by the pull says so.
 
 ## Item stickers
 
-A QR code holding `LISTORA:<SKU>` (the system code, which only the scanner reads), the item's
+A QR code holding the link `listora://item/<SKU>` (the system code, which only a scanner
+reads), the item's
 client code when it has one ([clients.md](clients.md#where-the-seller-sees-a-code)), its bin
 ("Bin B-12"), and the title, printed through
 AirPrint on a 2.25 × 1.25 in or 2.125 × 1 in label roll (Dymo, Rollo, Zebra, Munbyn, Brother) or
@@ -287,6 +288,40 @@ an import makes one like any new item), so every item has a sticker. It prints f
 Bins print their own stickers on the same sheet (`LISTORA-BIN:<code>`), and the to-ship cards and
 the packing session say where each item is kept, "Find it: bin B-12"
 ([storage-bins.md](storage-bins.md)).
+
+The Print sticker screen says what an item's sticker is for, in two sentences: "The sticker goes
+on the item's bag. Scanning it opens the item in Listora, and when you pack, scanning it with
+the shipping label makes sure the right item goes in the right package."
+
+**Two forms, one item.** Stickers printed before Scan a sticker hold `LISTORA:<SKU>`; the ones
+printed since hold the link, so the iPad's own Camera opens the item in the Listora app too.
+Every reader takes both (`StickerScan` in `Core`, `stickerSku` in `@listora/pack-check`), so a
+sticker already on a bag keeps scanning. The packing table's scanner hands the server the older
+form whichever it read, so a server from before the link reads a new sticker; and the server
+reads the link as it is, so an app from before the link packs with a new sticker.
+
+## Scan a sticker
+
+"Scan a sticker" is at the top of Today and of Inventory (beside its search). The camera, which
+is Pack check's scanner, reads one code:
+
+- **An item's sticker** opens the item's screen, with its listings (`getItemBySku` finds the
+  item by the system code). Back is the scanner again, for the next sticker.
+- **A bin's sticker** opens the bin, with what is in it.
+- **Anything else** (a shipping label, another app's code) says "That is not a Listora sticker"
+  and what it read. A sticker whose item or bin Listora does not have says so, and a lookup that
+  failed says why; each has "Scan another sticker".
+
+It only reads: nothing about the item, the bin, or a listing changes. The first time it opens it
+says what an item's sticker is for (the Print sticker screen's two sentences), until "Got it".
+Where the camera can't be used it says so, and that the code printed on the sticker can be typed
+into Inventory's search instead.
+
+The link on a newly printed sticker (`listora://item/<SKU>`) opens the same screen on the item
+when the iPad's own Camera reads it: iOS offers "Open in Listora", and the app opens the item
+(signed out, it shows the sign-in and nothing else). The link names the item by its system code
+only; it holds nothing about the item, and it opens nothing without a signed-in Listora account
+that owns the item.
 
 ## Printing the label
 
@@ -415,6 +450,14 @@ server tests are in `@listora/pack-check/testing`.
   each order's print actions, the label printed then asked about again, the item screen's
   sticker on its first screen, and a sale packed from its own screen: Pack this order over Mark
   shipped, then its packed state).
+- Scan a sticker: `StickerScanTests` in `Core` (an item's sticker in both forms, a bin's, what is
+  neither, the Camera's link), `StickerLookupTests` (an item's or a bin's sticker opening it and
+  changing nothing, what is not a sticker told with what it read, an item or a bin Listora does
+  not have, a failed lookup and the next scan, signed out, what the sticker is for shown once),
+  `StickerItemTests` in the inventory's tests (the item a system code names), `StickerScanUITests`
+  (the button on Today and Inventory, a shipping label told apart, both sticker forms opening
+  the item, and the link opening it from outside the app), and on the server `verdict.test.ts`
+  (the link read as the sticker it is).
 - Pulling: `packages/pack-check` `pulls.test.ts` (the codes as scanned and as typed, every
   verdict's words, the day on the seller's calendar) and `verdict.test.ts` (a match by the pull
   only for a client that says so, only when every item is pulled, never for a wrong or used

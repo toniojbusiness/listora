@@ -361,13 +361,13 @@ struct PackCheckSettingsModelTests {
 
 @MainActor
 struct StickerTests {
-    @Test func `a sticker's QR code names its SKU`() throws {
+    @Test func `a sticker's QR code holds the link that names its SKU`() throws {
         let request = StickerRequest(sku: "AJ-000184", title: "Shaka Wear tee", locationCode: "B-12")
-        #expect(request.code == "LISTORA:AJ-000184")
+        #expect(request.code == "listora://item/AJ-000184")
         let image = try #require(StickerSheet.qrImage(request.code, side: 72))
         let detector = try #require(CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: nil))
         let features = try detector.features(in: #require(CIImage(image: image)))
-        #expect((features.first as? CIQRCodeFeature)?.messageString == "LISTORA:AJ-000184")
+        #expect((features.first as? CIQRCodeFeature)?.messageString == "listora://item/AJ-000184")
     }
 
     @Test(arguments: StickerFormat.allCases)
