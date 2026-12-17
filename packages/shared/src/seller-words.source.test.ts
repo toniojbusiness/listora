@@ -24,6 +24,7 @@ const SOURCE_ROOTS = ['apps/api/src', 'apps/worker/src', 'packages'];
  * a listing, a notification. A new file that words what she reads is added here.
  */
 const WORDING_FILES = [
+  'apps/api/src/clients/views.ts',
   'apps/api/src/imports/views.ts',
   'apps/api/src/listings/views.ts',
   'apps/api/src/sync/sync.ts',
