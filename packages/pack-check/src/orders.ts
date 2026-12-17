@@ -51,6 +51,8 @@ export const MAX_PACK_ORDERS = 200;
 export interface PackItemRecord extends DescribedItem {
   itemId: string;
   location: { code: string; label: string | null } | null;
+  /** When the item was pulled from the shelf for this order; `null` while it is still there. */
+  pulledAt: Date | null;
 }
 
 export interface PackLabelRecord {
@@ -134,7 +136,7 @@ export async function loadPackOrdersById(
   saleIds: readonly string[],
 ): Promise<PackOrderRecord[]> {
   if (saleIds.length === 0) return [];
-  const [sales, items, labels, packs] = await Promise.all([
+  const [sales, items, labels, packs, pulls] = await Promise.all([
     executor
       .selectFrom('sale')
       .select(['id', 'marketplace', 'external_order_id', 'sold_at', 'ship_by', 'status'])
@@ -183,7 +185,17 @@ export async function loadPackOrdersById(
       .where('account_id', '=', accountId)
       .where('sale_id', 'in', saleIds)
       .execute(),
+    executor
+      .selectFrom('sale_item_pull')
+      .select(['sale_id', 'item_id', 'pulled_at'])
+      .where('account_id', '=', accountId)
+      .where('sale_id', 'in', saleIds)
+      .where('put_back_at', 'is', null)
+      .execute(),
   ]);
+  const pulledAt = new Map(
+    pulls.map((pull) => [`${pull.sale_id}:${pull.item_id}`, pull.pulled_at]),
+  );
   const byId = new Map(sales.map((sale) => [sale.id, sale]));
   const labelOf = new Map(labels.map((label) => [label.sale_id, label]));
   const packOf = new Map(packs.map((pack) => [pack.sale_id, pack]));
@@ -201,6 +213,7 @@ export async function loadPackOrdersById(
       colors: row.colors,
       location:
         row.location_code === null ? null : { code: row.location_code, label: row.location_label },
+      pulledAt: pulledAt.get(`${row.sale_id}:${row.item_id}`) ?? null,
     });
     itemsOf.set(row.sale_id, list);
   }
@@ -260,12 +273,27 @@ export async function loadPackOrdersById(
   });
 }
 
+/**
+ * How far an order is pulled (docs/features/pack-check.md, "Pulling"): how many of its items are
+ * off the shelf for it, and whether that is all of them, which makes it ready to pack.
+ */
+export function pullProgress(order: PackOrderRecord): {
+  pulled: number;
+  total: number;
+  ready: boolean;
+} {
+  const total = order.items.length;
+  const pulled = order.items.filter((item) => item.pulledAt !== null).length;
+  return { pulled, total, ready: total > 0 && pulled === total };
+}
+
 /** An order as a verdict names it. */
 export function verdictOrder(order: PackOrderRecord): VerdictOrder {
   return {
     saleId: order.saleId,
     description: order.description,
     skus: order.items.map((item) => item.sku),
+    pulled: pullProgress(order).ready,
   };
 }
 
@@ -313,6 +341,29 @@ export async function packWithLabel(
     .orderBy('packed_at')
     .executeTakeFirst();
   return row === undefined ? undefined : { saleId: row.sale_id, packedAt: row.packed_at };
+}
+
+/** The newest open order the item sold in, if any. */
+export async function openSaleOfItem(
+  executor: DbExecutor,
+  accountId: string,
+  itemId: string,
+): Promise<string | undefined> {
+  const row = await executor
+    .selectFrom('sale_item')
+    .innerJoin('sale', (join) =>
+      join
+        .onRef('sale.account_id', '=', 'sale_item.account_id')
+        .onRef('sale.id', '=', 'sale_item.sale_id'),
+    )
+    .select('sale.id')
+    .where('sale_item.account_id', '=', accountId)
+    .where('sale_item.item_id', '=', itemId)
+    .where(isPackOrder())
+    .orderBy('sale.sold_at', 'desc')
+    .orderBy('sale.id', 'desc')
+    .executeTakeFirst();
+  return row?.id;
 }
 
 /** The newest open order the item with this SKU sold in, if any. */

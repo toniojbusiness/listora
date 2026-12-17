@@ -23464,7 +23464,8 @@ public enum Operations {
     /// What a scanned shipping label (and optionally the item's sticker) means for the package
     /// being packed (`saleId`), or, without one, which order the label is for. Only reads:
     /// `packOrder` packs. At least one of `label` and `sticker` is needed (`422` otherwise);
-    /// an order that isn't the account's is `404`.
+    /// an order that isn't the account's is `404`. With `usePulls`, the label of an order whose
+    /// items were all pulled (`pullItem`) is a match by the pull, with no sticker scanned.
     ///
     ///
     /// - Remark: HTTP `GET /v1/pack-check/scan`.
@@ -23486,20 +23487,30 @@ public enum Operations {
                 ///
                 /// - Remark: Generated from `#/paths/v1/pack-check/scan/GET/query/saleId`.
                 public var saleId: Components.Schemas.Id?
+                /// `true` from a client that packs an order whose items were all pulled from the shelf
+                /// with its label alone (`PackOrderPack.usePulls`): the match is then `matchedBy` `pull`.
+                /// A client that sends none is answered as before pulls existed.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/pack-check/scan/GET/query/usePulls`.
+                public var usePulls: Swift.Bool?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
                 ///   - label: What the camera read from the shipping label, or the number the seller typed.
                 ///   - sticker: What the camera read from the item's sticker.
                 ///   - saleId: The order being packed.
+                ///   - usePulls: `true` from a client that packs an order whose items were all pulled from the shelf
                 public init(
                     label: Swift.String? = nil,
                     sticker: Swift.String? = nil,
-                    saleId: Components.Schemas.Id? = nil
+                    saleId: Components.Schemas.Id? = nil,
+                    usePulls: Swift.Bool? = nil
                 ) {
                     self.label = label
                     self.sticker = sticker
                     self.saleId = saleId
+                    self.usePulls = usePulls
                 }
             }
             public var query: Operations.CheckPackScan.Input.Query
@@ -24903,6 +24914,840 @@ public enum Operations {
             /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
             ///
             /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/photo/delete(removePackPhoto)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// List the sold items to pull from the shelves
+    ///
+    /// The To pull list: the items of the orders to pack that are still on the shelf, grouped by
+    /// storage bin in walking order (the bins by their code as people read it, the items in no
+    /// bin last), with how many are left and how many are pulled, so the seller gathers what
+    /// sold in one trip. While Pack check is off the list is empty and `summary` says how to
+    /// turn it on. Computed from the account's own data, with no marketplace call.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/pulls`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/get(listPullItems)`.
+    public enum ListPullItems {
+        public static let id: Swift.String = "listPullItems"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/pack-check/pulls/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                /// on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                /// setting keeps, and UTC until the app has saved one.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.PullTimeZone?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                public init(timeZone: Components.Parameters.PullTimeZone? = nil) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.ListPullItems.Input.Query
+            /// - Remark: Generated from `#/paths/v1/pack-check/pulls/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListPullItems.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListPullItems.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListPullItems.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.ListPullItems.Input.Query = .init(),
+                headers: Operations.ListPullItems.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/pack-check/pulls/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.PullList)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.PullList {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListPullItems.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListPullItems.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The items to pull.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/get(listPullItems)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListPullItems.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListPullItems.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/get(listPullItems)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/get(listPullItems)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Pull a sold item from the shelf
+    ///
+    /// A scan at the shelf: `code` is what the camera read from an item's sticker, or the item's
+    /// code as the seller typed it (`JR14`, `jr 14`, and `JR-014` are all `JR014`). When the item
+    /// sold and its order still waits to ship, records that the item is off the shelf for that
+    /// order (`pulled`); an order whose items are all pulled is ready to pack, and a client that
+    /// says so packs it with its label alone (`PackOrderPack.usePulls`). Every other answer
+    /// changes nothing and says why in the server's words: not sold, already pulled, already
+    /// packed or shipped, canceled or refunded, a bin's sticker, a code no item has, or Pack
+    /// check off. A pull records only that: it never changes the item, its code, its bin, its
+    /// listing, its price, the sale, or anything on a marketplace. Always `200`.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/pack-check/pulls`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/post(pullItem)`.
+    public enum PullItem {
+        public static let id: Swift.String = "pullItem"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                /// on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                /// setting keeps, and UTC until the app has saved one.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/query/timeZone`.
+                public var timeZone: Components.Parameters.PullTimeZone?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                public init(timeZone: Components.Parameters.PullTimeZone? = nil) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.PullItem.Input.Query
+            /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/header`.
+            public struct Headers: Sendable, Hashable {
+                /// A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                /// every retry of that action. The server stores the first successful response for at
+                /// least 24 hours: a retry with the same key and body gets that response again without
+                /// repeating the action; the same key with a different body gets
+                /// `422 idempotency_key_reused`; a retry while the first request is still running gets
+                /// `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                /// stored, so retrying it with the same key runs it again.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/header/Idempotency-Key`.
+                public var idempotencyKey: Components.Parameters.IdempotencyKey
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PullItem.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - idempotencyKey: A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                ///   - accept:
+                public init(
+                    idempotencyKey: Components.Parameters.IdempotencyKey,
+                    accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PullItem.AcceptableContentType>] = .defaultValues()
+                ) {
+                    self.idempotencyKey = idempotencyKey
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.PullItem.Input.Headers
+            /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/requestBody`.
+            @frozen public enum Body: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/requestBody/content/application\/json`.
+                case json(Components.Schemas.PullItemScan)
+            }
+            public var body: Operations.PullItem.Input.Body
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            ///   - body:
+            public init(
+                query: Operations.PullItem.Input.Query = .init(),
+                headers: Operations.PullItem.Input.Headers,
+                body: Operations.PullItem.Input.Body
+            ) {
+                self.query = query
+                self.headers = headers
+                self.body = body
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/pack-check/pulls/POST/responses/200/content/application\/json`.
+                    case json(Components.Schemas.PullScan)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.PullScan {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.PullItem.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.PullItem.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// What the scan means, and whether it pulled the item.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/post(pullItem)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.PullItem.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.PullItem.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/post(pullItem)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/post(pullItem)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Check whether an item is one to pull
+    ///
+    /// What `pullItem` would answer for `code`, without recording anything: `to_pull` (with
+    /// `canPull`) where it would pull the item. For a screen that shows one item and offers to
+    /// mark it ready to pack. Only reads.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/pulls/check`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/check/get(checkPull)`.
+    public enum CheckPull {
+        public static let id: Swift.String = "checkPull"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/pack-check/pulls/check/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// What the camera read from the item's sticker, or the code the seller typed.
+                ///
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/check/GET/query/code`.
+                public var code: Swift.String
+                /// The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                /// on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                /// setting keeps, and UTC until the app has saved one.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/check/GET/query/timeZone`.
+                public var timeZone: Components.Parameters.PullTimeZone?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - code: What the camera read from the item's sticker, or the code the seller typed.
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                public init(
+                    code: Swift.String,
+                    timeZone: Components.Parameters.PullTimeZone? = nil
+                ) {
+                    self.code = code
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.CheckPull.Input.Query
+            /// - Remark: Generated from `#/paths/v1/pack-check/pulls/check/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.CheckPull.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.CheckPull.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.CheckPull.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.CheckPull.Input.Query,
+                headers: Operations.CheckPull.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/pack-check/pulls/check/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/pack-check/pulls/check/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.PullScan)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.PullScan {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.CheckPull.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.CheckPull.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// Where the item stands.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/check/get(checkPull)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.CheckPull.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.CheckPull.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/check/get(checkPull)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/pulls/check/get(checkPull)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
+    /// Put a pulled item back
+    ///
+    /// "Put it back": ends the item's pull for the order, so the item is to pull again and the
+    /// order is no longer ready to pack. The record of the pull stays in the item's and the
+    /// sale's activity. An item that isn't pulled for that order is `404`; an order that is
+    /// packed already is `409 invalid_state_transition` (unpack it first).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/pack-check/orders/{saleId}/pulls/{itemId}`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)`.
+    public enum PutBackItem {
+        public static let id: Swift.String = "putBackItem"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/path`.
+            public struct Path: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/path/saleId`.
+                public var saleId: Components.Parameters.SaleId
+                /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/path/itemId`.
+                public var itemId: Components.Parameters.ItemId
+                /// Creates a new `Path`.
+                ///
+                /// - Parameters:
+                ///   - saleId:
+                ///   - itemId:
+                public init(
+                    saleId: Components.Parameters.SaleId,
+                    itemId: Components.Parameters.ItemId
+                ) {
+                    self.saleId = saleId
+                    self.itemId = itemId
+                }
+            }
+            public var path: Operations.PutBackItem.Input.Path
+            /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/query`.
+            public struct Query: Sendable, Hashable {
+                /// The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                /// on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                /// setting keeps, and UTC until the app has saved one.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/query/timeZone`.
+                public var timeZone: Components.Parameters.PullTimeZone?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - timeZone: The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                public init(timeZone: Components.Parameters.PullTimeZone? = nil) {
+                    self.timeZone = timeZone
+                }
+            }
+            public var query: Operations.PutBackItem.Input.Query
+            /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PutBackItem.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.PutBackItem.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.PutBackItem.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - path:
+            ///   - query:
+            ///   - headers:
+            public init(
+                path: Operations.PutBackItem.Input.Path,
+                query: Operations.PutBackItem.Input.Query = .init(),
+                headers: Operations.PutBackItem.Input.Headers = .init()
+            ) {
+                self.path = path
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/pack-check/orders/{saleId}/pulls/{itemId}/DELETE/responses/200/content/application\/json`.
+                    case json(Components.Schemas.PullScan)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.PullScan {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.PutBackItem.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.PutBackItem.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// The item, to pull again.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.PutBackItem.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.PutBackItem.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The resource does not exist in this account (`not_found`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)/responses/404`.
+            ///
+            /// HTTP response code: `404 notFound`.
+            case notFound(Components.Responses.NotFound)
+            /// The associated value of the enum case if `self` is `.notFound`.
+            ///
+            /// - Throws: An error if `self` is not `.notFound`.
+            /// - SeeAlso: `.notFound`.
+            public var notFound: Components.Responses.NotFound {
+                get throws {
+                    switch self {
+                    case let .notFound(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "notFound",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The request conflicts with the current state, for example `version_conflict`,
+            /// `invalid_state_transition`, `already_exists`, or a marketplace that is not connected.
+            ///
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)/responses/409`.
+            ///
+            /// HTTP response code: `409 conflict`.
+            case conflict(Components.Responses.Conflict)
+            /// The associated value of the enum case if `self` is `.conflict`.
+            ///
+            /// - Throws: An error if `self` is not `.conflict`.
+            /// - SeeAlso: `.conflict`.
+            public var conflict: Components.Responses.Conflict {
+                get throws {
+                    switch self {
+                    case let .conflict(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "conflict",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// The body is well-formed but invalid (`validation_failed`, with `fieldErrors`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)/responses/422`.
+            ///
+            /// HTTP response code: `422 unprocessableContent`.
+            case unprocessableContent(Components.Responses.ValidationFailed)
+            /// The associated value of the enum case if `self` is `.unprocessableContent`.
+            ///
+            /// - Throws: An error if `self` is not `.unprocessableContent`.
+            /// - SeeAlso: `.unprocessableContent`.
+            public var unprocessableContent: Components.Responses.ValidationFailed {
+                get throws {
+                    switch self {
+                    case let .unprocessableContent(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "unprocessableContent",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)/responses/default`.
             ///
             /// HTTP response code: `default`.
             case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)

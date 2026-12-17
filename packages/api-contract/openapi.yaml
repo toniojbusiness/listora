@@ -337,6 +337,12 @@ paths:
     $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1orders~1{saleId}~1label-print'
   /v1/pack-check/orders/{saleId}/photo:
     $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1orders~1{saleId}~1photo'
+  /v1/pack-check/pulls:
+    $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1pulls'
+  /v1/pack-check/pulls/check:
+    $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1pulls~1check'
+  /v1/pack-check/orders/{saleId}/pulls/{itemId}:
+    $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1orders~1{saleId}~1pulls~1{itemId}'
   /v1/devices/{installationId}:
     $ref: './paths/phone.yaml#/~1v1~1devices~1{installationId}'
   /v1/phone-runs:
@@ -586,6 +592,12 @@ components:
     ClientUpdateSentId:
       $ref: './components/parameters.yaml#/ClientUpdateSentId'
     # (end of the client updates slot)
+    #
+    #
+    # Slot: pulling (paths/pack-check.yaml)
+    PullTimeZone:
+      $ref: './components/parameters.yaml#/PullTimeZone'
+    # (end of the pulling slot)
 
   responses:
     DefaultError:
@@ -1380,6 +1392,8 @@ components:
       $ref: './components/schemas/pack-check.yaml#/PackLocation'
     PackItem:
       $ref: './components/schemas/pack-check.yaml#/PackItem'
+    PackPulls:
+      $ref: './components/schemas/pack-check.yaml#/PackPulls'
     PackLabel:
       $ref: './components/schemas/pack-check.yaml#/PackLabel'
     PackLabelPrint:
@@ -1404,6 +1418,20 @@ components:
       $ref: './components/schemas/pack-check.yaml#/PackOrderPack'
     PackPhotoAdd:
       $ref: './components/schemas/pack-check.yaml#/PackPhotoAdd'
+    PullScanVerdict:
+      $ref: './components/schemas/pack-check.yaml#/PullScanVerdict'
+    KnownPullScanVerdict:
+      $ref: './components/schemas/pack-check.yaml#/KnownPullScanVerdict'
+    PullScan:
+      $ref: './components/schemas/pack-check.yaml#/PullScan'
+    PullItemScan:
+      $ref: './components/schemas/pack-check.yaml#/PullItemScan'
+    PullItem:
+      $ref: './components/schemas/pack-check.yaml#/PullItem'
+    PullBin:
+      $ref: './components/schemas/pack-check.yaml#/PullBin'
+    PullList:
+      $ref: './components/schemas/pack-check.yaml#/PullList'
     # ---------------------------------------------------------------- activity
     ActivitySource:
       $ref: './components/schemas/activity.yaml#/ActivitySource'

@@ -901,6 +901,18 @@ const COLUMNS = {
     'created_at',
     'updated_at',
   ],
+  sale_item_pull: [
+    'id',
+    'account_id',
+    'sale_id',
+    'item_id',
+    'pulled_by_user_id',
+    'pulled_at',
+    'put_back_by_user_id',
+    'put_back_at',
+    'created_at',
+    'updated_at',
+  ],
   marketplace_offer: [
     'id',
     'account_id',
