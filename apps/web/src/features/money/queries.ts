@@ -197,6 +197,27 @@ export function useMoneyActions() {
       }
     },
 
+    /**
+     * Corrects a paid statement's day, its note, or both, without undoing the payout
+     * (`correctClientStatementPayout`). What is left out stays as it is; an empty note removes
+     * the note. The amount paid cannot change here.
+     */
+    async correctPayout(
+      clientId: string,
+      month: string,
+      change: { readonly paidOn?: string; readonly note?: string },
+    ): Promise<ClientStatement> {
+      const corrected = unwrap(
+        await api.PATCH('/v1/consignment/clients/{clientId}/statements/{month}/payout', {
+          params: { path: { clientId, month } },
+          body: { ...change, timeZone: sellerTimeZone() },
+        }),
+      );
+      queryClient.setQueryData(moneyKeys.statement(clientId, month), corrected);
+      await readAgain(queryClient);
+      return corrected;
+    },
+
     /** Undoes a payout marked by mistake: the statement is open again. */
     async undoPayout(clientId: string, month: string): Promise<void> {
       try {
