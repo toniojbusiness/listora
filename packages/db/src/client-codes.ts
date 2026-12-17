@@ -124,6 +124,11 @@ export interface NextClientCode {
   from: number;
   /** Whether `from` is a number the seller set. */
   set: boolean;
+  /**
+   * How many of the codes passed over to reach `code` (from `from` up to the one before it) no
+   * item has: a listing still carries each as its reference, and nothing else holds it.
+   */
+  onListingsOnly: number;
 }
 
 /** How many codes in a row are looked at for one that is free, after the first was in use. */
@@ -193,7 +198,9 @@ export async function nextClientCodeOffers(
       return [client.id, { from: set ?? after.get(client.id) ?? 1, set: set !== null }];
     }),
   );
-  for (const [id, start] of began) next.set(id, { code: undefined, ...start });
+  for (const [id, start] of began) {
+    next.set(id, { code: undefined, ...start, onListingsOnly: 0 });
+  }
   let waiting = clients.map((client) => ({ client, from: began.get(client.id)?.from ?? 1 }));
   // One code each at first, which is nearly always free; then a run of them at a time.
   for (let window = 1; waiting.length > 0; window = FREE_CODE_WINDOW) {
@@ -214,13 +221,35 @@ export async function nextClientCodeOffers(
     for (const { client, from, codes } of offered) {
       const free = codes.find((code) => !inUse.has(code));
       const start = began.get(client.id);
-      if (free !== undefined && start !== undefined) next.set(client.id, { code: free, ...start });
+      if (free !== undefined && start !== undefined) {
+        next.set(client.id, { code: free, ...start, onListingsOnly: 0 });
+      }
       // None of them is free: on to the run after, unless the numbers end here.
       else if (codes.length === window) waiting.push({ client, from: from + window });
     }
   }
+  // The codes passed over that no item has are on listings only: counted for the page's words.
+  for (const client of clients) {
+    const offer = next.get(client.id);
+    const number = offer?.code === undefined ? undefined : parseClientCode(offer.code)?.number;
+    if (offer === undefined || number === undefined || number <= offer.from) continue;
+    const passed = Array.from(
+      { length: Math.min(number - offer.from, PASSED_CODES_COUNTED) },
+      (_, index) => formatClientCode(client.code_letters, offer.from + index),
+    );
+    const onItems = await executor
+      .selectFrom('inventory_item')
+      .select('client_code')
+      .where('account_id', '=', accountId)
+      .where('client_code', 'in', passed)
+      .execute();
+    next.set(client.id, { ...offer, onListingsOnly: passed.length - onItems.length });
+  }
   return next;
 }
+
+/** The most codes passed over that are looked at for what holds them. */
+const PASSED_CODES_COUNTED = 500;
 
 /** Which of these codes are in use: on an item of the account, or a listing's reference. */
 async function clientCodesInUse(
@@ -283,6 +312,12 @@ export type ClientCodeHolder =
       readonly listingStatus: ListingStatus;
       /** Whether a marketplace listing was ever named for it. */
       readonly posted: boolean;
+      /**
+       * Whether the listing's text, as the marketplace showed it at the last read Listora kept
+       * (`remote_snapshot`), ended with the code's line; `null` when no read was kept. False
+       * where the code is kept outside the text, as in Poshmark's own SKU field.
+       */
+      readonly lastReadShowedCode: boolean | null;
       /** The item the listing is of. */
       readonly item: {
         readonly ownership: ItemOwnership;
@@ -348,6 +383,8 @@ export async function clientCodeHolders(
         'listing.status as listing_status',
         'listing.external_listing_id',
         'listing.pending_external_listing_id',
+        sql<string | null>`listing.remote_snapshot->>'description'`.as('last_read_text'),
+        sql<boolean>`listing.remote_snapshot is not null`.as('was_read'),
         'item.ownership',
         'item.client_id',
         'item.status as item_status',
@@ -389,6 +426,9 @@ export async function clientCodeHolders(
       marketplace: row.marketplace,
       listingStatus: row.listing_status,
       posted: row.external_listing_id !== null || row.pending_external_listing_id !== null,
+      lastReadShowedCode: !row.was_read
+        ? null
+        : new RegExp(`(^|\\n)SKU: ${row.external_sku ?? ''}\\s*$`).test(row.last_read_text ?? ''),
       item: {
         ownership: row.ownership,
         sameClient: row.client_id === client.id,
