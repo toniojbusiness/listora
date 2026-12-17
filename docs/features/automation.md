@@ -86,7 +86,9 @@ from the app
   never below the floors in `profiles.ts`. The default is a practiced seller's pace
   (`DEFAULT_PACING`: 0.3 s before each action, the floor, 45 to 130 ms per keystroke, 2 to 4 s
   between sessions; a read-only connection keeps the 0.45 to 1.1 s of before 2026-10-28,
-  `readOnlyPacing` in [read-only.md](read-only.md); [phone-execution.md](phone-execution.md#speed) has the measurements). Rate limits: runs per hour and per day per seller
+  `readOnlyPacing` in [read-only.md](read-only.md); [phone-execution.md](phone-execution.md#speed) has the measurements). A marketplace
+  whose reads go slower still has a read pace that every read call takes (`readPacing`: Vinted
+  waits at least 30 seconds before each page read, [vinted.md](vinted.md#pace)). Rate limits: runs per hour and per day per seller
   (60 and 400 on Depop and Poshmark, 30 and 200 on Mercari and eBay, 15 and 100 on Vinted),
   counted in `automation_run` across every runner; the last tenth of each is kept from
   background work (a sale check on the timer, a read of the listings, a scheduled refresh, a
@@ -100,7 +102,9 @@ from the app
   off the marketplace's own origins (`challenges.ts`) stops the run at once. Nothing after it
   runs, even when a script catches the error: the stop is sticky for the run. The session is
   discarded, the connection becomes `reauth_required` with one `reconnect` task, and the step
-  falls back to its assisted task. A 429 or 5xx page stops the run as retryable. Logs and
+  falls back to its assisted task. On the phone a check is shown to the seller first; one she
+  puts off is asked again later, except on a marketplace that stops at any check (Vinted),
+  where it ends the session like the runner's ([vinted.md](vinted.md#stop-at-any-check)). A 429 or 5xx page stops the run as retryable. Logs and
   history name scripts, steps, and origins only, and error messages never repeat what was
   typed.
 - **Sessions** (`RunnerSessions`): for each run, a per-seller advisory lock (no two runners in one
@@ -150,8 +154,8 @@ from the app
 - **Vinted** (`vinted/`, [vinted.md](vinted.md)) runs on the seller's iPhone only (vinted.com,
   or the fake Vinted site with `FAKE_VINTED_SITE_URL`): its session check, the listings an
   import reads and the sold orders, from Vinted's web API with the session's cookies
-  (`apiGet`'s `pageCookies`), and create, price, end (Hide), and relist (Unhide), each read back
-  from the web API. Those listing steps have not passed live, so they serve only an account in
+  (`apiGet`'s `pageCookies`), at least 30 seconds apart and a few a call, and create, price, end
+  (Hide), and relist (Unhide), each read back from the web API. Those listing steps have not passed live, so they serve only an account in
   Test mode (`LISTING_AUTOMATION_NOT_VERIFIED`, [verified-features.md](verified-features.md));
   the generic fake site serves Vinted only its session check.
 - **Routing.** The automation adapters join the marketplace adapters
@@ -264,6 +268,7 @@ never skips them.
 | `FAKE_VINTED_SITE_URL`                       | The Vinted adapter drives the fake Vinted site instead of vinted.com    |
 | `AUTOMATION_STEP_TIMEOUT_MS`, `_CALL_`       | One script step's timeout, and one automated call's                     |
 | `AUTOMATION_<MARKETPLACE>_*`                 | Pacing, the pause between sessions, and the per-seller rate limits      |
+| `AUTOMATION_VINTED_READ_PACE_MS`             | Vinted's wait before each page read: only ever slower on vinted.com     |
 | `AUTOMATION_<MARKETPLACE>_RUNS_ON`           | Where new connections' steps run: `phone` or `cloud`                    |
 | `SALE_CHECK_DEFAULT_HOURS`, `_MIN_`, `_MAX_` | The sale-check interval without history, and the adapted one's bounds   |
 | `BROWSER_RUNNER_LAUNCH`, `BROWSER_RUNNER_*`  | How the worker starts the runner (`process`, `ecs`, or `none`)          |

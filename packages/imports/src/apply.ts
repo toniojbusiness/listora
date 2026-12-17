@@ -1051,7 +1051,7 @@ export async function codeHoldersOf(
 }
 
 /** The client codes an item's own listings carry, each once. */
-function codesOf(texts: readonly ListingText[]): string[] {
+export function codesOf(texts: readonly ListingText[]): string[] {
   const codes = texts.flatMap((text) => {
     const code = listingClientCode(text);
     return code === null ? [] : [code.code];

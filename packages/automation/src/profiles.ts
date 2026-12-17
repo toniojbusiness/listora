@@ -6,7 +6,7 @@
  * data, which screenshots black out. The per-marketplace automation adapters add their own
  * challenge signs and private selectors as they learn the sites' pages.
  */
-import type { ExecutionLocation, Marketplace } from '@listora/db';
+import type { ChallengeKind, ExecutionLocation, Marketplace } from '@listora/db';
 import type { AutomatedMarketplace } from '@listora/marketplaces';
 
 import {
@@ -22,9 +22,11 @@ import {
   VINTED_CHALLENGE_SIGNS,
   VINTED_LIMITS,
   VINTED_LOGIN_PATH,
+  VINTED_CHECK_MESSAGES,
   VINTED_PACING,
   VINTED_PRIVATE_SELECTORS,
   VINTED_READ_ONLY_PACING,
+  VINTED_READ_PACING,
   VINTED_SITE_URL,
 } from './vinted/site.ts';
 
@@ -130,6 +132,27 @@ export interface AutomationProfile {
    * `pacing` (2026-10-28), whatever `AUTOMATION_<MARKETPLACE>_PACE_MS` says.
    */
   readonly readOnlyPacing: PacingSettings;
+  /**
+   * The pace of every read on a seller's connection, where the marketplace's reads go slower
+   * than `pacing` (Vinted: at least 30 seconds before each page load and each read of its web
+   * API, the owner's rule, docs/features/vinted.md). A read is a call of a script that only
+   * reads (`isWriteCall`), on a connection Listora may change or one it only reads; it comes
+   * before `readOnlyPacing`. Absent: reads take `pacing`, or `readOnlyPacing` on a read-only
+   * connection.
+   */
+  readonly readPacing?: PacingSettings;
+  /**
+   * Whether the marketplace stops for good at any check (Vinted): a check the seller did not
+   * complete on the spot ends the session, the connection waits for her to link again, and
+   * nothing else runs on it or is tried again until she has (docs/features/vinted.md, "Stop at
+   * any check"). Elsewhere a check she put off is asked again later.
+   */
+  readonly stopsAtAnyCheck?: boolean;
+  /**
+   * The marketplace's own words for a check that stopped it, by the check's kind, where the
+   * general ones (`challengeMessage`) would send the seller the wrong way.
+   */
+  readonly checkMessages?: Readonly<Partial<Record<ChallengeKind, string>>>;
   readonly limits: RunLimits;
   /**
    * How a read of the seller's whole list is counted and paced where it is one visit; `null`
@@ -337,6 +360,9 @@ const PROFILES: Readonly<Record<AutomatedMarketplace, AutomationProfile>> = {
     emailsSignInLinks: false,
     pacing: VINTED_PACING,
     readOnlyPacing: VINTED_READ_ONLY_PACING,
+    readPacing: VINTED_READ_PACING,
+    stopsAtAnyCheck: true,
+    checkMessages: VINTED_CHECK_MESSAGES,
     limits: VINTED_LIMITS,
     listRead: null,
     challenges: VINTED_CHALLENGE_SIGNS,
@@ -372,6 +398,35 @@ export type { AutomatedMarketplace };
 /** The built-in profile of a marketplace; settings.ts applies the configured pacing and limits. */
 export function automationProfile(marketplace: AutomatedMarketplace): AutomationProfile {
   return PROFILES[marketplace];
+}
+
+/**
+ * The paced actions one step of a read script makes at the most (a page load, then two reads of
+ * the marketplace's web API): what a step's time allows for where reads go at `readPacing`.
+ */
+export const READS_PER_STEP = 3;
+
+/**
+ * The pace of one script call on a connection: a write's is the marketplace's own, and a read's
+ * is its read pace where it has one, else the read-only connection's gentler pace or its own.
+ */
+export function callPacing(
+  profile: AutomationProfile,
+  call: { readOnly: boolean; write: boolean },
+): PacingSettings {
+  if (call.write) return profile.pacing;
+  return profile.readPacing ?? (call.readOnly ? profile.readOnlyPacing : profile.pacing);
+}
+
+/**
+ * The time a step gets on top of its own for the waits of a call that runs at the marketplace's
+ * read pace: a step's clock runs through the wait before each of its reads, so one that reads
+ * every 30 seconds needs that much longer. Nothing for any other call.
+ */
+export function stepPacingAllowanceMs(profile: AutomationProfile, pacing: PacingSettings): number {
+  return profile.readPacing !== undefined && pacing === profile.readPacing
+    ? READS_PER_STEP * pacing.actionDelayMs[1]
+    : 0;
 }
 
 /**
