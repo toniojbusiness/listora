@@ -378,7 +378,7 @@ describe('second copies (real Postgres)', () => {
         candidates: [{ itemId: skirt, reason: 'near' }],
       });
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. Listora has this Poshmark listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.',
+        'The title and a photo are close. Listora has this Poshmark listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on Poshmark.',
       );
 
       // The next sync asks again; the earlier question stays answerable.
@@ -466,7 +466,7 @@ describe('second copies (real Postgres)', () => {
       await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
       const importId = await newestImport();
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and Listora takes the listing down.',
+        "The title and a photo are close. This item already sold. If you tap it, Listora ends this Poshmark listing so it can't sell twice.",
       );
 
       await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
@@ -498,7 +498,7 @@ describe('second copies (real Postgres)', () => {
       await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
       const importId = await newestImport();
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and take the listing down yourself: Poshmark is read only.',
+        'The title and a photo are close. This item already sold. Tap it if this Poshmark listing is the same garment, then end the listing yourself: Poshmark is set to Read only.',
       );
       await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
       expect(await listingsOf(skirt)).toHaveLength(2);
@@ -635,7 +635,7 @@ describe('second copies (real Postgres)', () => {
       });
       expect(await needsYou(started.id)).toBe(1);
       expect(await words(started.id, 'coat')).toBe(
-        'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment, and Listora counts it once.',
+        'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Tap it if they are one garment, and Listora counts the sale once.',
       );
 
       await answers(started.id, 'coat', { answer: 'same_item', itemId: coat });
@@ -722,14 +722,14 @@ describe('second copies (real Postgres)', () => {
         })
         .execute();
       expect(await words(importId, 'p-skirt')).toBe(
-        "The title and a photo are close. It has a Poshmark listing of its own, so tap It's a different item.",
+        "The title and a photo are close. But this item has a Poshmark listing of its own, so tap It's a different item.",
       );
 
       const refused = await refusal(
         answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt }),
       );
       expect(refused.code).toBe('listed_there');
-      expect(refused.message).toContain('already has a Poshmark listing that is still up');
+      expect(refused.message).toContain('already has a Poshmark listing that is still for sale');
       expect(await listingsOf(copy)).toHaveLength(1);
       expect(await item(copy)).toMatchObject({ status: 'listed' });
       expect(await pairs()).toMatchObject([{ answer: null }]);
@@ -775,7 +775,7 @@ describe('second copies (real Postgres)', () => {
         answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt }),
       );
       expect(refused.code).toBe('listed_there');
-      expect(refused.message).toContain('sold since Listora asked');
+      expect(refused.message).toContain('sold after Listora asked');
       expect(await listingsOf(copy)).toHaveLength(1);
       expect(await listingsOf(skirt)).toHaveLength(1);
       expect(await pairs()).toMatchObject([{ answer: null }]);

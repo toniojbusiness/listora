@@ -63,7 +63,7 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiRouteContext
     if (body.answer === 'same_item' && body.itemId === undefined) {
       throw validationFailed(
         [{ field: 'itemId', message: 'is required for same_item' }],
-        'Say which item it is.',
+        'Tap the item this listing is.',
       );
     }
     try {
@@ -83,7 +83,7 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiRouteContext
       if (!(error instanceof AnswerRefusedError)) throw error;
       switch (error.code) {
         case 'not_found':
-          throw notFound('Question');
+          throw new ApiError('not_found', error.message);
         case 'answered':
           throw new ApiError('invalid_state_transition', error.message);
         case 'not_a_candidate':

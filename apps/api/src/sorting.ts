@@ -66,7 +66,7 @@ export function decodeSortCursor(
   ) {
     throw new ApiError(
       'invalid_request',
-      'The page cursor is not valid for this order. Start from the first page.',
+      'Listora lost its place in this list. Pull down to load it again from the top.',
     );
   }
   return { values: values as SortValue[] };

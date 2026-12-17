@@ -599,7 +599,7 @@ describe('Depop automation adapter on the fake Depop site', () => {
       expect(await adapter.healthCheck(ctx())).toMatchObject({
         status: 'reauth_required',
         code: 'captcha',
-        message: expect.stringContaining('never solves') as unknown,
+        message: expect.stringContaining('never answers that for you') as unknown,
       });
     });
 
@@ -716,7 +716,9 @@ describe('Depop automation adapter on the fake Depop site', () => {
     const { ref } = await create();
     // The product's page and the API's read of it, both redesigned.
     site.inject({ action: 'read', fault: { type: 'redesigned' }, times: 2 });
-    await expect(adapter.readListing(ref, ctx())).rejects.toThrow('element_missing');
+    await expect(adapter.readListing(ref, ctx())).rejects.toMatchObject({
+      code: 'element_missing',
+    });
   });
 
   it("reads the seller's listings for sale a page at a time, with what an import needs", async () => {
@@ -1078,7 +1080,9 @@ describe('Depop automation adapter on the fake Depop site', () => {
     await withSite({}, async (fake, own) => {
       fake.sell(fake.seed({ description: 'Tote bag.', priceCents: 5000 }));
       fake.inject({ action: 'receipts', fault: { type: 'redesigned' } });
-      await expect(own.listOrdersSince(null, ctx())).rejects.toThrow('element_missing');
+      await expect(own.listOrdersSince(null, ctx())).rejects.toMatchObject({
+        code: 'element_missing',
+      });
     });
   });
 });

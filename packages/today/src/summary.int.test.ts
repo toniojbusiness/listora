@@ -143,11 +143,11 @@ describe('the Today summary (real Postgres)', () => {
       expect(delists[0]).toMatchObject({
         urgency: 'urgent',
         title: 'Assisted coat sold on Depop',
-        detail: 'Action needed - delist on Poshmark',
+        detail: 'Your turn: end the listing on Poshmark',
         status: { tone: 'action_needed' },
         remaining: ['poshmark'],
         saleId: first.saleId,
-        action: { label: 'Finish delisting', destination: 'item', itemId: assisted.id },
+        action: { label: 'Open item to finish', destination: 'item', itemId: assisted.id },
       });
       expect(delists[1]).toMatchObject({
         urgency: 'high',
@@ -184,7 +184,7 @@ describe('the Today summary (real Postgres)', () => {
     await harness.connection(accountId, 'depop', { status: 'degraded' });
     await harness.connection(accountId, 'mercari', { mode: 'assisted', status: 'connected' });
     const { cards } = await loadToday(harness.db, accountId, now());
-    expect(cards.map((card) => card.title)).toEqual(['Reconnect eBay']);
+    expect(cards.map((card) => card.title)).toEqual(['Link eBay again']);
   });
 
   it("never shows Listora's own sale-check problems, which are the owner's to fix", async () => {
@@ -313,7 +313,7 @@ describe('the Today summary (real Postgres)', () => {
       ]);
       expect(cards[0]).toMatchObject({
         detail:
-          "A sale on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+          "If something sold on Depop since then, Listora doesn't know yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
         action: { label: 'Open Marketplaces', destination: 'marketplaces', connectionId: depop },
         connectionId: depop,
         marketplace: 'depop',
@@ -401,7 +401,7 @@ describe('the Today summary (real Postgres)', () => {
         useMarketplaceFeatures('all');
       });
       const { cards } = await loadToday(harness.db, accountId, now());
-      expect(cards.map((card) => card.title)).toEqual(['Reconnect Depop', 'Reconnect Poshmark']);
+      expect(cards.map((card) => card.title)).toEqual(['Link Depop again', 'Link Poshmark again']);
 
       // The owner's account in Test mode is shown every built read, Vinted's too.
       await harness.db

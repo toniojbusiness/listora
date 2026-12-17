@@ -236,7 +236,7 @@ export class AutomationAdapter<
       return {
         type: 'unknown',
         code: 'automation_error',
-        message: `Listora lost track of the change on ${this.#name} and is checking it.`,
+        message: `Listora isn't sure the change reached ${this.#name} and is checking the listing.`,
       };
     }
     return this.#writeOutcome(op, run);
@@ -423,7 +423,7 @@ export class AutomationAdapter<
       return {
         type: 'unknown',
         code: 'automation_error',
-        message: `Listora lost track of your answer on ${this.#name} and is checking the offer.`,
+        message: `Listora isn't sure your answer reached ${this.#name} and is checking the offer.`,
       };
     }
     return offerAnswerOutcome(run, this.#name);
@@ -483,14 +483,14 @@ export class AutomationAdapter<
         return {
           type: 'transient',
           code: 'automation_paced',
-          message: `Listora is pacing its ${this.#name} actions and will try again shortly.`,
+          message: `Listora goes slowly on ${this.#name} so the shop doesn't block it. It tries again in a few minutes.`,
           retryAfterMs: run.retryAfterMs,
         };
       case 'busy':
         return {
           type: 'transient',
           code: 'automation_busy',
-          message: `Listora is already working in your ${this.#name} account and will try again shortly.`,
+          message: `Listora is busy with another change on ${this.#name}. It does this one next.`,
           retryAfterMs: run.retryAfterMs,
         };
       case 'read_only':
@@ -553,7 +553,7 @@ export class AutomationAdapter<
     const transient = (retryAfterMs?: number | null): Outcome => ({
       type: 'transient',
       code: failureCode(failure),
-      message: `${this.#name} didn't respond as expected. Listora will try again.`,
+      message: `${this.#name} didn't answer the way Listora expected. Listora is trying again.`,
       ...(retryAfterMs === null || retryAfterMs === undefined ? {} : { retryAfterMs }),
       excerpt,
     });
@@ -583,7 +583,7 @@ export class AutomationAdapter<
               : {
                   type: 'transient',
                   code: failure.code,
-                  message: `${this.#name} wants you to complete a check on your iPhone. Open Listora there to finish it.`,
+                  message: `${this.#name} wants to check it's you. Keep the Listora app open and finish the check it shows.`,
                   excerpt,
                 };
           case 'unreachable':
@@ -613,14 +613,14 @@ export class AutomationAdapter<
         throw new AutomationReadError(
           'no_session',
           null,
-          `Listora can't ${what} on ${this.#name} until you log in again.`,
+          `Listora is signed out of ${this.#name}, so it can't ${what} there. Link ${this.#name} again in Link accounts.`,
         );
       case 'rate_limited':
       case 'busy':
         throw new AutomationReadError(
           run.type === 'busy' ? 'automation_busy' : 'automation_paced',
           null,
-          `Listora will ${what} on ${this.#name} again shortly.`,
+          `Listora will ${what} on ${this.#name} again in a few minutes.`,
           null,
           run.retryAfterMs,
         );
@@ -632,7 +632,7 @@ export class AutomationAdapter<
         throw new AutomationReadError(
           failureCode(run.result.failure),
           run.result.failure.step,
-          `Listora couldn't ${what} on ${this.#name} (${failureCode(run.result.failure)}).`,
+          `Listora couldn't ${what} on ${this.#name} this time. It tries again by itself.`,
           failureDetail(run.result.failure),
         );
       default:
@@ -651,7 +651,7 @@ export class AutomationAdapter<
         type: 'rejected',
         code: 'refresh_stopped',
         message: `Listora couldn't refresh this listing on ${this.#name} this time.`,
-        fixHint: `Listora tries again on its next refresh, or you can retry now.`,
+        fixHint: 'Listora tries again at its next refresh, or you can tap Retry now.',
         ...(why === undefined ? {} : { excerpt: why }),
       };
     }
@@ -725,14 +725,14 @@ export function offerAnswerOutcome(
       return {
         type: 'needs_seller',
         code: 'no_session',
-        message: `Link ${name} again in Listora, or answer this offer in ${name}.`,
+        message: `Listora is signed out of ${name}. Link ${name} again in Link accounts, or answer this offer in the ${name} app.`,
       };
     case 'rate_limited':
     case 'busy':
       return {
         type: 'not_sent',
         code: run.type === 'busy' ? 'automation_busy' : 'automation_paced',
-        message: `Listora is pacing its ${name} actions and will send your answer shortly.`,
+        message: `Listora goes slowly on ${name} so the shop doesn't block it. It sends your answer in a few minutes.`,
         retryAfterMs: run.retryAfterMs,
       };
     case 'read_only':
@@ -777,19 +777,19 @@ export function offerAnswerOutcome(
           return {
             type: 'needs_seller',
             code,
-            message: `Listora couldn't read ${name}'s offer page, so it can't answer it. Answer it in ${name}.`,
+            message: `Listora couldn't read ${name}'s offer page, so it can't answer this offer. Answer it in the ${name} app.`,
           };
         case 'stopped_for_check':
           return {
             type: 'not_sent',
             code,
-            message: `${name} wants you to complete a check on your iPhone. Open Listora there to finish it.`,
+            message: `${name} wants to check it's you. Keep the Listora app open and finish the check it shows.`,
           };
         case 'rate_limited':
           return {
             type: 'not_sent',
             code,
-            message: `${name} asked Listora to slow down.`,
+            message: `${name} asked Listora to slow down, so your answer was not sent. Answer again in an hour, or answer in the ${name} app.`,
             ...(failure.retryAfterMs === null ? {} : { retryAfterMs: failure.retryAfterMs }),
           };
         case 'read_only':
@@ -809,17 +809,17 @@ export function offerAnswerOutcome(
 }
 
 function readOnlyOfferMessage(name: string): string {
-  return `This ${name} account is read only in Listora, so it can't answer its offers. Answer this one in ${name}.`;
+  return `${name} is set to Read only, so Listora can't answer offers there. Answer this one in the ${name} app.`;
 }
 
 function degradedMessage(code: string, name: string): string {
   switch (code) {
     case 'browser_unavailable':
-      return `Listora's browser didn't start, so it couldn't check your ${name} sign-in. The problem is on Listora's side, not ${name}'s.`;
+      return `Listora had a problem of its own and couldn't check your ${name} sign-in. Nothing is wrong with ${name}. Listora checks again soon.`;
     case 'stopped_for_check':
-      return `${name} wants you to complete a check on your iPhone before Listora can confirm your sign-in. Open Listora there to finish it.`;
+      return `${name} wants to check it's you before Listora can confirm your sign-in. Keep the Listora app open and finish the check it shows.`;
     default:
-      return `Listora couldn't check your ${name} sign-in just now.`;
+      return `Listora couldn't check your ${name} sign-in just now. It checks again soon.`;
   }
 }
 

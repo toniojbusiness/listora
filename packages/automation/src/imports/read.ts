@@ -139,7 +139,7 @@ export async function prepareImportPage(
       code: usable ? 'unsupported' : 'no_session',
       message: usable
         ? `Listora can't read your ${MARKETPLACE_NAMES[found.marketplace]} listings yet.`
-        : `Link ${MARKETPLACE_NAMES[found.marketplace]} again in Listora to finish the import.`,
+        : `Listora is signed out of ${MARKETPLACE_NAMES[found.marketplace]}. Link it again in Link accounts, then tap Import again.`,
     });
     return null;
   }
@@ -230,7 +230,7 @@ export async function recordImportPage(
         ...(atLimit
           ? {
               error_code: 'page_limit',
-              error_message: `Listora read the newest ${String(MAX_IMPORT_PAGES)} pages of your ${MARKETPLACE_NAMES[prepared.marketplace]} listings, as many as one import reads.`,
+              error_message: `Listora read the newest ${String(MAX_IMPORT_PAGES)} pages of your ${MARKETPLACE_NAMES[prepared.marketplace]} listings, which is as many as one import reads. Older listings were left out.`,
             }
           : {}),
       })
@@ -333,26 +333,26 @@ export function importErrorMessage(code: string, marketplace: Marketplace): stri
     case 'captcha':
     case 'bot_check':
     case 'login_challenge':
-      return `${name} asked to check it's you, so Listora stopped reading. Link ${name} again, then import again to read the rest.`;
+      return `${name} asked to check it's you, so Listora stopped reading your listings. Link ${name} again in Link accounts, then tap Import again to read the rest.`;
     case 'session_rejected':
-      return `${name} signed Listora out, so it stopped reading. Link ${name} again, then import again to read the rest.`;
+      return `${name} signed Listora out, so it stopped reading your listings. Link ${name} again in Link accounts, then tap Import again to read the rest.`;
     case 'stopped_for_check':
-      return `${name} wants you to complete a check in Listora on your iPhone. Import again once it's done to read the rest.`;
+      return `${name} wants to check it's you. Keep the Listora app open and finish the check it shows, then tap Import again to read the rest.`;
     case 'element_missing':
-      return `Listora couldn't read your ${name} listings page, so it stopped reading. Import again to read the rest.`;
+      return `Listora couldn't read your ${name} listings page, so it stopped. Tap Import again to read the rest.`;
     case 'rate_limited':
-      return `${name} asked Listora to slow down. Import again later to read the rest.`;
+      return `${name} asked Listora to slow down, so it stopped reading. Wait an hour, then tap Import again to read the rest.`;
     case 'step_timeout':
     case 'timeout':
-      return `${name}'s pages took too long to load. Import again to read the rest.`;
+      return `${name}'s pages took too long to load. Tap Import again to read the rest.`;
     case 'server_error':
-      return `${name} had a problem showing your listings. Import again to read the rest.`;
+      return `${name} had a problem showing your listings. Tap Import again to read the rest.`;
     case 'unreachable':
-      return `Listora couldn't reach ${name}. Import again to read the rest.`;
+      return `Listora couldn't reach ${name}. Tap Import again to read the rest.`;
     case 'no_session':
-      return `Link ${name} again in Listora to finish the import.`;
+      return `Listora is signed out of ${name}. Link ${name} again in Link accounts, then tap Import again.`;
     default:
-      return `Listora couldn't read the rest of your ${name} listings. Import again to read them.`;
+      return `Listora couldn't read the rest of your ${name} listings. Tap Import again to read them.`;
   }
 }
 

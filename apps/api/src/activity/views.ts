@@ -80,7 +80,7 @@ export function decodeActivityCursor(cursor: string): Date {
   if (version !== CURSOR_VERSION || ms === undefined || !/^\d{1,15}$/.test(ms)) {
     throw new ApiError(
       'invalid_request',
-      'The page cursor is not valid. Start from the first page.',
+      'Listora lost its place in this list. Pull down to load it again from the top.',
     );
   }
   return new Date(time);

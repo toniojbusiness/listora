@@ -33,12 +33,12 @@ describe('describeListingStatus', () => {
     [
       'a verified listing',
       { marketplace: 'ebay', listingStatus: 'active', operation: operation({ kind: 'create' }) },
-      { tone: 'success', label: 'Active (confirmed by eBay)' },
+      { tone: 'success', label: 'For sale (confirmed by eBay)' },
     ],
     [
       'a verified delist',
       { marketplace: 'ebay', listingStatus: 'ended', operation: operation({}) },
-      { tone: 'success', label: 'Delisted (confirmed by eBay)' },
+      { tone: 'success', label: 'Ended (confirmed by eBay)' },
     ],
     [
       'a listing marked sold after a sale elsewhere',
@@ -66,7 +66,7 @@ describe('describeListingStatus', () => {
           successEvidence: null,
         }),
       },
-      { tone: 'in_progress', label: 'Delisting...' },
+      { tone: 'in_progress', label: 'Ending the listing...' },
     ],
     [
       'a failed delist',
@@ -79,7 +79,11 @@ describe('describeListingStatus', () => {
           successEvidence: null,
         }),
       },
-      { tone: 'failed', label: 'Delist failed - Retry', detail: 'eBay refused the change.' },
+      {
+        tone: 'failed',
+        label: "Couldn't end the listing. Tap Retry.",
+        detail: 'eBay refused the change.',
+      },
     ],
     [
       'a delist the marketplace refused, which can still be retried',
@@ -95,7 +99,7 @@ describe('describeListingStatus', () => {
       },
       {
         tone: 'failed',
-        label: 'Delist failed - Retry',
+        label: "Couldn't end the listing. Tap Retry.",
         detail: "Poshmark: This listing can't be changed right now.",
       },
     ],
@@ -114,7 +118,7 @@ describe('describeListingStatus', () => {
       },
       {
         tone: 'failed',
-        label: 'Publish failed',
+        label: "Couldn't list it",
         detail: 'eBay titles can be at most 80 characters. Fix it, then try again.',
       },
     ],
@@ -138,7 +142,7 @@ describe('describeListingStatus', () => {
         listingStatus: 'active',
         operation: operation({ status: 'needs_user_action', successEvidence: null }),
       },
-      { tone: 'action_needed', label: 'Action needed - delist on Poshmark' },
+      { tone: 'action_needed', label: 'Your turn: end the listing on Poshmark' },
     ],
     [
       'an assisted delist the user confirmed',
@@ -150,7 +154,7 @@ describe('describeListingStatus', () => {
       {
         tone: 'success',
         label: 'Done (you confirmed)',
-        detail: 'You delisted it on Poshmark.',
+        detail: 'You ended the listing on Poshmark.',
       },
     ],
     [
@@ -184,7 +188,7 @@ describe('describeListingStatus', () => {
           successEvidence: null,
         }),
       }),
-    ).toEqual({ tone: 'in_progress', label: 'Updating price...' });
+    ).toEqual({ tone: 'in_progress', label: 'Changing the price...' });
   });
 
   it('says "confirmed by" only for a read-back, and "you confirmed" only for the user', () => {
@@ -227,10 +231,10 @@ describe('describeListingStatus', () => {
 
 describe('describeOperation', () => {
   it.each([
-    ['create', 'Published (confirmed by eBay)'],
+    ['create', 'Listed (confirmed by eBay)'],
     ['price', 'Price changed (confirmed by eBay)'],
-    ['end', 'Delisted (confirmed by eBay)'],
-    ['relist', 'Relisted (confirmed by eBay)'],
+    ['end', 'Ended (confirmed by eBay)'],
+    ['relist', 'Back for sale (confirmed by eBay)'],
   ] as const)('names what a confirmed %s did, whatever the listing is now', (kind, label) => {
     expect(describeOperation({ marketplace: 'ebay', operation: operation({ kind }) })).toEqual({
       tone: 'success',
@@ -242,7 +246,7 @@ describe('describeOperation', () => {
     const failed = operation({ status: 'failed', errorMessage: 'eBay refused it.' });
     expect(describeOperation({ marketplace: 'ebay', operation: failed })).toEqual({
       tone: 'failed',
-      label: 'Delist failed - Retry',
+      label: "Couldn't end the listing. Tap Retry.",
       detail: 'eBay refused it.',
     });
     expect(
@@ -281,13 +285,14 @@ describe('describeOperation', () => {
       });
     expect(waiting('queued')).toEqual({
       tone: 'in_progress',
-      label: 'Delisting... open Listora on your iPhone',
-      detail: 'Open Listora on your iPhone to finish this on Depop.',
+      label: 'Ending the listing... waiting for the Listora app',
+      detail:
+        'This runs in the Listora app where you linked Depop. Keep Listora open there and it finishes.',
     });
-    expect(waiting('verifying').label).toBe('Checking... open Listora on your iPhone');
+    expect(waiting('verifying').label).toBe('Checking... waiting for the Listora app');
     expect(waiting('retrying', true)).toEqual({
       tone: 'in_progress',
-      label: 'Delisting on your iPhone...',
+      label: 'Ending the listing in the Listora app...',
     });
     // A settled operation is shown as it is, whatever waited before.
     expect(
@@ -302,7 +307,7 @@ describe('describeOperation', () => {
         }),
         now,
       }).label,
-    ).toBe('Delisted (confirmed by Depop)');
+    ).toBe('Ended (confirmed by Depop)');
   });
 
   it('says a retry waits for its time, not for the iPhone, until it is due', () => {
@@ -326,11 +331,11 @@ describe('describeOperation', () => {
     // The app offers Try now; the attempt count and its time are the support views'.
     expect(retrying(new Date(now.getTime() + 3 * 60_000))).toEqual({
       tone: 'in_progress',
-      label: 'Publishing...',
+      label: 'Listing it...',
     });
     // Due and the phone hasn't taken it: it waits on the phone.
     expect(retrying(new Date(now.getTime() - 2 * 60_000)).label).toBe(
-      'Publishing... open Listora on your iPhone',
+      'Listing it... waiting for the Listora app',
     );
   });
 
@@ -346,14 +351,14 @@ describe('describeOperation', () => {
         relist: relistMode(marketplace, externalListingId, true),
       }).label;
     // Mercari activates the listing it ended; Poshmark puts it back for sale.
-    expect(relisting('mercari', 'm123456789')).toBe('Reactivating...');
+    expect(relisting('mercari', 'm123456789')).toBe('Putting it back for sale...');
     // Vinted unhides the listing its end hid.
-    expect(relisting('vinted', '7400000001')).toBe('Reactivating...');
+    expect(relisting('vinted', '7400000001')).toBe('Putting it back for sale...');
     // A Depop relist posts a new listing, and so does one of a listing the marketplace removed.
-    expect(relisting('depop', 'old-slug')).toBe('Relisting (new listing)...');
-    expect(relisting('mercari', null)).toBe('Relisting (new listing)...');
+    expect(relisting('depop', 'old-slug')).toBe('Posting it again as a new listing...');
+    expect(relisting('mercari', null)).toBe('Posting it again as a new listing...');
     // eBay relists under a new id of its own.
-    expect(relisting('ebay', '110012345678')).toBe('Relisting...');
+    expect(relisting('ebay', '110012345678')).toBe('Putting it back for sale...');
   });
 
   it("says a listing in the marketplace's review is in its review, never listed, and a delist waits for it", () => {
@@ -386,7 +391,7 @@ describe('describeOperation', () => {
     });
     expect(delisting).toMatchObject({
       tone: 'in_progress',
-      label: "Delisting... after Vinted's review",
+      label: "Ending the listing... after Vinted's review",
     });
   });
 });

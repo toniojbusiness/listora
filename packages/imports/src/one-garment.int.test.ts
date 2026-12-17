@@ -665,7 +665,7 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(refused).toMatchObject({
         code: 'listed_there',
         message:
-          "That item already has a Depop listing that is still up, and an item has one listing on Depop. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.",
+          "That item already has a Depop listing that is still for sale, and an item can have only one Depop listing. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.",
       });
       // The question still stands, and nothing changed.
       expect(await entryOf(importId, 'bag-twice')).toMatchObject({ outcome: 'needs_you' });
@@ -1043,7 +1043,8 @@ describe('one garment stays one item (real Postgres)', () => {
         .executeTakeFirstOrThrow();
       expect(importWords(finished)).toEqual({
         progress: 'Done',
-        summary: 'From Poshmark: 1 new item, 1 joined to items you have, 1 needs your answer',
+        summary:
+          'From Poshmark: 1 new item, 1 matched to items you already have, 1 needs your answer',
       });
       // The new one is her own, with no code.
       const made = entries.find((entry) => entry.external_listing_id === 'p-only-here');

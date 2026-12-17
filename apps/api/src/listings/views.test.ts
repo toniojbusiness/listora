@@ -70,7 +70,7 @@ describe('listing views', () => {
     const api = { connection_id: 'c', connection_mode: 'api' as const };
     expect(listingStatusDisplay(row({ ...api, last_verified_at: AT }))).toEqual({
       tone: 'success',
-      label: 'Active (confirmed by eBay)',
+      label: 'For sale (confirmed by eBay)',
     });
     expect(
       listingStatusDisplay(row({ ...api, status: 'ended', last_verified_at: AT, ended_at: AT })),
@@ -93,7 +93,7 @@ describe('listing views', () => {
     expect(view(row(automated))).toMatchObject({
       mode: 'automation',
       verification: { method: 'marketplace_api' },
-      statusDisplay: { tone: 'success', label: 'Active (confirmed by Poshmark)' },
+      statusDisplay: { tone: 'success', label: 'For sale (confirmed by Poshmark)' },
     });
     // Waiting for a relink, the listing is the user's again, and no read-back speaks for it.
     const relink = row({ ...automated, connection_status: 'reauth_required' });
@@ -115,7 +115,7 @@ describe('listing views', () => {
         expect(display.label).not.toMatch(/confirmed by/i);
         expect(view(listing).verification?.method).toBe('user_confirmation');
         if (display.tone === 'success') {
-          expect(display.label).toBe('Active (you confirmed)');
+          expect(display.label).toBe('For sale (you confirmed)');
         }
       }
     }
@@ -144,7 +144,7 @@ describe('listing views', () => {
     ).toEqual({ tone: 'neutral', label: 'Marked as sold on Depop' });
     expect(
       listingStatusDisplay(row({ marketplace: 'poshmark', status: 'needs_user_action' })),
-    ).toEqual({ tone: 'action_needed', label: 'Action needed on Poshmark' });
+    ).toEqual({ tone: 'action_needed', label: 'Your turn on Poshmark' });
   });
 
   it("shows Listora's variant only for a listing it wrote", () => {
@@ -164,13 +164,13 @@ describe('listing views', () => {
     expect(
       view(row({ ...api, status: 'draft' }), operation({ kind: 'create', status: 'queued' }))
         .statusDisplay,
-    ).toEqual({ tone: 'in_progress', label: 'Publishing...' });
+    ).toEqual({ tone: 'in_progress', label: 'Listing it...' });
     expect(
       view(
         row({ ...api, status: 'active' }),
         operation({ kind: 'end', status: 'retrying', attempts: 2, error_message: 'eBay is busy.' }),
       ).statusDisplay,
-    ).toEqual({ tone: 'in_progress', label: 'Delisting...' });
+    ).toEqual({ tone: 'in_progress', label: 'Ending the listing...' });
     expect(
       view(
         row({ ...api, status: 'active' }),
@@ -181,13 +181,17 @@ describe('listing views', () => {
           error_message: 'eBay refused it.',
         }),
       ).statusDisplay,
-    ).toEqual({ tone: 'failed', label: 'Delist failed - Retry', detail: 'eBay refused it.' });
+    ).toEqual({
+      tone: 'failed',
+      label: "Couldn't end the listing. Tap Retry.",
+      detail: 'eBay refused it.',
+    });
     expect(
       view(
         row({ ...api, status: 'ended', last_verified_at: AT }),
         operation({ kind: 'end', status: 'succeeded', success_evidence: 'read_back' }),
       ).statusDisplay,
-    ).toEqual({ tone: 'success', label: 'Delisted (confirmed by eBay)' });
+    ).toEqual({ tone: 'success', label: 'Ended (confirmed by eBay)' });
   });
 
   it("offers actions only when no change is unfinished, by the listing's state", () => {
@@ -265,7 +269,7 @@ describe('listing views', () => {
     );
     expect(refused.statusDisplay).toEqual({
       tone: 'failed',
-      label: 'Publish failed',
+      label: "Couldn't list it",
       detail: 'Poshmark needs a size for Men’s Shirts. Fix it, then try again.',
     });
     expect(refused.latestOperation?.error?.retryable).toBe(false);
@@ -286,7 +290,7 @@ describe('listing views', () => {
     expect(listing.latestOperation).toMatchObject({
       kind: 'create',
       status: 'succeeded',
-      statusDisplay: { tone: 'success', label: 'Published (confirmed by eBay)' },
+      statusDisplay: { tone: 'success', label: 'Listed (confirmed by eBay)' },
       verification: { method: 'marketplace_api' },
       attempt: 1,
       maxAttempts: 7,

@@ -366,7 +366,8 @@ describe('marketplace sessions (real Postgres)', () => {
     await setCheck({
       status: 'failed',
       failure_code: 'step_timeout',
-      failure_message: "Listora couldn't check your Poshmark sign-in just now.",
+      failure_message:
+        "Listora couldn't check your Poshmark sign-in just now. It checks again soon.",
     });
     expect((await get('poshmark')).body).toMatchObject({
       status: 'check_failed',
@@ -374,11 +375,11 @@ describe('marketplace sessions (real Postgres)', () => {
         tone: 'action_needed',
         label: 'Not confirmed',
         detail:
-          "Listora couldn't check your Poshmark sign-in just now. Check again, or link Poshmark again if it keeps failing.",
+          "Listora couldn't check your Poshmark sign-in just now. It checks again soon. Check again, or link Poshmark again if it keeps failing.",
       },
       issue: {
         code: 'step_timeout',
-        message: "Listora couldn't check your Poshmark sign-in just now.",
+        message: "Listora couldn't check your Poshmark sign-in just now. It checks again soon.",
       },
     });
   });
@@ -590,7 +591,7 @@ describe('a linked session on both screens (real Postgres)', () => {
       attempts: 3,
       failure_code: 'browser_unavailable',
       failure_message:
-        "Listora's browser didn't start, so it couldn't check your Poshmark sign-in. The problem is on Listora's side, not Poshmark's.",
+        "Listora had a problem of its own and couldn't check your Poshmark sign-in. Nothing is wrong with Poshmark. Listora checks again soon.",
       finished_at: new Date(),
     });
     const failed = await expectSameStatus();
@@ -600,7 +601,7 @@ describe('a linked session on both screens (real Postgres)', () => {
         tone: 'action_needed',
         label: 'Not confirmed',
         detail:
-          "Listora's browser didn't start, so it couldn't check your Poshmark sign-in. The problem is on Listora's side, not Poshmark's. Check again, or link Poshmark again if it keeps failing.",
+          "Listora had a problem of its own and couldn't check your Poshmark sign-in. Nothing is wrong with Poshmark. Listora checks again soon. Check again, or link Poshmark again if it keeps failing.",
       },
       issue: { code: 'browser_unavailable' },
     });

@@ -74,7 +74,10 @@ export async function startListingImport(
 ): Promise<ListingImportRow> {
   const name = MARKETPLACE_NAMES[request.marketplace];
   if (!importsFrom(request.marketplace, await loadFeatureGate(executor, request.accountId))) {
-    throw new ImportRefusedError('unsupported', `Listora can't import ${name} listings yet.`);
+    throw new ImportRefusedError(
+      'unsupported',
+      `Listora can't import ${name} listings yet. Add those items in Listora by hand for now.`,
+    );
   }
   return inTransaction(executor, async (trx) => {
     // Two starts wait for each other here, but work on the connection (a phone's claim, which
@@ -94,7 +97,7 @@ export async function startListingImport(
     ) {
       throw new ImportRefusedError(
         'not_linked',
-        `Link your ${name} account in Listora first, so it can read your listings.`,
+        `Link ${name} first, in Link accounts, so Listora can read your listings.`,
       );
     }
     const running = await trx
@@ -107,7 +110,7 @@ export async function startListingImport(
     if (running !== undefined) {
       throw new ImportRefusedError(
         'running',
-        `Listora is already importing your ${name} listings.`,
+        `Listora is already reading your ${name} listings. Wait for it to finish.`,
         running.id,
       );
     }

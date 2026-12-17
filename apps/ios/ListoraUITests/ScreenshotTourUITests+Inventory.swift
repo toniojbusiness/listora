@@ -73,7 +73,7 @@ extension ScreenshotTourUITests {
         XCTAssertTrue(app.textFields["listing.title"].waitForExistence(timeout: 5))
         try shot("31-listing-ebay")
         app.buttons["listing.publish"].tap()
-        XCTAssertTrue(waitForLabel(of: status, "Active (confirmed by eBay)", timeout: 60), status.label)
+        XCTAssertTrue(waitForLabel(of: status, "For sale (confirmed by eBay)", timeout: 60), status.label)
         try shot("32-item-active")
     }
 
@@ -84,7 +84,7 @@ extension ScreenshotTourUITests {
         let endButton = app.buttons["End: no longer available"].firstMatch
         XCTAssertTrue(endButton.waitForExistence(timeout: 5))
         endButton.tap()
-        XCTAssertTrue(waitForLabel(of: status, "Delist failed - Retry", timeout: 60), status.label)
+        XCTAssertTrue(waitForLabel(of: status, "Couldn't end the listing. Tap Retry.", timeout: 60), status.label)
         try shot("33-item-delist-failed")
         try await stack.clearEbayFaults()
     }

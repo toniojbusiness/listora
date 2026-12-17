@@ -178,7 +178,7 @@ describe('operation step executor (real Postgres)', () => {
           ? Promise.reject(
               new ListingReadError(
                 'automation_paced',
-                'Listora will read the listing on Depop again shortly.',
+                'Listora will read the listing on Depop again in a few minutes.',
                 120_000,
               ),
             )

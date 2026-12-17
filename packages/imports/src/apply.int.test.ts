@@ -341,7 +341,7 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       ]),
     );
     expect(row).toMatchObject({ status: 'finished', imported: 0, merged: 2 });
-    expect(importWords(row).summary).toBe('From Poshmark: 2 joined to items you have');
+    expect(importWords(row).summary).toBe('From Poshmark: 2 matched to items you already have');
     expect(entries.map((entry) => [entry.external_listing_id, entry.outcome, entry.match])).toEqual(
       [
         ['posh-dress', 'merged', 'title_photos'],

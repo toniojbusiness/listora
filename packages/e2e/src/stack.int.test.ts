@@ -60,7 +60,7 @@ describe('local e2e stack (real Postgres)', () => {
     const listing = await fetch(`${stack.apiUrl}/v1/listings/${listingId}`, { headers: auth });
     expect(await listing.json()).toMatchObject({
       status: 'active',
-      statusDisplay: { label: 'Active (confirmed by eBay)' },
+      statusDisplay: { label: 'For sale (confirmed by eBay)' },
     });
     const fault = await fetch(`${stack.controlUrl}/ebay/faults`, {
       method: 'POST',
@@ -339,8 +339,8 @@ describe('full local e2e stack: every marketplace (real Postgres, headless Chrom
         .map((listing) => [listing.marketplace, listing.mode, listing.statusDisplay.label])
         .sort(),
     ).toEqual([
-      ['depop', 'api', 'Active (confirmed by Depop)'],
-      ['ebay', 'api', 'Active (confirmed by eBay)'],
+      ['depop', 'api', 'For sale (confirmed by Depop)'],
+      ['ebay', 'api', 'For sale (confirmed by eBay)'],
     ]);
   }, 120_000);
 
@@ -358,7 +358,7 @@ describe('full local e2e stack: every marketplace (real Postgres, headless Chrom
     ).json()) as { mode: string; statusDisplay: { label: string } };
     expect(listing).toMatchObject({
       mode: 'automation',
-      statusDisplay: { label: 'Active (confirmed by eBay)' },
+      statusDisplay: { label: 'For sale (confirmed by eBay)' },
     });
   }, 180_000);
 

@@ -480,7 +480,7 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     // item is still for sale on Depop).
     expect(first).toMatchObject({ imported: 1, merged: 2, needs_you: 2, failed: 0 });
     expect(importWords(first).summary).toBe(
-      'From Poshmark: 1 new item, 2 joined to items you have, 2 need your answer',
+      'From Poshmark: 1 new item, 2 matched to items you already have, 2 need your answer',
     );
     expect(
       (await questions(seller, first.id)).map((question) => question.sale_event_id !== null),

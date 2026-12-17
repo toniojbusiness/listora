@@ -204,7 +204,7 @@ function amount(price: { amountCents: number }): string {
 /** The task's title and instructions, by its kind and the step it finishes. */
 function wording(row: TaskRow): { title: string; instructions: string } {
   const marketplace = marketplaceOf(row);
-  const name = marketplace === null ? 'the marketplace' : MARKETPLACE_NAMES[marketplace];
+  const name = marketplace === null ? 'the shop' : MARKETPLACE_NAMES[marketplace];
   switch (row.kind) {
     case 'list_manually':
       return listWording(row.operation_kind, name);
@@ -221,7 +221,10 @@ function wording(row: TaskRow): { title: string; instructions: string } {
     case 'delist_manually':
       return {
         title: delistTitle(row.sold_on, name),
-        instructions: `Open the listing in the ${name} app and delete it or mark it sold. Then tap Done.`,
+        instructions:
+          row.sold_on === null
+            ? `Listora can't end this listing for you. Open it in the ${name} app and delete it or mark it sold there. Then tap Done.`
+            : `It sold on ${MARKETPLACE_NAMES[row.sold_on]}, so it has to come off ${name} before it sells twice. Open the listing in the ${name} app and delete it or mark it sold there. Then tap Done.`,
       };
     case 'confirm_sale':
       return {
@@ -230,8 +233,8 @@ function wording(row: TaskRow): { title: string; instructions: string } {
       };
     case 'reconnect':
       return {
-        title: `Reconnect ${name}`,
-        instructions: `Listora can't reach your ${name} account. Reconnect it in Settings > Marketplaces.`,
+        title: `Link ${name} again`,
+        instructions: `Listora is signed out of ${name}, so it can't check your sales or update your listings there. Open Marketplaces in Settings and link ${name} again. Then tap Done.`,
       };
     case 'resolve_double_sale': {
       // The auto-delist orchestrator wrote the marketplace's own cancel steps (orderCancelGuide).
@@ -265,8 +268,8 @@ function wording(row: TaskRow): { title: string; instructions: string } {
       };
     default:
       return {
-        title: `Action needed on ${name}`,
-        instructions: 'Update Listora to finish this task.',
+        title: `Something to do on ${name}`,
+        instructions: 'Update the Listora app to finish this task.',
       };
   }
 }
@@ -313,25 +316,25 @@ function emailWording(
     emailSale.priceCents === null ? '' : ` for $${amount({ amountCents: emailSale.priceCents })}`;
   if (row.kind === 'confirm_sale') {
     return {
-      title: `Sold on ${name}? Confirm to delist`,
-      instructions: `A ${name} sale email says ${what} sold${price}. Confirm it to record the sale and delist it everywhere else, or dismiss it if it did not sell.`,
+      title: `Did this sell on ${name}?`,
+      instructions: `An email from ${name} says ${what} sold${price}. If that's right, tap Confirm: Listora records the sale and ends its listings on your other shops. If it didn't sell, tap Dismiss task.`,
     };
   }
   return emailSale.reason === 'unknown_format'
     ? {
         title: `Which item sold on ${name}?`,
-        instructions: `Listora got a ${name} sale email it couldn't read. Check the ${name} app: if one of your items sold, mark it sold from its item screen to delist it everywhere else. Then tap Done.`,
+        instructions: `Listora got a sale email from ${name} that it couldn't read. Check the ${name} app. If one of your items sold, open that item in Listora and tap Mark as sold, so Listora ends its listings on your other shops. Then tap Done.`,
       }
     : {
         title: `Which item sold on ${name}?`,
-        instructions: `A ${name} sale email says ${what} sold${price}, and more than one of your items matches. Pick the one that sold to delist it everywhere else.`,
+        instructions: `An email from ${name} says ${what} sold${price}, and more than one of your items matches. Pick the one that sold: Listora records the sale and ends its listings on your other shops.`,
       };
 }
 
 /** An offer's task: the amount and the listing, and what the seller can do. */
 function offerWording(offer: Offer): { title: string; instructions: string } {
   const known = MARKETPLACES.find((marketplace) => marketplace === offer.marketplace);
-  const name = known === undefined ? 'the marketplace' : MARKETPLACE_NAMES[known];
+  const name = known === undefined ? 'the shop' : MARKETPLACE_NAMES[known];
   return {
     title: `$${amount(offer.amount)} offer on ${name}`,
     instructions: `A buyer offered $${amount(offer.amount)}. Accept, decline, or counter it here, or open it in ${name}.`,
@@ -339,15 +342,14 @@ function offerWording(offer: Offer): { title: string; instructions: string } {
 }
 
 function listWording(kind: OperationKind | null, name: string) {
-  const verb = kind === 'relist' ? 'Relist' : 'List';
   return {
-    title: `${verb} on ${name}`,
+    title: kind === 'relist' ? `Put back for sale on ${name}` : `List on ${name}`,
     instructions: `Save the photos, copy the details into the ${name} app, and post the listing. Then paste the listing's link here and tap Done.`,
   };
 }
 
 function delistTitle(soldOn: Marketplace | null, name: string): string {
   return soldOn === null
-    ? `Delist on ${name}`
-    : `Sold on ${MARKETPLACE_NAMES[soldOn]} - delist on ${name}`;
+    ? `End the listing on ${name}`
+    : `Sold on ${MARKETPLACE_NAMES[soldOn]}: end the listing on ${name}`;
 }

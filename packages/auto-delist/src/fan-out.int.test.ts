@@ -107,7 +107,7 @@ describe('the delist fan-out', () => {
         payload: expect.objectContaining({
           category: 'item_sold',
           title: 'Sold on eBay',
-          body: "Levi's trucker jacket sold on eBay. Listora is delisting it on Depop. Delist it on Mercari and Poshmark now.",
+          body: "Levi's trucker jacket sold on eBay. Listora is ending its listing on Depop. End its listing on Mercari and Poshmark now, before it sells twice.",
           urgency: 'time_sensitive',
           data: { itemId: item.id, saleId, delistRunId: runId },
         }) as unknown,
@@ -339,7 +339,7 @@ describe('the delist fan-out', () => {
       expect.objectContaining({
         payload: expect.objectContaining({
           category: 'double_sale',
-          body: 'It sold on Depop after it sold on eBay. Cancel one of the orders; Listora has the steps.',
+          body: 'It sold on Depop after it sold on eBay. One of the two orders has to be canceled. Open Listora for the steps.',
         }) as unknown,
       }),
     ]);

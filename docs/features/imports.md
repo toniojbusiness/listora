@@ -675,7 +675,7 @@ not call alike. Hence the near rule's two bars.
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
 cover photo on the marketplace's CDN, and link) and each item it may be, with why, in the
 server's words (`candidateWhy` in `question-words.ts`): what points to the item ("A photo looks
-the same", "Its code line names this item"; both codes when the two differ), and for an item
+the same", "This listing has this item's code"; both codes when the two differ), and for an item
 that sold or whose listing there is still up, where it stands and what choosing it does ("It
 already sold. Choose it if this is the same garment, and Listora takes this listing down.").
 An item whose listing there the read did not show is never a question when it is asked

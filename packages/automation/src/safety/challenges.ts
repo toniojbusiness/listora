@@ -130,15 +130,15 @@ export function challengeSelectors(profile: AutomationProfile): string[] {
 export function challengeMessage(kind: ChallengeKind, name: string): string {
   switch (kind) {
     case 'captcha':
-      return `${name} asked for a CAPTCHA. Listora never solves those: log in to ${name} again in the app to keep automating.`;
+      return `${name} asked to check you are a person. Listora never answers that for you. Link ${name} again in Link accounts so Listora can keep working there.`;
     case 'bot_check':
-      return `${name} showed a security check. Listora stopped and never works around those: log in to ${name} again in the app to keep automating.`;
+      return `${name} showed a security check, so Listora stopped. Link ${name} again in Link accounts so Listora can keep working there.`;
     case 'login_challenge':
-      return `${name} asked to verify your login. Log in to ${name} again in the app to keep automating.`;
+      return `${name} asked to check it's you. Link ${name} again in Link accounts so Listora can keep working there.`;
     case 'session_rejected':
-      return `${name} logged Listora out. Log in to ${name} again in the app to keep automating.`;
+      return `${name} signed Listora out. Link ${name} again in Link accounts so Listora can keep working there.`;
     case 'unexpected_page':
-      return `${name} sent Listora to a page outside ${name}. Log in to ${name} again in the app to keep automating.`;
+      return `${name} sent Listora somewhere it didn't expect, so Listora stopped. Link ${name} again in Link accounts so Listora can keep working there.`;
     default:
       return assertNever(kind, 'challenge kind');
   }

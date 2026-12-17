@@ -602,7 +602,7 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     expect(await operation(create.id)).toMatchObject({
       status: 'retrying',
       error_code: 'stopped_for_check',
-      error_message: expect.stringContaining('complete a check on your iPhone') as unknown,
+      error_message: expect.stringContaining('finish the check it shows') as unknown,
     });
     const connection = await db
       .selectFrom('marketplace_connection')
@@ -713,7 +713,7 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     expect(check).toMatchObject({
       outcome: 'failed',
       error_code: 'browser_unavailable',
-      error_message: expect.stringContaining("Listora's browser didn't start") as unknown,
+      error_message: expect.stringContaining('Listora had a problem of its own') as unknown,
     });
     // Tried again later on its backoff, not handed straight back to the phone.
     expect(await claimPhoneRun(phone, db, device)).toBeNull();
@@ -733,7 +733,7 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
       status: 'failed',
       error_code: 'phone_unavailable',
       error_message: expect.stringContaining(
-        'Open Listora on your iPhone, then tap Retry',
+        'Keep Listora open where you linked Depop, then tap Retry',
       ) as unknown,
     });
     expect(await work()).toEqual([]);
@@ -875,7 +875,7 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
   it('runs nothing for a runtime that speaks another version, or another device', async () => {
     await expect(
       claimPhoneRun(phone, db, { accountId, deviceId, runtimeVersion: PHONE_RUNTIME_VERSION + 1 }),
-    ).rejects.toThrow('needs an update');
+    ).rejects.toThrow('too old to make changes on your shops');
     expect(
       await claimPhoneRun(phone, db, {
         accountId,
@@ -1239,7 +1239,7 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
       listings_read: 0,
       error_code: 'stopped_for_check',
       error_message:
-        "Depop wants you to complete a check in Listora on your iPhone. Import again once it's done to read the rest.",
+        "Depop wants to check it's you. Keep the Listora app open and finish the check it shows, then tap Import again to read the rest.",
     });
     // Signed out, and the seller won't sign in again now: the connection waits for a relink.
     await db
@@ -1254,7 +1254,8 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     expect(await importOf(signedOut)).toMatchObject({
       status: 'importing',
       error_code: 'no_session',
-      error_message: 'Link Depop again in Listora to finish the import.',
+      error_message:
+        'Listora is signed out of Depop. Link it again in Link accounts, then tap Import again.',
     });
     const connection = await db
       .selectFrom('marketplace_connection')
@@ -1816,7 +1817,7 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     expect(run?.purpose).toBe('operation');
     expect((run?.call?.input as unknown as { runtimeVersion: number }).runtimeVersion).toBe(2);
     await expect(claimPhoneRun(phone, db, { ...olderApp, runtimeVersion: 1 })).rejects.toThrow(
-      /needs an update/,
+      /too old to make changes on your shops/,
     );
   });
 });

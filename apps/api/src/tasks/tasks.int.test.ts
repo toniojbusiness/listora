@@ -150,7 +150,7 @@ describe('the task inbox (real Postgres, real operation worker)', () => {
     const { item, listing, task } = await listOnPoshmark();
     expect(listing.statusDisplay).toEqual({
       tone: 'action_needed',
-      label: 'Action needed - list on Poshmark',
+      label: 'Your turn: list it on Poshmark',
     });
     expect(task).toMatchObject({
       kind: 'list_manually',
@@ -233,13 +233,13 @@ describe('the task inbox (real Postgres, real operation worker)', () => {
     });
     expect(ended.status).toBe(202);
     const waiting = await settled(listing.id);
-    expect(waiting.statusDisplay.label).toBe('Action needed - delist on Poshmark');
+    expect(waiting.statusDisplay.label).toBe('Your turn: end the listing on Poshmark');
     const [delist] = (
       await api.call('listTasks', { token, query: { status: ['open'], itemId: item.id } })
     ).body.data;
     expect(delist).toMatchObject({
       kind: 'delist_manually',
-      title: 'Delist on Poshmark',
+      title: 'End the listing on Poshmark',
       deepLink: POSHMARK_LISTING,
     });
     expect(delist?.copyAssist).toBeUndefined();
@@ -285,7 +285,7 @@ describe('the task inbox (real Postgres, real operation worker)', () => {
     ]);
 
     const still = await api.call('getListing', { token, params: { listingId: listing.id } });
-    expect(still.body.statusDisplay.label).toBe('Action needed - list on Poshmark');
+    expect(still.body.statusDisplay.label).toBe('Your turn: list it on Poshmark');
     const task2 = await api.call('getTask', { token, params: { taskId: task.id } });
     expect(task2.body.status).toBe('open');
   });
@@ -299,7 +299,7 @@ describe('the task inbox (real Postgres, real operation worker)', () => {
     const failed = await api.call('getListing', { token, params: { listingId: listing.id } });
     expect(failed.body.statusDisplay).toMatchObject({
       tone: 'failed',
-      label: 'Publish failed - Retry',
+      label: "Couldn't list it. Tap Retry.",
     });
     expect(failed.body.latestOperation).toMatchObject({ status: 'failed' });
     expect(failed.body.status).not.toBe('active');

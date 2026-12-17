@@ -357,7 +357,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           [
             'Rain coat',
             'JR301',
-            'Its code line names this item. It already sold. Choose it if this is the same garment, and Listora takes this listing down.',
+            "This listing has this item's code. This item already sold. If you tap it, Listora ends this Poshmark listing so it can't sell twice.",
           ],
         ],
       ],
@@ -369,7 +369,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           [
             'Tan leather bag',
             'JR401',
-            'Its code line names this item. It already has a Poshmark listing that is still up.',
+            "This listing has this item's code. But this item already has a Poshmark listing for sale. If this is a second listing of it, tap Don't import.",
           ],
         ],
       ],
@@ -381,7 +381,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           [
             'Band tee',
             undefined,
-            "The title is the same or nearly. Listora is checking whether its Poshmark listing is gone, so it can't join this one yet.",
+            "The title is the same or nearly. Listora is still checking whether this item's earlier Poshmark listing is gone. Answer this a little later.",
           ],
         ],
       ],
@@ -393,7 +393,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           [
             'Tall ceramic vase',
             'JR501',
-            'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it and takes its other listings down.',
+            "This listing has this item's code. This Poshmark listing sold. Tap it to record the sale on this item. Listora then ends its listings on your other shops.",
           ],
         ],
       ],
@@ -401,7 +401,13 @@ describe('the questions that keep one garment one item, for the installed app (r
         aboutScarf.id,
         'Wool scarf',
         { amountCents: 3100, currency: 'USD' },
-        [['Wool scarf', undefined, 'It looks the same, but its own listing says JR601, not TW601']],
+        [
+          [
+            'Wool scarf',
+            undefined,
+            "It looks the same, but this item's listing says JR601 and this one TW601. Tap it if this is the same garment. Nothing changes on Poshmark.",
+          ],
+        ],
       ],
     ]);
 
@@ -413,11 +419,11 @@ describe('the questions that keep one garment one item, for the installed app (r
       .execute();
     const readOnly = await questions();
     expect(readOnly.map((question) => question.candidates[0]?.why)).toEqual([
-      'Its code line names this item. It already sold. Choose it if this is the same garment, and take this listing down yourself: Poshmark is read only.',
-      'Its code line names this item. It already has a Poshmark listing that is still up.',
-      "The title is the same or nearly. Listora is checking whether its Poshmark listing is gone, so it can't join this one yet.",
-      'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it. Poshmark is read only, so end its other listings yourself.',
-      'It looks the same, but its own listing says JR601, not TW601',
+      "This listing has this item's code. This item already sold. Tap it if it's the same garment, then end this listing yourself: Poshmark is on Read only.",
+      "This listing has this item's code. But this item already has a Poshmark listing for sale. If this is a second listing of it, tap Don't import.",
+      "The title is the same or nearly. Listora is still checking whether this item's earlier Poshmark listing is gone. Answer this a little later.",
+      "This listing has this item's code. This Poshmark listing sold. Tap it to record the sale on this item. Poshmark is set to Read only, so end its other listings yourself.",
+      "It looks the same, but this item's listing says JR601 and this one TW601. Tap it if this is the same garment. Nothing changes on Poshmark.",
     ]);
     await api.db
       .updateTable('marketplace_connection')
@@ -451,7 +457,7 @@ describe('the questions that keep one garment one item, for the installed app (r
       error: {
         code: 'marketplace_action_unavailable',
         message:
-          "That item already has a Poshmark listing that is still up, and an item has one listing on Poshmark. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.",
+          "That item already has a Poshmark listing that is still for sale, and an item can have only one Poshmark listing. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.",
       },
     });
     expect((await questions()).map((question) => question.id)).toContain(aboutBag.id);
@@ -468,7 +474,7 @@ describe('the questions that keep one garment one item, for the installed app (r
       error: {
         code: 'marketplace_action_unavailable',
         message:
-          "Listora is still checking whether that item's Poshmark listing is gone. Sync again in a little while, then answer.",
+          "Listora is still checking whether that item's earlier Poshmark listing is gone. Tap Sync now in a few minutes, then answer again.",
       },
     });
     // The listing check read the old listing's page: gone. Now the words are plain, and the
@@ -481,13 +487,15 @@ describe('the questions that keep one garment one item, for the installed app (r
       .execute();
     expect(
       (await questions()).find((question) => question.id === aboutTee.id)?.candidates[0]?.why,
-    ).toBe('The title is the same or nearly');
+    ).toBe(
+      'The title is the same or nearly. Tap it if this is the same garment. Nothing changes on Poshmark.',
+    );
     expect(await answer(aboutTee.id, { answer: 'same_item', itemId: tee.id })).toMatchObject({
       status: 200,
       body: {
         counts: { merged: 1, needsYou: 3 },
         summary:
-          'From Poshmark: 1 joined to items you have, 3 need your answer, 1 already in Listora',
+          'From Poshmark: 1 matched to items you already have, 3 need your answer, 1 already in Listora',
       },
     });
     const teeShown = await api.call('getItem', { token, params: { itemId: tee.id } });
@@ -733,7 +741,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           itemId: skirt.id,
           title: 'Plaid wool skirt',
           reason: 'photo_and_title',
-          why: 'The title and a photo are close. Listora has this Poshmark listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.',
+          why: 'The title and a photo are close. Listora has this Poshmark listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on Poshmark.',
         },
       ],
     });
@@ -744,7 +752,7 @@ describe('the questions that keep one garment one item, for the installed app (r
       candidates: [
         {
           itemId: camel.id,
-          why: 'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment, and Listora counts it once.',
+          why: 'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Tap it if they are one garment, and Listora counts the sale once.',
         },
       ],
     });

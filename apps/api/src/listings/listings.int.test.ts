@@ -61,7 +61,7 @@ describe('shared listing links (real Postgres)', () => {
         marketplace: 'poshmark',
         mode: 'assisted',
         status: 'active',
-        statusDisplay: { tone: 'success', label: 'Active (you confirmed)' },
+        statusDisplay: { tone: 'success', label: 'For sale (you confirmed)' },
         verification: { method: 'user_confirmation' },
         externalListingId: '64f1a2b3c4d5e6f7a8b9c0d1',
         // The canonical URL: no tracking query.
@@ -88,7 +88,7 @@ describe('shared listing links (real Postgres)', () => {
           marketplace: 'poshmark',
           mode: 'assisted',
           status: 'active',
-          statusDisplay: { tone: 'success', label: 'Active (you confirmed)' },
+          statusDisplay: { tone: 'success', label: 'For sale (you confirmed)' },
         },
       ]);
 
@@ -126,7 +126,7 @@ describe('shared listing links (real Postgres)', () => {
         expect(response.status).toBe(201);
         expect(response.body.mode).toBe('assisted');
         expect(response.body.verification?.method).toBe('user_confirmation');
-        expect(response.body.statusDisplay.label).toBe('Active (you confirmed)');
+        expect(response.body.statusDisplay.label).toBe('For sale (you confirmed)');
         expect(response.body.statusDisplay.label).not.toMatch(/confirmed by/i);
       }
     });
@@ -349,7 +349,7 @@ describe('shared listing links (real Postgres)', () => {
         marketplace: 'mercari',
         mode: 'assisted',
         status: 'active',
-        statusDisplay: { tone: 'success', label: 'Active (you confirmed)' },
+        statusDisplay: { tone: 'success', label: 'For sale (you confirmed)' },
         externalUrl: url,
       });
       expect(item.listings).toEqual([listing]);

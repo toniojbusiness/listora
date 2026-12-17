@@ -23,7 +23,7 @@ final class SaleFlowUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 15), "the seeded item is not in the inventory")
         row.tap()
         let ebayStatus = app.descendants(matching: .any)["marketplace.ebay.status"]
-        XCTAssertTrue(waitForLabel(of: ebayStatus, "Active (confirmed by eBay)", timeout: 30), ebayStatus.label)
+        XCTAssertTrue(waitForLabel(of: ebayStatus, "For sale (confirmed by eBay)", timeout: 30), ebayStatus.label)
 
         markSoldOnDepop()
         // The sale screen: the sale, its estimated fees and profit, and eBay's delist.
@@ -34,7 +34,7 @@ final class SaleFlowUITests: XCTestCase {
         XCTAssertTrue(profit.waitForExistence(timeout: 5))
         XCTAssertTrue(profit.label.contains("Profit (estimated)"), profit.label)
         let delist = app.descendants(matching: .any)["sale.delist.ebay"]
-        XCTAssertTrue(waitForLabel(of: delist, "Delisted (confirmed by eBay)", timeout: 60), delist.label)
+        XCTAssertTrue(waitForLabel(of: delist, "Ended (confirmed by eBay)", timeout: 60), delist.label)
         keepScreenshot("Sale")
 
         // The item wears the sold stamp, and its string to eBay is cut (eBay confirmed the delist).
@@ -57,7 +57,7 @@ final class SaleFlowUITests: XCTestCase {
 
         // The item's eBay listing is live again, as eBay confirms it.
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(waitForLabel(of: ebayStatus, "Active (confirmed by eBay)", timeout: 60), ebayStatus.label)
+        XCTAssertTrue(waitForLabel(of: ebayStatus, "For sale (confirmed by eBay)", timeout: 60), ebayStatus.label)
         XCTAssertFalse(app.descendants(matching: .any)["item.relistPrompt"].exists)
         XCTAssertTrue(
             app.descendants(matching: .any)["item.soldStamp"].waitForNonExistence(timeout: 10),

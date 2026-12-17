@@ -74,10 +74,10 @@ export function readBackState(
 /** "Listora can't <phrase> on Poshmark." */
 const UNSUPPORTED_PHRASE = {
   create: 'list',
-  revise: 'edit listings',
+  revise: 'update listings',
   price: 'change prices',
-  end: 'delist',
-  relist: 'relist',
+  end: 'end listings',
+  relist: 'put listings back for sale',
   mark_sold: 'mark listings sold',
   refresh: 'refresh listings',
 } as const satisfies Record<WriteOperationKind, string>;
@@ -86,8 +86,8 @@ const UNSUPPORTED_PHRASE = {
 export function unsupportedMessage(kind: OperationKind, marketplace: Marketplace): string {
   const name = MARKETPLACE_NAMES[marketplace];
   return kind === 'verify'
-    ? `Listora can't check ${name} listings itself.`
-    : `Listora can't ${UNSUPPORTED_PHRASE[kind]} on ${name}.`;
+    ? `Listora can't check ${name} listings itself. Look at the listing in the ${name} app.`
+    : `Listora can't ${UNSUPPORTED_PHRASE[kind]} on ${name}. Do it in the ${name} app.`;
 }
 
 /**

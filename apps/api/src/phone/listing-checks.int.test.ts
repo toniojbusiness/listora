@@ -270,7 +270,7 @@ describe('a listing that left the shop, for the installed app (real Postgres)', 
         urgency: 'high',
         title: 'Where did Plaid skirt sell?',
         detail:
-          "Depop shows its listing as sold, but Listora has no sale for it. Open it and tap Mark as sold to say where it sold. If it didn't sell, relist it on Depop.",
+          "Depop shows this listing as sold, but Listora has no sale for it. Open the item and tap Mark as sold to say where it sold. If it didn't sell, put it back for sale on Depop.",
         action: { label: 'Open item', destination: 'item', itemId: item.id },
         item: { id: item.id, sku: item.sku, title: 'Plaid skirt' },
       },

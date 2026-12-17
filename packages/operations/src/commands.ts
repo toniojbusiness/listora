@@ -498,7 +498,8 @@ export async function dismissOperationByUser(
         to: 'failed',
         error: {
           code: 'dismissed_by_user',
-          message: "You dismissed this step, so it wasn't done. Retry to get a new task.",
+          message:
+            "You dismissed this task, so the step wasn't done. Tap Retry to get the task back.",
         },
       },
       { action: 'dismiss' },
