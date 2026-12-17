@@ -170,22 +170,16 @@ describe('marketplace sessions (real Postgres)', () => {
     ]);
   });
 
-  describe('Vinted, whose linking has not passed live', () => {
+  describe('Vinted, which a seller links like any shop', () => {
     const SELLER = 'linking.vinted@example.com';
     const vinted = cookie({ name: '_vinted_fr_session', domain: '.vinted.com' });
     const listedOf = async (as: string) =>
       (await api.call('listMarketplaceSessions', { token: as })).body.data.map(
         (session) => session.marketplace,
       );
-    const setTestMode = async (on: boolean) => {
-      const tenant = await api.tenantOf(SELLER);
-      await api.db
-        .updateTable('account')
-        .set({ test_mode: on })
-        .where('id', '=', tenant.accountId)
-        .execute();
-    };
 
+    // What every deployment runs: an account that is not in Test mode gets what is on for
+    // sellers (docs/features/verified-features.md, "Vinted's reads").
     beforeAll(() => {
       useMarketplaceFeatures('verified');
     });
@@ -194,37 +188,57 @@ describe('marketplace sessions (real Postgres)', () => {
       useMarketplaceFeatures('all');
     });
 
-    it('is hidden from a seller: not listed, and neither read nor linked', async () => {
+    it('lists Vinted for a seller, not linked, with its own sign-in page', async () => {
       const seller = await api.signIn(SELLER);
-      expect(await listedOf(seller)).toEqual(['poshmark', 'mercari', 'depop', 'ebay']);
-      expect((await get('vinted', seller)).status).toBe(404);
-      expect((await link('vinted', { cookies: [vinted] }, { as: seller })).status).toBe(404);
+      expect(await listedOf(seller)).toEqual(['poshmark', 'mercari', 'depop', 'ebay', 'vinted']);
+      const session = await get('vinted', seller);
+      expect(session.status).toBe(200);
+      expect(session.body).toMatchObject({
+        marketplace: 'vinted',
+        status: 'not_linked',
+        login: {
+          url: 'https://www.vinted.com/member/signup/select_type',
+          cookieDomains: ['vinted.com'],
+        },
+      });
       expect(await connectionOf(SELLER, 'vinted')).toBeUndefined();
     });
 
-    it('links in Test mode, checked on the phone, and stays listed once linked', async () => {
+    it("links for a seller, checked on her device, where Vinted's reads then run", async () => {
       const seller = await api.signIn(SELLER);
-      await setTestMode(true);
-      expect(await listedOf(seller)).toContain('vinted');
-      // The iPhone links it, as the app does: it registers itself first and names itself.
+      // The device links it, as the app does: it registers itself first and names itself.
       const installationId = randomUUID();
       await api.call('registerDevice', {
         token: seller,
         params: { installationId },
-        body: { name: 'Test iPhone', platform: 'ios', runtimeVersion: PHONE_RUNTIME_VERSION },
+        body: { name: 'Test iPad', platform: 'ios', runtimeVersion: PHONE_RUNTIME_VERSION },
       });
       const linked = await link('vinted', { cookies: [vinted], installationId }, { as: seller });
       expect(linked.status).toBe(201);
       expect(linked.body).toMatchObject({ marketplace: 'vinted', status: 'checking' });
+      // On her device only: Vinted never runs in the cloud, and nothing made it read only.
       expect(await connectionOf(SELLER, 'vinted')).toMatchObject({
         mode: 'automation',
         runs_on: 'phone',
+        read_only: false,
       });
       expect((await checkOf(SELLER, 'vinted')).status).toBe('pending');
-      // Test mode off: the linked account can still be checked, relinked, and unlinked.
-      await setTestMode(false);
       expect(await listedOf(seller)).toContain('vinted');
       expect((await get('vinted', seller)).status).toBe(200);
+      // Her device is asked for the session check, the first sale check (her sales history),
+      // and the first page of her listings: reads only.
+      const { accountId } = await api.tenantOf(SELLER);
+      const work = await api.db
+        .selectFrom('phone_work')
+        .select(['marketplace', 'purpose'])
+        .where('account_id', '=', accountId)
+        .orderBy('purpose')
+        .execute();
+      expect(work).toEqual([
+        { marketplace: 'vinted', purpose: 'listing_import' },
+        { marketplace: 'vinted', purpose: 'sale_check' },
+        { marketplace: 'vinted', purpose: 'session_check' },
+      ]);
     });
   });
 

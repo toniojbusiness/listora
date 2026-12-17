@@ -762,7 +762,7 @@ describe('sale checks (real Postgres, headless Chromium)', () => {
       .insertInto('marketplace_connection')
       .values({
         account_id: accountId,
-        marketplace: 'vinted',
+        marketplace: 'ebay',
         mode: 'automation',
         status: 'connected',
         token_ciphertext: Buffer.from('sealed'),
@@ -770,20 +770,21 @@ describe('sale checks (real Postgres, headless Chromium)', () => {
       })
       .returning('id')
       .executeTakeFirstOrThrow();
-    // Vinted's checks are built and have not passed live. Scheduled, and long past due.
+    // eBay's checks are built and have never run live (Vinted's are on by the owner's
+    // decision, like Poshmark's). Scheduled, and long past due.
     await database.db
       .insertInto('sale_check_schedule')
       .values({
         account_id: accountId,
         connection_id: connectionId,
-        marketplace: 'vinted',
+        marketplace: 'ebay',
         next_check_at: new Date(Date.now() - 7 * HOUR),
         next_reason: 'linked',
       })
       .execute();
     useMarketplaceFeatures('verified');
     try {
-      expect(await requestSaleCheck(database.db, { accountId, marketplace: 'vinted' })).toBe(false);
+      expect(await requestSaleCheck(database.db, { accountId, marketplace: 'ebay' })).toBe(false);
       expect((await dueSaleChecks(database.db)).map((due) => due.connectionId)).not.toContain(
         connectionId,
       );

@@ -12,6 +12,11 @@ import {
   isFeatureOn,
   isFeatureVerified,
   isLabelReadOn,
+  isLinkingOn,
+  isListingAutomationOn,
+  LABEL_READS_NOT_VERIFIED,
+  LINKING_NOT_VERIFIED,
+  LISTING_AUTOMATION_NOT_VERIFIED,
   loadMarketplaceFeatures,
   MARKETPLACE_FEATURES,
   MarketplaceFeaturesConfigError,
@@ -66,13 +71,43 @@ describe('marketplace features (docs/features/verified-features.md)', () => {
     expect(sales_history?.stillToProve).toBeUndefined();
     expect(sale_checks?.stillToProve).toMatch(/new Poshmark sale/);
     expect(listing_import?.stillToProve).toMatch(/closet with listings/);
-    // No other marketplace is on ahead of a live run.
+    // Only Poshmark and Vinted (below) are on ahead of a live run, each by the owner's decision.
     for (const marketplace of MARKETPLACES) {
-      if (marketplace === 'poshmark') continue;
+      if (marketplace === 'poshmark' || marketplace === 'vinted') continue;
       for (const evidence of Object.values(VERIFIED_FEATURES[marketplace])) {
         expect(evidence.stillToProve).toBeUndefined();
       }
     }
+  });
+
+  it("turns on Vinted's linking and its three reads, and nothing that writes to Vinted", () => {
+    useMarketplaceFeatures('verified');
+    expect(verifiedFeatures('vinted')).toEqual(['sales_history', 'sale_checks', 'listing_import']);
+    // Every one is on ahead of its live run, and says what no run has shown yet.
+    for (const evidence of Object.values(VERIFIED_FEATURES.vinted)) {
+      expect(evidence.stillToProve).toMatch(/live/);
+    }
+    // A seller links Vinted like any shop.
+    expect(LINKING_NOT_VERIFIED).toEqual([]);
+    expect(isLinkingOn('vinted', SELLER_FEATURES)).toBe(true);
+    // Nothing that changes anything on Vinted: no offer read or answer, no refresh, no edit,
+    // no price drop, no comparison read.
+    for (const feature of [
+      'offers',
+      'offer_answers',
+      'listing_refresh',
+      'revise',
+      'market_comps',
+      'price_drops',
+    ] as const) {
+      expect(isFeatureVerified('vinted', feature), feature).toBe(false);
+      expect(isFeatureOn('vinted', feature, SELLER_FEATURES), feature).toBe(false);
+    }
+    // Its listing steps (post, price, hide, unhide) stay her tasks, and its labels are not read.
+    expect(LISTING_AUTOMATION_NOT_VERIFIED).toEqual(['vinted']);
+    expect(isListingAutomationOn('vinted', SELLER_FEATURES)).toBe(false);
+    expect(LABEL_READS_NOT_VERIFIED).toEqual(['vinted']);
+    expect(isLabelReadOn('vinted', SELLER_FEATURES)).toBe(false);
   });
 
   it('holds each list to what a feature needs under it', () => {
@@ -93,7 +128,8 @@ describe('marketplace features (docs/features/verified-features.md)', () => {
     // Poshmark's reads are on (below); no offer read, answer, or refresh of its has run live.
     expect(isFeatureVerified('poshmark', 'offers')).toBe(false);
     expect(verifiedFeatures('ebay')).toEqual([]);
-    expect(verifiedFeatures('vinted')).toEqual([]);
+    // Vinted's reads are on (below); nothing else of Vinted's is.
+    expect(isFeatureVerified('vinted', 'offers')).toBe(false);
     expect(isFeatureVerified('depop', 'offers')).toBe(true);
     // Depop's refresh (a relist) passed live; Mercari's and Poshmark's have not run live.
     expect(isFeatureVerified('depop', 'listing_refresh')).toBe(true);

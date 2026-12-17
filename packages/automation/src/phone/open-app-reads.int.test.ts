@@ -322,17 +322,24 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
   it('asks for no read that is not live for the seller, and for every built one in Test mode', async () => {
     const depop = await linked('depop');
     const vinted = await linked('vinted');
+    const ebay = await linked('ebay');
     await waiting();
     useMarketplaceFeatures('verified');
     try {
-      // Depop's sales and listings passed live; nothing of Vinted's is read yet.
-      expect(await due(MAX)).toEqual([
-        { accountId, connectionId: depop, marketplace: 'depop', sales: true, listings: true },
-      ]);
+      // Depop's sales and listings passed live, and Vinted's are on by the owner's decision;
+      // nothing of eBay's is read yet.
+      const live = await due(MAX);
+      expect(live.map((read) => read.connectionId).sort()).toEqual([depop, vinted].sort());
+      expect(live.every((read) => read.sales && read.listings)).toBe(true);
       const { dispatch, started } = dispatcher({ ms: MAX });
       await dispatch();
-      expect(await work()).toEqual(['depop:listing_import', 'depop:sale_check']);
-      expect(started).toEqual(['depop']);
+      expect(await work()).toEqual([
+        'depop:listing_import',
+        'depop:sale_check',
+        'vinted:listing_import',
+        'vinted:sale_check',
+      ]);
+      expect([...started].sort()).toEqual(['depop', 'vinted']);
 
       // The owner's account in Test mode runs every built read.
       await db
@@ -340,7 +347,7 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
         .set({ test_mode: true })
         .where('id', '=', accountId)
         .execute();
-      expect((await due(MAX)).map((read) => read.connectionId)).toContain(vinted);
+      expect((await due(MAX)).map((read) => read.connectionId)).toContain(ebay);
     } finally {
       useMarketplaceFeatures('all');
     }
