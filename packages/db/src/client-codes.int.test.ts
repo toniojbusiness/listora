@@ -11,7 +11,7 @@ import {
   allocateClientNumber,
   ClientCodeAllocationError,
   formatClientCode,
-  noteClientCodeUsed,
+  nextClientCodes,
 } from './client-codes.ts';
 import type { Db } from './database.ts';
 import { createInventoryItem } from './items.ts';
@@ -194,19 +194,100 @@ describe('client numbers and codes (real Postgres)', () => {
     it('continues after the highest code typed by hand, and leaves a lower one alone', async () => {
       const account = await insertAccount(db, 'TY');
       const client = await insertClient(db, account, 'JR');
-      await db.transaction().execute(async (trx) => {
-        await createInventoryItem(trx, account, {
-          ownership: 'client',
-          client_id: client,
-          client_code: 'JR044',
-        });
-        await noteClientCodeUsed(trx, account, client, 'JR044');
+      const typed = await createInventoryItem(db, account, {
+        ownership: 'client',
+        client_id: client,
+        client_code: 'JR044',
       });
       expect(await insertClientItem(db, account, client)).toBe('JR045');
-      await db.transaction().execute(async (trx) => {
-        await noteClientCodeUsed(trx, account, client, 'JR007');
+      await createInventoryItem(db, account, {
+        ownership: 'client',
+        client_id: client,
+        client_code: 'JR007',
       });
       expect(await insertClientItem(db, account, client)).toBe('JR046');
+      // The highest code leaves its item: the next code is that one again, and the code typed
+      // far below it stays where it is.
+      await db
+        .updateTable('inventory_item')
+        .set({ client_code: null })
+        .where('client_code', '=', 'JR046')
+        .execute();
+      expect(await insertClientItem(db, account, client)).toBe('JR046');
+      await db
+        .deleteFrom('inventory_item')
+        .where('client_code', 'in', ['JR045', 'JR046'])
+        .execute();
+      expect(typed.client_code).toBe('JR044');
+      expect(await insertClientItem(db, account, client)).toBe('JR045');
+    });
+
+    it('never offers a code a listing still carries as its reference, and passes over a long run of codes in use', async () => {
+      const account = await insertAccount(db, 'LR');
+      const former = await insertClient(db, account, 'JR');
+      // 150 codes under letters the first client then gives up: more than one run of them.
+      await db.transaction().execute(async (trx) => {
+        for (let index = 0; index < 150; index += 1) {
+          await createInventoryItem(trx, account, {
+            ownership: 'client',
+            client_id: former,
+            client_code: await allocateClientCode(trx, account, former),
+          });
+        }
+      });
+      await db
+        .updateTable('client')
+        .set({ code_letters: 'JRO' })
+        .where('id', '=', former)
+        .execute();
+      const next = await insertClient(db, account, 'JR', 'Jo Ray');
+      const clients = [
+        { id: former, code_letters: 'JRO' },
+        { id: next, code_letters: 'JR' },
+      ];
+      expect([...(await nextClientCodes(db, account, clients))]).toEqual([
+        [former, 'JRO151'],
+        [next, 'JR151'],
+      ]);
+      // A listing that was posted as JR151 and whose item has no code now: its line stays on
+      // the marketplace, so the code is not given to another item.
+      const own = await createInventoryItem(db, account, { ownership: 'own' });
+      await db
+        .insertInto('marketplace_listing')
+        .values({
+          account_id: account,
+          item_id: own.id,
+          marketplace: 'poshmark',
+          status: 'active',
+          external_listing_id: 'posted-1',
+          external_sku: 'JR151',
+        })
+        .execute();
+      expect((await nextClientCodes(db, account, clients)).get(next)).toBe('JR152');
+      expect(await insertClientItem(db, account, next)).toBe('JR152');
+      // Another account's items and listings are no one's business here.
+      const other = await insertAccount(db, 'LS');
+      const theirs = await insertClient(db, other, 'JR');
+      expect(
+        (await nextClientCodes(db, other, [{ id: theirs, code_letters: 'JR' }])).get(theirs),
+      ).toBe('JR001');
+    });
+
+    it('offers no code once the last number is on an item', async () => {
+      const account = await insertAccount(db, 'MX');
+      const client = await insertClient(db, account, 'JR');
+      await createInventoryItem(db, account, {
+        ownership: 'client',
+        client_id: client,
+        client_code: 'JR999998',
+      });
+      expect(await insertClientItem(db, account, client)).toBe('JR999999');
+      expect(
+        (await nextClientCodes(db, account, [{ id: client, code_letters: 'JR' }])).has(client),
+      ).toBe(false);
+      await expect(
+        db.transaction().execute((trx) => allocateClientCode(trx, account, client)),
+      ).rejects.toBeInstanceOf(ClientCodeAllocationError);
     });
 
     it('passes over a code an item already has under letters from before', async () => {

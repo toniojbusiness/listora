@@ -12,7 +12,8 @@ features on top of them have their own docs: [pickups.md](pickups.md) (the 90-da
 [consignment.md](consignment.md) (the split, statements, payouts), [backups.md](backups.md),
 [client-updates.md](client-updates.md), and [offline.md](offline.md).
 
-Code: `packages/db/src/client-codes.ts` (the number and code allocators),
+Code: `packages/db/src/client-codes.ts` (the number allocator, the next code, and the code
+allocator),
 `apps/api/src/clients` (routes, repository, the word checks in `letters.ts`, an item's owner in
 `owner.ts`, the signed agreement in `agreement.ts` and `agreement-routes.ts`), the owner fields
 of `apps/api/src/items` and `apps/api/src/batches`, and a listing's
@@ -188,10 +189,10 @@ An item has two codes.
 
 How an item gets its client code:
 
-- **A new item of a client** takes the client's next code in the transaction that creates it, so
-  the items of a bag get consecutive codes in the order they are added.
+- **A new item of a client** takes the client's [next code](#the-next-code) in the transaction
+  that creates it, so the items of a bag get consecutive codes in the order they are added.
 - **An imported item of a client** keeps the code its listing shows, exactly as written there;
-  the client's counter continues after the highest one seen. A listing whose code another item
+  the client's next code is then the one after the highest its items have. A listing whose code another item
   already has makes a client's item without a code, which leads the client's lists as one that
   needs the seller ([imports.md](imports.md#whose-the-item-is)).
 - **An existing item moved to a client** has no code until the seller gives it one:
@@ -200,8 +201,8 @@ How an item gets its client code:
   first for a whole selection, in the order the items are named.
 - **A typed code** must be in the client's own letters. It is stored one way, so `jr 44`,
   `JR-044`, and `JR0044` are all `JR044`. A code another item has is `409 already_exists`. The
-  client's counter then continues after the highest number used: after typing `JR044`, the next
-  code is `JR045`.
+  client's next code then follows the highest number its items have: after typing `JR044` on
+  the item with the highest code, the next code is `JR045`.
 - **Moving an item** to the seller's own or to another client takes away the code, pickup, and
   returned date it had from its former client. Within its client it keeps them, and takes the
   named pickup when one is named.
@@ -209,11 +210,41 @@ How an item gets its client code:
   `JR044`). Codes already on items stay. If another client later takes the old letters, the
   allocator passes over any code an item still has.
 
-The allocator (`allocateClientCode`) is modeled on the SKU allocator: it locks the client's row
-until the transaction ends, so one client's codes are handed out one after another, and a
-rollback returns the number. Every route that changes a client's codes takes that client's row
-lock first, then its items' locks in id order. The partial unique index on
-`(account_id, client_code)` has the last word when two requests race.
+### The next code
+
+A client's next code ("Next code" on the client's page, `Client.nextCode`) is the client's
+letters and **the number after the highest one on the client's items' codes**, whatever became
+of those items: for sale, sold, shipped, archived, or given back all count, and so does a code
+given under letters the client had before. A client whose items have no code starts at `001`.
+
+- **It is worked out from the items, and stored nowhere** (`nextClientCodes` in
+  `packages/db/src/client-codes.ts`). So it cannot run ahead of the codes the seller has: a
+  code that leaves its item is the next code again when it was the highest. That happens when
+  the item is moved to the seller's own or to another client, when it is deleted, and when it
+  is given another code. A code that leaves from the middle leaves a gap, which nothing fills.
+- **A code typed ahead is followed while an item has it.** Typing `JR200` on an item makes the
+  next code `JR201`; giving that item `JR068` instead makes it `JR069`. Edit client has no field
+  for the next code, so a code on an item is the only way the seller sets a number herself.
+- **A code already in use is never offered.** The next code passes over a code an item of the
+  account has (typed under letters the client had before, or by a client who had these letters
+  before), and a code a listing still carries as its reference
+  ([The code in a listing](#the-code-in-a-listing)): a listing posted as `JR067` keeps that
+  line on the marketplace after its item lost the code, and the scripts would take another
+  item's `JR067` for it.
+- **What the page shows is what the next item takes.** `listClients`, `getClient`, and the
+  allocator (`allocateClientCode`) all read `nextClientCodes`, so they never differ. The
+  allocator locks the client's row until the transaction ends, so one client's codes are handed
+  out one after another, and a code that never reaches an item (a rollback) is given out again.
+  Every route that changes a client's codes takes that client's row lock first, then its items'
+  locks in id order. The partial unique index on `(account_id, client_code)` has the last word
+  when two requests race.
+
+Until 2026-12-16 the next code was a number stored on the client (`client.next_code_number`)
+that only counted up: every code given out or typed moved it on, and nothing moved it back. So
+after 38 items took a client's next codes and were then moved to another client, the page
+showed `JR106` as the next code while the client's highest code was `JR067`. Nothing reads or
+writes that column now; it stays in the table until a later migration drops it, so the server
+from before the change keeps working through a deploy.
 
 ### The code in a listing
 
@@ -395,8 +426,16 @@ so a seeded item is a client's and has its code.
 
 - `packages/db/src/client-codes.test.ts` and `client-codes.int.test.ts`: the code's format, codes
   `JR001` to `JR1001` without a gap, concurrent creates, a rollback returning its number, codes
-  typed by hand, numbers never reused, and the constraints (letters and codes unique in an
-  account, another account's client and another client's pickup refused).
+  typed by hand, the highest code given out again once it left its item, a long run of codes
+  in use and a listing's reference passed over, the last number, and the constraints (letters
+  and codes unique in an account, another account's client and another client's pickup
+  refused).
+- `apps/api/src/clients/next-code.int.test.ts`, every call one the installed iPad app makes: 67
+  items given the codes written down, 38 more given the next codes and then moved to another
+  client, after which the next code is `JR068` and the next item takes it; one code taken back
+  by a move to My own, a move to another client, a delete, and a lower code typed; a code on a
+  sold, shipped, archived, or given-back item still counting; a code in use never offered; and
+  an account whose stored number ran ahead reading right with no client or item rewritten.
 - `apps/api/src/clients/letters.test.ts`: names, letters, phone and email checks, the suggested
   letters, a typed code stored one way.
 - `apps/api/src/clients/clients.int.test.ts`: two clients with the same letters refused, numbers
@@ -449,12 +488,14 @@ so a seeded item is a client's and has its code.
 
 ## Data
 
-Migrations `20261214013633_clients` and `20261214060809_client_agreement`.
+Migrations `20261214013633_clients`, `20261214060809_client_agreement`, and
+`20261216224308_listing_reference_index` (an index for looking up a listing's reference; no row
+changes).
 
 - `client_sequence`: the number an account's next client takes (`allocateClientNumber`); a row
   appears with the account's first client.
 - `client`: `number` (unique in the account), `name`, `code_letters` (2 to 4 capitals, unique in
-  the account), `next_code_number` (one past the highest code number used), `color` (one of
+  the account), `next_code_number` (no longer read or written, see [The next code](#the-next-code)), `color` (one of
   `CLIENT_COLORS`), `phone`, `email`, `update_cadence` (`CLIENT_UPDATE_CADENCES`), `payout_label`,
   and `payout_handle` (only with a label). `details_needed` is set for a client the import
   made, and `sales_count_from` with `sales_count_from_day` for a client whose sales count from
@@ -509,6 +550,12 @@ commit the result; never merge generated files by hand.
   ([The order of a page](#the-order-of-a-page) says what the app needs).
 - **The item counts.** "12 items" counts sold and given-back items too. Saying "3 for sale, 9
   sold" needs the counts split in `Client` and `listClients` and new words in both apps.
+- **The unused column.** `client.next_code_number` is no longer read or written
+  ([The next code](#the-next-code)). Drop it in a migration of its own once no server from
+  before 2026-12-16 can still be running.
+- **The apps' test fakes.** `FakeClientsService` (iPad) and `fake-server.ts` (web) still count a
+  client's next code up and never back. No test of theirs takes a code back, so they pass;
+  bring them in line with the server when either app is next changed.
 
 - **The Depop API adapter** (dormant until Depop grants access) names a listing after the code in
   its content, and Depop never takes a name twice. A client code can be typed again after its

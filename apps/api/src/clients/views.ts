@@ -14,8 +14,15 @@ import {
   type ClientRow,
 } from './repository.ts';
 
-/** The contract's `Client` for a row and how many items it has. */
-export function clientView(row: ClientRow, itemCount: number): Client {
+/**
+ * The contract's `Client` for a row, how many items it has, and the code its next item takes
+ * (`nextClientCodes`; none once the client's numbers are used up).
+ */
+export function clientView(
+  row: ClientRow,
+  itemCount: number,
+  nextCode: string | undefined,
+): Client {
   return {
     id: row.id,
     number: row.number,
@@ -34,12 +41,10 @@ export function clientView(row: ClientRow, itemCount: number): Client {
           },
         }),
     itemCount,
-    // An item may hold this very code (typed under letters the client had before); the
-    // allocator then passes it over, so this is the code to expect, not a promise.
-    nextCode: formatClientCode(
-      row.code_letters,
-      Math.min(row.next_code_number, MAX_CLIENT_CODE_NUMBER),
-    ),
+    // The code after the highest one the client's items have, which is the one the allocator
+    // gives out. A client whose numbers are used up has none to offer; the contract needs a
+    // code, so it shows the last one.
+    nextCode: nextCode ?? formatClientCode(row.code_letters, MAX_CLIENT_CODE_NUMBER),
     ...(row.details_needed ? { needsDetails: true } : {}),
     ...(row.sales_count_from_day === null
       ? {}

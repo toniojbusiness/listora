@@ -562,9 +562,9 @@ describe('clients (real Postgres)', () => {
       expect(mine.body.data[0]?.clientCode).toBeUndefined();
       expect(mine.body.data[0]?.client).toBeUndefined();
 
-      // FR001 went with the move; the counter does not go back for it.
+      // FR001 went with the move, so no item of the client has it: it is the next code again.
       const again = await newItem('Next of from', { ownership: 'client', clientId: from.id });
-      expect(again.clientCode).toBe('FR002');
+      expect(again.clientCode).toBe('FR001');
     });
 
     it('gives a moved bag consecutive codes in the order named, and refuses unknown items', async () => {

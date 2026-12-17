@@ -198,8 +198,9 @@ arrives as the seller's own, and the seller moves it to its client by hand.
 `ownerByCode` (`owner.ts`) decides it when an item is made, in the transaction that makes it:
 
 - **A code**: the item is the client's whose letters the code has, with exactly that code. The
-  client's counter moves past the number, so a code Listora gives out later never repeats one
-  a listing already shows.
+  client's next code follows the highest one its items have
+  ([clients.md](clients.md#the-next-code)), so a code Listora gives out later never repeats
+  one an item took from its listing.
 - **No client with those letters**: the import makes one (`clientForLetters` in `clients.ts`).
   It has only what the code says of it: the letters, which also stand in for its name until
   the seller says who it is (`details_needed`, `Client.needsDetails`). Listora never guesses a
@@ -227,8 +228,8 @@ What the seller set up stays as it is. An import decides whose an item is only w
 the item; it never changes one Listora already has:
 
 - **Her clients.** A code whose letters a client of hers has uses that client: never a second
-  one, and nothing of the client changes but its counter, which only goes up, past a number a
-  listing shows.
+  one, and nothing of the client changes. Its next code follows the highest code its items
+  have, the imported one included.
 - **Her sorting and her codes.** An item she sorted to a client or to her own stock, and a code
   she typed, are never moved, replaced, or cleared: not when its listing is read again
   (whatever its text says by then), not when a listing of it on another marketplace joins it

@@ -9,7 +9,7 @@ import {
   ClientCodeAllocationError,
   clientCodeTaken,
   inTransaction,
-  noteClientCodeUsed,
+  nextClientCodes,
   type ClientColor,
   type DbExecutor,
   type DbTransaction,
@@ -93,18 +93,19 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
 
   contractRoute(app, deps, 'listClients', async ({ tenant, db }) => {
     const rows = await listClientRows(db, tenant);
-    const [counts, others] = await Promise.all([
+    const [counts, others, nextCodes] = await Promise.all([
       clientItemCounts(
         db,
         tenant,
         rows.map((row) => row.id),
       ),
       ownershipCounts(db, tenant),
+      nextClientCodes(db, tenant.accountId, rows),
     ]);
     return {
       status: 200,
       body: {
-        data: rows.map((row) => clientView(row, counts.get(row.id) ?? 0)),
+        data: rows.map((row) => clientView(row, counts.get(row.id) ?? 0, nextCodes.get(row.id))),
         unsortedItemCount: others.unsorted,
         ownItemCount: others.own,
       },
@@ -123,7 +124,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
       }
       await refuseTakenLetters(trx, tenant, values.code_letters);
       const row = await insertClient(trx, tenant, values).catch(translateClientWriteError);
-      return { status: 201, body: clientView(row, 0) };
+      return { status: 201, body: await clientWithCount(trx, tenant, row) };
     }),
   );
 
@@ -330,9 +331,6 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
           ...ownerColumnsOf(item),
           client_code: code,
         }).catch(translateCodeWriteError);
-        if (body.code !== undefined) {
-          await noteClientCodeUsed(trx, tenant.accountId, client.id, code);
-        }
         await followItemReferences(trx, tenant, [item.id]);
         await writeAudit(trx, tenant, {
           itemId: item.id,
@@ -347,9 +345,13 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
   );
 }
 
+/** The client with how many items it has and the code its next item takes. */
 async function clientWithCount(db: DbExecutor, tenant: Tenant, row: ClientRow) {
-  const counts = await clientItemCounts(db, tenant, [row.id]);
-  return clientView(row, counts.get(row.id) ?? 0);
+  const [counts, nextCodes] = await Promise.all([
+    clientItemCounts(db, tenant, [row.id]),
+    nextClientCodes(db, tenant.accountId, [row]),
+  ]);
+  return clientView(row, counts.get(row.id) ?? 0, nextCodes.get(row.id));
 }
 
 /** The request's values as stored, or `422` naming every field that can't be saved. */

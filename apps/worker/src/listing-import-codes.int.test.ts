@@ -20,7 +20,7 @@ import {
   standInProfile,
 } from '@listora/automation';
 import { LocalTokenVault, SessionVault } from '@listora/connections';
-import { createInventoryItem } from '@listora/db';
+import { createInventoryItem, nextClientCodes } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import { startListingImport } from '@listora/imports';
 import { createLogger } from '@listora/shared';
@@ -219,15 +219,19 @@ describe('importing listings with client codes (processes, the fake Depop site)'
     ]);
     const clients = await database.db
       .selectFrom('client')
-      .select(['number', 'name', 'code_letters', 'details_needed', 'next_code_number'])
+      .select(['id', 'number', 'name', 'code_letters', 'details_needed'])
       .where('account_id', '=', accountId)
       .orderBy('number')
       .execute();
-    // JR came from the earlier item, TW from the import; each counter is past its highest code.
-    expect(clients).toEqual([
-      { number: 1, name: 'JR', code_letters: 'JR', details_needed: true, next_code_number: 4 },
-      { number: 2, name: 'TW', code_letters: 'TW', details_needed: true, next_code_number: 15 },
+    // JR came from the earlier item, TW from the import.
+    expect(clients).toMatchObject([
+      { number: 1, name: 'JR', code_letters: 'JR', details_needed: true },
+      { number: 2, name: 'TW', code_letters: 'TW', details_needed: true },
     ]);
+    expect(clients).toHaveLength(2);
+    // Each client's next code is the one after its highest code.
+    const next = await nextClientCodes(database.db, accountId, clients);
+    expect(clients.map((client) => next.get(client.id))).toEqual(['JR004', 'TW015']);
     // Every listing came in with its photo, fetched from the fake Depop's image CDN.
     const photos = await database.db
       .selectFrom('photo')
