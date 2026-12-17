@@ -215,6 +215,31 @@ struct SaleEditModelTests {
     }
 
     @Test
+    func `the sale's history is its own changes, newest first, and only once she corrected a figure`() {
+        func entry(_ id: String, _ kind: Schemas.KnownActivityKind, _ title: String) -> Schemas.ActivityEntry {
+            .init(
+                id: id,
+                at: Self.soldAt,
+                kind: .init(value1: kind),
+                source: .init(value1: .you),
+                outcome: .init(value1: .info),
+                title: title,
+            )
+        }
+        var explanation = saleExplanation()
+        explanation.entries = [
+            entry("item:2", .item, "You changed the fees from $5.50 to $6.10"),
+            entry("package:1", .package, "Packed with the label ending 8490"),
+            entry("sale_check:1", .saleCheck, "Checked Depop for sales"),
+            entry("item:1", .item, "Sold on Depop"),
+        ]
+        // A sale as it was recorded shows no history: when it sold is already on the screen.
+        #expect(SaleFigureWords.history(of: explanation, sale: Self.sale()).isEmpty)
+        let corrected = SaleFigureWords.history(of: explanation, sale: Self.sale(corrected: [.fees]))
+        #expect(corrected.map(\.title) == ["You changed the fees from $5.50 to $6.10", "Sold on Depop"])
+    }
+
+    @Test
     func `a fee line says whose it is: Listora's estimate, the shop's, or hers once corrected`() throws {
         let estimated = Self.sale()
         #expect(try SaleFigureWords.feeNote(#require(estimated.fees?.first), of: estimated) == "Estimated")

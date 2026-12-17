@@ -130,19 +130,20 @@ struct SaleDetailView: View {
     private func money(of sale: Sale) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MoneySection(sale: sale, isSplitWithClient: saleSplit != nil && sale.hasClientItem)
-            if let saleSplit {
-                // Typing the site's payout there changes the sale's own fees, shown above.
-                saleSplit.section(SaleSplitRequest(sale: sale)) {
-                    Task { await model.load() }
-                }
-            }
-            if let sale = model.sale, let note = SaleFigureWords.note(for: sale) {
+            // Whose the figures above are: the shop's, or the ones she corrected.
+            if let note = SaleFigureWords.note(for: sale) {
                 Text(note)
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, Spacing.sm)
                     .accessibilityIdentifier("sale.figures")
+            }
+            if let saleSplit {
+                // Typing the site's payout there changes the sale's own fees, shown above.
+                saleSplit.section(SaleSplitRequest(sale: sale)) {
+                    Task { await model.load() }
+                }
             }
         }
     }
@@ -180,6 +181,10 @@ struct SaleDetailView: View {
                 }
                 if let explanation = model.explanation {
                     FoundSection(explanation: explanation)
+                    let history = SaleFigureWords.history(of: explanation, sale: sale)
+                    if !history.isEmpty {
+                        SaleHistorySection(entries: history)
+                    }
                 }
             }
             .padding(Spacing.md)

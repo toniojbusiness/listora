@@ -23,6 +23,14 @@ enum SaleFigureWords {
         return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
+    /// The sale's history to show: the changes to the sale itself (the sale, each correction),
+    /// newest first as the server sends them. Empty until she corrected a figure: a sale as it
+    /// was recorded has no history to read beyond when it sold, which the screen already says.
+    static func history(of explanation: SaleExplanation, sale: Sale) -> [Components.Schemas.ActivityEntry] {
+        guard sale.correctedFigures?.isEmpty == false else { return [] }
+        return explanation.entries.filter { $0.kind.value1 == .item }
+    }
+
     /// Whose a fee line is, under its amount: Listora's estimate, hers once she corrected the
     /// fees, or the shop's.
     static func feeNote(_ fee: Components.Schemas.FeeLine, of sale: Sale) -> String {
