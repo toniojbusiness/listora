@@ -11,6 +11,14 @@ protocol StatementState {
     var payout: StatementPayout? { get }
 }
 
+extension SaleSplit {
+    /// What the split calls the payout kept for the sale: the one she typed, or, once she
+    /// corrected the sale's fees instead, the payout those fees come to.
+    var sitePayoutLabel: String {
+        sitePayoutFromFees == true ? "Payout after the fees you corrected" : "Payout you typed"
+    }
+}
+
 extension ClientStatement: StatementState {}
 extension StatementSummary: StatementState {}
 

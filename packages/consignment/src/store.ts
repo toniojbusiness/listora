@@ -281,6 +281,37 @@ export async function findSitePayout(
 /** What the sale's fee line says when the seller typed the payout the marketplace showed. */
 export const SITE_PAYOUT_FEE_DESCRIPTION = 'Fees, from the payout you typed';
 
+/** The payout kept for a sale, and which of the two things the seller did last to give it. */
+export interface KeptSitePayout {
+  payoutCents: number;
+  /**
+   * True when she corrected the sale's fees (`keepCorrectedFees`) and the payout is what they
+   * come to; false when she typed the payout itself (`saveSitePayout`). The sale's fee line
+   * says which: each of the two writes its own.
+   */
+  fromCorrectedFees: boolean;
+}
+
+/** The payout kept for a sale while it is the sale's fees, with where it came from. */
+export async function findKeptSitePayout(
+  db: DbExecutor,
+  accountId: string,
+  saleId: string,
+): Promise<KeptSitePayout | undefined> {
+  const row = await db
+    .selectFrom('consignment_site_payout as payout')
+    .innerJoin('fee_line', 'fee_line.id', 'payout.fee_line_id')
+    .select(['payout.payout_cents', 'fee_line.description'])
+    .where('payout.account_id', '=', accountId)
+    .where('payout.sale_id', '=', saleId)
+    .executeTakeFirst();
+  if (row === undefined) return undefined;
+  return {
+    payoutCents: row.payout_cents,
+    fromCorrectedFees: row.description !== SITE_PAYOUT_FEE_DESCRIPTION,
+  };
+}
+
 export interface SitePayout {
   /** The payout the marketplace showed for the whole order. */
   payoutCents: number;

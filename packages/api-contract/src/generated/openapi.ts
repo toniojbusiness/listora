@@ -10625,8 +10625,17 @@ export interface components {
         SaleSplit: {
             saleId: components["schemas"]["Id"];
             lines: components["schemas"]["ConsignmentLine"][];
-            /** @description The payout the seller typed for the order, when they did. */
+            /**
+             * @description The payout the seller typed for the order, when they did; or, with `sitePayoutFromFees`,
+             *     the payout the fees she corrected come to.
+             */
             sitePayout?: components["schemas"]["Money"];
+            /**
+             * @description True when `sitePayout` is what the buyer paid less the fees the seller corrected
+             *     (`correctSale`), not a payout she typed: the app then says so, and does not call it a
+             *     payout she typed. Absent otherwise.
+             */
+            sitePayoutFromFees?: boolean;
             /** @description True while a line is from estimated fees; the app asks for the payout the site showed. */
             sitePayoutNeeded: boolean;
             /**

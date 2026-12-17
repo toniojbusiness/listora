@@ -18,6 +18,7 @@ import {
   rateText,
   restockPace,
   restocksText,
+  sitePayoutLabel,
   standing,
 } from './words.ts';
 
@@ -138,4 +139,10 @@ test("supplies and payday in words; every count is the server's", () => {
   expect(paydayEstimatedText(2)).toBe(
     '2 sold items still have estimated fees. Type the payout each site showed before paying.',
   );
+});
+
+test('the split’s payout is called typed, or what her corrected fees come to, as the server says', () => {
+  expect(sitePayoutLabel({})).toBe('Payout you typed');
+  expect(sitePayoutLabel({ sitePayoutFromFees: false })).toBe('Payout you typed');
+  expect(sitePayoutLabel({ sitePayoutFromFees: true })).toBe('Payout after the fees you corrected');
 });

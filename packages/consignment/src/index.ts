@@ -40,6 +40,8 @@ export {
   deleteSitePayout,
   deleteTerms,
   EstimatedLineError,
+  findKeptSitePayout,
+  type KeptSitePayout,
   findSitePayout,
   insertTerms,
   keepCorrectedFees,

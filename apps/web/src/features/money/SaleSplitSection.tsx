@@ -31,6 +31,7 @@ import {
   marketplaceName,
   paidWithText,
   rateText,
+  sitePayoutLabel,
   type ConsignmentLine,
 } from './words.ts';
 
@@ -149,7 +150,7 @@ export function SaleSplitSection({ saleId }: { readonly saleId: string }) {
           </ul>
           {split.sitePayout === undefined ? null : (
             <Facts layout="split">
-              <Fact label="Payout you typed" rule>
+              <Fact label={sitePayoutLabel(split)} rule>
                 <Money amount={split.sitePayout} />
                 {split.sitePayoutAllowed ? (
                   <Button variant="tertiary" onClick={type}>
