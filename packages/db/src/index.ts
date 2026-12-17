@@ -10,6 +10,7 @@ export {
   allocateClientNumber,
   CLIENT_CODE_LETTERS_PATTERN,
   CLIENT_CODE_PATTERN,
+  clientCodeHolders,
   clientCodeTaken,
   ClientCodeAllocationError,
   followItemCodes,
@@ -21,7 +22,7 @@ export {
   nextClientCodes,
   parseClientCode,
 } from './client-codes.ts';
-export type { ClientCodeOwner } from './client-codes.ts';
+export type { ClientCodeHolder, ClientCodeOwner } from './client-codes.ts';
 export {
   ClientSalesFromError,
   listClientSalesFrom,

@@ -16,7 +16,14 @@
 import { sql } from 'kysely';
 
 import type { DbExecutor, DbTransaction } from './database.ts';
-import { CLIENT_COLORS, type ClientColor } from './values.ts';
+import {
+  CLIENT_COLORS,
+  type ClientColor,
+  type ItemOwnership,
+  type ItemStatus,
+  type ListingStatus,
+  type Marketplace,
+} from './values.ts';
 
 /** The letters a client's codes start with: 2 to 4 capitals. */
 export const CLIENT_CODE_LETTERS_PATTERN = /^[A-Z]{2,4}$/;
@@ -191,6 +198,157 @@ async function clientCodesInUse(
     ...items.flatMap((row) => row.client_code ?? []),
     ...listings.flatMap((row) => row.external_sku ?? []),
   ]);
+}
+
+/**
+ * Where one code number of a client's letters is held (`clientCodeHolders`). It carries the
+ * number and what kind of thing holds it, and nothing of the thing itself: no title, text,
+ * name, or price.
+ */
+export type ClientCodeHolder =
+  | {
+      /** An item of the client has the code. */
+      readonly held: 'item';
+      readonly number: number;
+      /** The code is under letters the client had before, not the ones it has now. */
+      readonly formerLetters: boolean;
+      readonly status: ItemStatus;
+      /** The status an archived item had before. */
+      readonly statusBefore: ItemStatus | null;
+      /** The item was given back to its client. */
+      readonly returned: boolean;
+    }
+  | {
+      /** An item that is not the client's has a code in the client's letters. */
+      readonly held: 'other_item';
+      readonly number: number;
+      readonly status: ItemStatus;
+      /** The number of the client whose item it is. */
+      readonly clientNumber: number | null;
+    }
+  | {
+      /** No item has the code; a listing carries it as its reference (`external_sku`). */
+      readonly held: 'listing';
+      readonly number: number;
+      readonly marketplace: Marketplace;
+      readonly listingStatus: ListingStatus;
+      /** Whether a marketplace listing was ever named for it. */
+      readonly posted: boolean;
+      /** The item the listing is of. */
+      readonly item: {
+        readonly ownership: ItemOwnership;
+        /** It is an item of this client. */
+        readonly sameClient: boolean;
+        readonly status: ItemStatus;
+        /** The number of the code the item has now, in whatever letters. */
+        readonly codeNumber: number | null;
+      };
+    };
+
+/**
+ * Everything that holds a code of the client, which is everything its next code looks at
+ * (`nextClientCodes`): the codes on the client's own items, whose highest number the next code
+ * comes after; the codes in the client's letters on items that are not the client's; and the
+ * codes in the client's letters that no item has and a listing still carries as its reference.
+ * The last two are passed over when the next code reaches them. Ordered by number.
+ *
+ * For the operator's read (`npm run admin -- client-codes`), which shows where a next code
+ * that looks too high comes from.
+ */
+export async function clientCodeHolders(
+  executor: DbExecutor,
+  accountId: string,
+  client: ClientCodeOwner,
+): Promise<ClientCodeHolder[]> {
+  if (!CLIENT_CODE_LETTERS_PATTERN.test(client.code_letters)) return [];
+  // A whole code in the client's letters (`CLIENT_CODE_PATTERN`), as the next code offers them.
+  const ofLetters = `^${client.code_letters}([0-9]{3}|[1-9][0-9]{3,5})$`;
+  const number = (code: string): number => Number(/[0-9]+$/.exec(code)?.[0]);
+  const [own, others, listings] = await Promise.all([
+    executor
+      .selectFrom('inventory_item')
+      .select(['client_code', 'status', 'pre_archive_status', 'returned_on'])
+      .where('account_id', '=', accountId)
+      .where('client_id', '=', client.id)
+      .where('client_code', 'is not', null)
+      .execute(),
+    executor
+      .selectFrom('inventory_item as item')
+      .leftJoin('client as owner', (join) =>
+        join
+          .onRef('owner.account_id', '=', 'item.account_id')
+          .onRef('owner.id', '=', 'item.client_id'),
+      )
+      .select(['item.client_code', 'item.status', 'owner.number as client_number'])
+      .where('item.account_id', '=', accountId)
+      .where((eb) =>
+        eb.or([eb('item.client_id', 'is', null), eb('item.client_id', '<>', client.id)]),
+      )
+      .where(sql<boolean>`item.client_code ~ ${ofLetters}`)
+      .execute(),
+    executor
+      .selectFrom('marketplace_listing as listing')
+      .innerJoin('inventory_item as item', (join) =>
+        join
+          .onRef('item.account_id', '=', 'listing.account_id')
+          .onRef('item.id', '=', 'listing.item_id'),
+      )
+      .select([
+        'listing.external_sku',
+        'listing.marketplace',
+        'listing.status as listing_status',
+        'listing.external_listing_id',
+        'listing.pending_external_listing_id',
+        'item.ownership',
+        'item.client_id',
+        'item.status as item_status',
+        'item.client_code',
+      ])
+      .where('listing.account_id', '=', accountId)
+      .where(sql<boolean>`listing.external_sku ~ ${ofLetters}`)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('inventory_item as holder')
+              .select('holder.id')
+              .whereRef('holder.account_id', '=', 'listing.account_id')
+              .whereRef('holder.client_code', '=', 'listing.external_sku'),
+          ),
+        ),
+      )
+      .execute(),
+  ]);
+  const holders: ClientCodeHolder[] = [
+    ...own.map((row) => ({
+      held: 'item' as const,
+      number: number(row.client_code ?? ''),
+      formerLetters: !new RegExp(ofLetters).test(row.client_code ?? ''),
+      status: row.status,
+      statusBefore: row.pre_archive_status,
+      returned: row.returned_on !== null,
+    })),
+    ...others.map((row) => ({
+      held: 'other_item' as const,
+      number: number(row.client_code ?? ''),
+      status: row.status,
+      clientNumber: row.client_number,
+    })),
+    ...listings.map((row) => ({
+      held: 'listing' as const,
+      number: number(row.external_sku ?? ''),
+      marketplace: row.marketplace,
+      listingStatus: row.listing_status,
+      posted: row.external_listing_id !== null || row.pending_external_listing_id !== null,
+      item: {
+        ownership: row.ownership,
+        sameClient: row.client_id === client.id,
+        status: row.item_status,
+        codeNumber: row.client_code === null ? null : number(row.client_code),
+      },
+    })),
+  ];
+  return holders.sort((a, b) => a.number - b.number);
 }
 
 /**
