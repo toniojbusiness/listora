@@ -288,7 +288,10 @@ describe('a next code higher than she expects (real Postgres)', () => {
       // The highest code on her items is 001, and the next code is 003: 002 is passed over.
       expect(await getClient(client.id)).toMatchObject({
         nextCode: `${client.codeLetters}003`,
-        nextCodeNote: `${client.codeLetters}002 is already in use, so the next code is ${client.codeLetters}003.`,
+        nextCodeNote:
+          `${client.codeLetters}002 is not on any item, but a listing in your shops still shows it, ` +
+          `so the next code is ${client.codeLetters}003. Change the code on that listing in the ` +
+          "shop's app and it is free again.",
       });
       expect(await heldAbove(client, 1)).toMatchObject([
         {

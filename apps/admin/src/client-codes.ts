@@ -131,9 +131,19 @@ function whereHeld(holder: ClientCodeHolder): string {
         holder.item.codeNumber === null
           ? 'which has no code'
           : `whose code number is ${String(holder.item.codeNumber)}`;
+      // Depop's read is kept without the code line, so its kept text says nothing of it.
+      const text =
+        holder.marketplace === 'depop'
+          ? ''
+          : holder.lastReadShowedCode === null
+            ? ', no read of it kept'
+            : holder.lastReadShowedCode
+              ? ', its text showed the code at the last read'
+              : ', its text did not show the code at the last read';
       return (
         `${MARKETPLACE_NAMES[holder.marketplace]} listing, ${holder.listingStatus}, ` +
-        `${holder.posted ? 'posted' : 'never posted'}; of ${item} (${holder.item.status}), ${code}`
+        `${holder.posted ? 'with its id on the shop' : 'with no id on the shop'}${text}; ` +
+        `of ${item} (${holder.item.status}), ${code}`
       );
     }
   }
