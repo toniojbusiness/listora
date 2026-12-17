@@ -1,4 +1,4 @@
-import { isAutomatedMarketplace } from '@listora/automation';
+import { changeLimits, isAutomatedMarketplace } from '@listora/automation';
 import { PRICE_DROPS_SCHEDULE, PRICE_DROPS_TASK, runPriceDrops } from '@listora/price-drops';
 
 import type { WorkerFeature } from '../features.ts';
@@ -22,7 +22,9 @@ export const feature: WorkerFeature = {
             adapters,
             limits: (marketplace) =>
               isAutomatedMarketplace(marketplace)
-                ? config.automation.profiles[marketplace].limits
+                ? // Of the changes, not of the runs: where the runs were raised for reading
+                  // (Depop, Poshmark), Listora's own changes keep the pace they had.
+                  changeLimits(config.automation.profiles[marketplace].limits)
                 : undefined,
             logger,
           });

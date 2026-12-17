@@ -1076,6 +1076,8 @@ export interface AutomationRunTable {
   /**
    * A phone call on a session the phone is already in (a send's read-back): the same visit as
    * the run's first call, so the seller's share of runs and the pause count only first calls.
+   * Also a later page of a read of the seller's listings where that read is one visit (Depop,
+   * Poshmark): no run of its own, started after the pause between pages.
    */
   continues_session: Generated<boolean>;
   created_at: CreatedAt;

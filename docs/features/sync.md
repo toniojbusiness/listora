@@ -8,14 +8,15 @@ Listora reads its marketplaces' sales and listings again every 10 to 15 minutes 
 asked ([While the app stays open](#while-the-app-stays-open)), so a sale made meanwhile shows on
 its own.
 
-| Where                                                              | What                                                               |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `apps/api/src/sync/`                                               | `requestSync` and `getSyncStatus`: the checks asked for, the words |
-| `packages/automation/src/sale-checks/schedule.ts`, `offers/`       | The sale check and offer read a sync asks for                      |
-| `packages/automation/src/phone/open-app-reads.ts`, `dispatch.ts`   | The reads asked of a device whose app stays open, and their rule   |
-| `packages/automation/src/adapter/run-budget.ts`                    | Who may use which part of a marketplace's runs                     |
-| `SyncFeature` (iOS): `SyncModel`, `SyncIndicator`, `SyncNowButton` | The indicator, Sync now, the sync on opening the app               |
-| `Core/Sync/MarketplaceSync.swift`                                  | What Today, Sales, and Link accounts use of the sync               |
+| Where                                                                 | What                                                               |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `apps/api/src/sync/`                                                  | `requestSync` and `getSyncStatus`: the checks asked for, the words |
+| `packages/automation/src/sale-checks/schedule.ts`, `offers/`          | The sale check and offer read a sync asks for                      |
+| `packages/automation/src/phone/open-app-reads.ts`, `dispatch.ts`      | The reads asked of a device whose app stays open, and their rule   |
+| `packages/automation/src/adapter/run-budget.ts`                       | Who may use which part of a marketplace's runs                     |
+| `packages/automation/src/profiles.ts` (`READING_LIMITS`, `LIST_READ`) | The runs, the changes among them, and a list read as one visit     |
+| `SyncFeature` (iOS): `SyncModel`, `SyncIndicator`, `SyncNowButton`    | The indicator, Sync now, the sync on opening the app               |
+| `Core/Sync/MarketplaceSync.swift`                                     | What Today, Sales, and Link accounts use of the sync               |
 
 ## What a sync reads
 
@@ -103,7 +104,7 @@ The rules:
   like any other, and nothing here can change a marketplace.
 - **The interval** is one value, `OPEN_APP_READ_INTERVAL_MS` (10 to 15 minutes). Long enough
   that a sale shows, and its delists start, within a quarter of an hour; no shorter because every
-  sale check is a visit in the seller's own session, one of their 30 runs an hour, and a person
+  sale check is a visit in the seller's own session, one of their runs an hour, and a person
   watching their shop does not reload its sold page more often. Each wait is drawn anew between
   the two from the connection and the time of its last read (`openAppReadDelayMs`), so shops
   whose apps opened in the same minute drift apart instead of all being read in the same one.
@@ -113,37 +114,117 @@ The rules:
 ### Inside the run limits, and behind the seller
 
 Every read is a run counted against the seller's runs per hour and per day on that marketplace
-(30 and 200 by default, [automation.md](automation.md)). The seller's own Sync now, listing
-changes, and the delists after a sale need the same runs, and a read over the limit fails where
-the seller sees it ("Couldn't check sales."). So these reads take only what is spare
-(`openAppReadsThatFit`):
+(60 and 400 on Depop and Poshmark, 30 and 200 on Mercari, [automation.md](automation.md)). The
+seller's own Sync now, listing changes, and the delists after a sale need the same runs, and a
+read over the limit fails where the seller sees it ("Couldn't check sales."). So these reads
+take only what is spare (`openAppReadsThatFit`):
 
 - **Half is never theirs.** They may fill the hour and the day only to half of the limit
-  (`OPEN_APP_RUN_SHARE`: 15 an hour, 100 a day), counting every run of the connection, the
-  seller's own included. At or above half, nothing is asked for.
+  (`OPEN_APP_RUN_SHARE`: 30 an hour and 200 a day on Depop and Poshmark), counting every run of
+  the connection, the seller's own included. At or above half, nothing is asked for.
 - **The sale check first.** It is one run, and it is what shows a sale. Six an hour at most.
-- **The listings only when the whole read fits.** A read of the listings is one run per page of
-  the shop (24 listings a page on Depop, 48 on Poshmark), as its last read took. It is asked for
-  only when all its pages fit in the half and still leave the hour's sale checks their room (and
-  half of the day's share).
+- **The listings only when the read fits** and still leaves the hour's sale checks their room
+  (and half of the day's share). On Depop and Poshmark a read of the listings is one run
+  however many pages the shop has, and its pages have bounds of their own
+  ([below](#a-read-of-the-listings-is-one-visit)). On Mercari it is one run per page (48
+  listings a page), as its last read took.
 
-What that gives on the default limits, with the app open and nothing else running:
+What that gives on Depop, with the app open and nothing else running:
 
-| Listings on Depop | Pages | Sale check         | Listings read                         |
-| ----------------- | ----- | ------------------ | ------------------------------------- |
-| up to 24          | 1     | every 10 to 15 min | with every sale check                 |
-| up to 72          | 3     | every 10 to 15 min | about every 20 minutes                |
-| up to 216         | 9     | every 10 to 15 min | about once an hour, 5 times a day     |
-| more              | 10+   | every 10 to 15 min | when the app opens or the seller asks |
+| Listings on Depop | Pages  | Sale check         | Listings read                                |
+| ----------------- | ------ | ------------------ | -------------------------------------------- |
+| up to 216         | 1 to 9 | every 10 to 15 min | with every sale check, about 50 times a day  |
+| 1,000             | 42     | every 10 to 15 min | twice an hour, 23 times a day                |
+| 1,500             | 63     | every 10 to 15 min | once an hour, 15 times a day                 |
+| 2,400             | 100    | every 10 to 15 min | once an hour (a little over), 10 times a day |
 
-Where the listings are read too, the day's half is used after about 11 hours of an app open
-without a break, and the reads rest until earlier runs are a day old; opening the app and Sync
-now read as always.
+A small shop's reads rest once the day's half is used (two runs a read, with the check of the
+listings it no longer showed, and half of the day's share kept for sale checks), a large shop's
+once the day's pages are; both until earlier runs are a day old. Opening the app and Sync now
+read as always.
 
 **Sync now beside it.** A tap never finds the limit spent by these reads: half of each limit is
 left, and every run the seller makes counts before the next read is asked for. A tap within 2
 minutes of a sale check shows what that check found instead of reading the sold page again
 (`SYNC_MIN_GAP_MS`), as a second tap always has.
+
+### A read of the listings is one visit
+
+Until 2026-12-16 every page of a read of the listings was a run of its own: 9 runs for a shop
+of 193 listings, so the read came about once an hour, and a shop above about 216 listings (10
+pages) was read only when the seller asked. A shop of a thousand (42 pages) could not be read
+whole inside an hour's 30 runs at all. The owner asked for the limit to be raised for a shop of
+more than a thousand items. Two things changed, on Depop and Poshmark:
+
+**A read is counted as what it is to the shop: one visit.** A seller who scrolls through their
+own shop makes one visit to it, however far they scroll. So the read's first page is its run
+(`laterListPage`, `phone/work.ts`): it takes its place in the seller's runs and waits out the
+pause between sessions. Every page after it continues that visit: it is no run, and nothing
+holds it back but its own pause.
+
+- **A pause between pages** (`listReadFor`), drawn anew for each page, and never shorter than
+  the pages were apart while each was a session: 5 to 20 seconds on Depop, as before (its pause
+  between sessions), and 4 to 8 on Poshmark, up from 2 to 4. Slower than a person scrolling,
+  whose shop loads a page every second or two. A Depop shop of 1,000 listings is read in about
+  nine minutes, one of 1,500 in about fourteen. Before, the pages were as far apart, and the
+  hour's runs held the read back after at most 27 of them.
+- **The pause is spent in the queue, not on the device.** Each page is still its own piece of
+  phone work, due once its pause passed (`recordImportPage`), and the device holds nothing
+  meanwhile. So whatever else waits for it goes first, as it always did between two pages: the
+  delist after a sale, a sale check, the seller's own change, an offer read. Her Sync now in
+  the middle of a long read is not refused and does not wait for the read to end.
+- **Never straight after another run.** A page that comes due while something else ran starts
+  only once the shortest pause passed since that run ended (`listPageGapLeft`), and a session
+  that follows a page keeps the pause between sessions from it (`sessionGapLeft`).
+- **One read is at most 100 pages** (`MAX_IMPORT_PAGES`): 2,400 listings on Depop, 4,800 on
+  Poshmark.
+- **The pages have their own bounds for the reads Listora starts by itself**
+  (`LIST_READ.pagesPerHour` and `pagesPerDay`: 90 an hour, 1,000 a day), since the runs no
+  longer bound them. Every page loaded counts, whoever asked for its read; the timer's read is
+  asked for only when all its pages (as the last read took) fit in what is left. So a shop of
+  1,500 listings is paged through once an hour, not continuously, and 15 times a day. A shop
+  with more pages than an hour's (above 2,160 listings) is read once the hour held none of its
+  pages. Her own Sync now is never refused by them.
+- **A check stops it where it stands.** A page that meets a CAPTCHA, a bot check, a code step,
+  or a sign-in page is handed to the seller, as any call is
+  ([phone-execution.md](phone-execution.md)). One she is not there to complete ends the read
+  with its reason: the pages before it are kept, the next page is never asked for, and nothing
+  is read around it. A sign-in she declines discards the session, and nothing more is read on
+  that shop until she links it again.
+- **Reads only.** A read-only shop ([read-only.md](read-only.md)) is read the same way, at its
+  gentler pace, and nothing here writes to a shop.
+
+**The runs were raised for reading** (`READING_LIMITS`): 60 an hour and 400 a day, from 30 and 200. The arithmetic, for a shop of 1,500 listings whose app stays open:
+
+| An hour of the timer's reads, at most                                               | Runs |
+| ----------------------------------------------------------------------------------- | ---- |
+| Sale checks, one every 10 minutes                                                   | 6    |
+| Reads of the listings (a small shop: 6; a large one is held to 1 or 2 by its pages) | 6    |
+| Checks of the listings a read no longer showed, one after each read                 | 6    |
+| **Together**                                                                        | 18   |
+
+The timer may fill half of the hour, so the hour needs 36. 60 leaves the timer 30, the delist
+after a sale 6, and the seller's own Sync nows (4 runs each: sales, offers, listings, and the
+check after them) and changes the rest. A day of 16 hours with the app open is 16 x (6 sale
+checks + 2 reads + 2 checks) = 160 runs of the timer's for that shop; half of 400 is 200, the
+160 and 40 to spare.
+
+**The changes to her shop keep the limit they had** (`changesPerHour`, `changesPerDay`: 30 and
+200). A run that is a step of a change (`isChangeRun`: a listing posted, edited, repriced,
+ended, or refreshed, with its read-backs, and an answer to an offer) also has to fit in the
+changes of the hour and the day, counted among the change runs alone. So no hour or day holds
+more changes to a shop than before: the added runs are reads. Listora's own scheduled changes
+(refreshes, price drops) take their shares of the changes, not of the runs
+([listing-refresh.md](listing-refresh.md), [price-drops.md](price-drops.md)), and keep the pace
+they had.
+
+**Mercari, eBay, and Vinted are as they were**: each page of a list is a run, 30 runs an hour
+and 200 a day (15 and 100 on Vinted), and as many changes as runs. Both are one line per
+marketplace in `profiles.ts` (`limits`, `listRead`).
+
+**The installed app needs no change.** The server decides which calls count, when a page is
+due, and which work the device is handed next; the app claims what waits, runs it, and waits
+for more, as before.
 
 ### Room for the delist after a sale
 
@@ -155,29 +236,35 @@ delist was answered `automation_paced` and waited for a run to age out, up to an
 item still for sale. An hour fills without the seller doing anything unusual: the app open (the
 timer's sale checks, to their half) and two Sync nows that each read the listings again.
 
-So the last part of each limit is closed to background work (`run-budget.ts`). Nothing is added:
-the limits are what they were, and no hour or day holds more runs than before. Only who may use
-the last runs changed.
+So the last part of each limit is closed to background work (`run-budget.ts`). The reserve adds
+no runs: it only says who may use the last ones. (The numbers below are Depop's and Poshmark's
+since their runs were raised for reading; Mercari's and eBay's are 30 and 200, with 3 and 20
+kept.)
 
-| A run for                                                                                                                                           | may fill the hour and the day to       |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| the delist after a sale (an operation whose origin is `auto_delist`)                                                                                | the limit: 30 and 200                  |
-| what the seller asked for: Sync now's sale check and offer read, post, end, price                                                                   | the limit: 30 and 200, as before       |
-| what Listora does on its own: a sale check on the timer, the pages of a listing read, a read of the sold history, a scheduled refresh, a price drop | the limit less the reserve: 27 and 180 |
+| A run for                                                                                                                                      | may fill the hour and the day to       |
+| ---------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| the delist after a sale (an operation whose origin is `auto_delist`)                                                                           | the limit: 60 and 400                  |
+| what the seller asked for: Sync now's sale check and offer read, post, end, price                                                              | the limit: 60 and 400                  |
+| what Listora does on its own: a sale check on the timer, a read of the listings, a read of the sold history, a scheduled refresh, a price drop | the limit less the reserve: 54 and 360 |
+
+A run that is a step of a change also stays inside the changes of the hour and the day (30 and
+200), by the same table: the delist and the seller's own changes to 30 and 200, Listora's own
+changes to 27 and 180, exactly what they could fill before the raise.
 
 - **The reserve is a tenth** of each limit (`AFTER_SALE_RESERVE`), rounded up and never the
-  whole limit: 3 of 30 an hour and 20 of 200 a day (2 of 15 and 10 of 100 on Vinted).
+  whole limit: 6 of 60 an hour and 40 of 400 a day on Depop and Poshmark, 3 of 30 and 20 of 200
+  on Mercari and eBay, 2 of 15 and 10 of 100 on Vinted. It grows with the limit.
 - **Why a tenth.** On the device a delist is one counted run when its read-back confirms it in
   the same visit, and two when the read-back comes later (or the step runs in the cloud). Three
   runs end three items that sold elsewhere within one full hour (a bundle), or end one and read
   it back twice more. One run would cover a single delist whose first read-back confirms, and
   nothing else.
 - **What it costs.** Nothing that had room before loses it: the timer's reads stop at half of
-  each limit (15), scheduled refreshes at half, price drops at a quarter, all under 27. Only a
-  listing read can meet the reserve, in an hour that is otherwise full. Its next page then waits
-  a minute and asks again, as it always did at the limit itself, and the read finishes once a
-  run ages out. A shop of 193 listings is 9 pages a read; with the hour's six sale checks that
-  is 15 of the 27.
+  each limit, scheduled refreshes at half of the changes, price drops at a quarter, all under
+  the nine tenths left. Only a read of the listings can meet the reserve, in an hour that is
+  otherwise full. Its first page then waits a minute and asks again, as it always did at the
+  limit itself, and the read starts once a run ages out. (On Mercari, where each page is a run,
+  every page can.)
 - **Who a run is for** is read from what Listora recorded of its work (`runUseOf`): the
   operation's origin, or why the sale check under way runs (`sale_check_run.reason`: `scheduled`
   and `retry` are the timer's; `sync`, `email`, `offer`, and `linked` were asked for). A run of
@@ -195,8 +282,8 @@ the last runs changed.
   page or one change.
 
 The seller's own runs may still use the last runs, as before. An hour that her own changes and
-Sync nows fill to the limit (30 of her own, or 3 on top of 27 of background work) leaves the
-delist the wait it had. Closing the reserve to her too is one line (`runCeiling`), and a
+Sync nows fill to the limit (30 changes of her own, or 60 runs in all) leaves the delist the
+wait it had. Closing the reserve to her too is one line (`runCeiling`), and a
 decision about her own taps ([Open items](#open-items)).
 
 ## What the seller sees
@@ -292,12 +379,13 @@ In the app (`SyncModel`):
 - While the app stays open:
   - the rule (`packages/automation/src/phone/open-app-reads.test.ts`): each wait within 10 to 15
     minutes and spread across them; what fits in half of the hour and the day, the sale check
-    first; a day of an open app for shops of 1 to 12 pages;
+    first; a day of an open app for shops of 1 to 12 pages where each page is a run;
   - the reads asked for (`open-app-reads.int.test.ts`): due once the wait passed and not before;
     nothing for a device that does not wait (never waited, waited a minute ago, a claim only,
     another device), a marketplace in the cloud, one that needs a relink, or a read that is not
     live for the seller; nothing twice; a read-only shop read like any other; the reads stop at
-    half of the hour and of the day;
+    half of the hour and of the day, on Mercari with each page a run and on Depop with a shop
+    of 1,500 listings one run;
   - end to end as the installed app (`apps/api/src/sync/open-app.int.test.ts`, the API's routes,
     the fake Depop site, the phone runtime in headless Chromium, the dispatcher on the test's
     clock, the worker's jobs): a sale made on Depop and a listing added there while the app
@@ -305,10 +393,43 @@ In the app (`SyncModel`):
     settles each as already listed, makes no second item, and leaves every item's row (its
     client, code, words, price) exactly as the seller set it; nothing for an app that was closed;
     with 12 runs an hour, the reads stop at 6 and the seller's Sync now still reads everything.
+- A read of the listings as one visit, the raised runs, and the changes kept:
+  - the rule (`open-app-reads.test.ts`): Depop and Poshmark alone; one run for a read of any
+    size; the pages held to 90 an hour and 1,000 a day, every page counted; a shop with more
+    pages than the hour's read once the hour held none; a 16-hour day of an open app for shops
+    of 24 to 2,400 listings, inside half of the runs and the pages, with every sale check made;
+  - the settings (`settings.test.ts`): the changes among a marketplace's runs and the pause
+    between pages, never more changes than runs, never pages closer than 2 seconds;
+  - on real Postgres (`run-budget.int.test.ts`): reads to 54 and 60 an hour; the changes held
+    to 30 an hour and 200 a day with 3 and 20 kept for the delist after a sale, while reads go
+    on to 60 and 400; no read counted as a change; a marketplace whose changes are its runs
+    held exactly as before; (`open-app-reads.int.test.ts`) the pages of the hour and the day
+    as the device's runs record them;
+  - on the device (`phone/work.int.test.ts`, the fake Depop site, the phone runtime): the first
+    page is the run and the second waits 5 to 20 seconds in the queue and is none; each page a
+    run where a marketplace does not read a list as one visit; the later pages of a read go on
+    in a full hour while the next read's first page is held back; a sale check and a change of
+    her own go ahead of the next page, the page starts only once its pause passed since they
+    ended, and a session after a page keeps its pause from it; a check on a later page ends
+    the read with the pages before it kept, no further page asked for, and nothing read around
+    it; a sign-in she declines on a later page discards the session and nothing more reaches
+    Depop;
+  - a shop of 1,000 listings end to end as the installed app
+    (`apps/api/src/sync/large-shop.int.test.ts`: the API's routes, the fake Depop site with 24
+    listings a page, the phone runtime in headless Chromium, the dispatcher on the test's
+    clock, the worker's jobs): the timed re-read is 42 pages and one run, every pause 5 to 20
+    seconds; a sale made on Depop after its tenth page is found by the timer's next sale
+    check, which runs ahead of the next page; her own Sync now after the twentieth page is
+    answered `syncing`, and its sale check and offer read run ahead of the next page; the read
+    settles 999 listings as already known, none new, none doubled; nothing on Depop is
+    changed; and every item, client, code, and listing she set up is exactly as she left it,
+    but the item that sold. With `LARGE_SHOP_REAL_PACE=1` it waits the re-read's pauses out as
+    the app does: on 2026-12-16 the read took 8 min 8 s (41 pauses of 5.1 to 19.3 seconds, 11.7
+    on average, and 8 seconds of page loads in all).
 - Room for the delist after a sale:
   - the rule (`packages/automation/src/adapter/run-budget.test.ts`): a tenth of every limit,
-    rounded up, never the whole of it; the limit itself unchanged for the delist and for the
-    seller; the timer's half always under the background ceiling;
+    rounded up, never the whole of it, and growing with it; the limit itself unchanged for the
+    delist and for the seller; the timer's half always under the background ceiling;
   - on real Postgres (`run-budget.int.test.ts`): each use at 26, 27, and 30 runs an hour and at
     180 and 200 a day; a call that continues a session not counted; which use each run is, by
     operation origin and by why the sale check runs;
@@ -322,13 +443,14 @@ In the app (`SyncModel`):
   - in the cloud runner (`runner-sessions.int.test.ts`): the same reserve;
   - end to end on the local stack (`packages/e2e/src/after-sale-room.int.test.ts`: the real API
     and worker processes, the fake eBay, the fake Depop site, the phone runtime as the installed
-    app): the app opens, the timer reads the sales to its half, and two Sync nows read the
-    listings again, until the hour is used up to the reserve; the item then sells on eBay, and
-    its Depop listing is ended at once with a run of that same hour, ahead of the listing page
-    that waited; the hour holds no more runs than its limit; the rest of the listing read
-    finishes once the hour turns; and every item, client, code and listing she set up is as she
-    left it. Before the change the same hour was full at 16 of 16, the delist was
-    `automation_paced`, and Depop went on selling the item until the hour turned.
+    app, 14 runs an hour): the app opens, the timer reads the sales and the listings to its
+    half (each read of the two pages one run), and two Sync nows read them again, until the
+    hour is used up to the reserve; the item then sells on eBay, and its Depop listing is ended
+    at once with a run of that same hour, ahead of the read of the listings that waited; the
+    hour holds no more runs than its limit; that read runs once the hour turns; and every item,
+    client, code and listing she set up is as she left it. Before the reserve the same hour was
+    full, the delist was `automation_paced`, and Depop went on selling the item until the hour
+    turned.
 - App (`SyncFeatureTests`): the indicator's lines while the phone works and after, a result that
   goes and a failure that stays with Try again, Listora unreachable, one sync on opening, none
   signed out, how long it follows; `LastSyncedTests` for Link accounts; the run's purpose in the
@@ -346,15 +468,21 @@ schedule's own reason (`scheduled`, or `retry` after a failed one), never `sync`
 ## Open items
 
 - The indicator shows on Today and Sales; the item screen keeps its own progress card.
-- A read of the listings costs one run per page, so a shop above about 216 Depop listings has
-  its listings read only when the app opens or the seller asks, not while the app stays open.
-  Counting an import's pages as one visit, or a higher limit, would change that; both are
-  decisions about how hard Listora reads a marketplace.
+- On Mercari a read of the listings still costs one run per page, so a Mercari shop above about
+  430 listings (9 pages of 48) has its listings read only when the app opens or the seller
+  asks. Reading it as one visit is one line (`listRead`), and a decision about how hard Listora
+  reads Mercari.
+- The seller's own changes keep 30 an hour and 200 a day on every marketplace: cross-listing a
+  shop of a thousand items is 30 publishes an hour. Raising that is a decision about how fast
+  Listora writes to a shop, which nobody has made.
+- The first read of a shop reads each new listing's own page (24 a page on Depop) besides the
+  list, in the same visit. Its pages count toward the hour's and the day's pages like any, and
+  it is one run.
 - The seller's own runs may use the runs kept for the delist after a sale
   ([Room for the delist after a sale](#room-for-the-delist-after-a-sale)). A bulk of her own
   changes (cross-listing a shop is one publish per item, 30 an hour) can fill a marketplace's
-  hour by itself, and a sale in that hour then waits for a run to age out, as before. Keeping
-  the reserve from her too would cap her own changes at 27 an hour.
+  changes for the hour by itself, and a sale in that hour then waits for one to age out, as
+  before. Keeping the reserve from her too would cap her own changes at 27 an hour.
 - While a marketplace's hour is at or over half used, by anyone, the timer asks for no sale
   check there, so a sale on it is found only by her next Sync now or once runs age out.
 - An eBay sale (the order poll, a notification) is recorded in the worker's shared task pool,
