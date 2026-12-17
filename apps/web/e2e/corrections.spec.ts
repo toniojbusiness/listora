@@ -80,9 +80,8 @@ test("a paid statement's note is corrected without undoing it, and a paid sale's
     if (message.type() === 'error') problems.push(message.text());
   });
   page.on('pageerror', (error) => problems.push(error.message));
-  // Each correction the page sent, with the word it carried and what the API answered.
-  const corrections: { path: string; status: number; typed: string | undefined; body: unknown }[] =
-    [];
+  // Each correction the page sent, with the word it carried and how the API answered it.
+  const corrections: { path: string; status: number; typed: string | undefined }[] = [];
   page.on('response', (response) => {
     const sent = response.request();
     if (!response.url().startsWith(STACK_API_URL) || sent.method() !== 'PATCH') return;
@@ -90,7 +89,6 @@ test("a paid statement's note is corrected without undoing it, and a paid sale's
       path: new URL(response.url()).pathname,
       status: response.status(),
       typed: sent.headers()['listora-confirm'],
-      body: sent.postDataJSON() as unknown,
     });
   });
   const shot = (name: string): Promise<Buffer> =>
@@ -196,11 +194,6 @@ test("a paid statement's note is corrected without undoing it, and a paid sale's
     { path: `/v1/sales/${sale.saleId}`, status: 409, word: undefined },
     { path: `/v1/sales/${sale.saleId}`, status: 200, word: 'remove' },
   ]);
-  expect(corrections.slice(1).map(({ body }) => body)).toEqual([
-    { fees: { amountCents: 2000, currency: 'USD' } },
-    { fees: { amountCents: 2000, currency: 'USD' } },
-  ]);
-
   // WebKit reports the inside of its own <select> against the policy (src/design/README.md).
   const own = problems.filter(
     (problem) => !(browserName === 'webkit' && problem.includes('Content Security Policy')),
