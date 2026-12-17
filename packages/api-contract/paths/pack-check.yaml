@@ -86,7 +86,8 @@
       What a scanned shipping label (and optionally the item's sticker) means for the package
       being packed (`saleId`), or, without one, which order the label is for. Only reads:
       `packOrder` packs. At least one of `label` and `sticker` is needed (`422` otherwise);
-      an order that isn't the account's is `404`.
+      an order that isn't the account's is `404`. With `usePulls`, the label of an order whose
+      items were all pulled (`pullItem`) is a match by the pull, with no sticker scanned.
     parameters:
       - name: label
         in: query
@@ -107,6 +108,14 @@
         description: The order being packed.
         schema:
           $ref: '../components/schemas/common.yaml#/Id'
+      - name: usePulls
+        in: query
+        description: |
+          `true` from a client that packs an order whose items were all pulled from the shelf
+          with its label alone (`PackOrderPack.usePulls`): the match is then `matchedBy` `pull`.
+          A client that sends none is answered as before pulls existed.
+        schema:
+          type: boolean
     responses:
       '200':
         description: What the scan means.
@@ -285,5 +294,123 @@
               $ref: '../components/schemas/pack-check.yaml#/PackOrder'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/pack-check/pulls:
+  get:
+    tags: [pack-check]
+    operationId: listPullItems
+    summary: List the sold items to pull from the shelves
+    description: |
+      The To pull list: the items of the orders to pack that are still on the shelf, grouped by
+      storage bin in walking order (the bins by their code as people read it, the items in no
+      bin last), with how many are left and how many are pulled, so the seller gathers what
+      sold in one trip. While Pack check is off the list is empty and `summary` says how to
+      turn it on. Computed from the account's own data, with no marketplace call.
+    parameters:
+      - $ref: '../components/parameters.yaml#/PullTimeZone'
+    responses:
+      '200':
+        description: The items to pull.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pack-check.yaml#/PullList'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  post:
+    tags: [pack-check]
+    operationId: pullItem
+    summary: Pull a sold item from the shelf
+    description: |
+      A scan at the shelf: `code` is what the camera read from an item's sticker, or the item's
+      code as the seller typed it (`JR14`, `jr 14`, and `JR-014` are all `JR014`). When the item
+      sold and its order still waits to ship, records that the item is off the shelf for that
+      order (`pulled`); an order whose items are all pulled is ready to pack, and a client that
+      says so packs it with its label alone (`PackOrderPack.usePulls`). Every other answer
+      changes nothing and says why in the server's words: not sold, already pulled, already
+      packed or shipped, canceled or refunded, a bin's sticker, a code no item has, or Pack
+      check off. A pull records only that: it never changes the item, its code, its bin, its
+      listing, its price, the sale, or anything on a marketplace. Always `200`.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+      - $ref: '../components/parameters.yaml#/PullTimeZone'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/pack-check.yaml#/PullItemScan'
+    responses:
+      '200':
+        description: What the scan means, and whether it pulled the item.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pack-check.yaml#/PullScan'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/pack-check/pulls/check:
+  get:
+    tags: [pack-check]
+    operationId: checkPull
+    summary: Check whether an item is one to pull
+    description: |
+      What `pullItem` would answer for `code`, without recording anything: `to_pull` (with
+      `canPull`) where it would pull the item. For a screen that shows one item and offers to
+      mark it ready to pack. Only reads.
+    parameters:
+      - name: code
+        in: query
+        required: true
+        description: What the camera read from the item's sticker, or the code the seller typed.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      - $ref: '../components/parameters.yaml#/PullTimeZone'
+    responses:
+      '200':
+        description: Where the item stands.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pack-check.yaml#/PullScan'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/pack-check/orders/{saleId}/pulls/{itemId}:
+  parameters:
+    - $ref: '../components/parameters.yaml#/SaleId'
+    - $ref: '../components/parameters.yaml#/ItemId'
+  delete:
+    tags: [pack-check]
+    operationId: putBackItem
+    summary: Put a pulled item back
+    description: |
+      "Put it back": ends the item's pull for the order, so the item is to pull again and the
+      order is no longer ready to pack. The record of the pull stays in the item's and the
+      sale's activity. An item that isn't pulled for that order is `404`; an order that is
+      packed already is `409 invalid_state_transition` (unpack it first).
+    parameters:
+      - $ref: '../components/parameters.yaml#/PullTimeZone'
+    responses:
+      '200':
+        description: The item, to pull again.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pack-check.yaml#/PullScan'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
       default:
         $ref: '../components/responses.yaml#/DefaultError'

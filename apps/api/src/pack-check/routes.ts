@@ -1,12 +1,14 @@
 import { queueLabelReads } from '@listora/automation';
 import { inTransaction, type DbExecutor } from '@listora/db';
 import {
+  checkPull,
   checkScan,
   LabelChangedError,
   LabelOrderClosedError,
   loadPackCheckSettings,
   loadPackOrders,
   loadPackOrdersById,
+  loadPullList,
   packOrder,
   PackOrderClosedError,
   PackOrderNotFoundError,
@@ -14,16 +16,24 @@ import {
   packPhotoKey,
   packPhotoUrls,
   PackRefusedError,
+  pullItem,
+  PullNotFoundError,
+  PullOrderPackedError,
+  putBackItem,
   recordLabelPrint,
   removePackPhoto,
   savePackCheckSettings,
   savePackPhoto,
   unpackOrder,
   verdictWords,
+  type PackItemRecord,
   type PackOrderRecord,
+  type PullVerdict,
 } from '@listora/pack-check';
 import { processImage, UnusableImageError } from '@listora/photos';
+import { isTimeZone } from '@listora/shared';
 import { PRIVATE_CACHE_CONTROL, type ObjectStorage } from '@listora/storage';
+import { loadSummarySettings } from '@listora/today';
 import type { FastifyBaseLogger, FastifyInstance } from 'fastify';
 
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
@@ -32,7 +42,13 @@ import { coverPhotoRows } from '../items/repository.ts';
 import type { PhotoUploads } from '../photos/uploads.ts';
 import type { Tenant } from '../tenancy.ts';
 
-import { packOrderView, packScanView, type PackViewContext } from './views.ts';
+import {
+  packOrderView,
+  packScanView,
+  pullListView,
+  pullScanView,
+  type PackViewContext,
+} from './views.ts';
 
 export interface PackCheckRouteDependencies extends RouteDependencies {
   /** Item photo URLs, and where package photos are kept. */
@@ -44,7 +60,8 @@ export interface PackCheckRouteDependencies extends RouteDependencies {
 
 /**
  * Pack check (docs/features/pack-check.md): the setting, the to-ship list, label reads, scans,
- * packing, label prints, and the package photo. Nothing here changes anything on a marketplace:
+ * packing, label prints, the package photo, and pulling sold items from the shelves before
+ * packing. Nothing here changes anything on a marketplace:
  * label reads only read the marketplaces' order pages, on the seller's iPhone, which also
  * downloads a label to print it (Listora's server never sees the file).
  */
@@ -100,7 +117,12 @@ export function registerPackCheckRoutes(
     }
     const now = deps.now();
     try {
-      const checked = await checkScan(db, tenant.accountId, query);
+      const checked = await checkScan(db, tenant.accountId, {
+        label: query.label,
+        sticker: query.sticker,
+        saleId: query.saleId,
+        usePulls: query.usePulls,
+      });
       const context = await viewContext(db, tenant, deps, [...checked.orders.values()], now);
       return { status: 200, body: packScanView(checked, context) };
     } catch (error) {
@@ -118,6 +140,7 @@ export function registerPackCheckRoutes(
           label: body.label,
           sticker: body.sticker,
           photoCheck: body.photoCheck,
+          usePulls: body.usePulls,
           userId: tenant.userId,
         }),
       );
@@ -242,6 +265,86 @@ export function registerPackCheckRoutes(
     await deletePhoto(deps.storage, key, request.log);
     return { status: 200, body: await oneView(db, tenant, deps, params.saleId, deps.now()) };
   });
+
+  // Pulling (docs/features/pack-check.md, "Pulling"): sold items gathered from the shelves
+  // before packing. Nothing here changes an item, a listing, a sale, or anything on a shop.
+  contractRoute(app, deps, 'listPullItems', async ({ tenant, db, query }) => {
+    const now = deps.now();
+    const timeZone = await sellerTimeZone(db, tenant, query.timeZone);
+    const list = await loadPullList(db, tenant.accountId, now);
+    const orders = list.bins.flatMap((bin) => bin.items.map(({ order }) => order));
+    const context = await viewContext(db, tenant, deps, orders, now);
+    return { status: 200, body: pullListView(list, context, timeZone) };
+  });
+
+  contractRoute(app, deps, 'checkPull', async ({ tenant, db, query }) => {
+    const timeZone = await sellerTimeZone(db, tenant, query.timeZone);
+    const verdict = await checkPull(db, tenant.accountId, query.code);
+    return { status: 200, body: await pullView(db, tenant, deps, verdict, timeZone) };
+  });
+
+  contractRoute(app, deps, 'pullItem', async ({ tenant, db, query, body }) => {
+    const timeZone = await sellerTimeZone(db, tenant, query.timeZone);
+    const verdict = await inTransaction(db, (trx) =>
+      pullItem(trx, tenant.accountId, { code: body.code, userId: tenant.userId, now: deps.now() }),
+    );
+    return { status: 200, body: await pullView(db, tenant, deps, verdict, timeZone) };
+  });
+
+  contractRoute(app, deps, 'putBackItem', async ({ tenant, db, params, query }) => {
+    const timeZone = await sellerTimeZone(db, tenant, query.timeZone);
+    let verdict: PullVerdict;
+    try {
+      verdict = await inTransaction(db, (trx) =>
+        putBackItem(trx, tenant.accountId, {
+          saleId: params.saleId,
+          itemId: params.itemId,
+          userId: tenant.userId,
+          now: deps.now(),
+        }),
+      );
+    } catch (error) {
+      if (error instanceof PullNotFoundError) throw notFound('Pulled item');
+      if (error instanceof PullOrderPackedError) {
+        throw new ApiError('invalid_state_transition', error.message, { cause: error });
+      }
+      throw error;
+    }
+    return { status: 200, body: await pullView(db, tenant, deps, verdict, timeZone) };
+  });
+}
+
+/**
+ * The time zone a pull's words name the sale's day in: the one the client sends (`422` when it
+ * is not one), else the zone the morning summary's setting keeps, else UTC.
+ */
+async function sellerTimeZone(
+  db: DbExecutor,
+  tenant: Tenant,
+  sent: string | undefined,
+): Promise<string> {
+  if (sent !== undefined) {
+    if (isTimeZone(sent)) return sent;
+    throw validationFailed([
+      { field: 'timeZone', message: 'must be an IANA time zone, for example America/New_York' },
+    ]);
+  }
+  const saved = (await loadSummarySettings(db, tenant.accountId)).timeZone;
+  return saved !== null && isTimeZone(saved) ? saved : 'UTC';
+}
+
+async function pullView(
+  db: DbExecutor,
+  tenant: Tenant,
+  deps: PackCheckRouteDependencies,
+  verdict: PullVerdict,
+  timeZone: string,
+) {
+  const now = deps.now();
+  const orders = 'order' in verdict ? [verdict.order] : [];
+  const items = 'item' in verdict ? [verdict.item] : [];
+  const context = await viewContext(db, tenant, deps, orders, now, items);
+  return pullScanView(verdict, context, timeZone);
 }
 
 async function deletePhoto(
@@ -262,8 +365,15 @@ async function viewContext(
   deps: PackCheckRouteDependencies,
   orders: readonly PackOrderRecord[],
   now: Date,
+  /** Items shown outside an order (a scanned item that no order waits for). */
+  items: readonly PackItemRecord[] = [],
 ): Promise<PackViewContext> {
-  const itemIds = [...new Set(orders.flatMap((order) => order.items.map((item) => item.itemId)))];
+  const itemIds = [
+    ...new Set([
+      ...orders.flatMap((order) => order.items.map((item) => item.itemId)),
+      ...items.map((item) => item.itemId),
+    ]),
+  ];
   const photoKeys = orders.flatMap((order) => {
     const key = order.pack?.photoKey ?? null;
     return key === null ? [] : [key];

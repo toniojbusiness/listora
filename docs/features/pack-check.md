@@ -7,7 +7,7 @@ packages and another none. Pack check only ever **reads** the marketplaces; it n
 listing or an order.
 
 Code: `packages/pack-check` (the scan rules, the to-ship list, packing, label reads' records,
-label prints, the setting), `packages/automation/src/label-reads` and each marketplace's
+label prints, the setting, and pulling in `pulls.ts`), `packages/automation/src/label-reads` and each marketplace's
 `labels` script (the reads themselves), `apps/api/src/pack-check`, the activity timeline's
 `package` entries (`packages/activity`), and the iPhone's `PackCheckFeature` (with the "Print
 sticker" button in `InventoryFeature`, "Pack orders" and the sale screen's "Pack this order" in
@@ -173,6 +173,101 @@ The app packs one order (a card, or the sale's "Pack this order") or a batch (Pa
 ending a session names the orders still not packed, so none is forgotten. A session of an order
 already packed opens on its package. Before each scan, the order's stickers and label print from
 the session too ([Printing the label](#printing-the-label)).
+
+## Pulling
+
+A stage before packing, asked for by the product owner (2026-12-16): gather what sold from the
+shelves in one trip, then pack with the shipping label alone. Until then the only place an
+item's sticker was scanned was the packing table. It works while Pack check is on.
+
+### At the shelf
+
+`pullItem` takes what the camera read from an item's sticker, or the item's code as the seller
+typed it, and answers at once in the server's words (`PullScan`: a large `headline`, a smaller
+`detail`, a `tone` for the color and the sound). `readPullCode` reads the code: the sticker's
+`LISTORA:<SKU>`, the system code alone, or the code she reads on the sticker however she types
+it (`JR14`, `jr 14`, and `JR-014` are all `JR014`; `typedClientCode` in `@listora/db`). Only the
+first answer below changes anything:
+
+| The item                                                           | Verdict          | Tone            | Headline                                                                                           |
+| ------------------------------------------------------------------ | ---------------- | --------------- | -------------------------------------------------------------------------------------------------- |
+| Sold, its order waits to ship                                      | `pulled`         | `success`       | "Sold on Depop on Dec 15. Ready to pack." ("... 1 of 3 items of this order pulled." until all are) |
+| Not sold                                                           | `not_sold`       | `failed`        | "This one has not sold. Leave it on the shelf."                                                    |
+| Pulled before                                                      | `already_pulled` | `neutral`       | "This one was already pulled 5 minutes ago."                                                       |
+| Its order is packed                                                | `packed`         | `neutral`       | "This one is already packed."                                                                      |
+| Its order shipped                                                  | `shipped`        | `neutral`       | "This one already shipped."                                                                        |
+| Its sale was canceled, refunded, or returned                       | `canceled`       | `failed`        | "Its sale on Depop was canceled or refunded. Leave it on the shelf."                               |
+| Sold, with no order Listora knows waits to ship                    | `not_waiting`    | `neutral`       | "Listora has no order waiting to ship for this one."                                               |
+| A bin's sticker                                                    | `bin_sticker`    | `action_needed` | "That is a bin's sticker."                                                                         |
+| A code no item of the account has (a label, another seller's code) | `unknown_code`   | `action_needed` | "That is not a Listora sticker.", or "Listora has no item with the code JR999." for a typed code   |
+| Pack check is off                                                  | `off`            | `action_needed` | "Pack check is off." with "Turn it on in Settings, under Pack check, to pull your sold items."     |
+
+The day is the seller's own: the app sends its time zone (`timeZone`); without one, the zone the
+morning summary's setting keeps, else UTC. An order waits to ship by the to-ship list's own rule
+(`isPackOrder`), so a refunded Depop order is never one to pull. An item whose sale was canceled
+and that is for sale again is simply not sold. `checkPull` answers the same without recording
+anything (`to_pull` where a scan would pull), for a screen that shows one item and offers to
+mark it ready.
+
+### What a pull is
+
+One `sale_item_pull` row: the item is off the shelf for that order, who took it, and when.
+Nothing else: a pull never changes the item, its code, its bin, its listing, its price, the
+sale, or anything on a shop, and it starts no read and no task
+(`pulls.int.test.ts`, "changes nothing she set up", compares every row of the seller's items,
+listings, clients, bins, sales, labels, history, tasks, and marketplace work before and after
+the whole stage). An item sells in one order at a time, so it is pulled for exactly that order.
+A pull, "Put it back", and packing all take the sale's row lock: three devices scanning one
+sticker at the same moment pull it once.
+
+**Put it back** (`putBackItem`) ends the pull: the item is to pull again and its order is no
+longer ready. The record stays (`put_back_at`), so the activity keeps both. Once the order is
+packed it is `409` until the order is unpacked; an unpacked order whose items are still pulled
+is ready again.
+
+### To pull
+
+`listPullItems` is the items of the to-ship list's orders that are still on the shelf, grouped
+by bin in walking order: the bins by their code as people read it (`B-2` before `B-12`), the
+items in no bin last ("Not in a bin"), and each bin's items by the code on their sticker. Each
+comes with its bin, its code, its photo, "Sold on Depop on Dec 15", and how many of its order's
+items are pulled. `toPull`, `pulled`, and `readyOrders` count down as she scans, and `summary`
+says it in words ("3 items to pull from 2 bins. 2 pulled so far.", "Everything is pulled. 2
+orders are ready to pack."). While Pack check is off the list is empty and `summary` says how to
+turn it on.
+
+### Ready to pack
+
+A `PackOrder` whose items are all pulled has `pulls.ready`, and its `packStatus` reads "Ready to
+pack"; one with some pulled reads "1 of 3 pulled". An order nobody pulled reads exactly as before
+pulls: `pulls` and each item's `pulledAt` are absent and `packStatus` is "Not packed". The
+clients sort or filter the list by `pulls.ready` (it is one answer of at most 200 orders).
+
+### Packing a pulled order
+
+A client that packs pulled orders with the label alone says so on each call (`usePulls` on
+`checkPackScan` and `packOrder`). For an order whose items are all pulled, its label is then a
+match by the pull ("The label matches this order, and you pulled its item from the shelf for it.
+Tap Packed."), recorded as `matchedBy` `pull`, with no sticker asked for. The label is checked
+exactly as without it: another order's label, a second copy of a label already on a package, and
+a label Listora doesn't know are answered and refused as ever. An order with an item still on
+the shelf is packed as before: by its label, with the item's sticker for an exact match. Under
+the sale's lock, an item put back a moment before never counts.
+
+**The installed app** (the build at commit a4e732bd) sends no `usePulls`, so every answer it gets
+is the one it got before pulls existed: `installed-app-packing.int.test.ts` runs its whole
+packing flow (two Depop sales and their labels read through the phone runtime, both orders
+packed, a second copy stopped, the sale's screen, unpack) and holds every answer to
+`installed-app-packing.golden.json`, recorded from the server before this stage. The only words
+that build can newly show are a pulled order's "Ready to pack" or "1 of 3 pulled" in place of
+"Not packed", once something was pulled from the website or a newer app.
+
+### In the activity
+
+Each pull and each put back is a `package` entry on the item's timeline and on the sale's
+(`packages/activity`, from `sale_item_pull`): "Pulled for its Depop order" with "Robin took
+JR014 (Shaka Wear tee) from bin B-12.", and "Put back". The person is named by their name in
+Listora, or "You" without one. A package matched by the pull says so.
 
 ## Item stickers
 
@@ -363,6 +458,14 @@ server tests are in `@listora/pack-check/testing`.
   (the button on Today and Inventory, a shipping label told apart, both sticker forms opening
   the item, and the link opening it from outside the app), and on the server `verdict.test.ts`
   (the link read as the sticker it is).
+- Pulling: `packages/pack-check` `pulls.test.ts` (the codes as scanned and as typed, every
+  verdict's words, the day on the seller's calendar) and `verdict.test.ts` (a match by the pull
+  only for a client that says so, only when every item is pulled, never for a wrong or used
+  label); `apps/api/src/pack-check/pulls.int.test.ts` (a scan that pulls, each scan that changes
+  nothing and why, typed codes, an order of several items, the To pull list by bin and its
+  counts, Put it back, packing by the pull and as before, one pull for three scans at once, a
+  repeated call, the time zone, Pack check off, the activity, another account, and that nothing
+  the seller set up changes); and `installed-app-packing.int.test.ts` (above).
 - Label printing on the server: `pack-check.int.test.ts` (the label's file and the order's page,
   prints counted, a new label starting over, a stale or closed order refused, tenancy),
   `label-reads/parsers.test.ts` (which parcel fields name the file, only on Depop's site), and
@@ -390,6 +493,11 @@ the marketplace's site), and Listora's last print of the label: `printed_trackin
 
 Migration `20261105205205_vinted_labels`: `sale_label.carrier` gains `speedx`, and
 `sale_label.label_format` (`label`, `qr_code`; null when the page doesn't say).
+
+Migration `20261217054000_item_pulls`: `sale_item_pull`, one row per time an item was pulled for
+an order (`pulled_by_user_id`, `pulled_at`, and `put_back_by_user_id`, `put_back_at` once it was
+put back), at most one current pull per item of an order; it holds no buyer data and goes with
+its sale. `sale_pack.matched_by` gains `pull`.
 
 All of it is deleted with the account (the package photos with it); the photos also go when the
 seller removes them or unpacks the order, and 60 days after the sale shipped

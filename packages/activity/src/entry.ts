@@ -42,7 +42,10 @@ export const ACTIVITY_KINDS = [
   'delist',
   /** A task for the seller (`user_task`). */
   'task',
-  /** A package Pack check packed, and its photo (`sale_pack`). */
+  /**
+   * A package Pack check packed, and its photo (`sale_pack`); and, before it, each of its items
+   * pulled from the shelf or put back (`sale_item_pull`).
+   */
   'package',
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];

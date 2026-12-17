@@ -1775,6 +1775,25 @@ export interface SalePackTable {
   updated_at: UpdatedAt;
 }
 
+/**
+ * An item pulled from the shelf for the order that sold it (docs/features/pack-check.md,
+ * "Pulling"); current while `put_back_at` is null, and at most one current pull per item of an
+ * order.
+ */
+export interface SaleItemPullTable {
+  id: Id;
+  account_id: string;
+  sale_id: string;
+  item_id: string;
+  pulled_by_user_id: Nullable<string>;
+  pulled_at: Generated<Date>;
+  /** Set with `put_back_at` when the seller put the item back; null for someone since removed. */
+  put_back_by_user_id: Nullable<string>;
+  put_back_at: NullableTimestamp;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
 /** Every table and view in the schema, keyed by name. */
 // Clients (docs/features/clients.md) ------------------------------------------------------------
 
@@ -2085,6 +2104,7 @@ export interface Database {
   pack_check_setting: PackCheckSettingTable;
   sale_label: SaleLabelTable;
   sale_pack: SalePackTable;
+  sale_item_pull: SaleItemPullTable;
   item_batch_item: ItemBatchItemTable;
   marketplace_offer: MarketplaceOfferTable;
   offer_response: OfferResponseTable;

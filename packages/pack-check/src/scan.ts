@@ -24,6 +24,8 @@ export interface ScanInput {
   sticker?: string | undefined;
   /** The order being packed. */
   saleId?: string | undefined;
+  /** The client packs an order whose items were all pulled with its label alone (verdict.ts). */
+  usePulls?: boolean | undefined;
 }
 
 export interface CheckedScan {
@@ -88,6 +90,7 @@ export async function checkScan(
         ? null
         : { order: packedOrder, packedAt: packed.packedAt },
     stickerOrder: named(stickerSale),
+    usePulls: input.usePulls === true,
   };
   return { verdict: scanVerdict(facts), trackingNumber: tracking, orders };
 }
