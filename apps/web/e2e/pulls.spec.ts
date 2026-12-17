@@ -83,8 +83,9 @@ const readList = (request: APIRequestContext): Promise<PullListAnswer> =>
   api(request, 'GET', '/v1/pack-check/pulls?timeZone=UTC');
 
 /**
- * Two orders to pack with Pack check on (the tee and the dress); the tee is then a client's,
- * with the client's next code, in a bin of this run's own, and the dress is in no bin.
+ * Two orders to pack with Pack check on (the tee and the dress); the tee is then the item of a
+ * client of this run's own, with that client's first code, in a bin of this run's own, and the
+ * dress is in no bin.
  */
 async function seedPulls(request: APIRequestContext): Promise<{
   tee: SeededOrder & { code: string };
@@ -93,8 +94,13 @@ async function seedPulls(request: APIRequestContext): Promise<{
 }> {
   const [tee, dress] = await seed<SeededOrder[]>(request, '/pack/orders');
   if (tee === undefined || dress === undefined) throw new Error('no orders were seeded');
-  const [client] = await seed<{ id: string }[]>(request, '/clients');
-  if (client === undefined) throw new Error('no client was seeded');
+  // A client of this run's own, with letters no seed uses (W and three more), so no other
+  // test's client gains an item.
+  const letter = (): string => String.fromCharCode(65 + Math.floor(Math.random() * 26));
+  const client = await api<{ id: string }>(request, 'POST', '/v1/clients', {
+    name: 'Invented Pull Client',
+    codeLetters: `W${letter()}${letter()}${letter()}`,
+  });
   const moved = await api<{ data: { clientCode?: string }[] }>(request, 'POST', '/v1/item-owners', {
     itemIds: [tee.id],
     owner: { ownership: 'client', clientId: client.id },
