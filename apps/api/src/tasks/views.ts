@@ -14,12 +14,13 @@ import type {
   UserTaskStatus,
 } from '@listora/api-contract';
 import type {
+  CodeLineTaskPayload,
   DbExecutor,
   Marketplace,
   OperationKind,
   UserTaskStatus as TaskStatus,
 } from '@listora/db';
-import { MARKETPLACES } from '@listora/db';
+import { codeLineTaskOf, MARKETPLACES } from '@listora/db';
 import { emailSaleOfTask, type EmailSaleTaskPayload } from '@listora/email-sales';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { stillForSaleOf, type StillForSalePayload } from '@listora/operations';
@@ -218,6 +219,8 @@ function wording(row: TaskRow, timeZone: string): { title: string; instructions:
   if (row.kind === 'delist_manually' && still !== undefined) {
     return stillForSaleWording(still, name, timeZone);
   }
+  const line = row.operation_id === null ? codeLineTaskOf(row.payload) : undefined;
+  if (row.kind === 'edit_manually' && line !== undefined) return codeLineWording(line, name);
   switch (row.kind) {
     case 'list_manually':
       return listWording(row.operation_kind, name);
@@ -282,6 +285,29 @@ function wording(row: TaskRow, timeZone: string): { title: string; instructions:
         instructions: 'Update Listora to finish this task.',
       };
   }
+}
+
+/**
+ * A listing whose description on its shop still shows the code its item had before
+ * (docs/features/clients.md, "When an item's code changes"): which shop, which code it shows,
+ * which code the item has now, and what to change. Listora changes nothing on the shop; the
+ * task closes by itself once Listora reads the listing and the old code is gone from it.
+ */
+function codeLineWording(
+  line: CodeLineTaskPayload,
+  name: string,
+): { title: string; instructions: string } {
+  const change =
+    line.code === null
+      ? `This item has no code now. Open the listing in the ${name} app and take ${line.shows} out of the description.`
+      : `This item's code is ${line.code} now. Open the listing in the ${name} app and change ${line.shows} to ${line.code} in the description.`;
+  return {
+    title: `Change the code on ${name}`,
+    instructions:
+      `The description of this ${name} listing still shows the code ${line.shows}. ${change} ` +
+      `Until then ${line.shows} is not given to another item. Listora changes nothing on ${name}, ` +
+      'and this task closes by itself once the description shows the change.',
+  };
 }
 
 /**

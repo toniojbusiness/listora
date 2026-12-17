@@ -895,6 +895,237 @@ export async function followItemCodes(
     .execute();
 }
 
+/**
+ * The marketplaces whose listings carry Listora's reference as the last line of their text
+ * (`SKU: JR044`, adapter/sku-line.ts in @listora/automation), and whose list of listings shows
+ * the whole text: there the line the shop shows is the listing's reference, and a text
+ * without one has none. Poshmark keeps Listora's reference in its own SKU field, which no list
+ * shows, so a Poshmark text without a line says nothing of it.
+ */
+export const REFERENCE_IN_TEXT: ReadonlySet<Marketplace> = new Set<Marketplace>(['depop']);
+
+/** The `ask` of the task that says a shop's description still shows an item's old code. */
+export const CORRECT_CODE_LINE = 'correct_code_line';
+
+/** What such a task holds: the code the shop still shows, and the item's code now. */
+export interface CodeLineTaskPayload {
+  ask: typeof CORRECT_CODE_LINE;
+  /** The code the listing's description on the shop still shows. */
+  shows: string;
+  /** The code the item has now; `null` when it has none any more. */
+  code: string | null;
+}
+
+/** The task's payload when it is such an ask, else `undefined`. */
+export function codeLineTaskOf(payload: unknown): CodeLineTaskPayload | undefined {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
+  const { ask, shows, code } = payload as Record<string, unknown>;
+  if (ask !== CORRECT_CODE_LINE || typeof shows !== 'string') return undefined;
+  return { ask, shows, code: typeof code === 'string' ? code : null };
+}
+
+/** The SKU the last line of a listing's text names, as the shop showed it. */
+function shownCodeLine(text: string | null): string | null {
+  return /(?:^|\r?\n)SKU: (\S{1,64})\s*$/.exec(text ?? '')?.[1] ?? null;
+}
+
+/**
+ * After the seller changed an item's code (or it lost its code with its owner), the code
+ * Listora stores for the item's listings follows, where that stored code is Listora's own
+ * record (docs/features/clients.md, "When an item's code changes"). `from` is the code the
+ * item had before; a listing is looked at only when it still stores exactly that code.
+ *
+ * - **A listing that was never posted** follows as before (`followItemCodes`).
+ * - **A listing Listora's record alone names the code for** follows at once: one on a shop
+ *   whose text does not show the code (Poshmark, where Listora keeps it in the shop's own SKU
+ *   field), one that is sold or ended, and one the seller posted by hand and confirmed, of
+ *   which Listora has no id on the shop and no read. The old code is then no listing's, and
+ *   free for the client's next item.
+ * - **A listing whose text on the shop shows the old code** keeps it, since Listora stores
+ *   what the shop shows: a Depop listing with its id on the shop, and any listing whose text
+ *   ended with that code line at the last read. The seller gets one task for it that names the
+ *   shop (`CORRECT_CODE_LINE`), which closes by itself once a read shows another line
+ *   (`closeCodeLineTasks`). Until then the old code stays in use.
+ * - **A listing with a change under way** (an unfinished operation, an id no read-back
+ *   confirmed, or a create that did not succeed and may have reached the shop) is left as it
+ *   is: the scripts find it again by the line it was sent with.
+ *
+ * Only `marketplace_listing.external_sku` and tasks change. It must run in the transaction of
+ * the code change, after the item's row was written.
+ */
+export async function followItemCodeChanges(
+  trx: DbTransaction,
+  accountId: string,
+  changes: readonly { itemId: string; from: string | null }[],
+): Promise<void> {
+  if (changes.length === 0) return;
+  await followItemCodes(
+    trx,
+    accountId,
+    changes.map((change) => change.itemId),
+  );
+  for (const { itemId, from } of changes) {
+    if (from === null) continue;
+    const item = await trx
+      .selectFrom('inventory_item')
+      .select(['client_code', 'sku'])
+      .where('account_id', '=', accountId)
+      .where('id', '=', itemId)
+      .executeTakeFirst();
+    if (item === undefined) continue;
+    const to = item.client_code ?? item.sku;
+    const listings = await trx
+      .selectFrom('marketplace_listing as listing')
+      .select((eb) => [
+        'listing.id',
+        'listing.marketplace',
+        'listing.status',
+        'listing.external_listing_id',
+        'listing.pending_external_listing_id',
+        'listing.external_url',
+        'listing.external_sku',
+        sql<string | null>`listing.remote_snapshot->>'description'`.as('shown'),
+        eb
+          .exists(
+            eb
+              .selectFrom('marketplace_operation as operation')
+              .select('operation.id')
+              .whereRef('operation.account_id', '=', 'listing.account_id')
+              .whereRef('operation.listing_id', '=', 'listing.id')
+              .where('operation.status', 'not in', ['succeeded', 'failed', 'canceled']),
+          )
+          .as('busy'),
+        // The newest create or relist that was not canceled: how the listing reached its shop.
+        eb
+          .selectFrom('marketplace_operation as posted')
+          .select('posted.status')
+          .whereRef('posted.account_id', '=', 'listing.account_id')
+          .whereRef('posted.listing_id', '=', 'listing.id')
+          .where('posted.kind', 'in', ['create', 'relist'])
+          .where('posted.status', '<>', 'canceled')
+          .orderBy('posted.created_at', 'desc')
+          .orderBy('posted.id', 'desc')
+          .limit(1)
+          .as('posted'),
+      ])
+      .where('listing.account_id', '=', accountId)
+      .where('listing.item_id', '=', itemId)
+      .orderBy('listing.id')
+      .forUpdate('listing')
+      .execute();
+    for (const listing of listings) {
+      const open = await openCodeLineTask(trx, accountId, listing.id);
+      // Her item now has the code the shop shows: nothing is left to correct there.
+      if (listing.external_sku === to) {
+        if (open !== undefined) await settleCodeLineTask(trx, accountId, open.id);
+        continue;
+      }
+      // The task about this listing names the item's code: it names the new one from now on.
+      if (listing.external_sku === open?.payload.shows) {
+        await trx
+          .updateTable('user_task')
+          .set({ payload: jsonb({ ...open.payload, code: item.client_code }) })
+          .where('account_id', '=', accountId)
+          .where('id', '=', open.id)
+          .execute();
+        continue;
+      }
+      if (listing.external_sku !== from) continue;
+      if (listing.busy || listing.pending_external_listing_id !== null) continue;
+      const onShop = listing.external_listing_id !== null;
+      const forSale = listing.status !== 'ended' && listing.status !== 'sold';
+      // Without an id on the shop only a listing she posted by hand and confirmed is known to
+      // be there with no change of Listora's to find again.
+      if (!onShop && listing.posted !== 'succeeded') continue;
+      const shopShows =
+        onShop &&
+        forSale &&
+        (REFERENCE_IN_TEXT.has(listing.marketplace) || shownCodeLine(listing.shown) === from);
+      if (!shopShows) {
+        await trx
+          .updateTable('marketplace_listing')
+          .set({ external_sku: to })
+          .where('account_id', '=', accountId)
+          .where('id', '=', listing.id)
+          .execute();
+        continue;
+      }
+      const payload: CodeLineTaskPayload = {
+        ask: CORRECT_CODE_LINE,
+        shows: from,
+        code: item.client_code,
+      };
+      // An open task about a line the listing no longer stores is over; this one takes its place.
+      if (open !== undefined) await settleCodeLineTask(trx, accountId, open.id);
+      await trx
+        .insertInto('user_task')
+        .values({
+          account_id: accountId,
+          kind: 'edit_manually',
+          item_id: itemId,
+          listing_id: listing.id,
+          deep_link: listing.external_url,
+          payload: jsonb({ ...payload }),
+        })
+        .execute();
+    }
+  }
+}
+
+/** The open task about the listing's code line, when there is one. */
+async function openCodeLineTask(
+  trx: DbTransaction,
+  accountId: string,
+  listingId: string,
+): Promise<{ id: string; payload: CodeLineTaskPayload } | undefined> {
+  const tasks = await trx
+    .selectFrom('user_task')
+    .select(['id', 'payload'])
+    .where('account_id', '=', accountId)
+    .where('listing_id', '=', listingId)
+    .where('kind', '=', 'edit_manually')
+    .where('operation_id', 'is', null)
+    .where('status', '=', 'open')
+    .orderBy('id')
+    .execute();
+  for (const task of tasks) {
+    const payload = codeLineTaskOf(task.payload);
+    if (payload !== undefined) return { id: task.id, payload };
+  }
+  return undefined;
+}
+
+async function settleCodeLineTask(
+  trx: DbTransaction,
+  accountId: string,
+  taskId: string,
+): Promise<void> {
+  await trx
+    .updateTable('user_task')
+    .set({ status: 'done', completed_at: sql<Date>`now()` })
+    .where('account_id', '=', accountId)
+    .where('id', '=', taskId)
+    .where('status', '=', 'open')
+    .execute();
+}
+
+/**
+ * Closes the listing's open task about its code line once the shop no longer shows the code
+ * the task names: a read of the listing took another line in, or none (`stored` is what
+ * Listora stores for the listing now). Nothing to do while the shop still shows it.
+ */
+export async function closeCodeLineTasks(
+  trx: DbTransaction,
+  accountId: string,
+  listingId: string,
+  stored: string | null,
+): Promise<void> {
+  const open = await openCodeLineTask(trx, accountId, listingId);
+  if (open?.payload.shows !== undefined && open.payload.shows !== stored) {
+    await settleCodeLineTask(trx, accountId, open.id);
+  }
+}
+
 function isCheckViolation(error: unknown, constraint: string): boolean {
   return (
     typeof error === 'object' &&

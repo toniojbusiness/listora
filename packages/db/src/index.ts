@@ -13,7 +13,11 @@ export {
   clientCodeHistory,
   clientCodeHolders,
   clientCodeTaken,
+  closeCodeLineTasks,
+  codeLineTaskOf,
+  CORRECT_CODE_LINE,
   ClientCodeAllocationError,
+  followItemCodeChanges,
   followItemCodes,
   formatClientCode,
   leastUsedClientColor,
@@ -25,6 +29,7 @@ export {
   nextClientCodeOffers,
   nextClientCodes,
   parseClientCode,
+  REFERENCE_IN_TEXT,
   setListingCodeLines,
   typedClientCode,
 } from './client-codes.ts';
@@ -32,6 +37,7 @@ export type {
   ClientCodeHistoryLine,
   ClientCodeHolder,
   ClientCodeOwner,
+  CodeLineTaskPayload,
   ListingUnlikeItsItem,
   NextClientCode,
 } from './client-codes.ts';
