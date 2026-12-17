@@ -614,26 +614,27 @@ deploy at a time without ever cancelling one that started.
 
 **When the server checks have passed for a commit.** Either in `main`'s own CI run for it, or in
 the run of the pull request merged as it, when that run tested the same files changed from the
-same commit. CI's `server` job is the proof: it passes only when the three server checks passed,
-and its name, `Server checks (tree <tree> on <commit>)`, holds the tree its run checked out and
-that tree's first parent. A pull request's run checks out GitHub's merge of the branch into
-`main`; the gate (the `Pick the commit` job) reads the tree and the first parent of the commit on
-`main` and asks the head of the pull request merged as that commit for the check with exactly
-that name. So:
+same commit. CI's `server` job, `Server checks (Linux)`, is the proof: it passes only when the
+three server checks passed, and then writes a notice, `tree <tree> on <commit>`, of the tree its
+run checked out and that tree's first parent. A pull request's run checks out GitHub's merge of
+the branch into `main`; the gate (the `Pick the commit` job) reads the tree and the first parent
+of the commit on `main` and asks the head of the pull request merged as that commit for that
+check, passed, with exactly that notice. So:
 
 - the match is on the files, not on a name: a squash merge gives the commit on `main` another
   id than anything the pull request ran on, and the tree is the same only when every file is;
-- when `main` had not moved between the pull request's run and the merge, the names are equal,
-  and the deploy starts within the minute instead of after `main`'s run (about 10 minutes);
+- when `main` had not moved between the pull request's run and the merge, the notice is this
+  commit's, and the deploy starts within the minute instead of after `main`'s run (about 10
+  minutes);
 - when `main` had moved, the pull request tested other files or the same change on another
-  commit, the name is not there, and the gate waits for `main`'s run, as it always did;
+  commit, the notice says so, and the gate waits for `main`'s run, as it always did;
 - a change that never passed is never released: a failed, cancelled, or unfinished check is not
-  a proof, a re-run counts by its newest result, and only the pull request merged as this very
-  commit is asked;
+  a proof, nor is a passed one without the notice or a notice on another check, a re-run counts
+  by its newest result, and only the pull request merged as this very commit is asked;
 - nothing is released from a red `main`: a server check that has failed in `main`'s own run for
   the commit stops the deploy first, whatever the pull request showed;
 - the migration order rule holds: the static job of every run checks its migrations against
-  the first parent of the commit it checked out, the commit in the name, so the pull request's
+  the first parent of the commit it checked out, the commit in the notice, so the pull request's
   run made the comparison `main`'s run makes, with the commit before this one. (It also checks
   them against the base branch as it is when the job runs, which after the merge holds the
   change itself; that comparison alone would let a re-run after the merge pass.)

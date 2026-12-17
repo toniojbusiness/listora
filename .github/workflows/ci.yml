@@ -45,7 +45,7 @@ jobs:
       base: ${{ steps.content.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # What this run tests, for the name of the `server` job below: the tree of the commit every
+      # What this run tests, for the notice of the `server` job below: the tree of the commit every
       # job checks out (its files, whatever the commit is called), and the commit it changes, its
       # first parent. On a pull request the commit is GitHub's merge of the branch into its base
       # branch, so the parent is the commit `main` was at; on `main` it is the commit before.
@@ -195,7 +195,7 @@ jobs:
             echo "migration order: nothing to compare with"
           fi
           # And against the commit this run's tree changes, its first parent, which the `server`
-          # job below names: Deploy personal takes that job's result on a pull request for the
+          # job below says in its notice: Deploy personal takes that job's result on a pull request for the
           # same change on `main`. The base branch above is wherever it is when this job runs,
           # or runs again: after the merge it holds this change, and nothing is new against it.
           parent=$(git cat-file commit HEAD | awk '/^$/ { exit } $1 == "parent" { print $2; exit }')
@@ -307,21 +307,23 @@ jobs:
           done
           exit $status
 
-  # One result for the server checks, named after what they ran on: the tree, and the commit it
-  # changes (`Name the tested content` in `changes`). Deploy personal releases a commit of
-  # `main` without waiting for this run when the pull request merged as that commit carries
-  # this check, passed, for the same tree on the same commit: the same files, changed from the
-  # same commit, already passed the same checks (infra/README.md, Deploying from GitHub). The
-  # name says nothing when change detection failed, and the job fails. Skipped on a draft pull
-  # request.
+  # One result for the server checks, with a notice of what they ran on: the tree, and the
+  # commit it changes (`Name the tested content` in `changes`). Deploy personal releases a
+  # commit of `main` without waiting for this run when the pull request merged as that commit
+  # carries this check, passed, with the notice of the same tree on the same commit: the same
+  # files, changed from the same commit, already passed the same checks (infra/README.md,
+  # Deploying from GitHub). The notice is written only when every server check passed and the
+  # run could say what it tested. (The notice, not the job's name: a run cancelled before
+  # `changes` ends leaves a job named by its unread expression, which no later run replaces in
+  # the pull request's list of checks.) Skipped on a draft pull request.
   server:
-    name: Server checks (tree ${{ needs.changes.outputs.tree }} on ${{ needs.changes.outputs.base }})
+    name: Server checks (Linux)
     needs: [changes, backend, image]
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Require every server check to have passed
+      - name: Require every server check to have passed, and say what they ran on
         env:
           CHANGES: ${{ needs.changes.result }}
           BACKEND: ${{ needs.backend.result }}
@@ -344,6 +346,9 @@ jobs:
               status=1
             fi
           done
+          if [[ $status == 0 ]]; then
+            echo "::notice title=Server checks passed::tree $TREE on $BASE"
+          fi
           exit $status
 
   # The web app (apps/web, docs/features/web.md): its unit tests, the production build with the
