@@ -192,24 +192,57 @@ describe('deploy personal workflow', () => {
     expect(run).toContain('state=$(check_state "$SHA" "$check")');
     expect(run).toContain("'completed success') ;;");
     // A failed server check fails the job, so nothing deploys.
-    expect(run).toMatch(/completed\*\)\n.*\n\s*exit 1 ;;/);
-    // Main moved past the commit (CI cancels a superseded main run): skip, without failing.
-    expect(run).toMatch(/if \[ "\$head" != "\$SHA" \]; then\n.*\n\s*exit 0\n/);
+    expect(run).toMatch(/completed\*\)\n(.*\n){2}\s*exit 1 ;;/);
   });
 
-  it("deploys only the pushed commit, and only while it is still main's head", () => {
+  it("deploys only the run's own commit, whatever main has moved on to", () => {
     expect(deploy.needs).toBe('commit');
     expect(deploy.if).toBe("needs.commit.outputs.sha != ''");
     const run = pick.steps[0]?.run ?? '';
     expect(pick.steps[0]?.env?.['SHA']).toBe('${{ github.sha }}');
-    expect(run).toContain('gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha');
-    expect(run).toMatch(/if \[ "\$head" = "\$SHA" \]; then\n\s*echo "sha=\$SHA"/);
+    // The one commit it can hand to the deploy job, and its last line: every way out before it
+    // fails the job. release-gate.test.ts runs it through merges that overtake it.
+    expect(run.trim().endsWith('echo "sha=$SHA" >>"$GITHUB_OUTPUT"')).toBe(true);
+    expect(run.match(/GITHUB_OUTPUT/g)).toHaveLength(1);
+    expect(run).not.toContain('exit 0');
     const checkout = deploy.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
     expect(checkout?.with?.['ref']).toBe('${{ needs.commit.outputs.sha }}');
   });
 
+  it("reads what is live from the deployments of the deploy job's own environment", () => {
+    expect(pick.steps[0]?.env?.['ENVIRONMENT']).toBe(deploy.environment);
+  });
+
   it('never runs two deploys at once, and never cancels one that started', () => {
     expect(personal.concurrency).toEqual({ group: 'deploy-personal', 'cancel-in-progress': false });
+  });
+
+  it("is never left without a commit's server checks: CI ends them for every push to main", () => {
+    const { concurrency, jobs } = parse(
+      readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
+    ) as {
+      concurrency: Record<string, unknown>;
+      jobs: Record<string, { needs?: string | string[]; concurrency?: Record<string, unknown> }>;
+    };
+    // A pull request's newer run replaces its older one; a push's group is its own commit, so
+    // no later push cancels it.
+    expect(concurrency).toEqual({
+      group:
+        "${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}",
+      'cancel-in-progress': true,
+    });
+    // Only the web job gives way to a newer commit's, and no server check waits for it.
+    const giveWay = Object.entries(jobs).filter(([, job]) => job.concurrency !== undefined);
+    expect(giveWay.map(([id]) => id)).toEqual(['web']);
+    expect(jobs['web']?.concurrency).toEqual({
+      group: '${{ github.workflow }}-web-${{ github.ref }}',
+      'cancel-in-progress': true,
+    });
+    for (const id of ['changes', 'backend', 'image', 'server']) {
+      const needs = [jobs[id]?.needs ?? []].flat();
+      expect(needs).not.toContain('web');
+      for (const needed of needs) expect([jobs[needed]?.needs ?? []].flat()).not.toContain('web');
+    }
   });
 
   it('assumes the personal deploy role through OIDC in the personal environment, with no AWS keys', () => {
@@ -220,6 +253,7 @@ describe('deploy personal workflow', () => {
       contents: 'read',
       checks: 'read',
       'pull-requests': 'read',
+      deployments: 'read',
     });
     expect(deploy.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
     expect(personalSource).not.toMatch(/aws-access-key-id|aws-secret-access-key/);
