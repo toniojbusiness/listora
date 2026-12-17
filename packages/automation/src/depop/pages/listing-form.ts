@@ -434,9 +434,9 @@ async function checked(page: PageDriver): Promise<boolean> {
   return page.exists(`${LISTING_FORM.boost}:checked`);
 }
 
-/** A text field's value as the form holds it: line breaks as `\n`, whatever the page keeps. */
+/** A text field's value as the form holds it: every line break as `\n`, as a page keeps them. */
 function fieldText(value: string | null): string {
-  return (value ?? '').replaceAll('\r\n', '\n');
+  return (value ?? '').replace(/\r\n?/g, '\n');
 }
 
 /**

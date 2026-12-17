@@ -10175,9 +10175,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	async function checked(page) {
 		return page.exists(`${LISTING_FORM$2.boost}:checked`);
 	}
-	/** A text field's value as the form holds it: line breaks as `\n`, whatever the page keeps. */
+	/** A text field's value as the form holds it: every line break as `\n`, as a page keeps them. */
 	function fieldText(value) {
-		return (value ?? "").replaceAll("\r\n", "\n");
+		return (value ?? "").replace(/\r\n?/g, "\n");
 	}
 	/**
 	* The fields the form no longer shows as Listora filled them (ones Depop's own fill emptied or
