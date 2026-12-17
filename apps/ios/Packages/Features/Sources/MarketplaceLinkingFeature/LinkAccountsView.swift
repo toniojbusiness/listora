@@ -129,6 +129,17 @@ private struct LinkAccountRow: View {
     @Binding var confirmingWritable: Bool
     let onConfirmWritable: () -> Void
 
+    /// The unlink question while this row's Unlink waits for its answer.
+    private var unlinkConfirmation: Binding<RemovalConfirmation?> {
+        Binding {
+            confirmingUnlink ? link.unlinkConfirmation : nil
+        } set: { shown in
+            if shown == nil {
+                confirmingUnlink = false
+            }
+        }
+    }
+
     private var busy: Bool {
         progress == .sending || progress == .requestingCheck || progress == .unlinking
             || progress == .changingReadOnly
@@ -248,17 +259,7 @@ private struct LinkAccountRow: View {
                     // A text-only button: line its text up with the row's, not its padding.
                     .padding(.leading, -Spacing.sm)
                     .accessibilityIdentifier("linkAccounts.unlink.\(link.marketplace)")
-                    .confirmationDialog(
-                        "Unlink \(link.name)?",
-                        isPresented: $confirmingUnlink,
-                        titleVisibility: .visible,
-                    ) {
-                        Button("Unlink \(link.name)", role: .destructive, action: onConfirmUnlink)
-                            .accessibilityIdentifier("linkAccounts.confirmUnlink")
-                        Button("Cancel", role: .cancel) { confirmingUnlink = false }
-                    } message: {
-                        Text(link.unlinkMessage)
-                    }
+                    .removalConfirmation(unlinkConfirmation) { _ in onConfirmUnlink() }
             }
         }
         .padding(.vertical, Spacing.xxs)

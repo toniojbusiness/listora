@@ -82,6 +82,7 @@ public struct APIClient: Sendable {
         var middlewares: [any ClientMiddleware] = [
             BearerAuthMiddleware(accessTokens: accessTokens),
             CompressionOptInMiddleware(),
+            TypedRemovalMiddleware(),
             // Innermost: it sees the transport's own failure, before an answer from the device
             // stands in for it.
             UnreachableServerMiddleware(server: server),

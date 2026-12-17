@@ -13,6 +13,7 @@ import {
   type ApiHandler,
   type TestApp,
 } from '../../testing/app.tsx';
+import { typeRemove } from '../../testing/removal.ts';
 import type { PickupClock, PickupDetail } from './clock.ts';
 import { feature } from './feature.ts';
 import { PickupsSection } from './PickupsSection.tsx';
@@ -617,12 +618,19 @@ test('a pickup nothing came in can be deleted, and a refusal is said in words', 
   ).toBeDefined();
   await user.click(screen.getByRole('button', { name: 'Delete pickup' }));
   const question = screen.getByRole('alertdialog', { name: 'Delete this pickup?' });
-  expect(question.textContent).toContain('Nothing came in it, so nothing else changes.');
-  // Cancel deletes nothing.
-  await user.click(within(question).getByRole('button', { name: 'Cancel' }));
+  expect(question.textContent).toContain(
+    'Nothing came in it, so no item changes. The pickup leaves Listora for good.',
+  );
+  // The button that deletes waits for the word, and keeping the pickup deletes nothing.
+  expect(within(question).getByRole('button', { name: 'Delete pickup' })).toHaveProperty(
+    'disabled',
+    true,
+  );
+  await user.click(within(question).getByRole('button', { name: 'Keep the pickup' }));
   expect(app.requests.filter((request) => request.method === 'DELETE')).toHaveLength(0);
 
   await user.click(screen.getByRole('button', { name: 'Delete pickup' }));
+  await typeRemove(user);
   await user.click(
     within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete pickup' }),
   );
@@ -632,9 +640,16 @@ test('a pickup nothing came in can be deleted, and a refusal is said in words', 
   expect(screen.queryByRole('alertdialog')).toBeNull();
 
   await user.click(screen.getByRole('button', { name: 'Delete pickup' }));
+  await typeRemove(user);
   await user.click(
     within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete pickup' }),
   );
+  // Each delete carried the word she typed.
+  expect(
+    app.requests
+      .filter((request) => request.method === 'DELETE')
+      .map((request) => request.headers.get('listora-confirm')),
+  ).toEqual(['remove', 'remove']);
   // Back on that client's pickups, where it is gone.
   expect(
     await screen.findByRole('heading', { level: 1, name: "Client 2's pickups" }),

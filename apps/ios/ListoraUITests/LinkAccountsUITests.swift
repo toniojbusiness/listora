@@ -108,11 +108,11 @@ final class LinkAccountsUITests: XCTestCase {
         XCTAssertFalse(app.buttons["linkAccounts.unlink.ebay"].exists)
 
         app.buttons["linkAccounts.unlink.poshmark"].tap()
-        let confirm = app.buttons["linkAccounts.confirmUnlink"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "no confirmation\n\(app.debugDescription)")
+        let word = app.textFields["removal.word"]
+        XCTAssertTrue(word.waitForExistence(timeout: 5), "no confirmation\n\(app.debugDescription)")
         XCTAssertFalse(server.requests.contains { $0.method == "DELETE" })
         snapshot("1-unlink-confirmation")
-        confirm.tap()
+        XCTAssertTrue(app.confirmRemoval("linkAccounts.confirmUnlink"), "the unlink was not confirmed")
 
         expectation(for: NSPredicate(format: "label == %@", "Not linked"), evaluatedWith: poshmarkStatus)
         waitForExpectations(timeout: 10)

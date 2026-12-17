@@ -5,6 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
+import { typeRemove } from './support/removal.ts';
 import { askForTheCode } from './support/sign-in.ts';
 import {
   requireStack,
@@ -222,12 +223,15 @@ test('the seeded sale: the payout typed, the split final, a changed statement re
   expect(payments[0]?.key).toBeTruthy();
   expect(payments[1]?.key).not.toBe(payments[0]?.key);
 
-  // Undo asks first; "Keep it" changes nothing; then the statement is open again.
+  // Undo asks first; "Keep it paid" changes nothing; then, with the word typed, the statement
+  // is open again.
   await paid.getByRole('button', { name: 'Undo payout' }).click();
   const ask = page.getByRole('alertdialog', { name: 'Undo this payout?' });
-  await ask.getByRole('button', { name: 'Keep it' }).click();
+  await expect(ask.getByRole('button', { name: 'Undo payout' })).toBeDisabled();
+  await ask.getByRole('button', { name: 'Keep it paid' }).click();
   await expect(paid).toBeVisible();
   await paid.getByRole('button', { name: 'Undo payout' }).click();
+  await typeRemove(ask);
   await ask.getByRole('button', { name: 'Undo payout' }).click();
   await expect(main.getByRole('region', { name: 'Payout' })).toHaveCount(0);
   await expect(main.getByRole('button', { name: 'Mark paid · $36.00' })).toBeVisible();
@@ -348,10 +352,9 @@ test('a supplies purchase is added, comes off the take-home the server sends, an
   // One recorded by mistake is deleted, after asking.
   await main.getByRole('link', { name: 'Supplies log' }).click();
   await bought.getByRole('button', { name: `Delete ${what}`, exact: false }).click();
-  await page
-    .getByRole('alertdialog', { name: 'Delete this purchase?' })
-    .getByRole('button', { name: 'Delete purchase' })
-    .click();
+  const deleting = page.getByRole('alertdialog', { name: 'Delete this purchase?' });
+  await typeRemove(deleting);
+  await deleting.getByRole('button', { name: 'Delete purchase' }).click();
   await expect(bought).toHaveCount(0);
 
   expect(problems).toEqual([]);

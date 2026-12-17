@@ -690,7 +690,7 @@ test('To sort says so once every item is sorted', async () => {
 test('Check codes: the item sheet types a code, and an item moved to My own leaves', async () => {
   const user = userEvent.setup();
   const server = seeded();
-  await open('/clients/client-1/codes', server);
+  const app = await open('/clients/client-1/codes', server);
   expect(await screen.findByRole('heading', { level: 1, name: "Client 1's codes" })).toBeTruthy();
   expect(
     screen.getByText('Choose an item to change its code. The next new item takes JR003.'),
@@ -725,7 +725,25 @@ test('Check codes: the item sheet types a code, and an item moved to My own leav
   expect(move.getByRole('radio', { name: /Client 2/ })).toBeTruthy();
   await user.click(move.getByRole('radio', { name: /My own/ }));
   await user.click(move.getByRole('button', { name: 'Move' }));
+  // The move takes its code away, so it asks first, and nothing moved yet.
+  const asked = await screen.findByRole('alertdialog', {
+    name: 'Take the code JR007 off this item?',
+  });
+  expect(asked.textContent).toContain(
+    'Moving to My own takes the code JR007 away for good, with the pickup the item came in and the day it was given back.',
+  );
+  expect(asked.textContent).toContain(
+    'A listing already on a shop keeps the code it was posted with.',
+  );
+  expect(server.item('Dotted dress')).toMatchObject({ ownership: 'client', clientCode: 'JR007' });
+  const goAhead = within(asked).getByRole('button', { name: 'Move and take the code off' });
+  expect(isDisabled(goAhead)).toBe(true);
+  await typeRemove(user, asked);
+  await user.click(goAhead);
   const moved = within(await screen.findByRole('dialog', { name: 'Item' }));
+  // The move carried the word she typed; the code typed before it carried none.
+  const sent = app.requests.filter((request) => request.method !== 'GET');
+  expect(sent.map((request) => request.headers.get('listora-confirm'))).toEqual([null, 'remove']);
   expect(moved.getByText('My own')).toBeTruthy();
   expect(moved.queryByRole('textbox', { name: 'Code' })).toBeNull();
   await user.click(moved.getByRole('button', { name: 'Done' }));

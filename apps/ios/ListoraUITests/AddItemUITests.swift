@@ -122,9 +122,7 @@ final class AddItemUITests: XCTestCase {
         tile(0).tap()
         XCTAssertTrue(app.buttons["photo.delete"].waitForExistence(timeout: 5))
         app.buttons["photo.delete"].tap()
-        let remove = app.buttons["Remove"]
-        XCTAssertTrue(remove.waitForExistence(timeout: 5))
-        remove.tap()
+        XCTAssertTrue(app.confirmRemoval("photo.delete.confirm"), "removing a photo did not ask first")
         XCTAssertTrue(waitForLabel(of: tile(0), prefix: "Photo 1, Back, Cover"), tile(0).label)
         XCTAssertFalse(tile(2).exists)
 
@@ -132,14 +130,13 @@ final class AddItemUITests: XCTestCase {
         let deleteDraft = app.buttons["Delete draft"]
         XCTAssertTrue(deleteDraft.waitForExistence(timeout: 5))
         deleteDraft.tap()
-        let confirm = app.buttons["Delete"]
+        let word = app.textFields["removal.word"]
         // On CI a tap on the menu while it was still opening was lost: the menu stayed open and
         // the confirmation never came, so the item is tapped again while it is still there.
-        if !confirm.waitForExistence(timeout: 5), deleteDraft.exists {
+        if !word.waitForExistence(timeout: 5), deleteDraft.exists {
             deleteDraft.tap()
         }
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        XCTAssertTrue(app.confirmRemoval("draft.delete.confirm"), "deleting a draft did not ask first")
         XCTAssertTrue(app.staticTexts["Take photos once"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["draft.row"].exists)
     }

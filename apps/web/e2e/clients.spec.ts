@@ -373,6 +373,16 @@ test('Everyone lines items up by code, and an item moved to My own leaves its cl
   await expect(move.getByRole('radio', { name: clientRow(sam) })).toBeVisible();
   await move.getByRole('radio', { name: /^My own/u }).check();
   await move.getByRole('button', { name: 'Move', exact: true }).click();
+  // The move takes the item's code away, so it asks first.
+  const taking = page.getByRole('alertdialog', {
+    name: `Take the code ${earlier.clientCode} off this item?`,
+  });
+  await expect(taking).toContainText(
+    `Moving to My own takes the code ${earlier.clientCode} away for good`,
+  );
+  await expect(taking.getByRole('button', { name: 'Move and take the code off' })).toBeDisabled();
+  await typeRemove(taking);
+  await taking.getByRole('button', { name: 'Move and take the code off' }).click();
 
   // The sheet follows: her own item has no code. Closed, the item is gone from the page.
   const moved = page.getByRole('dialog', { name: 'Item' });

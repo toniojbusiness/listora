@@ -111,11 +111,23 @@ struct ClientDirectoryModelTests {
         let client = service.seedClient("Jane Roe", letters: "JR")
         let item = service.seedItem("Denim jacket")
         let model = ClientDirectoryModel(service: service)
-        // The first read leaves before the move; the change must not settle for its answer.
-        async let first: Void = model.refresh()
-        _ = try? await service.move(itemIDs: [item.id], to: .client(client.id), assignCodes: true, idempotencyKey: "k")
-        await model.itemsChanged()
-        await first
+        // The first read has left when the move lands and the change is announced, inside that
+        // read so that the fake takes one call at a time: the change must not settle for the
+        // first read's answer, which is from before the move.
+        let announced = Announced()
+        service.duringDirectory = { [service] in
+            service.duringDirectory = nil
+            _ = try? await service.move(
+                itemIDs: [item.id],
+                to: .client(client.id),
+                assignCodes: true,
+                idempotencyKey: "k",
+            )
+            await MainActor.run { announced.change = Task { await model.itemsChanged() } }
+        }
+        await model.refresh()
+        await announced.change?.value
+        #expect(service.directoryCalls == 2)
         #expect(model.unsortedItemCount == 0)
         #expect(model.client(id: client.id)?.itemCount == 1)
     }
@@ -146,4 +158,10 @@ struct ClientDirectoryModelTests {
         model.deleted(clientID: jane.id)
         #expect(model.entries.map(\.title) == ["Everyone", "Client 3", "My own"])
     }
+}
+
+/// The change a test announced from inside a read, for the test to wait out.
+@MainActor
+private final class Announced {
+    var change: Task<Void, Never>?
 }
