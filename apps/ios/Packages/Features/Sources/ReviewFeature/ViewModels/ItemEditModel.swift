@@ -29,8 +29,13 @@ final class ItemEditModel: Identifiable {
     /// The list price and the cost as their fields hold them, in cents; nil is none.
     var listPriceCents: Int?
     var costCents: Int?
+    /// The lowest price she would take ("Don't sell below"), in cents; nil is none. Price drops
+    /// stop at it, and the server refuses one above the list price.
+    var floorCents: Int?
     /// Where it was bought, as typed.
     var purchaseSource = ""
+    /// The day it was bought; nil is none.
+    var purchaseDate: Date?
     private(set) var isSaving = false
     /// Why the last Save did not go through, safe to show.
     private(set) var failure: String?
@@ -111,8 +116,22 @@ final class ItemEditModel: Identifiable {
             return true
         }
         return listPriceCents.map(Int64.init) != item.details.listPrice?.amountCents
+            || floorCents.map(Int64.init) != item.details.floorPrice?.amountCents
             || (!isInHaul && costCents.map(Int64.init) != item.details.cost?.amountCents)
             || source != item.details.purchaseSource
+            || (!isInHaul && boughtOn != item.details.purchaseDate)
+    }
+
+    /// Why the prices cannot be saved as they are, said before the server would refuse them: a
+    /// price to stop at that is above the list price.
+    var floorProblem: String? {
+        guard let floorCents, let listPriceCents, floorCents > listPriceCents else { return nil }
+        return "Don't sell below can't be more than the list price. Lower it, or empty it for none."
+    }
+
+    /// Whether Save has something it can send.
+    var canSave: Bool {
+        hasChanges && floorProblem == nil && !isSaving
     }
 
     // MARK: Saving
@@ -121,7 +140,7 @@ final class ItemEditModel: Identifiable {
     /// version conflict) is read, and what she changed here is applied on top of it once.
     func save() async -> Bool {
         commitEditing()
-        guard let item, hasChanges, !isSaving else { return false }
+        guard let item, canSave else { return false }
         isSaving = true
         failure = nil
         defer { isSaving = false }
@@ -164,7 +183,18 @@ final class ItemEditModel: Identifiable {
         if source != item.details.purchaseSource {
             details.purchaseSource = source
         }
+        if floorCents.map(Int64.init) != item.details.floorPrice?.amountCents {
+            details.floorPrice = floorCents.map { Money(amountCents: Int64($0), currency: .usd) }
+        }
+        if base.haul == nil, !isInHaul, boughtOn != item.details.purchaseDate {
+            details.purchaseDate = boughtOn
+        }
         return details
+    }
+
+    /// The day it was bought as it is saved (`2026-12-07`); nil for none.
+    private var boughtOn: String? {
+        purchaseDate.map(ReviewFlowModel.day)
     }
 
     /// Where it was bought as it is saved: trimmed, and nil when empty.
@@ -181,5 +211,7 @@ final class ItemEditModel: Identifiable {
         listPriceCents = loaded.details.listPrice.map { Int($0.amountCents) }
         costCents = loaded.details.cost.map { Int($0.amountCents) }
         purchaseSource = loaded.details.purchaseSource ?? ""
+        floorCents = loaded.details.floorPrice.map { Int($0.amountCents) }
+        purchaseDate = loaded.details.purchaseDate.flatMap(ReviewFlowModel.date(fromDay:))
     }
 }

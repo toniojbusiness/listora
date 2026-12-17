@@ -94,6 +94,65 @@ struct ItemEditModelTests {
     }
 
     @Test
+    func `the price to stop at and the day it was bought open as saved, change, and are the only details sent changed`(
+    ) async throws {
+        var item = Self.savedItem()
+        item.details.floorPrice = Fixtures.usd(2000)
+        item.details.purchaseDate = "2026-11-03"
+        let model = await loaded(item)
+        #expect(model.floorCents == 2000)
+        #expect(model.purchaseDate.map(ReviewFlowModel.day) == "2026-11-03")
+        #expect(!model.hasChanges)
+
+        model.floorCents = 2500
+        model.purchaseDate = ReviewFlowModel.date(fromDay: "2026-11-05")
+        #expect(model.canSave)
+        #expect(await model.save())
+        let sent = try #require(await service.replacements.first)
+        #expect(sent.details.floorPrice == Fixtures.usd(2500))
+        #expect(sent.details.purchaseDate == "2026-11-05")
+        #expect(sent.details.listPrice == item.details.listPrice)
+        #expect(sent.details.cost == item.details.cost)
+        #expect(sent.details.title == item.details.title)
+    }
+
+    @Test
+    func `emptied, the price to stop at and the day are cleared`() async throws {
+        var item = Self.savedItem()
+        item.details.floorPrice = Fixtures.usd(2000)
+        item.details.purchaseDate = "2026-11-03"
+        let model = await loaded(item)
+        model.floorCents = nil
+        model.purchaseDate = nil
+        #expect(await model.save())
+        let sent = try #require(await service.replacements.first)
+        #expect(sent.details.floorPrice == nil)
+        #expect(sent.details.purchaseDate == nil)
+    }
+
+    @Test
+    func `a price to stop at above the list price is said before Save, and nothing is sent`() async {
+        var item = Self.savedItem()
+        item.details.floorPrice = Fixtures.usd(4000)
+        let model = await loaded(item)
+        #expect(model.floorProblem == nil)
+        // Lowering the list price under it is the same mistake as raising it over the price.
+        model.listPriceCents = 3500
+        #expect(model
+            .floorProblem == "Don't sell below can't be more than the list price. Lower it, or empty it for none.")
+        #expect(model.hasChanges)
+        #expect(!model.canSave)
+        #expect(await model.save() == false)
+        #expect(await service.replacements.isEmpty)
+        // Lowered with it, or emptied, the item saves.
+        model.floorCents = 3000
+        #expect(model.floorProblem == nil)
+        #expect(model.canSave)
+        #expect(await model.save())
+        #expect(await service.replacements.count == 1)
+    }
+
+    @Test
     func `a price or a cost she empties is cleared, and a measurement she sets is saved`() async throws {
         let model = await loaded()
         model.costCents = nil

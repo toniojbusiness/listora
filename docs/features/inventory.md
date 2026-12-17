@@ -116,15 +116,18 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   opens the new item in Inventory with it open (`ItemReviewOutcome.saved(listNow:)`,
   `AddItemEnvironment.onListItem`).
 - **Edit** (the item screen's bar, for an item that is not a draft): the item's title and
-  description, its details, condition, and flaws, its measurements, its list price, its cost,
-  and where it was bought, each changed in place as on the review, with Save and Cancel
+  description, its details, condition, and flaws, its measurements, its list price, the price
+  price drops stop at ("Don't sell below"), its cost, and where and the day it was bought, each
+  changed in place as on the review, with Save and Cancel
   (`ItemEditing`, and the review feature's `ItemEditModel` and `ItemEditView` through
   `InventoryEnvironment.editScreen`). Save sends only what she changed, on the version she read
   (`replaceItem`); a change made elsewhere meanwhile is read and hers applied on top of it once.
   A change here is Listora's only: while the item is for sale on a shop the form says that its
   listings keep the title, text, and price they have there, and that a shop's price is changed
-  on that shop's card. The cost of an item in a haul is the haul's and has no field. A draft has
-  no Edit: it is reviewed.
+  on that shop's card. The cost and the day of an item in a haul are the haul's and have no
+  field. A price to stop at that is above the list price (set too high, or left behind by a
+  lowered list price) is said under its field and Save stays off, since the server refuses it.
+  A draft has no Edit: it is reviewed.
 - **Item screen**: photos, title, SKU, status, list price; one row per marketplace (eBay, Depop,
   Poshmark, Mercari) with the listing's `statusDisplay`, how Listora works with that marketplace
   ("Listora does it for you through eBay", "... in your linked Poshmark account", or "You finish
