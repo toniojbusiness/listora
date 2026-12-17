@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { formatClientCode, MAX_CLIENT_CODE_NUMBER, parseClientCode } from './client-codes.ts';
+import {
+  formatClientCode,
+  MAX_CLIENT_CODE_NUMBER,
+  parseClientCode,
+  typedClientCode,
+} from './client-codes.ts';
 
 describe('formatClientCode', () => {
   it('writes the letters and the number in at least three digits', () => {
@@ -36,4 +41,37 @@ describe('parseClientCode', () => {
       expect(parseClientCode(code)).toBeUndefined();
     },
   );
+});
+
+describe('typedClientCode', () => {
+  it.each([
+    ['TO14', 'TO014'],
+    ['to 14', 'TO014'],
+    ['TO-014', 'TO014'],
+    [' to014 ', 'TO014'],
+    ['To0014', 'TO014'],
+    ['to - 14', 'TO014'],
+    ['TO1000', 'TO1000'],
+    ['abcd999999', 'ABCD999999'],
+  ])('reads %j as the code %s', (typed, code) => {
+    expect(typedClientCode(typed)).toBe(code);
+  });
+
+  it.each([
+    'denim',
+    '14',
+    '501',
+    'T14',
+    'ABCDE14',
+    'TO',
+    'TO0',
+    'TO 14 jeans',
+    'size TO14',
+    'TO14a',
+    'TO1234567',
+    'TO_14',
+    '',
+  ])('reads %j as no code: it is searched as words', (typed) => {
+    expect(typedClientCode(typed)).toBeUndefined();
+  });
 });

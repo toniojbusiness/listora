@@ -188,9 +188,11 @@ export function describeAdapterConformance(options: AdapterConformanceOptions): 
   }
 
   describe(`${options.name}: adapter conformance`, () => {
+    // Closing a browser and a fake site can take a while on a busy machine: the phone suites
+    // run side by side, and one's teardown ran out of the default 20 seconds there.
     afterAll(async () => {
       await options.teardown?.();
-    });
+    }, 60_000);
 
     it('declares capabilities the engine can rely on', () => {
       expect(checkCapabilities(capabilities)).toEqual([]);

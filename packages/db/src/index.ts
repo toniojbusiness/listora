@@ -26,6 +26,7 @@ export {
   nextClientCodes,
   parseClientCode,
   setListingCodeLines,
+  typedClientCode,
 } from './client-codes.ts';
 export type {
   ClientCodeHistoryLine,

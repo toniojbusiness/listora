@@ -242,7 +242,10 @@ photos, and hands checks to the seller. Every rule stays in the runtime.
   now, or a check met while the app is in the background, ends the run as `stopped_for_check`:
   the work waits and retries later, and the seller gets a local notification. A sign-in page the
   seller declined counts as the check itself, which asks them to link again. Listora never
-  solves, skips, or hides a check.
+  solves, skips, or hides a check. Vinted is stricter (`stopsAtAnyCheck`): the check is shown
+  once, and one the seller put off, was not there for, or that comes back after they completed
+  it ends the run as the check itself, so the session is discarded and nothing runs on Vinted
+  or is tried again until they link it again ([vinted.md](vinted.md#stop-at-any-check)).
 
 ## When the phone runs
 

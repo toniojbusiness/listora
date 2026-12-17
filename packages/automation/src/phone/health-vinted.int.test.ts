@@ -2,7 +2,9 @@
  * Vinted's session check through the phone runtime (Vinted plan M3): Vinted runs only on the
  * seller's iPhone, so its check is the bundled Vinted scripts in the phone's page backend, in
  * headless Chromium standing in for the app's web view, on the fake Vinted site. It reads the
- * member as the browser runner does, and stops at Vinted's checks for the seller to complete.
+ * member as the browser runner does, and stops at Vinted's checks for the seller to complete:
+ * Vinted stops at any check (`stopsAtAnyCheck`), so one she did not complete ends the session
+ * for good, where another marketplace's is put off and asked again.
  * The import's listings read and the sales history's orders read (M4) run there the same way,
  * from Vinted's web API with the session's own cookies, and so do the offers' read and an answer
  * on its conversation page (M7) and Pack check's label read (M8). The listing scripts (M5) run
@@ -16,7 +18,9 @@ import { automationProfile } from '../profiles.ts';
 import { QUICK_PACING, silentLogger, stubPhotos } from '../test-support.ts';
 import { createVintedAutomationAdapter } from '../vinted/adapter.ts';
 import { FakeVintedSite } from '../vinted/fake/fake-vinted-site.ts';
+import { VINTED_CHECK_MESSAGES } from '../vinted/site.ts';
 import { phoneSessions, sites, suiteSessions } from './conformance-support.ts';
+import type { PlaywrightPhoneHost } from './test-host.ts';
 
 const connection = { id: 'connection-vinted', mode: 'automation', status: 'connected' } as const;
 const ctx = (): AdapterContext => ({ signal: new AbortController().signal, connection });
@@ -24,14 +28,22 @@ const ctx = (): AdapterContext => ({ signal: new AbortController().signal, conne
 const [site, unreachable] = await sites(() => FakeVintedSite.start());
 const { track, teardown } = suiteSessions(site);
 const issuer = { issueSession: () => site.issueSession('Phone.Member') };
-const adapter = (siteUrl: string) =>
-  createVintedAutomationAdapter({
-    siteUrl,
-    profile: { ...automationProfile('vinted'), pacing: QUICK_PACING },
-    sessions: track(phoneSessions(issuer, 'vinted', siteUrl, 3_000)),
-    photos: stubPhotos,
-    logger: silentLogger,
-  });
+/** The adapter on a device whose seller answers a check as `seller` says (declines by default). */
+const device = (siteUrl: string, seller?: (host: PlaywrightPhoneHost) => void) => {
+  const sessions = track(phoneSessions(issuer, 'vinted', siteUrl, 3_000));
+  if (seller !== undefined) sessions.prepare = seller;
+  return {
+    sessions,
+    adapter: createVintedAutomationAdapter({
+      siteUrl,
+      profile: { ...automationProfile('vinted'), pacing: QUICK_PACING },
+      sessions,
+      photos: stubPhotos,
+      logger: silentLogger,
+    }),
+  };
+};
+const adapter = (siteUrl: string) => device(siteUrl).adapter;
 
 describe('Vinted session check on the phone', () => {
   afterAll(teardown, 60_000);
@@ -43,14 +55,50 @@ describe('Vinted session check on the phone', () => {
     });
   });
 
-  it('stops at DataDome, which the phone hands to the seller, and keeps the session', async () => {
+  it('hands DataDome to the seller once, and goes on when she completed it herself', async () => {
     site.injectFault({ action: 'health', fault: { type: 'datadome' } });
-    // The phone stops for the seller to complete the check themselves (the test host's seller
-    // declines), so the check is tried again later; Listora never passes it.
-    expect(await adapter(site.url).healthCheck(ctx())).toMatchObject({
-      status: 'degraded',
-      code: 'stopped_for_check',
+    const { adapter: vinted, sessions } = device(site.url, (host) => {
+      host.answers = ['completed'];
     });
+    // She completed the check on her own screen: the call starts over on the page past it.
+    expect(await vinted.healthCheck(ctx())).toEqual({ status: 'ok', sellerId: 'phone.member' });
+    expect(sessions.hosts.at(-1)?.handOffs).toEqual([{ kind: 'captcha', marketplace: 'vinted' }]);
+  });
+
+  it.each([
+    ['put off', 'declined'],
+    ['was not there for', 'unavailable'],
+  ] as const)(
+    'ends the session at a check the seller %s: Vinted is linked again, never tried again',
+    async (_what, answer) => {
+      site.injectFault({ action: 'health', fault: { type: 'datadome' } });
+      const { adapter: vinted, sessions } = device(site.url, (host) => {
+        host.defaultAnswer = answer;
+      });
+      // The check itself, not "stopped for a check": the server ends the session there, in
+      // Vinted's own words for it, and nothing runs on Vinted until she links it again.
+      expect(await vinted.healthCheck(ctx())).toEqual({
+        status: 'reauth_required',
+        code: 'captcha',
+        message: VINTED_CHECK_MESSAGES.captcha,
+      });
+      expect(sessions.hosts.at(-1)?.handOffs).toHaveLength(1);
+      site.clearFaults();
+    },
+  );
+
+  it('stops for good when the check comes back after she completed it, asking her only once', async () => {
+    site.injectFault({ action: 'health', fault: { type: 'datadome' }, times: 2 });
+    const { adapter: vinted, sessions } = device(site.url, (host) => {
+      host.defaultAnswer = 'completed';
+    });
+    expect(await vinted.healthCheck(ctx())).toMatchObject({
+      status: 'reauth_required',
+      code: 'captcha',
+    });
+    // Another marketplace asks twice; Vinted is never worked at.
+    expect(sessions.hosts.at(-1)?.handOffs).toHaveLength(1);
+    site.clearFaults();
   });
 
   it.each([

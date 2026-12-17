@@ -143,6 +143,14 @@ const orders = z
   .max(1_000);
 
 /**
+ * What an `orders` call answers: the orders, or a part of them and where the next part begins
+ * (`OrdersPage`), from scripts that read them over several calls (Vinted's).
+ */
+const ordersRead = orders.or(
+  z.object({ orders, next: z.string().min(1).max(500).nullable() }).strict(),
+);
+
+/**
  * What an `orders` call that asks for the listings sold with no order answers
  * (`ScriptCall.soldElsewhere`): the orders alone from scripts that read no such listings or
  * from a runtime older than the question, which the server takes as not read (`null`).
@@ -262,7 +270,7 @@ function valueSchema(call: ScriptCall): z.ZodType {
             .transform(() => null),
         );
     case 'orders':
-      return call.soldElsewhere === true ? soldRead : orders;
+      return call.soldElsewhere === true ? soldRead : ordersRead;
     case 'listings':
       return z.object({
         listings: z.array(listedListing).max(200),

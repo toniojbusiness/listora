@@ -29,9 +29,11 @@
 import { sql, type Selectable } from 'kysely';
 
 import {
+  CHALLENGE_KINDS,
   inTransaction,
   jsonb,
   lockConnections,
+  type ChallengeKind,
   type Db,
   type DbExecutor,
   type DbTransaction,
@@ -87,8 +89,10 @@ import type { AutomationSessions, SessionRequest } from '../adapter/sessions.ts'
 import { isChangeRun, rateLimitWait, runUseOf } from '../adapter/run-budget.ts';
 import { runOutcome, runSteps } from '../adapter/runner-sessions.ts';
 import {
+  callPacing,
   isAutomatedMarketplace,
   standInProfile,
+  stepPacingAllowanceMs,
   type AutomatedMarketplace,
   type AutomationProfile,
   type ListReadSettings,
@@ -130,7 +134,7 @@ import { recordOfferCheckFailure, recordOffers, startOfferCheck } from '../offer
 import { queueSessionCheckForPhone } from '../session-checks/schedule.ts';
 import { readPhoneAnswer, readPhoneEvidence } from './answers.ts';
 import type { PhoneWorkSignals } from './signals.ts';
-import { PHONE_RUNTIME_VERSION, type PhoneCallInput } from './runtime.ts';
+import { PHONE_RUNTIME_VERSION, stoppedCheckKind, type PhoneCallInput } from './runtime.ts';
 import {
   callKey,
   TranscriptSessions,
@@ -497,9 +501,8 @@ export async function answerPhoneCall(
     logAnswered(deps.logger, work, pending, run);
     logStopped(deps.logger, work, pending, run, readPhoneEvidence(answer.answer));
     await finishRun(trx, work, pending.runId, run);
-    if (run.type === 'ran' && !run.result.ok && run.result.failure.kind === 'challenge') {
-      await discardSession(deps, trx, work, run.result.failure.challenge);
-    }
+    const check = checkThatStopped(deps, work, run);
+    if (check !== null) await discardSession(deps, trx, work, check);
     const next = [...transcript, { key: pending.key, run } satisfies TranscriptEntry];
     const updated = await trx
       .updateTable('phone_work')
@@ -1395,6 +1398,10 @@ async function issueCall(
     })
     .returning('id')
     .executeTakeFirstOrThrow();
+  // A read goes at the marketplace's read pace where it has one (Vinted: half a minute before
+  // every page read). The pace travels with the call, so the device keeps it whichever
+  // scripts it runs, and each step's time allows for its waits.
+  const pacing = callPacing(profile, { readOnly, write: isWriteCall(request.call) });
   const input: PhoneCallInput = {
     runtimeVersion: await deviceRuntimeVersion(trx, work),
     scriptSet: request.scriptSet,
@@ -1403,8 +1410,8 @@ async function issueCall(
     origins: [...profile.origins],
     apiOrigins: [...profile.apiOrigins],
     cookieDomains: [...profile.cookieDomains],
-    pacing: readOnly ? profile.readOnlyPacing : profile.pacing,
-    stepTimeoutMs: deps.stepTimeoutMs,
+    pacing,
+    stepTimeoutMs: deps.stepTimeoutMs + stepPacingAllowanceMs(profile, pacing),
     callTimeoutMs: deps.callTimeoutMs,
     startDelayMs,
     ...(readOnly ? { readOnly } : {}),
@@ -1624,6 +1631,31 @@ async function finishRun(
 }
 
 /**
+ * The check that ended the answer's run for good, or `null`: a check the seller won't pass (the
+ * runtime sends it as the check), and, on a marketplace that stops at any check (Vinted), one
+ * they put off or were not there for. The scripts say that as the check too; scripts older than
+ * the rule still put it off (`stopped_for_check`), and it ends the session all the same, so the
+ * rule never waits for the device to take the server's scripts.
+ */
+function checkThatStopped(
+  deps: PhoneWorkDependencies,
+  work: WorkRow,
+  run: ReturnType<typeof readPhoneAnswer>,
+): ChallengeKind | null {
+  if (run.type !== 'ran' || run.result.ok) return null;
+  const { failure } = run.result;
+  if (failure.kind === 'challenge') return failure.challenge;
+  if (failure.kind !== 'error' || failure.code !== 'stopped_for_check') return null;
+  if (!isAutomatedMarketplace(work.marketplace)) return null;
+  if (deps.profiles[work.marketplace].stopsAtAnyCheck !== true) return null;
+  const kind = stoppedCheckKind(failure.message);
+  // Words that name no check Listora knows are a check all the same.
+  return (CHALLENGE_KINDS as readonly string[]).includes(kind ?? '')
+    ? (kind as ChallengeKind)
+    : 'bot_check';
+}
+
+/**
  * A check the seller won't pass: the stored session is discarded and the connection waits for
  * a relink, with one reconnect task, as when the runner meets one.
  */
@@ -1631,7 +1663,7 @@ async function discardSession(
   deps: PhoneWorkDependencies,
   trx: DbTransaction,
   work: WorkRow,
-  challenge: Parameters<typeof challengeMessage>[0],
+  challenge: ChallengeKind,
 ): Promise<void> {
   const connection = await trx
     .selectFrom('marketplace_connection')
@@ -1647,7 +1679,13 @@ async function discardSession(
       connectionId: work.connection_id,
       version: connection.credential_version,
     },
-    { kind: challenge, message: challengeMessage(challenge, MARKETPLACE_NAMES[work.marketplace]) },
+    {
+      kind: challenge,
+      message:
+        (isAutomatedMarketplace(work.marketplace)
+          ? deps.profiles[work.marketplace].checkMessages?.[challenge]
+          : undefined) ?? challengeMessage(challenge, MARKETPLACE_NAMES[work.marketplace]),
+    },
   );
 }
 

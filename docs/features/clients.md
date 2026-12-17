@@ -433,6 +433,14 @@ or shows no code when the item has none. The system code is on none of them.
   To sort, the item sheet, Check codes), it is "Untitled item", so the code is not read twice.
   Search fields ask for "Code, title, or brand"; a search still finds an item by its system
   code, for a seller who scans an old sticker.
+- **Searching by a code.** Inventory's search (`listItems` with `q`) finds an item by its code
+  however she types it: `TO14`, `to 14`, and `TO-014` all find `TO014`. A text that is a code
+  and nothing else (2 to 4 letters, an optional space or dash, a number with or without its
+  leading zeros; `typedClientCode` in `packages/db/src/client-codes.ts`) also matches the item
+  with exactly that code, next to everything the text matched before. A word, a number alone,
+  and a code inside a sentence are searched as words. The server reads the text, so it works
+  in the installed iPad build, which sends what she typed; no stored code changes
+  (`apps/api/src/items/code-search.int.test.ts`).
 - **Stickers and slips.** An item's sticker prints its client code in words, when it has one,
   with the bin and title; its QR code still holds `LISTORA:<SKU>`, so every sticker already
   printed scans as before. The packing slip prints the client code under an item's title, or

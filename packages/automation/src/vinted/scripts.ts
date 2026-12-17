@@ -5,12 +5,20 @@
  *
  * - `health` (M3): opens the seller's profile settings and reads the member signed in.
  * - `listings` (M4): one page of the seller's wardrobe from Vinted's web API, then each listing
- *   for sale's own item read for its description and details, for an import.
+ *   for sale's own item read for its description and details, for an import (a listing Listora
+ *   holds is taken from the wardrobe's record, without its text); `listingPages`:
+ *   named listings' own item reads, for the photos an item made from less still lacks.
  * - `orders` (M4, M6): the seller's sold orders, in progress and completed, each with the items
  *   that sold in it (a bundle sells several), whether it shipped, for the sales history and sale
  *   checks; an order the buyer has not paid for yet is no sale. A check also reads the newest
  *   canceled ones, and those in progress Vinted says canceled, so a sale Listora recorded of one
  *   no longer stands.
+ *
+ * **A read call makes few page reads.** Every page read on a seller's Vinted waits at least 30
+ * seconds (`VINTED_READ_PACING`), so a call reads at most `VINTED_READS_PER_CALL` pages and
+ * ends well inside its time. `listings` and `orders` then hand back where they stopped (a
+ * cursor), and the next call goes on from there: a wardrobe of new listings comes in three
+ * listings a call, and a check with new orders four orders a call.
  * - `create` (M5): fills the upload form and uploads; only Upload changes anything. A later
  *   attempt first looks for the listing by its SKU line, so a create Vinted already took is
  *   never posted twice (Vinted bans the same item listed twice).
@@ -50,6 +58,7 @@ import {
   mayHaveAppliedBefore,
   sellerIdentity,
   type AutomationScripts,
+  type OrdersPage,
   type WriteResult,
 } from '../adapter/script-call.ts';
 import { listingSku } from '../adapter/sku-line.ts';
@@ -88,17 +97,27 @@ import {
   type Submitted,
 } from './pages/upload-form.ts';
 import { VINTED_LIMITS, type VintedListingPayload } from './payload.ts';
-import { VINTED_ID } from './site.ts';
+import { VINTED_ID, VINTED_LISTING_READS_PER_CALL, VINTED_READS_PER_CALL } from './site.ts';
 
-/** Sold-order pages (20 each) a sale check reads per state, and the orders whose items it reads. */
-export const ORDER_LIMITS = { pages: 2, reads: 20 } as const;
-/** What the sales history (a check with no `since`) reads at most: 200 orders per state. */
-export const HISTORY_ORDER_LIMITS = { pages: 10, reads: 150 } as const;
+/**
+ * Sold-order pages (20 each) a sale check reads per list, and the orders of a list whose items
+ * it reads. Each order is a page read of its own, half a minute after the one before, so a
+ * check reads the newest twelve of a list at the most (three calls); a list with more new sales
+ * than that since the last check leaves the older ones unread.
+ */
+export const ORDER_LIMITS = { pages: 2, reads: 12 } as const;
+/**
+ * What the sales history (a check with no `since`) reads at the most: the newest twelve sales in
+ * progress and the newest twelve completed, about twenty minutes of the app being open. Older
+ * sales are not brought in.
+ */
+export const HISTORY_ORDER_LIMITS = { pages: 2, reads: 12 } as const;
 
-/** The lists of sold orders read, and the step that reads each. */
-const ORDER_STATES = [
+/** The lists of sold orders read, in this order, and the step that reads each. */
+const ORDER_LISTS = [
   { status: 'in_progress', step: 'read your sales in progress' },
   { status: 'completed', step: 'read your completed sales' },
+  { status: 'canceled', step: 'read your canceled sales' },
 ] as const;
 /**
  * The canceled orders a check reads: the newest page, and only those paid for this long before
@@ -299,35 +318,73 @@ export function createVintedScripts(
         return sellerIdentity(await signedInMember(page, site));
       }),
     listings: async (cursor, step, held) => {
-      // The cursor is the wardrobe's page number. A listing Listora already has settles by its
-      // id alone, so the wardrobe's record of it is all it needs: no read of its own.
-      const number = cursor === null ? 1 : Number(cursor);
-      if (!Number.isSafeInteger(number) || number < 1) {
-        throw new Error(`a Vinted listings cursor is a page number, not ${String(cursor)}`);
-      }
+      // The cursor is the wardrobe's page number, and where in that page an earlier call
+      // stopped (`3#12`). A listing Listora already has settles by its id alone, so the
+      // wardrobe's record of it is all it needs: no read of its own.
+      const at = wardrobeCursor(cursor);
+      // The settings page and the member signed in, then the wardrobe's page.
+      let reads = 3;
       const memberId = await step('find your wardrobe', { mutates: false }, async (page) => {
         await openAccount(page, site);
         return (await currentMember(page, site)).id;
       });
       const shown = await step('read your listings for sale', { mutates: false }, (page) =>
-        readWardrobePage(page, site, memberId, number),
+        readWardrobePage(page, site, memberId, at.page),
       );
       const listings: ListedListing[] = [];
-      for (const listed of shown.items) {
-        if (listed.state?.status !== 'active') continue;
+      // The listings this call read on their own: each shows every photo it has.
+      const ownPages: string[] = [];
+      let index = at.from;
+      for (; index < shown.items.length; index += 1) {
+        const listed = shown.items[index];
+        if (listed?.state?.status !== 'active') continue;
         const { externalListingId } = listed.state;
         if (held.has(externalListingId)) {
-          listings.push({ ...listedListing(listed), fromList: true });
+          listings.push(fromWardrobe(listed));
           continue;
         }
+        // The rest of this wardrobe page is the next call's: a call makes few page reads.
+        if (reads === VINTED_READS_PER_CALL) break;
+        reads += 1;
         const read = await step('read a listing', { mutates: false }, (page) =>
           readItem(page, site, externalListingId),
         );
         // Gone, sold, or hidden since the wardrobe was read: nothing to import.
         if (read?.state?.status !== 'active') continue;
         listings.push(listedListing(read));
+        ownPages.push(externalListingId);
       }
-      return { listings, next: shown.hasNext ? String(number + 1) : null };
+      return {
+        listings,
+        next:
+          index < shown.items.length
+            ? `${String(at.page)}${CURSOR_FROM}${String(index)}`
+            : shown.hasNext
+              ? String(at.page + 1)
+              : null,
+        ...(ownPages.length === 0 ? {} : { ownPages }),
+      };
+    },
+    listingPages: async (ids, step) => {
+      // Each named listing's own item read, for sale or sold: every photo it has. One Vinted
+      // no longer has (a 404) was read, and shows no listing any more. The ones past this
+      // call's reads are not among the pages read, and are asked for again.
+      const listings: ListedListing[] = [];
+      const ownPages: string[] = [];
+      const named = ids.filter((id) => VINTED_ID.test(id)).slice(0, VINTED_LISTING_READS_PER_CALL);
+      if (named.length === 0) return { listings, next: null, ownPages };
+      await openSettings(step);
+      for (const id of named) {
+        const read = await step('read a listing', { mutates: false }, (page) =>
+          readItem(page, site, id),
+        );
+        ownPages.push(id);
+        // Deleted, or a draft: no listing to show.
+        const listed = listedItem(read);
+        if (listed === null) continue;
+        listings.push(listedListing(listed));
+      }
+      return { listings, next: null, ownPages };
     },
     offers: async (step) => {
       // The member, then their newest conversations, then each one's offer, a step each, as
@@ -357,32 +414,59 @@ export function createVintedScripts(
         return readVintedOffer(page, site, ref);
       }),
     answerOffer: (request, step) => answerOnOfferPage(step, vintedOfferPages(site), request),
-    orders: async (since, step) => {
-      await openSettings(step);
+    orders: async (since, step, cursor) => {
       const limits = since === null ? HISTORY_ORDER_LIMITS : ORDER_LIMITS;
+      const at = ordersCursor(cursor ?? null);
+      // The sales history reads no canceled orders: a canceled order is no sale.
+      const lists = since === null ? ORDER_LISTS.slice(0, 2) : ORDER_LISTS;
+      // Canceled orders count back to this long before the check's `since`.
+      const oldestCanceled =
+        since === null ? null : since.getTime() - CANCELED_ORDER_LIMITS.lookbackMs;
       const orders: RemoteOrder[] = [];
-      const seen = new Set<string>();
-      for (const state of ORDER_STATES) {
-        let reads = 0;
-        state: for (let number = 1; number <= limits.pages; number += 1) {
+      await openSettings(step);
+      let reads = 1;
+      /** Where the next call goes on: this call made its page reads. */
+      const stopAt = (list: number, number: number, index: number, read: number): OrdersPage => ({
+        orders,
+        next: [list, number, index, read].join(CURSOR_PART),
+      });
+      for (let list = at.list; list < lists.length; list += 1) {
+        const state = lists[list];
+        if (state === undefined) break;
+        const resumed = list === at.list;
+        const pages = state.status === 'canceled' ? CANCELED_ORDER_LIMITS.pages : limits.pages;
+        let index = resumed ? at.index : 0;
+        // The orders of this list whose items were read so far, in this call and before it.
+        let read = resumed ? at.read : 0;
+        list: for (let number = resumed ? at.page : 1; number <= pages; number += 1, index = 0) {
+          if (reads === VINTED_READS_PER_CALL) return stopAt(list, number, index, read);
+          reads += 1;
           const shown = await step(state.step, { mutates: false }, (page) =>
             readSoldOrders(page, site, state.status, number),
           );
-          for (const order of shown.orders) {
+          for (; index < shown.orders.length; index += 1) {
+            const order = shown.orders[index];
+            if (order === undefined) break;
             const soldAt = orderTime(order);
+            if (state.status === 'canceled') {
+              // Only the list: a canceled order is matched to a sale by its id.
+              if (oldestCanceled !== null && soldAt.getTime() < oldestCanceled) break list;
+              orders.push(canceledOrder(order, soldAt));
+              continue;
+            }
             // Newest first: once one was paid for before `since`, so was every one after it.
-            if (since !== null && soldAt < since) break state;
-            if (seen.has(order.transaction_id)) continue;
+            if (since !== null && soldAt < since) break list;
             const progress = orderProgress(order, state.status);
             // Not paid for yet (an accepted offer): no sale, and nothing to read.
             if (progress === 'unpaid') continue;
-            seen.add(order.transaction_id);
             if (progress === 'canceled') {
               orders.push(canceledOrder(order, soldAt));
               continue;
             }
-            if (reads === limits.reads) break state;
+            if (read === limits.reads) break list;
+            if (reads === VINTED_READS_PER_CALL) return stopAt(list, number, index, read);
             reads += 1;
+            read += 1;
             const items = await step('read the order', { mutates: false }, (page) =>
               readTransactionItems(page, site, order.transaction_id),
             );
@@ -399,23 +483,7 @@ export function createVintedScripts(
           if (!shown.hasNext) break;
         }
       }
-      if (since === null) return orders;
-      // The newest canceled orders, so a sale Listora recorded of one no longer stands.
-      const oldest = since.getTime() - CANCELED_ORDER_LIMITS.lookbackMs;
-      canceled: for (let number = 1; number <= CANCELED_ORDER_LIMITS.pages; number += 1) {
-        const shown = await step('read your canceled sales', { mutates: false }, (page) =>
-          readSoldOrders(page, site, 'canceled', number),
-        );
-        for (const order of shown.orders) {
-          const soldAt = orderTime(order);
-          if (soldAt.getTime() < oldest) break canceled;
-          if (seen.has(order.transaction_id)) continue;
-          seen.add(order.transaction_id);
-          orders.push(canceledOrder(order, soldAt));
-        }
-        if (!shown.hasNext) break;
-      }
-      return orders;
+      return { orders, next: null };
     },
     labels: async (orders, step) => {
       // One read per order, by its transaction id (Listora names a Vinted sale by it).
@@ -440,6 +508,51 @@ export function createVintedScripts(
       return labels;
     },
   };
+}
+
+/** Between a wardrobe page's number and the place in it a `listings` cursor goes on from. */
+const CURSOR_FROM = '#';
+
+/**
+ * A `listings` cursor: the wardrobe's page number (`3`), and the index in that page an earlier
+ * call stopped at (`3#12`); `null` is the first page from its start.
+ */
+function wardrobeCursor(cursor: string | null): { page: number; from: number } {
+  if (cursor === null) return { page: 1, from: 0 };
+  const [page, from = '0', ...rest] = cursor.split(CURSOR_FROM);
+  const at = { page: Number(page), from: Number(from) };
+  if (rest.length > 0 || !/^\d{1,6}$/.test(page ?? '') || !/^\d{1,6}$/.test(from) || at.page < 1) {
+    throw new Error(`a Vinted listings cursor is a page number, not ${cursor}`);
+  }
+  return at;
+}
+
+/** Between the parts of an `orders` cursor. */
+const CURSOR_PART = '.';
+
+/**
+ * An `orders` cursor, where an earlier call of the same check stopped: the list (its place in
+ * `ORDER_LISTS`), that list's page, the index in the page, and how many of the list's orders
+ * were read so far (`0.1.4.4`); `null` is the start.
+ */
+function ordersCursor(cursor: string | null): {
+  list: number;
+  page: number;
+  index: number;
+  read: number;
+} {
+  if (cursor === null) return { list: 0, page: 1, index: 0, read: 0 };
+  const parts = cursor.split(CURSOR_PART);
+  const [list = NaN, page = NaN, index = NaN, read = NaN] = parts.map(Number);
+  if (
+    parts.length !== 4 ||
+    parts.some((part) => !/^\d{1,6}$/.test(part)) ||
+    list >= ORDER_LISTS.length ||
+    page < 1
+  ) {
+    throw new Error(`a Vinted orders cursor names a list, a page, and a place, not ${cursor}`);
+  }
+  return { list, page, index, read };
 }
 
 /** An item that is a listing: not a draft. */
@@ -512,6 +625,24 @@ function refusedFill(problem: FillProblem): WriteResult {
 
 function examples(offered: readonly string[]): string {
   return offered.length === 0 ? '' : ` (its sizes include ${offered.join(', ')})`;
+}
+
+/**
+ * A listing Listora holds, as the wardrobe's list shows it: its state, title, and price now.
+ * Its text is left unsaid, whatever the list's record carries: only a listing's own record
+ * shows its whole text, and an import follows the words a read shows (a held listing's stored
+ * text and code line follow the shop, docs/features/imports.md). A list that showed a part of
+ * the text would otherwise replace the text Listora stores, and with it the code line the
+ * seller wrote under it.
+ */
+function fromWardrobe(item: VintedItem): ListedListing {
+  const listed = listedListing(item);
+  return {
+    ...listed,
+    description: null,
+    details: { ...listed.details, sku: null },
+    fromList: true,
+  };
 }
 
 /** An item for sale as an import takes it, with its details. */

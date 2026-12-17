@@ -6,6 +6,7 @@ import type { ItemSort, ItemStatus, KnownItemOwnership } from '@listora/api-cont
 import {
   createInventoryItem,
   jsonb,
+  typedClientCode,
   type DbExecutor,
   type DbTransaction,
   type InventoryItem,
@@ -154,8 +155,12 @@ export async function listItemRows(
   }
   if (filter.search !== undefined && filter.search !== '') {
     const pattern = `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;
+    // A code however she typed it: `TO14`, `to 14`, and `TO-014` all name `TO014`. Only a text
+    // that is a code and nothing else is read as one, so words are searched as words.
+    const code = typedClientCode(filter.search);
     query = query.where((eb) =>
       eb.or([
+        ...(code === undefined ? [] : [eb('client_code', '=', code)]),
         eb('client_code', 'ilike', pattern),
         eb('sku', 'ilike', pattern),
         eb('title', 'ilike', pattern),
