@@ -920,6 +920,101 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     ]);
   });
 
+  it('settles a shop listing onto the held listing of the item that has its code, when an older held listing of another item still stores that code; and never offers her a pair for an item she made herself', async () => {
+    // As on her account: the item coded TW010 still holds a Depop listing (no shop id) that
+    // stores TW016, the code it went up under. Since then she made a new garment and typed
+    // TW016 on it, and posted it on Depop by hand: its own held listing stores TW016 too.
+    const client = await db
+      .insertInto('client')
+      .values({
+        account_id: accountId,
+        number: 1,
+        name: 'Invented',
+        code_letters: 'TW',
+        color: 'teal',
+      })
+      .returning(['id', 'code_letters'])
+      .executeTakeFirstOrThrow();
+    const garment = async (code: string, stored: string, at: string) => {
+      const item = await createInventoryItem(db, accountId, {
+        title: `Invented garment ${code}`,
+        status: 'listed',
+        ownership: 'client',
+        client_id: client.id,
+        client_code: code,
+        created_at: new Date(at),
+      });
+      // She made it herself.
+      await db
+        .insertInto('audit_log')
+        .values({
+          account_id: accountId,
+          item_id: item.id,
+          actor_kind: 'user',
+          action: 'item.created',
+          changes: jsonb({ ownership: 'client', clientNumber: 1 }),
+        })
+        .execute();
+      await db
+        .insertInto('marketplace_listing')
+        .values({
+          account_id: accountId,
+          item_id: item.id,
+          marketplace: 'depop',
+          status: 'active',
+          external_sku: stored,
+          title: `Invented garment ${code}`,
+          description: 'The text she posted it with.',
+          price_cents: 3000,
+        })
+        .execute();
+      return item.id;
+    };
+    const older = await garment('TW010', 'TW016', '2026-12-16T22:37:00Z');
+    const newer = await garment('TW016', 'TW016', '2026-12-17T17:15:00Z');
+    const hers = await db.selectFrom('inventory_item').selectAll().orderBy('id').execute();
+    const shown = (id: string) =>
+      listing(
+        id,
+        { title: null, description: 'Coat, lined.\n\nTW016', priceCents: 3200 },
+        { sku: null },
+      );
+
+    // The Depop listing that shows TW016 is the new garment's: no question, no new item.
+    const first = await settled(await imported('depop', [shown('d-sixteen')]));
+    expect(first.entries.map((entry) => [entry.outcome, entry.item_id])).toEqual([
+      ['already_listed', newer],
+    ]);
+    const depop = async () =>
+      db
+        .selectFrom('marketplace_listing')
+        .select(['item_id', 'external_listing_id'])
+        .where('account_id', '=', accountId)
+        .orderBy('item_id')
+        .execute();
+    expect(await depop()).toEqual(
+      [
+        { item_id: older, external_listing_id: null },
+        { item_id: newer, external_listing_id: 'd-sixteen' },
+      ].sort((a, b) => a.item_id.localeCompare(b.item_id)),
+    );
+
+    // Read again by its id: the two items are different garments she made, so she is not
+    // asked whether they are one, though the older item's held listing still stores TW016.
+    const again = await settled(
+      await imported('depop', [{ ...shown('d-sixteen'), fromList: true }]),
+    );
+    expect(again.entries.map((entry) => entry.outcome)).toEqual(['already_listed']);
+    expect(
+      await db
+        .selectFrom('import_double')
+        .select('id')
+        .where('account_id', '=', accountId)
+        .execute(),
+    ).toEqual([]);
+    expect(await db.selectFrom('inventory_item').selectAll().orderBy('id').execute()).toEqual(hers);
+  });
+
   it('asks her about a second copy that was already made of a held listing, and her "same item" makes them one: the item she had keeps everything, and the held record gives way to the listing with the shop\'s id', async () => {
     const client = await db
       .insertInto('client')
@@ -965,6 +1060,17 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     const first = await item('TW010', '2026-12-16T22:37:00Z');
     const held = await listed(first.id, null, 'TW016');
     const second = await item('TW016', '2026-12-17T17:55:00Z');
+    // An import made it, of the Depop listing it read.
+    await db
+      .insertInto('audit_log')
+      .values({
+        account_id: accountId,
+        item_id: second.id,
+        actor_kind: 'marketplace',
+        action: 'item.imported',
+        changes: jsonb({ marketplace: 'depop' }),
+      })
+      .execute();
     const real = await listed(second.id, 'd-ten', null);
     const other = await item('TW012', '2026-12-16T22:38:00Z');
     await listed(other.id, 'd-twelve', null);

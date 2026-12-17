@@ -695,8 +695,13 @@ export async function heldWithoutShopId(
   // A held listing that stores that very code is the listing: it went up under it. Only when
   // none does is it the held listing of the item that has the code now.
   const byLine = rows.filter((row) => row.external_sku !== null && shown.has(row.external_sku));
-  if (byLine.length > 0) {
-    return byLine.map((row) => ({ id: row.id, item_id: row.item_id, by: 'code_line' }));
+  // Among those, the listing of the item that has that code is the one: a held listing that
+  // stores a code its own item no longer has is out of date, and never stands in the way of
+  // the item the code belongs to now.
+  const ofItsItem = byLine.filter((row) => row.client_code === row.external_sku);
+  const stored = ofItsItem.length > 0 ? ofItsItem : byLine;
+  if (stored.length > 0) {
+    return stored.map((row) => ({ id: row.id, item_id: row.item_id, by: 'code_line' }));
   }
   return rows
     .filter((row) => named.code !== null && row.client_code === named.code)

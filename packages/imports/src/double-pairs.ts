@@ -78,9 +78,9 @@ export async function openJoinReview(
  * listing that showed the code its held listing went up under came in as a new item with that
  * code, while the item it is of, which has another code now, kept its held listing with no id.
  *
- * `listing` is a listing with its id on the shop that an import just read. When its item has
- * a code that a held listing with no shop id of another item of the same client stores, on
- * the same shop, the two items may be one garment: they become an open pair (`import_double`),
+ * `listing` is a listing with its id on the shop that an import just read. When its item was
+ * made by an import, and has a code that a held listing with no shop id of another item of the
+ * same client stores, on the same shop, the two items may be one garment: they become an open pair (`import_double`),
  * so the import asks the seller with its existing question, and only her answer joins them. A
  * pair she already answered is never opened again. Nothing else is written.
  */
@@ -104,6 +104,18 @@ export async function pairWithHeldListing(
   ) {
     return;
   }
+  // Only an item an import made can be a second copy. One the seller made herself is a
+  // garment of its own, whatever code she gave it: a code she typed may be one a held listing
+  // of another item still stores, and that says nothing of the two garments.
+  const made = await trx
+    .selectFrom('audit_log')
+    .select('action')
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', second.id)
+    .where('action', 'in', ['item.created', 'item.imported'])
+    .execute();
+  if (!made.some((line) => line.action === 'item.imported')) return;
+  if (made.some((line) => line.action === 'item.created')) return;
   const firsts = await trx
     .selectFrom('marketplace_listing as held')
     .innerJoin('inventory_item as first', (join) =>
