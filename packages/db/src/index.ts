@@ -23,6 +23,7 @@ export {
   nextClientCodeOffers,
   nextClientCodes,
   parseClientCode,
+  typedClientCode,
 } from './client-codes.ts';
 export type { ClientCodeHolder, ClientCodeOwner, NextClientCode } from './client-codes.ts';
 export {

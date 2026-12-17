@@ -69,6 +69,19 @@ export function parseClientCode(code: string): { letters: string; number: number
 }
 
 /**
+ * The code a search text names, when the whole text is a code as a seller types one: 2 to 4
+ * letters in either case, an optional space or dash, and a number with or without its leading
+ * zeros. `TO14`, `to 14`, `TO-014`, and `to0014` are all `TO014`. Undefined for anything else
+ * (a word, a number alone, a code inside a sentence), so a search for words never becomes a
+ * search for a code. Pure.
+ */
+export function typedClientCode(text: string): string | undefined {
+  const match = /^([A-Za-z]{2,4})[\s-]*0*([1-9][0-9]{0,5})$/.exec(text.trim());
+  if (match?.[1] === undefined || match[2] === undefined) return undefined;
+  return formatClientCode(match[1].toUpperCase(), Number(match[2]));
+}
+
+/**
  * Allocates the account's next client number ("Client 3"). It must run inside the transaction
  * that creates the client: the counter row stays locked until that transaction ends, and a
  * rollback returns the number. The counter only goes up, so a number is never given out twice,
