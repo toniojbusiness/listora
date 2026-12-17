@@ -361,6 +361,28 @@ inputs changed, and one build serves every iOS test job. `iOS checks` and the im
 report a result every time, so they can be required checks; they fail, rather than passing, when
 change detection fails. When a build starts reading a new file, add it to its filter.
 
+**Queue rule (December 2026).** GitHub cancels a job that no runner took about 15 minutes after
+it was queued ("The job was not acquired by Runner of type hosted even after multiple
+attempts"), and the run fails without anything of the change having run. It happens to the macOS
+jobs when several runs want one (three times to one pull request's build on 2026-12-16, each
+seen and started again by hand, about two hours in all; the same night to the full-stack suite).
+`Retry jobs no runner took` (`.github/workflows/retry-unclaimed-jobs.yml`) runs when a run of
+`CI`, `iOS nightly`, or `Full-stack E2E` ends failed: it finds the jobs that were cancelled with
+no runner, no step, and that message, and starts them again with the jobs that wait for them. A
+job that ran and failed is not started again, a run a newer push replaced is not looked at, and
+after a run's third attempt it stops and says so. It runs from `main`'s copy of the file and
+executes nothing from the run it looks at.
+
+**A check that stays "in progress".** Seen once (2026-12-17): every job of a pull request's run
+had passed and the run itself read `completed`, `success`, but GitHub left one job's check at
+`in_progress` beside `conclusion: success`, so the pull request showed a check still running, and
+the whole run was started again (84 minutes). No workflow can close a check GitHub left open.
+Read the run instead of the job: `gh run view <run-id> --json status,conclusion`. The summary
+checks (the server checks' one, `Backend check (Linux)`, `iOS checks`) pass only when each job
+they sum up ended in success, and they read the job's result, not its check: when they have
+passed, the pull request is green whatever one job's check still shows. Do not start the run
+again: that repeats every job, the web and macOS ones included.
+
 Which jobs do real work, by change:
 
 | Change on a pull request                  | Real work                                           |
