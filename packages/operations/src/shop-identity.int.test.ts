@@ -157,7 +157,9 @@ describe('the shop a connection holds (real Postgres)', () => {
     expect(row.read_only).toBe(true);
     // A change asked for now is refused as on any read-only connection.
     const after = await harness.createListing('ebay');
-    await expect(harness.enqueue(after, 'end', { status: 'ended' })).rejects.toThrow('read only');
+    await expect(harness.enqueue(after, 'end', { status: 'ended' })).rejects.toThrow(
+      'set to Read only',
+    );
   });
 
   it('fails the waiting changes with the read-only error when a first-seen seller is kept read only', async () => {

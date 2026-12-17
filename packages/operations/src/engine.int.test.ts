@@ -952,7 +952,8 @@ describe('operation engine (real Postgres, fake marketplace)', () => {
     expect(failed).toMatchObject({
       status: 'failed',
       error_code: 'marketplace_unavailable',
-      error_message: "Listora can't connect to Mercari yet.",
+      error_message:
+        "Listora can't make changes on Mercari yet. Make this change in the Mercari app.",
     });
     await expect(
       retryOperation(harness.db, { accountId: harness.accountId, operationId: op.id }),

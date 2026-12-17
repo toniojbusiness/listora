@@ -744,7 +744,7 @@ describe('sale checks (real Postgres, headless Chromium)', () => {
     );
     expect(await runSaleCheckHealth(health)).toMatchObject({ alerted: 1 });
     expect(await pushes()).toEqual([
-      expect.objectContaining({ title: 'Open Listora to keep Mercari in sync' }),
+      expect.objectContaining({ title: 'Open Listora to check your Mercari sales' }),
     ]);
     expect(await runSaleCheckHealth(health)).toMatchObject({ alerted: 0 });
     // A connection only the seller can fix has its own reconnect card: no second alarm.
