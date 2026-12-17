@@ -66,6 +66,7 @@ import {
   type WriteResult,
   type WriteScriptName,
 } from './script-call.ts';
+import { LIST_PAGE_SCRIPT } from './listing-import.ts';
 import type { AutomationSessions, SessionRequest, SessionRun } from './sessions.ts';
 
 export type { AutomationScripts, WriteResult, WriteScript } from './script-call.ts';
@@ -484,7 +485,7 @@ export class AutomationAdapter<
       connection,
       'import',
       null,
-      'list listings',
+      LIST_PAGE_SCRIPT,
       // Only when there are any, so a call without them is the call it always was.
       held.length === 0
         ? { script: 'listings', cursor }

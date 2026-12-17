@@ -12,6 +12,7 @@ import {
   AUTOMATED_MARKETPLACES,
   automationProfile,
   LIMITS_CEILING,
+  LIST_PAGE_GAP_FLOOR,
   PACING_FLOOR,
   standInProfile,
   type AutomatedMarketplace,
@@ -149,6 +150,40 @@ export function loadAutomationSettings(env: NodeJS.ProcessEnv = process.env): Au
         1,
         LIMITS_CEILING.runsPerDay,
       );
+      // The changes to the seller's shop among those runs, never more than the runs: as many
+      // as the runs, or the marketplace's own fewer where its runs were raised for reading.
+      const changesPerHour = integer(
+        issues,
+        env,
+        `${prefix}_CHANGES_PER_HOUR`,
+        Math.min(base.limits.changesPerHour ?? runsPerHour, runsPerHour),
+        1,
+        runsPerHour,
+      );
+      const changesPerDay = integer(
+        issues,
+        env,
+        `${prefix}_CHANGES_PER_DAY`,
+        Math.min(base.limits.changesPerDay ?? runsPerDay, runsPerDay),
+        1,
+        runsPerDay,
+      );
+      // Only where a read of the listings is one visit: elsewhere each page is a session, and
+      // the pause between sessions is its pause.
+      const listRead =
+        base.listRead === null
+          ? null
+          : {
+              ...base.listRead,
+              pageGapMs: delayRange(
+                issues,
+                env,
+                `${prefix}_LIST_PAGE_GAP_MS`,
+                base.listRead.pageGapMs,
+                LIST_PAGE_GAP_FLOOR[0],
+                60_000,
+              ),
+            };
       const runsOn = location(issues, env, `${prefix}_RUNS_ON`, base.runsOn);
       const cloudAllowed = flag(issues, env, `${prefix}_CLOUD_ALLOWED`, base.cloudAllowed);
       if (runsOn === 'cloud' && !cloudAllowed) {
@@ -187,7 +222,8 @@ export function loadAutomationSettings(env: NodeJS.ProcessEnv = process.env): Au
         ...base,
         pacing: { ...base.pacing, actionDelayMs, sessionGapMs },
         ...(readPacing === undefined ? {} : { readPacing }),
-        limits: { runsPerHour, runsPerDay },
+        limits: { runsPerHour, runsPerDay, changesPerHour, changesPerDay },
+        listRead,
         runsOn,
         cloudAllowed,
       };

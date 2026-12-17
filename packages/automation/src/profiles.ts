@@ -42,10 +42,43 @@ export interface PacingSettings {
   readonly sessionGapMs: DelayRange;
 }
 
-/** Runs (browser sessions) one seller's account may get, counted across every runner. */
+/**
+ * Runs one seller's account may get, counted across every runner: each run is one visit to the
+ * marketplace in the seller's session (a sale check, a change and its read-back, a read of the
+ * listings where that is one visit, `ListReadSettings`).
+ */
 export interface RunLimits {
   readonly runsPerHour: number;
   readonly runsPerDay: number;
+  /**
+   * Of those, the runs that may be steps of a change to the seller's shop (`isChangeRun`: a
+   * listing posted, edited, repriced, ended, or refreshed, and an answer to an offer). Absent:
+   * as many as the runs. Lower where the runs were raised for reading alone (`READING_LIMITS`),
+   * so no hour or day holds more changes than before.
+   */
+  readonly changesPerHour?: number;
+  readonly changesPerDay?: number;
+}
+
+/**
+ * A read of the seller's whole list of listings for sale, where it is one visit
+ * (docs/features/sync.md, "A read of the listings is one visit"): one run however many pages
+ * the shop has, as the seller scrolling through their own shop is one visit to it.
+ */
+export interface ListReadSettings {
+  /**
+   * The pause between one page of the list and the next. The next page waits it out in the
+   * queue, not on the device, so a sale check, a delist after a sale, or the seller's own tap
+   * runs between two pages.
+   */
+  readonly pageGapMs: DelayRange;
+  /**
+   * Pages of the list that the reads Listora starts on its own (while the app stays open) may
+   * load in an hour and in a day, every page counted, whoever asked for its read. They bound
+   * how often a large shop is paged through; the seller's own Sync now is never refused by them.
+   */
+  readonly pagesPerHour: number;
+  readonly pagesPerDay: number;
 }
 
 /**
@@ -121,6 +154,11 @@ export interface AutomationProfile {
    */
   readonly checkMessages?: Readonly<Partial<Record<ChallengeKind, string>>>;
   readonly limits: RunLimits;
+  /**
+   * How a read of the seller's whole list is counted and paced where it is one visit; `null`
+   * where each page of the list is a run of its own.
+   */
+  readonly listRead: ListReadSettings | null;
   readonly challenges: ChallengeSigns;
   /** Elements screenshots black out besides every form field (names, addresses, messages). */
   readonly privateSelectors: readonly string[];
@@ -159,6 +197,69 @@ export const READ_ONLY_PACING: PacingSettings = { ...DEFAULT_PACING, actionDelay
 export const DEFAULT_LIMITS: RunLimits = { runsPerHour: 30, runsPerDay: 200 };
 
 /**
+ * The runs of a marketplace whose large shops Listora keeps reading (Depop and Poshmark; the
+ * owner's decision of 2026-12-16): twice `DEFAULT_LIMITS`, for reading alone. The changes to
+ * the seller's shop keep the 30 an hour and 200 a day they always had.
+ *
+ * The arithmetic, for a shop of 1,500 listings whose app stays open (docs/features/sync.md):
+ *
+ * - An hour of the timer's reads is at most 6 sale checks, 6 reads of the listings (a small
+ *   shop; a large one is held to 1 or 2 by `LIST_READ`'s pages), and 6 checks of listings that
+ *   left the shop: 18 visits. The timer may fill half of the hour (`OPEN_APP_RUN_SHARE`), so
+ *   the hour needs 36. 60 leaves the timer 30, the delist after a sale 6 (`AFTER_SALE_RESERVE`),
+ *   and the seller's own Sync nows (4 visits each) and changes the rest.
+ * - A 16-hour day of that shop is 16 x (6 sale checks + 2 reads + 2 checks) = 160 visits of the
+ *   timer's. Half of 400 is 200: the 160, and 40 to spare.
+ */
+export const READING_LIMITS: RunLimits = {
+  runsPerHour: 60,
+  runsPerDay: 400,
+  changesPerHour: DEFAULT_LIMITS.runsPerHour,
+  changesPerDay: DEFAULT_LIMITS.runsPerDay,
+};
+
+/**
+ * A read of the whole list as one visit, on Depop and Poshmark.
+ *
+ * - **The pause between pages** is never shorter than this one (4 to 8 seconds), and never
+ *   shorter than the marketplace's own pause between sessions, which was the pause between two
+ *   pages while each page was a session (`listReadFor`): 5 to 20 seconds on Depop, as before,
+ *   and 4 to 8 on Poshmark, up from 2 to 4. A person scrolling their shop loads a page every
+ *   second or two. A shop of 1,000 Depop listings (42 pages of 24) is read in about nine
+ *   minutes, one of 1,500 (63 pages) in about fourteen.
+ * - **90 pages an hour** for the reads Listora starts on its own: a shop of up to 2,160 Depop
+ *   listings (90 pages) is read whole once an hour, one of 1,500 with 27 pages to spare, one of
+ *   1,000 twice an hour. A shop with more pages than the hour's is read once an hour held none.
+ * - **1,000 pages a day**: a shop of 1,500 is read whole 15 times a day, hourly through a
+ *   15-hour day; one of 1,000, 23 times.
+ */
+export const LIST_READ: ListReadSettings = {
+  pageGapMs: [4_000, 8_000],
+  pagesPerHour: 90,
+  pagesPerDay: 1_000,
+};
+
+/**
+ * `LIST_READ` for a marketplace with this pacing: its pages at least as far apart as its
+ * sessions are, so reading a list as one visit never loads its pages faster than before.
+ */
+export function listReadFor(pacing: PacingSettings): ListReadSettings {
+  const [min, max] = LIST_READ.pageGapMs;
+  return {
+    ...LIST_READ,
+    pageGapMs: [Math.max(min, pacing.sessionGapMs[0]), Math.max(max, pacing.sessionGapMs[1])],
+  };
+}
+
+/** The changes `limits` allow: as many as the runs unless they say fewer. */
+export function changeLimits(limits: RunLimits): { runsPerHour: number; runsPerDay: number } {
+  return {
+    runsPerHour: Math.min(limits.changesPerHour ?? limits.runsPerHour, limits.runsPerHour),
+    runsPerDay: Math.min(limits.changesPerDay ?? limits.runsPerDay, limits.runsPerDay),
+  };
+}
+
+/**
  * The fastest pace and the most runs configuration may ask for; settings beyond them are
  * refused at startup (settings.ts), so no environment variable can make automation hurried.
  */
@@ -168,6 +269,8 @@ export const PACING_FLOOR: PacingSettings = {
   sessionGapMs: [2_000, 2_000],
 };
 export const LIMITS_CEILING: RunLimits = { runsPerHour: 120, runsPerDay: 1_000 };
+/** The shortest pause between two pages of a list read that configuration may ask for. */
+export const LIST_PAGE_GAP_FLOOR: DelayRange = [2_000, 2_000];
 
 const COMMON_SIGNS: ChallengeSigns = {
   loginPaths: [/^\/(login|log-in|signin|sign-in|sign_in)(\/|$)/i],
@@ -186,7 +289,8 @@ const PROFILES: Readonly<Record<AutomatedMarketplace, AutomationProfile>> = {
     emailsSignInLinks: false,
     pacing: DEFAULT_PACING,
     readOnlyPacing: READ_ONLY_PACING,
-    limits: DEFAULT_LIMITS,
+    limits: READING_LIMITS,
+    listRead: listReadFor(DEFAULT_PACING),
     challenges: COMMON_SIGNS,
     privateSelectors: [],
     // Poshmark serves the cloud runner its pages without their data.
@@ -203,6 +307,7 @@ const PROFILES: Readonly<Record<AutomatedMarketplace, AutomationProfile>> = {
     pacing: DEFAULT_PACING,
     readOnlyPacing: READ_ONLY_PACING,
     limits: DEFAULT_LIMITS,
+    listRead: null,
     challenges: MERCARI_CHALLENGE_SIGNS,
     privateSelectors: MERCARI_PRIVATE_SELECTORS,
     // Mercari shows the cloud runner a bot check.
@@ -218,7 +323,8 @@ const PROFILES: Readonly<Record<AutomatedMarketplace, AutomationProfile>> = {
     emailsSignInLinks: true,
     pacing: DEPOP_PACING,
     readOnlyPacing: DEPOP_READ_ONLY_PACING,
-    limits: DEFAULT_LIMITS,
+    limits: READING_LIMITS,
+    listRead: listReadFor(DEPOP_PACING),
     challenges: DEPOP_CHALLENGE_SIGNS,
     privateSelectors: DEPOP_PRIVATE_SELECTORS,
     // Depop blocks the cloud runner's address.
@@ -237,6 +343,7 @@ const PROFILES: Readonly<Record<AutomatedMarketplace, AutomationProfile>> = {
     pacing: DEFAULT_PACING,
     readOnlyPacing: READ_ONLY_PACING,
     limits: DEFAULT_LIMITS,
+    listRead: null,
     challenges: EBAY_CHALLENGE_SIGNS,
     privateSelectors: EBAY_PRIVATE_SELECTORS,
     runsOn: 'cloud',
@@ -257,6 +364,7 @@ const PROFILES: Readonly<Record<AutomatedMarketplace, AutomationProfile>> = {
     stopsAtAnyCheck: true,
     checkMessages: VINTED_CHECK_MESSAGES,
     limits: VINTED_LIMITS,
+    listRead: null,
     challenges: VINTED_CHALLENGE_SIGNS,
     privateSelectors: VINTED_PRIVATE_SELECTORS,
     // Vinted uses automated tools to act on accounts (its terms, section 7): the seller's own

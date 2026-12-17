@@ -83,9 +83,10 @@ import { changeSale, SaleStateError } from '@listora/sales';
 import { assertNever, createLogger, type Logger } from '@listora/shared';
 
 import { AutomationReadError } from '../adapter/automation-adapter.ts';
+import { LIST_PAGE_SCRIPT } from '../adapter/listing-import.ts';
 
 import type { AutomationSessions, SessionRequest } from '../adapter/sessions.ts';
-import { rateLimitWait, runUseOf } from '../adapter/run-budget.ts';
+import { isChangeRun, rateLimitWait, runUseOf } from '../adapter/run-budget.ts';
 import { runOutcome, runSteps } from '../adapter/runner-sessions.ts';
 import {
   callPacing,
@@ -94,6 +95,7 @@ import {
   stepPacingAllowanceMs,
   type AutomatedMarketplace,
   type AutomationProfile,
+  type ListReadSettings,
 } from '../profiles.ts';
 import { challengeMessage } from '../safety/challenges.ts';
 import type { PageEvidence } from '../safety/evidence.ts';
@@ -935,7 +937,8 @@ async function advance(
     // A call on a session the phone is already in (a send's read-back) is the same visit as the
     // run's first call, which the limit already counted: before 2026-11-08 it counted as a run of
     // its own, so a bulk listing used two runs per item and its last read-backs were held back.
-    const limited = continuesSession(work)
+    // So is a later page of a read of the listings that is one visit (`laterListPage`).
+    const limited = continuesVisit(deps, work)
       ? null
       : await rateLimitWait(
           trx,
@@ -943,6 +946,7 @@ async function advance(
           profileFor(deps, pending.request).limits,
           // How far the run may fill the limits depends on who it is for (run-budget.ts).
           await runUseOf(trx, key, pending.request),
+          isChangeRun(pending.request),
         );
     if (limited !== null) {
       // Answered by the server: the seller's account had its share of runs for now.
@@ -1035,7 +1039,12 @@ async function replay(
       };
     }
     case 'listing_import': {
-      const readDeps = { db: trx, adapters: lookup, logger };
+      const readDeps = {
+        db: trx,
+        adapters: lookup,
+        logger,
+        pageGapMs: (marketplace: Marketplace) => listPageGapMs(deps, marketplace),
+      };
       const prepared = await prepareImportPage(readDeps, {
         accountId: work.account_id,
         importId: step.importId,
@@ -1368,8 +1377,13 @@ async function issueCall(
 ): Promise<PendingState> {
   const { request } = pending;
   const profile = profileFor(deps, request);
-  const continues = continuesSession(work);
-  const startDelayMs = continues ? 0 : await sessionGapLeft(trx, work, profile);
+  const continues = continuesVisit(deps, work);
+  const listRead = laterListPage(deps, work);
+  const startDelayMs = continuesSession(work)
+    ? 0
+    : listRead === null
+      ? await sessionGapLeft(trx, work, profile)
+      : await listPageGapLeft(trx, work, listRead);
   const run = await trx
     .insertInto('automation_run')
     .values({
@@ -1431,7 +1445,69 @@ function continuesSession(work: WorkRow): boolean {
   return entries(work).some((entry) => entry.run.type === 'ran');
 }
 
-/** The rest of the pause since the seller's last session on the connection started. */
+/**
+ * How the work's marketplace reads a list as one visit, when the work is a later page of such a
+ * read (docs/features/sync.md, "A read of the listings is one visit"); else `null`. The read's
+ * first page is its run: it took its place in the seller's run limits and waited out the pause
+ * between sessions. Every page after it continues that visit, as the seller scrolling on
+ * through their own shop does: it is no run of its own, and it starts once the pause between
+ * pages passed (`ListReadSettings.pageGapMs`). A page read again after its run lapsed is the
+ * page it was. Where each page is a run of its own (`listRead: null`), none is.
+ */
+function laterListPage(deps: PhoneWorkDependencies, work: WorkRow): ListReadSettings | null {
+  const step = work.step as unknown as StepState | null;
+  if (step?.kind !== 'listing_import' || step.cursor === null) return null;
+  return isAutomatedMarketplace(work.marketplace) ? deps.profiles[work.marketplace].listRead : null;
+}
+
+/** Whether the call is part of a visit the seller's limits already counted. */
+function continuesVisit(deps: PhoneWorkDependencies, work: WorkRow): boolean {
+  return continuesSession(work) || laterListPage(deps, work) !== null;
+}
+
+/**
+ * The pause before the next page of a list read on the marketplace that is one visit, drawn
+ * from its range; none where each page is a run of its own (the pause between sessions is its).
+ */
+function listPageGapMs(deps: PhoneWorkDependencies, marketplace: Marketplace): number {
+  if (!isAutomatedMarketplace(marketplace)) return 0;
+  const listRead = deps.profiles[marketplace].listRead;
+  if (listRead === null) return 0;
+  const [min, max] = listRead.pageGapMs;
+  return Math.round(min + (max - min) * Math.random());
+}
+
+/**
+ * What is left of the shortest pause between pages since the connection's last run ended. The
+ * page waited its own pause in the queue (`recordImportPage`); this holds it back when something
+ * else ran in between (a sale check, the seller's own change), so no page follows another run
+ * at once.
+ */
+async function listPageGapLeft(
+  trx: DbTransaction,
+  work: WorkRow,
+  listRead: ListReadSettings,
+): Promise<number> {
+  const ended = sql<Date>`coalesce(finished_at, started_at)`;
+  const last = await trx
+    .selectFrom('automation_run')
+    .select(ended.as('ended_at'))
+    .where('account_id', '=', work.account_id)
+    .where('connection_id', '=', work.connection_id)
+    // A run that started longer ago than any call lasts ended long before the pause.
+    .where('started_at', '>', sql<Date>`now() - interval '1 hour'`)
+    .orderBy(ended, 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (last === undefined) return 0;
+  return Math.max(0, last.ended_at.getTime() + listRead.pageGapMs[0] - Date.now());
+}
+
+/**
+ * The rest of the pause since the seller's last session on the connection started. A page of a
+ * list read counts as one here, also where it continues its read's visit: the next session
+ * keeps its distance from a page as from any session.
+ */
 async function sessionGapLeft(
   trx: DbTransaction,
   work: WorkRow,
@@ -1442,7 +1518,9 @@ async function sessionGapLeft(
     .select('started_at')
     .where('account_id', '=', work.account_id)
     .where('connection_id', '=', work.connection_id)
-    .where('continues_session', '=', false)
+    .where((eb) =>
+      eb.or([eb('continues_session', '=', false), eb('script', '=', LIST_PAGE_SCRIPT)]),
+    )
     .orderBy('started_at', 'desc')
     .limit(1)
     .executeTakeFirst();

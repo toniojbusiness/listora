@@ -19,6 +19,9 @@
  *   seller's runs per hour and per day (`rateLimitWait`), which their own Sync now and listing
  *   changes need too, and a read over the limit fails where the seller sees it. So these reads
  *   only ever take what is spare (`openAppReadsThatFit`).
+ * - **A large shop is not paged through all day.** Where a read of the listings is one visit
+ *   (`ListReadSettings`), it is one run however many pages it has, so the runs no longer bound
+ *   it: its pages do, per hour and per day.
  */
 import { createHash } from 'node:crypto';
 
@@ -27,7 +30,13 @@ import { sql } from 'kysely';
 import type { DbExecutor, Marketplace } from '@listora/db';
 import { isFeatureOn, SELLER_FEATURES, type FeatureGate } from '@listora/marketplaces';
 
-import { isAutomatedMarketplace, type AutomatedMarketplace, type RunLimits } from '../profiles.ts';
+import { LIST_PAGE_SCRIPT } from '../adapter/listing-import.ts';
+import {
+  isAutomatedMarketplace,
+  type AutomatedMarketplace,
+  type ListReadSettings,
+  type RunLimits,
+} from '../profiles.ts';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -39,7 +48,7 @@ const DAY_MS = 24 * HOUR_MS;
  *
  * Why this long: a sale then shows, and its delists elsewhere start, within a quarter of an hour
  * of the buyer paying, with nobody asking. Why not shorter: every sale check is a visit to the
- * marketplace in the seller's own session, one of their 30 runs an hour, and a person watching
+ * marketplace in the seller's own session, one of their runs an hour, and a person watching
  * their shop does not reload its sold page more often than this.
  *
  * Why a range: each wait is drawn anew between the two (`openAppReadDelayMs`), so shops whose
@@ -111,6 +120,11 @@ export interface WindowUsage {
   runs: number;
   /** Those that were sale checks. */
   saleChecks: number;
+  /**
+   * The pages of the seller's list of listings loaded in the window, whoever asked for their
+   * read, counted or not (a later page of a read that is one visit is no run, and is a page).
+   */
+  listPages: number;
 }
 
 /** What the open app's device would be asked to read now. */
@@ -118,8 +132,8 @@ export interface OpenAppReadCost {
   /** A sale check is due: one run. */
   sales: boolean;
   /**
-   * A read of the listings is due, and the runs it takes: one per page of the shop, as its last
-   * read took. `null` when none is due.
+   * A read of the listings is due, and the pages of the shop it loads, as its last read took.
+   * `null` when none is due.
    */
   listingPages: number | null;
 }
@@ -130,25 +144,39 @@ export interface OpenAppReadCost {
  * counted, so the rest is the seller's.
  *
  * Inside that share the sale check comes first: it is one run, and it is what shows a sale. A
- * read of the listings is a run per page (24 listings a page on Depop), so it is asked for only
- * when the whole read fits and still leaves the window's sale checks their room: the hour's (one
- * every `OPEN_APP_READ_INTERVAL_MS` at most), and at least half of the day's share. A shop with
- * more pages than that leaves has its listings read when the app opens and when the seller
- * asks, as before.
+ * read of the listings is asked for only when it fits and still leaves the window's sale checks
+ * their room: the hour's (one every `OPEN_APP_READ_INTERVAL_MS` at most), and at least half of
+ * the day's share. What it takes depends on the marketplace:
+ *
+ * - **Where the read is one visit** (`listRead`, Depop and Poshmark): one run, however many
+ *   pages. Its pages are held to their own bounds instead (`pagesPerHour`, `pagesPerDay`),
+ *   every page loaded in the window counted: the read is asked for when all its pages fit in
+ *   what is left of them. A shop with more pages than a window's bound is read once that window
+ *   held none, so it is still read whole, about once per window.
+ * - **Where each page is a run** (`listRead` `null`): a run per page (48 listings a page on
+ *   Mercari). A shop with more pages than the share leaves has its listings read when the app
+ *   opens and when the seller asks.
  */
 export function openAppReadsThatFit(
   usage: RunUsage,
   cost: OpenAppReadCost,
   limits: RunLimits,
+  listRead: ListReadSettings | null = null,
 ): { sales: boolean; listings: boolean } {
   const windows = [
-    { ms: HOUR_MS, limit: limits.runsPerHour, used: usage.hour },
-    { ms: DAY_MS, limit: limits.runsPerDay, used: usage.day },
+    {
+      ms: HOUR_MS,
+      limit: limits.runsPerHour,
+      used: usage.hour,
+      pages: listRead?.pagesPerHour ?? null,
+    },
+    { ms: DAY_MS, limit: limits.runsPerDay, used: usage.day, pages: listRead?.pagesPerDay ?? null },
   ].map((window) => {
     const share = Math.floor(window.limit * OPEN_APP_RUN_SHARE);
     return {
       share,
       used: window.used,
+      pages: window.pages,
       // The room kept for the window's sale checks.
       saleChecks: Math.min(
         Math.ceil(window.ms / OPEN_APP_READ_INTERVAL_MS[0]),
@@ -163,7 +191,13 @@ export function openAppReadsThatFit(
     pages !== null &&
     windows.every((window) => {
       const saleChecksToCome = Math.max(0, window.saleChecks - window.used.saleChecks - checking);
-      return window.used.runs + checking + pages + saleChecksToCome <= window.share;
+      // One visit where the read is one, else a run per page.
+      const runs = window.pages === null ? pages : 1;
+      const pagesFit =
+        window.pages === null ||
+        window.used.listPages === 0 ||
+        window.used.listPages + pages <= window.pages;
+      return pagesFit && window.used.runs + checking + runs + saleChecksToCome <= window.share;
     });
   return { sales, listings };
 }
@@ -188,6 +222,8 @@ export interface OpenAppReadOptions {
   at: Date;
   /** Each automated marketplace's run limits (its profile's). */
   limits: Readonly<Record<AutomatedMarketplace, RunLimits>>;
+  /** How each reads a list as one visit (its profile's `listRead`); absent: none does. */
+  listReads?: Readonly<Partial<Record<AutomatedMarketplace, ListReadSettings | null>>>;
 }
 
 /**
@@ -279,6 +315,7 @@ export async function dueOpenAppReads(
       await runUsage(executor, key, at),
       cost,
       options.limits[row.marketplace],
+      options.listReads?.[row.marketplace] ?? null,
     );
     if (fit.sales || fit.listings) due.push({ ...key, marketplace: row.marketplace, ...fit });
   }
@@ -295,23 +332,45 @@ export async function runUsage(
   const row = await executor
     .selectFrom('automation_run')
     .select((eb) => [
-      eb.fn.countAll<string>().as('day_runs'),
-      eb.fn.countAll<string>().filterWhere('purpose', '=', 'sale_check').as('day_sale_checks'),
-      eb.fn.countAll<string>().filterWhere('started_at', '>', hourAgo).as('hour_runs'),
+      // A call that continues a visit is part of its run (`rateLimitWait`).
+      eb.fn.countAll<string>().filterWhere('continues_session', '=', false).as('day_runs'),
       eb.fn
         .countAll<string>()
+        .filterWhere('continues_session', '=', false)
+        .filterWhere('purpose', '=', 'sale_check')
+        .as('day_sale_checks'),
+      eb.fn.countAll<string>().filterWhere('script', '=', LIST_PAGE_SCRIPT).as('day_list_pages'),
+      eb.fn
+        .countAll<string>()
+        .filterWhere('continues_session', '=', false)
+        .filterWhere('started_at', '>', hourAgo)
+        .as('hour_runs'),
+      eb.fn
+        .countAll<string>()
+        .filterWhere('continues_session', '=', false)
         .filterWhere('started_at', '>', hourAgo)
         .filterWhere('purpose', '=', 'sale_check')
         .as('hour_sale_checks'),
+      eb.fn
+        .countAll<string>()
+        .filterWhere('script', '=', LIST_PAGE_SCRIPT)
+        .filterWhere('started_at', '>', hourAgo)
+        .as('hour_list_pages'),
     ])
     .where('account_id', '=', key.accountId)
     .where('connection_id', '=', key.connectionId)
-    // A call that continues a session is part of its run's visit (`rateLimitWait`).
-    .where('continues_session', '=', false)
     .where('started_at', '>', new Date(at.getTime() - DAY_MS))
     .executeTakeFirstOrThrow();
   return {
-    hour: { runs: Number(row.hour_runs), saleChecks: Number(row.hour_sale_checks) },
-    day: { runs: Number(row.day_runs), saleChecks: Number(row.day_sale_checks) },
+    hour: {
+      runs: Number(row.hour_runs),
+      saleChecks: Number(row.hour_sale_checks),
+      listPages: Number(row.hour_list_pages),
+    },
+    day: {
+      runs: Number(row.day_runs),
+      saleChecks: Number(row.day_sale_checks),
+      listPages: Number(row.day_list_pages),
+    },
   };
 }
