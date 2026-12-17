@@ -449,11 +449,14 @@ the shop's own app, what Listora stores for the listing is what the shop shows n
 
 ### A listing Listora holds without its id
 
-A listing copied from an earlier server can be `active` in Listora with no id on the shop: it
-says its item is for sale there, and names no listing. The shop's listing for it is then read
+A listing the seller posted on a shop by hand and confirmed is `active` in Listora with no
+id on the shop (Listora never got one): it says its item is for sale there, and names no
+listing. The shop's listing for it is then read
 as one Listora does not have. Before any matching, the read listing is set against those rows
-(`heldWithoutShopId` in `apply.ts`): one whose own stored code line is the line the read
-listing shows, or whose item has the code the read listing carries.
+(`heldWithoutShopId` in `apply.ts`): one whose own stored code is the code the read listing
+shows, **however the shop writes it** (the `SKU:` line that ends its text, a code on a line of
+its own, a code set apart in the title); or, when no held listing stores that code, the held
+listing of the item that has the code now.
 
 - **Exactly one**: the read listing is that listing. The row takes the shop's id and the
   import's connection and is read as any listing Listora holds (its price, its address, the
@@ -468,7 +471,21 @@ listing shows, or whose item has the code the read listing carries.
   sale, of no shop or of the import's own, never one from a shop that was unlinked, with no
   change under way. A sold item's listing stays with the rules for a garment that sold.
 
-Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop")
+**A second copy that was already made.** Until 2026-12-17 the held listing's stored code was
+only set against a `SKU:` line, so a shop listing that showed the code on a line of its own
+came in as a new item with that code, next to the item it is of. Such a pair is not joined by
+anything but her answer: when the new item's listing is read again, and its item has a code
+that a held listing with no shop id of another item of the same client stores on that shop,
+the two become an open pair (`pairWithHeldListing` in `double-pairs.ts`) and the import asks
+its existing question, once per pair. "It is that item" makes them one
+([Second copies](#second-copies)): the item she had keeps everything, the second copy is
+archived without its code, and the held record with no id is closed in favour of the listing
+with the shop's id. "It's a different item" leaves both, and is never asked again. Nothing
+runs by itself and nothing on a shop changes.
+
+Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop",
+"her sequence: a shop listing that shows the code its held listing went up under", "asks her
+about a second copy that was already made of a held listing")
 and, through the phone runtime on the fake Depop,
 `apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
 without its id on the shop"), both with her items and clients compared whole.
