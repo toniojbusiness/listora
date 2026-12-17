@@ -11,6 +11,14 @@
  * It never joins an item Listora has by itself, even one that looks the same: a wrong match
  * would delist that item everywhere else. Nothing on the marketplace changes.
  *
+ * **Never a second copy without asking.** A sold listing that looks like an item the seller has
+ * from another shop (`alikeItems`: the match's own rules for a title and photos, match.ts, the
+ * near ones included) is most likely that garment: it sold here, and she has it from the shop
+ * she listed it on first. Listora makes no second item of it and joins nothing by itself: the
+ * order waits and she is asked, in the same question. "It is that item" records the sale on it;
+ * "A different item" makes the sold item of its own; "Don't import" leaves the sale out. A sold
+ * listing that is like nothing she has is a sold item of its own at once, as before.
+ *
  * A sold listing that carries the client code of an item the seller still has for sale (the
  * one the code is set on, else the one whose own listings carry it) is most likely that item:
  * it sold on this marketplace while its listing elsewhere is still up. With a code the match is
@@ -19,7 +27,8 @@
  * and the order waits. "It is that item": the sale is recorded on it (its price, fees, and day
  * are the sale's), and its other listings are delisted as after any sale, which a read-only
  * connection never carries out. "A different item": a sold item of its own, as below. "Don't
- * import": the sale is left out. A sold listing with no code never joins anything.
+ * import": the sale is left out. A sold listing with no code joins nothing by itself either: by
+ * its looks it is only ever a question (above).
  *
  * **A listing sold with no order** (`SoldItemSource.soldElsewhere`, docs/features/sales.md,
  * "Sold outside the marketplace"): the seller marked it as sold on the marketplace by hand,
@@ -80,6 +89,7 @@ import type { Logger } from '@listora/shared';
 
 import {
   codeHoldersOf,
+  codesOf,
   fetchPhotos,
   fetchPhotoUrls,
   forSaleCodeHolders,
@@ -88,14 +98,20 @@ import {
   recount,
   type ImportApplyDependencies,
 } from './apply.ts';
-import { listingClientCode, type ListingClientCode } from './client-code.ts';
+import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import {
   IMPORTED_TITLE_LIMIT,
   importedItem,
   importedListingColumns,
   type ImportedItem,
 } from './details.ts';
-import { MAX_CANDIDATES } from './match.ts';
+import {
+  codeHolders,
+  matchListing,
+  MAX_CANDIDATES,
+  type MatchCandidate,
+  type MatchReason,
+} from './match.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import type { ImportedPhoto } from './photos.ts';
 import { listedListing } from './read-entry.ts';
@@ -264,11 +280,7 @@ async function settleSoldElsewhere(
   const [only, ...others] = holders;
   if (only !== undefined && others.length === 0 && only.sold) return join(only, 'code');
   // An item still for sale, or more than one item: only the seller knows.
-  const asked = await askSeller(
-    trx,
-    prepared,
-    holders.map((holder) => holder.itemId),
-  );
+  const asked = await askSeller(trx, prepared, named(holders.map((holder) => holder.itemId)));
   return asked ? { type: 'waits' } : make();
 }
 
@@ -363,10 +375,131 @@ export async function saleWaitsForSeller(
   const asked = await saleQuestion(trx, prepared);
   if (asked !== undefined) return asked.outcome === 'needs_you';
   const code = soldListingCode(prepared);
-  if (code === null) return false;
-  const holders = await forSaleCodeHolders(trx, source.accountId, code.code);
-  if (holders.length === 0) return false;
-  return askSeller(trx, prepared, holders);
+  if (code !== null) {
+    const holders = await forSaleCodeHolders(trx, source.accountId, code.code);
+    if (holders.length > 0) return askSeller(trx, prepared, named(holders));
+    // Its code names the one sold item that still has no sale: that item, with no question.
+    if ((await soldAwaitingSale(trx, prepared)) !== null) return false;
+  }
+  // No code says which item it is. By its looks it may be one she has from another shop: then
+  // she is asked, and no second item is made of the garment meanwhile.
+  const alike = await alikeItems(trx, prepared, code?.code ?? null);
+  return alike.length === 0 ? false : askSeller(trx, prepared, alike);
+}
+
+/** An item a question offers, and what points to it. */
+interface AskedItem {
+  itemId: string;
+  reason: MatchReason;
+}
+
+/** Items a code names: the question says so (`sku`, "Its code line names this item"). */
+function named(itemIds: readonly string[]): AskedItem[] {
+  return itemIds.map((itemId) => ({ itemId, reason: 'sku' }));
+}
+
+/**
+ * The items the sold listing may be by its looks, the closest first: what the match would join
+ * or ask about for a listing for sale (match.ts: the same photo under a close title, a nearly
+ * identical title, or a title and a photo that are near), which for a sold listing is only ever
+ * a question.
+ *
+ * Only an item the sale can be of: one she still has for sale, or a sold one with no sale yet
+ * (a listing she marked as sold by hand elsewhere), with no listing of its own on the sold
+ * listing's marketplace, since a garment has one listing per shop. An item that holds a sale is
+ * another garment: one garment sells once. Her codes decide before any look does: an item the
+ * listing's code names was settled by that code, and one she set another code on is another
+ * item, however alike the two look.
+ */
+async function alikeItems(
+  trx: DbTransaction,
+  prepared: PreparedSoldItem,
+  code: string | null,
+): Promise<AskedItem[]> {
+  const { source, listing } = prepared;
+  const shown = listing === null ? null : importedItem(source.marketplace, listing);
+  const title = shown === null ? (source.title ?? null) : shown.title;
+  const photoHashes = prepared.photos.map((photo) => photo.phash);
+  // Nothing to tell a garment by.
+  if ((title ?? '').trim() === '' && photoHashes.length === 0) return [];
+  const rows = await trx
+    .selectFrom('inventory_item as item')
+    .select((eb) => [
+      'item.id',
+      'item.sku',
+      'item.status',
+      'item.client_code',
+      'item.title',
+      'item.brand',
+      eb
+        .selectFrom('marketplace_listing as written')
+        .select(
+          sql<ListingText[]>`coalesce(jsonb_agg(jsonb_build_object(
+            'title', written.title, 'description', written.description, 'sku', written.external_sku
+          )), '[]')`.as('texts'),
+        )
+        .whereRef('written.account_id', '=', 'item.account_id')
+        .whereRef('written.item_id', '=', 'item.id')
+        .as('listingTexts'),
+      eb
+        .selectFrom('photo')
+        .select(
+          sql<string[]>`coalesce(array_agg(photo.phash order by photo.position), '{}')`.as(
+            'hashes',
+          ),
+        )
+        .whereRef('photo.account_id', '=', 'item.account_id')
+        .whereRef('photo.item_id', '=', 'item.id')
+        .where('photo.phash', 'is not', null)
+        .as('photoHashes'),
+    ])
+    .where('item.account_id', '=', source.accountId)
+    .where('item.status', 'in', [...KEPT])
+    .execute();
+  const standings = new Map(
+    (
+      await standingsOf(
+        trx,
+        prepared,
+        rows.map((row) => ({ id: row.id, status: row.status })),
+      )
+    ).map((standing) => [standing.itemId, standing]),
+  );
+  const candidates: MatchCandidate[] = rows.flatMap((row) => {
+    const standing = standings.get(row.id);
+    if (standing === undefined || standing.listedThere || (standing.sold && standing.hasSale)) {
+      return [];
+    }
+    return [
+      {
+        itemId: row.id,
+        sku: row.sku,
+        clientCode: row.client_code,
+        listingCodes: codesOf(row.listingTexts ?? []),
+        title: row.title,
+        brand: row.brand,
+        listingSkus: [],
+        photoHashes: row.photoHashes ?? [],
+      },
+    ];
+  });
+  // What her code names was the code's to decide, above and in `create`.
+  const byCode = new Set(
+    code === null ? [] : codeHolders(code, candidates).map((candidate) => candidate.itemId),
+  );
+  const match = matchListing(
+    { sku: null, clientCode: code, title, brand: shown?.brand ?? null, photoHashes },
+    candidates.filter((candidate) => !byCode.has(candidate.itemId)),
+  );
+  switch (match.type) {
+    case 'new':
+      return [];
+    // Sure by the match's rules, which joins a listing for sale: a sold one still asks.
+    case 'match':
+      return [{ itemId: match.itemId, reason: 'photo_and_title' }];
+    case 'unsure':
+      return match.candidates;
+  }
 }
 
 /**
@@ -378,7 +511,7 @@ export async function saleWaitsForSeller(
 async function askSeller(
   trx: DbTransaction,
   prepared: PreparedSoldItem,
-  itemIds: readonly string[],
+  items: readonly AskedItem[],
 ): Promise<boolean> {
   const { source } = prepared;
   const externalListingId = soldListingId(prepared);
@@ -407,9 +540,9 @@ async function askSeller(
       outcome: 'needs_you',
       settled_at: sql<Date>`now()`,
       candidates: jsonb(
-        itemIds
+        items
           .slice(0, MAX_CANDIDATES)
-          .map((itemId) => ({ itemId, reason: 'sku' })) as unknown as JsonArray,
+          .map(({ itemId, reason }) => ({ itemId, reason })) as unknown as JsonArray,
       ),
       sale_event_id: source.inboundEventId,
     })

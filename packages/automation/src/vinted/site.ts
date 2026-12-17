@@ -11,6 +11,8 @@
  * anything wrong, and a check says it could not read Vinted; fixing it is a change to one page
  * module.
  */
+import type { ChallengeKind } from '@listora/db';
+
 import type { ChallengeSigns, PacingSettings, RunLimits } from '../profiles.ts';
 
 /**
@@ -95,9 +97,42 @@ export const VINTED_PACING: PacingSettings = {
 };
 
 /**
- * A read-only Vinted connection (an account Listora only reads) reads gentler still: 0.6 to 1.5
- * seconds before each action, as every read-only connection keeps a slower pace than its
- * marketplace's own (docs/features/read-only.md).
+ * The least time between two page reads on a seller's Vinted, the owner's rule (2026-11-05, "30
+ * second pace is fine"; docs/features/vinted.md, "Pace"). A page read is a page load or a read
+ * of Vinted's web API.
+ */
+export const VINTED_READ_GAP_MS = 30_000;
+
+/**
+ * The pace of every read on a seller's Vinted connection: 30 to 36 seconds before each page
+ * load and each read of Vinted's web API, so two page reads are never less than 30 seconds
+ * apart, within a call and from one call to the next (the wait comes before a call's first read
+ * too). The server sends it with each read call, so the device keeps it whichever scripts it
+ * runs. `AUTOMATION_VINTED_READ_PACE_MS` can only slow it on vinted.com (settings.ts).
+ */
+export const VINTED_READ_PACING: PacingSettings = {
+  ...VINTED_PACING,
+  actionDelayMs: [VINTED_READ_GAP_MS, 36_000],
+};
+
+/**
+ * How many page reads one read call makes at the most, so a call at the read pace ends well
+ * inside its five minutes (6 reads are 3 to 3.6 minutes of waits). A read that needs more hands
+ * back where it stopped, and the next call goes on from there.
+ */
+export const VINTED_READS_PER_CALL = 6;
+
+/**
+ * The listings one call of named listings' own item reads takes (`listingPages`): the settings
+ * page, then one item read each.
+ */
+export const VINTED_LISTING_READS_PER_CALL = VINTED_READS_PER_CALL - 1;
+
+/**
+ * The gentler pace Vinted's read-only reads had before the read pace: 0.6 to 1.5 seconds before
+ * each action. A seller's connection no longer reads at it (`VINTED_READ_PACING` comes first,
+ * read only or not); it is the pace of the thrift scan's logged-out comparisons, which hold no
+ * session and stay off for sellers (docs/features/thrift-scan.md).
  */
 export const VINTED_READ_ONLY_PACING: PacingSettings = {
   ...VINTED_PACING,
@@ -138,6 +173,24 @@ export const VINTED_CHALLENGE_SIGNS: ChallengeSigns = {
   // The web API's answer (400) to a read of the sold orders while the member has not verified
   // their account (a phone number): read on the test account, 2026-11-05.
   apiVerificationCodes: ['user_verification_required'],
+};
+
+/**
+ * What the seller reads when Vinted stopped at a check (docs/features/vinted.md, "Stop at any
+ * check"): Listora reads nothing more of Vinted until she links it again, which she does on
+ * Vinted's own sign-in page, where she completes whatever Vinted asks herself.
+ */
+const VINTED_CHECK_STOPPED =
+  "Vinted asked to check it's you, so Listora stopped reading Vinted. When you are ready, open Link accounts, tap Relink next to Vinted, and sign in on Vinted's own page. Listora reads Vinted again after that.";
+export const VINTED_CHECK_MESSAGES: Readonly<Partial<Record<ChallengeKind, string>>> = {
+  captcha: VINTED_CHECK_STOPPED,
+  bot_check: VINTED_CHECK_STOPPED,
+  // Vinted's own steps for a member: a code it sent, or the account's verification (a phone
+  // number), which only the member can finish, in Vinted.
+  login_challenge:
+    'Vinted asked you to verify your account, so Listora stopped reading Vinted. Open Vinted and finish what it asks (a code it sent you, or adding your phone number). Then open Link accounts, tap Relink next to Vinted, and sign in again.',
+  session_rejected:
+    "Vinted signed Listora out, so Listora stopped reading Vinted. Open Link accounts, tap Relink next to Vinted, and sign in on Vinted's own page.",
 };
 
 /**

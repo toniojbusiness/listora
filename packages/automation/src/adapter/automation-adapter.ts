@@ -60,6 +60,7 @@ import {
   runScriptCall,
   type AutomationScripts,
   type OfferAnswerResult,
+  type OrdersPage,
   type ScriptCall,
   type ScriptSet,
   type WriteResult,
@@ -94,6 +95,22 @@ export class AutomationReadError extends ListingReadError {
     this.step = step;
     this.detail = detail;
   }
+}
+
+/**
+ * The most calls one read of the seller's orders makes (`OrdersPage`): far more than Vinted's
+ * limits ever need, so a cursor that never ends stops the read instead of running on.
+ */
+const MAX_ORDER_CALLS = 16;
+
+/** Each order once, as the first call that read it showed it (an order two lists both show). */
+function eachOrderOnce(orders: readonly RemoteOrder[]): RemoteOrder[] {
+  const seen = new Set<string>();
+  return orders.filter((order) => {
+    if (seen.has(order.externalOrderId)) return false;
+    seen.add(order.externalOrderId);
+    return true;
+  });
 }
 
 const SCRIPT_FOR_KIND = {
@@ -294,7 +311,9 @@ export class AutomationAdapter<
           return {
             status: 'reauth_required',
             code: run.result.failure.challenge,
-            message: challengeMessage(run.result.failure.challenge, this.#name),
+            message:
+              this.#options.profile.checkMessages?.[run.result.failure.challenge] ??
+              challengeMessage(run.result.failure.challenge, this.#name),
           };
         }
         return this.#degraded(
@@ -310,15 +329,38 @@ export class AutomationAdapter<
       throw new Error(`Listora doesn't read ${this.#name} orders`);
     }
     const connection = this.#connection(ctx);
-    const run = await this.#use<RemoteOrder[]>(
-      connection,
-      'sale_check',
+    // Scripts that read slowly answer a part at a time (`OrdersPage`): each further call goes
+    // on where the one before stopped, in the same visit, until one says there is no more.
+    const orders: RemoteOrder[] = [];
+    let cursor: string | null = null;
+    for (let calls = 0; calls < MAX_ORDER_CALLS; calls += 1) {
+      const run: SessionRun<RemoteOrder[] | OrdersPage> = await this.#use<
+        RemoteOrder[] | OrdersPage
+      >(
+        connection,
+        'sale_check',
+        null,
+        'sold orders',
+        {
+          script: 'orders',
+          since: since === null ? null : since.toISOString(),
+          ...(cursor === null ? {} : { cursor }),
+        },
+        ctx.signal,
+      );
+      const read: RemoteOrder[] | OrdersPage = this.#readValue(run, 'check sales');
+      // Every order at once: scripts that read them in one call, or scripts older than the
+      // cursor, which read from the start again.
+      if (Array.isArray(read)) return calls === 0 ? read : eachOrderOnce([...orders, ...read]);
+      orders.push(...read.orders);
+      if (read.next === null) return eachOrderOnce(orders);
+      cursor = read.next;
+    }
+    throw new AutomationReadError(
+      'script_error',
       null,
-      'sold orders',
-      { script: 'orders', since: since === null ? null : since.toISOString() },
-      ctx.signal,
+      `Listora couldn't check sales on ${this.#name} (the read did not end).`,
     );
-    return this.#readValue(run, 'check sales');
   }
 
   /** Whether these scripts read the listings sold with no order (their `sold` script). */

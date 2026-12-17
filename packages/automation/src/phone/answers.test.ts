@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ScriptCall } from '../adapter/script-call.ts';
 import { readPhoneAnswer } from './answers.ts';
+import { stoppedCheckKind } from './runtime.ts';
 import { SUPPORTED_PHONE_RUNTIME_VERSIONS } from './work.ts';
 
 const call = { script: 'orders', since: null } as const;
@@ -124,6 +125,50 @@ describe("the server reads an app's sale-check answers, old and new", () => {
       type: 'ran',
       result: { ok: true, value: [{ ...order, soldAt: new Date(order.soldAt) }] },
     });
+  });
+
+  it('reads a part of the orders with where the next part begins, from scripts that read them over several calls', () => {
+    const order = {
+      externalOrderId: '9301',
+      soldAt: '2026-12-01T15:00:00.000Z',
+      items: [
+        { externalListingId: null, title: 'Invented order', priceCents: 1800, currency: 'USD' },
+      ],
+    };
+    const first = readPhoneAnswer(call, ran({ orders: [order], next: '0.1.4.4' }));
+    expect(first).toMatchObject({
+      type: 'ran',
+      result: {
+        ok: true,
+        value: { orders: [{ ...order, soldAt: new Date(order.soldAt) }], next: '0.1.4.4' },
+      },
+    });
+    // The call that goes on names where, and its last part says there is no more.
+    const resumed = { script: 'orders', since: null, cursor: '0.1.4.4' } as const;
+    expect(readPhoneAnswer(resumed, ran({ orders: [], next: null }))).toMatchObject({
+      type: 'ran',
+      result: { ok: true, value: { orders: [], next: null } },
+    });
+    // Anything else beside the orders is no answer Listora knows.
+    expect(readPhoneAnswer(call, ran({ orders: [order], next: 7 }))).toMatchObject({
+      type: 'ran',
+      result: { ok: false },
+    });
+  });
+
+  it('reads back the check a run was stopped for from its words', () => {
+    for (const kind of [
+      'captcha',
+      'bot_check',
+      'login_challenge',
+      'session_rejected',
+      'unexpected_page',
+    ]) {
+      const words = `the page showed a ${kind.replace('_', ' ')} for the seller to complete`;
+      expect(stoppedCheckKind(words)).toBe(kind);
+    }
+    expect(stoppedCheckKind('the page showed a check for the seller to complete')).toBe('check');
+    expect(stoppedCheckKind('the marketplace asked to slow down')).toBeNull();
   });
 
   it('reads the listings sold with no order with the orders, and the orders alone from scripts older than the question as not read', () => {

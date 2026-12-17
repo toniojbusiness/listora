@@ -522,6 +522,56 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
     expect(await reads()).toEqual({ sales: true, listings: true });
   });
 
+  it("reads an open app's Vinted again inside Vinted's own, smaller limits", async () => {
+    // Vinted allows 15 runs an hour and 100 a day: these reads may fill 7 and 50 of them, and
+    // 3 of the hour's are kept for its sale checks.
+    expect(settings.profiles.vinted.limits).toMatchObject({ runsPerHour: 15, runsPerDay: 100 });
+    const connectionId = await linked('vinted');
+    await waiting();
+    const reads = async () => {
+      const [read] = await due(MAX);
+      return read === undefined ? 'nothing' : { sales: read.sales, listings: read.listings };
+    };
+    // Not before its 10 to 15 minutes passed; then both, a wardrobe that reads in one call.
+    expect(await due(MIN - 1)).toEqual([]);
+    expect(await due(MAX)).toEqual([
+      { accountId, connectionId, marketplace: 'vinted', sales: true, listings: true },
+    ]);
+    // Three runs this hour still leave the listings their call beside the sale checks; a
+    // fourth does not, and from the seventh on nothing is asked: the other eight stay hers.
+    await ran(connectionId, 'vinted', 3);
+    expect(await reads()).toEqual({ sales: true, listings: true });
+    await ran(connectionId, 'vinted', 1);
+    expect(await reads()).toEqual({ sales: true, listings: false });
+    await ran(connectionId, 'vinted', 2);
+    expect(await reads()).toEqual({ sales: true, listings: false });
+    await ran(connectionId, 'vinted', 1);
+    expect(await reads()).toBe('nothing');
+    const { dispatch, started } = dispatcher({ ms: MAX });
+    await dispatch();
+    expect(await work()).toEqual([]);
+    expect(started).toEqual([]);
+
+    // A wardrobe whose last read took four calls (new listings come three a call) is read
+    // again only in an hour with nothing else in it.
+    await db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
+    await db
+      .updateTable('listing_import')
+      .set({ pages_read: 4 })
+      .where('connection_id', '=', connectionId)
+      .execute();
+    expect(await reads()).toEqual({ sales: true, listings: true });
+    await ran(connectionId, 'vinted', 1);
+    expect(await reads()).toEqual({ sales: true, listings: false });
+
+    // The day: half of its hundred.
+    await db.deleteFrom('automation_run').where('account_id', '=', accountId).execute();
+    await ran(connectionId, 'vinted', 49, { minutesAgo: 180 });
+    expect(await reads()).toEqual({ sales: true, listings: false });
+    await ran(connectionId, 'vinted', 1, { minutesAgo: 180 });
+    expect(await reads()).toBe('nothing');
+  });
+
   it('pages a large shop through about once an hour and at most 1,000 pages a day, every page of the list counted, whoever asked for its read', async () => {
     const connectionId = await linked('depop', { pages: 63 });
     await waiting();

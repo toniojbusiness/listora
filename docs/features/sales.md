@@ -64,9 +64,10 @@ Listora's listings, and keeps it current: the sale checks of an automation conne
   event is `ignored`). A photo that can't be fetched is left out; the sale is still recorded. A
   sold listing never joins an item Listora has by itself, even one that looks the same: a wrong
   match would delist that item everywhere else. One that carries the client code of an item the
-  seller still has for sale is most likely that item, sold here while its other listing is
-  still up: it is not made a second item, the order waits, and the seller is asked in the
-  import's questions. Said to be that item, the sale is recorded on it, and each of its other
+  seller still has for sale, or that carries no code and looks like an item she has from
+  another shop ([imports.md](imports.md#one-garment-one-item), case 5), is most likely that
+  item, sold here while its other listing is still up: it is not made a second item, the order
+  waits, and the seller is asked in the import's questions. Said to be that item, the sale is recorded on it, and each of its other
   listings gets a task that asks her whether to end it; her answer ends none
   ([imports.md](imports.md#one-garment-one-item), [shop-removal.md](shop-removal.md)). One that carries the code of a sold item
   with no sale (a garment she marked as sold on another marketplace,

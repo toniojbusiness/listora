@@ -14,6 +14,12 @@
  * not be asked about (the app is in the background) or declined ends the run as
  * `stopped_for_check`, which retries later; a sign-in page they declined ends it as the check,
  * which asks them to link the marketplace again.
+ *
+ * A marketplace that stops at any check (Vinted, `stopsAtAnyCheck`) is stricter: the seller is
+ * shown the check once, and the call starts over only when they completed it. A check they put
+ * off or were not there for, or one that comes back after they completed it, ends the run as
+ * the check itself: the server then discards the session, nothing else runs on the marketplace,
+ * and nothing is tried again until they link it again (docs/features/vinted.md).
  */
 import { assertNever } from '@listora/shared';
 
@@ -85,6 +91,8 @@ export interface PhoneCallOutput {
 
 /** Hand-offs one call may make before it stops for good. */
 const MAX_HAND_OFFS = 2;
+/** On a marketplace that stops at any check: the seller is shown a call's check once. */
+const STRICT_HAND_OFFS = 1;
 
 /** The checks a seller can complete themselves in the in-app browser. */
 const SELLER_CHECKS = ['captcha', 'bot_check', 'login_challenge', 'session_rejected'] as const;
@@ -124,26 +132,33 @@ async function runWithHandOffs(
   const pacing = new Pacing(profile.pacing, options.pacing);
   const photos = phonePhotos(host);
   await pacing.waitFor(input.startDelayMs, new AbortController().signal);
+  // Where the marketplace stops at any check, a check the seller did not complete stays the
+  // check: the server ends the session there and tries nothing again.
+  const strict = profile.stopsAtAnyCheck === true;
+  const putOff = (result: Extract<ScriptResult<unknown>, { ok: false }>): ScriptResult<unknown> =>
+    strict ? result : stoppedForCheck(result);
   for (let handOffs = 0; ; handOffs += 1) {
     const result = await runOnce(input, host, profile, pacing, photos);
     if (result.ok || result.failure.kind !== 'challenge') return { type: 'ran', result };
     const check = result.failure.challenge;
     if (!(SELLER_CHECKS as readonly string[]).includes(check)) return { type: 'ran', result };
-    if (handOffs === MAX_HAND_OFFS) return { type: 'ran', result: stoppedForCheck(result) };
+    if (handOffs === (strict ? STRICT_HAND_OFFS : MAX_HAND_OFFS)) {
+      return { type: 'ran', result: putOff(result) };
+    }
     const answer = await host.handOff({ kind: check, marketplace: input.scriptSet.marketplace });
     switch (answer) {
       case 'completed':
         // Nothing changed yet: the call starts over now that the page is past the check.
         if (!result.mutated) continue;
-        return { type: 'ran', result: stoppedForCheck(result) };
+        return { type: 'ran', result: putOff(result) };
       case 'declined':
         // A sign-in the seller won't redo now needs a new link; any other check is asked again.
         return {
           type: 'ran',
-          result: check === 'session_rejected' ? result : stoppedForCheck(result),
+          result: check === 'session_rejected' ? result : putOff(result),
         };
       case 'unavailable':
-        return { type: 'ran', result: stoppedForCheck(result) };
+        return { type: 'ran', result: putOff(result) };
       default:
         return assertNever(answer, 'hand-off answer');
     }
@@ -276,6 +291,20 @@ function readOnlyRefusal(): PhoneCallOutput {
   };
 }
 
+/** The words of a run that stopped for a check, before the check's kind and after it. */
+const STOPPED_FOR = ['the page showed a ', ' for the seller to complete'] as const;
+
+/**
+ * The check a run stopped for, read back from its words (`stoppedForCheck`): how the server
+ * knows the check of an answer from scripts older than `stopsAtAnyCheck`, which still put it
+ * off. `null` when the words name none.
+ */
+export function stoppedCheckKind(message: string): string | null {
+  const [before, after] = STOPPED_FOR;
+  if (!message.startsWith(before) || !message.endsWith(after)) return null;
+  return message.slice(before.length, message.length - after.length).replace(' ', '_');
+}
+
 /** A run that stopped at a check the seller completes on the phone, as the server reads it. */
 function stoppedForCheck(
   result: Extract<ScriptResult<unknown>, { ok: false }>,
@@ -286,7 +315,7 @@ function stoppedForCheck(
     code: 'stopped_for_check',
     message:
       result.failure.kind === 'challenge'
-        ? `the page showed a ${result.failure.challenge.replace('_', ' ')} for the seller to complete`
+        ? `${STOPPED_FOR[0]}${result.failure.challenge.replace('_', ' ')}${STOPPED_FOR[1]}`
         : 'the page showed a check for the seller to complete',
     retryAfterMs: null,
     screenshotKey: null,

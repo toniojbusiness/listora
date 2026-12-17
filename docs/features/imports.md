@@ -79,7 +79,9 @@ until its live import. Starting one elsewhere is refused.
      from `/api/v2/users/current`), then each listing for sale's own item read for its
      description, `catalog_id`, and colours. A listing the seller hid, a draft, and a sold one
      are not for sale; one reserved for a buyer is. Until Vinted's taxonomy snapshot exists (M2),
-     an imported item has no category ([vinted.md](vinted.md)).
+     an imported item has no category ([vinted.md](vinted.md)). Every page read on Vinted waits
+     at least 30 seconds, so a call reads three new listings and the next goes on in the same
+     wardrobe page (the cursor `1#3`, [vinted.md](vinted.md#pace)).
      Every read is a GET; nothing is typed or submitted. A page's listings are kept as the import's
      entries (each listing once), the worker is asked to settle them, and the next page is asked
      for until the marketplace has no more (at most 100 pages).
@@ -397,6 +399,13 @@ item's row locked:
 - It is safe to run twice: the second run finds an item with more than one photo and adds
   nothing.
 
+**Vinted.** An import reads each new Vinted listing's own record, which shows every photo, and
+says so (`ownPages`), so no listing for sale is read a second time. A sold item is made from
+its order's record, and no real Vinted order has been read yet to say whether that shows every
+photo; so Vinted is among the marketplaces read this way (`LIST_SHOWS_COVER_ONLY`), and a sold
+item that came in with one photo has its listing's own record read once, five listings a visit
+(`maxPhotoReads`, one call at Vinted's pace).
+
 An imported Poshmark item therefore carries several photo hashes (`photo.phash`, cover first)
 where it carried one, which is what the match and the doubles measure compare.
 
@@ -425,7 +434,12 @@ the shop's own app, what Listora stores for the listing is what the shop shows n
   its own reference in Poshmark's SKU field, which no list shows: the stored line is taken out
   only when the text showed it at the last read.
 - **Only what the read shows.** A list that shows no text (`fromList` with no description)
-  changes neither the text nor the line.
+  changes neither the text nor the line. On Vinted a listing Listora holds is read from the
+  wardrobe's list, and its text is never taken from there, whatever the list's record carries
+  (`fromWardrobe`, vinted/scripts.ts): a list that showed only a part of the text would
+  otherwise replace the stored text and cut her code line off. So on Vinted a held listing's
+  title and price follow the shop, and its text and code line stay as its own record showed
+  them when it came in ([vinted.md](vinted.md#what-a-sellers-vinted-brings-in)).
 - **Never over her own change.** A listing with a change of hers that has not reached the shop
   yet (`desired_version` ahead of `applied_version`), with a change under way, or with a newer
   read, is left as it is, as for the price.
@@ -433,8 +447,31 @@ the shop's own app, what Listora stores for the listing is what the shop shows n
   or its code. The item's history gets a `listing.changed_on_shop` line that names which of the
   three changed, and no words.
 
-A listing Listora holds without its id on the shop cannot be told from the shop's listings by
-id, so it is not read again this way (see Open items).
+### A listing Listora holds without its id
+
+A listing copied from an earlier server can be `active` in Listora with no id on the shop: it
+says its item is for sale there, and names no listing. The shop's listing for it is then read
+as one Listora does not have. Before any matching, the read listing is set against those rows
+(`heldWithoutShopId` in `apply.ts`): one whose own stored code line is the line the read
+listing shows, or whose item has the code the read listing carries.
+
+- **Exactly one**: the read listing is that listing. The row takes the shop's id and the
+  import's connection and is read as any listing Listora holds (its price, its address, the
+  code line its text shows now), and the entry settles as already listed
+  (`recogniseHeldListing`). No second listing, never a second item, and nothing of the item
+  changes: its title, text, owner, and code stay. The item's history gets a
+  `listing.recognised` line that says how (`code_line` or `item_code`).
+- **More than one** (the line is on one held listing and the code on another's item, or two
+  held listings carry one line): the seller is asked, with those items as the candidates. Her
+  "same item" gives the held listing of the item she names the shop's id.
+- Only a row that could be that listing: `active` or `unknown`, of an item she still has for
+  sale, of no shop or of the import's own, never one from a shop that was unlinked, with no
+  change under way. A sold item's listing stays with the rules for a garment that sold.
+
+Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop")
+and, through the phone runtime on the fake Depop,
+`apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
+without its id on the shop"), both with her items and clients compared whole.
 
 Tests: `apply.int.test.ts` ("takes the title, text, and code line she changed on the shop",
 "keeps the code Listora holds in Poshmark's own SKU field") and, through the phone runtime on
@@ -586,9 +623,15 @@ marketplace (`CandidateStanding`):
    each gets a task that asks her whether to end it, also for a sale from the sales history
    (`delistOthers`, [shop-removal.md](shop-removal.md#certainly-one-garment)); a sale on a
    read-only account asks and ends nothing, as always. "It's a
-   different item": a sold item of its own, as before. "Don't import": the sale is left out. A
-   sold listing with no code never joins anything, by design: a wrong match by looks would
-   delist the item everywhere else.
+   different item": a sold item of its own, as before. "Don't import": the sale is left out.
+   **With no code**, a sold listing joins nothing by itself either, and makes no second item
+   of a garment she has: when it looks like an item of hers by the match's own rules (the same
+   photo under a close title, a nearly identical title, or a title and a photo that are near),
+   the order waits and she is asked the same question (`alikeItems`). Only an item the sale
+   can be of is offered: one she still has for sale, or a sold one with no sale yet, with no
+   listing of its own on that marketplace; an item that holds a sale is another garment, and
+   her codes decide before any look does. One that is like nothing she has is a sold item of
+   its own at once.
 6. **A listing with no code that is alike to nothing she has** is a new item, most likely a
    garment that exists only on that marketplace. It is never unseen: the import's result says
    each kind by its count, "From Poshmark: 5 new items, 12 joined to items you have, 3 need
@@ -823,8 +866,12 @@ marketplace is configured.
   as gone, asking when the page shows it still for sale, waiting for the rest of the read,
   and adding nothing when the read stopped early; a code on a sold item, asked, joined and ended, and never queued on a read-only connection;
   two listings of one shop with one code; a past sale with the code of an item for sale,
-  asked, recorded on the item with its other listing delisted, kept apart, left out, on a
-  read-only account, with no import yet, and with no code; and the result's sentence. The code
+  asked, recorded on the item with its other listing left for sale and a task asked, kept
+  apart, left out, on a read-only account, and with no import yet; a past sale with no code
+  that looks like an item she has, asked instead of made a second, sold item (by the same
+  photo and title, by the title alone, of a sold item with no sale), never asked about an item
+  with a listing on that shop or one that holds a sale, her codes deciding before its looks,
+  and made at once when it is like nothing she has; and the result's sentence. The code
   key and each question's words are unit tests (`match.test.ts`, `question-words.test.ts`).
 - As processes, both shops (`apps/worker/src/one-garment-shops.int.test.ts`): a real worker,
   the fake Depop and the fake Poshmark, and the phone runtime in headless Chromium. A closet
@@ -939,11 +986,6 @@ failed to get the page); `phone_work.purpose` gains `listing_photos`, one per co
 
 ## Open items
 
-- **A listing Listora holds without its id on the shop** (copied from an earlier server with
-  no id) is not recognised when the shop's listings are read: the read listing is looked at as
-  one Listora does not have, and the stored row, with the code line it was copied with, stays.
-  It could be recognised by its code line, or by the code of the item it is of, and take the
-  shop's id then.
 - **A code Listora keeps in Poshmark's SKU field** is not read again: the list of a closet does
   not show that field, only a listing's edit form does. A code she changes there stays as
   Listora stored it.

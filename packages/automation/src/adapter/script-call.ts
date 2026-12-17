@@ -79,8 +79,17 @@ export interface AutomationScripts<P extends AssistedListingPayload> {
    * doesn't show one Listora can read. Only reads.
    */
   health: (step: StepRunner) => Promise<string | null>;
-  /** The seller's orders sold at or after `since`, for sale checks. Only reads. */
-  orders?: (since: Date | null, step: StepRunner) => Promise<RemoteOrder[]>;
+  /**
+   * The seller's orders sold at or after `since`, for sale checks. Only reads. Scripts whose
+   * reads go slowly (Vinted's, half a minute apart) may answer a part of them and where the
+   * rest begins (`OrdersPage`): the adapter then calls again with that `cursor`, in the same
+   * visit, until a call says there is no more.
+   */
+  orders?: (
+    since: Date | null,
+    step: StepRunner,
+    cursor?: string | null,
+  ) => Promise<RemoteOrder[] | OrdersPage>;
   /**
    * `orders`, and in the same visit every listing the marketplace shows as sold with no order
    * (the seller marked it as sold by hand). It runs for an `orders` call that asks for them
@@ -115,6 +124,13 @@ export interface AutomationScripts<P extends AssistedListingPayload> {
    * `PageChangedError`) when the offer shows another amount than the seller confirmed.
    */
   answerOffer?: (request: OfferAnswerRequest, step: StepRunner) => Promise<OfferAnswerResult>;
+}
+
+/** A part of the seller's orders (`AutomationScripts.orders`), and where the next part begins. */
+export interface OrdersPage {
+  orders: RemoteOrder[];
+  /** The cursor of the next call; `null` when these were the last. */
+  next: string | null;
 }
 
 /** The script sets: one per automation adapter (the fake site's stands in for any marketplace). */
@@ -160,9 +176,10 @@ export type ScriptCall<P extends AssistedListingPayload = AssistedListingPayload
    * listings sold with no order too, where the scripts read them (their `sold` script): the
    * answer is then a `SoldRead`, and the orders alone from scripts that don't (or from a
    * runtime older than this, which ignores it). It is the `orders` script under either answer,
-   * so an app that knows its scripts by name runs it as the read it is.
+   * so an app that knows its scripts by name runs it as the read it is. `cursor`: where the
+   * call before it in the same check stopped (`OrdersPage.next`); absent for the first.
    */
-  | { script: 'orders'; since: string | null; soldElsewhere?: true }
+  | { script: 'orders'; since: string | null; soldElsewhere?: true; cursor?: string }
   /**
    * `cursor`: `null` for the first page, else the `next` of the page before. `held`: the ids of
    * the listings Listora already has there (none when absent). `only`: these listings' own
@@ -276,7 +293,7 @@ export async function runScriptCall<P extends AssistedListingPayload>(
       if (call.soldElsewhere === true && scripts.sold !== undefined) {
         return scripts.sold(since, step);
       }
-      return orders(since, step);
+      return orders(since, step, call.cursor ?? null);
     }
     case 'listings': {
       const listings = scripts.listings;

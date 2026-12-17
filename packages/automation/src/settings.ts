@@ -189,14 +189,6 @@ export function loadAutomationSettings(env: NodeJS.ProcessEnv = process.env): Au
       if (runsOn === 'cloud' && !cloudAllowed) {
         issues.push(`${prefix}_RUNS_ON can be cloud only when ${prefix}_CLOUD_ALLOWED is true`);
       }
-      const profile: AutomationProfile = {
-        ...base,
-        pacing: { ...base.pacing, actionDelayMs, sessionGapMs },
-        limits: { runsPerHour, runsPerDay, changesPerHour, changesPerDay },
-        listRead,
-        runsOn,
-        cloudAllowed,
-      };
       // In development, a marketplace's stand-in replaces its real site, never the reverse.
       const ownFake = {
         poshmark: fakePoshmarkUrl,
@@ -206,6 +198,35 @@ export function loadAutomationSettings(env: NodeJS.ProcessEnv = process.env): Au
         vinted: fakeVintedSiteUrl,
       }[marketplace];
       const standIn = ownFake ?? fakeSiteUrl;
+      // A marketplace's read pace can only be slowed on its own site: the least time between
+      // two page reads there is a rule (Vinted's 30 seconds), not a default. Its local
+      // stand-in may be read at any pace down to the floor, so development and tests need not
+      // wait half a minute per read.
+      const readPacing =
+        base.readPacing === undefined
+          ? undefined
+          : {
+              ...base.readPacing,
+              actionDelayMs: delayRange(
+                issues,
+                env,
+                `${prefix}_READ_PACE_MS`,
+                base.readPacing.actionDelayMs,
+                standIn === undefined
+                  ? base.readPacing.actionDelayMs[0]
+                  : PACING_FLOOR.actionDelayMs[0],
+                120_000,
+              ),
+            };
+      const profile: AutomationProfile = {
+        ...base,
+        pacing: { ...base.pacing, actionDelayMs, sessionGapMs },
+        ...(readPacing === undefined ? {} : { readPacing }),
+        limits: { runsPerHour, runsPerDay, changesPerHour, changesPerDay },
+        listRead,
+        runsOn,
+        cloudAllowed,
+      };
       return [marketplace, standIn === undefined ? profile : standInProfile(profile, standIn)];
     }),
   ) as Record<AutomatedMarketplace, AutomationProfile>;
