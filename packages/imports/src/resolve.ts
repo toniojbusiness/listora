@@ -36,7 +36,15 @@ import { syncItemListedStatus } from '@listora/operations';
 import type { Selectable } from 'kysely';
 
 import { ANSWER_GAP_SECONDS, AnswerRefusedError, type ImportAnswer } from './answers.ts';
-import { insertListing, listingNotShown, lockImportConnection, recount, settle } from './apply.ts';
+import {
+  heldWithoutShopId,
+  insertListing,
+  listingNotShown,
+  lockImportConnection,
+  recogniseHeldListing,
+  recount,
+  settle,
+} from './apply.ts';
 import { answerDoubleQuestion } from './doubles.ts';
 import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import { listedListing } from './read-entry.ts';
@@ -168,6 +176,22 @@ export async function answerImportQuestion(
           .where('status', 'not in', ['ended', 'sold'])
           .executeTakeFirst();
         if (live !== undefined) {
+          // The listing the item has there is one Listora holds without its id on the shop:
+          // she says this is it, so it takes the shop's id. No second listing, and nothing of
+          // the item changes.
+          const [held] = await heldWithoutShopId(trx, entry, {
+            line: null,
+            code: null,
+            itemId: item.id,
+          });
+          if (held?.id === live.id) {
+            await recogniseHeldListing(trx, entry, listing, held, {
+              actor: 'user',
+              userId: question.userId,
+            });
+            await settle(trx, entry, 'already_listed', { itemId: item.id, listingId: live.id });
+            return;
+          }
           if (await listingNotShown(trx, entry, live.id)) {
             throw new AnswerRefusedError(
               'listed_there',

@@ -173,13 +173,35 @@ async function decide(
     .forUpdate()
     .executeTakeFirst();
   if (current?.outcome !== 'pending') return 'settled';
-  const existing = await trx
+  let existing = await trx
     .selectFrom('marketplace_listing')
     .select(['id', 'item_id', 'shop_unlinked_at'])
     .where('account_id', '=', entry.account_id)
     .where('marketplace', '=', entry.marketplace)
     .where('external_listing_id', '=', entry.external_listing_id)
     .executeTakeFirst();
+  // A listing Listora holds without its id on the shop (heldWithoutShopId): the read listing
+  // that carries its code line, or the code of its item, is that listing. Exactly one such
+  // listing takes the shop's id and is settled as the listing Listora already has; several are
+  // the seller's to tell apart. Never a second item, and nothing of the item changes.
+  if (existing === undefined && listing.fromList !== true) {
+    const held = await heldWithoutShopId(trx, entry, {
+      line: listing.details.sku,
+      code: listingClientCode(importedListingColumns(entry.marketplace, listing))?.code ?? null,
+    });
+    const [only] = held;
+    if (held.length === 1 && only !== undefined) {
+      await recogniseHeldListing(trx, entry, listing, only, { actor: 'marketplace' });
+      existing = { id: only.id, item_id: only.item_id, shop_unlinked_at: null };
+    } else if (held.length > 1) {
+      await settle(trx, entry, 'needs_you', {
+        candidates: [...new Set(held.map((row) => row.item_id))]
+          .slice(0, MAX_CANDIDATES)
+          .map((itemId) => ({ itemId, reason: 'sku' })),
+      });
+      return 'settled';
+    }
+  }
   // Read from the list alone because Listora held it when the page was read, and no longer
   // does (its item was deleted meanwhile): the list's record has too little to import it from.
   if (existing === undefined && listing.fromList === true) {
@@ -596,6 +618,129 @@ function listingItem(trx: DbTransaction, entry: EntryRow, listingId: string) {
     .executeTakeFirstOrThrow();
 }
 
+/** A listing Listora holds without its id on the shop, and the item it is of. */
+export interface HeldWithoutShopId {
+  id: string;
+  item_id: string;
+  /** How the read listing names it: by the listing's own code line, or by its item's code. */
+  by: 'code_line' | 'item_code';
+}
+
+/**
+ * The listings Listora holds on the import's marketplace without their id there, which a read
+ * listing with this code line or this client code may be (docs/features/imports.md, "A listing
+ * Listora holds without its id"). Such a row says its item is for sale on the shop, but names
+ * no listing there: it came from an earlier server's copy with no id. It is one of these when
+ * its own stored code line is the line the read listing shows, or its item has the code the
+ * read listing carries.
+ *
+ * Only a row that could be that listing: `active` or `unknown`, of an item she still has for
+ * sale (one that sold is hers to answer about, as ever), of no shop (a copied row) or of the
+ * import's own, never one from a shop that was
+ * unlinked, with no id waiting for a read-back and no change under way. `itemId` narrows it to
+ * one item's (the seller's answer).
+ */
+export async function heldWithoutShopId(
+  trx: DbTransaction,
+  entry: Pick<EntryRow, 'account_id' | 'marketplace' | 'import_id'>,
+  named: { line: string | null; code: string | null; itemId?: string },
+): Promise<HeldWithoutShopId[]> {
+  if (named.line === null && named.code === null && named.itemId === undefined) return [];
+  const { connection_id: connectionId } = await importConnection(trx, entry);
+  const rows = await trx
+    .selectFrom('marketplace_listing as listing')
+    .innerJoin('inventory_item as item', (join) =>
+      join
+        .onRef('item.account_id', '=', 'listing.account_id')
+        .onRef('item.id', '=', 'listing.item_id'),
+    )
+    .select(['listing.id', 'listing.item_id', 'listing.external_sku', 'item.client_code'])
+    .where('listing.account_id', '=', entry.account_id)
+    .where('listing.marketplace', '=', entry.marketplace)
+    .where('listing.status', 'in', ['active', 'unknown'])
+    .where('listing.external_listing_id', 'is', null)
+    .where('listing.pending_external_listing_id', 'is', null)
+    .where('listing.shop_unlinked_at', 'is', null)
+    .where((eb) =>
+      eb.or([
+        eb('listing.connection_id', 'is', null),
+        eb('listing.connection_id', '=', connectionId),
+      ]),
+    )
+    .where('item.status', 'in', [...FOR_SALE])
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('marketplace_operation as operation')
+            .select('operation.id')
+            .whereRef('operation.account_id', '=', 'listing.account_id')
+            .whereRef('operation.listing_id', '=', 'listing.id')
+            .where('operation.status', 'in', [...UNFINISHED_STATUSES]),
+        ),
+      ),
+    )
+    .$if(named.itemId !== undefined, (query) =>
+      query.where('listing.item_id', '=', named.itemId ?? ''),
+    )
+    .orderBy('listing.id')
+    .forUpdate('listing')
+    .execute();
+  return rows.flatMap((row): HeldWithoutShopId[] => {
+    if (named.itemId !== undefined) return [{ id: row.id, item_id: row.item_id, by: 'item_code' }];
+    if (named.line !== null && row.external_sku === named.line) {
+      return [{ id: row.id, item_id: row.item_id, by: 'code_line' }];
+    }
+    if (named.code !== null && row.client_code === named.code) {
+      return [{ id: row.id, item_id: row.item_id, by: 'item_code' }];
+    }
+    return [];
+  });
+}
+
+/**
+ * The read listing is the listing Listora holds without its id (`heldWithoutShopId`): the row
+ * takes the shop's id and the import's connection, and is read as any listing Listora holds
+ * (`refreshHeldListing`: its price, its address, and the code line its text shows now). Its
+ * item is not touched: no title, text, owner, or code of it changes, and no second listing or
+ * item is made. The item's history says how the listing was recognised.
+ */
+export async function recogniseHeldListing(
+  trx: DbTransaction,
+  entry: EntryRow,
+  listing: ListedListing,
+  held: HeldWithoutShopId,
+  by: { actor: 'marketplace' } | { actor: 'user'; userId: string },
+): Promise<void> {
+  const { connection_id: connectionId } = await importConnection(trx, entry);
+  await trx
+    .updateTable('marketplace_listing')
+    .set({
+      external_listing_id: listing.externalListingId,
+      connection_id: connectionId,
+      status: 'active',
+    })
+    .where('account_id', '=', entry.account_id)
+    .where('id', '=', held.id)
+    .execute();
+  await refreshHeldListing(trx, entry, listing, held.id);
+  await syncItemListedStatus(trx, entry.account_id, held.item_id);
+  await trx
+    .insertInto('audit_log')
+    .values({
+      account_id: entry.account_id,
+      item_id: held.item_id,
+      actor_kind: by.actor,
+      ...(by.actor === 'user' ? { actor_user_id: by.userId } : {}),
+      action: 'listing.recognised',
+      changes: jsonb({
+        ...listingAudit(entry),
+        by: by.actor === 'user' ? 'seller' : held.by,
+      }),
+    })
+    .execute();
+}
+
 /** Puts a listing from an unlinked shop back on the import's connection. */
 async function rejoin(trx: DbTransaction, entry: EntryRow, listingId: string): Promise<void> {
   const { connection_id: connectionId } = await importConnection(trx, entry);
@@ -625,7 +770,7 @@ export async function lockImportConnection(
   if (row !== undefined) await lockConnections(trx, accountId, [row.connection_id]);
 }
 
-function importConnection(trx: DbTransaction, entry: EntryRow) {
+function importConnection(trx: DbTransaction, entry: Pick<EntryRow, 'account_id' | 'import_id'>) {
   return trx
     .selectFrom('listing_import')
     .select('connection_id')
