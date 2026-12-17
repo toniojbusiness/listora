@@ -87,8 +87,34 @@ export function importedListingColumns(
   };
 }
 
+/**
+ * What a listing's stored columns were when Listora last read it on its marketplace, from that
+ * read's record (`remote_snapshot`: the title and the whole text as the marketplace showed
+ * them): the title, the text as `listingDescription` stores it, and the SKU its last line
+ * names. `null` when the listing was never read.
+ */
+export function lastShownText(
+  marketplace: Marketplace,
+  snapshot: { title?: unknown; description?: unknown } | null,
+): Pick<ImportedListingColumns, 'title' | 'description' | 'sku'> | null {
+  if (snapshot === null) return null;
+  const title = typeof snapshot.title === 'string' ? snapshot.title : null;
+  const shown = typeof snapshot.description === 'string' ? snapshot.description : null;
+  if (shown === null) return { title, description: null, sku: null };
+  // Depop shows its hashtags after the SKU line: they come off first, as its read takes them.
+  const text = marketplace === 'depop' ? splitDepopDescription(shown).description : shown;
+  return {
+    title,
+    description: listingDescription(marketplace, { description: shown }),
+    sku: splitSkuLine(text).sku,
+  };
+}
+
 /** The listing's own text: without Listora's SKU line, and on Depop without its hashtags. */
-export function listingDescription(marketplace: Marketplace, listing: ListedListing): string {
+export function listingDescription(
+  marketplace: Marketplace,
+  listing: Pick<ListedListing, 'description'>,
+): string {
   const text = splitSkuLine(listing.description ?? '').description;
   return marketplace === 'depop' ? splitDepopDescription(text).description.trim() : text.trim();
 }

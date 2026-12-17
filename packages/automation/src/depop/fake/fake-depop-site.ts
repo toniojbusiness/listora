@@ -423,6 +423,11 @@ export class FakeDepopSite {
     return slug;
   }
 
+  /** The seller changes the product's text by hand, in Depop's own app. */
+  rewrite(slug: string, description: string): void {
+    this.#change(this.#stored(slug), { description });
+  }
+
   /**
    * A buyer buys the product: it is sold (a receipt on the sold items page), and its last change
    * time is the sale's, as a sold product can't be changed any more.

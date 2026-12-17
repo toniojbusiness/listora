@@ -293,6 +293,13 @@ export class FakePoshmark {
     stored.current = { ...stored.current, reviewing: false };
   }
 
+  /** The seller changes the listing's title or text by hand, in Poshmark's own app. */
+  rewrite(id: string, words: { title?: string; description?: string }): void {
+    const stored = this.#listings.get(id);
+    if (stored === undefined) throw new Error(`no listing ${id}`);
+    this.#change(stored, { ...words, updatedAt: this.#tick() });
+  }
+
   /** Lists an item directly, as the seller once did by hand; returns its id. */
   seed(seed: FakePoshmarkSeed): string {
     const at = this.#tick();

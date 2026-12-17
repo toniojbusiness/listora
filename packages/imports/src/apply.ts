@@ -59,7 +59,13 @@ import type { Logger } from '@listora/shared';
 import type { ObjectStorage } from '@listora/storage';
 
 import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
-import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
+import {
+  importedItem,
+  importedListingColumns,
+  lastShownText,
+  type ImportedItem,
+  type ImportedListingColumns,
+} from './details.ts';
 import { openDoubleCandidates, openJoinReview } from './double-pairs.ts';
 import { codeHolders, MAX_CANDIDATES, matchListing, type MatchCandidate } from './match.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
@@ -423,6 +429,13 @@ export async function insertItemPhotos(
  * operation under way and no newer read: an operation's own read-back records what it changed,
  * and a listing
  * Listora has as ended or sold is left to the operations and sale checks that know why.
+ *
+ * **Its words follow the shop too** (docs/features/imports.md, "A listing she changed on the
+ * shop"). When the seller changed the listing's title, its text, or the code line at the end
+ * of its text in the shop's own app, what Listora stores for the listing is what the shop
+ * shows now (`changedOnTheShop`), so a code line she corrected or took out no longer holds
+ * the old code. Only the listing's own row changes: nothing of its item, its owner, or its
+ * code.
  */
 async function refreshHeldListing(
   trx: DbTransaction,
@@ -432,7 +445,17 @@ async function refreshHeldListing(
 ): Promise<void> {
   const row = await trx
     .selectFrom('marketplace_listing')
-    .select(['status', 'pending_external_listing_id', 'last_verified_at'])
+    .select([
+      'status',
+      'pending_external_listing_id',
+      'last_verified_at',
+      'title',
+      'description',
+      'external_sku',
+      'remote_snapshot',
+      'desired_version',
+      'applied_version',
+    ])
     .where('account_id', '=', entry.account_id)
     .where('id', '=', listingId)
     .forUpdate()
@@ -448,9 +471,20 @@ async function refreshHeldListing(
     .where('status', 'in', [...UNFINISHED_STATUSES])
     .executeTakeFirst();
   if (busy !== undefined) return;
+  // A change she made in Listora that has not reached the shop yet is hers to send: the shop's
+  // words do not replace it.
+  const words =
+    row.desired_version === row.applied_version
+      ? changedOnTheShop(
+          row,
+          lastShownText(entry.marketplace, row.remote_snapshot),
+          shownWords(entry.marketplace, listing),
+        )
+      : {};
   await trx
     .updateTable('marketplace_listing')
     .set({
+      ...words,
       price_cents: listing.priceCents,
       external_url: listing.externalUrl,
       last_verified_at: entry.created_at,
@@ -460,6 +494,83 @@ async function refreshHeldListing(
     .where('account_id', '=', entry.account_id)
     .where('id', '=', listingId)
     .execute();
+  if (Object.keys(words).length > 0) {
+    await audit(
+      trx,
+      entry,
+      (await listingItem(trx, entry, listingId)).item_id,
+      'listing.changed_on_shop',
+      {
+        changed: Object.keys(words).map((column) =>
+          column === 'external_sku' ? 'codeLine' : column,
+        ),
+      },
+    );
+  }
+}
+
+/**
+ * The words the read shows of a listing, as they would be stored. A read that shows no title,
+ * or no text (a list of listings that leaves the text out), says nothing of that word, and it
+ * is left out: only a word the read shows can have changed.
+ */
+function shownWords(
+  marketplace: EntryRow['marketplace'],
+  listing: ListedListing,
+): Partial<Pick<ImportedListingColumns, 'title' | 'description' | 'sku'>> {
+  const columns = importedListingColumns(marketplace, listing);
+  return {
+    ...(listing.title === null ? {} : { title: columns.title }),
+    ...(listing.description === null ? {} : { description: columns.description, sku: columns.sku }),
+  };
+}
+
+/** The words of a listing as Listora stores them. */
+interface StoredWords {
+  title: string | null;
+  description: string | null;
+  external_sku: string | null;
+}
+
+/**
+ * The stored words of a held listing that the seller changed on the shop, with what the shop
+ * shows now. Each of the title, the text, and the code line is taken only when what Listora
+ * stores is what the shop showed at the last read (`was`) and the shop shows something else
+ * now (`now`): then the stored word is the shop's own, and it follows the shop. A word Listora
+ * stores differently from what the shop showed is Listora's own (the words it posts a listing
+ * with, a code it keeps in the shop's SKU field and not in the text) and stays as it is. A
+ * listing never read before (`was` is `null`) has nothing to compare, and stays as it is; so
+ * does a word the read does not show (left out of `now`). Pure.
+ */
+export function changedOnTheShop(
+  stored: StoredWords,
+  was: Pick<ImportedListingColumns, 'title' | 'description' | 'sku'> | null,
+  now: Partial<Pick<ImportedListingColumns, 'title' | 'description' | 'sku'>>,
+): Partial<StoredWords> {
+  if (was === null) return {};
+  const blank = (text: string | null): string | null => (text === '' ? null : text);
+  const follows = (
+    kept: string | null,
+    before: string | null,
+    shown: string | null | undefined,
+  ): shown is string | null =>
+    shown !== undefined && blank(kept) === blank(before) && blank(shown) !== blank(before);
+  return {
+    ...(follows(stored.title, was.title, now.title) ? { title: blank(now.title) } : {}),
+    ...(follows(stored.description, was.description, now.description)
+      ? { description: blank(now.description) }
+      : {}),
+    ...(follows(stored.external_sku, was.sku, now.sku) ? { external_sku: blank(now.sku) } : {}),
+  };
+}
+
+function listingItem(trx: DbTransaction, entry: EntryRow, listingId: string) {
+  return trx
+    .selectFrom('marketplace_listing')
+    .select('item_id')
+    .where('account_id', '=', entry.account_id)
+    .where('id', '=', listingId)
+    .executeTakeFirstOrThrow();
 }
 
 /** Puts a listing from an unlinked shop back on the import's connection. */
@@ -975,7 +1086,7 @@ async function audit(
   trx: DbTransaction,
   entry: EntryRow,
   itemId: string,
-  action: 'item.imported' | 'listing.imported',
+  action: 'item.imported' | 'listing.imported' | 'listing.changed_on_shop',
   changes: JsonObject,
 ): Promise<void> {
   await trx
