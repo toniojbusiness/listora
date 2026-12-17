@@ -212,6 +212,13 @@ class StepTimeoutError extends Error {}
 
 /** How long a page Listora no longer understands settles before its evidence is read. */
 const EVIDENCE_SETTLE_MS = 3_000;
+/**
+ * How long a stopped run's report may take in all (its screenshot, the settle, and the reads of
+ * the page's evidence), whatever the page does. The step's own limit ended with the step, so
+ * without this a page that stopped answering held the report for one whole wait per read: a run
+ * whose step had 120 seconds ended after 984 (2026-11-07).
+ */
+export const REPORT_LIMIT_MS = 10_000;
 
 /** Bounds of what an inspection reads of the page. */
 const INSPECTED_TEXT_LENGTH = 4_000;
@@ -227,6 +234,8 @@ export class ScriptSession implements AutomationSession {
   #challenge: ChallengeKind | null = null;
   /** The page that stopped the current run, if one did. */
   #stoppedBy: PageProblem | null = null;
+  /** When the report of the run that stopped last has to be done (`REPORT_LIMIT_MS`). */
+  #reportEndsAt = 0;
   #closed: Promise<SessionCookie[]> | null = null;
 
   constructor(backend: PageBackend, deps: ScriptSessionDependencies) {
@@ -352,8 +361,15 @@ export class ScriptSession implements AutomationSession {
     if (outer.aborted) onAbort();
     // The backend's own waits give up a little before the step does, so a missing element is
     // reported as one rather than as the step's timeout.
-    this.#backend.setTimeout(Math.floor(timeoutMs * 0.9));
-    const driver = new Driver(this, controller.signal, readOnly);
+    const waitMs = Math.floor(timeoutMs * 0.9);
+    this.#backend.setTimeout(waitMs);
+    // The step's end by the clock: the timer below can come late (the iPhone app's hidden page
+    // is paused with the app, and a step with 120 seconds ran 148.8 on 2026-12-16), so the
+    // driver also refuses every action once the clock is past it.
+    const driver = new Driver(this, controller.signal, readOnly, {
+      endsAt: Date.now() + timeoutMs,
+      waitMs,
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
@@ -386,6 +402,7 @@ export class ScriptSession implements AutomationSession {
   }
 
   async #failure(thrown: unknown, step: string, signal: AbortSignal): Promise<ScriptFailure> {
+    this.#reportEndsAt = Date.now() + REPORT_LIMIT_MS;
     if (thrown instanceof PageProblemError) {
       const { problem } = thrown;
       switch (problem.type) {
@@ -452,22 +469,47 @@ export class ScriptSession implements AutomationSession {
     return this.#stoppedBy;
   }
 
+  /**
+   * `work` within what is left of the report's time, else `fallback`: the backend's own waits
+   * get no more than that, and a page that never answers is not waited for.
+   */
+  async #withinReport<T>(work: () => Promise<T>, fallback: T): Promise<T> {
+    const left = this.#reportEndsAt - Date.now();
+    if (left <= 0) return fallback;
+    this.#backend.setTimeout(left);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<T>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(fallback);
+      }, left);
+    });
+    try {
+      return await Promise.race([work().catch(() => fallback), limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   #screenshot(): Promise<string | null> {
-    return this.#backend.screenshot(this.#typed).catch(() => null);
+    return this.#withinReport(() => this.#backend.screenshot(this.#typed), null);
   }
 
   /** What the page has instead of what the script expected, structure only; none if unreadable. */
   async #evidence(): Promise<{ evidence?: PageEvidence }> {
+    // A page its own scripts are still drawing shows what they drew by then, which also tells
+    // whether waiting for the missing part would have found it.
+    await this.#withinReport(
+      () => new Promise((resolve) => setTimeout(resolve, EVIDENCE_SETTLE_MS)),
+      undefined,
+    );
+    const raw = await this.#withinReport(() => this.#backend.read(EVIDENCE_SCRIPT), null);
+    if (raw === null) return {};
+    const data: Record<string, unknown> = {};
+    for (const name of DATA_GLOBALS) {
+      const value = await this.#withinReport(() => this.#backend.pageData(name), null);
+      if (value !== null) data[name] = value;
+    }
     try {
-      // A page its own scripts are still drawing shows what they drew by then, which also tells
-      // whether waiting for the missing part would have found it.
-      await new Promise((resolve) => setTimeout(resolve, EVIDENCE_SETTLE_MS));
-      const raw = await this.#backend.read(EVIDENCE_SCRIPT);
-      const data: Record<string, unknown> = {};
-      for (const name of DATA_GLOBALS) {
-        const value = await this.#backend.pageData(name).catch(() => null);
-        if (value !== null) data[name] = value;
-      }
       const evidence = redactEvidence(raw, data, {
         cookieDomains: this.#deps.profile.cookieDomains,
         typed: this.#typed,
@@ -680,16 +722,26 @@ export function inspectionScript(selectors: readonly string[]): string {
   })()`;
 }
 
+/** A step's time, as its driver holds it. */
+interface StepTime {
+  /** When the step's time is over, by the clock. */
+  endsAt: number;
+  /** The most one of the backend's own waits gets in the step. */
+  waitMs: number;
+}
+
 class Driver implements PageDriver {
   readonly #session: ScriptSession;
   readonly #signal: AbortSignal;
   readonly #readOnly: boolean;
+  readonly #time: StepTime;
   #retired = false;
 
-  constructor(session: ScriptSession, signal: AbortSignal, readOnly: boolean) {
+  constructor(session: ScriptSession, signal: AbortSignal, readOnly: boolean, time: StepTime) {
     this.#session = session;
     this.#signal = signal;
     this.#readOnly = readOnly;
+    this.#time = time;
   }
 
   retire(): void {
@@ -876,11 +928,10 @@ class Driver implements PageDriver {
   async #act(action: (backend: PageBackend) => Promise<unknown>): Promise<void> {
     this.#active();
     await this.#session.pacing.wait('action', this.#signal);
-    this.#active();
     try {
-      await action(this.#session.backend);
+      await action(this.#backend());
     } catch (thrown) {
-      throw this.#session.translate(thrown);
+      throw this.#failed(thrown);
     }
     this.#active();
     await this.#inspect();
@@ -888,12 +939,11 @@ class Driver implements PageDriver {
 
   /** A wait for the page, inspected afterwards (whether or not what it waited for came). */
   async #observe(wait: (backend: PageBackend) => Promise<unknown>): Promise<void> {
-    this.#active();
     let failure: Error | null = null;
     try {
-      await wait(this.#session.backend);
+      await wait(this.#backend());
     } catch (thrown) {
-      failure = this.#session.translate(thrown);
+      failure = this.#failed(thrown);
     }
     this.#active();
     // A check that replaced the expected page is what stopped the wait.
@@ -902,11 +952,10 @@ class Driver implements PageDriver {
   }
 
   async #query<T>(read: (backend: PageBackend) => Promise<T>): Promise<T> {
-    this.#active();
     try {
-      return await read(this.#session.backend);
+      return await read(this.#backend());
     } catch (thrown) {
-      throw this.#session.translate(thrown);
+      throw this.#failed(thrown);
     }
   }
 
@@ -914,8 +963,27 @@ class Driver implements PageDriver {
     try {
       await this.#session.inspect();
     } catch (thrown) {
-      throw this.#session.translate(thrown);
+      throw this.#failed(thrown);
     }
+  }
+
+  /**
+   * The backend for one more use in this step, its own waits given no more than the time the
+   * step has left: a wait that starts late in a step ends with it, timer or no timer.
+   */
+  #backend(): PageBackend {
+    this.#active();
+    const backend = this.#session.backend;
+    backend.setTimeout(Math.max(1, Math.min(this.#time.waitMs, this.#time.endsAt - Date.now())));
+    return backend;
+  }
+
+  /** A failed use of the backend in the step's terms: past the step's time, it ran out of time. */
+  #failed(thrown: unknown): Error {
+    if (!this.#retired && Date.now() >= this.#time.endsAt) {
+      return new StepTimeoutError('the step ran out of time');
+    }
+    return this.#session.translate(thrown);
   }
 
   #input(method: string): void {
@@ -929,6 +997,8 @@ class Driver implements PageDriver {
     if (this.#retired || this.#signal.aborted) {
       throw new StepError('aborted', 'the step is over');
     }
+    // By the clock, so a step whose timer was held up still acts no more.
+    if (Date.now() >= this.#time.endsAt) throw new StepTimeoutError('the step ran out of time');
   }
 }
 
