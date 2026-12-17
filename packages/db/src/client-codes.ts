@@ -20,8 +20,10 @@
 import { sql } from 'kysely';
 
 import type { DbExecutor, DbTransaction } from './database.ts';
+import { jsonb, type JsonObject } from './json.ts';
 import {
   CLIENT_COLORS,
+  type AuditActorKind,
   type ClientColor,
   type ItemOwnership,
   type ItemStatus,
@@ -528,6 +530,296 @@ export async function listingCarriedCode(
     .where('client_code', '=', code)
     .executeTakeFirst();
   return holder === undefined ? code : undefined;
+}
+
+/** One line of an item's history that says something of its code or its owner. */
+export interface ClientCodeHistoryLine {
+  at: Date;
+  action: string;
+  actor: AuditActorKind;
+  /** The numbers of the codes the line names, each with what it is of. */
+  codes: { what: string; number: number }[];
+  /** Kinds the line names, never a text: a marketplace, how a listing joined, an ownership. */
+  kinds: string[];
+}
+
+/** The history actions that say something of an item's code or its owner. */
+const CODE_HISTORY_ACTIONS = [
+  'item.created',
+  'item.imported',
+  'listing.imported',
+  'listing.recognised',
+  'listing.changed_on_shop',
+  'listing.code_line_set',
+  'item.owner_changed',
+  'item.code_changed',
+  'item.joined',
+] as const;
+
+/**
+ * What an item's history says of its code and its owner, oldest first: when, which action,
+ * what kind of actor, and the numbers of the codes named. Nothing else of a line is read out:
+ * no title, text, price, or name.
+ */
+export async function clientCodeHistory(
+  executor: DbExecutor,
+  accountId: string,
+  itemId: string,
+): Promise<ClientCodeHistoryLine[]> {
+  const rows = await executor
+    .selectFrom('audit_log')
+    .select(['created_at', 'action', 'actor_kind', 'changes'])
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', itemId)
+    .where('action', 'in', [...CODE_HISTORY_ACTIONS])
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
+  return rows.map((row) => {
+    const codes: ClientCodeHistoryLine['codes'] = [];
+    const kinds: string[] = [];
+    const code = (what: string, value: unknown): void => {
+      const parsed = typeof value === 'string' ? parseClientCode(value) : undefined;
+      if (parsed !== undefined) codes.push({ what, number: parsed.number });
+      else if (value === null) kinds.push(`${what}: none`);
+    };
+    const kind = (what: string, value: unknown): void => {
+      if (typeof value === 'string' && /^[A-Za-z_]{1,40}$/.test(value))
+        kinds.push(`${what}: ${value}`);
+      else if (typeof value === 'number') kinds.push(`${what}: ${String(value)}`);
+    };
+    const object = (value: unknown): Record<string, unknown> =>
+      typeof value === 'object' && value !== null && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    const changes = object(row.changes);
+    const owner = object(changes['owner']);
+    const typed = object(changes['clientCode']);
+    if ('from' in typed || 'to' in typed) {
+      code('from', typed['from']);
+      code('to', typed['to']);
+    } else {
+      code('code', changes['clientCode']);
+    }
+    kind('ownership', changes['ownership']);
+    kind('client', changes['clientNumber']);
+    code('code taken by another item', changes['codeTaken']);
+    for (const side of ['from', 'to'] as const) {
+      const part = object(owner[side]);
+      kind(`${side} ownership`, part['ownership']);
+      kind(`${side} client`, part['clientNumber']);
+      code(`${side} code`, part['clientCode']);
+      code(`${side} code taken by another item`, part['codeTaken']);
+    }
+    const line = object(changes['codeLine']);
+    code('code line from', line['from']);
+    code('code line to', line['to']);
+    if (Array.isArray(changes['changed'])) {
+      for (const changed of changes['changed']) kind('changed on the shop', changed);
+    }
+    kind('marketplace', changes['marketplace']);
+    kind('match', changes['match']);
+    kind('by', changes['by']);
+    if (changes['secondCopy'] === true) kinds.push('second copy');
+    return { at: row.created_at, action: row.action, actor: row.actor_kind, codes, kinds };
+  });
+}
+
+/** A listing of a client's item whose stored code line is not its item's code. */
+export interface ListingUnlikeItsItem {
+  listingId: string;
+  itemId: string;
+  marketplace: Marketplace;
+  status: ListingStatus;
+  /** Whether Listora has the listing's id on the shop. */
+  hasShopId: boolean;
+  /** The code the listing stores as its line. */
+  stored: string;
+  /** The code its item has. */
+  itemCode: string;
+  /**
+   * Why the stored line is left as it is: an item has the code the listing stores, so the
+   * listing may be that item's (`another_item`), a change of the listing is under way
+   * (`change_under_way`), or nothing proves the listing is this item's garment
+   * (`not_proven`, said by the caller of `setListingCodeLines`). Undefined when it can be set.
+   */
+  blocked?: 'another_item' | 'change_under_way' | 'not_proven';
+}
+
+/**
+ * The listings of the client's items, on any marketplace, whose stored code line
+ * (`external_sku`) is a code in the client's letters other than the code their own item has,
+ * ordered by the item's code and the marketplace. A draft that was never posted is left out:
+ * it follows its item's code by itself (`followItemCodes`).
+ */
+export async function listingsUnlikeTheirItems(
+  executor: DbExecutor,
+  accountId: string,
+  client: ClientCodeOwner,
+): Promise<ListingUnlikeItsItem[]> {
+  if (!CLIENT_CODE_LETTERS_PATTERN.test(client.code_letters)) return [];
+  const ofLetters = `^${client.code_letters}([0-9]{3}|[1-9][0-9]{3,5})$`;
+  const rows = await executor
+    .selectFrom('marketplace_listing as listing')
+    .innerJoin('inventory_item as item', (join) =>
+      join
+        .onRef('item.account_id', '=', 'listing.account_id')
+        .onRef('item.id', '=', 'listing.item_id'),
+    )
+    .select((eb) => [
+      'listing.id',
+      'listing.item_id',
+      'listing.marketplace',
+      'listing.status',
+      'listing.external_listing_id',
+      'listing.pending_external_listing_id',
+      'listing.external_sku',
+      'item.client_code',
+      eb
+        .exists(
+          eb
+            .selectFrom('inventory_item as holder')
+            .select('holder.id')
+            .whereRef('holder.account_id', '=', 'listing.account_id')
+            .whereRef('holder.client_code', '=', 'listing.external_sku'),
+        )
+        .as('held_by_item'),
+      eb
+        .exists(
+          eb
+            .selectFrom('marketplace_operation as operation')
+            .select('operation.id')
+            .whereRef('operation.account_id', '=', 'listing.account_id')
+            .whereRef('operation.listing_id', '=', 'listing.id')
+            .where('operation.status', 'not in', ['succeeded', 'failed', 'canceled']),
+        )
+        .as('busy'),
+    ])
+    .where('listing.account_id', '=', accountId)
+    .where('item.client_id', '=', client.id)
+    .where('item.client_code', 'is not', null)
+    .where(sql<boolean>`listing.external_sku ~ ${ofLetters}`)
+    .whereRef('listing.external_sku', '<>', 'item.client_code')
+    .where((eb) =>
+      eb.not(
+        eb.and([
+          eb('listing.status', '=', 'draft'),
+          eb('listing.external_listing_id', 'is', null),
+          eb('listing.pending_external_listing_id', 'is', null),
+        ]),
+      ),
+    )
+    .execute();
+  const number = (code: string): number => Number(/[0-9]+$/.exec(code)?.[0]);
+  return rows
+    .flatMap((row): ListingUnlikeItsItem[] =>
+      row.external_sku === null || row.client_code === null
+        ? []
+        : [
+            {
+              listingId: row.id,
+              itemId: row.item_id,
+              marketplace: row.marketplace,
+              status: row.status,
+              hasShopId:
+                row.external_listing_id !== null || row.pending_external_listing_id !== null,
+              stored: row.external_sku,
+              itemCode: row.client_code,
+              ...(row.held_by_item
+                ? { blocked: 'another_item' as const }
+                : row.busy
+                  ? { blocked: 'change_under_way' as const }
+                  : {}),
+            },
+          ],
+    )
+    .sort(
+      (a, b) =>
+        number(a.itemCode) - number(b.itemCode) ||
+        a.marketplace.localeCompare(b.marketplace) ||
+        a.listingId.localeCompare(b.listingId),
+    );
+}
+
+/**
+ * Sets the stored code line of each listing of the client whose line is not its item's code
+ * (`listingsUnlikeTheirItems`) to the code its own item has, and answers what it did. Only
+ * `marketplace_listing.external_sku` of those rows changes, each with a
+ * `listing.code_line_set` line in its item's history that names who asked and why. No item, no
+ * client, no other listing, and nothing on a marketplace changes. A listing that is `blocked`
+ * is left as it is, and so is one `proven` does not answer for: the caller says whether a
+ * listing is known to be its item's garment.
+ *
+ * It must run in a transaction: the client's row is locked first, then the listings' in id
+ * order.
+ */
+export async function setListingCodeLines(
+  trx: DbTransaction,
+  accountId: string,
+  clientId: string,
+  by: { actor: string; reason: string },
+  proven?: (listing: ListingUnlikeItsItem) => Promise<boolean>,
+): Promise<ListingUnlikeItsItem[]> {
+  const client = await trx
+    .selectFrom('client')
+    .select(['id', 'code_letters'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', clientId)
+    .forUpdate()
+    .executeTakeFirst();
+  if (client === undefined) {
+    throw new ClientCodeAllocationError(`Client ${clientId} does not exist`);
+  }
+  const found = await listingsUnlikeTheirItems(trx, accountId, client);
+  if (found.length === 0) return found;
+  await trx
+    .selectFrom('marketplace_listing')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where(
+      'id',
+      'in',
+      found.map((listing) => listing.listingId),
+    )
+    .orderBy('id')
+    .forUpdate()
+    .execute();
+  // Read again under the locks: what is changed is what is true now, and only what is proven.
+  const unlike: ListingUnlikeItsItem[] = [];
+  for (const listing of await listingsUnlikeTheirItems(trx, accountId, client)) {
+    unlike.push(
+      listing.blocked === undefined && proven !== undefined && !(await proven(listing))
+        ? { ...listing, blocked: 'not_proven' }
+        : listing,
+    );
+  }
+  for (const listing of unlike) {
+    if (listing.blocked !== undefined) continue;
+    await trx
+      .updateTable('marketplace_listing')
+      .set({ external_sku: listing.itemCode })
+      .where('account_id', '=', accountId)
+      .where('id', '=', listing.listingId)
+      .execute();
+    const changes: JsonObject = {
+      marketplace: listing.marketplace,
+      codeLine: { from: listing.stored, to: listing.itemCode },
+      by: 'operator',
+      actor: by.actor,
+      reason: by.reason,
+    };
+    await trx
+      .insertInto('audit_log')
+      .values({
+        account_id: accountId,
+        item_id: listing.itemId,
+        actor_kind: 'system',
+        action: 'listing.code_line_set',
+        changes: jsonb(changes),
+      })
+      .execute();
+  }
+  return unlike;
 }
 
 /** Whether an item of the account already has this code. */
