@@ -153,7 +153,12 @@ export type FakeDepopSiteFault =
    * (`FakeDepopPhotoFill`; `form` only). A part left out is the fill's usual: once, with the
    * photos, over the category, brand, condition, and colour.
    */
-  | ({ type: 'photo_fill' } & Partial<FakeDepopPhotoFill>);
+  | ({ type: 'photo_fill' } & Partial<FakeDepopPhotoFill>)
+  /**
+   * The sell form loses a description as soon as it is filled in, `times` times (default one),
+   * as 8 of 18 recorded real forms did (`ListingFormView.losesDescription`; `form` only).
+   */
+  | { type: 'description_lost'; times?: number };
 
 export interface FakeDepopSiteFaultRule {
   action: FakeDepopSiteAction;
@@ -699,6 +704,7 @@ export class FakeDepopSite {
       case 'marks_on_post':
       case 'photos_stall':
       case 'photo_fill':
+      case 'description_lost':
       case undefined:
         break;
     }
@@ -772,6 +778,7 @@ export class FakeDepopSite {
                     },
                   }
                 : {}),
+              ...(fault?.type === 'description_lost' ? { losesDescription: fault.times ?? 1 } : {}),
             }),
           };
         }

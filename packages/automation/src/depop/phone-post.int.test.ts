@@ -195,8 +195,7 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
     expect(refused).toMatchObject({
       type: 'rejected',
       code: 'form_refused',
-      message:
-        'Depop emptied the description when Listora posted, so this listing is not on Depop.',
+      message: 'Depop emptied the description Listora filled in, so this listing is not on Depop.',
       fixHint: 'Tap Retry to try again.',
     });
     // A failure the app offers Retry for, no listing and no draft on Depop.
@@ -224,8 +223,8 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
       type: 'rejected',
       code: 'form_not_kept',
       message:
-        'Depop kept changing the category after Listora filled it in, so Listora did not post this listing.',
-      fixHint: 'Nothing is on Depop. Tap Retry to try again.',
+        'Depop kept changing the category after Listora filled it in, so this listing is not on Depop.',
+      fixHint: 'Tap Retry to try again.',
       // No step that could have sent anything ran.
       excerpt: { mutated: false, steps: ['get the photos', 'fill in the listing'] },
     });

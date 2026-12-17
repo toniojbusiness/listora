@@ -9997,9 +9997,11 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* The photos come first. Depop fills the form from them itself, a while after they show as
 	* added and over what the form holds: with the photos last, its fill put its own category over
 	* Listora's on every one of a seller's 22 posts (2026-12-16 and -17, "no longer shows the
-	* category"), and emptied a description Listora had filled (2026-11-07, "Description: This
-	* field is required"). So Listora fills the form after Depop's fill, reads every field back,
-	* and fills again what Depop emptied or changed since, until two looks in a row show them all.
+	* category"). And the form loses what it is given before it is ready: on 8 of 18 recorded real
+	* forms the description, filled first as the form was drawn, was empty the moment after
+	* (2026-10-27), which Depop refuses at Post ("Description: This field is required",
+	* 2026-11-07). So Listora fills the form after Depop's fill, reads every field back, and fills
+	* again what the form emptied or changed since, until two looks in a row show them all.
 	*/
 	async function fillListing$3(page, payload, sku, photos, waits = {}) {
 		await awaitElement$2(page, LISTING_FORM$2.form, FORM$3, FORM$3);
@@ -12169,8 +12171,8 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 			return {
 				type: "rejected",
 				code: "form_not_kept",
-				message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? "it" : "them"} in, so Listora did not post this listing.`,
-				fixHint: "Nothing is on Depop. Tap Retry to try again."
+				message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? "it" : "them"} in, so this listing is not on Depop.`,
+				fixHint: "Tap Retry to try again."
 			};
 		}
 		/**
@@ -12185,7 +12187,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 			return {
 				type: "rejected",
 				code: "form_refused",
-				message: `Depop emptied ${fieldNames$1(emptied)} when Listora posted, so this listing is not on Depop.`,
+				message: `Depop emptied ${fieldNames$1(emptied)} Listora filled in, so this listing is not on Depop.`,
 				fixHint: "Tap Retry to try again."
 			};
 		}

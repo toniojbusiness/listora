@@ -394,6 +394,12 @@ export interface ListingFormView {
   photosStall?: boolean;
   /** When and how Depop's own fill from the photos lands; once, with the photos, without it. */
   photoFill?: FakeDepopPhotoFill;
+  /**
+   * How many times the form loses a description as soon as it is filled in: on 8 of the 18 real
+   * sell forms recorded on 2026-10-27 the description, filled first as the form was drawn, was
+   * empty the moment after and stayed so (`depop/recordings/`).
+   */
+  losesDescription?: number;
 }
 
 /**
@@ -513,6 +519,7 @@ ${create ? '<button type="submit" name="draft" value="1">Save as a draft</button
         marksOnPost: view.marksOnPost ?? null,
         photosStall: view.photosStall === true,
         photoFill: view.photoFill ?? PHOTO_FILL,
+        losesDescription: view.losesDescription ?? 0,
       }),
     },
   );
@@ -535,6 +542,7 @@ function formScript(
     marksOnPost: FakeDepopMarksOnPost | null;
     photosStall: boolean;
     photoFill: FakeDepopPhotoFill;
+    losesDescription: number;
   },
 ): string {
   return `(() => {
@@ -789,10 +797,14 @@ function formScript(
     if (create) setTimeout(drawPhotos, ${String(DRAW_MS)});
     else drawPhotos();
 
-    // A description typed again is no longer marked.
+    // A description typed again is no longer marked; one the form loses is empty a moment later.
     $('description').addEventListener('input', () => {
       $('description').setAttribute('aria-invalid', 'false');
       $('error-description').textContent = '';
+      if (faults.losesDescription > 0) {
+        faults.losesDescription -= 1;
+        setTimeout(() => { $('description').value = ''; }, 0);
+      }
     });
 
     // What the form needs before it sends anything.

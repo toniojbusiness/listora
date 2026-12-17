@@ -656,6 +656,24 @@ describe('Depop automation adapter on the fake Depop site', () => {
     expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(1);
   });
 
+  it('fills the description again when the form loses it, and posts it to the letter', async () => {
+    // 8 of the 18 real sell forms recorded on 2026-10-27 lost the description as soon as it
+    // was filled; Depop then refuses the Post with "Description: This field is required".
+    const content = sampleListingContent({
+      variant: { description: 'Trucker jacket.\nTwo lines, kept as typed.', hashtags: ['denim'] },
+    });
+    const ref = newRef();
+    inject('form', { type: 'description_lost' });
+    expect(await adapter.execute(request('create', ref, { content }), ctx())).toMatchObject({
+      type: 'confirmed',
+    });
+    expect(site.productsWithSku(ref.externalSku ?? '')).toMatchObject([
+      {
+        description: `Trucker jacket.\nTwo lines, kept as typed.\n\nSKU: ${ref.externalSku ?? ''}\n\n#denim`,
+      },
+    ]);
+  });
+
   it("says what to fix when Depop explains the field it marked, in Depop's words", async () => {
     const ref = newRef();
     inject('form', { type: 'marks_on_post', field: 'description', words: 'Add a description' });

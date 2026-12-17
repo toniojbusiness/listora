@@ -193,8 +193,8 @@ export function createDepopScripts(
     return {
       type: 'rejected',
       code: 'form_not_kept',
-      message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? 'it' : 'them'} in, so Listora did not post this listing.`,
-      fixHint: 'Nothing is on Depop. Tap Retry to try again.',
+      message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? 'it' : 'them'} in, so this listing is not on Depop.`,
+      fixHint: 'Tap Retry to try again.',
     };
   }
 
@@ -213,7 +213,7 @@ export function createDepopScripts(
     return {
       type: 'rejected',
       code: 'form_refused',
-      message: `Depop emptied ${fieldNames(emptied)} when Listora posted, so this listing is not on Depop.`,
+      message: `Depop emptied ${fieldNames(emptied)} Listora filled in, so this listing is not on Depop.`,
       fixHint: 'Tap Retry to try again.',
     };
   }

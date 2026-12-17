@@ -43,7 +43,7 @@ switch needs no data migration ([depop.md](depop.md), "SKUs are listing ids").
 
 | Operation  | How                                                                                                                                                                                                                         | Confirmed by                                                  |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Create     | Fills the sell form (`/products/create/`), adds the photos last, then clicks Post. Only that click can change anything.                                                                                                     | One read: status, text, price, and change time                |
+| Create     | Adds the photos to the sell form (`/products/create/`), fills it once Depop's own fill from them is in, reads every field back, then clicks Post. Only that click can change anything.                                      | One read: status, text, price, and change time                |
 | Revise     | Fills the edit form (`/products/edit/<slug>/`) with every detail except photos, then clicks Save                                                                                                                            | The same                                                      |
 | Price      | Fills only the price on the edit form, then clicks Save                                                                                                                                                                     | The same                                                      |
 | End        | **Delete listing** on the seller's own product page, confirmed in Depop's dialog                                                                                                                                            | The product page answers 410 Gone                             |
@@ -282,35 +282,86 @@ a listing it caught by mistake. It is a floor, not Depop's review: Depop still d
 
 ## Filling the form
 
-The script fills the sell form in this order: the description, the category (searched for by
-the product type, then by the category for a common name such as "Other", and picked in its
-group), the size, the brand, the condition, the item details, and the price, then turns
-Boost off and adds the photos **last**. Depop fills in item info from photos (a category, brand,
-condition, and colour: "Item info added"), but only into fields still empty, so Listora's values
-are in place first instead of waiting up to 15 seconds for Depop's fill (as before 2026-10-27).
-Depop then needs a moment to take the photos (it uploads them to its image server; a Post before
-that is refused with "Please insert at least one image"), so the script waits until every photo
-shows as added (30 seconds). When they don't (a seller's phone showed 0 of 6 after 30 seconds on
-2026-11-07, and the same photos went through on the next try), the script opens a fresh form and
-fills it with the photos once more (the step "add the photos again"); only a second miss gives
-the listing to the seller as a task. A field Depop's fill still took over is put back once, and
-the form is checked to show every pick (product type, size, condition, Listora's brand, every
-item detail) and Boost off before the Post step starts.
+The script adds the photos **first**, and fills the rest only once Depop is done with them.
+Depop fills in item info from the photos itself (a category, brand, condition, and colour: its
+mark "Item info added"), a while after they show as added and **over what the form holds**. So:
+
+1. The photos go in, and the script waits until every one shows as added (30 seconds; Depop
+   uploads them to its image server, and a Post before that is refused with "Please insert at
+   least one image"). When they don't (a seller's phone showed 0 of 6 after 30 seconds on
+   2026-11-07, and the same photos went through on the next try), the script opens a fresh form
+   and adds them once more (the step "add the photos again"); only a second miss gives the
+   listing to the seller as a task.
+2. It waits for Depop's mark "Item info added" (15 seconds at most, `ITEM_INFO_MS`; without the
+   mark the form is filled anyway).
+3. It fills the description, the category (searched for by the product type, then by the category
+   for a common name such as "Other", and picked in its group), the size, the brand, the
+   condition, the item details, and the price, and turns Boost off.
+4. It reads every field back: the description to the letter, each pick by what its picker shows,
+   the price as an amount, Boost off. A field Depop emptied or changed since is filled again
+   after 1.5 seconds (`SETTLE_MS`, so Depop's fill is done), at most twice (`FILLS`), and the
+   form counts as filled once two looks 1.5 seconds apart both show everything. A fill that
+   stops at a part it didn't find is tried again only when a field it had just filled changed
+   too (Depop's category took the size list from under a pick); otherwise the form is not as
+   Listora knows it, and the step is the seller's task as before.
+5. A form Depop keeps changing is never posted: the listing fails with a Retry, "Depop kept
+   changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry
+   to try again." (`form_not_kept`).
+
+**Why the photos are first, and every field is read back.** From 2026-10-27 the description
+went first and the photos last, with 1.5 seconds for Depop's fill, on the reading that its fill
+took only fields still empty, and only the picks were looked at again. The form does not keep
+what it is given that way:
+
+- 2026-12-16 and -17, a seller's account: all 22 Depop posts stopped at "fill in the listing"
+  with "Depop's listing form no longer shows the category", after the picks had been put back
+  once, and became her tasks, while the same items' Poshmark listings went up. On every one the
+  page had Depop's mark "Item info added", a category set (its clear button and that
+  category's own pickers), and a category menu holding only "No option", which on Depop's form
+  is the menu before anything was typed into its box: the category was one Depop's fill had set
+  after Listora's.
+- 2026-10-27, the recorded real forms (`recordings/form-*.json`, no photos): on 8 of 18 the
+  description, filled first as the form was drawn, was empty from the moment after and stayed
+  so, and the script called the form filled. The form loses what it is given before it is
+  ready.
+- 2026-11-07, the product owner's test shop: a description Listora had filled was empty at
+  Post, and Depop refused it with "Description: This field is required".
+
+Filled after the photos, the description goes in seconds after the form is drawn, and the
+read-back finds a field the form lost whenever it lost it (on the edit form too, where the
+description still goes first).
+
+The brand follows the same rule as before: Listora's own where Depop's list has it; where it
+doesn't, or Listora has none, the brand Depop filled in from the photos stays, as it does for a
+seller filling the form by hand.
 
 **Depop's answer to Post.** Depop opens its Done page (or the product), shows a message (a
 refusal in Depop's words), or marks fields as needing a fix and stays on the form. A mark only
 counts once it has lasted 2 seconds on the form (`MARK_SETTLE_MS`), so a submit Depop takes a
-moment later is a post, never a refusal. Each marked field is read with its label and Depop's
-own words for it (the element its `aria-errormessage` names, `error-pictureIds` for the photos):
+moment later is a post, never a refusal. Each marked field is read with its label, Depop's own
+words for it (the element its `aria-errormessage` names, `error-pictureIds` for the photos), and
+whether it is empty now. Marks mean nothing was sent, so:
 
-- a field Depop explains is the seller's to fix: "Depop didn't take the listing: Description:
-  ...", with no Retry (`validation_failed`);
-- a field it doesn't explain, or the photos (which Depop marks while it is still taking them),
-  was transient on a seller's bulk listings (2026-11-05 and -07: the same content went through a
-  minute later). The first attempt tries again on its own (`form_not_ready`; the next attempt
-  looks for the listing by its SKU first), and a later one fails with a Retry that names the
-  fields (`form_refused`). Before, every mark was "it marked a field as needing a fix", with no
-  field named and no Retry.
+- A field Depop explains while it still holds what Listora filled is about the listing's own
+  content: "Depop didn't take the listing: Description: ...", with no Retry
+  (`validation_failed`).
+- Any other mark (a field Depop emptied, one it doesn't explain, or the photos, which Depop
+  marks while it is still taking them) gets **one more try in the same run**: the step "fill in
+  the listing again" fills every marked field and every field the form no longer shows as
+  Listora filled it, on the same form, and "post again" clicks Post once more. A Post Depop took
+  after all has left the form by then, which stops the run before a second Post, and the
+  operation's read-back finds the listing.
+- Marked again, with a field empty: "Depop emptied the description Listora filled in, so this
+  listing is not on Depop. Tap Retry to try again." (`form_refused`, with a Retry; before
+  2026-12-17 this read as the seller's mistake, "Description: This field is required", with
+  none).
+- Marked again without Depop's words (2026-11-05 and -07: the same content went through a minute
+  later): the first attempt tries again on its own (`form_not_ready`; the next attempt looks for
+  the listing by its SKU first), and a later one fails with a Retry that names the fields
+  (`form_refused`).
+
+Nothing is left behind by a post that fails: Listora never clicks "Save as a draft", the form
+is simply left, and the listing shows as failed in Listora, never as listed.
 
 Each picker is a combobox as Depop draws it: an input that shows the pick, a toggle button, and
 a menu that keeps its options while closed. Every item detail's picker (colours, material, body
@@ -353,9 +404,9 @@ Depop site (`fake/fake-depop-site.ts`, its pages in `fake/fake-depop-pages.ts`).
 Depop's pages and API as the seller's session showed them (2026-10-26 to 28): the selling hub,
 the product page's streamed rows and schema.org price with Delete listing and its dialog, the
 sell and edit form with every product type of the taxonomy (category groups, size lists, the
-brand search, the condition, every item detail's picker with its Remove buttons, Boost,
-photos that show as added a moment after they are picked, and Depop's item info from them where a
-field is empty), the Done page after Post, a 410 for a product deleted for good, the sold items
+brand search, the condition, every item detail's picker with its Remove buttons, Boost, "Save as
+a draft", photos that show as added a moment after they are picked, and Depop's item info from
+them over what the form holds, with its mark), the Done page after Post, a 410 for a product deleted for good, the sold items
 page and its receipts (a purchase's offer price, a bundle, shipped, canceled) and a listing marked
 as sold, and the web API's reads of the seller's own product and listings (with the session's token
 as the bearer token, which its pages keep in the `access_token` cookie). It can also inject each
@@ -371,14 +422,22 @@ failure:
 - a stale read
 - a redesigned page
 - a form that starts with Boost on (`boostByDefault`)
-- a form whose first Post marks a field (the photos or the description), with or without Depop's
-  words, and optionally takes the submit a moment later (`marks_on_post`)
+- a form whose Post marks a field (the photos or the description), once or several times, with
+  or without Depop's words, emptying it or not, and optionally takes the submit a moment later
+  (`marks_on_post`)
 - a form that never shows its photos as added (`photos_stall`)
+- Depop's own fill from the photos landing late, several times, over the description, or again
+  right after the seller picks another category than its own (`photo_fill`)
+- a form that loses a description as soon as it is filled in (`description_lost`)
 
-Four test files cover it:
+Five test files cover it:
 
 - `adapter.conformance.int.test.ts` runs the shared adapter conformance suite.
 - `adapter.int.test.ts` covers the Depop flows and each check.
+- `phone-post.int.test.ts` posts a new listing through the phone runtime against Depop's own
+  fill from the photos: the stopped posts' form, an emptied description, the second try in the
+  same run, the failure with a Retry and nothing left on Depop, and that a post changes nothing
+  else on the shop.
 - `mapping.test.ts` covers the taxonomy, the mapping tables, and the payload;
   `prohibited.test.ts` the prohibited items; `taxonomy/refresh.test.ts` the refresh.
 
