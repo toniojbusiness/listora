@@ -609,8 +609,27 @@ GitHub, so no deploy depends on a Mac's AWS sign-in or Docker. It runs for every
 that commit (`Detect changed areas`, `Backend check (Linux)`, and
 `Application image build and smoke test (Linux)`; the iPhone checks test nothing that ships with
 the server, so they never hold a deploy back), fails without deploying when one of them fails,
-deploys the commit unless `main` has moved past it (the newer commit's run deploys that), and runs one
-deploy at a time without ever cancelling one that started.
+and then deploys that commit.
+
+**Releases keep landing while merges keep coming.** The runs go one at a time, in the order of
+the pushes, and one that has started is never cancelled. A run releases its own commit also
+when `main` has moved on meanwhile; the next run releases the newer commit after it. One run
+waits behind the running one, and a newer run takes its place (GitHub shows the replaced one as
+cancelled; its commit is part of the newer one). So with merges two minutes apart and no pull
+request proof, the first is live about 17 minutes after its merge (its checks, then the
+deploy), and the newest about 7 minutes after that. Before 2026-12-17 a run gave up as soon as
+`main` moved, for the newer commit's run to deploy, and CI cancelled the checks of a commit
+`main` had moved past: while merges kept coming every run was overtaken before its checks
+ended, and seven runs in a row ended green without deploying anything. Two rules follow:
+
+- **A run is green only when it released its commit.** It fails, and says why on its summary
+  page ("Nothing released: ..."), when a server check failed for the commit, and when the
+  commit is older than the one that is live. The second can only happen to a run started again
+  long after its push: what is live is the commit of the environment's newest successful
+  deployment on GitHub, and the gate refuses a commit that is not newer than it.
+- **CI ends the server checks of every push to `main`.** Its concurrency group is the commit
+  for a push (a pull request's is still its branch, so a new push replaces its run); only the
+  web job gives way to a newer commit's.
 
 **When the server checks have passed for a commit.** Either in `main`'s own CI run for it, or in
 the run of the pull request merged as it, when that run tested the same files changed from the
