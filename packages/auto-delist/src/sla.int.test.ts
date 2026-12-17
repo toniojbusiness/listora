@@ -118,8 +118,8 @@ describe('the delist SLA', () => {
     expect(await pushes(runId)).toContainEqual(
       expect.objectContaining({
         category: 'delist_reminder',
-        title: 'Still listed: Vintage Nike windbreaker',
-        body: 'It sold on eBay 10 minutes ago. Delist it on Mercari and Poshmark now.',
+        title: 'Still for sale: Vintage Nike windbreaker',
+        body: 'It sold on eBay 10 minutes ago. End its listing on Mercari and Poshmark now, before it sells twice.',
       }),
     );
     expect(await sla()).toMatchObject({ realerted: 0, escalated: 0 });
@@ -129,7 +129,7 @@ describe('the delist SLA', () => {
     expect(await pushes(runId)).toContainEqual(
       expect.objectContaining({
         category: 'delist_escalation',
-        title: 'Double-sale risk: Vintage Nike windbreaker',
+        title: 'It could sell twice: Vintage Nike windbreaker',
       }),
     );
     const [run] = await view(runId);
@@ -154,7 +154,7 @@ describe('the delist SLA', () => {
     expect(done).toMatchObject({
       status: 'completed',
       escalated: false,
-      display: { tone: 'success', label: 'Delisted everywhere' },
+      display: { tone: 'success', label: 'Ended on all your other shops' },
     });
     expect(done?.results.map((result) => result.display.label)).toEqual([
       'Done (you confirmed)',

@@ -52,7 +52,7 @@ export async function finishSaleEmailTask(
   if (priceCents === null || priceCents <= 0) {
     throw validationFailed(
       [{ field: 'matchedItemId', message: 'has no price to record the sale with' }],
-      `The email shows no price and the item has no ${marketplaceName(marketplace)} price. Mark it sold from the item instead.`,
+      `The email shows no price, and the item has no ${marketplaceName(marketplace)} price. Open the item and tap Mark as sold to type the price it sold for.`,
     );
   }
   const soldAt = new Date(correction?.soldAt ?? emailSale.soldAt);
@@ -74,7 +74,10 @@ export async function finishSaleEmailTask(
     case 'duplicate':
       return sale.saleId;
     case 'not_listora':
-      throw new ApiError('not_found', 'This item no longer exists.');
+      throw new ApiError(
+        'not_found',
+        'This item is no longer in Listora, so the sale has nowhere to go. Tap Dismiss task to clear it.',
+      );
     default:
       return assertNever(sale, 'sale result');
   }
@@ -92,7 +95,7 @@ async function chosenItem(
   if (completion.rejectMatch === true && !picked) return null;
   if (picked === (completion.rejectMatch === true) || completion.rejectMatch === false) {
     throw validationFailed(
-      [{ field: 'matchedItemId', message: 'pick the item, or set rejectMatch when none matches' }],
+      [{ field: 'matchedItemId', message: 'is needed: pick the item, or say none of them sold' }],
       'Pick the item that sold, or say none of them did.',
     );
   }

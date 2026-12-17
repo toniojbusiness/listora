@@ -50,6 +50,19 @@ final class PackOrdersModel {
         orders.filter { $0.pack != nil }
     }
 
+    /// The orders not packed yet whose items are all pulled from the shelf: ready to pack.
+    var ready: [PackOrder] {
+        unpacked.filter { $0.pulls?.ready == true }
+    }
+
+    /// Only the ready orders show (the seller's own choice on the list).
+    var showsReadyOnly = false
+
+    /// The orders to pack as the list shows them: every one, or only the ready ones.
+    var shown: [PackOrder] {
+        showsReadyOnly ? ready : unpacked
+    }
+
     func load() async {
         guard isSignedIn() else {
             phase = .signedOut

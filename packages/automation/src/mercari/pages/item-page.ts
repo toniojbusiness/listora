@@ -57,7 +57,7 @@ export function itemUrl(site: MercariSite, id: string): string {
 export async function readItem(page: PageDriver, site: MercariSite, id: string): Promise<ItemRead> {
   await page.goto(itemUrl(site, id));
   // A deleted item's page answers 410 "This item is no longer available" without the item's
-  // data (seen on Listora's own test listing deleted from the captain's account, 2026-10-27).
+  // data (seen on Listora's own test listing deleted from the owner's account, 2026-10-27).
   // A sold item's page answers 410 too, but still with its data (status `sold_out`).
   if (page.status() === 410) {
     const shown = (await page.exists(ITEM_PAGE.data)) ? await readShownItem(page, site) : null;

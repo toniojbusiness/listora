@@ -2466,6 +2466,48 @@ paths:
           $ref: '#/components/responses/NotFound'
         default:
           $ref: '#/components/responses/DefaultError'
+    patch:
+      tags:
+        - sales
+      operationId: correctSale
+      summary: Correct a recorded sale's figures
+      description: |
+        The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+        where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+        sent change, and one sent as it already is changes nothing. Only Listora's record
+        changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+        in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+        name it, so a later read of the marketplace leaves it as the seller set it.
+
+        `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+        a sale Listora read from a marketplace. When the sale is on a client's statement that was
+        marked paid and the client's share would differ, the request changes nothing and is
+        answered `409 confirmation_required` with a sentence saying by how much; sent again with
+        the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+        statement itself stays as it was paid.
+      parameters:
+        - $ref: '#/components/parameters/SellerTimeZone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaleFigures'
+      responses:
+        '200':
+          description: The sale as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /v1/sales/{saleId}/confirm:
     parameters:
       - $ref: '#/components/parameters/SaleId'
@@ -3635,7 +3677,8 @@ paths:
         What a scanned shipping label (and optionally the item's sticker) means for the package
         being packed (`saleId`), or, without one, which order the label is for. Only reads:
         `packOrder` packs. At least one of `label` and `sticker` is needed (`422` otherwise);
-        an order that isn't the account's is `404`.
+        an order that isn't the account's is `404`. With `usePulls`, the label of an order whose
+        items were all pulled (`pullItem`) is a match by the pull, with no sticker scanned.
       parameters:
         - name: label
           in: query
@@ -3656,6 +3699,14 @@ paths:
           description: The order being packed.
           schema:
             $ref: '#/components/schemas/Id'
+        - name: usePulls
+          in: query
+          description: |
+            `true` from a client that packs an order whose items were all pulled from the shelf
+            with its label alone (`PackOrderPack.usePulls`): the match is then `matchedBy` `pull`.
+            A client that sends none is answered as before pulls existed.
+          schema:
+            type: boolean
       responses:
         '200':
           description: What the scan means.
@@ -3840,6 +3891,128 @@ paths:
                 $ref: '#/components/schemas/PackOrder'
         '404':
           $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/pack-check/pulls:
+    get:
+      tags:
+        - pack-check
+      operationId: listPullItems
+      summary: List the sold items to pull from the shelves
+      description: |
+        The To pull list: the items of the orders to pack that are still on the shelf, grouped by
+        storage bin in walking order (the bins by their code as people read it, the items in no
+        bin last), with how many are left and how many are pulled, so the seller gathers what
+        sold in one trip. While Pack check is off the list is empty and `summary` says how to
+        turn it on. Computed from the account's own data, with no marketplace call.
+      parameters:
+        - $ref: '#/components/parameters/PullTimeZone'
+      responses:
+        '200':
+          description: The items to pull.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullList'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    post:
+      tags:
+        - pack-check
+      operationId: pullItem
+      summary: Pull a sold item from the shelf
+      description: |
+        A scan at the shelf: `code` is what the camera read from an item's sticker, or the item's
+        code as the seller typed it (`JR14`, `jr 14`, and `JR-014` are all `JR014`). When the item
+        sold and its order still waits to ship, records that the item is off the shelf for that
+        order (`pulled`); an order whose items are all pulled is ready to pack, and a client that
+        says so packs it with its label alone (`PackOrderPack.usePulls`). Every other answer
+        changes nothing and says why in the server's words: not sold, already pulled, already
+        packed or shipped, canceled or refunded, a bin's sticker, a code no item has, or Pack
+        check off. A pull records only that: it never changes the item, its code, its bin, its
+        listing, its price, the sale, or anything on a marketplace. Always `200`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/PullTimeZone'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PullItemScan'
+      responses:
+        '200':
+          description: What the scan means, and whether it pulled the item.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullScan'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/pack-check/pulls/check:
+    get:
+      tags:
+        - pack-check
+      operationId: checkPull
+      summary: Check whether an item is one to pull
+      description: |
+        What `pullItem` would answer for `code`, without recording anything: `to_pull` (with
+        `canPull`) where it would pull the item. For a screen that shows one item and offers to
+        mark it ready to pack. Only reads.
+      parameters:
+        - name: code
+          in: query
+          required: true
+          description: What the camera read from the item's sticker, or the code the seller typed.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - $ref: '#/components/parameters/PullTimeZone'
+      responses:
+        '200':
+          description: Where the item stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullScan'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/pack-check/orders/{saleId}/pulls/{itemId}:
+    parameters:
+      - $ref: '#/components/parameters/SaleId'
+      - $ref: '#/components/parameters/ItemId'
+    delete:
+      tags:
+        - pack-check
+      operationId: putBackItem
+      summary: Put a pulled item back
+      description: |
+        "Put it back": ends the item's pull for the order, so the item is to pull again and the
+        order is no longer ready to pack. The record of the pull stays in the item's and the
+        sale's activity. An item that isn't pulled for that order is `404`; an order that is
+        packed already is `409 invalid_state_transition` (unpack it first).
+      parameters:
+        - $ref: '#/components/parameters/PullTimeZone'
+      responses:
+        '200':
+          description: The item, to pull again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullScan'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/DefaultError'
   /v1/devices/{installationId}:
@@ -5805,6 +5978,34 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/DefaultError'
+    patch:
+      tags:
+        - consignment
+      operationId: correctClientStatementPayout
+      summary: Correct a paid statement's day or note
+      description: |
+        The seller corrects the day she paid the client, or the payout's note, without undoing
+        the payout. The amount paid, the method, and the statement's lines stay as they were
+        paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StatementPayoutCorrection'
+      responses:
+        '200':
+          description: The statement, with its payout as corrected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientStatement'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
     delete:
       tags:
         - consignment
@@ -6352,6 +6553,18 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/Id'
+    PullTimeZone:
+      name: timeZone
+      in: query
+      required: false
+      description: |
+        The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+        on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+        setting keeps, and UTC until the app has saved one.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
   responses:
     DefaultError:
       description: Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
@@ -10906,6 +11119,15 @@ components:
           description: '`profit` over `cost` in basis points. Absent without a profit or for a zero cost.'
         detectionSource:
           $ref: '#/components/schemas/SaleDetectionSource'
+        correctedFigures:
+          type: array
+          maxItems: 16
+          description: |
+            The figures the seller corrected (`correctSale`), absent when there is none. On a sale
+            Listora read from a marketplace, every other figure is as the marketplace reported it;
+            fees she corrected are hers whatever each fee line's `source` says.
+          items:
+            $ref: '#/components/schemas/SaleFigure'
         status:
           $ref: '#/components/schemas/SaleStatus'
         shipBy:
@@ -10940,6 +11162,74 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updatedAt:
           $ref: '#/components/schemas/Timestamp'
+    SaleFigure:
+      description: |
+        A `KnownSaleFigure`, or a figure added after this client was built. Clients ignore figures
+        they do not know.
+      anyOf:
+        - $ref: '#/components/schemas/KnownSaleFigure'
+        - type: string
+          maxLength: 64
+    KnownSaleFigure:
+      type: string
+      description: |
+        A figure of a sale the seller can correct (`correctSale`): `sale_price` (what an item sold
+        for), `sold_at` (the day), `marketplace` (where it sold), `shipping_charged` (the shipping
+        the buyer paid), `fees`, `shipping_cost` (the label cost).
+      enum:
+        - sale_price
+        - sold_at
+        - marketplace
+        - shipping_charged
+        - fees
+        - shipping_cost
+    SaleFigures:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        The figures of a sale to correct (`correctSale`). Each one is optional: a figure left out
+        stays as it is.
+      properties:
+        soldAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: When it sold; never in the future.
+        marketplace:
+          $ref: '#/components/schemas/KnownMarketplace'
+          description: |
+            Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+            `manual`); the sale's items lose the link to their listing on the first marketplace,
+            and no listing changes.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: What an item of the sale sold for; an item left out keeps its price.
+          items:
+            $ref: '#/components/schemas/SaleItemPrice'
+        shippingCharged:
+          $ref: '#/components/schemas/Money'
+          description: What the buyer paid for shipping.
+        fees:
+          $ref: '#/components/schemas/Money'
+          description: |
+            The sale's fees as one amount, never more than what the buyer paid. They replace the
+            sale's fee lines with one line, and a marketplace's fees reported later do not
+            replace them.
+        shippingCost:
+          $ref: '#/components/schemas/Money'
+          description: What the label cost outside the payout.
+    SaleItemPrice:
+      type: object
+      additionalProperties: false
+      required:
+        - itemId
+        - salePrice
+      properties:
+        itemId:
+          $ref: '#/components/schemas/Id'
+        salePrice:
+          $ref: '#/components/schemas/Money'
     SalePage:
       type: object
       required:
@@ -13097,12 +13387,15 @@ components:
       type: string
       description: |
         How Listora knew the label was this order's: `sticker` (the label and the item's sticker
-        both match), `label` (the label's tracking number matches), or `photo` (a label Listora
-        didn't know, which the seller checked against the item's photo).
+        both match), `label` (the label's tracking number matches), `photo` (a label Listora
+        didn't know, which the seller checked against the item's photo), or `pull` (the label's
+        tracking number matches and every item of the order had been pulled from the shelf for it;
+        only for a client that packs with `usePulls`).
       enum:
         - sticker
         - label
         - photo
+        - pull
     PackLocation:
       type: object
       description: Where the item is kept, for example shelf `B-12`.
@@ -13150,6 +13443,40 @@ components:
           type: string
           format: uri
           description: The item's cover photo, large, for the photo check.
+        pulledAt:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            When the item was pulled from the shelf for this order (`pullItem`). Absent while it is
+            still on the shelf.
+    PackPulls:
+      type: object
+      description: |
+        How far the order is pulled from the shelves: an order whose items are all pulled is ready
+        to pack, and a client that says so packs it with its label alone
+        (`PackOrderPack.usePulls`). `label` is the server's words; clients show it as given.
+      required:
+        - pulled
+        - total
+        - ready
+        - label
+      properties:
+        pulled:
+          type: integer
+          format: int32
+          minimum: 1
+          description: How many of the order's items are pulled.
+        total:
+          type: integer
+          format: int32
+          minimum: 1
+          description: How many items the order has.
+        ready:
+          type: boolean
+          description: Every item is pulled.
+        label:
+          type: string
+          maxLength: 100
+          description: '`Ready to pack`, or `1 of 3 pulled`.'
     PackLabel:
       type: object
       description: The order's shipping label.
@@ -13303,6 +13630,11 @@ components:
             five business days to ship, the extra days the seller can ask the buyer for in Vinted, and
             a QR code shown at the carrier's counter instead of a printed label. Absent where there is
             nothing to say. Clients show it as given.
+        pulls:
+          $ref: '#/components/schemas/PackPulls'
+          description: |
+            Absent while none of the order's items is pulled. Then `packStatus` says `Not packed`,
+            as it did before pulls; once an item is pulled it says the same words as `pulls.label`.
         pack:
           $ref: '#/components/schemas/PackRecord'
         packStatus:
@@ -13422,6 +13754,13 @@ components:
           description: |
             The seller compared the item with the order's photo and says this label, which Listora
             doesn't know, is this order's.
+        usePulls:
+          type: boolean
+          description: |
+            The client packs an order whose items were all pulled from the shelf with its label
+            alone: the package is then recorded as matched by the pull (`matchedBy` `pull`). The
+            label is checked exactly as without it: another order's, or one already on a package,
+            is refused. Left out, the order is packed as before pulls existed.
     PackPhotoAdd:
       type: object
       additionalProperties: false
@@ -13431,6 +13770,191 @@ components:
         uploadFileId:
           $ref: '#/components/schemas/Id'
           description: A JPEG uploaded through an upload session.
+    PullScanVerdict:
+      description: A `KnownPullScanVerdict`, or one added after this client was built.
+      anyOf:
+        - $ref: '#/components/schemas/KnownPullScanVerdict'
+        - type: string
+          maxLength: 64
+    KnownPullScanVerdict:
+      type: string
+      description: |
+        `pulled`: the item sold and waits to ship, and this scan recorded it as off the shelf for
+        its order. `to_pull`: it sold and waits to ship and is still on the shelf (`checkPull`
+        only). `already_pulled`: it was pulled before. `put_back`: its pull was undone
+        (`putBackItem`). `packed`: its order is packed already. `not_sold`: it has not sold.
+        `shipped`: it shipped already. `canceled`: its sale was canceled, refunded, or returned.
+        `not_waiting`: it sold, and Listora has no order of it that waits to ship. `bin_sticker`: a
+        bin's sticker, not an item's. `unknown_code`: no item has this code. `off`: Pack check is
+        off. Only `pulled` and `put_back` changed anything. A verdict this client doesn't know:
+        show `headline` and `detail`, and offer nothing.
+      enum:
+        - pulled
+        - to_pull
+        - already_pulled
+        - put_back
+        - packed
+        - not_sold
+        - shipped
+        - canceled
+        - not_waiting
+        - bin_sticker
+        - unknown_code
+        - 'off'
+    PullScan:
+      type: object
+      description: |
+        What a scan at the shelf means, in the server's words: `headline` is the large plain line
+        (`Sold on Depop on Dec 15. Ready to pack.`, `This one has not sold. Leave it on the
+        shelf.`), `tone` its color (`success` for an item to take, `failed` for one to leave).
+        Only `canPutBack` lets the app offer "Put it back" (`putBackItem`), and only `canPull` lets
+        it offer to pull the item (`pullItem`).
+      required:
+        - verdict
+        - tone
+        - headline
+        - canPull
+        - canPutBack
+      properties:
+        verdict:
+          $ref: '#/components/schemas/PullScanVerdict'
+        tone:
+          $ref: '#/components/schemas/StatusTone'
+        headline:
+          type: string
+          maxLength: 300
+        detail:
+          type: string
+          maxLength: 500
+          description: The smaller line under the headline, when there is more to say.
+        item:
+          $ref: '#/components/schemas/PackItem'
+          description: The item the code names, when it names one.
+        order:
+          $ref: '#/components/schemas/PackOrder'
+          description: The order the item is in, while that order still waits to ship.
+        canPull:
+          type: boolean
+        canPutBack:
+          type: boolean
+    PullItemScan:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: What the camera read from the item's sticker, or the code the seller typed.
+    PullItem:
+      type: object
+      description: One sold item still on the shelf, and the order it is for.
+      required:
+        - item
+        - saleId
+        - marketplace
+        - soldAt
+        - sold
+        - orderItems
+        - orderPulled
+      properties:
+        item:
+          $ref: '#/components/schemas/PackItem'
+        saleId:
+          $ref: '#/components/schemas/Id'
+        marketplace:
+          $ref: '#/components/schemas/Marketplace'
+        soldAt:
+          $ref: '#/components/schemas/Timestamp'
+        sold:
+          type: string
+          maxLength: 100
+          description: The server's words, `Sold on Depop on Dec 15`.
+        orderItems:
+          type: integer
+          format: int32
+          minimum: 1
+          description: How many items its order has.
+        orderPulled:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How many of them are pulled already.
+    PullBin:
+      type: object
+      description: One storage bin's items to pull, or the items in no bin.
+      required:
+        - title
+        - items
+      properties:
+        code:
+          type: string
+          maxLength: 32
+          description: The bin's code, `B-12`. Absent for the items in no bin.
+        label:
+          type: string
+          maxLength: 100
+          description: Where the bin is, `Garage shelf 3`, when the seller said.
+        title:
+          type: string
+          maxLength: 100
+          description: The server's words, `Bin B-12` or `Not in a bin`.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: By the code on their sticker.
+          items:
+            $ref: '#/components/schemas/PullItem'
+    PullList:
+      type: object
+      description: |
+        The To pull list: the sold items still on the shelf, by bin in walking order, with the
+        counts that go down as the seller scans. `summary` is the server's words; clients show it
+        as given.
+      required:
+        - enabled
+        - bins
+        - toPull
+        - pulled
+        - readyOrders
+        - summary
+        - generatedAt
+      properties:
+        enabled:
+          type: boolean
+          description: Whether Pack check is on. While it is off the list is empty.
+        bins:
+          type: array
+          maxItems: 1001
+          description: The bins by their code as people read it (`B-2` before `B-12`), then the items in no bin.
+          items:
+            $ref: '#/components/schemas/PullBin'
+        toPull:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How many items are still on the shelf.
+        pulled:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How many items are pulled for orders that are not packed yet.
+        readyOrders:
+          type: integer
+          format: int32
+          minimum: 0
+          description: How many orders wait with every item pulled.
+        summary:
+          type: string
+          maxLength: 300
+          description: |
+            `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
+            while Pack check is off, how to turn it on.
+        generatedAt:
+          $ref: '#/components/schemas/Timestamp'
     ActivitySource:
       description: A `KnownActivitySource`, or one added after this client was built.
       anyOf:
@@ -17626,6 +18150,29 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+    StatementPayoutCorrection:
+      type: object
+      additionalProperties: false
+      minProperties: 2
+      description: |
+        Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+        its note, or both. What is left out stays as it is. The amount cannot be corrected.
+      required:
+        - timeZone
+      properties:
+        paidOn:
+          type: string
+          format: date
+          description: The day the seller paid the client; never after today.
+        note:
+          type: string
+          maxLength: 500
+          description: The payout's note; an empty note removes it.
+        timeZone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: The seller's IANA time zone, in which today is counted.
     Payday:
       type: object
       description: What every client is owed for a month, by client number.

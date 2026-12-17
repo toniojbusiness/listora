@@ -665,7 +665,7 @@ describe('items (real Postgres)', () => {
       return { listings: listings.length, operations: tracked.length, kept: kept.length };
     }
 
-    // The captain's item: a Poshmark publish canceled, a Mercari publish dismissed, and a Depop
+    // The owner's item: a Poshmark publish canceled, a Mercari publish dismissed, and a Depop
     // listing ended. None is live, so it is deleted, and their history is kept for the owner.
     it('deletes an item whose listings were never posted or have ended, keeping their history', async () => {
       const created = (await create({ title: 'Boxer briefs' })).body;
@@ -764,8 +764,7 @@ describe('items (real Postgres)', () => {
       expect(response.status).toBe(409);
       expect(response.error.code).toBe('invalid_state_transition');
       expect(response.error.message).toBe(
-        'This item is still listed on eBay and Poshmark. End those listings first, or remove it ' +
-          'from Listora only and leave them up.',
+        'This item is still for sale on eBay and Poshmark. To take it off there too, end those listings first. To leave them for sale, choose Remove from Listora only.',
       );
       expect((await api.call('getItem', { token, params: { itemId: created.id } })).status).toBe(
         200,
@@ -830,7 +829,7 @@ describe('items (real Postgres)', () => {
       });
       expect(response.status).toBe(409);
       expect(response.error.message).toBe(
-        'Listora is still working on this item on Poshmark. Delete it once that is done, or cancel it.',
+        'Listora is still making a change to this item on Poshmark. Wait until that is done, then delete it.',
       );
       expect((await api.call('getItem', { token, params: { itemId: created.id } })).status).toBe(
         200,
@@ -872,7 +871,7 @@ describe('items (real Postgres)', () => {
       });
       expect(response.status).toBe(409);
       expect(response.error.message).toBe(
-        'This item was sold, so Listora keeps it with the sale. Archive it instead.',
+        "This item sold, so Listora keeps it with its sale and can't delete it. To put it out of sight, tap Archive: that hides it in Listora and changes nothing on your shops.",
       );
       expect((await api.call('getItem', { token, params: { itemId: created.id } })).status).toBe(
         200,

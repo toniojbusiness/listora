@@ -523,7 +523,7 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
     // sold skirt is made of it.
     expect(first).toMatchObject({ imported: 2, merged: 3, needs_you: 3, failed: 0 });
     expect(importWords(first).summary).toBe(
-      'From Vinted: 2 new items, 3 joined to items you have, 3 need your answer',
+      'From Vinted: 2 new items, 3 matched to items you already have, 3 need your answer',
     );
     expect((await items()).filter((item) => item.title === 'Plaid skirt')).toHaveLength(1);
     expect((await questions(first.id)).map((question) => question.sale_event_id !== null)).toEqual(

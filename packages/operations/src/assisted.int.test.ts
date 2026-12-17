@@ -142,7 +142,7 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(await harness.operation(op.id)).toMatchObject({ status: 'needs_user_action' });
     expect(poshmark.reads).toBe(0);
-    expect(await statusOf(listing, op)).toBe('Action needed - list on Poshmark');
+    expect(await statusOf(listing, op)).toBe('Your turn: list it on Poshmark');
 
     const [task] = await tasksOf(op.id);
     expect(task).toMatchObject({
@@ -202,7 +202,7 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
       error_code: 'dismissed_by_user',
     });
     expect(await tasksOf(op.id)).toEqual([expect.objectContaining({ status: 'dismissed' })]);
-    expect(await statusOf(listing, op)).toBe('Delist failed - Retry');
+    expect(await statusOf(listing, op)).toBe("Couldn't end the listing. Tap Retry.");
     expect(await harness.listing(listing.id)).toMatchObject({ status: 'active' });
     // A dismissed step cannot be dismissed or confirmed again.
     await expect(
@@ -278,7 +278,7 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
       status: 'needs_user_action',
       success_evidence: null,
     });
-    expect(await statusOf(listing, end)).toBe('Action needed - delist on Poshmark');
+    expect(await statusOf(listing, end)).toBe('Your turn: end the listing on Poshmark');
     expect(await tasksOf(end.id)).toEqual([
       expect.objectContaining({
         kind: 'delist_manually',
@@ -335,7 +335,7 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
     expect(await harness.waitForStatus(edit.id, SETTLED)).toMatchObject({
       status: 'needs_user_action',
     });
-    expect(await statusOf(listing, edit)).toBe('Action needed - change the price on Poshmark');
+    expect(await statusOf(listing, edit)).toBe('Your turn: change the price on Poshmark');
 
     const { end, delistRunId } = await autoDelistAfterEbaySale(listing);
     await expectUrgentDelistTask(listing, end, delistRunId);
@@ -396,7 +396,7 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
       });
       expect(poshmark.reads).toBe(0);
       expect(await tasksOf(op.id)).toEqual([]);
-      expect(await statusOf(listing, op)).toBe('Publish failed - Retry');
+      expect(await statusOf(listing, op)).toBe("Couldn't list it. Tap Retry.");
     },
   );
 
@@ -431,7 +431,7 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
     expect(await harness.waitForStatus(op.id, SETTLED)).toMatchObject({
       status: 'failed',
       error_code: 'not_supported',
-      error_message: "Listora can't mark listings sold on Poshmark.",
+      error_message: "Listora can't mark listings sold on Poshmark. Do it in the Poshmark app.",
     });
     expect({ sends: poshmark.sends, reads: poshmark.reads }).toEqual({ sends: 0, reads: 0 });
   });
@@ -450,7 +450,8 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
     expect(await harness.waitForStatus(op.id, SETTLED)).toMatchObject({
       status: 'failed',
       error_code: 'validation_failed',
-      error_message: 'eBay titles can be at most 80 characters. Fix it, then try again.',
+      error_message:
+        'eBay titles can be at most 80 characters. Fix it on the item, then tap Retry.',
     });
     expect(harness.fake.requests.filter((request) => request.sku === listing.id)).toEqual([]);
     expect((await harness.events(op.id)).at(-1)?.detail).toMatchObject({
@@ -565,6 +566,6 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
       status: 'active',
     });
     expect(after.last_verified_at).toBeInstanceOf(Date);
-    expect(await statusOf(listing, apiPrice)).toBe('Active (confirmed by Depop)');
+    expect(await statusOf(listing, apiPrice)).toBe('For sale (confirmed by Depop)');
   });
 });

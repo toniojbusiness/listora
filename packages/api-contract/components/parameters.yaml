@@ -276,3 +276,19 @@ ClientUpdateSentId:
   schema:
     $ref: './schemas/common.yaml#/Id'
 # (end of the client updates slot)
+#
+#
+# Slot: pulling (docs/features/pack-check.md)
+PullTimeZone:
+  name: timeZone
+  in: query
+  required: false
+  description: |
+    The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+    on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+    setting keeps, and UTC until the app has saved one.
+  schema:
+    type: string
+    minLength: 1
+    maxLength: 64
+# (end of the pulling slot)

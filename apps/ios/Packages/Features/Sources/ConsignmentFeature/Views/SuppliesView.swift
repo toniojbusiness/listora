@@ -48,14 +48,17 @@ struct SuppliesSummary: View {
 }
 
 /// The supplies log of the Money screen's month: each purchase with its day and what was bought,
-/// oldest first; Add for a new one, swipe to remove one recorded by mistake. A purchase is an
-/// expense under the log's category, so it also shows in Reports' expenses.
+/// oldest first; Add for a new one, tap one to change it, swipe to remove one recorded by
+/// mistake. A purchase is an expense under the log's category, so it also shows in Reports'
+/// expenses.
 struct SuppliesView: View {
     let model: MoneyModel
     @State private var adding = false
     @State private var failure: String?
     /// The purchase she swiped Delete on, until she confirms.
     @State private var deleting: Expense?
+    /// The purchase she tapped, open to change.
+    @State private var editing: EditedSupply?
 
     var body: some View {
         List {
@@ -94,13 +97,29 @@ struct SuppliesView: View {
                         .accessibilityIdentifier("supplies.empty")
                 }
                 ForEach(supplies.entries, id: \.id) { entry in
-                    SupplyRow(entry: entry, year: model.month.year)
-                        .listRowBackground(Palette.background.color)
-                        .swipeActions {
-                            // No destructive role: the row stays until she has confirmed.
-                            Button("Delete", systemImage: "trash") { deleting = entry }
-                                .tint(Palette.danger.color)
+                    // A tap opens it to change; with no connection it is only read.
+                    Button { editing = EditedSupply(entry: entry) } label: {
+                        // The whole row, the gap between its words and its amount too; "Edit"
+                        // says it opens (not while only the saved copy shows).
+                        HStack(alignment: .firstTextBaseline, spacing: Spacing.md) {
+                            SupplyRow(entry: entry, year: model.month.year)
+                            if model.savedCopy == nil {
+                                Text("Edit")
+                                    .font(Typography.subheadline)
+                                    .foregroundStyle(Palette.brand.color)
+                            }
                         }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.savedCopy != nil)
+                    .accessibilityHint("Opens it to change")
+                    .listRowBackground(Palette.background.color)
+                    .swipeActions {
+                        // No destructive role: the row stays until she has confirmed.
+                        Button("Delete", systemImage: "trash") { deleting = entry }
+                            .tint(Palette.danger.color)
+                    }
                 }
             } else {
                 SkeletonBlock(height: 120, cornerRadius: Radius.large)
@@ -130,12 +149,24 @@ struct SuppliesView: View {
         .sheet(isPresented: $adding) {
             AddSupplySheet(model: model)
         }
+        .sheet(item: $editing) { edited in
+            AddSupplySheet(model: model, editing: edited.entry)
+        }
         .removalConfirmation(for: $deleting) { entry in
             MoneyRemovals.deleteSupply(entry.description ?? entry.category)
         } perform: { entry, _ in
             Task { failure = await model.deleteSupply(id: entry.id) }
         }
         .refreshable { await model.load() }
+    }
+}
+
+/// A purchase open in the sheet.
+private struct EditedSupply: Identifiable {
+    let entry: Expense
+
+    var id: String {
+        entry.id
     }
 }
 
@@ -165,10 +196,13 @@ private struct SupplyRow: View {
     }
 }
 
-/// A supplies purchase: the day (within the month shown, never after today), what was bought,
-/// and what it cost.
+/// A supplies purchase, new or one she opened to change: the day (within the month shown, never
+/// after today), what was bought, and what it cost. Changing one changes Listora's records
+/// only, and says so.
 struct AddSupplySheet: View {
     let model: MoneyModel
+    /// The purchase being changed; nil for a new one.
+    let editing: Expense?
     @Environment(\.dismiss) private var dismiss
     @State private var day: Date
     @State private var what = ""
@@ -178,11 +212,37 @@ struct AddSupplySheet: View {
     @State private var idempotencyKey = UUID().uuidString.lowercased()
     private let days: ClosedRange<Date>
 
-    init(model: MoneyModel) {
+    init(model: MoneyModel, editing: Expense? = nil) {
         self.model = model
+        self.editing = editing
         let days = SupplyDays.range(of: model.month, today: model.today, calendar: model.calendar)
         self.days = days
-        _day = State(initialValue: days.upperBound)
+        let bought = editing.flatMap { DayText.date($0.incurredOn, calendar: model.calendar) }
+        _day = State(initialValue: bought.map { min(max($0, days.lowerBound), days.upperBound) } ?? days.upperBound)
+        _what = State(initialValue: editing?.description ?? "")
+        _amountCents = State(initialValue: editing?.amount.map { Int($0.amountCents) })
+    }
+
+    /// What the sheet holds, once it is a purchase with an amount.
+    private var purchase: SupplyPurchase? {
+        guard let amountCents, amountCents > 0 else { return nil }
+        let description = what.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SupplyPurchase(
+            day: DayText.day(of: day, calendar: model.calendar),
+            description: description.isEmpty ? nil : description,
+            amountCents: Int64(amountCents),
+        )
+    }
+
+    /// Whether Save has something to send: a purchase, and for one being changed, a change.
+    private var canSave: Bool {
+        guard let purchase else { return false }
+        guard let editing else { return true }
+        return purchase != SupplyPurchase(
+            day: editing.incurredOn,
+            description: editing.description.flatMap { $0.isEmpty ? nil : $0 },
+            amountCents: editing.amount?.amountCents ?? 0,
+        )
     }
 
     var body: some View {
@@ -201,6 +261,14 @@ struct AddSupplySheet: View {
                     )
                     .accessibilityIdentifier("supply.what")
                     PriceField("Amount", minorUnits: $amountCents)
+                    if editing != nil {
+                        Text("Saving changes this purchase in your Listora records and your take-home. "
+                            + "Nothing changes on a shop.")
+                            .font(Typography.footnote)
+                            .foregroundStyle(Palette.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("supply.editNote")
+                    }
                     if let failure {
                         Banner("Not saved", message: failure, tone: .failed, identifier: "supply.failure")
                     }
@@ -209,15 +277,18 @@ struct AddSupplySheet: View {
             }
             .background(Palette.background)
             .bottomActionBar {
-                Button("Add supplies", systemImage: "plus") {
+                Button(
+                    editing == nil ? "Add supplies" : "Save changes",
+                    systemImage: editing == nil ? "plus" : "checkmark",
+                ) {
                     Task { await save() }
                 }
                 .buttonStyle(.listoraPrimary)
                 .loading(model.isSavingSupply)
-                .disabled((amountCents ?? 0) <= 0 || model.isSavingSupply)
+                .disabled(!canSave || model.isSavingSupply)
                 .accessibilityIdentifier("supply.save")
             }
-            .navigationTitle("Add supplies")
+            .navigationTitle(editing == nil ? "Add supplies" : "Edit supplies")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -225,20 +296,17 @@ struct AddSupplySheet: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        // The whole form on screen: at half height an iPad's sheet cut the amount off.
+        .presentationDetents([.large])
     }
 
     private func save() async {
-        guard let amountCents, amountCents > 0 else { return }
-        let description = what.trimmingCharacters(in: .whitespacesAndNewlines)
-        failure = await model.addSupply(
-            SupplyPurchase(
-                day: DayText.day(of: day, calendar: model.calendar),
-                description: description.isEmpty ? nil : description,
-                amountCents: Int64(amountCents),
-            ),
-            idempotencyKey: idempotencyKey,
-        )
+        guard canSave, let purchase else { return }
+        if let editing {
+            failure = await model.changeSupply(id: editing.id, to: purchase)
+        } else {
+            failure = await model.addSupply(purchase, idempotencyKey: idempotencyKey)
+        }
         if failure == nil {
             dismiss()
         }

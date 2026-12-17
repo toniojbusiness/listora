@@ -3,11 +3,11 @@
 Vinted is Listora's fifth marketplace. Vinted relaunched in the US in November 2025, and its US
 terms cover sellers in the continental United States, Alaska, Hawaii, and Puerto Rico. Vinted
 Pro and its Integrations API are offered only in Europe, so Vinted has no API Listora can use.
-The captain has Vinted's written permission for Listora's use, browser automation and
+The owner has Vinted's written permission for Listora's use, browser automation and
 commercial reselling on the named account included.
 
 Vinted joins in milestones (the Vinted plan, M1 to M9). Each one ends with its feature hidden,
-and a feature turns on only after it passes live on the captain's Vinted test account
+and a feature turns on only after it passes live on the owner's Vinted test account
 ([verified-features.md](verified-features.md)). Every write to a real Vinted account first reads
 the signed-in member name and stops unless it is the named test account.
 
@@ -35,7 +35,7 @@ Vinted runs on the assisted adapter (`createVintedAdapter` in
 - **Thrift-scan comparisons (M9).** The scan card's Vinted row: close matches' asking prices in
   Vinted's public search, read on the iPhone logged out within budgets, cached, and stopped at
   any check; Vinted shows a visitor no sold listings, so the sold side is the household's own
-  Vinted sales. Behind `market_comps` on Vinted, off for sellers until the captain's live test
+  Vinted sales. Behind `market_comps` on Vinted, off for sellers until the owner's live test
   on the phone ([thrift-scan.md](thrift-scan.md), "Vinted").
 
 ## The rules of a seller's reads
@@ -75,7 +75,7 @@ page read is a page load or a read of Vinted's web API.
     `listOrdersSince`), so a check is still one run. A check with no new sale is one call of
     four page reads.
   - `listingPages`: the settings page, then five named listings' own records.
-- **Not held to it:** a write's own reads (Test mode only, on the captain's test account), and
+- **Not held to it:** a write's own reads (Test mode only, on the owner's test account), and
   the thrift scan's logged-out comparisons, which hold no session and are off for sellers
   ([thrift-scan.md](thrift-scan.md)).
 
@@ -212,7 +212,7 @@ Vinted is linked by signing in, like Poshmark, Mercari, and Depop
   (`header--login-button`) or the sign-in chooser over it, or a web API answer of 401, is a
   signed-out session (`SignedOutError`, `session_rejected`): the seller is asked to link Vinted
   again. Before, the wait for the user menu ran every read out of time on such a page (the
-  captain's phone, 2026-11-05 to 11-08: "the step took too long" at the profile settings, the
+  owner's phone, 2026-11-05 to 11-08: "the step took too long" at the profile settings, the
   wardrobe, and the conversations), so it showed as a timeout instead.
 - **A seller's listing steps stay assisted**, linked or not: the registry serves a linked Vinted
   session with its automation adapter (`createMarketplaceAdapters`), whose listing scripts (M5,
@@ -224,7 +224,7 @@ Vinted is linked by signing in, like Poshmark, Mercari, and Depop
   `LINKING_NOT_VERIFIED` (`packages/marketplaces/src/features.ts`): Link accounts lists it only in
   the owner's Test mode ([test-mode.md](test-mode.md)) or once the account linked it (so a linked
   account can still be checked, relinked, and unlinked), and `getMarketplaceSession` and
-  `linkMarketplaceSession` answer `404` otherwise. The live test is the captain's link of the
+  `linkMarketplaceSession` answer `404` otherwise. The live test is the owner's link of the
   Vinted test account on the iPhone, in Test mode; it removes Vinted from that list in the
   change that records it.
 - **Modeled pages.** The settings page's user menu and the web API's member, wardrobe, and sold
@@ -283,12 +283,12 @@ API from the seller's settings page, on their iPhone, with GETs only
 read every 30 s through `market-pace.sh vinted`): the signed-in member (`users/current`, its
 `id` and `login`, read before anything else), and an empty wardrobe in the modeled shape
 (`items`, `pagination`). The sold orders answered "Member verification required" until the
-account adds a phone number (Vinted's settings show "Action needed"). The item and transaction
+account adds a phone number (Vinted's settings show "Your turn"). The item and transaction
 reads are still modeled. Listora's own scripts, run through the phone runtime against that Chrome,
 stopped at a bot check on the settings page and handed it to the seller, as they must; a check
 from a desktop browser driven over CDP says nothing of the iPhone.
 
-**The live test** is the captain's, on the iPhone in Test mode, on toniojx only: link Vinted
+**The live test** is the owner's, on the iPhone in Test mode, on toniojx only: link Vinted
 (which starts the import and the first sale check), then Import your listings. It needs a listing
 on the account, and the account's verification done, for the import and the history to read
 anything. It removes `listing_import` and `sales_history` from hidden in the change that records
@@ -376,7 +376,7 @@ automation adapter reports those kinds assisted without it (`AutomationAdapter.c
 - **The phone** needs no new app build: the server hands the app the runtime with the Vinted
   scripts (`npm run phone:bundle` rebuilds the committed copy).
 
-**The live test** is the captain's, in Test mode, on toniojx only (the scripts first read the
+**The live test** is the owner's, in Test mode, on toniojx only (the scripts first read the
 signed-in member and change nothing for another), once Vinted's seller verification of the
 account is done: list a test item, change its price, end it (Hide), relist it (Unhide), end it
 again, then delete it in Vinted. It removes Vinted from `LISTING_AUTOMATION_NOT_VERIFIED` in the
@@ -449,9 +449,9 @@ where the listings are certainly one garment, and asks her in a task where they 
   (`npm run phone:bundle` rebuilt the committed copy), and the push opens the item as every
   other does.
 
-**The live test** is the captain's, in Test mode, on toniojx only, after Vinted's seller
-verification of the account: a test listing on Vinted, also listed on one of the captain's test
-shops (never Tristin's Depop), bought on Vinted by a second account. The next sync's sale check
+**The live test** is the owner's, in Test mode, on toniojx only, after Vinted's seller
+verification of the account: a test listing on Vinted, also listed on one of the owner's test
+shops (never the seller's Depop), bought on Vinted by a second account. The next sync's sale check
 finds the sale, and the listing elsewhere is delisted; then the order's shipping, and a
 cancel of a second test purchase before it ships, reach their sales. It removes `sales_history`
 (once M4's test has run) and `sale_checks` from hidden in the change that records it.
@@ -521,7 +521,7 @@ once, done only by read-back); what differs on Vinted is in `vinted/pages/offers
   holds about nine, so in Test mode a read of more than a few conversations runs out of time.
   It needs a cursor, like `listings` and `orders`, before offers can pass live.
 
-**The live test** is the captain's, in Test mode, on toniojx only, once Vinted's seller
+**The live test** is the owner's, in Test mode, on toniojx only, once Vinted's seller
 verification of the account is done: a second account makes offers on a toniojx test listing;
 Tasks shows the offer (read), then decline one, counter one (above the floor), and accept one,
 each confirmed by Listora's read-back; the test listing is deleted in Vinted afterward. It adds
@@ -585,7 +585,7 @@ buyer in Vinted for 3 or 5 more days.
   server hands the app (`npm run phone:bundle` rebuilt the committed copy), and an older build
   shows the rest.
 
-**The live test** is the captain's, in Test mode, on toniojx only, with Pack check on: a label of
+**The live test** is the owner's, in Test mode, on toniojx only, with Pack check on: a label of
 the M6 test order (a purchase on a test listing). Pack orders shows its carrier, its label or QR
 code, and its ship-by date, and a label file on Vinted prints. It removes Vinted from
 `LABEL_READS_NOT_VERIFIED` in the change that records it.

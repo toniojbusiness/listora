@@ -73,11 +73,11 @@ describe('sync (real Postgres)', () => {
     ]);
     const before = await api.call('getSyncStatus', { token });
     expect(before.body.data).toEqual([
-      { marketplace: 'depop', state: 'not_synced', statusText: 'Not synced yet', readOnly: false },
+      { marketplace: 'depop', state: 'not_synced', statusText: 'Not checked yet', readOnly: false },
       {
         marketplace: 'mercari',
         state: 'not_synced',
-        statusText: 'Not synced yet',
+        statusText: 'Not checked yet',
         readOnly: false,
       },
     ]);
@@ -303,7 +303,8 @@ describe('sync (real Postgres)', () => {
         marketplace: 'poshmark',
         state: 'failed',
         // No internal code or diagnostic reaches the seller.
-        statusText: "Couldn't check sales. Sync again to try again.",
+        statusText:
+          "Couldn't check your sales. A new sale there isn't in Listora yet. Tap Try again.",
         readOnly: false,
       },
     ]);
@@ -398,18 +399,18 @@ describe('sync (real Postgres)', () => {
         marketplace: 'depop',
         state: 'failed',
         statusText:
-          "Couldn't check sales. Depop asked to check it's you. Sync again with Listora open to finish the check.",
+          "Couldn't check your sales. Depop asked to check it's you. Keep Listora open and tap Try again to finish the check.",
         readOnly: false,
       });
       // A sign-in that ran out, or that this device never held.
       for (const code of ['session_rejected', 'no_session']) {
         expect((await line(code))?.statusText).toBe(
-          "Couldn't check sales. Listora is signed out of Depop. Link Depop again.",
+          "Couldn't check your sales. Listora is signed out of Depop. Link Depop again in Link accounts.",
         );
       }
       for (const code of ['captcha', 'bot_check', 'login_challenge']) {
         expect((await line(code))?.statusText).toBe(
-          "Couldn't check sales. Depop asked to check it's you. Link Depop again.",
+          "Couldn't check your sales. Depop asked to check it's you. Link Depop again in Link accounts.",
         );
       }
 
@@ -433,7 +434,8 @@ describe('sync (real Postgres)', () => {
         expect(await line(code)).toEqual({
           marketplace: 'depop',
           state: 'failed',
-          statusText: "Couldn't check sales. Sync again to try again.",
+          statusText:
+            "Couldn't check your sales. A new sale there isn't in Listora yet. Tap Try again.",
           readOnly: false,
         });
       }
@@ -480,15 +482,15 @@ describe('sync (real Postgres)', () => {
           .where('connection_id', '=', ids.depop ?? '')
           .execute();
       expect((await statusOf(token, 'depop'))?.statusText).toBe(
-        "Couldn't check offers. Depop asked to check it's you. Sync again with Listora open to finish the check.",
+        "Couldn't check your offers. Depop asked to check it's you. Keep Listora open and tap Try again to finish the check.",
       );
       await offers('no_session');
       expect((await statusOf(token, 'depop'))?.statusText).toBe(
-        "Couldn't check offers. Listora is signed out of Depop. Link Depop again.",
+        "Couldn't check your offers. Listora is signed out of Depop. Link Depop again in Link accounts.",
       );
       await offers('element_missing');
       expect((await statusOf(token, 'depop'))?.statusText).toBe(
-        "Couldn't check offers. Sync again to try again.",
+        "Couldn't check your offers. A new offer there isn't in Listora yet. Tap Try again.",
       );
 
       // The offers read again; the newest read of the listings stopped partway.
@@ -516,7 +518,7 @@ describe('sync (real Postgres)', () => {
       expect(await statusOf(token, 'depop')).toMatchObject({
         state: 'failed',
         statusText:
-          "Couldn't read all your listings. Depop asked to check it's you. Sync again with Listora open to finish the check.",
+          "Couldn't read all your listings. Depop asked to check it's you. Keep Listora open and tap Try again to finish the check.",
       });
       // One that stopped at a fault of Listora's own says what it brought, as before.
       await api.db
@@ -556,7 +558,7 @@ describe('sync (real Postgres)', () => {
       await saleCheck(shop, 'depop', {
         outcome: 'challenge',
         error_code: 'session_rejected',
-        error_message: 'Depop asked Listora to sign in again.',
+        error_message: 'Depop signed Listora out. Link Depop again in Link accounts.',
       });
       const relink = (
         marketplace: Marketplace,
@@ -587,7 +589,8 @@ describe('sync (real Postgres)', () => {
         {
           marketplace: 'depop',
           state: 'failed',
-          statusText: "Signed out, so its sales aren't being checked. Link Depop again.",
+          statusText:
+            "Listora is signed out, so your sales there aren't being checked. Link Depop again in Link accounts.",
           lastSyncedAt: TWO_DAYS_AGO.toISOString(),
           readOnly: false,
         },
@@ -595,7 +598,7 @@ describe('sync (real Postgres)', () => {
           marketplace: 'poshmark',
           state: 'failed',
           statusText:
-            "Needs linking again, so its sales aren't being checked. Link Poshmark again.",
+            "It has to be linked again, so your sales there aren't being checked. Link Poshmark again in Link accounts.",
           readOnly: true,
         },
       ];

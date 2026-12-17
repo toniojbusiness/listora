@@ -87,11 +87,11 @@ export const VERIFIED_FEATURES: VerifiedFeatures = {
     },
     listing_refresh: {
       passedOn: '2026-10-31',
-      run: "A relist refresh on the captain's test shop posted a fresh copy, read it on sale with the same content and refreshed after the send, then deleted the old listing (read back as gone).",
+      run: "A relist refresh on the owner's test shop posted a fresh copy, read it on sale with the same content and refreshed after the send, then deleted the old listing (read back as gone).",
     },
     price_drops: {
       passedOn: '2026-10-31',
-      run: "A rule's drop on the captain's test shop showed a day ahead, then the schedule ran it to the rule's floor, confirmed by read-back, and queued no more past the floor or the daily cap.",
+      run: "A rule's drop on the owner's test shop showed a day ahead, then the schedule ran it to the rule's floor, confirmed by read-back, and queued no more past the floor or the daily cap.",
     },
   },
   // Poshmark's three reads are on for every seller by the owner's decision of 2026-12-15, two
@@ -110,14 +110,14 @@ export const VERIFIED_FEATURES: VerifiedFeatures = {
     },
     listing_import: {
       passedOn: '2026-10-27',
-      run: "The import's read ran to its end on the captain's closet, which had no listings for sale; a closet record's shape was read on a public page.",
+      run: "The import's read ran to its end on the owner's closet, which had no listings for sale; a closet record's shape was read on a public page.",
       stillToProve: 'No closet with listings for sale has been imported live yet.',
     },
   },
   mercari: {
     sales_history: {
       passedOn: '2026-10-27',
-      run: "The sale check read the captain's one real sale correctly, with its listing.",
+      run: "The sale check read the owner's one real sale correctly, with its listing.",
     },
     sale_checks: {
       passedOn: '2026-10-28',
@@ -125,7 +125,7 @@ export const VERIFIED_FEATURES: VerifiedFeatures = {
     },
     listing_import: {
       passedOn: '2026-10-27',
-      run: "An import read all 11 of the captain's listings for sale.",
+      run: "An import read all 11 of the owner's listings for sale.",
     },
   },
   // Vinted is assisted only; each automation feature joins here once it passes live
@@ -207,7 +207,7 @@ export function marketplacesWith<M extends Marketplace>(
  * link yet. Each is linked only in Test mode, the way its live link is run
  * (docs/features/test-mode.md), and leaves this list in the change that records that run.
  * Vinted: linking, the session check, and the member read are built (Vinted plan M3), and their
- * live test is the captain's link of the Vinted test account on the iPhone.
+ * live test is the owner's link of the Vinted test account on the iPhone.
  */
 export const LINKING_NOT_VERIFIED: readonly Marketplace[] = ['vinted'];
 
@@ -228,7 +228,7 @@ export function isLinkingOn(marketplace: Marketplace, gate: FeatureGate): boolea
  * linked session's listing steps stay the seller's assisted tasks, and are automated only for an
  * account in Test mode, the way their live test is run (docs/features/test-mode.md); the
  * marketplace leaves this list in the change that records that run. Vinted: create, price, hide,
- * and unhide are built (Vinted plan M5), and their live test is on the captain's Vinted test
+ * and unhide are built (Vinted plan M5), and their live test is on the owner's Vinted test
  * account (docs/features/vinted.md).
  */
 export const LISTING_AUTOMATION_NOT_VERIFIED: readonly Marketplace[] = ['vinted'];
@@ -254,7 +254,7 @@ export function isListingAutomationOn(marketplace: Marketplace, gate: FeatureGat
  * test is run (docs/features/test-mode.md); otherwise the seller scans the label, as on a
  * marketplace Listora doesn't read. The marketplace leaves this list in the change that records
  * that run. Vinted: the label read is built (Vinted plan M8), and its live test is a label of a
- * sale on the captain's Vinted test account (docs/features/vinted.md).
+ * sale on the owner's Vinted test account (docs/features/vinted.md).
  */
 export const LABEL_READS_NOT_VERIFIED: readonly Marketplace[] = ['vinted'];
 

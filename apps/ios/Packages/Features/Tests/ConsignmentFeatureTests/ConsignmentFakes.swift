@@ -145,6 +145,7 @@ final class FakeConsignmentService: ConsignmentService, @unchecked Sendable {
         case takeHome(String, timeZone: String)
         case supplies(String)
         case addSupply(SupplyPurchase, category: String, key: String)
+        case changeSupply(String, SupplyPurchase, category: String)
         case deleteSupply(String)
     }
 
@@ -330,6 +331,20 @@ final class FakeConsignmentService: ConsignmentService, @unchecked Sendable {
             createdAt: Date(timeIntervalSince1970: 0),
         )
         locked { _supplies.append(expense) }
+        return expense
+    }
+
+    func changeSupply(id: String, to purchase: SupplyPurchase, category: String) async throws(APIFailure) -> Expense {
+        try record(.changeSupply(id, purchase, category: category), as: "changeSupply")
+        let expense = Expense(
+            id: id,
+            incurredOn: purchase.day,
+            category: category,
+            description: purchase.description,
+            amount: usd(purchase.amountCents),
+            createdAt: Date(timeIntervalSince1970: 0),
+        )
+        locked { _supplies = _supplies.map { $0.id == id ? expense : $0 } }
         return expense
     }
 

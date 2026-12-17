@@ -50,12 +50,12 @@ final class FullStackUITests: XCTestCase {
         let truth = [
             "ebay": "Sold (confirmed by eBay)",
             "depop": "Marked sold (confirmed by Depop)",
-            "poshmark": "Delisted (confirmed by Poshmark)",
-            "mercari": "Delisted (confirmed by Mercari)",
+            "poshmark": "Ended (confirmed by Poshmark)",
+            "mercari": "Ended (confirmed by Mercari)",
         ]
         try require(reopenUntil(sku: sku, timeout: 240) {
             truth.allSatisfy { self.statusLabel($0.key) == $0.value }
-                && self.element("item.delistRun").label == "Delisted everywhere"
+                && self.element("item.delistRun").label == "Ended on all your other shops"
         }, statuses())
         try require(element("item.sale").label.contains("On eBay"), element("item.sale").label)
         keepScreenshot("Sold on eBay, delisted everywhere")
@@ -80,22 +80,22 @@ final class FullStackUITests: XCTestCase {
         )
         try await full.sellOnEbay(sku: item.sku)
         try require(reopenUntil(sku: item.sku, timeout: 240) {
-            self.statusLabel("poshmark") == "Delist failed - Retry"
-                && self.statusLabel("mercari") == "Delisted (confirmed by Mercari)"
+            self.statusLabel("poshmark") == "Couldn't end the listing. Tap Retry."
+                && self.statusLabel("mercari") == "Ended (confirmed by Mercari)"
                 && self.statusLabel("depop") == "Marked sold (confirmed by Depop)"
         }, statuses())
         let run = element("item.delistRun")
-        try require(run.label == "Delist failed on Poshmark - Retry", run.label)
+        try require(run.label == "Couldn't end the listing on Poshmark. Tap Retry on the item.", run.label)
         let detail = scrolledTo(element("marketplace.poshmark.detail"))
         try require(detail.label.contains("can't be changed right now"), detail.label)
         keepScreenshot("Delist failed on Poshmark")
 
         scrolledTo(app.buttons["marketplace.poshmark.action.retry"]).tap()
         try require(
-            waitForLabel(of: scrolledTo(status("poshmark")), "Delisted (confirmed by Poshmark)", timeout: 120),
+            waitForLabel(of: scrolledTo(status("poshmark")), "Ended (confirmed by Poshmark)", timeout: 120),
             statusLabel("poshmark"),
         )
-        try require(waitForLabel(of: run, "Delisted everywhere", timeout: 30), run.label)
+        try require(waitForLabel(of: run, "Ended on all your other shops", timeout: 30), run.label)
         keepScreenshot("Retry delisted it")
     }
 
@@ -118,7 +118,7 @@ final class FullStackUITests: XCTestCase {
 
         try openItem(sku: item.sku)
         try require(
-            waitForLabel(of: scrolledTo(status("mercari")), "Active (confirmed by Mercari)", timeout: 180),
+            waitForLabel(of: scrolledTo(status("mercari")), "For sale (confirmed by Mercari)", timeout: 180),
             statusLabel("mercari"),
         )
         keepScreenshot("Listed once Mercari stopped asking")
@@ -148,7 +148,7 @@ final class FullStackUITests: XCTestCase {
 
         // The runner met the CAPTCHA and stopped: the listing waits for the seller instead.
         try require(
-            waitForLabel(of: scrolledTo(status("ebay")), "Action needed - list on eBay", timeout: 120),
+            waitForLabel(of: scrolledTo(status("ebay")), "Your turn: list it on eBay", timeout: 120),
             statusLabel("ebay"),
         )
         keepScreenshot("CAPTCHA: action needed")
@@ -167,7 +167,7 @@ final class FullStackUITests: XCTestCase {
         let health = element("marketplaces.ebay.status")
         try require(waitForLabel(of: health, "Sign in again", timeout: 15), health.label)
         let healthDetail = element("marketplaces.ebay.detail").label
-        try require(healthDetail.contains("CAPTCHA"), healthDetail)
+        try require(healthDetail.contains("check you are a person"), healthDetail)
         keepScreenshot("Marketplaces: eBay needs relinking")
         app.navigationBars.buttons.element(boundBy: 0).tap()
 
@@ -206,9 +206,9 @@ final class FullStackUITests: XCTestCase {
         try require(soldOn.waitForExistence(timeout: 15), "the sale did not open")
         try require(soldOn.label.hasPrefix("Sold on Mercari"), soldOn.label)
         let delists = [
-            "ebay": "Delisted (confirmed by eBay)",
+            "ebay": "Ended (confirmed by eBay)",
             "depop": "Marked sold (confirmed by Depop)",
-            "poshmark": "Delisted (confirmed by Poshmark)",
+            "poshmark": "Ended (confirmed by Poshmark)",
         ]
         for (marketplace, label) in delists {
             let delist = scrolledTo(element("sale.delist.\(marketplace)"))

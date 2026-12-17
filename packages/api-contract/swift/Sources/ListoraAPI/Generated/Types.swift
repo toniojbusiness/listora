@@ -842,6 +842,26 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/sales/{saleId}`.
     /// - Remark: Generated from `#/paths//v1/sales/{saleId}/get(getSale)`.
     func getSale(_ input: Operations.GetSale.Input) async throws -> Operations.GetSale.Output
+    /// Correct a recorded sale's figures
+    ///
+    /// The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+    /// where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+    /// sent change, and one sent as it already is changes nothing. Only Listora's record
+    /// changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+    /// in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+    /// name it, so a later read of the marketplace leaves it as the seller set it.
+    ///
+    /// `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+    /// a sale Listora read from a marketplace. When the sale is on a client's statement that was
+    /// marked paid and the client's share would differ, the request changes nothing and is
+    /// answered `409 confirmation_required` with a sentence saying by how much; sent again with
+    /// the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+    /// statement itself stays as it was paid.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/sales/{saleId}`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/patch(correctSale)`.
+    func correctSale(_ input: Operations.CorrectSale.Input) async throws -> Operations.CorrectSale.Output
     /// Confirm a sale
     ///
     /// The seller confirms a `detected` sale. `409 invalid_state_transition` for any other
@@ -1269,7 +1289,8 @@ public protocol APIProtocol: Sendable {
     /// What a scanned shipping label (and optionally the item's sticker) means for the package
     /// being packed (`saleId`), or, without one, which order the label is for. Only reads:
     /// `packOrder` packs. At least one of `label` and `sticker` is needed (`422` otherwise);
-    /// an order that isn't the account's is `404`.
+    /// an order that isn't the account's is `404`. With `usePulls`, the label of an order whose
+    /// items were all pulled (`pullItem`) is a match by the pull, with no sticker scanned.
     ///
     ///
     /// - Remark: HTTP `GET /v1/pack-check/scan`.
@@ -1340,6 +1361,55 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /v1/pack-check/orders/{saleId}/photo`.
     /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/photo/delete(removePackPhoto)`.
     func removePackPhoto(_ input: Operations.RemovePackPhoto.Input) async throws -> Operations.RemovePackPhoto.Output
+    /// List the sold items to pull from the shelves
+    ///
+    /// The To pull list: the items of the orders to pack that are still on the shelf, grouped by
+    /// storage bin in walking order (the bins by their code as people read it, the items in no
+    /// bin last), with how many are left and how many are pulled, so the seller gathers what
+    /// sold in one trip. While Pack check is off the list is empty and `summary` says how to
+    /// turn it on. Computed from the account's own data, with no marketplace call.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/pulls`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/get(listPullItems)`.
+    func listPullItems(_ input: Operations.ListPullItems.Input) async throws -> Operations.ListPullItems.Output
+    /// Pull a sold item from the shelf
+    ///
+    /// A scan at the shelf: `code` is what the camera read from an item's sticker, or the item's
+    /// code as the seller typed it (`JR14`, `jr 14`, and `JR-014` are all `JR014`). When the item
+    /// sold and its order still waits to ship, records that the item is off the shelf for that
+    /// order (`pulled`); an order whose items are all pulled is ready to pack, and a client that
+    /// says so packs it with its label alone (`PackOrderPack.usePulls`). Every other answer
+    /// changes nothing and says why in the server's words: not sold, already pulled, already
+    /// packed or shipped, canceled or refunded, a bin's sticker, a code no item has, or Pack
+    /// check off. A pull records only that: it never changes the item, its code, its bin, its
+    /// listing, its price, the sale, or anything on a marketplace. Always `200`.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/pack-check/pulls`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/post(pullItem)`.
+    func pullItem(_ input: Operations.PullItem.Input) async throws -> Operations.PullItem.Output
+    /// Check whether an item is one to pull
+    ///
+    /// What `pullItem` would answer for `code`, without recording anything: `to_pull` (with
+    /// `canPull`) where it would pull the item. For a screen that shows one item and offers to
+    /// mark it ready to pack. Only reads.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/pulls/check`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/check/get(checkPull)`.
+    func checkPull(_ input: Operations.CheckPull.Input) async throws -> Operations.CheckPull.Output
+    /// Put a pulled item back
+    ///
+    /// "Put it back": ends the item's pull for the order, so the item is to pull again and the
+    /// order is no longer ready to pack. The record of the pull stays in the item's and the
+    /// sale's activity. An item that isn't pulled for that order is `404`; an order that is
+    /// packed already is `409 invalid_state_transition` (unpack it first).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/pack-check/orders/{saleId}/pulls/{itemId}`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)`.
+    func putBackItem(_ input: Operations.PutBackItem.Input) async throws -> Operations.PutBackItem.Output
     /// Register this device
     ///
     /// The app registers its installation (an id it keeps in its Keychain) on every launch and
@@ -2102,6 +2172,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/consignment/clients/{clientId}/statements/{month}/payout`.
     /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)`.
     func payClientStatement(_ input: Operations.PayClientStatement.Input) async throws -> Operations.PayClientStatement.Output
+    /// Correct a paid statement's day or note
+    ///
+    /// The seller corrects the day she paid the client, or the payout's note, without undoing
+    /// the payout. The amount paid, the method, and the statement's lines stay as they were
+    /// paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/patch(correctClientStatementPayout)`.
+    func correctClientStatementPayout(_ input: Operations.CorrectClientStatementPayout.Input) async throws -> Operations.CorrectClientStatementPayout.Output
     /// Undo a statement's payout
     ///
     /// For a payout marked by mistake: the statement is open again and its lines are computed
@@ -3657,6 +3737,38 @@ extension APIProtocol {
             headers: headers
         ))
     }
+    /// Correct a recorded sale's figures
+    ///
+    /// The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+    /// where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+    /// sent change, and one sent as it already is changes nothing. Only Listora's record
+    /// changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+    /// in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+    /// name it, so a later read of the marketplace leaves it as the seller set it.
+    ///
+    /// `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+    /// a sale Listora read from a marketplace. When the sale is on a client's statement that was
+    /// marked paid and the client's share would differ, the request changes nothing and is
+    /// answered `409 confirmation_required` with a sentence saying by how much; sent again with
+    /// the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+    /// statement itself stays as it was paid.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/sales/{saleId}`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/patch(correctSale)`.
+    public func correctSale(
+        path: Operations.CorrectSale.Input.Path,
+        query: Operations.CorrectSale.Input.Query,
+        headers: Operations.CorrectSale.Input.Headers = .init(),
+        body: Operations.CorrectSale.Input.Body
+    ) async throws -> Operations.CorrectSale.Output {
+        try await correctSale(Operations.CorrectSale.Input(
+            path: path,
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
     /// Confirm a sale
     ///
     /// The seller confirms a `detected` sale. `409 invalid_state_transition` for any other
@@ -4400,7 +4512,8 @@ extension APIProtocol {
     /// What a scanned shipping label (and optionally the item's sticker) means for the package
     /// being packed (`saleId`), or, without one, which order the label is for. Only reads:
     /// `packOrder` packs. At least one of `label` and `sticker` is needed (`422` otherwise);
-    /// an order that isn't the account's is `404`.
+    /// an order that isn't the account's is `404`. With `usePulls`, the label of an order whose
+    /// items were all pulled (`pullItem`) is a match by the pull, with no sticker scanned.
     ///
     ///
     /// - Remark: HTTP `GET /v1/pack-check/scan`.
@@ -4530,6 +4643,91 @@ extension APIProtocol {
     ) async throws -> Operations.RemovePackPhoto.Output {
         try await removePackPhoto(Operations.RemovePackPhoto.Input(
             path: path,
+            headers: headers
+        ))
+    }
+    /// List the sold items to pull from the shelves
+    ///
+    /// The To pull list: the items of the orders to pack that are still on the shelf, grouped by
+    /// storage bin in walking order (the bins by their code as people read it, the items in no
+    /// bin last), with how many are left and how many are pulled, so the seller gathers what
+    /// sold in one trip. While Pack check is off the list is empty and `summary` says how to
+    /// turn it on. Computed from the account's own data, with no marketplace call.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/pulls`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/get(listPullItems)`.
+    public func listPullItems(
+        query: Operations.ListPullItems.Input.Query = .init(),
+        headers: Operations.ListPullItems.Input.Headers = .init()
+    ) async throws -> Operations.ListPullItems.Output {
+        try await listPullItems(Operations.ListPullItems.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Pull a sold item from the shelf
+    ///
+    /// A scan at the shelf: `code` is what the camera read from an item's sticker, or the item's
+    /// code as the seller typed it (`JR14`, `jr 14`, and `JR-014` are all `JR014`). When the item
+    /// sold and its order still waits to ship, records that the item is off the shelf for that
+    /// order (`pulled`); an order whose items are all pulled is ready to pack, and a client that
+    /// says so packs it with its label alone (`PackOrderPack.usePulls`). Every other answer
+    /// changes nothing and says why in the server's words: not sold, already pulled, already
+    /// packed or shipped, canceled or refunded, a bin's sticker, a code no item has, or Pack
+    /// check off. A pull records only that: it never changes the item, its code, its bin, its
+    /// listing, its price, the sale, or anything on a marketplace. Always `200`.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/pack-check/pulls`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/post(pullItem)`.
+    public func pullItem(
+        query: Operations.PullItem.Input.Query = .init(),
+        headers: Operations.PullItem.Input.Headers,
+        body: Operations.PullItem.Input.Body
+    ) async throws -> Operations.PullItem.Output {
+        try await pullItem(Operations.PullItem.Input(
+            query: query,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Check whether an item is one to pull
+    ///
+    /// What `pullItem` would answer for `code`, without recording anything: `to_pull` (with
+    /// `canPull`) where it would pull the item. For a screen that shows one item and offers to
+    /// mark it ready to pack. Only reads.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/pulls/check`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/pulls/check/get(checkPull)`.
+    public func checkPull(
+        query: Operations.CheckPull.Input.Query,
+        headers: Operations.CheckPull.Input.Headers = .init()
+    ) async throws -> Operations.CheckPull.Output {
+        try await checkPull(Operations.CheckPull.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Put a pulled item back
+    ///
+    /// "Put it back": ends the item's pull for the order, so the item is to pull again and the
+    /// order is no longer ready to pack. The record of the pull stays in the item's and the
+    /// sale's activity. An item that isn't pulled for that order is `404`; an order that is
+    /// packed already is `409 invalid_state_transition` (unpack it first).
+    ///
+    ///
+    /// - Remark: HTTP `DELETE /v1/pack-check/orders/{saleId}/pulls/{itemId}`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/orders/{saleId}/pulls/{itemId}/delete(putBackItem)`.
+    public func putBackItem(
+        path: Operations.PutBackItem.Input.Path,
+        query: Operations.PutBackItem.Input.Query = .init(),
+        headers: Operations.PutBackItem.Input.Headers = .init()
+    ) async throws -> Operations.PutBackItem.Output {
+        try await putBackItem(Operations.PutBackItem.Input(
+            path: path,
+            query: query,
             headers: headers
         ))
     }
@@ -5854,6 +6052,26 @@ extension APIProtocol {
         body: Operations.PayClientStatement.Input.Body
     ) async throws -> Operations.PayClientStatement.Output {
         try await payClientStatement(Operations.PayClientStatement.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Correct a paid statement's day or note
+    ///
+    /// The seller corrects the day she paid the client, or the payout's note, without undoing
+    /// the payout. The amount paid, the method, and the statement's lines stay as they were
+    /// paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/patch(correctClientStatementPayout)`.
+    public func correctClientStatementPayout(
+        path: Operations.CorrectClientStatementPayout.Input.Path,
+        headers: Operations.CorrectClientStatementPayout.Input.Headers = .init(),
+        body: Operations.CorrectClientStatementPayout.Input.Body
+    ) async throws -> Operations.CorrectClientStatementPayout.Output {
+        try await correctClientStatementPayout(Operations.CorrectClientStatementPayout.Input(
             path: path,
             headers: headers,
             body: body

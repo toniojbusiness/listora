@@ -41,7 +41,7 @@ export function cloudAccess(
   }
   return {
     allowed: false,
-    reason: `${MARKETPLACE_NAMES[marketplace]} blocks cloud servers, so Listora runs it from your phone`,
+    reason: `${MARKETPLACE_NAMES[marketplace]} only lets Listora in from your own device, so Listora works there while the app is open`,
   };
 }
 

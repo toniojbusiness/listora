@@ -429,8 +429,8 @@ actions, quick filters, and Needs you are in [inventory.md](inventory.md).
 | Saved     | Only Done: listing the new item meant Inventory, finding it, opening it, and List.                                 | List it now opens the item with List everywhere.                                                                                                             |
 | Activity  | "Your iPhone ran “price” on Mercari" showed the script's name.                                                     | "Your iPhone changed the price on Mercari".                                                                                                                  |
 
-The listing statuses stay the server's honest vocabulary ("Active (confirmed by eBay)",
-"Delist failed - Retry"): each already says what is happening and what to do, and every screen
+The listing statuses stay the server's honest vocabulary ("For sale (confirmed by eBay)",
+"Couldn't end the listing. Tap Retry."): each already says what is happening and what to do, and every screen
 and the morning summary share it ([operations.md](operations.md)).
 
 ## UI audit (before design system v2)

@@ -60,7 +60,7 @@ describe('local e2e stack (real Postgres)', () => {
     const listing = await fetch(`${stack.apiUrl}/v1/listings/${listingId}`, { headers: auth });
     expect(await listing.json()).toMatchObject({
       status: 'active',
-      statusDisplay: { label: 'Active (confirmed by eBay)' },
+      statusDisplay: { label: 'For sale (confirmed by eBay)' },
     });
     const fault = await fetch(`${stack.controlUrl}/ebay/faults`, {
       method: 'POST',
@@ -125,7 +125,7 @@ describe('local e2e stack (real Postgres)', () => {
     expect((await setEbay('reauth_required')).status).toBe(204);
     expect(await health()).toMatchObject({
       needsAttention: true,
-      banner: { label: 'Reconnect eBay' },
+      banner: { label: 'Link eBay again' },
     });
     expect((await setEbay('degraded')).status).toBe(204);
     const check = await fetch(`${stack.apiUrl}/v1/connections/ebay/checks`, {
@@ -134,11 +134,11 @@ describe('local e2e stack (real Postgres)', () => {
     });
     expect(check.status).toBe(202);
     let label = '';
-    for (let tries = 0; tries < 50 && label !== 'Connected'; tries += 1) {
+    for (let tries = 0; tries < 50 && label !== 'Linked'; tries += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
       label = (await health()).connections[0]?.statusDisplay.label ?? '';
     }
-    expect(label).toBe('Connected');
+    expect(label).toBe('Linked');
     expect((await setEbay('broken')).status).toBe(422);
     expect((await setEbay('connected')).status).toBe(204);
     // A sold item to ship is a Today card until the seller marks the sale shipped.
@@ -339,8 +339,8 @@ describe('full local e2e stack: every marketplace (real Postgres, headless Chrom
         .map((listing) => [listing.marketplace, listing.mode, listing.statusDisplay.label])
         .sort(),
     ).toEqual([
-      ['depop', 'api', 'Active (confirmed by Depop)'],
-      ['ebay', 'api', 'Active (confirmed by eBay)'],
+      ['depop', 'api', 'For sale (confirmed by Depop)'],
+      ['ebay', 'api', 'For sale (confirmed by eBay)'],
     ]);
   }, 120_000);
 
@@ -358,7 +358,7 @@ describe('full local e2e stack: every marketplace (real Postgres, headless Chrom
     ).json()) as { mode: string; statusDisplay: { label: string } };
     expect(listing).toMatchObject({
       mode: 'automation',
-      statusDisplay: { label: 'Active (confirmed by eBay)' },
+      statusDisplay: { label: 'For sale (confirmed by eBay)' },
     });
   }, 180_000);
 

@@ -62,7 +62,7 @@ each sold item:
    ([shop-removal.md](shop-removal.md#certainly-one-garment)).
 6. **Push.** One time-sensitive notification: "Levi's trucker jacket sold on eBay. Listora is
    delisting it on Depop. Delist it on Mercari and Poshmark now." Delists that run on the phone
-   add "Tap to delist it on Depop from your iPhone.": tapping opens the app, which runs them, and
+   add "Tap to open Listora, so it can end the listing on Depop.": tapping opens the app, which runs them, and
    the notification also asks iOS to wake the app at once, which iOS may not do. A delist is
    claimed only once the phone's read-back confirms it. A run with nothing to delist is
    completed at once, the item is `sold`, and nothing is pushed.
@@ -78,19 +78,19 @@ time it is read; the API and the SLA job both use it. Per listing:
 
 | State               | When                                          | Label                                                              |
 | ------------------- | --------------------------------------------- | ------------------------------------------------------------------ |
-| `delisted`          | The operation succeeded by a read-back        | `Delisted (confirmed by eBay)`, `Marked sold (confirmed by Depop)` |
+| `delisted`          | The operation succeeded by a read-back        | `Ended (confirmed by eBay)`, `Marked sold (confirmed by Depop)`    |
 | `user_confirmed`    | The seller confirmed an assisted delist       | `Done (you confirmed)`                                             |
-| `pending`           | Queued, running, or waiting to retry          | `Delisting...`                                                     |
+| `pending`           | Queued, running, or waiting to retry          | `Ending the listing...`                                            |
 | `verifying`         | Its outcome is unknown and is being read back | `Checking...`                                                      |
-| `needs_user_action` | The seller has to delist it                   | `Action needed - delist on Poshmark`                               |
-| `failed`            | It failed; the reason and Retry are shown     | `Delist failed - Retry` (Retry is `retryOperation`)                |
-| `canceled`          | Listora stopped delisting it                  | `Delist canceled`, with "check the listing there"                  |
+| `needs_user_action` | The seller has to delist it                   | `Your turn: end the listing on Poshmark`                           |
+| `failed`            | It failed; the reason and Retry are shown     | `Couldn't end the listing. Tap Retry.` (Retry is `retryOperation`) |
+| `canceled`          | Listora stopped delisting it                  | `Listing not ended`, with "check the listing there"                |
 
 Only `delisted` and `user_confirmed` count as done. The run is `completed` when every listing
 is done (or there was nothing to delist), `attention_needed` (`needs_attention` in the API)
 when one failed, waits for the seller, or was canceled, and otherwise `in_progress`. Its label
-names the most urgent part: `Delist failed on Depop - Retry`, `Action needed - delist on
-Poshmark and Mercari`, `Delisting on Depop...`, or `Delisted everywhere`.
+names the most urgent part: `Couldn't end the listing on Depop. Tap Retry on the item.`,
+`Your turn: end the listing on Poshmark and Mercari`, `Ending the listing on Depop...`, or `Ended on all your other shops`.
 
 ## Speed
 

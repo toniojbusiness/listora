@@ -12,7 +12,7 @@ import { absolute, awaitElement, changed, lookAgain, type DepopSite } from './co
 import { LISTING_FORM } from './listing-form.ts';
 
 /**
- * Read on the captain's session (2026-10-26): the seller's own product page has "Delete listing",
+ * Read on the owner's session (2026-10-26): the seller's own product page has "Delete listing",
  * which opens a dialog ("Are you sure you want to delete this listing? You will lose all the
  * likes.") with Cancel and its own "Delete listing".
  */

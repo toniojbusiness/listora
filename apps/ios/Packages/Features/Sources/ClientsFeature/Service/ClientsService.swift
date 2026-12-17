@@ -13,6 +13,9 @@ public protocol ClientsService: ClientAgreementService {
     func create(_ details: ClientDetails, idempotencyKey: String) async throws(APIFailure) -> Client
     /// Saves a client's details as a whole; the number stays.
     func replace(clientID: String, with details: ClientDetails) async throws(APIFailure) -> Client
+    /// Sets the code a client's codes go on from, as the seller typed it; nil lets the next code
+    /// follow the highest code on their items again. No item is given, loses, or changes a code.
+    func setNextCode(clientID: String, to code: String?) async throws(APIFailure) -> Client
     /// Deletes a client with no items; one with items is `invalid_state_transition`.
     func delete(clientID: String) async throws(APIFailure)
     /// Letters to offer for a new client's name.
@@ -89,6 +92,22 @@ public struct APIClientsService: ClientsService {
             throw APIFailure(statusCode: 404, response: response)
         case let .conflict(response):
             throw APIFailure(statusCode: 409, response: response)
+        case let .unprocessableContent(response):
+            throw APIFailure(statusCode: 422, response: response)
+        case let .default(statusCode, response):
+            throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
+    public func setNextCode(clientID: String, to code: String?) async throws(APIFailure) -> Client {
+        let output = try await call {
+            try await client.setClientNextCode(path: .init(clientId: clientID), body: .json(.init(code: code)))
+        }
+        switch output {
+        case let .ok(response):
+            return try Client(decode { try response.body.json })
+        case let .notFound(response):
+            throw APIFailure(statusCode: 404, response: response)
         case let .unprocessableContent(response):
             throw APIFailure(statusCode: 422, response: response)
         case let .default(statusCode, response):

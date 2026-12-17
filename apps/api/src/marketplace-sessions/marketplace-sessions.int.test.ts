@@ -265,7 +265,8 @@ describe('marketplace sessions (real Postgres)', () => {
     expect(again.status).toBe(409);
     expect(again.error).toMatchObject({
       code: 'marketplace_action_unavailable',
-      message: 'eBay is connected through its API, so there is nothing to sign in to.',
+      message:
+        'eBay is linked from Marketplaces, not by signing in here. Open Marketplaces to link it.',
     });
   });
 
@@ -366,7 +367,8 @@ describe('marketplace sessions (real Postgres)', () => {
     await setCheck({
       status: 'failed',
       failure_code: 'step_timeout',
-      failure_message: "Listora couldn't check your Poshmark sign-in just now.",
+      failure_message:
+        "Listora couldn't check your Poshmark sign-in just now. It checks again soon.",
     });
     expect((await get('poshmark')).body).toMatchObject({
       status: 'check_failed',
@@ -374,11 +376,11 @@ describe('marketplace sessions (real Postgres)', () => {
         tone: 'action_needed',
         label: 'Not confirmed',
         detail:
-          "Listora couldn't check your Poshmark sign-in just now. Check again, or link Poshmark again if it keeps failing.",
+          "Listora couldn't check your Poshmark sign-in just now. It checks again soon. If it keeps happening, tap Relink and sign in again.",
       },
       issue: {
         code: 'step_timeout',
-        message: "Listora couldn't check your Poshmark sign-in just now.",
+        message: "Listora couldn't check your Poshmark sign-in just now. It checks again soon.",
       },
     });
   });
@@ -484,7 +486,8 @@ describe('marketplace sessions (real Postgres)', () => {
     expect(response.status).toBe(409);
     expect(response.error).toMatchObject({
       code: 'marketplace_action_unavailable',
-      message: 'Depop is connected through its API, so there is nothing to sign in to.',
+      message:
+        'Depop is linked from Marketplaces, not by signing in here. Open Marketplaces to link it.',
     });
   });
 
@@ -590,7 +593,7 @@ describe('a linked session on both screens (real Postgres)', () => {
       attempts: 3,
       failure_code: 'browser_unavailable',
       failure_message:
-        "Listora's browser didn't start, so it couldn't check your Poshmark sign-in. The problem is on Listora's side, not Poshmark's.",
+        "Listora had a problem of its own and couldn't check your Poshmark sign-in. Nothing is wrong with Poshmark. Listora checks again soon.",
       finished_at: new Date(),
     });
     const failed = await expectSameStatus();
@@ -600,7 +603,7 @@ describe('a linked session on both screens (real Postgres)', () => {
         tone: 'action_needed',
         label: 'Not confirmed',
         detail:
-          "Listora's browser didn't start, so it couldn't check your Poshmark sign-in. The problem is on Listora's side, not Poshmark's. Check again, or link Poshmark again if it keeps failing.",
+          "Listora had a problem of its own and couldn't check your Poshmark sign-in. Nothing is wrong with Poshmark. Listora checks again soon. If it keeps happening, tap Relink and sign in again.",
       },
       issue: { code: 'browser_unavailable' },
     });
@@ -684,7 +687,7 @@ describe('a linked session on both screens (real Postgres)', () => {
       statusDisplay: { tone: 'action_needed', label: 'Not confirmed' },
       issue: {
         code: 'check_timed_out',
-        message: "Listora's check of your Poshmark sign-in didn't finish.",
+        message: "Listora's check of your Poshmark sign-in didn't finish. It checks again soon.",
       },
     });
     expect(stuck.connection.availableActions).toEqual(['check']);
@@ -730,7 +733,8 @@ describe('a linked session on both screens (real Postgres)', () => {
     expect(refused.status).toBe(409);
     expect(refused.error).toMatchObject({
       code: 'invalid_state_transition',
-      message: 'Listora has no Poshmark sign-in to check. Link Poshmark again.',
+      message:
+        'Listora is signed out of Poshmark, so there is nothing to check. Link Poshmark again in Link accounts.',
     });
   });
 });
@@ -758,7 +762,7 @@ describe('marketplace sessions without a token vault (real Postgres)', () => {
     expect(response.status).toBe(409);
     expect(response.error).toMatchObject({
       code: 'marketplace_action_unavailable',
-      message: "Listora can't link Poshmark accounts yet.",
+      message: "Listora can't link Poshmark yet.",
     });
     expect(await api.db.selectFrom('marketplace_connection').select('id').execute()).toEqual([]);
     const listed = await api.call('listMarketplaceSessions', { token });

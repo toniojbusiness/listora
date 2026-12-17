@@ -103,7 +103,7 @@ export async function processEbayNotification(
         return finish(
           'failed',
           'reauth_required',
-          "eBay no longer accepts Listora's access, so the order could not be read. Reconnect eBay; the sale is recorded once you do.",
+          "eBay signed Listora out, so Listora couldn't read this order. Open Marketplaces and link eBay again. Listora records the sale once you do.",
         );
       }
       return inTransaction(deps.db, async (trx) => {

@@ -80,7 +80,8 @@ describe('error responses', () => {
     expect(response.json()).toEqual({
       error: {
         code: 'not_found',
-        message: 'There is no such endpoint.',
+        message:
+          "The app asked for something Listora doesn't have. Close the app, open it again, and try once more.",
         retryable: false,
         requestId: 'trace-1',
       },
@@ -185,7 +186,8 @@ describe('error responses', () => {
       error: {
         code: 'internal_error',
         retryable: true,
-        message: 'Something went wrong on our side. Try again.',
+        message:
+          "Something went wrong on Listora's side, not yours. Wait a minute, then try again.",
       },
     });
     expect(response.body).not.toContain('password');

@@ -217,6 +217,7 @@ export function saleView(
     ),
     ...(money.roiBasisPoints === null ? {} : { roiBasisPoints: money.roiBasisPoints }),
     detectionSource: sale.detection_source,
+    ...(sale.corrected_figures.length === 0 ? {} : { correctedFigures: sale.corrected_figures }),
     status: sale.status,
     ...(sale.ship_by === null ? {} : { shipBy: sale.ship_by.toISOString() }),
     availableActions: availableSaleActions(sale.status),

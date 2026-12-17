@@ -92,7 +92,7 @@ describe('importedItem', () => {
   });
 
   it.each([
-    // Mercari's categories as the captain's own listings show them (read 2026-10-27).
+    // Mercari's categories as the owner's own listings show them (read 2026-10-27).
     ['mercari', 'Women > Sweaters > Cardigan', 'clothing/tops/cardigans', 'women'],
     ['mercari', 'Women > Shorts > Denim', 'clothing/bottoms/shorts', 'women'],
     ['mercari', 'Women > Jeans > Straight leg', 'clothing/bottoms/jeans', 'women'],

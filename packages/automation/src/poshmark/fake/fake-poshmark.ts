@@ -143,7 +143,7 @@ export interface FakePoshmarkListing {
   inventory: FakeInventoryStatus;
   /**
    * Whether Poshmark is reviewing it after a change (`status: "for_review"`): its seller sees it
-   * and can change it, buyers can't buy it (read on the captain's listings, 2026-10-27).
+   * and can change it, buyers can't buy it (read on the owner's listings, 2026-10-27).
    */
   reviewing: boolean;
   createdAt: Date;
@@ -280,7 +280,7 @@ export class FakePoshmark {
 
   /**
    * From now on, whether each change puts the listing under Poshmark's review, as Poshmark did
-   * with the captain's listings after every change (2026-10-27).
+   * with the owner's listings after every change (2026-10-27).
    */
   reviewChanges(on: boolean): void {
     this.#reviewChanges = on;
@@ -1212,8 +1212,15 @@ const PRICE_DIALOG = `<div class="modal listing-price-suggestion-modal" style="d
 </div>`;
 
 /** Runs the listing editor in the page, as Poshmark's own scripts do. */
-/** How long after the rest of an edit page's form its price section is drawn. */
-const EDIT_PRICE_DRAWN_MS = 2_000;
+/**
+ * How long after the rest of an edit page's form its price section is drawn: long enough that
+ * a script which does not wait for it finds none, and well inside the step limit of the
+ * adapters under test (`CONFORMANCE_STEP_TIMEOUT_MS`, conformance-driver.ts, whose test holds
+ * the two apart). At two seconds, half a second short of that limit, a busy CI runner used up
+ * the rest: the phone's price step timed out, so the price change read `transient`, and the
+ * stale-read check after it found no older state to show (three failed runs on 2026-12-17).
+ */
+export const EDIT_PRICE_DRAWN_MS = 1_000;
 
 const EDITOR_SCRIPT = `(() => {
   const data = JSON.parse(document.getElementById('editor-data').textContent);
@@ -1499,7 +1506,7 @@ const EDITOR_SCRIPT = `(() => {
       form.querySelector('#share-step').hidden = false;
     });
     // An edit page draws its price section a moment after the rest of the form (seen on the
-    // captain's session, 2026-10-27); the form keeps the listing's prices meanwhile.
+    // owner's session, 2026-10-27); the form keeps the listing's prices meanwhile.
     const pricing = price.closest('section');
     const held = [price, original].map((field) =>
       make('input', { type: 'hidden', name: field.name, value: field.value }, []),
@@ -1630,7 +1637,7 @@ function notFound(seller: string | null): string {
 
 /**
  * A listing's page once it is off the site: Poshmark's record of what became of it, read on the
- * captain's listings (2026-10-27).
+ * owner's listings (2026-10-27).
  */
 function removedPage(id: string, status: 'archived' | 'hidden', seller: string | null): string {
   return page('Poshmark: Buy and sell fashion, home decor, beauty & more', '', seller, {

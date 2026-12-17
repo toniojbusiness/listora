@@ -97,9 +97,9 @@ export async function importMarketplaces(
       (connection.status === 'connected' || connection.status === 'degraded');
     const running = newest !== undefined && newest.status !== 'finished';
     const unavailableReason = !linked
-      ? `Link ${name} in Listora first, so it can read your listings.`
+      ? `Link ${name} first, in Link accounts, so Listora can read your listings.`
       : running
-        ? `Listora is importing your ${name} listings now.`
+        ? `Listora is already reading your ${name} listings.`
         : null;
     return {
       marketplace,

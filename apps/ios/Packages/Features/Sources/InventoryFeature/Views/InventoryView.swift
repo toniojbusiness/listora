@@ -248,6 +248,9 @@ extension InventoryView {
                     .accessibilityIdentifier("inventory.selectDone")
             }
         } else {
+            if model.phase != .signedOut, let scanButton = environment.scanButton {
+                ToolbarItem(placement: .topBarLeading) { scanButton() }
+            }
             // Only with items to lay out, or to choose from.
             if !model.items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -300,7 +303,7 @@ extension InventoryView {
             EmptyStateView(
                 systemImage: "person.crop.circle.badge.questionmark",
                 title: "Sign in to see your inventory",
-                message: "Your items and their status on every marketplace show up here once you sign in.",
+                message: "Your items and where each one stands on every shop show up here once you sign in.",
                 action: .init("Sign in", systemImage: "person.crop.circle", handler: environment.onSignIn),
             )
             .accessibilityIdentifier("inventory.signedOut")
@@ -360,11 +363,11 @@ extension InventoryView {
             EmptyStateView(
                 systemImage: "hanger",
                 title: "No items yet",
-                message: "Create an item once, and see where it's listed and what sold on every marketplace.",
+                message: "Create an item once, and see where it's listed and what sold on every shop.",
                 steps: [
                     "Take photos of the item",
                     "Check the details Listora suggests",
-                    "List it on your marketplaces",
+                    "List it on your shops",
                 ],
                 action: .init("Add item", systemImage: "camera.fill", handler: onAddItem),
             )

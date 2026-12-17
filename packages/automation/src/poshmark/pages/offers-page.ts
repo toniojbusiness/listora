@@ -4,7 +4,7 @@
  * `purchase_offer_summaries` (the seller's own offers as a buyer) and `sale_offer_summaries`
  * (buyers' offers on the seller's listings), each with `content.data` and its `content.type`;
  * `activeOffersMeta.offers_pending_response_count.waiting_on_seller` counts the ones waiting on
- * the seller. Read on the captain's session (2026-10-27), which had no offer: both stories were
+ * the seller. Read on the owner's session (2026-10-27), which had no offer: both stories were
  * `info_message`s ("No Active Offers"), so an offer's own record is read by field names only
  * (adapter/offer-fields.ts) until a session shows one. Only the `sale_offer_summaries` story is
  * read; an offer's page is its record's link, else `/offers/<id>`. The page fills that data

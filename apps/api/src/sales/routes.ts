@@ -42,7 +42,7 @@ import { saleView, type RelistOptions } from './views.ts';
 const SOLD_AT_FUTURE_TOLERANCE_MS = 5 * 60_000;
 
 /** What a sale's view needs besides its rows: the listings' adapters and the photos' URLs. */
-type SaleViewContext = ListingViewContext & { urls: PublicUrls };
+export type SaleViewContext = ListingViewContext & { urls: PublicUrls };
 
 /**
  * The sales feed (`listSales`, `getSale`), the seller's sales in total and per marketplace
@@ -251,10 +251,10 @@ export function registerSaleRoutes(app: FastifyInstance, deps: ApiRouteContext):
           [
             {
               field: `${field}.listingIds`,
-              message: 'can only name listings Listora can relist now',
+              message: 'can only name listings Listora can put back for sale now',
             },
           ],
-          "Listora can't relist that listing now.",
+          "Listora can't put that listing back for sale right now. Open the item and try from there.",
         );
       }
       await saleCommand(() =>
@@ -315,10 +315,10 @@ async function checkedLines(db: DbExecutor, tenant: Tenant, body: SaleCreate) {
           [
             {
               field: `${field}.listingId`,
-              message: "is not this item's listing on the marketplace",
+              message: "is not this item's listing on that shop",
             },
           ],
-          "That listing isn't this item's listing on the marketplace it sold on.",
+          "That listing isn't this item's listing on the shop it sold on.",
         );
       }
     }
@@ -351,7 +351,12 @@ async function saleCommand<T>(command: () => Promise<T>): Promise<T> {
   }
 }
 
-async function oneSaleView(db: DbExecutor, tenant: Tenant, saleId: string, views: SaleViewContext) {
+export async function oneSaleView(
+  db: DbExecutor,
+  tenant: Tenant,
+  saleId: string,
+  views: SaleViewContext,
+) {
   const sale = await findSale(db, tenant, saleId);
   if (!sale) throw notFound('Sale');
   const [view] = await saleViews(db, tenant, [sale], views);

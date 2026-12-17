@@ -27,7 +27,7 @@ export function connectionBrokenNotification(broken: BrokenConnection): PushNoti
   return {
     accountId: broken.accountId,
     category: CONNECTION_BROKEN_CATEGORY,
-    title: `Reconnect ${MARKETPLACE_NAMES[broken.marketplace]}`,
+    title: `Link ${MARKETPLACE_NAMES[broken.marketplace]} again`,
     body: fitted(broken.message),
     urgency: 'normal',
     threadId: `connection:${broken.marketplace}`,

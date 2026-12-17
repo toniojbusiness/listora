@@ -163,7 +163,7 @@ async function atProvider<T>(call: () => Promise<T>, action: string): Promise<T>
   } catch (error) {
     throw new ApiError(
       'service_unavailable',
-      `Listora could not ${action} this invite with the sign-in service right now. Try again.`,
+      `Listora had a problem of its own and could not ${action} this invite. Wait a minute, then try again.`,
       { cause: error },
     );
   }
@@ -185,7 +185,10 @@ function registerRedemption(app: FastifyInstance, deps: InviteRouteDependencies)
       const source = sourceAddress(request);
       const validated = spec.validateBody?.(request.body);
       if (validated === undefined || request.body === undefined) {
-        throw new ApiError('invalid_request', 'This request needs a JSON body.');
+        throw new ApiError(
+          'invalid_request',
+          "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
+        );
       }
       if (!validated.ok) throw validationFailed(validated.errors);
       const body = validated.value as InviteRedeem;

@@ -196,10 +196,12 @@ seller marked as sold comes in with what Depop still shows of it. Code:
 - **Where it sold and for how much.** A sale recorded on the item says it: `createSale` (Mark as
   sold) takes the marketplace, the price, and the day, as for any item, and from then on it is a
   sale like any other, on the client's statement by its own day. Nothing else is needed on the
-  server, and no double sale is opened, since the item had no sale. The apps do not offer it
-  yet: the iPad app shows Mark as sold only on an item that is not sold, so the button for
-  these arrives with the next app build. A garment that also sold on Poshmark needs none, since
-  its Poshmark sale is recorded on it.
+  server, and no double sale is opened, since the item had no sale. The app's item screen offers
+  Mark as sold on such an item (`Item.isSoldWithNoSale`), with a line that says the item is in
+  none of her numbers until the sale is recorded, and the form starts on the shop she marked it
+  sold on; the installed iPad build (`a4e732bd`) shows the button only on an item that is not
+  sold, so this arrives with the next app install. A garment that also sold on Poshmark needs
+  none, since its Poshmark sale is recorded on it.
 
 Tests: `apps/worker/src/sold-outside.int.test.ts` (processes, the fake Depop and Poshmark, the
 phone runtime at the installed app's version: marked before linking, the catch-up for a shop
@@ -276,6 +278,55 @@ tax, other), each `estimated` or `actual`:
   lines with one actual line, "Fees, from the payout you typed"
   ([consignment.md](consignment.md#estimated-fees)); the marketplace's own fees, reported
   later, replace it in turn.
+- **Hers once she corrects them.** Fees the seller corrects ([Correcting a sale](#correcting-a-sale))
+  become one actual line, "Fees, as you corrected them", and are never replaced: the `sale_fees`
+  job stops for a sale whose `corrected_figures` name `fees`, and checks again under the sale's
+  lock before it writes, so fees corrected while the marketplace was being asked stay hers.
+
+## Correcting a sale
+
+`correctSale` (`PATCH /v1/sales/{saleId}`, `correctSale` in `@listora/sales`) lets the seller
+correct what Listora recorded for a sale that stands: what each item sold for, the day, the
+shipping the buyer paid, the fees as one amount, the label cost, and where it sold. Only the
+figures sent change. It changes Listora's record only: nothing is sent to a shop, and no
+listing is ended, put back, or made.
+
+- **Only what differs is a change.** A figure sent as it already is changes nothing and leaves
+  no line in the history.
+- **The history keeps every change.** Each one is an `audit_log` row (`item.sale_corrected`,
+  with the figure, what it was, and what it is now), shown in the sale's activity in plain
+  words: "You changed what it sold for from $45.00 to $42.00", "You changed the day it sold from
+  Dec 10, 2026 to Dec 8, 2026" (the day as the seller counts days), "You set the label cost to
+  $5.25". A figure of the whole sale is kept on its first item, so the history says it once.
+- **Which figures are hers.** `sale.corrected_figures` (and `Sale.correctedFigures`) names the
+  figures she corrected. On a sale Listora read from a shop every other figure is as the shop
+  reported it, and the screens say so.
+- **The money follows by itself.** The payout, the profit, her take-home, and a client's split
+  are worked out on read, so they are the corrected figures' at once. An estimate is worked out
+  again from the corrected price, day, and shop; fees the shop reported stay the shop's; a
+  payout she typed stays what she typed, and the fees become what is left of what the buyer
+  paid now (a price under that payout is refused until she corrects the fees too). Fees she
+  corrects on a client's sale count as entered by her, as a typed payout does.
+- **The day keeps the listing's.** A listing the sale marked sold ended at the sale's time,
+  which is how a cancel or return gives it back ([The lifecycle](#the-lifecycle)); it moves
+  with the corrected day.
+- **Where it sold.** Only on a sale she marked sold herself. The sale's items lose the link to
+  their listing on the shop it was first recorded on, and the listings stay exactly as they
+  are; a later report of the sale by the shop it really sold on meets it as the same order. A
+  sale Listora read from a shop sold where the shop says (`409`).
+- **A canceled or returned sale** keeps its figures (`409`).
+- **A sale on a paid statement.** A paid statement never changes
+  ([consignment.md](consignment.md#statements)). When a correction would change a
+  client's share of a sale on one, the request changes nothing and is answered
+  `409 confirmation_required` with a sentence saying by how much ("... their share of it comes
+  to $40.00, not the $36.00 you paid them: $4.00 more. The paid statement stays as it is, so
+  settle the difference with them yourself."); sent again with `Listora-Confirm: remove`, the
+  word she typed, it saves. The difference then shows where a paid sale that changed later
+  already does: the profit dashboard's "after payout" amount and Reports' "Changed after
+  payout" row ([profit.md](profit.md), [reports.md](reports.md)).
+
+It is safe to run while she works: it takes the sale's items' locks, then the sale's, as a typed
+payout does, and changes only that sale's rows.
 
 ## Payout, profit, and ROI
 
@@ -301,7 +352,8 @@ of its latest sale that stands.
 
 ## On the iPhone
 
-- **Item screen.** "Mark as sold" (for a draft, ready, or listed item) opens the form: where it
+- **Item screen.** "Mark as sold" (for a draft, ready, or listed item, and for a sold item with
+  no sale) opens the form: where it
   sold (the marketplaces it is listed on first), what each item sold for (the list price to start
   with; "Add item" adds bundle items), the shipping the buyer paid, the day, and an optional order
   number. It keeps one Idempotency-Key per filled-in form, so a lost answer never records two
@@ -312,7 +364,9 @@ of its latest sale that stands.
   a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
   and ROI, "How Listora found it" (which check saw the sale, where and when, and each delist's
   result and when it settled; [activity.md](activity.md)), and the actions the sale allows
-  (cancel and return ask first).
+  (cancel and return ask first). What it sold for, the day, and the shop are read only in the
+  app until its screens use `correctSale` ([Correcting a sale](#correcting-a-sale)); until then
+  the screen says under the money that they can't be changed there.
 - **Sales tab.** All your sales on a price tag (Hang Tag, [design.md](design.md)): the total
   across every marketplace in Fraunces, how many sales and items since when, and each marketplace
   on the tag's string, a bead each with its own sales and revenue (a marketplace without a sale
@@ -347,6 +401,10 @@ thumbnail), and the app's `SalesSummaryTests` and `SalesModelsTests`.
 
 ## Data
 
+Migration `20261217203000_sale_corrected_figures`: `sale.corrected_figures`, the figures the
+seller corrected (`SALE_FIGURES`), empty for every sale until she corrects one. One column with
+a constant default: no row is rewritten.
+
 Migration `20261025123116_sale_lifecycle`:
 
 - `sale`: status `shipped`; `confirmed_at`, `shipped_at`, `canceled_at`, `returned_at` (each
@@ -378,9 +436,8 @@ for every listing that exists. Down drops the columns.
 
 ## Open items
 
-- A sold item with no sale gets its sale through `createSale`, which no app offers for it yet:
-  the iPad app shows Mark as sold only on an item that is not sold, and the web app has no Mark
-  as sold. The next app build should offer it on a sold item with no sale.
+- A sold item with no sale gets its sale through `createSale`: the app offers it from the next
+  app install (above); the web app has no Mark as sold.
 - A listing marked as sold after the one read, of a garment Listora never had (listed and
   marked as sold on Depop between two syncs), is not read: the read runs once.
 - Depop's fees come as one line; its receipt detail splits them (payment processing, the Boost

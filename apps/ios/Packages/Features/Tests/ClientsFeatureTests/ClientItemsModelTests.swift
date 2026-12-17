@@ -132,10 +132,11 @@ struct ClientItemsModelTests {
     }
 
     @Test
-    func `the Everyone view brings a client's items without a code first, as their own list does`() async {
+    func `the Everyone view keeps the server's order in each client's group: what sold stays under what is for sale`(
+    ) async {
         let jane = service.seedClient("Jane Roe", letters: "JR")
         let sam = service.seedClient("Sam Poe", letters: "SP", color: "teal")
-        service.seedItem("Jane's jacket", owner: .client(jane.id))
+        service.seedItem("Jane's jacket", owner: .client(jane.id), status: "sold")
         service.seedItem("Jane's scarf", owner: .client(jane.id), coded: false)
         service.seedItem("Jane's bag", owner: .client(jane.id))
         service.seedItem("Sam's coat", owner: .client(sam.id))
@@ -143,15 +144,19 @@ struct ClientItemsModelTests {
         await directory.refresh()
         let everyone = EveryoneModel(directory: directory, service: service)
         await everyone.load()
-        let own = ClientItemsModel(filter: .client(jane.id), service: service)
-        await own.load()
-        // One order everywhere: the one that needs a code leads, then the codes in order.
+        // The sold jacket has the lowest code, JR001, and still comes last in its group: the
+        // group is cut from the server's list as it is, not lined up by code again.
         #expect(everyone.groups.map { $0.items.map(\.title) } == [
-            ["Jane's scarf", "Jane's jacket", "Jane's bag"],
+            ["Jane's bag", "Jane's scarf", "Jane's jacket"],
             ["Sam's coat"],
             [],
         ])
-        #expect(everyone.groups[0].items.map(\.id) == own.items.map(\.id))
+        #expect(everyone.groups[0].items.map(\.id) == everyone.clientItems.items.filter { $0.client?.id == jane.id }
+            .map(\.id))
+        // Check codes still lines one client's codes up, sold or not, the one without a code first.
+        let codes = ClientItemsModel(filter: .client(jane.id), service: service)
+        await codes.load()
+        #expect(codes.items.map(\.title) == ["Jane's scarf", "Jane's jacket", "Jane's bag"])
     }
 
     @Test
@@ -175,10 +180,10 @@ struct ClientItemsModelTests {
         #expect(model.clientItems.items.map(\.title) == [
             "Jane's first", "Jane's second", "Sam's first", "Sam's second", "Sam's uncoded",
         ])
-        // A client with no items yet has a group all the same; an item without a code leads its
-        // client's group, as on the client's own list and Check codes: it needs the seller.
+        // A client with no items yet has a group all the same; each group is the server's list
+        // cut where the client changes, in the server's order.
         #expect(model.groups.map(\.scope.title) == ["Client 1", "Client 2", "Client 3", "My own"])
-        #expect(model.groups.map { $0.items.map(\.code) } == [["JR001", "JR002"], [nil, "SP001", "SP002"], [], []])
+        #expect(model.groups.map { $0.items.map(\.code) } == [["JR001", "JR002"], ["SP001", "SP002", nil], [], []])
         #expect(model.groups.allSatisfy { $0.phase == .loaded })
         #expect(model.failure == nil)
         #expect(!model.isCutShort)

@@ -38,6 +38,13 @@ export interface RecordingPlanEntry {
   profile?: AutomationProfile;
   /** The listing a form entry fills in (`form` only). */
   content?: ListingContent;
+  /**
+   * How today's script acts on this recording where the script of its day did not (the
+   * replay's divergences, in order), when the recorded page is one that script misread: it
+   * called a form filled whose description the real page had lost. The recording stays, as the
+   * real page's evidence, until the entry is recorded again; its result is not compared.
+   */
+  divergesBy?: readonly string[];
   script: (input: unknown) => Script<unknown>;
 }
 

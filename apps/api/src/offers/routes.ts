@@ -49,7 +49,10 @@ export function registerOfferRoutes(app: FastifyInstance, deps: OfferRouteDepend
       .executeTakeFirst();
     if (offer === undefined) throw notFound('Offer');
     if (offerActions(offer.marketplace, await loadFeatureGate(db, tenant.accountId)).length === 0) {
-      throw new ApiError('marketplace_action_unavailable', "Listora doesn't answer these offers.");
+      throw new ApiError(
+        'marketplace_action_unavailable',
+        "Listora can't answer offers on this shop. Answer this one in the shop's app.",
+      );
     }
     const quote = offerQuote(offer.marketplace, query.priceCents, deps.now());
     return {

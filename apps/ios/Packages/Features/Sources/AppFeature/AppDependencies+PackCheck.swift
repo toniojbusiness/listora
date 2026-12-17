@@ -7,6 +7,45 @@ import PhoneExecutionFeature
 import ReviewFeature
 import SalesFeature
 import SwiftUI
+import TodayFeature
+
+/// Scan a sticker (docs/features/pack-check.md): one scanner for the whole app, opened by the
+/// button at the top of Today and Inventory, and by the link on a sticker the iPad's own Camera
+/// read (`listora://item/<SKU>`).
+@MainActor
+@Observable
+public final class StickerScanning {
+    public struct Opening: Identifiable, Equatable {
+        public let id = UUID()
+        /// The sticker already read (the Camera's link); nil starts at the camera.
+        public let scan: StickerScan?
+    }
+
+    /// The scanner on screen; nil while it is closed.
+    public var opening: Opening?
+
+    public func open(_ scan: StickerScan? = nil) {
+        opening = Opening(scan: scan)
+    }
+
+    /// The button at the top of Today and Inventory.
+    func attach(to inventory: InventoryEnvironment, _ today: TodayEnvironment) {
+        let button: @MainActor () -> AnyView = { [self] in AnyView(ScanStickerButton { [self] in open() }) }
+        inventory.scanButton = button
+        today.scanButton = button
+    }
+}
+
+extension AppDependencies {
+    /// The scanner: Pack check's camera, and Inventory's item for the sticker it reads.
+    func stickerScanScreen(_ opening: StickerScanning.Opening) -> some View {
+        packCheck.stickerLookup(
+            opening: opening.scan,
+            findItem: { [inventory] sku async throws(APIFailure) in try await inventory.itemID(forSKU: sku) },
+            itemScreen: { [inventory] itemID in AnyView(inventory.itemDetail(itemID: itemID)) },
+        )
+    }
+}
 
 /// The Sales tab, and Pack check's place in the app (docs/features/pack-check.md): Sales > Pack
 /// orders, a sale's "Pack this order", the item screen's sticker, and storage bins.

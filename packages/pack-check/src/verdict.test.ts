@@ -8,11 +8,13 @@ const tee: VerdictOrder = {
   saleId: 'sale-tee',
   description: 'the black Shaka Wear tee, 2XL',
   skus: ['AJ-000184'],
+  pulled: false,
 };
 const dress: VerdictOrder = {
   saleId: 'sale-dress',
   description: 'the Free People dress, S',
   skus: ['AJ-000185'],
+  pulled: false,
 };
 const NOW = new Date('2026-10-27T18:00:00Z');
 
@@ -26,6 +28,7 @@ function facts(overrides: Partial<ScanFacts>): ScanFacts {
     labelOrders: [tee],
     packed: null,
     stickerOrder: null,
+    usePulls: false,
     ...overrides,
   };
 }
@@ -45,6 +48,89 @@ describe('scanVerdict', () => {
       verdict: 'match',
       order: tee,
       matchedBy: 'sticker',
+    });
+  });
+
+  describe('an order whose items were all pulled from the shelf', () => {
+    const pulledTee = { ...tee, pulled: true };
+
+    it('is packed with its label alone by a client that says it packs pulled orders so', () => {
+      const verdict = scanVerdict(
+        facts({ expected: pulledTee, labelOrders: [pulledTee], usePulls: true }),
+      );
+      expect(verdict).toEqual({ verdict: 'match', order: pulledTee, matchedBy: 'pull' });
+      expect(verdictWords(verdict, NOW)).toEqual({
+        tone: 'success',
+        headline: 'This label is for the black Shaka Wear tee, 2XL.',
+        detail:
+          'The label matches this order, and you pulled its item from the shelf for it. Tap Packed.',
+      });
+      const three = { ...pulledTee, skus: ['AJ-000184', 'AJ-000190', 'AJ-000191'] };
+      expect(
+        verdictWords(
+          scanVerdict(facts({ expected: three, labelOrders: [three], usePulls: true })),
+          NOW,
+        ).detail,
+      ).toBe(
+        'The label matches this order, and you pulled all 3 of its items from the shelf for it. Tap Packed.',
+      );
+    });
+
+    it('is answered as before for a client that does not say so (the installed app)', () => {
+      const verdict = scanVerdict(facts({ expected: pulledTee, labelOrders: [pulledTee] }));
+      expect(verdict).toEqual({ verdict: 'match', order: pulledTee, matchedBy: 'label' });
+      expect(verdictWords(verdict, NOW).detail).toBe(
+        'The label matches this order. Check the item against the photo, then tap Packed.',
+      );
+    });
+
+    it('still matches by the sticker when one is scanned, and still stops a wrong one', () => {
+      expect(
+        scanVerdict(
+          facts({
+            expected: pulledTee,
+            labelOrders: [pulledTee],
+            usePulls: true,
+            stickerSku: 'AJ-000184',
+            stickerOrder: pulledTee,
+          }),
+        ),
+      ).toEqual({ verdict: 'match', order: pulledTee, matchedBy: 'sticker' });
+      expect(
+        scanVerdict(
+          facts({
+            expected: pulledTee,
+            labelOrders: [pulledTee],
+            usePulls: true,
+            stickerSku: 'AJ-000185',
+            stickerOrder: dress,
+          }),
+        ).verdict,
+      ).toBe('sticker_mismatch');
+    });
+
+    it('never makes a pull of some items a match by the pull, and never a wrong label right', () => {
+      expect(scanVerdict(facts({ usePulls: true }))).toEqual({
+        verdict: 'match',
+        order: tee,
+        matchedBy: 'label',
+      });
+      expect(
+        scanVerdict(facts({ expected: pulledTee, labelOrders: [dress], usePulls: true })).verdict,
+      ).toBe('wrong_order');
+      expect(
+        scanVerdict(
+          facts({
+            expected: pulledTee,
+            labelOrders: [pulledTee],
+            usePulls: true,
+            packed: { order: dress, packedAt: NOW },
+          }),
+        ).verdict,
+      ).toBe('already_packed');
+      expect(
+        scanVerdict(facts({ expected: pulledTee, labelOrders: [], usePulls: true })).verdict,
+      ).toBe('unknown_label');
     });
   });
 
@@ -160,6 +246,14 @@ describe('stickers', () => {
     expect(stickerSku('LISTORA:AJ-000184')).toBe('AJ-000184');
     expect(stickerSku('aj-000184')).toBe('AJ-000184');
     expect(stickerSku('9400111899223197428490')).toBeNull();
+  });
+
+  it('reads the link a newly printed sticker holds, as an app from before the link sends it', () => {
+    expect(stickerSku('listora://item/AJ-000184')).toBe('AJ-000184');
+    expect(stickerSku(' LISTORA://ITEM/aj-000184 ')).toBe('AJ-000184');
+    expect(stickerSku('listora://item/')).toBeNull();
+    expect(stickerSku('listora://invite/K7QD3M9PXW2TH8RA')).toBeNull();
+    expect(stickerSku('https://example.com/item/AJ-000184')).toBeNull();
   });
 });
 

@@ -72,7 +72,7 @@ export async function completeUserTask(
     // Done only when the answer is read back from the marketplace, never on the seller's word.
     throw new ApiError(
       'invalid_state_transition',
-      'Answer the offer with Accept, Decline, or Counter. The task closes once the marketplace shows your answer.',
+      'Answer the offer with Accept, Decline, or Counter. The task closes once the shop shows your answer.',
     );
   }
   const linked =
@@ -138,7 +138,7 @@ export async function completeUserTask(
     // import feature; until then nothing can mark one done.
     throw new ApiError(
       'invalid_state_transition',
-      'This task cannot be finished in this version of Listora yet.',
+      "Listora can't finish this kind of task yet. Tap Dismiss task to clear it.",
     );
   }
 
@@ -198,7 +198,9 @@ async function openTask(trx: DbTransaction, tenant: Tenant, taskId: string): Pro
   if (locked.status !== 'open') {
     throw new ApiError(
       'invalid_state_transition',
-      locked.status === 'done' ? 'This task is already done.' : 'This task was dismissed.',
+      locked.status === 'done'
+        ? 'This task is already done. Pull down to refresh your tasks.'
+        : 'This task was dismissed. Pull down to refresh your tasks.',
     );
   }
   return reread(trx, tenant, taskId);
@@ -237,7 +239,7 @@ async function linkTaskListing(
   if (existing && existing.id !== task.listing_id) {
     throw new ApiError(
       'already_exists',
-      `This ${name} listing is already linked to ${existing.clientCode ?? 'an item'}.`,
+      `This ${name} listing already belongs to ${existing.clientCode ?? 'another item'} in Listora. Paste the link of the listing you just posted.`,
     );
   }
   try {
@@ -251,7 +253,7 @@ async function linkTaskListing(
     if (isPgError(error, PG_ERROR.uniqueViolation)) {
       throw new ApiError(
         'already_exists',
-        `This ${name} listing was just linked. Reload and check.`,
+        `This ${name} listing was just added to an item. Pull down to refresh, then look at the task again.`,
         {
           cause: error,
         },

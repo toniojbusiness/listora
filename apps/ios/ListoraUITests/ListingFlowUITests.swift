@@ -28,7 +28,7 @@ final class ListingFlowUITests: XCTestCase {
         let status = app.descendants(matching: .any)["marketplace.ebay.status"]
         publishOnEbay(status: status)
         // Publish: in progress, then confirmed by eBay's read-back.
-        XCTAssertTrue(waitForLabel(of: status, "Active (confirmed by eBay)", timeout: 60), status.label)
+        XCTAssertTrue(waitForLabel(of: status, "For sale (confirmed by eBay)", timeout: 60), status.label)
         keepScreenshot("Active")
 
         let end = changePrice(status: status)
@@ -36,12 +36,12 @@ final class ListingFlowUITests: XCTestCase {
         try await stack.injectEbayFault(action: "end", type: "reject", message: "The listing cannot be ended now.")
         end.tap()
         XCTAssertTrue(app.confirmRemoval("end.notAvailable"), "ending the listing did not ask first")
-        XCTAssertTrue(waitForLabel(of: status, "Delist failed - Retry", timeout: 60), status.label)
+        XCTAssertTrue(waitForLabel(of: status, "Couldn't end the listing. Tap Retry.", timeout: 60), status.label)
         keepScreenshot("Delist failed")
 
         // Retry works: eBay ends it, and the app says so only once eBay confirms.
         app.buttons["marketplace.ebay.action.retry"].tap()
-        XCTAssertTrue(waitForLabel(of: status, "Delisted (confirmed by eBay)", timeout: 60), status.label)
+        XCTAssertTrue(waitForLabel(of: status, "Ended (confirmed by eBay)", timeout: 60), status.label)
         XCTAssertTrue(app.buttons["marketplace.ebay.action.relist"].waitForExistence(timeout: 5))
         keepScreenshot("Delisted")
 
@@ -49,7 +49,7 @@ final class ListingFlowUITests: XCTestCase {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         XCTAssertTrue(waitForLabel(of: row, "Levi's Trucker Denim Jacket", timeout: 10, contains: true))
-        XCTAssertTrue(row.label.contains("Delisted (confirmed by eBay)"), row.label)
+        XCTAssertTrue(row.label.contains("Ended (confirmed by eBay)"), row.label)
     }
 
     func testSearchFindsAnItemBySKU() async throws {
@@ -94,14 +94,14 @@ final class ListingFlowUITests: XCTestCase {
         price.tap()
         price.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 6) + "39")
         app.buttons["price.save"].tap()
-        // The label reads "Active (confirmed by eBay)" before the change is queued too, so wait
+        // The label reads "For sale (confirmed by eBay)" before the change is queued too, so wait
         // for the change in the history and its actions coming back, which happens only once it
         // is settled; then the label must still be the confirmed one.
         let history = app.descendants(matching: .any)["marketplace.ebay.history"]
         XCTAssertTrue(waitForLabel(of: history, "History (2)", timeout: 30), history.label)
         let end = app.buttons["marketplace.ebay.action.end"]
         XCTAssertTrue(end.waitForExistence(timeout: 60), "the price change never settled: \(status.label)")
-        XCTAssertEqual(status.label, "Active (confirmed by eBay)")
+        XCTAssertEqual(status.label, "For sale (confirmed by eBay)")
         XCTAssertEqual(app.descendants(matching: .any)["marketplace.ebay.price"].label, "Listed at $39.00")
         return end
     }

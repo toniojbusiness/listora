@@ -76,6 +76,18 @@ struct ClientRulesTests {
     }
 
     @Test
+    func `a next code is a code in the client's letters or the number alone, and empty is none`() {
+        #expect(ClientRules.nextCode("jr 15", letters: "JR") == .valid("JR015"))
+        #expect(ClientRules.nextCode(" 15 ", letters: "JR") == .valid("JR015"))
+        #expect(ClientRules.nextCode("1000", letters: "JR") == .valid("JR1000"))
+        #expect(ClientRules.nextCode("   ", letters: "JR") == .valid(nil))
+        #expect(ClientRules.nextCode("SP015", letters: "JR")
+            == .invalid("This client's codes start with JR, such as JR044."))
+        #expect(ClientRules.nextCode("0", letters: "JR") == .invalid("Use a number from 1 to 999999, such as JR044."))
+        #expect(ClientRules.nextCode("soon", letters: "JR") == .invalid("Type letters and a number, such as JR044."))
+    }
+
+    @Test
     func `a typed code must be in the client's letters and have a number in range`() {
         #expect(ClientRules.typedCode("SP044", letters: "JR")
             .message == "This client's codes start with JR, such as JR044.")

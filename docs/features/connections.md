@@ -93,9 +93,9 @@ thing.
 
 - **The summary.** Every marketplace's connection (eBay, Depop, Poshmark, Mercari), the ones that
   need attention, and the banner the app shows while any does. A connection needs attention when
-  it waits for the seller (`reauth_required`: "Reconnect needed"; `revoked`: "Access removed"),
+  it waits for the seller (`reauth_required`: "Signed out"; `revoked`: "Signed out"),
   when its grant ends within 30 days ("Reconnect within N days"), or while Listora cannot reach
-  the marketplace (`degraded`: "Connection problem"). What only the seller can fix comes first,
+  the marketplace (`degraded`: "Can't reach it right now"). What only the seller can fix comes first,
   and the banner is `action_needed` unless every entry is a problem Listora keeps checking. Sale
   email forwarding (`saleForwarding`) is "Set up when you add a domain" until Listora has an
   inbound email domain, and then the account's own forwarding status

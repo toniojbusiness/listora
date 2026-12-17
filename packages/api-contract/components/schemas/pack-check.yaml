@@ -58,9 +58,11 @@ KnownPackMatch:
   type: string
   description: |
     How Listora knew the label was this order's: `sticker` (the label and the item's sticker
-    both match), `label` (the label's tracking number matches), or `photo` (a label Listora
-    didn't know, which the seller checked against the item's photo).
-  enum: [sticker, label, photo]
+    both match), `label` (the label's tracking number matches), `photo` (a label Listora
+    didn't know, which the seller checked against the item's photo), or `pull` (the label's
+    tracking number matches and every item of the order had been pulled from the shelf for it;
+    only for a client that packs with `usePulls`).
+  enum: [sticker, label, photo, pull]
 PackLocation:
   type: object
   description: Where the item is kept, for example shelf `B-12`.
@@ -104,6 +106,36 @@ PackItem:
       type: string
       format: uri
       description: The item's cover photo, large, for the photo check.
+    pulledAt:
+      $ref: './common.yaml#/Timestamp'
+      description: |
+        When the item was pulled from the shelf for this order (`pullItem`). Absent while it is
+        still on the shelf.
+PackPulls:
+  type: object
+  description: |
+    How far the order is pulled from the shelves: an order whose items are all pulled is ready
+    to pack, and a client that says so packs it with its label alone
+    (`PackOrderPack.usePulls`). `label` is the server's words; clients show it as given.
+  required: [pulled, total, ready, label]
+  properties:
+    pulled:
+      type: integer
+      format: int32
+      minimum: 1
+      description: How many of the order's items are pulled.
+    total:
+      type: integer
+      format: int32
+      minimum: 1
+      description: How many items the order has.
+    ready:
+      type: boolean
+      description: Every item is pulled.
+    label:
+      type: string
+      maxLength: 100
+      description: '`Ready to pack`, or `1 of 3 pulled`.'
 PackLabel:
   type: object
   description: The order's shipping label.
@@ -239,6 +271,11 @@ PackOrder:
         five business days to ship, the extra days the seller can ask the buyer for in Vinted, and
         a QR code shown at the carrier's counter instead of a printed label. Absent where there is
         nothing to say. Clients show it as given.
+    pulls:
+      $ref: '#/PackPulls'
+      description: |
+        Absent while none of the order's items is pulled. Then `packStatus` says `Not packed`,
+        as it did before pulls; once an item is pulled it says the same words as `pulls.label`.
     pack:
       $ref: '#/PackRecord'
     packStatus:
@@ -349,6 +386,13 @@ PackOrderPack:
       description: |
         The seller compared the item with the order's photo and says this label, which Listora
         doesn't know, is this order's.
+    usePulls:
+      type: boolean
+      description: |
+        The client packs an order whose items were all pulled from the shelf with its label
+        alone: the package is then recorded as matched by the pull (`matchedBy` `pull`). The
+        label is checked exactly as without it: another order's, or one already on a package,
+        is refused. Left out, the order is packed as before pulls existed.
 PackPhotoAdd:
   type: object
   additionalProperties: false
@@ -357,3 +401,168 @@ PackPhotoAdd:
     uploadFileId:
       $ref: './common.yaml#/Id'
       description: A JPEG uploaded through an upload session.
+PullScanVerdict:
+  description: A `KnownPullScanVerdict`, or one added after this client was built.
+  anyOf:
+    - $ref: '#/KnownPullScanVerdict'
+    - type: string
+      maxLength: 64
+KnownPullScanVerdict:
+  type: string
+  description: |
+    `pulled`: the item sold and waits to ship, and this scan recorded it as off the shelf for
+    its order. `to_pull`: it sold and waits to ship and is still on the shelf (`checkPull`
+    only). `already_pulled`: it was pulled before. `put_back`: its pull was undone
+    (`putBackItem`). `packed`: its order is packed already. `not_sold`: it has not sold.
+    `shipped`: it shipped already. `canceled`: its sale was canceled, refunded, or returned.
+    `not_waiting`: it sold, and Listora has no order of it that waits to ship. `bin_sticker`: a
+    bin's sticker, not an item's. `unknown_code`: no item has this code. `off`: Pack check is
+    off. Only `pulled` and `put_back` changed anything. A verdict this client doesn't know:
+    show `headline` and `detail`, and offer nothing.
+  enum:
+    [
+      pulled,
+      to_pull,
+      already_pulled,
+      put_back,
+      packed,
+      not_sold,
+      shipped,
+      canceled,
+      not_waiting,
+      bin_sticker,
+      unknown_code,
+      'off',
+    ]
+PullScan:
+  type: object
+  description: |
+    What a scan at the shelf means, in the server's words: `headline` is the large plain line
+    (`Sold on Depop on Dec 15. Ready to pack.`, `This one has not sold. Leave it on the
+    shelf.`), `tone` its color (`success` for an item to take, `failed` for one to leave).
+    Only `canPutBack` lets the app offer "Put it back" (`putBackItem`), and only `canPull` lets
+    it offer to pull the item (`pullItem`).
+  required: [verdict, tone, headline, canPull, canPutBack]
+  properties:
+    verdict:
+      $ref: '#/PullScanVerdict'
+    tone:
+      $ref: './common.yaml#/StatusTone'
+    headline:
+      type: string
+      maxLength: 300
+    detail:
+      type: string
+      maxLength: 500
+      description: The smaller line under the headline, when there is more to say.
+    item:
+      $ref: '#/PackItem'
+      description: The item the code names, when it names one.
+    order:
+      $ref: '#/PackOrder'
+      description: The order the item is in, while that order still waits to ship.
+    canPull:
+      type: boolean
+    canPutBack:
+      type: boolean
+PullItemScan:
+  type: object
+  additionalProperties: false
+  required: [code]
+  properties:
+    code:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: What the camera read from the item's sticker, or the code the seller typed.
+PullItem:
+  type: object
+  description: One sold item still on the shelf, and the order it is for.
+  required: [item, saleId, marketplace, soldAt, sold, orderItems, orderPulled]
+  properties:
+    item:
+      $ref: '#/PackItem'
+    saleId:
+      $ref: './common.yaml#/Id'
+    marketplace:
+      $ref: './common.yaml#/Marketplace'
+    soldAt:
+      $ref: './common.yaml#/Timestamp'
+    sold:
+      type: string
+      maxLength: 100
+      description: The server's words, `Sold on Depop on Dec 15`.
+    orderItems:
+      type: integer
+      format: int32
+      minimum: 1
+      description: How many items its order has.
+    orderPulled:
+      type: integer
+      format: int32
+      minimum: 0
+      description: How many of them are pulled already.
+PullBin:
+  type: object
+  description: One storage bin's items to pull, or the items in no bin.
+  required: [title, items]
+  properties:
+    code:
+      type: string
+      maxLength: 32
+      description: The bin's code, `B-12`. Absent for the items in no bin.
+    label:
+      type: string
+      maxLength: 100
+      description: Where the bin is, `Garage shelf 3`, when the seller said.
+    title:
+      type: string
+      maxLength: 100
+      description: The server's words, `Bin B-12` or `Not in a bin`.
+    items:
+      type: array
+      minItems: 1
+      maxItems: 1000
+      description: By the code on their sticker.
+      items:
+        $ref: '#/PullItem'
+PullList:
+  type: object
+  description: |
+    The To pull list: the sold items still on the shelf, by bin in walking order, with the
+    counts that go down as the seller scans. `summary` is the server's words; clients show it
+    as given.
+  required: [enabled, bins, toPull, pulled, readyOrders, summary, generatedAt]
+  properties:
+    enabled:
+      type: boolean
+      description: Whether Pack check is on. While it is off the list is empty.
+    bins:
+      type: array
+      maxItems: 1001
+      description: The bins by their code as people read it (`B-2` before `B-12`), then the items in no bin.
+      items:
+        $ref: '#/PullBin'
+    toPull:
+      type: integer
+      format: int32
+      minimum: 0
+      description: How many items are still on the shelf.
+    pulled:
+      type: integer
+      format: int32
+      minimum: 0
+      description: How many items are pulled for orders that are not packed yet.
+    readyOrders:
+      type: integer
+      format: int32
+      minimum: 0
+      description: How many orders wait with every item pulled.
+    summary:
+      type: string
+      maxLength: 300
+      description: |
+        `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
+        while Pack check is off, how to turn it on.
+    generatedAt:
+      $ref: './common.yaml#/Timestamp'

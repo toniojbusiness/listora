@@ -142,7 +142,9 @@ export async function prepareSessionCheck(
   ) {
     await record(deps, payload, attempt, {
       code: 'session_rejected',
-      message: found.last_error ?? `Log in to ${name} again to link it.`,
+      message:
+        found.last_error ??
+        `Listora is signed out of ${name}. Link ${name} again in Link accounts.`,
     });
     return null;
   }
@@ -152,7 +154,7 @@ export async function prepareSessionCheck(
   if (adapter === undefined) {
     await record(deps, payload, attempt, {
       code: 'automation_unavailable',
-      message: `Listora can't automate ${name} yet, so it can't check this login. Your listings there stay assisted.`,
+      message: `Listora can't make changes on ${name} for you yet. It gets each step ready, and you finish it in the ${name} app.`,
     });
     return null;
   }

@@ -30,12 +30,21 @@ extension Item {
         return Formatting.returned(on: returnedOn)
     }
 
-    /// Not sold or archived: a sale Listora did not see can be recorded.
+    /// Not sold or archived: a sale Listora did not see can be recorded. So can the sale of an
+    /// item that reads Sold with no sale (``isSoldWithNoSale``).
     var canBeMarkedSold: Bool {
         switch status.value1 {
         case .draft, .ready, .listed: true
-        case .soldPendingDelist, .sold, .shipped, .archived, nil: false
+        case .soldPendingDelist, .sold, .shipped: saleSummary == nil
+        case .archived, nil: false
         }
+    }
+
+    /// Sold, with no sale recorded: a listing she marked as sold on its shop by hand
+    /// (docs/features/sales.md, "A sold item with no sale"). It counts for nothing until a sale
+    /// says where it sold and for how much.
+    var isSoldWithNoSale: Bool {
+        isSold && saleSummary == nil
     }
 }
 
@@ -79,7 +88,7 @@ struct SoldSection: View {
     }
 
     private var soldOn: String {
-        let marketplace = summary.soldOn.map { Formatting.marketplaceName($0.id) } ?? "a marketplace"
+        let marketplace = summary.soldOn.map { Formatting.marketplaceName($0.id) } ?? "a shop"
         return "On \(marketplace), \(summary.soldAt.formatted(date: .abbreviated, time: .omitted))"
     }
 

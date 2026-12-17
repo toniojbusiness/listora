@@ -120,20 +120,21 @@ describe('the phone API (real Postgres)', () => {
     expect(linked.status).toBe(201);
     const runsHere = {
       location: 'phone',
-      label: 'Runs on your iPhone',
+      label: 'Listora works on it while the app is open',
       deviceInstallationId: installationId,
       deviceName: "Tonio's iPhone",
       cloudAllowed: false,
-      cloudBlockedReason: 'Depop blocks cloud servers, so Listora runs it from your phone',
+      cloudBlockedReason:
+        'Depop only lets Listora in from your own device, so Listora works there while the app is open',
     };
     // Waiting there: the session check, the first sale check, and the import of the listings.
     expect(linked.body).toMatchObject({
       status: 'checking',
-      statusDisplay: { tone: 'checking', label: 'Checking on your iPhone...' },
+      statusDisplay: { tone: 'checking', label: 'Checking...' },
       execution: { ...runsHere, waiting: 3 },
     });
     expect((await connection()).body).toMatchObject({
-      statusDisplay: { label: 'Checking on your iPhone...' },
+      statusDisplay: { label: 'Checking...' },
       execution: runsHere,
     });
 
@@ -170,7 +171,11 @@ describe('the phone API (real Postgres)', () => {
     ).toBe(404);
     expect((await session()).body).toMatchObject({
       status: 'linked',
-      statusDisplay: { tone: 'success', label: 'Linked', detail: 'Runs from your iPhone.' },
+      statusDisplay: {
+        tone: 'success',
+        label: 'Linked',
+        detail: 'Listora works on it while the app is open.',
+      },
     });
   });
 
@@ -384,9 +389,9 @@ describe('the phone API (real Postgres)', () => {
     });
     expect(linked.body).toMatchObject({
       status: 'needs_relink',
-      statusDisplay: { tone: 'action_needed', label: 'Link on your iPhone' },
+      statusDisplay: { tone: 'action_needed', label: 'Not linked yet' },
       issue: { code: 'phone_link_needed' },
-      execution: { location: 'phone', label: 'Link it on your iPhone to run it there' },
+      execution: { location: 'phone', label: 'Link it in the Listora app to start' },
     });
   });
 
@@ -399,10 +404,15 @@ describe('the phone API (real Postgres)', () => {
     expect(refused.status).toBe(409);
     expect(refused.error).toMatchObject({
       code: 'marketplace_action_unavailable',
-      message: 'Depop blocks cloud servers, so Listora runs it from your phone.',
+      message:
+        'Depop only lets Listora in from your own device, so Listora works there while the app is open.',
     });
     expect((await connection()).body).toMatchObject({
-      execution: { location: 'phone', label: 'Runs on your iPhone', cloudAllowed: false },
+      execution: {
+        location: 'phone',
+        label: 'Listora works on it while the app is open',
+        cloudAllowed: false,
+      },
     });
     expect((await session()).body).toMatchObject({
       execution: { location: 'phone', cloudAllowed: false },
@@ -455,7 +465,11 @@ describe('a marketplace configured back to the cloud (real Postgres)', () => {
     });
     expect(moved.status).toBe(200);
     expect(moved.body).toMatchObject({
-      execution: { location: 'cloud', label: "Runs in Listora's cloud", cloudAllowed: true },
+      execution: {
+        location: 'cloud',
+        label: 'Listora works on it for you, day and night',
+        cloudAllowed: true,
+      },
     });
     const claimed = await api.call('claimPhoneRun', {
       token,
@@ -469,7 +483,7 @@ describe('a marketplace configured back to the cloud (real Postgres)', () => {
       body: { location: 'phone' },
     });
     expect(back.body).toMatchObject({
-      execution: { location: 'phone', label: 'Runs on your iPhone' },
+      execution: { location: 'phone', label: 'Listora works on it while the app is open' },
     });
   });
 });

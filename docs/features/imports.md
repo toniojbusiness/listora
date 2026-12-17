@@ -74,7 +74,7 @@ until its live import. Starting one elsewhere is refused.
      does not show ([Photos the list does not show](#photos-the-list-does-not-show)).
    - **Mercari**: the active listings tab, then each listing's page, whose data (an Apollo cache:
      `ItemDetail` and the records its `__ref`s name) holds its photos, brand, size, condition,
-     and category path (read on the captain's account, 2026-10-27).
+     and category path (read on the owner's account, 2026-10-27).
    - **Vinted**: the seller's wardrobe from Vinted's web API (96 a page, newest first; the member
      from `/api/v2/users/current`), then each listing for sale's own item read for its
      description, `catalog_id`, and colours. A listing the seller hid, a draft, and a sold one
@@ -114,7 +114,7 @@ until its live import. Starting one elsewhere is refused.
      to bring it back"): the list's record has too little to import it from.
      An imported or merged listing is `active` on its marketplace as the import read it: that read
      through the seller's session is its read-back (`last_verified_at`, `remote_snapshot`,
-     `remote_revision`), so it shows as "Active (confirmed by Depop)" and its item is `listed`
+     `remote_revision`), so it shows as "For sale (confirmed by Depop)" and its item is `listed`
      (`syncItemListedStatus`). From then on it is an ordinary listing: price changes, ends, and
      relists go through the operation engine.
 5. **The match** (`match.ts`, pure). A listing can become a listing of an item the seller still
@@ -449,11 +449,20 @@ the shop's own app, what Listora stores for the listing is what the shop shows n
 
 ### A listing Listora holds without its id
 
-A listing copied from an earlier server can be `active` in Listora with no id on the shop: it
-says its item is for sale there, and names no listing. The shop's listing for it is then read
+A listing the seller posted on a shop by hand and confirmed is `active` in Listora with no
+id on the shop (Listora never got one): it says its item is for sale there, and names no
+listing. The shop's listing for it is then read
 as one Listora does not have. Before any matching, the read listing is set against those rows
-(`heldWithoutShopId` in `apply.ts`): one whose own stored code line is the line the read
-listing shows, or whose item has the code the read listing carries.
+(`heldWithoutShopId` in `apply.ts`): one whose own stored code is the code the read listing
+shows, **however the shop writes it** (the `SKU:` line that ends its text, a code on a line of
+its own, a code set apart in the title); or, when no held listing stores that code, the held
+listing of the item that has the code now. Several held listings can store one code (one went
+up under it and its item was given another code since, while another item took the code and
+went up under it too): then the shop's text says which it is, when it is the text exactly one
+of them holds (`sameWords`: the same words, lines that are only a code left out), and
+otherwise the seller is asked, with those items as the candidates. A held listing that still
+stores a code its item no longer has heals at the next read of its shop's listing: it takes
+the shop's id and the code line the shop shows now, or none.
 
 - **Exactly one**: the read listing is that listing. The row takes the shop's id and the
   import's connection and is read as any listing Listora holds (its price, its address, the
@@ -468,7 +477,22 @@ listing shows, or whose item has the code the read listing carries.
   sale, of no shop or of the import's own, never one from a shop that was unlinked, with no
   change under way. A sold item's listing stays with the rules for a garment that sold.
 
-Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop")
+**A second copy that was already made.** Until 2026-12-17 the held listing's stored code was
+only set against a `SKU:` line, so a shop listing that showed the code on a line of its own
+came in as a new item with that code, next to the item it is of. Such a pair is not joined by
+anything but her answer: when the new item's listing is read again, and its item was made by
+an import (never one she made herself, whatever code she typed on it) and has a code
+that a held listing with no shop id of another item of the same client stores on that shop,
+the two become an open pair (`pairWithHeldListing` in `double-pairs.ts`) and the import asks
+its existing question, once per pair. "It is that item" makes them one
+([Second copies](#second-copies)): the item she had keeps everything, the second copy is
+archived without its code, and the held record with no id is closed in favour of the listing
+with the shop's id. "It's a different item" leaves both, and is never asked again. Nothing
+runs by itself and nothing on a shop changes.
+
+Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop",
+"her sequence: a shop listing that shows the code its held listing went up under", "asks her
+about a second copy that was already made of a held listing")
 and, through the phone runtime on the fake Depop,
 `apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
 without its id on the shop"), both with her items and clients compared whole.
@@ -577,7 +601,7 @@ marketplace (`CandidateStanding`):
    **Two different codes never join on looks.** A listing that carries a code and looks like
    an item whose own listings carry another code (and that has none set) is two garments or a
    typing slip, and only the seller knows which: a question, whose words name both codes ("It
-   looks the same, but its own listing says JR203, not TW203"). A wrong join would end one
+   looks the same, but this item's listing says JR203 and this one TW203"). A wrong join would end one
    garment's listing when the other sells.
 2. **A listing relisted by hand.** A new listing on a marketplace that matches an item (its
    code, or the same text and photo) whose listing there the import's read did not show may
@@ -607,9 +631,9 @@ marketplace (`CandidateStanding`):
 4. **A listing whose code is on an item with a live listing on that same marketplace** (two
    listings, one code, both shown by the read): a question, never a new item by itself. An
    item has one listing per marketplace, so "it is that item" is refused in plain words ("That
-   item already has a Depop listing that is still up, and an item has one listing on Depop. If
-   this is a second listing of the same garment, tap Don't import. If it is another garment,
-   tap It's a different item.").
+   item already has a Depop listing that is still for sale, and an item can have only one Depop
+   listing. If this is a second listing of the same garment, tap Don't import. If it is another
+   garment, tap It's a different item.").
 5. **A sold listing a sale check found** (`sold.ts`, [sales.md](sales.md)) whose text carries
    the code of an item she still has for sale: it sold on this marketplace while the item's
    other listing is still up. Before, it became a second, sold item. With a code the match is
@@ -691,9 +715,9 @@ itself: the seller is asked, with the import's own question, and only her answer
   sold, which no page shows, is asked about when an import of its shop starts
   (`askSoldDoubles`). So the question is in the newest import, where the app shows it, and
   the sync line counts it. The words under the item she had first say what choosing it does
-  and what it does not do (`doubleWhy`): "The title and a photo are close. Choose it if they
-  are one garment: Listora makes them one item, and this listing stays for sale on
-  Poshmark."
+  and what it does not do (`doubleWhy`): "The title and a photo are close. Listora has this
+  Poshmark listing as a separate item. Tap this one if they are one garment, and Listora
+  makes them one item. Nothing changes on Poshmark."
 - **"It is that item."** The second copy's listing becomes a listing of the item she had
   first, which keeps its client, code, price, title, text, and photos; its offers and tasks go
   with it. The second copy is archived with the status it had (so it never returns to her
@@ -765,10 +789,10 @@ not call alike. Hence the near rule's two bars.
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
 cover photo on the marketplace's CDN, and link) and each item it may be, with why, in the
 server's words (`candidateWhy` in `question-words.ts`): what points to the item ("A photo looks
-the same", "Its code line names this item"; both codes when the two differ), and for an item
+the same", "This listing has this item's code"; both codes when the two differ), and for an item
 that sold or whose listing there is still up, where it stands, what choosing it does, and
-what it does not do ("It already sold. Choose it if this is the same garment. The listing
-stays for sale: a task asks you whether to end it."). An answer never ends anything on a shop,
+what it does not do ("This item already sold. Tap it if it's the same garment. The listing
+stays for sale: a task asks whether to end it."). An answer never ends anything on a shop,
 and "same item" answers are taken one at a time ([shop-removal.md](shop-removal.md)).
 An item whose listing there the read did not show is never a question when it is asked
 (the listing waits instead); one that comes to stand so later is refused in plain words until
@@ -846,7 +870,7 @@ marketplace is configured.
   there, merges by SKU line and by title and photos across marketplaces, questions and their
   answers, listings Listora already has (read in full or from the list), one read from the list
   that Listora no longer has, photos that can't be fetched, and two imports at once.
-- The match, the details and category mapping (with the categories of the captain's own Mercari
+- The match, the details and category mapping (with the categories of the owner's own Mercari
   listings), and the API (`apps/api/src/imports/imports.int.test.ts`).
 - Client codes: the golden cases of what is and is not a code (`client-code.test.ts`), the
   first of the month in a time zone (`packages/shared/src/zoned-time.test.ts`), and on Postgres
@@ -919,12 +943,12 @@ marketplace is configured.
 
 ## Live verification (2026-10-27)
 
-Read-only, in the captain's signed-in Chrome sessions on the Mac, background tabs, gentle pacing:
+Read-only, in the owner's signed-in Chrome sessions on the Mac, background tabs, gentle pacing:
 
 - **Mercari**: Listora's own import read, through the phone runtime, read the 11 listings for
   sale with every one's photos (`u-mercari-images.mercdn.net`, which the server fetched),
   brand, size, condition, and category.
-- **Poshmark**: Listora's import read ran to its end on the captain's closet, which has no
+- **Poshmark**: Listora's import read ran to its end on the owner's closet, which has no
   listings for sale; the record shape (photos, brand, size, condition, catalog) was read on a
   public category page. The first import of a closet with listings (2026-12-16) brought every
   listing with one photo: a closet's list shows only the cover

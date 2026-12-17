@@ -63,24 +63,24 @@ export function saleCheckErrorMessage(code: string, marketplace: Marketplace): s
     case 'unreachable':
       return `Listora couldn't reach ${name}.`;
     case 'browser_unavailable':
-      return `Listora's browser didn't start. The problem is on Listora's side, not ${name}'s.`;
+      return `Listora had a problem of its own, not ${name}'s. It checks again soon.`;
     case 'stopped_for_check':
-      return `${name} wants you to complete a check in Listora on your iPhone.`;
+      return `${name} wants to check it's you. Keep the Listora app open and finish the check it shows.`;
     case 'aborted':
     case 'phone_stopped':
     case 'interrupted':
       return 'The check stopped before it finished.';
     case 'no_session':
-      return `Listora has no ${name} sign-in to check with.`;
+      return `Listora is signed out of ${name}. Link ${name} again in Link accounts.`;
     case 'automation_paced':
     case 'automation_busy':
-      return `Listora was busy in your ${name} account.`;
+      return `Listora was busy with something else on ${name}. It checks again soon.`;
     case 'captcha':
     case 'bot_check':
     case 'login_challenge':
     case 'session_rejected':
     case 'unexpected_page':
-      return `${name} asked Listora to sign in again.`;
+      return `${name} signed Listora out. Link ${name} again in Link accounts.`;
     case 'unsupported':
       return `Listora can't read ${name} sales yet.`;
     default:
@@ -115,8 +115,8 @@ export function saleCheckProblemNotification(
   return {
     accountId,
     category: SALE_CHECKS_CATEGORY,
-    title: `Open Listora to keep ${name} in sync`,
-    body: `Listora checks your ${name} sales from your iPhone. Open the app so a sale there is delisted everywhere else.`,
+    title: `Open Listora to check your ${name} sales`,
+    body: `Listora checks your ${name} sales while the app is open. Open it, so anything that sold there comes off your other shops.`,
     urgency: 'normal',
     threadId: `sale_checks:${problem.marketplace}`,
     data: { connectionId: problem.connectionId, marketplace: problem.marketplace },

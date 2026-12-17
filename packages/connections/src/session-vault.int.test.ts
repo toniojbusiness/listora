@@ -135,7 +135,7 @@ describe('SessionVault (real Postgres)', () => {
     expect(pushes.map((row) => row.payload)).toMatchObject([
       {
         category: 'connection_needs_attention',
-        title: 'Reconnect Mercari',
+        title: 'Link Mercari again',
         body: 'Mercari asked for a CAPTCHA.',
       },
     ]);

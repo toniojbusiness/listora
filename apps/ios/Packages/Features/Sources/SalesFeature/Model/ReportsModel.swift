@@ -144,6 +144,14 @@ final class ReportsModel {
         ) }
     }
 
+    /// Changes an expense she opened, then reads the year's report and list again. `nil` when it
+    /// went through, otherwise why not (nothing changed).
+    func changeExpense(id: String, to expense: ExpenseWrite) async -> String? {
+        await change { [service] () async throws(APIFailure) in
+            _ = try await service.changeExpense(id: id, to: expense)
+        }
+    }
+
     func deleteExpense(id: String) async -> String? {
         await change { [service] () async throws(APIFailure) in try await service.deleteExpense(id: id) }
     }

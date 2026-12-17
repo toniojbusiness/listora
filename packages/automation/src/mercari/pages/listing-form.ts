@@ -30,7 +30,7 @@ import {
 } from './common.ts';
 
 /**
- * Read on the captain's verified session (2026-10-27): the sell page is drawn by Mercari's
+ * Read on the owner's verified session (2026-10-27): the sell page is drawn by Mercari's
  * scripts with no form element; its parts are named by test ids. The category is a dialog of
  * rows level by level ("Men", "Tops", "T-shirts"); brand and size are searchable lists of
  * options; condition is a radio per Mercari condition id (1 New ... 5 Poor). Shipping starts on
@@ -73,7 +73,7 @@ export const LISTING_FORM = {
   price: 'input[data-testid="Price"]',
   /**
    * Smart Pricing (automatic price drops, which want a lowest price), on by default on some
-   * sellers' forms (seen on the captain's phone, 2026-10-27). Listora sets no automatic price
+   * sellers' forms (seen on the owner's phone, 2026-10-27). Listora sets no automatic price
    * drops, so it is switched off.
    */
   smartPricing: 'button[data-testid="SmartPricingButton"]',
@@ -109,7 +109,7 @@ export const LISTING_FORM = {
   /**
    * Mercari's own failure under the List button, there only once a List failed: "Your item could
    * not be listed due to an error. Please return to the Home screen and try listing the item
-   * again." (read on the captain's session, 2026-10-27, twice in a day of listing).
+   * again." (read on the owner's session, 2026-10-27, twice in a day of listing).
    */
   listingError: '[data-testid="ListingError"]',
 } as const;
@@ -202,7 +202,7 @@ async function smartPricingOff(page: PageDriver): Promise<void> {
   const shown = (await page.text(LISTING_FORM.smartPricing))?.trim().toUpperCase();
   if (shown !== 'ON') return;
   await page.click(LISTING_FORM.smartPricing);
-  // Some sellers' forms ask to confirm (seen on the captain's phone); others switch it off at
+  // Some sellers' forms ask to confirm (seen on the owner's phone); others switch it off at
   // once (seen on the Mac, 2026-10-27).
   const off = async (): Promise<boolean> =>
     (await page.text(LISTING_FORM.smartPricing))?.trim().toUpperCase() === 'OFF';
@@ -334,7 +334,7 @@ function brandKey(name: string): string {
 }
 
 /**
- * Picks the size. Read on the captain's session (2026-10-27): the list heads each of its parts
+ * Picks the size. Read on the owner's session (2026-10-27): the list heads each of its parts
  * (`Standard`, `Petite`, `Maternity`, `Tall`), and each option's label names its part and size
  * (`aria-label="Petite S (4-6)"`), so a size in a later part is picked by that label.
  */

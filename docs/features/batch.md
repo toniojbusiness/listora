@@ -171,14 +171,14 @@ always safe and is the item's Retry.
 `BatchView` lists the batch's items in haul order. An item shows its upload on the iPhone until
 the server has every photo, then the server's own `statusDisplay`, word for word:
 
-| State              | Label (tone)                                                                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `uploading`        | Uploading photos... (in progress)                                                                                                                   |
-| `preparing_photos` | Preparing photos (2 of 3)... (in progress)                                                                                                          |
-| `analyzing`        | Analyzing... (in progress)                                                                                                                          |
-| `ready_for_review` | Ready to review (action needed)                                                                                                                     |
-| `saved`            | Saved (success: the seller saved it)                                                                                                                |
-| `failed`           | Photo failed - replace it, Analysis failed - Retry, Couldn't start the analysis - Retry, or Paused - today's AI budget is used up (with the reason) |
+| State              | Label (tone)                                                                                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `uploading`        | Uploading photos... (in progress)                                                                                                                                      |
+| `preparing_photos` | Preparing photos (2 of 3)... (in progress)                                                                                                                             |
+| `analyzing`        | Analyzing... (in progress)                                                                                                                                             |
+| `ready_for_review` | Ready to review (action needed)                                                                                                                                        |
+| `saved`            | Saved (success: the seller saved it)                                                                                                                                   |
+| `failed`           | A photo didn't work. Replace it., The AI couldn't read it. Tap Retry., Couldn't start the AI. Tap Retry., or Paused: today's AI allowance is used up (with the reason) |
 
 Every state is worked out from the rows (the item, its photos, the analysis of its current photo
 set, the batch item) each time the batch is read (`describeBatchItem`), so it never disagrees with

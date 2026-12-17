@@ -165,15 +165,27 @@ describe('with no web origin configured (real Postgres)', () => {
       body: '{"status":"ok"}',
     });
     expect(await send('GET', '/v1/no-such-thing', BROWSER_HEADERS)).toEqual(
-      errorAnswer(404, 'not_found', 'There is no such endpoint.'),
+      errorAnswer(
+        404,
+        'not_found',
+        "The app asked for something Listora doesn't have. Close the app, open it again, and try once more.",
+      ),
     );
     expect(await send('GET', '/storage/public/no-such-photo.jpg', BROWSER_HEADERS)).toEqual(
-      errorAnswer(404, 'not_found', 'Object was not found.'),
+      errorAnswer(
+        404,
+        'not_found',
+        "Listora can't find that file. It may have been removed. Go back and pull down to refresh.",
+      ),
     );
   });
 
   it('has no answer for a browser’s preflight, from any origin, as before', async () => {
-    const noEndpoint = errorAnswer(404, 'not_found', 'There is no such endpoint.');
+    const noEndpoint = errorAnswer(
+      404,
+      'not_found',
+      "The app asked for something Listora doesn't have. Close the app, open it again, and try once more.",
+    );
     for (const url of ['/v1/items', `/v1/items/${NO_SUCH_ID}`, '/health/live', '/no-such-thing']) {
       const preflight = await send('OPTIONS', url, {
         ...BROWSER_HEADERS,

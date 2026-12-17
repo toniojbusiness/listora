@@ -41,6 +41,9 @@ public struct TodayView<Settings: View>: View {
                 .background(Palette.background)
                 .navigationTitle("Today")
                 .toolbar {
+                    if model.phase != .signedOut, let scanButton = environment.scanButton {
+                        ToolbarItem(placement: .topBarLeading) { scanButton() }
+                    }
                     if model.phase != .signedOut, let syncButton = environment.syncButton {
                         ToolbarItem(placement: .topBarTrailing) { syncButton() }
                     }
@@ -101,7 +104,7 @@ public struct TodayView<Settings: View>: View {
             EmptyStateView(
                 systemImage: "sun.max",
                 title: "Sign in to see your day",
-                message: "Today shows what needs you, like what to ship and what to delist, "
+                message: "Today shows what needs you, like what to ship and which listings to end, "
                     + "and how this week's sales are going.",
                 action: .init("Sign in", systemImage: "person.crop.circle", handler: environment.onSignIn),
             )
@@ -121,7 +124,7 @@ public struct TodayView<Settings: View>: View {
                     systemImage: "checkmark.circle",
                     tone: .success,
                     title: "You're all caught up",
-                    message: "Nothing needs you right now. Items to ship, delists, and listings "
+                    message: "Nothing needs you right now. Items to ship, listings to end, and listings "
                         + "that could use a nudge show up here.",
                     action: onAddItem.map { .init("Add an item", systemImage: "camera.fill", handler: $0) },
                 )

@@ -20,8 +20,10 @@ import {
 
 describe('activity words', () => {
   it('names each marketplace action as the seller would', () => {
-    expect(operationTitle('end', 'auto_delist', 'depop')).toBe('Delist on Depop after the sale');
-    expect(operationTitle('end', 'user', 'ebay')).toBe('End on eBay');
+    expect(operationTitle('end', 'auto_delist', 'depop')).toBe(
+      'End the Depop listing after the sale',
+    );
+    expect(operationTitle('end', 'user', 'ebay')).toBe('End the eBay listing');
     expect(operationTitle('price', 'user', 'mercari')).toBe('Change the price on Mercari');
   });
 
@@ -73,14 +75,14 @@ describe('activity words', () => {
       saleCheckTitle({ kind: 'scheduled', outcome: 'succeeded', marketplace: 'mercari' }),
     ).toBe('Checked Mercari for sales');
     expect(saleCheckDetail({ ...check, kind: 'scheduled', outcome: 'succeeded' })).toBe(
-      'Saw 1 sold order on your iPhone, none new.',
+      'Saw 1 sold order in the Listora app, none new.',
     );
     expect(saleCheckTitle({ kind: 'history', outcome: 'succeeded', marketplace: 'depop' })).toBe(
       'Read your Depop sold history',
     );
     expect(
       saleCheckDetail({ ...check, kind: 'history', outcome: 'succeeded', orders_seen: 11 }),
-    ).toBe('Saw 11 sold orders on your iPhone. Nothing was changed.');
+    ).toBe('Saw 11 sold orders in the Listora app. Nothing was changed.');
     expect(
       saleCheckDetail({
         ...check,
@@ -107,7 +109,7 @@ describe('activity words', () => {
       'A Depop listing you marked as sold, seen by a sale check',
     );
     expect(soldElsewhereDetail('processed', null)).toBe(
-      'Brought in as sold, with no sale: Listora knows no price for it.',
+      'Imported as sold, with no sale: Listora knows no price for it.',
     );
     expect(soldElsewhereDetail('ignored', 'Listora already has this listing.')).toBe(
       'Listora already has this listing.',
@@ -122,6 +124,38 @@ describe('activity words', () => {
     );
     expect(itemChangeTitle('listing.linked', {})).toBe('Linked to an existing listing');
     expect(itemChangeTitle('item.price_tagged', {})).toBe('Item price tagged');
+  });
+
+  it('words a corrected figure of a sale with what it was and what it is now', () => {
+    const corrected = (changes: Record<string, string | number | null>) =>
+      itemChangeTitle('item.sale_corrected', { saleId: 'sale-1', ...changes });
+    expect(corrected({ figure: 'sale_price', was: 4500, is: 4200 })).toBe(
+      'You changed what it sold for from $45.00 to $42.00',
+    );
+    expect(corrected({ figure: 'shipping_charged', was: 0, is: 599 })).toBe(
+      'You changed the shipping the buyer paid from $0.00 to $5.99',
+    );
+    expect(corrected({ figure: 'fees', was: 194, is: 210 })).toBe(
+      'You changed the fees from $1.94 to $2.10',
+    );
+    // A label cost never recorded before is set, not changed.
+    expect(corrected({ figure: 'shipping_cost', was: null, is: 525 })).toBe(
+      'You set the label cost to $5.25',
+    );
+    expect(
+      corrected({
+        figure: 'sold_at',
+        was: '2026-12-04T02:00:00.000Z',
+        is: '2026-12-06T02:00:00.000Z',
+        wasDay: '2026-12-03',
+        isDay: '2026-12-05',
+      }),
+    ).toBe('You changed the day it sold from Dec 3, 2026 to Dec 5, 2026');
+    expect(corrected({ figure: 'marketplace', was: 'depop', is: 'poshmark' })).toBe(
+      'You changed where it sold from Depop to Poshmark',
+    );
+    // A figure this build does not know is still said, without its values.
+    expect(corrected({ figure: 'tax', was: 1, is: 2 })).toBe('You corrected the sale');
   });
 
   it('formats money and times', () => {

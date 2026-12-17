@@ -44,7 +44,7 @@ export interface CandidateFacts {
 }
 
 const POINTS: Readonly<Record<MatchReason, string>> = {
-  sku: 'Its code line names this item',
+  sku: "This listing has this item's code",
   photo_and_title: 'A photo and the title look the same',
   photo: 'A photo looks the same',
   title: 'The title is the same or nearly',
@@ -67,37 +67,37 @@ export function candidateWhy(facts: CandidateFacts): string {
   const points =
     other === undefined
       ? POINTS[facts.reason]
-      : `It looks the same, but its own listing says ${other.item}, not ${other.listing}`;
+      : `It looks the same, but this item's listing says ${other.item} and this one ${other.listing}`;
   if (facts.soldListing && facts.soldElsewhere === true) {
     // No sale to record: the listing joins the item, and what follows depends on the item.
     const marked = `${points}. You marked this ${name} listing as sold.`;
     switch (facts.standing) {
       case 'sold':
-        return `${marked} It already sold. Choose it if this is the same garment.`;
+        return `${marked} This item is sold in Listora too. Tap it if this is the same garment.`;
       // It got a listing there since she was asked: this one is an earlier listing of it.
       case 'listed_there':
       case 'unseen':
-        return `${marked} It has a ${name} listing now, so tap Don't import if this is an earlier listing of it.`;
+        return `${marked} This item has a newer ${name} listing. If this is an older listing of the same garment, tap Don't import.`;
       case 'free':
-        return `${marked} Choose it if this is the same garment, and Listora asks you where it sold.`;
+        return `${marked} Tap it if this is the same garment, and Listora asks you where it sold.`;
     }
   }
   if (facts.soldListing) {
     return facts.readOnly
-      ? `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. ${name} is read only, so end its other listings yourself.`
-      : `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. It ends no other listing: a task asks you first.`;
+      ? `${points}. This ${name} listing sold. Tap it to record the sale on this item. ${name} is set to Read only, so end its other listings yourself.`
+      : `${points}. This ${name} listing sold. Tap it to record the sale on this item. No other listing is ended: a task asks you first.`;
   }
   switch (facts.standing) {
     case 'sold':
       return facts.readOnly
-        ? `${points}. It already sold. Choose it if this is the same garment, and end this listing yourself: ${name} is read only.`
-        : `${points}. It already sold. Choose it if this is the same garment. The listing stays for sale: a task asks you whether to end it.`;
+        ? `${points}. This item already sold. Tap it if it's the same garment, then end this listing yourself: ${name} is on Read only.`
+        : `${points}. This item already sold. Tap it if it's the same garment. The listing stays for sale: a task asks whether to end it.`;
     case 'listed_there':
-      return `${points}. It already has a ${name} listing that is still up.`;
+      return `${points}. But this item already has a ${name} listing for sale. If this is a second listing of it, tap Don't import.`;
     case 'unseen':
-      return `${points}. Listora is checking whether its ${name} listing is gone, so it can't join this one yet.`;
+      return `${points}. Listora is still checking whether this item's earlier ${name} listing is gone. Answer this a little later.`;
     case 'free':
-      return `${points}. Choose it if this is the same garment: the listing joins it. Nothing changes on ${name}.`;
+      return `${points}. Tap it if this is the same garment. Nothing changes on ${name}.`;
   }
 }
 
@@ -128,24 +128,24 @@ export function doubleWhy(facts: DoubleFacts): string {
   const points = POINTS[facts.reason];
   if (facts.review === true) {
     // Asked once more: what yes keeps, what no gives back, and that neither touches the shop.
-    return `You said this ${name} listing is this item. Choose it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on ${name}.`;
+    return `You said this ${name} listing is this item. Tap it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on ${name}.`;
   }
   if (facts.soldListing) {
     const marked = `${points}. You marked this ${name} listing as sold.`;
     return facts.standing === 'sold'
-      ? `${marked} This item sold too. Choose it if they are one garment: Listora counts it once. Nothing changes on your shops.`
-      : `${marked} Choose it if they are one garment: Listora makes them one item and asks you where it sold.`;
+      ? `${marked} This item sold too. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.`
+      : `${marked} Tap it if they are one garment. Listora makes them one item and asks you where it sold.`;
   }
   switch (facts.standing) {
     case 'sold':
       return facts.readOnly
-        ? `${points}. It already sold. Choose it if this ${name} listing is the same garment, and end the listing yourself: ${name} is read only.`
-        : `${points}. It already sold. Choose it if this ${name} listing is the same garment. It stays for sale: a task asks you whether to end it.`;
+        ? `${points}. This item already sold. Tap it if this ${name} listing is the same garment, then end the listing yourself: ${name} is set to Read only.`
+        : `${points}. This item already sold. Tap it if this ${name} listing is the same garment. The listing stays for sale: a task asks whether to end it.`;
     case 'listed_there':
     case 'unseen':
-      return `${points}. It has a ${name} listing of its own, so tap It's a different item.`;
+      return `${points}. But this item has a ${name} listing of its own, so tap It's a different item.`;
     case 'free':
-      return `${points}. Choose it if they are one garment: Listora makes them one item, and this listing stays for sale on ${name}.`;
+      return `${points}. Listora has this ${name} listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on ${name}.`;
   }
 }
 

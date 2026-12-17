@@ -140,7 +140,7 @@ export function validateDepopAutomationPayload(payload: DepopAutomationPayload):
     issue(
       'variant.description',
       'too_long',
-      `${NAME} descriptions, hashtags included, can be at most ${String(textMax)} characters here (Listora adds a SKU line to the ${String(DEPOP_LIMITS.descriptionLength)} ${NAME} allows).`,
+      `${NAME} descriptions, hashtags included, can be at most ${String(textMax)} characters here (Listora adds a line with the item's code to the ${String(DEPOP_LIMITS.descriptionLength)} ${NAME} allows).`,
     );
   }
   if (DEPOP_EMAIL_ADDRESS.test(text)) {

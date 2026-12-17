@@ -20,6 +20,8 @@ export {
   STANDING_SALE_STATUSES,
 } from './lifecycle.ts';
 export type { SaleAction, SaleChange, SaleChangeResult } from './lifecycle.ts';
+export { CORRECTED_FEES_DESCRIPTION, correctSale, SaleCorrectionRefused } from './correct.ts';
+export type { SaleCorrection, SaleCorrectionResult, SaleFigureChange } from './correct.ts';
 export { saleMoney, splitByWeight } from './money.ts';
 export { SALE_CLIENT_ID, SOLD_FOR_CLIENT, SOLD_ITEM_COST } from './sold-item-cost.ts';
 export { listingSoldUnrecorded } from './sold-listing.ts';

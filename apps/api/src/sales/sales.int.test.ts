@@ -115,7 +115,10 @@ describe('the sales feed (real Postgres)', () => {
       itemId,
       soldOn: 'ebay',
       status: 'in_progress',
-      statusDisplay: { tone: 'in_progress', label: 'Delisting on Mercari and Poshmark...' },
+      statusDisplay: {
+        tone: 'in_progress',
+        label: 'Ending the listing on Mercari and Poshmark...',
+      },
       escalated: false,
     });
     expect(run?.results).toEqual([
@@ -124,7 +127,7 @@ describe('the sales feed (real Postgres)', () => {
         marketplace: 'mercari',
         mode: 'assisted',
         state: 'pending',
-        statusDisplay: { tone: 'in_progress', label: 'Delisting...' },
+        statusDisplay: { tone: 'in_progress', label: 'Ending the listing...' },
         attempt: 0,
         maxAttempts: 7,
       }),

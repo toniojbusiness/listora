@@ -41,7 +41,7 @@ Code:
   and for Vinted, which never runs there ([vinted.md](vinted.md)),
   true for eBay (`AUTOMATION_<MARKETPLACE>_CLOUD_ALLOWED` changes it, so a marketplace can go back
   to the cloud without an app update). The connection's `execution.cloudAllowed` carries it, with
-  `cloudBlockedReason` ("Depop blocks cloud servers, so Listora runs it from your phone") while
+  `cloudBlockedReason` ("Depop only lets Listora in from your own device, so Listora works there while the app is open") while
   it is false. The app then offers no "Run in the cloud" and shows that reason, and the API
   refuses a move to the cloud with `409 marketplace_action_unavailable`. A connection already in
   the cloud can still move to the phone.
@@ -167,7 +167,7 @@ iPhone...` while its check waits for the phone (saying so when it tries again af
    on its own backoff. Without that answer the next claim would cancel the run as stopped and
    hand the same work straight back, over and over, with nothing finishing.
 6. **Waiting too long.** An operation that waits for the phone longer than 24 hours fails with
-   `phone_unavailable` and a Retry. Until then its status says what the seller can do: "Delisting... open
+   `phone_unavailable` and a Retry. Until then its status says what the seller can do: "Ending the listing... open
    Listora on your iPhone", with a detail asking them to open it (how long it waited is not shown).
 
 ## The phone runtime
@@ -277,7 +277,7 @@ photos, and hands checks to the seller. Every rule stays in the runtime.
   ([sync.md](sync.md#while-the-app-stays-open)): each of the app's waits notes its time on the
   device, which is how the worker knows the app is open.
 - **A push.** A sale whose delists run on the phone sends a visible, time-sensitive notification
-  that says what sold and "Tap to delist it on Depop from your iPhone."; tapping it opens the app,
+  that says what sold and "Tap to open Listora, so it can end the listing on Depop."; tapping it opens the app,
   which runs the delists. The same notification also asks iOS to wake the app
   (`content-available`), and the worker's watch sends a background push for work that waits,
   at most every 15 minutes per account. iOS throttles and may drop both, so nothing depends on
@@ -291,7 +291,7 @@ run ends claims its next work at once. Signed out, it runs nothing.
 
 ## Speed
 
-Measured on the captain's phone runs (the `phone call answered` step times, 2026-10-26): a Depop
+Measured on the owner's phone runs (the `phone call answered` step times, 2026-10-26): a Depop
 delist was its End (about 8 s), a read-back after the pause between sessions (5 to 20 s then),
 and the confirming read 30 to 40 s later (the engine's check 15 s on, the handover, the app's
 next look, the pause again); a listing spent most of its minute in pacing (0.8 to 2.5 s before
@@ -315,7 +315,7 @@ marketplaces ran one after another. What makes them fast now:
 The targets: a delist about 15 s after the app opens, a listing 45 to 60 s per marketplace, every
 marketplace at once.
 
-On the captain's iPhone (2026-10-27, a Shaka Wear tee, from the tap to the marketplace's
+On the owner's iPhone (2026-10-27, a Shaka Wear tee, from the tap to the marketplace's
 confirmed read-back): a listing took 32 s on Depop (about 61 s before), 29 s on Mercari (36 s),
 and 44 s on Poshmark (about 2 minutes under its review before); End all ended all three side by
 side in 11 to 13 s.

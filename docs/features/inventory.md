@@ -17,7 +17,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   and the choice is kept on the iPhone (`InventoryLayout`). Search goes over the client code, the
   system code, title, brand, and keywords. The quick filters above the list (`InventoryFilter`, kept under the search field
   on the screen's background, so items scroll out of sight beneath them) are one tap each: All, Needs
-  you, Drafts, Ready to list, Listed, Sold (sold, delisting, or shipped), and Archived (an item
+  you, Drafts, Ready to list, Listed, Sold (sold, ending its other listings, or shipped), and Hidden (the server's `archived`; an item
   given back to its client is under none of Drafts, Ready to list, and Listed, and reads
   "Returned Mar 1" in place of its status: it is not stock,
   [pickups.md](pickups.md#a-returned-item-is-not-stock)); the filter
@@ -115,6 +115,19 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   reviewing one marketplace's version first). "List it now" on the review flow's Saved screen
   opens the new item in Inventory with it open (`ItemReviewOutcome.saved(listNow:)`,
   `AddItemEnvironment.onListItem`).
+- **Edit** (the item screen's bar, for an item that is not a draft): the item's title and
+  description, its details, condition, and flaws, its measurements, its list price, the price
+  price drops stop at ("Don't sell below"), its cost, and where and the day it was bought, each
+  changed in place as on the review, with Save and Cancel
+  (`ItemEditing`, and the review feature's `ItemEditModel` and `ItemEditView` through
+  `InventoryEnvironment.editScreen`). Save sends only what she changed, on the version she read
+  (`replaceItem`); a change made elsewhere meanwhile is read and hers applied on top of it once.
+  A change here is Listora's only: while the item is for sale on a shop the form says that its
+  listings keep the title, text, and price they have there, and that a shop's price is changed
+  on that shop's card. The cost and the day of an item in a haul are the haul's and have no
+  field. A price to stop at that is above the list price (set too high, or left behind by a
+  lowered list price) is said under its field and Save stays off, since the server refuses it.
+  A draft has no Edit: it is reviewed.
 - **Item screen**: photos, title, SKU, status, list price; one row per marketplace (eBay, Depop,
   Poshmark, Mercari) with the listing's `statusDisplay`, how Listora works with that marketplace
   ("Listora does it for you through eBay", "... in your linked Poshmark account", or "You finish
@@ -150,7 +163,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   task") creates the draft listing (`createListing`, or `replaceListingDraft` for a draft a
   refused publish left) and publishes it (`publishListing`); a refusal (`422`, for example "eBay
   needs at least one photo.") stays on the review with the message.
-- **Assisted listings**: a listing waiting on the seller ("Action needed - list on Poshmark") has
+- **Assisted listings**: a listing waiting on the seller ("Your turn: list it on Poshmark") has
   "Open task", which opens its task; Retry after a dismissed task makes a new one.
 - **Changes**: Change price, End listing (sold elsewhere, or no longer available), Relist, and
   Check status each queue one operation. Retry re-queues the failed operation
@@ -172,10 +185,10 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
 ## Never show success the server has not confirmed
 
 - Every status the app shows is the server's `statusDisplay` label, unchanged ("Active
-  (confirmed by eBay)", "Delisting...", "Delist failed - Retry", "Checking...",
-  "Action needed - delist on Poshmark", "Done (you confirmed)"). The app never sets a status
+  (confirmed by eBay)", "Ending the listing...", "Couldn't end the listing. Tap Retry.", "Checking...",
+  "Your turn: end the listing on Poshmark", "Done (you confirmed)"). The app never sets a status
   itself: after an action it reads the item back and shows what the server says, which is
-  "Publishing..." or "Delisting..." until the engine has verified the change on the marketplace.
+  "Listing it..." or "Ending the listing..." until the engine has verified the change on the marketplace.
 - **Live updates.** While any listing's newest operation is unfinished (queued, running,
   retrying, verifying), the item screen reads the item again every second; for a retry it waits
   until the retry is due, at most 15 seconds. Polling stops when the screen goes away.
@@ -227,8 +240,8 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
 - **Control endpoint** (`packages/e2e/src/control.ts`, `LISTORA_E2E_CONTROL_URL`): UI tests seed a
   ready-to-list item (`POST /items`) and make the fake eBay fail the next matching request
   (`POST /ebay/faults`, `DELETE /ebay/faults`). Local only; the app never calls it.
-- `ListingFlowUITests` drives inventory → item → List → publish to "Active (confirmed by eBay)",
-  a price change, an injected delist refusal to "Delist failed - Retry", Retry to "Delisted
+- `ListingFlowUITests` drives inventory → item → List → publish to "For sale (confirmed by eBay)",
+  a price change, an injected delist refusal to "Couldn't end the listing. Tap Retry.", Retry to "Ended
   (confirmed by eBay)", and search by SKU. `ReviewFlowUITests` ends in the Inventory tab, where the
   item it saved is listed. `apps/api/src/listings/actions.int.test.ts` runs the same flow against
   the API with a real operation worker and the fake eBay.

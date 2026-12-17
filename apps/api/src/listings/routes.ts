@@ -11,6 +11,7 @@ import type { FastifyInstance } from 'fastify';
 import { writeAudit } from '../audit.ts';
 import { contractRoute } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
+import { ITEM_STANDS } from '../item-words.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import { changedDetails, detailsFromRow } from '../items/details.ts';
 import { findItem, lockItem } from '../items/repository.ts';
@@ -108,7 +109,7 @@ async function assertNotLinked(
   if (existing) {
     throw new ApiError(
       'already_exists',
-      `This ${marketplaceName(identity.marketplace)} listing is already linked to ${existing.clientCode ?? 'an item'}.`,
+      `This ${marketplaceName(identity.marketplace)} listing already belongs to ${existing.clientCode ?? 'another item'} in Listora.`,
     );
   }
 }
@@ -127,7 +128,7 @@ async function linkListing(
   if (!LINKABLE_ITEM_STATUSES.has(item.status)) {
     throw new ApiError(
       'invalid_state_transition',
-      `${item.client_code ?? 'This item'} is ${item.status.replaceAll('_', ' ')}, so a listing cannot be linked to it.`,
+      `${item.client_code ?? 'This item'} is ${ITEM_STANDS[item.status]}, so a listing can't be added to it.`,
     );
   }
   await assertNotLinked(trx, tenant, identity);
@@ -135,7 +136,7 @@ async function linkListing(
   if (await hasLiveListingOn(trx, tenant, item.id, identity.marketplace)) {
     throw new ApiError(
       'already_exists',
-      `${item.client_code ?? 'This item'} already has a live ${name} listing.`,
+      `${item.client_code ?? 'This item'} already has a ${name} listing that is for sale.`,
     );
   }
 
@@ -147,7 +148,7 @@ async function linkListing(
     if (isPgError(error, PG_ERROR.uniqueViolation)) {
       throw new ApiError(
         'already_exists',
-        `This ${name} listing was just linked. Reload and check.`,
+        `This ${name} listing was just added to an item. Pull down to refresh, then look again.`,
         {
           cause: error,
         },
@@ -190,7 +191,7 @@ async function insertImportedItem(
     if (error instanceof SkuAllocationError) {
       throw new ApiError(
         'invalid_state_transition',
-        'This account has used all of its SKU numbers.',
+        'Listora has run out of item numbers for this account. Tell us through Help and contact in Settings.',
         {
           cause: error,
         },

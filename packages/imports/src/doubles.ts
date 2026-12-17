@@ -571,7 +571,10 @@ export async function answerDoubleQuestion(
   }
   const asked = (entry.candidates as { itemId?: unknown }[]).map((candidate) => candidate.itemId);
   if (!asked.includes(answer.itemId)) {
-    throw new AnswerRefusedError('not_a_candidate', 'Choose one of the items Listora asked about.');
+    throw new AnswerRefusedError(
+      'not_a_candidate',
+      'Tap one of the items shown under this listing.',
+    );
   }
   const listingId = await joinSecondCopy(trx, {
     accountId,
@@ -888,7 +891,10 @@ async function joinSecondCopy(
     second.status === 'archived' ||
     firstId === secondId
   ) {
-    throw new AnswerRefusedError('not_a_candidate', 'That item is no longer in Listora.');
+    throw new AnswerRefusedError(
+      'not_a_candidate',
+      "That item is no longer in Listora. Tap another one, or tap It's a different item.",
+    );
   }
   const sold = await trx
     .selectFrom('sale_item')
@@ -899,7 +905,7 @@ async function joinSecondCopy(
   if (sold !== undefined) {
     throw new AnswerRefusedError(
       'listed_there',
-      "This listing sold since Listora asked, so its sale stays on its own item. Tap It's a different item, and end the other listing yourself if it is the same garment.",
+      "This listing sold after Listora asked, so its sale stays on its own item. Tap It's a different item. If it is the same garment, end the other listing yourself.",
     );
   }
   const listings = await trx
@@ -922,11 +928,41 @@ async function joinSecondCopy(
     if (busy !== undefined) {
       throw new AnswerRefusedError(
         'listed_there',
-        'Listora is still changing this listing. Answer again in a moment.',
+        'Listora is still working on this listing. Answer again in a minute.',
       );
     }
   }
   const live = listings.filter((listing) => !NOT_LIVE.includes(listing.status));
+  if (live.length > 0 && second.client_code !== null) {
+    // The first item's listing there that Listora holds without its id on the shop, under the
+    // very code the second copy was made with, is this same listing: it went up by hand, and
+    // the second copy was made when the shop's listing was read. Her "same item" says so, so
+    // that record is closed and the listing with the shop's id takes its place. Nothing on the
+    // shop changes.
+    await trx
+      .updateTable('marketplace_listing')
+      .set({ status: 'ended', ended_at: sql<Date>`now()` })
+      .where('account_id', '=', accountId)
+      .where('item_id', '=', firstId)
+      .where('marketplace', 'in', [...new Set(live.map((listing) => listing.marketplace))])
+      .where('status', 'in', ['active', 'unknown'])
+      .where('external_listing_id', 'is', null)
+      .where('pending_external_listing_id', 'is', null)
+      .where('external_sku', '=', second.client_code)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('marketplace_operation as operation')
+              .select('operation.id')
+              .whereRef('operation.account_id', '=', 'marketplace_listing.account_id')
+              .whereRef('operation.listing_id', '=', 'marketplace_listing.id')
+              .where('operation.status', 'in', [...UNFINISHED_STATUSES]),
+          ),
+        ),
+      )
+      .execute();
+  }
   if (live.length > 0) {
     // An item has one live listing per marketplace.
     const taken = await trx
@@ -941,7 +977,7 @@ async function joinSecondCopy(
       const name = MARKETPLACE_NAMES[taken.marketplace];
       throw new AnswerRefusedError(
         'listed_there',
-        `That item already has a ${name} listing that is still up, and an item has one listing on ${name}. If this is another garment, tap It's a different item.`,
+        `That item already has a ${name} listing that is still for sale, and an item can have only one ${name} listing. If this is another garment, tap It's a different item.`,
       );
     }
   }

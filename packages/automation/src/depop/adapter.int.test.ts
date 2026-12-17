@@ -31,6 +31,7 @@ import {
   type FakeDepopSiteFault,
   type FakeDepopSiteOptions,
 } from './fake/fake-depop-site.ts';
+import type { FillWaits } from './pages/listing-form.ts';
 import type { DepopAutomationPayload } from './payload.ts';
 
 const connection = { id: 'connection-depop', mode: 'automation', status: 'connected' } as const;
@@ -43,7 +44,8 @@ describe('Depop automation adapter on the fake Depop site', () => {
   let adapter: ReturnType<typeof createDepopAutomationAdapter>;
   let sequence = 0;
 
-  function adapterOn(fake: FakeDepopSite, photosWaitMs?: number) {
+  /** The form is looked at again after a short while here, so the suite stays quick. */
+  function adapterOn(fake: FakeDepopSite, waits: FillWaits = {}) {
     const profile = { ...automationProfile('depop'), pacing: QUICK_PACING };
     const own = new FakeSiteSessions(fake, runner, standInProfile(profile, fake.url));
     return {
@@ -54,7 +56,7 @@ describe('Depop automation adapter on the fake Depop site', () => {
         sessions: own,
         photos: stubPhotos,
         logger: silentLogger,
-        ...(photosWaitMs === undefined ? {} : { photosWaitMs }),
+        waits: { settleMs: 150, ...waits },
       }),
     };
   }
@@ -599,7 +601,7 @@ describe('Depop automation adapter on the fake Depop site', () => {
       expect(await adapter.healthCheck(ctx())).toMatchObject({
         status: 'reauth_required',
         code: 'captcha',
-        message: expect.stringContaining('never solves') as unknown,
+        message: expect.stringContaining('never answers that for you') as unknown,
       });
     });
 
@@ -610,19 +612,35 @@ describe('Depop automation adapter on the fake Depop site', () => {
     });
   });
 
-  it('posts once more on its own when Depop marks a field without saying why, then names it', async () => {
+  it('fills the form again and posts once more in the same run when Depop marks a field without saying why', async () => {
     // A seller's bulk listing (2026-11-05 and -07): Depop marked a field on Post with no word of
     // why, on a form Listora's check passed, and took the same content a minute later.
     const ref = newRef();
     inject('form', { type: 'marks_on_post', field: 'photos', words: null });
+    expect(await adapter.execute(request('create', ref), ctx())).toMatchObject({
+      type: 'confirmed',
+      excerpt: {
+        steps: expect.arrayContaining([
+          'post',
+          'fill in the listing again',
+          'post again',
+        ]) as unknown,
+      },
+    });
+    expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(1);
+  });
+
+  it('tries again later when Depop marks a field twice in one run without saying why, then names it', async () => {
+    const ref = newRef();
+    inject('form', { type: 'marks_on_post', field: 'photos', words: null, times: 2 });
     expect(await adapter.execute(request('create', ref), ctx())).toMatchObject({
       type: 'transient',
       code: 'form_not_ready',
       message: expect.stringContaining('Depop marked the photos when Listora posted') as string,
     });
     expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(0);
-    // Marked again on the next attempt: a failure with a Retry, naming the field.
-    inject('form', { type: 'marks_on_post', field: 'description', words: null });
+    // Marked twice again on the next attempt: a failure with a Retry, naming the field.
+    inject('form', { type: 'marks_on_post', field: 'description', words: null, times: 2 });
     expect(await adapter.execute(request('create', ref, { attempt: 2 }), ctx())).toMatchObject({
       type: 'rejected',
       code: 'form_refused',
@@ -636,6 +654,24 @@ describe('Depop automation adapter on the fake Depop site', () => {
       type: 'confirmed',
     });
     expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(1);
+  });
+
+  it('fills the description again when the form loses it, and posts it to the letter', async () => {
+    // 8 of the 18 real sell forms recorded on 2026-10-27 lost the description as soon as it
+    // was filled; Depop then refuses the Post with "Description: This field is required".
+    const content = sampleListingContent({
+      variant: { description: 'Trucker jacket.\nTwo lines, kept as typed.', hashtags: ['denim'] },
+    });
+    const ref = newRef();
+    inject('form', { type: 'description_lost' });
+    expect(await adapter.execute(request('create', ref, { content }), ctx())).toMatchObject({
+      type: 'confirmed',
+    });
+    expect(site.productsWithSku(ref.externalSku ?? '')).toMatchObject([
+      {
+        description: `Trucker jacket.\nTwo lines, kept as typed.\n\nSKU: ${ref.externalSku ?? ''}\n\n#denim`,
+      },
+    ]);
   });
 
   it("says what to fix when Depop explains the field it marked, in Depop's words", async () => {
@@ -661,7 +697,7 @@ describe('Depop automation adapter on the fake Depop site', () => {
 
   it('adds the photos once more on a fresh form when Depop never shows them, then posts', async () => {
     // 2026-11-07: the form showed 0 of 6 photos after 30 seconds, and the next try went through.
-    const quick = adapterOn(site, 1_500).adapter;
+    const quick = adapterOn(site, { photosMs: 1_500 }).adapter;
     const ref = newRef();
     site.inject({ action: 'form', fault: { type: 'photos_stall' } });
     expect(await quick.execute(request('create', ref), ctx())).toMatchObject({
@@ -716,7 +752,9 @@ describe('Depop automation adapter on the fake Depop site', () => {
     const { ref } = await create();
     // The product's page and the API's read of it, both redesigned.
     site.inject({ action: 'read', fault: { type: 'redesigned' }, times: 2 });
-    await expect(adapter.readListing(ref, ctx())).rejects.toThrow('element_missing');
+    await expect(adapter.readListing(ref, ctx())).rejects.toMatchObject({
+      code: 'element_missing',
+    });
   });
 
   it("reads the seller's listings for sale a page at a time, with what an import needs", async () => {
@@ -1078,7 +1116,9 @@ describe('Depop automation adapter on the fake Depop site', () => {
     await withSite({}, async (fake, own) => {
       fake.sell(fake.seed({ description: 'Tote bag.', priceCents: 5000 }));
       fake.inject({ action: 'receipts', fault: { type: 'redesigned' } });
-      await expect(own.listOrdersSince(null, ctx())).rejects.toThrow('element_missing');
+      await expect(own.listOrdersSince(null, ctx())).rejects.toMatchObject({
+        code: 'element_missing',
+      });
     });
   });
 });

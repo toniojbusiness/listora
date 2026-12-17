@@ -64,6 +64,8 @@ public struct AppDependencies {
     public let gettingStarted: GettingStartedModel
     /// Pack check: the to-ship list, label scans, stickers, and slips (docs/features/pack-check.md).
     public let packCheck: PackCheckEnvironment
+    /// Scan a sticker: the one scanner Today, Inventory, and a sticker's link open.
+    public let stickerScanning = StickerScanning()
     /// Sync now, the pull to refresh, and the sync on opening the app, with its indicator
     /// (docs/features/sync.md).
     public let sync: SyncModel
@@ -127,6 +129,7 @@ public struct AppDependencies {
         marketplaces = Self.makeMarketplaces(apiClient, accessTokens, phone)
         linkAccounts = Self.makeLinkAccounts(apiClient, phone, configuration)
         today = Self.makeToday(apiClient, accessTokens, (inventory, sales), marketplaces, showSignIn)
+        stickerScanning.attach(to: inventory, today)
         settings = SettingsModels(apiClient, accessTokens, signIn, phone, profileDirectory, launchOptions)
         sync = Self.makeSync(apiClient, accessTokens, phone, (today, sales), linkAccounts)
         gettingStarted = GettingStartedModel(defaults: defaults, showsNow: launchOptions.showsGettingStarted)
@@ -305,6 +308,7 @@ extension AppDependencies {
         packCheck.attach(to: inventory)
         packCheck.attach(to: review)
         inventory.reviewScreen = { request, onFinished in AnyView(review.flow(for: request, onFinished: onFinished)) }
+        inventory.editScreen = { itemID, onFinished in AnyView(review.editor(forItem: itemID, onFinished: onFinished)) }
         review.clientItemSheet = { item in inventory.clientItemSheet?(item) }
         inventory.phoneProgress = phone.runner
     }

@@ -22,7 +22,7 @@ export function identityFromUrl(url: string, field = 'url'): ListingIdentity {
             message: `is a ${marketplaceName(parsed.marketplace)} page but not a single listing`,
           },
         ],
-        `This is not a ${marketplaceName(parsed.marketplace)} listing. Share the listing itself.`,
+        `This link doesn't open one ${marketplaceName(parsed.marketplace)} listing. Open the listing in ${marketplaceName(parsed.marketplace)} and share that page.`,
       );
     case 'unsupported':
       throw validationFailed(
