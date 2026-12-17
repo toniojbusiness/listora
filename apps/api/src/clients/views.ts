@@ -65,17 +65,30 @@ export function clientView(
 
 /**
  * What a client's page says beside a next code that is not the first one looked at: the codes
- * from there up to it are all in use (on an item, or still carried by a listing), so they were
- * passed over. Nothing to say when the first code was free.
+ * from there up to it are all in use, so they were passed over, and the sentence says by what.
+ * When no item has any of them, they are only the code line of listings on her shops, which
+ * she can change there. Nothing to say when the first code was free. The words are the
+ * seller's (docs/features/wording.md): code, item, listing, shop.
  */
 export function nextCodeNote(letters: string, next: NextClientCode): string | undefined {
   const number = next.code === undefined ? undefined : parseClientCode(next.code)?.number;
   if (next.code === undefined || number === undefined || number <= next.from) return undefined;
   const first = formatClientCode(letters, next.from);
   const last = formatClientCode(letters, number - 1);
-  return first === last
-    ? `${first} is already in use, so the next code is ${next.code}.`
-    : `${first} to ${last} are already in use, so the next code is ${next.code}.`;
+  const one = first === last;
+  const passed = number - next.from;
+  const codes = one ? first : `${first} to ${last}`;
+  if (next.onListingsOnly >= passed) {
+    return (
+      `${codes} ${one ? 'is' : 'are'} not on any item, but ${one ? 'a listing' : 'listings'} in your shops ` +
+      `still ${one ? 'shows it' : 'show them'}, so the next code is ${next.code}. Change the code on ` +
+      `${one ? 'that listing' : 'those listings'} in the shop's app and ${one ? 'it is' : 'they are'} free again.`
+    );
+  }
+  const used = `${codes} ${one ? 'is' : 'are'} already in use, so the next code is ${next.code}.`;
+  return next.onListingsOnly === 0
+    ? used
+    : `${used} ${String(next.onListingsOnly)} of them ${next.onListingsOnly === 1 ? 'is' : 'are'} only on listings in your shops, not on an item.`;
 }
 
 const LONG_DAY = new Intl.DateTimeFormat('en-US', {
