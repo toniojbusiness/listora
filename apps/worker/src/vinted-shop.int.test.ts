@@ -699,10 +699,26 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
         .execute(),
     ).toEqual([]);
 
-    // A third read changes nothing at all.
+    // She renames the scarf's listing in Vinted. A listing Listora holds is read from the
+    // wardrobe's list, and here that list shows only the start of each text, which would cut
+    // her code line off. The next read takes the new title, and leaves the text Listora
+    // stores, with her code under it, as it is. Nothing of her item changes.
+    const scarf = vinted.items.find((item) => item.id === '8002');
+    if (scarf !== undefined) scarf.title = 'Cozy knit wrap, grey';
+    vinted.wardrobeTextLength = 10;
     const third = await sync('vinted');
     expect(third).toMatchObject({ imported: 0, merged: 0, needs_you: 0, failed: 0 });
+    expect(
+      await db
+        .selectFrom('marketplace_listing')
+        .select(['title', 'description'])
+        .where('account_id', '=', accountId)
+        .where('marketplace', '=', 'vinted')
+        .where('external_listing_id', '=', '8002')
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ title: 'Cozy knit wrap, grey', description: 'Great for winter.\n\nTW002' });
     expect(await setup()).toEqual(sorted);
+    expect(await clients()).toEqual(clientsBefore);
 
     // Read, and never written: not one request to either shop could change it, and every
     // listing on Vinted is as she left it but the one a buyer bought.

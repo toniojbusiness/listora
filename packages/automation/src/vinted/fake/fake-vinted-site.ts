@@ -224,6 +224,12 @@ export class FakeVintedSite {
    * own record shows every photo: what no real order has been read to rule out yet.
    */
   ordersShowCoverOnly = false;
+  /**
+   * The wardrobe's records carry the start of each item's text, this many characters of it,
+   * where an item's own record carries all of it (`null`: none, as the adapter models the
+   * list): what no real wardrobe with listings has been read to rule out yet.
+   */
+  wardrobeTextLength: number | null = null;
   /** New uploads go into Vinted's review before they go live (until `finishReview`). */
   reviewUploads = false;
   #nextItem = 7_400_000_000;
@@ -524,7 +530,14 @@ export class FakeVintedSite {
       const own =
         wardrobe[1] === member.id ? this.items.filter((one) => one.state !== 'draft') : [];
       const { shown, pagination } = paged(own);
-      return json(200, { items: shown.map((one) => this.#itemJson(one, false)), pagination });
+      const cut = this.wardrobeTextLength;
+      return json(200, {
+        items: shown.map((one) => ({
+          ...this.#itemJson(one, false),
+          ...(cut === null ? {} : { description: one.description.slice(0, cut) }),
+        })),
+        pagination,
+      });
     }
     if (item !== null) {
       const current = this.items.find((one) => one.id === item[1]);

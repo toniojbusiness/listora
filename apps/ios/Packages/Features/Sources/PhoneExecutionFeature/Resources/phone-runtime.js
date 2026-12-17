@@ -15514,10 +15514,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 					if (listed?.state?.status !== "active") continue;
 					const { externalListingId } = listed.state;
 					if (held.has(externalListingId)) {
-						listings.push({
-							...listedListing(listed),
-							fromList: true
-						});
+						listings.push(fromWardrobe(listed));
 						continue;
 					}
 					if (reads === 6) break;
@@ -15771,6 +15768,26 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	}
 	function examples(offered) {
 		return offered.length === 0 ? "" : ` (its sizes include ${offered.join(", ")})`;
+	}
+	/**
+	* A listing Listora holds, as the wardrobe's list shows it: its state, title, and price now.
+	* Its text is left unsaid, whatever the list's record carries: only a listing's own record
+	* shows its whole text, and an import follows the words a read shows (a held listing's stored
+	* text and code line follow the shop, docs/features/imports.md). A list that showed a part of
+	* the text would otherwise replace the text Listora stores, and with it the code line the
+	* seller wrote under it.
+	*/
+	function fromWardrobe(item) {
+		const listed = listedListing(item);
+		return {
+			...listed,
+			description: null,
+			details: {
+				...listed.details,
+				sku: null
+			},
+			fromList: true
+		};
 	}
 	/** An item for sale as an import takes it, with its details. */
 	function listedListing(item) {

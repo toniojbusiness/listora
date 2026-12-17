@@ -5,7 +5,8 @@
  *
  * - `health` (M3): opens the seller's profile settings and reads the member signed in.
  * - `listings` (M4): one page of the seller's wardrobe from Vinted's web API, then each listing
- *   for sale's own item read for its description and details, for an import; `listingPages`:
+ *   for sale's own item read for its description and details, for an import (a listing Listora
+ *   holds is taken from the wardrobe's record, without its text); `listingPages`:
  *   named listings' own item reads, for the photos an item made from less still lacks.
  * - `orders` (M4, M6): the seller's sold orders, in progress and completed, each with the items
  *   that sold in it (a bundle sells several), whether it shipped, for the sales history and sale
@@ -339,7 +340,7 @@ export function createVintedScripts(
         if (listed?.state?.status !== 'active') continue;
         const { externalListingId } = listed.state;
         if (held.has(externalListingId)) {
-          listings.push({ ...listedListing(listed), fromList: true });
+          listings.push(fromWardrobe(listed));
           continue;
         }
         // The rest of this wardrobe page is the next call's: a call makes few page reads.
@@ -624,6 +625,24 @@ function refusedFill(problem: FillProblem): WriteResult {
 
 function examples(offered: readonly string[]): string {
   return offered.length === 0 ? '' : ` (its sizes include ${offered.join(', ')})`;
+}
+
+/**
+ * A listing Listora holds, as the wardrobe's list shows it: its state, title, and price now.
+ * Its text is left unsaid, whatever the list's record carries: only a listing's own record
+ * shows its whole text, and an import follows the words a read shows (a held listing's stored
+ * text and code line follow the shop, docs/features/imports.md). A list that showed a part of
+ * the text would otherwise replace the text Listora stores, and with it the code line the
+ * seller wrote under it.
+ */
+function fromWardrobe(item: VintedItem): ListedListing {
+  const listed = listedListing(item);
+  return {
+    ...listed,
+    description: null,
+    details: { ...listed.details, sku: null },
+    fromList: true,
+  };
 }
 
 /** An item for sale as an import takes it, with its details. */

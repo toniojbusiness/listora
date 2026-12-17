@@ -414,6 +414,48 @@ where it carried one, which is what the match and the doubles measure compare.
 a string (its sync line reads "Working on Poshmark..." during a visit). An app that still runs
 an older runtime gets the new one the next time it opens.
 
+## A listing she changed on the shop
+
+A listing Listora already holds settles as already listed when her listings are read again,
+and the read is its read-back: its price, its address, and what the shop showed are kept
+(`refreshHeldListing` in `packages/imports/src/apply.ts`). Its words follow the shop too. When
+the seller changed the listing's title, its text, or the code line at the end of its text in
+the shop's own app, what Listora stores for the listing is what the shop shows now:
+
+- **The title and the text** are taken when what Listora stored was what the shop showed at
+  the last read (`lastShownText`, from the kept read) and the shop shows something else now. A
+  title or text Listora stores differently from what the shop showed is Listora's own, the
+  words it posts the listing with, and stays.
+- **The code line** (`external_sku`, [clients.md](clients.md#the-code-in-a-listing)) is the
+  line the text shows now, whatever Listora stored: the scripts find the listing by the line
+  that is on the shop, and a code line she corrected no longer holds the old code, which is
+  then free for the client's next item. On Depop, where the line is part of the text, a text
+  without a line has none. On Poshmark a text without a line says nothing, since Listora keeps
+  its own reference in Poshmark's SKU field, which no list shows: the stored line is taken out
+  only when the text showed it at the last read.
+- **Only what the read shows.** A list that shows no text (`fromList` with no description)
+  changes neither the text nor the line. On Vinted a listing Listora holds is read from the
+  wardrobe's list, and its text is never taken from there, whatever the list's record carries
+  (`fromWardrobe`, vinted/scripts.ts): a list that showed only a part of the text would
+  otherwise replace the stored text and cut her code line off. So on Vinted a held listing's
+  title and price follow the shop, and its text and code line stay as its own record showed
+  them when it came in ([vinted.md](vinted.md#what-a-sellers-vinted-brings-in)).
+- **Never over her own change.** A listing with a change of hers that has not reached the shop
+  yet (`desired_version` ahead of `applied_version`), with a change under way, or with a newer
+  read, is left as it is, as for the price.
+- **Only the listing's row.** Nothing of the item changes: not its title, its text, its owner,
+  or its code. The item's history gets a `listing.changed_on_shop` line that names which of the
+  three changed, and no words.
+
+A listing Listora holds without its id on the shop cannot be told from the shop's listings by
+id, so it is not read again this way (see Open items).
+
+Tests: `apply.int.test.ts` ("takes the title, text, and code line she changed on the shop",
+"keeps the code Listora holds in Poshmark's own SKU field") and, through the phone runtime on
+the fake Depop and Poshmark, `apps/worker/src/one-garment-shops.int.test.ts` ("takes a code
+line she corrected in the shops' own apps"), which also compares her items and clients before
+and after and checks that neither shop was written.
+
 ## Listings that left the shop
 
 An import settles the listings its read shows. A listing Listora holds as `active` that stops
@@ -921,6 +963,14 @@ failed to get the page); `phone_work.purpose` gains `listing_photos`, one per co
 
 ## Open items
 
+- **A listing Listora holds without its id on the shop** (copied from an earlier server with
+  no id) is not recognised when the shop's listings are read: the read listing is looked at as
+  one Listora does not have, and the stored row, with the code line it was copied with, stays.
+  It could be recognised by its code line, or by the code of the item it is of, and take the
+  shop's id then.
+- **A code Listora keeps in Poshmark's SKU field** is not read again: the list of a closet does
+  not show that field, only a listing's edit form does. A code she changes there stays as
+  Listora stored it.
 - Photos are compared by the hash of the whole frame, so one photograph cropped two ways is
   only near, never the same: the near rule asks, where a hash of the frame's centre square
   could tell. It needs each stored photo's bytes hashed again.

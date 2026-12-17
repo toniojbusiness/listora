@@ -239,16 +239,23 @@ The seller can also set it herself ([A next code the seller set](#a-next-code-th
   item's `JR067` for it.
 - **What the page shows is what the next new item takes.** `listClients`, `getClient`, and the
   allocator (`allocateClientCode`) all read `nextClientCodes`, so they never differ. (An item
-  Listora already has takes the code its own listing carries first, see above.)
-- **The page says why a code was passed over.** When the first code looked at was in use,
-  `Client.nextCodeNote` is a sentence the app shows as given beside the next code: "JR015 to
-  JR020 are already in use, so the next code is JR021." The website shows it; the installed
-  iPad build does not read it. The
+  Listora already has takes the code its own listing carries first, see above.) The
   allocator locks the client's row until the transaction ends, so one client's codes are handed
   out one after another, and a code that never reaches an item (a rollback) is given out again.
   Every route that changes a client's codes takes that client's row lock first, then its items'
   locks in id order. The partial unique index on `(account_id, client_code)` has the last word
   when two requests race.
+- **The page says why a code was passed over.** When the first code looked at was in use,
+  `Client.nextCodeNote` is a sentence the app shows as given beside the next code
+  (`nextCodeNote` in `apps/api/src/clients/views.ts`). When items have the codes: "JR015 to
+  JR020 are already in use, so the next code is JR021." When no item has them and only listings
+  still carry them: "JR015 to JR020 are not on any item, but listings in your shops still show
+  them, so the next code is JR021. Change the code on those listings in the shop's app and they
+  are free again." When it is some of each, the first sentence, then how many are only on
+  listings. The website shows it. The installed iPad build (`a4e732bd`) does not: the one
+  thing the server writes on its client page is the next code itself, which that build also
+  uses as the code field's placeholder and to work out "Next codes: JR021 to JR023", so no
+  words can ride on it. Its sentence comes with the next app install.
 
 Until 2026-12-16 the next code was a number stored on the client (`client.next_code_number`)
 that only counted up: every code given out or typed moved it on, and nothing moved it back. So
@@ -332,8 +339,10 @@ client's items, the next number, and every code number by where it is held:
   such, and a code under letters the client had before;
 - **in the client's letters on items that are not the client's**, with the other client's number;
 - **listing text only**: a code no item has and a listing still carries as its reference, with
-  the marketplace, the listing's status, whether it was ever posted, and what the listing's item
-  is (this client's, another client's, the seller's own) and the number of the code it has now.
+  the marketplace, the listing's status, whether Listora has its id on the shop, whether its
+  text showed the code at the last read Listora kept (not said for Depop, whose kept read
+  leaves the line out), and what the listing's item is (this client's, another client's, the
+  seller's own) and the number of the code it has now.
 
 It is a read in a read-only transaction, and it prints kinds and numbers only: no title, text,
 name, price, or letters.
@@ -358,6 +367,11 @@ the listing again, so that a post whose answer was lost is never posted twice
   Changing it would make the scripts look for a line that is not on the marketplace and could
   post the item a second time. Listings posted before this change keep the reference they went
   up with (their Listora listing id) and still match.
+- **The line follows the shop.** Listora never rewrites a posted listing's line by itself, but
+  when the seller changes or takes out the code line in the shop's own app, the listing Listora
+  holds takes the line the shop shows the next time her listings are read
+  ([imports.md](imports.md#a-listing-she-changed-on-the-shop)). The old code is then no
+  listing's, and free again.
 
 The listing's stored content (`ItemSnapshot.sku`, `content.ts`) carries the same code, `client_code
 ?? sku`. Only the dormant Depop API adapter reads it, to name a listing `JR044-D1`; see the open
