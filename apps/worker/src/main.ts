@@ -21,6 +21,7 @@ import { createDatabase } from '@listora/db';
 import { startListingImportIfIdle } from '@listora/imports';
 import { createMarketplaceAdapters, useMarketplaceFeatures } from '@listora/marketplaces';
 import {
+  onShopRemovalRefused,
   scaledRetryPolicy,
   startOperationWorker,
   URGENT_TASK_CONCURRENCY,
@@ -39,6 +40,15 @@ useMarketplaceFeatures(config.marketplaces.features);
 // Photo processing keeps to one libvips thread, so a burst of photos leaves CPU for the API.
 limitImageThreads();
 const logger = createLogger({ service: 'worker', level: config.logLevel });
+// A step that would take a listing off a shop without a sale Listora recorded or the seller's
+// own tap is refused where it is queued, and said here for the owner
+// (docs/features/shop-removal.md).
+onShopRemovalRefused((refused) => {
+  logger.error(
+    { event: 'shop_removal_refused', ...refused },
+    'refused to take a listing off its shop: neither a recorded sale nor the seller asked for it',
+  );
+});
 const db = createDatabase({
   connectionString: config.databaseUrl,
   connectionTimeoutMillis: config.databaseConnectTimeoutMs,

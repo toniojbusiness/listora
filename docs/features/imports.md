@@ -48,11 +48,16 @@ refused.
    a seller's listings for sale come in with their sales history without a tap; and every sync
    starts another ([sync.md](sync.md)), the first when the marketplace was linked before this.
    While the app stays open, the worker starts one every 10 to 15 minutes where the seller's
-   run limits leave room for all its pages ([sync.md](sync.md#while-the-app-stays-open)).
-2. **Reading** (automation `imports/`): one page per browser session, where the connection runs:
-   on the seller's iPhone as `listing_import` phone work (behind routine changes, with the pause
-   between sessions and the per-seller rate limits like any run), or in the cloud as the browser
-   runner's `automation_listing_import` task. Each page is the marketplace's own list of the
+   run limits, and on Depop and Poshmark the hour's and the day's pages, leave room for it
+   ([sync.md](sync.md#while-the-app-stays-open)).
+2. **Reading** (automation `imports/`): one page per call, where the connection runs: on the
+   seller's iPhone as `listing_import` phone work (behind routine changes), or in the cloud as
+   the browser runner's `automation_listing_import` task. On Depop and Poshmark the whole read
+   is one visit: its first page takes the pause between sessions and one of the seller's runs
+   like any run, and each later page follows after a pause (5 to 20 seconds on Depop, 4 to 8
+   on Poshmark), with no run
+   of its own ([sync.md](sync.md#a-read-of-the-listings-is-one-visit)). On Mercari each page is
+   a session and a run of its own. Each page is the marketplace's own list of the
    seller's listings for sale, read the way its pages read it:
    - **Depop**: the selling hub's list from Depop's web API (24 a page), then each listing's own
      edit data (`edit-listing`) for its photos, brand, condition, category, colours, and pricing.
@@ -528,11 +533,12 @@ marketplace (`CandidateStanding`):
      later, and the new listing keeps waiting.
 3. **A listing for sale whose code is on an item that sold or shipped** (it sold on one
    marketplace while the other's listing is still up). Not a new item, and nothing is ended by
-   itself: a question. "It is that item" adds the listing to the sold item and ends it the way
-   the seller's own End listing, sold elsewhere, does (an `end` operation with origin `user`,
-   and the history line `listing.end_requested` with `sold_elsewhere`). Never on a read-only
-   connection, nor for an item from one ([read-only.md](read-only.md)): the listing then joins
-   and stays as it is, for the seller to take down. "It's a different item" makes a new item.
+   itself: a question. "It is that item" adds the listing to the sold item and ends nothing:
+   the listing stays for sale, and a task asks her whether to end it; only her tap on that
+   task ends it ([shop-removal.md](shop-removal.md#still-for-sale-the-task)). Never a task
+   for a listing on a read-only connection, nor for an item from one
+   ([read-only.md](read-only.md)): the listing then joins and stays as it is, for the seller
+   to end. "It's a different item" makes a new item.
 4. **A listing whose code is on an item with a live listing on that same marketplace** (two
    listings, one code, both shown by the read): a question, never a new item by itself. An
    item has one listing per marketplace, so "it is that item" is refused in plain words ("That
@@ -548,12 +554,19 @@ marketplace (`CandidateStanding`):
    of that connection, since the app shows the newest import's questions; a sale found before
    any import of its connection waits without a question and is asked about when the first
    import starts (`adoptSaleQuestions`). "It is that item": the sale is recorded on the item
-   (its price, fees, and day are the sale's) and its other listings are delisted as after any
-   sale ([auto-delist.md](auto-delist.md)), also for a sale from the sales history
-   (`delistOthers`); a sale on a read-only account delists nothing, as always. "It's a
-   different item": a sold item of its own, as before. "Don't import": the sale is left out. A
-   sold listing with no code never joins anything, by design: a wrong match by looks would
-   delist the item everywhere else.
+   (its price, fees, and day are the sale's). Its other listings are not ended by her answer:
+   each gets a task that asks her whether to end it, also for a sale from the sales history
+   (`delistOthers`, [shop-removal.md](shop-removal.md#certainly-one-garment)); a sale on a
+   read-only account asks and ends nothing, as always. "It's a
+   different item": a sold item of its own, as before. "Don't import": the sale is left out.
+   **With no code**, a sold listing joins nothing by itself either, and makes no second item
+   of a garment she has: when it looks like an item of hers by the match's own rules (the same
+   photo under a close title, a nearly identical title, or a title and a photo that are near),
+   the order waits and she is asked the same question (`alikeItems`). Only an item the sale
+   can be of is offered: one she still has for sale, or a sold one with no sale yet, with no
+   listing of its own on that marketplace; an item that holds a sale is another garment, and
+   her codes decide before any look does. One that is like nothing she has is a sold item of
+   its own at once.
 6. **A listing with no code that is alike to nothing she has** is a new item, most likely a
    garment that exists only on that marketplace. It is never unseen: the import's result says
    each kind by its count, "From Poshmark: 5 new items, 12 joined to items you have, 3 need
@@ -612,18 +625,21 @@ itself: the seller is asked, with the import's own question, and only her answer
   listing as a question instead of "already in Listora" (`apply.ts`), and a listing that is
   sold, which no page shows, is asked about when an import of its shop starts
   (`askSoldDoubles`). So the question is in the newest import, where the app shows it, and
-  the sync line counts it. The words under the item she had first say that both are in
-  Listora and what choosing it does (`doubleWhy`): "The title and a photo are close. Listora
-  has this Poshmark listing as an item of its own. Choose this one if they are one garment,
-  and Listora makes them one item."
+  the sync line counts it. The words under the item she had first say what choosing it does
+  and what it does not do (`doubleWhy`): "The title and a photo are close. Choose it if they
+  are one garment: Listora makes them one item, and this listing stays for sale on
+  Poshmark."
 - **"It is that item."** The second copy's listing becomes a listing of the item she had
   first, which keeps its client, code, price, title, text, and photos; its offers and tasks go
   with it. The second copy is archived with the status it had (so it never returns to her
   stock), keeps its own details and photos, and gives back the code an import read for it.
-  Nothing is ended on a shop, with one exception: a listing still up for an item that sold is
-  ended as the same answer to any import question ends one (her own End listing, sold
-  elsewhere), never on a read-only connection. A listing she marked as sold that joins an item
-  with a sale is explained by that sale, so Today asks nothing about it.
+  Nothing is ended, hidden, or changed on a shop, whatever the item she names: for a listing
+  still for sale for an item that sold, a task asks her whether to end it
+  ([shop-removal.md](shop-removal.md#still-for-sale-the-task)). The listing remembers the copy
+  it came from, so she can separate the two again
+  ([shop-removal.md](shop-removal.md#looking-again)), and the hidden copy says where its
+  listing is now instead of "Archived". A listing she marked as sold that joins an item with a
+  sale is explained by that sale, so Today asks nothing about it.
 - **"It's a different item"** (or "Don't import"): both stay as they are, and the pair is
   never asked about again, by any import or any later look.
 - **Refused, with nothing changed**: the item she names already has a listing on that shop,
@@ -685,8 +701,10 @@ not call alike. Hence the near rule's two bars.
 cover photo on the marketplace's CDN, and link) and each item it may be, with why, in the
 server's words (`candidateWhy` in `question-words.ts`): what points to the item ("A photo looks
 the same", "Its code line names this item"; both codes when the two differ), and for an item
-that sold or whose listing there is still up, where it stands and what choosing it does ("It
-already sold. Choose it if this is the same garment, and Listora takes this listing down.").
+that sold or whose listing there is still up, where it stands, what choosing it does, and
+what it does not do ("It already sold. Choose it if this is the same garment. The listing
+stays for sale: a task asks you whether to end it."). An answer never ends anything on a shop,
+and "same item" answers are taken one at a time ([shop-removal.md](shop-removal.md)).
 An item whose listing there the read did not show is never a question when it is asked
 (the listing waits instead); one that comes to stand so later is refused in plain words until
 that listing's page was read as gone ("Listora is still checking whether that item's Depop
@@ -722,9 +740,11 @@ marketplace is configured.
   read-only; on Depop and Mercari, only the listings Listora doesn't have read on their own
   pages. On Mercari's recorded active tab, holding every listing reads none of their pages
   (`recordings/recordings.int.test.ts`).
-- The phone: an import's pages read one session each, read-only, the call naming the listings
-  Listora has so their own pages are not read, and a check or a declined sign-in stopping it with
-  the reason (`phone/work.int.test.ts`).
+- The phone: an import's pages read as one visit (the first page the run, each later one after
+  its pause and no run), or one session each where the marketplace does not read a list as one
+  visit, read-only, the call naming the listings Listora has so their own pages are not read,
+  and a check or a declined sign-in stopping it with the reason, on the first page or a later
+  one (`phone/work.int.test.ts`).
 - Photos the list does not show. The reader (`poshmark/listing-photos.int.test.ts`, on a fake
   closet whose list shows only covers): each new listing's own page read, 20 per call, going on
   in the same closet page; no page of a listing Listora has, or where the list shows every
@@ -781,8 +801,12 @@ marketplace is configured.
   as gone, asking when the page shows it still for sale, waiting for the rest of the read,
   and adding nothing when the read stopped early; a code on a sold item, asked, joined and ended, and never queued on a read-only connection;
   two listings of one shop with one code; a past sale with the code of an item for sale,
-  asked, recorded on the item with its other listing delisted, kept apart, left out, on a
-  read-only account, with no import yet, and with no code; and the result's sentence. The code
+  asked, recorded on the item with its other listing left for sale and a task asked, kept
+  apart, left out, on a read-only account, and with no import yet; a past sale with no code
+  that looks like an item she has, asked instead of made a second, sold item (by the same
+  photo and title, by the title alone, of a sold item with no sale), never asked about an item
+  with a listing on that shop or one that holds a sale, her codes deciding before its looks,
+  and made at once when it is like nothing she has; and the result's sentence. The code
   key and each question's words are unit tests (`match.test.ts`, `question-words.test.ts`).
 - As processes, both shops (`apps/worker/src/one-garment-shops.int.test.ts`): a real worker,
   the fake Depop and the fake Poshmark, and the phone runtime in headless Chromium. A closet

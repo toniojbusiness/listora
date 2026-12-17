@@ -43,6 +43,12 @@ export interface ImportReadDependencies {
   logger: Logger;
   /** The deadline of one page's read (default 5 minutes). */
   timeoutMs?: number;
+  /**
+   * How long the marketplace's next page waits after this one, where a read of the listings is
+   * one visit (`ListReadSettings.pageGapMs`); absent: the next page is asked for at once, and
+   * the pause between sessions is its pause.
+   */
+  pageGapMs?: (marketplace: Marketplace) => number;
 }
 
 /** An import page ready to read. */
@@ -172,7 +178,7 @@ export async function prepareImportPage(
  * asks the worker to settle them, and asks for the next page, or ends the reading after the last.
  */
 export async function recordImportPage(
-  deps: Pick<ImportReadDependencies, 'db' | 'logger'>,
+  deps: Pick<ImportReadDependencies, 'db' | 'logger' | 'pageGapMs'>,
   prepared: PreparedImportPage,
   page: ListingsPage,
 ): Promise<void> {
@@ -238,7 +244,11 @@ export async function recordImportPage(
       .where('id', '=', prepared.key.importId)
       .execute();
     await queueImportApply(trx, prepared.key);
-    if (!last) await queueImportPage(trx, target(prepared));
+    // The next page waits its pause in the queue, where other work of the connection (a sale
+    // check, a delist after a sale, the seller's own change) goes ahead of it.
+    if (!last) {
+      await queueImportPage(trx, target(prepared), deps.pageGapMs?.(prepared.marketplace) ?? 0);
+    }
     // The read reached the end of the seller's list: a listing Listora holds that it did not
     // show left the shop, or will say so when its own page is read (reconcile.ts).
     if (page.next === null) await queueListingChecks(trx, target(prepared));

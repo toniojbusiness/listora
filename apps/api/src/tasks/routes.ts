@@ -1,8 +1,9 @@
 import type { DbTransaction } from '@listora/db';
-import type { AdapterLookup } from '@listora/marketplaces';
+import { MARKETPLACE_NAMES, type AdapterLookup } from '@listora/marketplaces';
 import type { ObjectStorage } from '@listora/storage';
 import type { FastifyInstance } from 'fastify';
 
+import { confirmRemoval, endListingSays } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { notFound } from '../errors.ts';
 import { decodeCursor, DEFAULT_PAGE_SIZE, encodeCursor } from '../pagination.ts';
@@ -51,13 +52,20 @@ export function registerTaskRoutes(app: FastifyInstance, deps: TaskRouteDependen
     return { status: 200, body: view };
   });
 
-  contractRoute(app, deps, 'completeTask', async ({ tenant, db, params, body }) => {
+  contractRoute(app, deps, 'completeTask', async ({ tenant, db, params, body, request }) => {
     const row = await completeUserTask(
       transaction(db),
       tenant,
       params.taskId,
       body,
       deps.connections.adapters.lookup,
+      // A task that ends a listing: the first tap only says so, the same tap again does it.
+      (listing) =>
+        confirmRemoval(deps, tenant, request, {
+          action: 'end_listing',
+          target: listing.id,
+          says: endListingSays(MARKETPLACE_NAMES[listing.marketplace]),
+        }),
     );
     const [view] = await taskViews(db, tenant, [row], deps.storage);
     if (view === undefined) throw notFound('Task');

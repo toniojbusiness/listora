@@ -145,6 +145,17 @@ export type OperationStatus = (typeof OPERATION_STATUSES)[number];
 export const SUCCESS_EVIDENCE = ['read_back', 'user_confirmation'] as const;
 export type SuccessEvidence = (typeof SUCCESS_EVIDENCE)[number];
 
+/** The taps that are done only when repeated (docs/features/shop-removal.md). */
+export const CONFIRMED_REMOVALS = [
+  'end_listing',
+  'return_item',
+  'delete_item',
+  'unlink_shop',
+  'delete_client',
+  'delete_account',
+] as const;
+export type ConfirmedRemoval = (typeof CONFIRMED_REMOVALS)[number];
+
 export const OPERATION_ORIGINS = ['user', 'auto_delist', 'reprice_rule', 'auto_refresh'] as const;
 export type OperationOrigin = (typeof OPERATION_ORIGINS)[number];
 

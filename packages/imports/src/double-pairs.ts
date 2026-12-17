@@ -38,3 +38,35 @@ export async function openDoubleCandidates(
     .execute();
   return rows.map((row) => ({ itemId: row.candidate_item_id, reason: row.reason }));
 }
+
+/**
+ * The join she is asked about once more, for a listing an import reads: the second copy it
+ * came from and the item it is on now; `undefined` for every other listing.
+ */
+export async function openJoinReview(
+  executor: DbExecutor,
+  accountId: string,
+  listingId: string,
+): Promise<{ secondId: string; candidate: DoubleCandidate } | undefined> {
+  const row = await executor
+    .selectFrom('marketplace_listing as listing')
+    .innerJoin('import_double as pair', (join) =>
+      join
+        .onRef('pair.account_id', '=', 'listing.account_id')
+        .onRef('pair.item_id', '=', 'listing.joined_from_item_id')
+        .onRef('pair.candidate_item_id', '=', 'listing.item_id'),
+    )
+    .select(['pair.item_id', 'pair.candidate_item_id', 'pair.reason'])
+    .where('listing.account_id', '=', accountId)
+    .where('listing.id', '=', listingId)
+    .where('pair.answer', '=', 'same')
+    .where('pair.review_owed_at', 'is not', null)
+    .where('pair.reviewed_at', 'is', null)
+    .executeTakeFirst();
+  return row === undefined
+    ? undefined
+    : {
+        secondId: row.item_id,
+        candidate: { itemId: row.candidate_item_id, reason: row.reason },
+      };
+}

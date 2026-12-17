@@ -214,6 +214,24 @@ describe('one garment stays one item (real Postgres)', () => {
       .orderBy('operation.created_at')
       .execute();
 
+  /** The tasks that ask her whether to end a listing still for sale, oldest first. */
+  const endTasks = () =>
+    harness.db
+      .selectFrom('user_task as task')
+      .innerJoin('marketplace_listing as listing', 'listing.id', 'task.listing_id')
+      .select([
+        'task.kind',
+        'task.status',
+        'task.operation_id',
+        'listing.marketplace',
+        'listing.external_listing_id',
+        sql<string | null>`task.payload->>'ask'`.as('ask'),
+        sql<string | null>`task.payload->>'soldOn'`.as('sold_on'),
+      ])
+      .where('task.account_id', '=', harness.accountId)
+      .orderBy('task.id')
+      .execute();
+
   /** The import's entry of `listing`, as it stands. */
   const entryOf = (importId: string, listing: string) =>
     harness.db
@@ -230,6 +248,8 @@ describe('one garment stays one item (real Postgres)', () => {
       harness.db,
       { accountId: harness.accountId, userId: harness.userId, importId, entryId: entry.id },
       answer,
+      // These tests answer in a row; the pace of answers has its own test.
+      0,
     );
   }
 
@@ -570,7 +590,7 @@ describe('one garment stays one item (real Postgres)', () => {
       return coat;
     }
 
-    it('asks her, and when she says it is that garment, joins the sold item and ends the listing as her own "sold elsewhere" would', async () => {
+    it('asks her, and when she says it is that garment, joins the sold item and ends nothing: a task asks whether to end the listing', async () => {
       const coat = await soldCoat();
       const before = await snapshot(coat);
       // Still up on Poshmark with the same code.
@@ -598,24 +618,29 @@ describe('one garment stays one item (real Postgres)', () => {
         { marketplace: 'depop', external_listing_id: 'coat', status: 'sold' },
         { marketplace: 'poshmark', external_listing_id: 'p-coat', status: 'active' },
       ]);
-      // The existing path: the listing's end is queued, as the seller's own End listing is.
-      expect(await operations()).toEqual([
+      // Her answer ends nothing on Poshmark: no change is queued for any shop.
+      expect(await operations()).toEqual([]);
+      // One task asks her whether to end it, and says where the garment sold.
+      expect(await endTasks()).toEqual([
         {
-          kind: 'end',
-          origin: 'user',
-          status: 'queued',
+          kind: 'delist_manually',
+          status: 'open',
+          operation_id: null,
           marketplace: 'poshmark',
           external_listing_id: 'p-coat',
+          ask: 'end_still_for_sale',
+          sold_on: 'depop',
         },
       ]);
-      expect((await history(coat)).slice(-2)).toMatchObject([
-        { actor_kind: 'user', action: 'listing.imported', changes: { match: 'seller' } },
-        {
-          actor_kind: 'user',
-          action: 'listing.end_requested',
-          changes: { reason: 'sold_elsewhere' },
-        },
-      ]);
+      expect((await history(coat)).at(-1)).toMatchObject({
+        actor_kind: 'user',
+        action: 'listing.imported',
+        changes: { match: 'seller' },
+      });
+      // Asked again, by a second import that reads the listing: still one task.
+      await harness.settled(await harness.imported('poshmark', [poshmark('p-coat', 'JR301')]));
+      expect(await endTasks()).toHaveLength(1);
+      expect(await operations()).toEqual([]);
     });
 
     it('never queues a change on a read-only connection: the listing joins and stays as it is', async () => {
@@ -629,8 +654,9 @@ describe('one garment stays one item (real Postgres)', () => {
         { marketplace: 'depop', external_listing_id: 'coat', status: 'sold' },
         { marketplace: 'poshmark', external_listing_id: 'p-coat', status: 'active' },
       ]);
-      // Read and never written.
+      // Read and never written, and nothing for Listora to offer: no task either.
       expect(await operations()).toEqual([]);
+      expect(await endTasks()).toEqual([]);
       expect(await snapshot(coat)).toEqual(before);
       expect(await itemCount()).toBe(1);
     });
@@ -800,7 +826,7 @@ describe('one garment stays one item (real Postgres)', () => {
       return { vase, importId };
     }
 
-    it('asks her instead of making a second, sold item; said to be that item, the sale is recorded on it and its Depop listing is delisted', async () => {
+    it('asks her instead of making a second, sold item; said to be that item, the sale is recorded on it and its Depop listing stays for sale until she says', async () => {
       const { vase, importId } = await vaseOnDepop();
       const before = await snapshot(vase);
       const order = pastOrder('P-9001', soldListing('p-vase-sold', 'JR501'));
@@ -872,14 +898,23 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(fees).toEqual([{ kind: 'marketplace', amount_cents: 1040, source: 'actual' }]);
       expect(await event(eventId)).toMatchObject({ result: 'processed' });
       expect(['sold_pending_delist', 'shipped']).toContain(await status(vase));
-      // Its other listing is delisted through the sale's own delist, as after any sale.
-      expect(await operations()).toEqual([
+      // A sale from her history ends nothing by itself: its other listing stays for sale, and
+      // a task asks her whether to end it.
+      expect(await operations()).toEqual([]);
+      expect(await listingsOf(vase)).toContainEqual({
+        marketplace: 'depop',
+        external_listing_id: 'vase',
+        status: 'active',
+      });
+      expect(await endTasks()).toEqual([
         {
-          kind: 'end',
-          origin: 'auto_delist',
-          status: 'queued',
+          kind: 'delist_manually',
+          status: 'open',
+          operation_id: null,
           marketplace: 'depop',
           external_listing_id: 'vase',
+          ask: 'end_still_for_sale',
+          sold_on: 'poshmark',
         },
       ]);
       // What she set on the item is as it was.
@@ -892,7 +927,8 @@ describe('one garment stays one item (real Postgres)', () => {
       // Running the job again records nothing twice.
       await recordSaleOrder(saleJob(), { accountId: harness.accountId, inboundEventId: eventId });
       expect(await sales()).toHaveLength(1);
-      expect(await operations()).toHaveLength(1);
+      expect(await operations()).toEqual([]);
+      expect(await endTasks()).toHaveLength(1);
     });
 
     it('waits without a second item when no import of that shop exists yet, and asks with the first one', async () => {
@@ -992,22 +1028,239 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(await itemCount()).toBe(1);
     });
 
-    it('keeps a past sale with no code as it was: a sold item of its own, never joined on its looks', async () => {
-      const { vase } = await vaseOnDepop();
-      const before = await snapshot(vase);
-      // The same title and photo as her vase, and no code.
-      const lookalike: ListedListing = {
-        ...harness.listing('p-lookalike', { title: 'Invented vase' }, {}, 'vase'),
+    describe('with no code', () => {
+      /** A sold Poshmark listing with no code: `title`, and the photo `photo` names. */
+      const uncoded = (id: string, title: string, photo: string): ListedListing => ({
+        ...harness.listing(id, { title }, {}, photo),
         status: 'sold',
-      };
-      const eventId = await saleCheckFinds(pastOrder('P-9005', lookalike));
-      expect(await itemCount()).toBe(2);
-      const [sale] = await sales();
-      expect(sale?.item_id).not.toBe(vase);
-      expect(await status(vase)).toBe('listed');
-      expect(await snapshot(vase)).toEqual(before);
-      expect(await event(eventId)).toMatchObject({ result: 'processed' });
-      expect(await operations()).toEqual([]);
+        priceCents: 5200,
+      });
+
+      it('asks her about one that looks like an item she has, instead of making a second, sold item, and ends nothing whatever she answers', async () => {
+        const { vase, importId } = await vaseOnDepop();
+        const before = await snapshot(vase);
+        // The same title and photo as her vase, and no code.
+        const order = pastOrder('P-9005', uncoded('p-lookalike', 'Invented vase', 'vase'));
+        const eventId = await saleCheckFinds(order);
+
+        // No second item, no sale yet, nothing ended: one question, about her vase.
+        expect(await itemCount()).toBe(1);
+        expect(await sales()).toEqual([]);
+        expect(await status(vase)).toBe('listed');
+        expect(await operations()).toEqual([]);
+        expect(await event(eventId)).toEqual({ processed_at: null, result: null });
+        expect(await entryOf(importId, 'p-lookalike')).toMatchObject({
+          outcome: 'needs_you',
+          marketplace: 'poshmark',
+          sale_event_id: eventId,
+          candidates: [{ itemId: vase, reason: 'photo_and_title' }],
+        });
+        expect(await snapshot(vase)).toEqual(before);
+
+        // "It is that item": the sale is recorded on her vase, and no item is added.
+        await answers(importId, 'p-lookalike', { answer: 'same_item', itemId: vase });
+        expect(await runSaleJobs()).toBe(1);
+        expect(await itemCount()).toBe(1);
+        expect(await sales()).toMatchObject([
+          {
+            marketplace: 'poshmark',
+            external_order_id: 'P-9005',
+            detection_source: 'history',
+            item_id: vase,
+            sale_price_cents: 5200,
+            external_listing_id: 'p-lookalike',
+            listing_status: 'sold',
+          },
+        ]);
+        expect(await event(eventId)).toMatchObject({ result: 'processed' });
+        // Her answer ends nothing on a shop: the vase's Depop listing is still for sale, and a
+        // task asks her whether to end it.
+        expect(await operations()).toEqual([]);
+        expect(await listingsOf(vase)).toContainEqual({
+          marketplace: 'depop',
+          external_listing_id: 'vase',
+          status: 'active',
+        });
+        expect(await endTasks()).toMatchObject([
+          { kind: 'delist_manually', status: 'open', operation_id: null, marketplace: 'depop' },
+        ]);
+        // What she set on the item is as it was.
+        expect(await snapshot(vase)).toEqual(before);
+        expect(await entryOf(importId, 'p-lookalike')).toMatchObject({
+          outcome: 'merged',
+          match: 'seller',
+          item_id: vase,
+        });
+      });
+
+      it('asks when only the title is the same, and makes the sold item of its own when she says it is a different item', async () => {
+        const { vase, importId } = await vaseOnDepop();
+        const before = await snapshot(vase);
+        const eventId = await saleCheckFinds(
+          pastOrder('P-9010', uncoded('p-same-name', 'Invented vase', 'another-photo')),
+        );
+        expect(await itemCount()).toBe(1);
+        expect(await entryOf(importId, 'p-same-name')).toMatchObject({
+          outcome: 'needs_you',
+          candidates: [{ itemId: vase, reason: 'title' }],
+        });
+
+        await answers(importId, 'p-same-name', { answer: 'new_item' });
+        expect(await runSaleJobs()).toBe(1);
+        expect(await itemCount()).toBe(2);
+        const [sale] = await sales();
+        expect(sale).toMatchObject({
+          detection_source: 'history',
+          external_listing_id: 'p-same-name',
+        });
+        expect(sale?.item_id).not.toBe(vase);
+        // Hers is still for sale, untouched, and nothing is delisted or asked of her.
+        expect(await status(vase)).toBe('listed');
+        expect(await snapshot(vase)).toEqual(before);
+        expect(await operations()).toEqual([]);
+        expect(await endTasks()).toEqual([]);
+        expect(await event(eventId)).toMatchObject({ result: 'processed' });
+      });
+
+      it('leaves the sale out when she says not to import it', async () => {
+        const { vase, importId } = await vaseOnDepop();
+        const before = await snapshot(vase);
+        const eventId = await saleCheckFinds(
+          pastOrder('P-9011', uncoded('p-not-mine', 'Invented vase', 'vase')),
+        );
+        await answers(importId, 'p-not-mine', { answer: 'skip' });
+        expect(await runSaleJobs()).toBe(1);
+        expect(await itemCount()).toBe(1);
+        expect(await sales()).toEqual([]);
+        expect(await snapshot(vase)).toEqual(before);
+        expect(await event(eventId)).toMatchObject({ result: 'ignored' });
+      });
+
+      it('makes a sold item of its own at once of one that is like nothing she has', async () => {
+        const { vase, importId } = await vaseOnDepop();
+        const before = await snapshot(vase);
+        const eventId = await saleCheckFinds(
+          pastOrder('P-9012', uncoded('p-teapot', 'Enamel teapot', 'teapot')),
+        );
+        expect(await itemCount()).toBe(2);
+        const [sale] = await sales();
+        expect(sale).toMatchObject({
+          external_listing_id: 'p-teapot',
+          detection_source: 'history',
+        });
+        expect(sale?.item_id).not.toBe(vase);
+        expect(await event(eventId)).toMatchObject({ result: 'processed' });
+        // No question about it, and hers untouched.
+        const asked = await harness.db
+          .selectFrom('listing_import_entry')
+          .select('id')
+          .where('import_id', '=', importId)
+          .where('outcome', '=', 'needs_you')
+          .execute();
+        expect(asked).toEqual([]);
+        expect(await snapshot(vase)).toEqual(before);
+        expect(await operations()).toEqual([]);
+      });
+
+      it('asks about a sold item that has no sale yet, and records the sale on it', async () => {
+        const { vase, importId } = await vaseOnDepop();
+        // She marked the vase as sold on Depop by hand: it sold somewhere, and Listora has no
+        // sale of it.
+        await harness.db
+          .updateTable('inventory_item')
+          .set({ status: 'sold' })
+          .where('id', '=', vase)
+          .execute();
+        await harness.db
+          .updateTable('marketplace_listing')
+          .set({ status: 'sold' })
+          .where('item_id', '=', vase)
+          .execute();
+        const before = await snapshot(vase);
+        await saleCheckFinds(pastOrder('P-9013', uncoded('p-sold-vase', 'Invented vase', 'vase')));
+        expect(await itemCount()).toBe(1);
+        expect(await entryOf(importId, 'p-sold-vase')).toMatchObject({
+          outcome: 'needs_you',
+          candidates: [{ itemId: vase, reason: 'photo_and_title' }],
+        });
+        await answers(importId, 'p-sold-vase', { answer: 'same_item', itemId: vase });
+        expect(await runSaleJobs()).toBe(1);
+        expect(await itemCount()).toBe(1);
+        expect(await sales()).toMatchObject([{ item_id: vase, external_order_id: 'P-9013' }]);
+        expect(await snapshot(vase)).toEqual(before);
+        expect(await operations()).toEqual([]);
+      });
+
+      it('never asks about an item that cannot be the one that sold: one with a listing on that shop, or one that holds a sale', async () => {
+        // Her vase is on Depop and on Poshmark: a garment has one listing per shop, so a sold
+        // Poshmark listing that looks like it is another garment.
+        await harness.run('depop', [depop('vase', 'JR501')]);
+        const vase = await itemOf('depop', 'vase');
+        const importId = await harness
+          .run('poshmark', [poshmark('p-vase', 'JR501')])
+          .then(
+            async () =>
+              (
+                await harness.db
+                  .selectFrom('listing_import')
+                  .select('id')
+                  .where('account_id', '=', harness.accountId)
+                  .where('marketplace', '=', 'poshmark')
+                  .executeTakeFirstOrThrow()
+              ).id,
+          );
+        expect(await itemOf('poshmark', 'p-vase')).toBe(vase);
+        const before = await snapshot(vase);
+        await saleCheckFinds(pastOrder('P-9014', uncoded('p-twin', 'Invented vase', 'vase')));
+        expect(await itemCount()).toBe(2);
+        expect((await sales()).map((sale) => sale.external_listing_id)).toEqual(['p-twin']);
+
+        // The twin now holds a sale: a third sold listing that looks the same is not asked
+        // about either. One garment sells once.
+        await saleCheckFinds(pastOrder('P-9015', uncoded('p-triplet', 'Invented vase', 'vase')));
+        expect(await itemCount()).toBe(3);
+        const asked = await harness.db
+          .selectFrom('listing_import_entry')
+          .select('id')
+          .where('import_id', '=', importId)
+          .where('outcome', '=', 'needs_you')
+          .execute();
+        expect(asked).toEqual([]);
+        expect(await snapshot(vase)).toEqual(before);
+        expect(await operations()).toEqual([]);
+      });
+
+      it('lets her codes decide before its looks: a sold listing with another code is another item', async () => {
+        const { vase, importId } = await vaseOnDepop();
+        const before = await snapshot(vase);
+        // The same title and photo as her vase (JR501), under a code no item of hers has.
+        const other: ListedListing = {
+          ...harness.listing(
+            'p-other-code',
+            { title: 'Invented vase', description: 'Barely used.\n\nJR777' },
+            {},
+            'vase',
+          ),
+          status: 'sold',
+          priceCents: 5200,
+        };
+        await saleCheckFinds(pastOrder('P-9016', other));
+        expect(await itemCount()).toBe(2);
+        const [sale] = await sales();
+        expect(sale?.item_id).not.toBe(vase);
+        // The same client's, with the code its own listing carries.
+        expect(await snapshot(sale?.item_id ?? '')).toMatchObject({
+          item: { ownership: 'client', client_id: before.item.client_id, client_code: 'JR777' },
+        });
+        const asked = await harness.db
+          .selectFrom('listing_import_entry')
+          .select('id')
+          .where('import_id', '=', importId)
+          .where('outcome', '=', 'needs_you')
+          .execute();
+        expect(asked).toEqual([]);
+        expect(await snapshot(vase)).toEqual(before);
+      });
     });
   });
 

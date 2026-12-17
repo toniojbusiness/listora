@@ -90,6 +90,9 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiRouteContext
           throw validationFailed([{ field: 'itemId', message: error.message }], error.message);
         case 'listed_there':
           throw new ApiError('marketplace_action_unavailable', error.message);
+        // Not retryable, so the app sends her next tap as a new answer.
+        case 'too_fast':
+          throw new ApiError('invalid_state_transition', error.message);
       }
     }
     const updated = await findImport(db, tenant, found.id);

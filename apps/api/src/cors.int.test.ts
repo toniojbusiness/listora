@@ -114,7 +114,7 @@ describe('browser callers (real Postgres)', () => {
           'access-control-allow-origin': WEB,
           'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE',
           'access-control-allow-headers':
-            'authorization, content-type, idempotency-key, x-request-id, x-listora-compression',
+            'authorization, content-type, idempotency-key, x-request-id, x-listora-compression, listora-confirm',
           'access-control-max-age': String(PREFLIGHT_MAX_AGE_SECONDS),
           vary: 'Origin',
         });

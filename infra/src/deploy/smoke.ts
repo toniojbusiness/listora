@@ -223,6 +223,9 @@ export async function runSmoke(options: SmokeOptions): Promise<void> {
     token = options.auth.idToken ?? '';
     options.log('smoke: signing in with the Cognito ID token');
   }
+  // A delete is done only once it is confirmed (docs/features/shop-removal.md): the smoke test
+  // removes only what it made itself, and says so as a client with the typed box does.
+  const CONFIRMED = { 'listora-confirm': 'remove' };
   const authorized = (headers: Record<string, string> = {}) => ({
     authorization: `Bearer ${token}`,
     ...headers,
@@ -255,7 +258,7 @@ export async function runSmoke(options: SmokeOptions): Promise<void> {
 
     expectStatus(
       'delete the item',
-      await call('DELETE', `/v1/items/${id}`, { headers: authorized() }),
+      await call('DELETE', `/v1/items/${id}`, { headers: authorized(CONFIRMED) }),
       204,
     );
     itemId = undefined;
@@ -271,10 +274,12 @@ export async function runSmoke(options: SmokeOptions): Promise<void> {
     // Leave nothing behind, even after a failed step: the item, then (dev only) the account.
     // A Cognito user is kept, since deleting the account would delete the smoke user too.
     if (itemId !== undefined) {
-      await call('DELETE', `/v1/items/${itemId}`, { headers: authorized() }).catch(() => undefined);
+      await call('DELETE', `/v1/items/${itemId}`, { headers: authorized(CONFIRMED) }).catch(
+        () => undefined,
+      );
     }
     if (options.auth.driver === 'dev') {
-      const deleted = await call('DELETE', '/v1/account', { headers: authorized() }).catch(
+      const deleted = await call('DELETE', '/v1/account', { headers: authorized(CONFIRMED) }).catch(
         (error: unknown) => ({ status: 0, body: String(error) }),
       );
       if (failure === undefined && deleted.status !== 200) {

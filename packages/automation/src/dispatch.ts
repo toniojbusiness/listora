@@ -61,7 +61,10 @@ export interface DispatcherOptions {
   adapters: AdapterLookup;
   /** How far a check that no adapter can run is put off (the longest sale-check interval). */
   deferUnsupportedMs: number;
-  /** Each automated marketplace's configured profile: its run limits bound an open app's reads. */
+  /**
+   * Each automated marketplace's configured profile: its run limits, and how it reads a list as
+   * one visit, bound an open app's reads.
+   */
   profiles: Readonly<Record<AutomatedMarketplace, AutomationProfile>>;
   /**
    * Starts a read of the seller's listings on the marketplace (an import, `@listora/imports`)
@@ -130,11 +133,15 @@ export class AutomationDispatcher {
     const limits = Object.fromEntries(
       Object.entries(profiles).map(([marketplace, profile]) => [marketplace, profile.limits]),
     ) as Record<AutomatedMarketplace, AutomationProfile['limits']>;
+    const listReads = Object.fromEntries(
+      Object.entries(profiles).map(([marketplace, profile]) => [marketplace, profile.listRead]),
+    ) as Record<AutomatedMarketplace, AutomationProfile['listRead']>;
     let due: OpenAppRead[];
     try {
       due = await dueOpenAppReads(db, {
         at: new Date(this.#options.now?.() ?? Date.now()),
         limits,
+        listReads,
       });
     } catch (error) {
       this.#log.error({ err: error }, "could not look for open apps' reads");

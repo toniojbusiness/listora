@@ -5,11 +5,15 @@
  * the installed app (it claims what waits for it, runs each call in its web view, and waits for
  * more, with no tap in between).
  *
- * A seller's hour on Depop fills up: the app opens, the timer reads the shop's sales while it
- * stays open until its half is used, and two Sync nows read the listings again. Then the item
- * she has on eBay and on Depop sells on eBay. Its Depop listing has to end now, not when the
- * hour turns: the last runs of the hour are kept for exactly that, and the delist goes ahead of
- * what else waits for the device.
+ * A seller's hour on Depop fills up: the app opens, the timer reads the shop's sales and its
+ * listings while it stays open until its half is used, and two Sync nows read them again. Then
+ * the item she has on eBay and on Depop sells on eBay. Its Depop listing has to end now, not
+ * when the hour turns: the last runs of the hour are kept for exactly that, and the delist goes
+ * ahead of what else waits for the device.
+ *
+ * A read of her listings is one run of the hour however many pages it has
+ * (docs/features/sync.md, "A read of the listings is one visit"): its first page is the run,
+ * and its second follows after the pause between pages without one.
  *
  * The stack has no clock to move, so the test ages the rows the timer and the limits read
  * instead (`minutesPass`), and runs the worker's minute at once by adding its job.
@@ -29,8 +33,8 @@ import { addJob } from '@listora/db';
 import { createListedItem, type SeededListedItem } from './seed.ts';
 import { E2E_EMAIL, startLocalStack, type LocalStack } from './stack.ts';
 
-/** Depop's runs an hour in this stack, instead of 30: an hour fills in a few reads. */
-const RUNS_PER_HOUR = 16;
+/** Depop's runs an hour in this stack, instead of 60: an hour fills in a few reads. */
+const RUNS_PER_HOUR = 14;
 /** What the timer's reads may fill of it (`OPEN_APP_RUN_SHARE`). */
 const TIMER_SHARE = RUNS_PER_HOUR / 2;
 /** The fake Depop shows ten listings a page: a shop of two pages. */
@@ -57,7 +61,11 @@ describe('room for the delist after a sale (the local stack: real API and worker
     stack = await startLocalStack({
       fakeAiFixturesDir: dir,
       logDir: join(dir, 'logs'),
-      env: { AUTOMATION_DEPOP_RUNS_PER_HOUR: String(RUNS_PER_HOUR) },
+      env: {
+        AUTOMATION_DEPOP_RUNS_PER_HOUR: String(RUNS_PER_HOUR),
+        // The shortest pause between two pages of a read of her listings.
+        AUTOMATION_DEPOP_LIST_PAGE_GAP_MS: '2000-2000',
+      },
     });
     const member = await stack.db
       .selectFrom('membership')
@@ -160,7 +168,12 @@ describe('room for the delist after a sale (the local stack: real API and worker
     }));
   }
 
-  /** What waits for the device or holds a run on it, and the worker's jobs of the account due now. */
+  /**
+   * What waits for the device or holds a run on it, and the worker's jobs of the account due
+   * now. The next page of a read of her listings counts while it waits out the pause between
+   * pages (2 seconds in this stack); a page put off for a minute, because the hour has no room
+   * for it, does not.
+   */
   async function busy(): Promise<{ work: string[]; jobs: string[] }> {
     const work = await stack.db
       .selectFrom('phone_work')
@@ -170,6 +183,10 @@ describe('room for the delist after a sale (the local stack: real API and worker
         eb.or([
           eb('due_at', '<=', sql<Date>`now()`),
           eb('lease_expires_at', '>', sql<Date>`now()`),
+          eb.and([
+            eb('purpose', '=', 'listing_import'),
+            eb('due_at', '<=', sql<Date>`now() + interval '5 seconds'`),
+          ]),
         ]),
       )
       .execute();
@@ -306,35 +323,57 @@ describe('room for the delist after a sale (the local stack: real API and worker
     expect(stack.fakeDepop.product(depopSlug)).toMatchObject({ status: 'ONSALE' });
 
     // All of that was earlier today. A new hour: she opens the app, which syncs once and reads
-    // her sales, her offers, and the two pages of her listings. Four runs.
+    // her sales, her offers, and her listings. Three runs: the two pages of her listings are
+    // one visit, so one run.
     await theHourTurns();
     await syncNow();
     const opening = await countedRuns();
     expect(opening.map((run) => run.purpose).sort()).toEqual([
       'import',
-      'import',
       'offer_check',
       'sale_check',
     ]);
+    const pagesOf = async () =>
+      (
+        await stack.db
+          .selectFrom('automation_run')
+          .select('continues_session')
+          .where('account_id', '=', accountId)
+          .where('connection_id', '=', connectionId)
+          .where('script', '=', 'list listings')
+          .where('started_at', '>', sql<Date>`now() - interval '1 hour'`)
+          .orderBy('started_at')
+          .orderBy('id')
+          .execute()
+      ).map((run) => run.continues_session);
+    // Both pages were read: the first as the run, the second continuing it.
+    expect(await pagesOf()).toEqual([false, true]);
 
-    // The app stays open. Every quarter of an hour the timer reads her sales, until its half of
-    // the hour is used; then it asks for nothing more.
-    for (let used = opening.length; used < TIMER_SHARE; used += 1) {
+    // The app stays open. Every quarter of an hour the timer reads her sales and her listings
+    // again, a run each, until its half of the hour is used; then it asks for nothing more.
+    for (let round = 0; round < 2; round += 1) {
+      const used = (await countedRuns()).length;
       await minutesPass(16);
       await theWorkersMinute();
-      await waitFor(countedRuns, (runs) => runs.length === used + 1, 'a sale check on the timer');
+      await waitFor(countedRuns, (runs) => runs.length === used + 2, "the timer's reads");
       await settled();
     }
     await minutesPass(16);
     await theWorkersMinute();
     await settled();
     const timed = await countedRuns();
-    expect(timed.slice(opening.length).map((run) => run.purpose)).toEqual(
-      Array.from({ length: TIMER_SHARE - opening.length }, () => 'sale_check'),
-    );
+    expect(timed).toHaveLength(TIMER_SHARE);
+    expect(timed.slice(opening.length).map((run) => run.purpose)).toEqual([
+      'sale_check',
+      'import',
+      'sale_check',
+      'import',
+    ]);
+    expect(await pagesOf()).toEqual([false, true, false, true, false, true]);
 
     // She taps Sync now twice in that hour. Each reads her sales and offers and starts a read
-    // of her listings; the second one's pages would be the last runs of the hour.
+    // of her listings; the second one's read would take a run past what Listora's own reads
+    // may fill.
     await syncNow();
     await syncNow();
     const before = {
@@ -344,7 +383,7 @@ describe('room for the delist after a sale (the local stack: real API and worker
     };
     const full = await countedRuns();
     // The hour is used up to the runs kept for a delist after a sale, and no further: the
-    // second Sync now's sales and offers were read, and its listing pages wait.
+    // second Sync now's sales and offers were read, and its read of her listings waits.
     expect(full).toHaveLength(RUNS_PER_HOUR - reservedRuns(RUNS_PER_HOUR));
     expect(
       full
@@ -353,7 +392,7 @@ describe('room for the delist after a sale (the local stack: real API and worker
         .sort(),
     ).toEqual(['offer_check', 'sale_check']);
 
-    // The second read of her listings still has a page to read, which waits for the device.
+    // That read of her listings has not started: its first page waits for the device.
     // While the app is busy elsewhere for a moment, the jacket sells on eBay: Listora learns of
     // it from eBay's orders, records the sale, and hands the device the delist on Depop.
     app.pause();

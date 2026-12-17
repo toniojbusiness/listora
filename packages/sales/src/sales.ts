@@ -27,8 +27,9 @@
  *   when the marketplace reports them (fees.ts).
  * - **The sales history is recorded only.** A sale from before Listora watched the marketplace
  *   (detection source `history`) marks its items sold and starts no delist, run, or notification.
- *   The one exception is a past sale the seller said is an item she still has listed elsewhere
- *   (`delistOthers`, docs/features/imports.md): those listings are delisted as after any sale.
+ *   A past sale the seller said is an item she still has listed elsewhere (`delistOthers`,
+ *   docs/features/imports.md) ends nothing either: each of those listings gets a task that
+ *   asks her whether to end it, and only her tap ends it (docs/features/shop-removal.md).
  * - **Auto-delist in the same transaction.** Recording the sale starts its delist fan-out
  *   (`startAutoDelist` in `@listora/auto-delist`): each sold item is marked
  *   `sold_pending_delist` and every other listing gets its delist, or the item gets a
@@ -92,9 +93,10 @@ export interface NewSale {
   lines: readonly SaleLine[];
   /**
    * For a sale from the sales history: its items are ones the seller still has listed
-   * elsewhere (she said a past sale's listing is an item Listora holds for sale), so their
-   * other listings are delisted as after any sale. The sale itself stays history: nothing asks
-   * to ship it.
+   * elsewhere (she said a past sale's listing is an item Listora holds for sale), so she is
+   * asked, with a task for each of their other listings, whether to end it. Nothing is ended
+   * by itself after a sale from the history. The sale itself stays history: nothing asks to
+   * ship it.
    */
   delistOthers?: boolean;
 }
@@ -196,7 +198,8 @@ export async function recordSale(
       deps.adapters,
     );
     // A sale from the seller's sales history is recorded only: its items are sold, and nothing
-    // is delisted or announced. Unless its items are still listed elsewhere (`delistOthers`).
+    // is delisted or announced. When its items are still listed elsewhere (`delistOthers`), the
+    // fan-out leaves her a task about each such listing and ends none.
     const delists =
       sale.detectionSource === 'history' && sale.delistOthers !== true
         ? await markSoldFromHistory(trx, sale, inserted.id, [...items.keys()])
@@ -207,6 +210,7 @@ export async function recordSale(
               saleId: inserted.id,
               marketplace: sale.marketplace,
               detectionSource: sale.detectionSource,
+              soldAt: sale.soldAt,
               items: [...items].map(([itemId, item]) => ({ itemId, listingId: item.listingId })),
             },
             deps,

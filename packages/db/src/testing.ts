@@ -52,6 +52,24 @@ export async function createMigratedDatabase(
   };
 }
 
+/**
+ * A member of the account, as a seller's own tap names one: the user's id. A step that takes a
+ * listing off a shop on the seller's word is queued only for a member (`seller_tap`,
+ * docs/features/shop-removal.md).
+ */
+export async function insertMember(db: Db, accountId: string): Promise<string> {
+  const { id } = await db
+    .insertInto('app_user')
+    .values({ auth_provider: 'dev', auth_subject: `member-${crypto.randomUUID()}` })
+    .returning('id')
+    .executeTakeFirstOrThrow();
+  await db
+    .insertInto('membership')
+    .values({ account_id: accountId, user_id: id, role: 'member' })
+    .execute();
+  return id;
+}
+
 export async function insertAccount(
   db: Db,
   skuPrefix = 'AJ',

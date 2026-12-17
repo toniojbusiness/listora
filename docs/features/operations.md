@@ -10,7 +10,9 @@ Every marketplace write is a `marketplace_operation` row whose state machine the
    desired state names the fields a read-back must show, so an empty one is refused; for a
    content operation it comes from the content ([marketplaces.md](marketplaces.md#adapter-model)).
    A change to a listing on a read-only connection is refused there, and again by the executor
-   before any send ([read-only.md](read-only.md)).
+   before any send ([read-only.md](read-only.md)). An `end` or a `mark_sold` names its cause
+   there, and is refused unless that is a sale Listora recorded as it happened or the seller's
+   own tap ([shop-removal.md](shop-removal.md)).
 2. **Execution.** One job runs one step. A step commits `running` before it can send anything, so a
    step cut short is detectable afterwards. No transaction stays open during a marketplace call, and
    a step records its result only if the operation is still exactly as the step found it. Jobs run
