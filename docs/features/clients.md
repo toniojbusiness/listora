@@ -479,9 +479,9 @@ or shows no code when the item has none. The system code is on none of them.
   in the installed iPad build, which sends what she typed; no stored code changes
   (`apps/api/src/items/code-search.int.test.ts`).
 - **Stickers and slips.** An item's sticker prints its client code in words, when it has one,
-  with the bin and title; its QR code still holds `LISTORA:<SKU>`, so every sticker already
-  printed scans as before. The packing slip prints the client code under an item's title, or
-  no code.
+  with the bin and title; its QR code still holds the system code (`listora://item/<SKU>`, or
+  `LISTORA:<SKU>` on one printed before that link), so every sticker already printed scans as
+  before. The packing slip prints the client code under an item's title, or no code.
 - **Sentences.** A refusal that named an item by its SKU names it by its client code, or says
   "This item": "JR044 already has a Depop listing.", "This item is sold, so it can't be
   listed.", "This Depop listing is already linked to an item." Pack check and the sale

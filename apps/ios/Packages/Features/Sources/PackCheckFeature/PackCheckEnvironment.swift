@@ -159,6 +159,7 @@ public final class PackCheckEnvironment {
     public static func resetLocalData(defaults: UserDefaults) {
         PackCheckSettingsModel.resetLocalData(defaults: defaults)
         PackCheckExplainer.resetLocalData(defaults: defaults)
+        defaults.removeObject(forKey: StickerLookupModel.explainedKey)
     }
 }
 

@@ -50,6 +50,15 @@ enum ScanTarget {
         case .bin: "Point the camera at the QR code on the bin's sticker."
         }
     }
+
+    /// What to do instead where the camera can't scan.
+    var withoutCamera: String? {
+        switch self {
+        case .label: "You can type the number below."
+        case .sticker: nil
+        case .bin: "You can close this and pick the bin from the list."
+        }
+    }
 }
 
 /// The camera reading one barcode, with a typed number as the fallback (no camera, the camera
@@ -59,17 +68,12 @@ struct CodeScannerView: View {
     let source: ScanSource
     let onCode: @MainActor (String) -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var access: CameraAccess = .unknown
     @State private var typed = ""
-    @State private var isTyping = false
 
     var body: some View {
         NavigationStack {
             VStack(spacing: Spacing.md) {
-                scanner
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Palette.mediaBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: Radius.large))
+                ScannerPane(source: source, withoutCamera: target.withoutCamera, onCode: deliver)
                 Text(target.hint)
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
@@ -87,8 +91,56 @@ struct CodeScannerView: View {
                     Button("Cancel") { dismiss() }
                 }
             }
-            .task { access = CameraAccess.current }
         }
+    }
+
+    private var typeNumber: some View {
+        HStack(spacing: Spacing.xs) {
+            TextField("Or type the tracking number", text: $typed)
+                .textFieldStyle(.roundedBorder)
+                .font(Typography.code)
+                .textInputAutocapitalization(.characters)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .onSubmit(submitTyped)
+                .accessibilityIdentifier("scanner.typed")
+            Button("Use") { submitTyped() }
+                .buttonStyle(ListoraButtonStyle(.secondary, size: .compact))
+                .disabled(typed.trimmingCharacters(in: .whitespaces).count < 10)
+                .accessibilityIdentifier("scanner.useTyped")
+        }
+    }
+
+    private func submitTyped() {
+        let number = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard number.count >= 10 else { return }
+        deliver(number)
+    }
+
+    /// At the packing table an item's sticker goes on as stickers printed before the link read
+    /// (`LISTORA:<SKU>`), which is what packing sends the server, whichever of the two forms the
+    /// sticker holds (and when it was scanned where the label was asked for).
+    private func deliver(_ code: String) {
+        onCode(target == .bin ? code : StickerScan.itemCode(scanned: code))
+        dismiss()
+    }
+}
+
+/// The camera reading one barcode, or in UI tests the Scan button that hands out the next
+/// scripted code. Asks for the camera with plain words first; where it can't scan, says so and
+/// what to do instead (`withoutCamera`). It reads once: a new one (a new `id`) reads again.
+struct ScannerPane: View {
+    let source: ScanSource
+    let withoutCamera: String?
+    let onCode: @MainActor (String) -> Void
+    @State private var access: CameraAccess = .unknown
+
+    var body: some View {
+        scanner
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Palette.mediaBackground)
+            .clipShape(RoundedRectangle(cornerRadius: Radius.large))
+            .task { access = CameraAccess.current }
     }
 
     @ViewBuilder
@@ -102,7 +154,7 @@ struct CodeScannerView: View {
                     .accessibilityHidden(true)
                 Button("Scan") {
                     if let code = scans.next() {
-                        deliver(code)
+                        onCode(code)
                     }
                 }
                 .buttonStyle(ListoraButtonStyle(.primary, size: .compact))
@@ -113,12 +165,12 @@ struct CodeScannerView: View {
             case .unknown:
                 askFirst
             case .granted where DataScannerViewController.isSupported && DataScannerViewController.isAvailable:
-                DataScanner(onCode: deliver)
+                DataScanner(onCode: onCode)
                     .accessibilityLabel("Camera, looking for a barcode")
             case .granted:
-                unavailable("This \(ThisDevice.name) can't scan barcodes here. Type the number below.")
+                unavailable("This \(ThisDevice.name) can't scan barcodes here.")
             case .denied:
-                unavailable("The camera is off for Listora. Turn it on in Settings, or type the number below.")
+                unavailable("The camera is off for Listora. Open Settings to turn it on.")
             }
         }
     }
@@ -149,7 +201,7 @@ struct CodeScannerView: View {
                 .font(.system(size: 40))
                 .foregroundStyle(Palette.onMedia)
                 .accessibilityHidden(true)
-            Text(message)
+            Text([message, withoutCamera].compactMap(\.self).joined(separator: " "))
                 .font(Typography.body)
                 .foregroundStyle(Palette.onMedia)
                 .multilineTextAlignment(.center)
@@ -160,34 +212,6 @@ struct CodeScannerView: View {
             }
         }
         .padding(Spacing.lg)
-    }
-
-    private var typeNumber: some View {
-        HStack(spacing: Spacing.xs) {
-            TextField("Or type the tracking number", text: $typed)
-                .textFieldStyle(.roundedBorder)
-                .font(Typography.code)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .submitLabel(.done)
-                .onSubmit(submitTyped)
-                .accessibilityIdentifier("scanner.typed")
-            Button("Use") { submitTyped() }
-                .buttonStyle(ListoraButtonStyle(.secondary, size: .compact))
-                .disabled(typed.trimmingCharacters(in: .whitespaces).count < 10)
-                .accessibilityIdentifier("scanner.useTyped")
-        }
-    }
-
-    private func submitTyped() {
-        let number = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard number.count >= 10 else { return }
-        deliver(number)
-    }
-
-    private func deliver(_ code: String) {
-        onCode(code)
-        dismiss()
     }
 }
 
