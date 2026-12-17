@@ -246,6 +246,24 @@ showed `JR106` as the next code while the client's highest code was `JR067`. Not
 writes that column now; it stays in the table until a later migration drops it, so the server
 from before the change keeps working through a deploy.
 
+### Where a next code comes from
+
+A next code that looks too high to the seller always has a holder, and the operator can read
+which: `npm run admin -- client-codes --account <account id> --client 3` (or `--letters JR`; in
+AWS, `scripts/admin-remote.sh <env> -- client-codes ...`; `apps/admin/src/client-codes.ts`,
+`clientCodeHolders` in `packages/db/src/client-codes.ts`). It prints the highest number on the
+client's items, the next number, and every code number by where it is held:
+
+- **on the client's own items, by status**, the archived ones and the ones given back named as
+  such, and a code under letters the client had before;
+- **in the client's letters on items that are not the client's**, with the other client's number;
+- **listing text only**: a code no item has and a listing still carries as its reference, with
+  the marketplace, the listing's status, whether it was ever posted, and what the listing's item
+  is (this client's, another client's, the seller's own) and the number of the code it has now.
+
+It is a read in a read-only transaction, and it prints kinds and numbers only: no title, text,
+name, price, or letters.
+
 ### The code in a listing
 
 The marketplace scripts write a reference line into each listing's text and look for it to find

@@ -88,6 +88,14 @@ Clients (docs/features/consignment.md, "From when a client's sales count"):
   client-sales-from set --account ID --client N --when-added --actor <name> --reason <text>
                        count them from the moment the client was added again
 
+Client codes (docs/features/clients.md, "Where a next code comes from"):
+  client-codes [--account ID] --client N | --letters XX
+                       one client's code numbers by where each is held: on its own items by
+                       status (archived and given back too), on items that are not its own, and
+                       in a listing's text only; with the highest number on its items and the
+                       next one. Without --account, --letters reads every account's client with
+                       those letters. A read: numbers only, no title, text, name, or price
+
 Account import (docs/features/account-import.md):
   import-copy check --run ID --account ID [--manifest SHA256]
                        queue a check of the copy staged under uploads/import/<run>/: the worker
@@ -224,6 +232,16 @@ export type Command =
       readonly change: { readonly actor: string; readonly reason: string };
     }
   | {
+      readonly name: 'client-codes';
+      /** Every account when undefined, which only goes with `letters`. */
+      readonly accountId: string | undefined;
+      /** "Client 2": the client's number in the account. */
+      readonly clientNumber: number | undefined;
+      /** The capitals the client's codes start with. */
+      readonly letters: string | undefined;
+      readonly json: boolean;
+    }
+  | {
       readonly name: 'import-copy-queue';
       readonly runId: string;
       readonly accountId: string;
@@ -282,6 +300,7 @@ const OPTIONS = {
   marketplace: { type: 'string' },
   shop: { type: 'string' },
   client: { type: 'string' },
+  letters: { type: 'string' },
   'time-zone': { type: 'string' },
   'when-added': { type: 'boolean' },
   run: { type: 'string' },
@@ -540,6 +559,33 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
         day: day ?? null,
         timeZone,
         change: parseChange(values),
+      };
+    }
+    case 'client-codes': {
+      expectArgs('client-codes', action === undefined ? rest : [action, ...rest], 0);
+      allowOnly('client-codes', values, ['account', 'client', 'letters', 'json']);
+      const account = optionalAccount(values);
+      const client = typeof values.client === 'string' ? values.client : undefined;
+      const letters =
+        typeof values.letters === 'string' ? values.letters.trim().toUpperCase() : undefined;
+      if ((client === undefined) === (letters === undefined)) {
+        throw new UsageError('client-codes needs --client N or --letters XX, one of them');
+      }
+      if (client !== undefined && !/^[1-9][0-9]{0,5}$/.test(client)) {
+        throw new UsageError('--client must be the number of the client, such as 2');
+      }
+      if (client !== undefined && account === undefined) {
+        throw new UsageError('--client needs --account: client numbers are per account');
+      }
+      if (letters !== undefined && !/^[A-Z]{2,4}$/.test(letters)) {
+        throw new UsageError("--letters must be the 2 to 4 letters of the client's codes");
+      }
+      return {
+        name: 'client-codes',
+        accountId: account,
+        clientNumber: client === undefined ? undefined : Number(client),
+        letters,
+        json: values.json === true,
       };
     }
     case 'import-copy': {

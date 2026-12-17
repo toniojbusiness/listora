@@ -17,6 +17,7 @@ import { assertNever, type Logger } from '@listora/shared';
 
 import { runActivityCommand } from './activity.ts';
 import { USAGE, type Command } from './args.ts';
+import { runClientCodesCommand } from './client-codes.ts';
 import { runClientSalesFromCommand } from './client-sales-from.ts';
 import { runFeatureTestsCommand } from './feature-tests.ts';
 import { runImportCopyCommand } from './import-copy.ts';
@@ -425,6 +426,10 @@ export async function runCommand(command: Command, context: CommandContext): Pro
     case 'client-sales-from-list':
     case 'client-sales-from-set':
       await runClientSalesFromCommand(command, context);
+      return;
+
+    case 'client-codes':
+      await runClientCodesCommand(command, context);
       return;
 
     case 'test-mode-access-list':
