@@ -14,6 +14,7 @@ import type {
   ConsignmentStatementLineTable,
   DbExecutor,
   DbTransaction,
+  SaleFigure,
   SaleStatus,
 } from '@listora/db';
 import {
@@ -341,6 +342,41 @@ export async function saveSitePayout(
 }
 
 /**
+ * Keeps the fees the seller corrected (`correctSale` in `@listora/sales`) as the sale's typed
+ * payout too: what the buyer paid minus those fees, tied to the fee line the correction left.
+ * So a client's line of the sale reads as entered by her, never as the marketplace's own, and
+ * the split shows the payout her fees come to. The caller holds `lockSaleItems`.
+ */
+export async function keepCorrectedFees(
+  trx: DbTransaction,
+  accountId: string,
+  saleId: string,
+  payoutCents: number,
+): Promise<void> {
+  const line = await trx
+    .selectFrom('fee_line')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('sale_id', '=', saleId)
+    .where('sale_item_id', 'is', null)
+    .executeTakeFirstOrThrow();
+  await trx
+    .insertInto('consignment_site_payout')
+    .values({
+      account_id: accountId,
+      sale_id: saleId,
+      payout_cents: payoutCents,
+      fee_line_id: line.id,
+    })
+    .onConflict((conflict) =>
+      conflict
+        .columns(['account_id', 'sale_id'])
+        .doUpdateSet({ payout_cents: payoutCents, fee_line_id: line.id }),
+    )
+    .execute();
+}
+
+/**
  * Forgets the payout typed for a sale. While it is the sale's fees, they go back to the fee
  * table's estimate for the day it sold, as recording the sale made them; once the marketplace's
  * own fees replaced it, they stay.
@@ -379,6 +415,15 @@ export async function deleteSitePayout(
     currency: sale.currency,
     salePriceCents,
   });
+  // Fees she corrected went with the payout: the estimate is not a figure of hers. Only a sale
+  // whose fees she corrected is written to.
+  await trx
+    .updateTable('sale')
+    .set({ corrected_figures: sql<SaleFigure[]>`array_remove(corrected_figures, 'fees')` })
+    .where('account_id', '=', accountId)
+    .where('id', '=', saleId)
+    .where(sql<boolean>`'fees' = any(corrected_figures)`)
+    .execute();
 }
 
 // Lines ----------------------------------------------------------------------------------------
@@ -559,6 +604,28 @@ export async function loadSaleLines(
       !money.fees.some((fee) => fee.estimated) &&
       !money.enteredSales.has(saleId),
   };
+}
+
+/**
+ * A standing sale's client lines as they would be paid now, whether or not a line of the sale
+ * is on a paid statement: what a correction of the sale's figures is held against its paid
+ * lines by.
+ */
+export async function loadSaleLinesNow(
+  db: DbExecutor,
+  accountId: string,
+  timeZone: string,
+  saleId: string,
+): Promise<ConsignmentLine[]> {
+  const [terms, rows] = await Promise.all([
+    loadTerms(db, accountId),
+    loadSaleRows(db, accountId, timeZone, { kind: 'sale', saleId }),
+  ]);
+  const money = await loadSaleMoney(db, accountId, rows);
+  const standing = rows.filter((row) =>
+    (STANDING_SALE_STATUSES as readonly SaleStatus[]).includes(row.status),
+  );
+  return saleLines(itemNets(standing, money.fees, money.enteredSales), terms);
 }
 
 /**
@@ -811,6 +878,28 @@ export async function payStatement(
     note: payment.note,
     markedAt: payout.created_at,
   };
+}
+
+/**
+ * Corrects a paid statement's day or note, leaving the amount, the method, and the frozen
+ * lines as they were paid. A note of null removes it.
+ */
+export async function correctPayout(
+  db: DbExecutor,
+  accountId: string,
+  statementId: string,
+  correction: { paidOn?: string; note?: string | null },
+): Promise<void> {
+  if (correction.paidOn === undefined && correction.note === undefined) return;
+  await db
+    .updateTable('consignment_payout')
+    .set({
+      ...(correction.paidOn === undefined ? {} : { paid_on: correction.paidOn }),
+      ...(correction.note === undefined ? {} : { note: correction.note }),
+    })
+    .where('account_id', '=', accountId)
+    .where('statement_id', '=', statementId)
+    .execute();
 }
 
 /** Undoes a payout: the statement goes with its lines, which are computed again from then on. */

@@ -439,6 +439,28 @@ StatementPayment:
       type: string
       minLength: 1
       maxLength: 500
+StatementPayoutCorrection:
+  type: object
+  additionalProperties: false
+  minProperties: 2
+  description: |
+    Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+    its note, or both. What is left out stays as it is. The amount cannot be corrected.
+  required: [timeZone]
+  properties:
+    paidOn:
+      type: string
+      format: date
+      description: The day the seller paid the client; never after today.
+    note:
+      type: string
+      maxLength: 500
+      description: The payout's note; an empty note removes it.
+    timeZone:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: The seller's IANA time zone, in which today is counted.
 Payday:
   type: object
   description: What every client is owed for a month, by client number.

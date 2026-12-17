@@ -9546,6 +9546,13 @@ extension Components {
             public var roiBasisPoints: Swift.Int64?
             /// - Remark: Generated from `#/components/schemas/Sale/detectionSource`.
             public var detectionSource: Components.Schemas.SaleDetectionSource
+            /// The figures the seller corrected (`correctSale`), absent when there is none. On a sale
+            /// Listora read from a marketplace, every other figure is as the marketplace reported it;
+            /// fees she corrected are hers whatever each fee line's `source` says.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Sale/correctedFigures`.
+            public var correctedFigures: [Components.Schemas.SaleFigure]?
             /// - Remark: Generated from `#/components/schemas/Sale/status`.
             public var status: Components.Schemas.SaleStatus
             /// - Remark: Generated from `#/components/schemas/Sale/shipBy`.
@@ -9596,6 +9603,7 @@ extension Components {
             ///   - cost: The total cost of the seller's own items in the sale. Absent when one of them has none,
             ///   - roiBasisPoints: `profit` over `cost` in basis points. Absent without a profit or for a zero cost.
             ///   - detectionSource:
+            ///   - correctedFigures: The figures the seller corrected (`correctSale`), absent when there is none. On a sale
             ///   - status:
             ///   - shipBy:
             ///   - availableActions: What the seller can do with the sale now, in display order.
@@ -9624,6 +9632,7 @@ extension Components {
                 cost: Components.Schemas.Money? = nil,
                 roiBasisPoints: Swift.Int64? = nil,
                 detectionSource: Components.Schemas.SaleDetectionSource,
+                correctedFigures: [Components.Schemas.SaleFigure]? = nil,
                 status: Components.Schemas.SaleStatus,
                 shipBy: Components.Schemas.Timestamp? = nil,
                 availableActions: [Components.Schemas.SaleAction],
@@ -9652,6 +9661,7 @@ extension Components {
                 self.cost = cost
                 self.roiBasisPoints = roiBasisPoints
                 self.detectionSource = detectionSource
+                self.correctedFigures = correctedFigures
                 self.status = status
                 self.shipBy = shipBy
                 self.availableActions = availableActions
@@ -9681,6 +9691,7 @@ extension Components {
                 case cost
                 case roiBasisPoints
                 case detectionSource
+                case correctedFigures
                 case status
                 case shipBy
                 case availableActions
@@ -9693,6 +9704,213 @@ extension Components {
                 case doubleSales
                 case createdAt
                 case updatedAt
+            }
+        }
+        /// A `KnownSaleFigure`, or a figure added after this client was built. Clients ignore figures
+        /// they do not know.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SaleFigure`.
+        public struct SaleFigure: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SaleFigure/value1`.
+            public var value1: Components.Schemas.KnownSaleFigure?
+            /// - Remark: Generated from `#/components/schemas/SaleFigure/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `SaleFigure`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownSaleFigure? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// A figure of a sale the seller can correct (`correctSale`): `sale_price` (what an item sold
+        /// for), `sold_at` (the day), `marketplace` (where it sold), `shipping_charged` (the shipping
+        /// the buyer paid), `fees`, `shipping_cost` (the label cost).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownSaleFigure`.
+        @frozen public enum KnownSaleFigure: String, Codable, Hashable, Sendable, CaseIterable {
+            case salePrice = "sale_price"
+            case soldAt = "sold_at"
+            case marketplace = "marketplace"
+            case shippingCharged = "shipping_charged"
+            case fees = "fees"
+            case shippingCost = "shipping_cost"
+        }
+        /// The figures of a sale to correct (`correctSale`). Each one is optional: a figure left out
+        /// stays as it is.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SaleFigures`.
+        public struct SaleFigures: Codable, Hashable, Sendable {
+            /// When it sold; never in the future.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/soldAt`.
+            public var soldAt: Components.Schemas.Timestamp?
+            /// Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+            /// `manual`); the sale's items lose the link to their listing on the first marketplace,
+            /// and no listing changes.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/marketplace`.
+            public var marketplace: Components.Schemas.KnownMarketplace?
+            /// What an item of the sale sold for; an item left out keeps its price.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/items`.
+            public var items: [Components.Schemas.SaleItemPrice]?
+            /// What the buyer paid for shipping.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/shippingCharged`.
+            public var shippingCharged: Components.Schemas.Money?
+            /// The sale's fees as one amount, never more than what the buyer paid. They replace the
+            /// sale's fee lines with one line, and a marketplace's fees reported later do not
+            /// replace them.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/fees`.
+            public var fees: Components.Schemas.Money?
+            /// What the label cost outside the payout.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/shippingCost`.
+            public var shippingCost: Components.Schemas.Money?
+            /// Creates a new `SaleFigures`.
+            ///
+            /// - Parameters:
+            ///   - soldAt: When it sold; never in the future.
+            ///   - marketplace: Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+            ///   - items: What an item of the sale sold for; an item left out keeps its price.
+            ///   - shippingCharged: What the buyer paid for shipping.
+            ///   - fees: The sale's fees as one amount, never more than what the buyer paid. They replace the
+            ///   - shippingCost: What the label cost outside the payout.
+            public init(
+                soldAt: Components.Schemas.Timestamp? = nil,
+                marketplace: Components.Schemas.KnownMarketplace? = nil,
+                items: [Components.Schemas.SaleItemPrice]? = nil,
+                shippingCharged: Components.Schemas.Money? = nil,
+                fees: Components.Schemas.Money? = nil,
+                shippingCost: Components.Schemas.Money? = nil
+            ) {
+                self.soldAt = soldAt
+                self.marketplace = marketplace
+                self.items = items
+                self.shippingCharged = shippingCharged
+                self.fees = fees
+                self.shippingCost = shippingCost
+            }
+            public enum CodingKeys: String, CodingKey {
+                case soldAt
+                case marketplace
+                case items
+                case shippingCharged
+                case fees
+                case shippingCost
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.soldAt = try container.decodeIfPresent(
+                    Components.Schemas.Timestamp.self,
+                    forKey: .soldAt
+                )
+                self.marketplace = try container.decodeIfPresent(
+                    Components.Schemas.KnownMarketplace.self,
+                    forKey: .marketplace
+                )
+                self.items = try container.decodeIfPresent(
+                    [Components.Schemas.SaleItemPrice].self,
+                    forKey: .items
+                )
+                self.shippingCharged = try container.decodeIfPresent(
+                    Components.Schemas.Money.self,
+                    forKey: .shippingCharged
+                )
+                self.fees = try container.decodeIfPresent(
+                    Components.Schemas.Money.self,
+                    forKey: .fees
+                )
+                self.shippingCost = try container.decodeIfPresent(
+                    Components.Schemas.Money.self,
+                    forKey: .shippingCost
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "soldAt",
+                    "marketplace",
+                    "items",
+                    "shippingCharged",
+                    "fees",
+                    "shippingCost"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SaleItemPrice`.
+        public struct SaleItemPrice: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SaleItemPrice/itemId`.
+            public var itemId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/SaleItemPrice/salePrice`.
+            public var salePrice: Components.Schemas.Money
+            /// Creates a new `SaleItemPrice`.
+            ///
+            /// - Parameters:
+            ///   - itemId:
+            ///   - salePrice:
+            public init(
+                itemId: Components.Schemas.Id,
+                salePrice: Components.Schemas.Money
+            ) {
+                self.itemId = itemId
+                self.salePrice = salePrice
+            }
+            public enum CodingKeys: String, CodingKey {
+                case itemId
+                case salePrice
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.itemId = try container.decode(
+                    Components.Schemas.Id.self,
+                    forKey: .itemId
+                )
+                self.salePrice = try container.decode(
+                    Components.Schemas.Money.self,
+                    forKey: .salePrice
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "itemId",
+                    "salePrice"
+                ])
             }
         }
         /// - Remark: Generated from `#/components/schemas/SalePage`.
@@ -24669,6 +24887,65 @@ extension Components {
                     "timeZone",
                     "expectedTotal",
                     "note"
+                ])
+            }
+        }
+        /// Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+        /// its note, or both. What is left out stays as it is. The amount cannot be corrected.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection`.
+        public struct StatementPayoutCorrection: Codable, Hashable, Sendable {
+            /// The day the seller paid the client; never after today.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection/paidOn`.
+            public var paidOn: Swift.String?
+            /// The payout's note; an empty note removes it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection/note`.
+            public var note: Swift.String?
+            /// The seller's IANA time zone, in which today is counted.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection/timeZone`.
+            public var timeZone: Swift.String
+            /// Creates a new `StatementPayoutCorrection`.
+            ///
+            /// - Parameters:
+            ///   - paidOn: The day the seller paid the client; never after today.
+            ///   - note: The payout's note; an empty note removes it.
+            ///   - timeZone: The seller's IANA time zone, in which today is counted.
+            public init(
+                paidOn: Swift.String? = nil,
+                note: Swift.String? = nil,
+                timeZone: Swift.String
+            ) {
+                self.paidOn = paidOn
+                self.note = note
+                self.timeZone = timeZone
+            }
+            public enum CodingKeys: String, CodingKey {
+                case paidOn
+                case note
+                case timeZone
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.paidOn = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .paidOn
+                )
+                self.note = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .note
+                )
+                self.timeZone = try container.decode(
+                    Swift.String.self,
+                    forKey: .timeZone
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "paidOn",
+                    "note",
+                    "timeZone"
                 ])
             }
         }

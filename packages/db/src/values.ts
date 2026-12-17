@@ -199,6 +199,20 @@ export type SaleDetectionSource = (typeof SALE_DETECTION_SOURCES)[number];
 export const SALE_STATUSES = ['detected', 'confirmed', 'shipped', 'canceled', 'returned'] as const;
 export type SaleStatus = (typeof SALE_STATUSES)[number];
 
+/**
+ * A recorded sale's figures the seller can correct (`sale.corrected_figures`): what an item sold
+ * for, the day, where it sold, the shipping the buyer paid, the fees, and the label cost.
+ */
+export const SALE_FIGURES = [
+  'sale_price',
+  'sold_at',
+  'marketplace',
+  'shipping_charged',
+  'fees',
+  'shipping_cost',
+] as const;
+export type SaleFigure = (typeof SALE_FIGURES)[number];
+
 /** After a canceled or returned sale: whether the seller relisted the item (`sale_item`). */
 export const RELIST_DECISIONS = ['pending', 'relisted', 'declined'] as const;
 export type RelistDecision = (typeof RELIST_DECISIONS)[number];

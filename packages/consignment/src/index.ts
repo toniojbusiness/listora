@@ -35,18 +35,21 @@ export {
 } from './statement.ts';
 export type { PayBlocker, StatementStatus, StatementTotals } from './statement.ts';
 export {
+  correctPayout,
   deletePaidStatement,
   deleteSitePayout,
   deleteTerms,
   EstimatedLineError,
   findSitePayout,
   insertTerms,
+  keepCorrectedFees,
   loadMonthLines,
   loadOpenLines,
   loadOwnSales,
   loadPaidLines,
   loadPaidStatements,
   loadSaleLines,
+  loadSaleLinesNow,
   loadSaleMoney,
   loadSaleRows,
   SALE_CLIENT_ID,

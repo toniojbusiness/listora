@@ -386,6 +386,66 @@ SaleCreate:
     externalOrderId:
       type: string
       maxLength: 128
+SaleFigure:
+  description: |
+    A `KnownSaleFigure`, or a figure added after this client was built. Clients ignore figures
+    they do not know.
+  anyOf:
+    - $ref: '#/KnownSaleFigure'
+    - type: string
+      maxLength: 64
+KnownSaleFigure:
+  type: string
+  description: |
+    A figure of a sale the seller can correct (`correctSale`): `sale_price` (what an item sold
+    for), `sold_at` (the day), `marketplace` (where it sold), `shipping_charged` (the shipping
+    the buyer paid), `fees`, `shipping_cost` (the label cost).
+  enum: [sale_price, sold_at, marketplace, shipping_charged, fees, shipping_cost]
+SaleFigures:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  description: |
+    The figures of a sale to correct (`correctSale`). Each one is optional: a figure left out
+    stays as it is.
+  properties:
+    soldAt:
+      $ref: './common.yaml#/Timestamp'
+      description: When it sold; never in the future.
+    marketplace:
+      $ref: './common.yaml#/KnownMarketplace'
+      description: |
+        Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+        `manual`); the sale's items lose the link to their listing on the first marketplace,
+        and no listing changes.
+    items:
+      type: array
+      minItems: 1
+      maxItems: 100
+      description: What an item of the sale sold for; an item left out keeps its price.
+      items:
+        $ref: '#/SaleItemPrice'
+    shippingCharged:
+      $ref: './common.yaml#/Money'
+      description: What the buyer paid for shipping.
+    fees:
+      $ref: './common.yaml#/Money'
+      description: |
+        The sale's fees as one amount, never more than what the buyer paid. They replace the
+        sale's fee lines with one line, and a marketplace's fees reported later do not
+        replace them.
+    shippingCost:
+      $ref: './common.yaml#/Money'
+      description: What the label cost outside the payout.
+SaleItemPrice:
+  type: object
+  additionalProperties: false
+  required: [itemId, salePrice]
+  properties:
+    itemId:
+      $ref: './common.yaml#/Id'
+    salePrice:
+      $ref: './common.yaml#/Money'
 Sale:
   type: object
   description: |
@@ -465,6 +525,15 @@ Sale:
       description: '`profit` over `cost` in basis points. Absent without a profit or for a zero cost.'
     detectionSource:
       $ref: '#/SaleDetectionSource'
+    correctedFigures:
+      type: array
+      maxItems: 16
+      description: |
+        The figures the seller corrected (`correctSale`), absent when there is none. On a sale
+        Listora read from a marketplace, every other figure is as the marketplace reported it;
+        fees she corrected are hers whatever each fee line's `source` says.
+      items:
+        $ref: '#/SaleFigure'
     status:
       $ref: '#/SaleStatus'
     shipBy:

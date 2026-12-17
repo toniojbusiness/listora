@@ -381,6 +381,7 @@ const COLUMNS = {
     'returned_at',
     'shipping_cost_cents',
     'sale_check_run_id',
+    'corrected_figures',
   ],
   sale_item: [
     'id',

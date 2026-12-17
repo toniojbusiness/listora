@@ -1158,6 +1158,14 @@ components:
       $ref: './components/schemas/sales.yaml#/SaleCreate'
     Sale:
       $ref: './components/schemas/sales.yaml#/Sale'
+    SaleFigure:
+      $ref: './components/schemas/sales.yaml#/SaleFigure'
+    KnownSaleFigure:
+      $ref: './components/schemas/sales.yaml#/KnownSaleFigure'
+    SaleFigures:
+      $ref: './components/schemas/sales.yaml#/SaleFigures'
+    SaleItemPrice:
+      $ref: './components/schemas/sales.yaml#/SaleItemPrice'
     SalePage:
       $ref: './components/schemas/sales.yaml#/SalePage'
     # ---------------------------------------------------------------- profit
@@ -1875,6 +1883,8 @@ components:
       $ref: './components/schemas/consignment.yaml#/ClientStatement'
     StatementPayment:
       $ref: './components/schemas/consignment.yaml#/StatementPayment'
+    StatementPayoutCorrection:
+      $ref: './components/schemas/consignment.yaml#/StatementPayoutCorrection'
     Payday:
       $ref: './components/schemas/consignment.yaml#/Payday'
     PaydayClient:

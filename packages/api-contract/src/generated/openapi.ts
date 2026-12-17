@@ -1679,7 +1679,23 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Correct a recorded sale's figures
+         * @description The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+         *     where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+         *     sent change, and one sent as it already is changes nothing. Only Listora's record
+         *     changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+         *     in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+         *     name it, so a later read of the marketplace leaves it as the seller set it.
+         *
+         *     `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+         *     a sale Listora read from a marketplace. When the sale is on a client's statement that was
+         *     marked paid and the client's share would differ, the request changes nothing and is
+         *     answered `409 confirmation_required` with a sentence saying by how much; sent again with
+         *     the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+         *     statement itself stays as it was paid.
+         */
+        patch: operations["correctSale"];
         trace?: never;
     };
     "/v1/sales/{saleId}/confirm": {
@@ -4170,7 +4186,13 @@ export interface paths {
         delete: operations["undoClientStatementPayout"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Correct a paid statement's day or note
+         * @description The seller corrects the day she paid the client, or the payout's note, without undoing
+         *     the payout. The amount paid, the method, and the statement's lines stay as they were
+         *     paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+         */
+        patch: operations["correctClientStatementPayout"];
         trace?: never;
     };
     "/v1/consignment/payday": {
@@ -6775,6 +6797,12 @@ export interface components {
              */
             roiBasisPoints?: number;
             detectionSource: components["schemas"]["SaleDetectionSource"];
+            /**
+             * @description The figures the seller corrected (`correctSale`), absent when there is none. On a sale
+             *     Listora read from a marketplace, every other figure is as the marketplace reported it;
+             *     fees she corrected are hers whatever each fee line's `source` says.
+             */
+            correctedFigures?: components["schemas"]["SaleFigure"][];
             status: components["schemas"]["SaleStatus"];
             shipBy?: components["schemas"]["Timestamp"];
             /** @description What the seller can do with the sale now, in display order. */
@@ -6791,6 +6819,48 @@ export interface components {
             doubleSales: components["schemas"]["DoubleSale"][];
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description A `KnownSaleFigure`, or a figure added after this client was built. Clients ignore figures
+         *     they do not know.
+         */
+        SaleFigure: components["schemas"]["KnownSaleFigure"];
+        /**
+         * @description A figure of a sale the seller can correct (`correctSale`): `sale_price` (what an item sold
+         *     for), `sold_at` (the day), `marketplace` (where it sold), `shipping_charged` (the shipping
+         *     the buyer paid), `fees`, `shipping_cost` (the label cost).
+         * @enum {string}
+         */
+        KnownSaleFigure: "sale_price" | "sold_at" | "marketplace" | "shipping_charged" | "fees" | "shipping_cost";
+        /**
+         * @description The figures of a sale to correct (`correctSale`). Each one is optional: a figure left out
+         *     stays as it is.
+         */
+        SaleFigures: {
+            /** @description When it sold; never in the future. */
+            soldAt?: components["schemas"]["Timestamp"];
+            /**
+             * @description Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+             *     `manual`); the sale's items lose the link to their listing on the first marketplace,
+             *     and no listing changes.
+             */
+            marketplace?: components["schemas"]["KnownMarketplace"];
+            /** @description What an item of the sale sold for; an item left out keeps its price. */
+            items?: components["schemas"]["SaleItemPrice"][];
+            /** @description What the buyer paid for shipping. */
+            shippingCharged?: components["schemas"]["Money"];
+            /**
+             * @description The sale's fees as one amount, never more than what the buyer paid. They replace the
+             *     sale's fee lines with one line, and a marketplace's fees reported later do not
+             *     replace them.
+             */
+            fees?: components["schemas"]["Money"];
+            /** @description What the label cost outside the payout. */
+            shippingCost?: components["schemas"]["Money"];
+        };
+        SaleItemPrice: {
+            itemId: components["schemas"]["Id"];
+            salePrice: components["schemas"]["Money"];
         };
         SalePage: {
             data: components["schemas"]["Sale"][];
@@ -10684,6 +10754,21 @@ export interface components {
             expectedTotal: components["schemas"]["Money"];
             note?: string;
         };
+        /**
+         * @description Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+         *     its note, or both. What is left out stays as it is. The amount cannot be corrected.
+         */
+        StatementPayoutCorrection: {
+            /**
+             * Format: date
+             * @description The day the seller paid the client; never after today.
+             */
+            paidOn?: string;
+            /** @description The payout's note; an empty note removes it. */
+            note?: string;
+            /** @description The seller's IANA time zone, in which today is counted. */
+            timeZone: string;
+        };
         /** @description What every client is owed for a month, by client number. */
         Payday: {
             month: components["schemas"]["StatementMonth"];
@@ -11472,6 +11557,10 @@ export type FeeSource = components['schemas']['FeeSource'];
 export type FeeLine = components['schemas']['FeeLine'];
 export type SaleCreate = components['schemas']['SaleCreate'];
 export type Sale = components['schemas']['Sale'];
+export type SaleFigure = components['schemas']['SaleFigure'];
+export type KnownSaleFigure = components['schemas']['KnownSaleFigure'];
+export type SaleFigures = components['schemas']['SaleFigures'];
+export type SaleItemPrice = components['schemas']['SaleItemPrice'];
 export type SalePage = components['schemas']['SalePage'];
 export type ProfitGranularity = components['schemas']['ProfitGranularity'];
 export type KnownProfitGranularity = components['schemas']['KnownProfitGranularity'];
@@ -11818,6 +11907,7 @@ export type ClientStatementSummary = components['schemas']['ClientStatementSumma
 export type ClientStatementList = components['schemas']['ClientStatementList'];
 export type ClientStatement = components['schemas']['ClientStatement'];
 export type StatementPayment = components['schemas']['StatementPayment'];
+export type StatementPayoutCorrection = components['schemas']['StatementPayoutCorrection'];
 export type Payday = components['schemas']['Payday'];
 export type PaydayClient = components['schemas']['PaydayClient'];
 export type TakeHome = components['schemas']['TakeHome'];
@@ -14279,6 +14369,39 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    correctSale: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaleFigures"];
+            };
+        };
+        responses: {
+            /** @description The sale as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
             default: components["responses"]["DefaultError"];
         };
     };
@@ -18044,6 +18167,37 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    correctClientStatementPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                /** @description The statement's calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementPayoutCorrection"];
+            };
+        };
+        responses: {
+            /** @description The statement, with its payout as corrected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientStatement"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     getPayday: {
         parameters: {
             query: {
@@ -18398,6 +18552,7 @@ export const knownSaleActionValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const knownRelistDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownRelistDecision"]> = ["pending", "relisted", "declined"];
 export const knownFeeTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFeeType"]> = ["marketplace", "payment", "shipping_label", "promotion", "tax", "other"];
 export const feeSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeeSource"]> = ["actual", "estimated"];
+export const knownSaleFigureValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleFigure"]> = ["sale_price", "sold_at", "marketplace", "shipping_charged", "fees", "shipping_cost"];
 export const knownProfitGranularityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownProfitGranularity"]> = ["day", "week", "month"];
 export const knownUserTaskKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownUserTaskKind"]> = ["list_manually", "delist_manually", "edit_manually", "confirm_sale", "reconnect", "review_match", "resolve_double_sale", "answer_offer"];
 export const userTaskStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserTaskStatus"]> = ["open", "completed", "dismissed"];

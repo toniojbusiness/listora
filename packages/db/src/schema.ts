@@ -91,6 +91,7 @@ import type {
   SaleCheckReason,
   SaleCheckRunKind,
   SaleDetectionSource,
+  SaleFigure,
   SaleLabelSource,
   RelistDecision,
   SaleStatus,
@@ -782,6 +783,11 @@ export interface SaleTable {
   shipping_cost_cents: Nullable<number>;
   /** The sale check that saw it, while that check's record is kept. */
   sale_check_run_id: Nullable<string>;
+  /**
+   * The figures the seller corrected (`SALE_FIGURES`): a later read of the shop leaves them as
+   * she set them, and the sale's screen says they are hers.
+   */
+  corrected_figures: Generated<SaleFigure[]>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }

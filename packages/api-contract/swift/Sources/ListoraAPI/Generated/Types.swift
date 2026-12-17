@@ -842,6 +842,26 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/sales/{saleId}`.
     /// - Remark: Generated from `#/paths//v1/sales/{saleId}/get(getSale)`.
     func getSale(_ input: Operations.GetSale.Input) async throws -> Operations.GetSale.Output
+    /// Correct a recorded sale's figures
+    ///
+    /// The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+    /// where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+    /// sent change, and one sent as it already is changes nothing. Only Listora's record
+    /// changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+    /// in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+    /// name it, so a later read of the marketplace leaves it as the seller set it.
+    ///
+    /// `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+    /// a sale Listora read from a marketplace. When the sale is on a client's statement that was
+    /// marked paid and the client's share would differ, the request changes nothing and is
+    /// answered `409 confirmation_required` with a sentence saying by how much; sent again with
+    /// the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+    /// statement itself stays as it was paid.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/sales/{saleId}`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/patch(correctSale)`.
+    func correctSale(_ input: Operations.CorrectSale.Input) async throws -> Operations.CorrectSale.Output
     /// Confirm a sale
     ///
     /// The seller confirms a `detected` sale. `409 invalid_state_transition` for any other
@@ -2152,6 +2172,16 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/consignment/clients/{clientId}/statements/{month}/payout`.
     /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/post(payClientStatement)`.
     func payClientStatement(_ input: Operations.PayClientStatement.Input) async throws -> Operations.PayClientStatement.Output
+    /// Correct a paid statement's day or note
+    ///
+    /// The seller corrects the day she paid the client, or the payout's note, without undoing
+    /// the payout. The amount paid, the method, and the statement's lines stay as they were
+    /// paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/patch(correctClientStatementPayout)`.
+    func correctClientStatementPayout(_ input: Operations.CorrectClientStatementPayout.Input) async throws -> Operations.CorrectClientStatementPayout.Output
     /// Undo a statement's payout
     ///
     /// For a payout marked by mistake: the statement is open again and its lines are computed
@@ -3705,6 +3735,38 @@ extension APIProtocol {
         try await getSale(Operations.GetSale.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// Correct a recorded sale's figures
+    ///
+    /// The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+    /// where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+    /// sent change, and one sent as it already is changes nothing. Only Listora's record
+    /// changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+    /// in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+    /// name it, so a later read of the marketplace leaves it as the seller set it.
+    ///
+    /// `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+    /// a sale Listora read from a marketplace. When the sale is on a client's statement that was
+    /// marked paid and the client's share would differ, the request changes nothing and is
+    /// answered `409 confirmation_required` with a sentence saying by how much; sent again with
+    /// the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+    /// statement itself stays as it was paid.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/sales/{saleId}`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/patch(correctSale)`.
+    public func correctSale(
+        path: Operations.CorrectSale.Input.Path,
+        query: Operations.CorrectSale.Input.Query,
+        headers: Operations.CorrectSale.Input.Headers = .init(),
+        body: Operations.CorrectSale.Input.Body
+    ) async throws -> Operations.CorrectSale.Output {
+        try await correctSale(Operations.CorrectSale.Input(
+            path: path,
+            query: query,
+            headers: headers,
+            body: body
         ))
     }
     /// Confirm a sale
@@ -5990,6 +6052,26 @@ extension APIProtocol {
         body: Operations.PayClientStatement.Input.Body
     ) async throws -> Operations.PayClientStatement.Output {
         try await payClientStatement(Operations.PayClientStatement.Input(
+            path: path,
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Correct a paid statement's day or note
+    ///
+    /// The seller corrects the day she paid the client, or the payout's note, without undoing
+    /// the payout. The amount paid, the method, and the statement's lines stay as they were
+    /// paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+    ///
+    ///
+    /// - Remark: HTTP `PATCH /v1/consignment/clients/{clientId}/statements/{month}/payout`.
+    /// - Remark: Generated from `#/paths//v1/consignment/clients/{clientId}/statements/{month}/payout/patch(correctClientStatementPayout)`.
+    public func correctClientStatementPayout(
+        path: Operations.CorrectClientStatementPayout.Input.Path,
+        headers: Operations.CorrectClientStatementPayout.Input.Headers = .init(),
+        body: Operations.CorrectClientStatementPayout.Input.Body
+    ) async throws -> Operations.CorrectClientStatementPayout.Output {
+        try await correctClientStatementPayout(Operations.CorrectClientStatementPayout.Input(
             path: path,
             headers: headers,
             body: body

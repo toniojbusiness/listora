@@ -42,7 +42,7 @@ import { saleView, type RelistOptions } from './views.ts';
 const SOLD_AT_FUTURE_TOLERANCE_MS = 5 * 60_000;
 
 /** What a sale's view needs besides its rows: the listings' adapters and the photos' URLs. */
-type SaleViewContext = ListingViewContext & { urls: PublicUrls };
+export type SaleViewContext = ListingViewContext & { urls: PublicUrls };
 
 /**
  * The sales feed (`listSales`, `getSale`), the seller's sales in total and per marketplace
@@ -351,7 +351,12 @@ async function saleCommand<T>(command: () => Promise<T>): Promise<T> {
   }
 }
 
-async function oneSaleView(db: DbExecutor, tenant: Tenant, saleId: string, views: SaleViewContext) {
+export async function oneSaleView(
+  db: DbExecutor,
+  tenant: Tenant,
+  saleId: string,
+  views: SaleViewContext,
+) {
   const sale = await findSale(db, tenant, saleId);
   if (!sale) throw notFound('Sale');
   const [view] = await saleViews(db, tenant, [sale], views);
