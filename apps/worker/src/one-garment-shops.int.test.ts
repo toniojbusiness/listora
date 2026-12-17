@@ -39,7 +39,7 @@ import {
 } from '@listora/automation';
 import { TestPhone } from '@listora/automation/testing';
 import { LocalTokenVault, SessionVault, type SessionCookie } from '@listora/connections';
-import { nextClientCodes, type Db } from '@listora/db';
+import { createInventoryItem, nextClientCodes, type Db } from '@listora/db';
 import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
 import {
   answerImportQuestion,
@@ -886,5 +886,97 @@ describe('one garment on two shops (processes, the fake Depop and Poshmark, the 
     expect(await everything()).toEqual(hers);
     expect(writes(depop.requests, depopFrom)).toEqual([]);
     expect(writes(poshmark.requests, poshmarkFrom)).toEqual([]);
+  }, 300_000);
+  it("recognises a Depop listing Listora holds without its id on the shop, through the phone: it takes the shop's id and her corrected code line, no second item is made, and the shop is only read", async () => {
+    // A skirt she has for sale on Depop, whose listing still ends with the line it was posted
+    // with, TW016. Listora holds the item (now TW010) and its Depop listing, copied from an
+    // earlier server with no id on the shop.
+    const seller = await newSeller('invented_held');
+    const onDepop = depop.seed({
+      seller: seller.name,
+      description: 'Plaid skirt\nLined.\n\nSKU: TW016\n\n#plaid #skirt',
+      priceCents: 2600,
+      photos: ['skirt.jpg'],
+    });
+    const client = await db
+      .insertInto('client')
+      .values({
+        account_id: seller.accountId,
+        number: 1,
+        name: 'Invented',
+        code_letters: 'TW',
+        color: 'teal',
+      })
+      .returning(['id', 'code_letters'])
+      .executeTakeFirstOrThrow();
+    const item = await createInventoryItem(db, seller.accountId, {
+      title: 'Plaid skirt',
+      status: 'listed',
+      ownership: 'client',
+      client_id: client.id,
+      client_code: 'TW010',
+    });
+    const held = await db
+      .insertInto('marketplace_listing')
+      .values({
+        account_id: seller.accountId,
+        item_id: item.id,
+        marketplace: 'depop',
+        status: 'active',
+        external_sku: 'TW016',
+        title: 'Plaid skirt',
+        description: 'Plaid skirt, lined.',
+        price_cents: 2600,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const everything = async () => ({
+      items: await db
+        .selectFrom('inventory_item')
+        .selectAll()
+        .where('account_id', '=', seller.accountId)
+        .orderBy('id')
+        .execute(),
+      clients: await db
+        .selectFrom('client')
+        .selectAll()
+        .where('account_id', '=', seller.accountId)
+        .orderBy('id')
+        .execute(),
+    });
+    const hers = await everything();
+    const row = () =>
+      db
+        .selectFrom('marketplace_listing')
+        .select(['id', 'item_id', 'status', 'external_listing_id', 'external_sku'])
+        .where('account_id', '=', seller.accountId)
+        .execute();
+    const nextCode = async () =>
+      (await nextClientCodes(db, seller.accountId, [client])).get(client.id);
+
+    await link(seller, 'depop');
+    const depopFrom = depop.requests.length;
+    const first = await sync(seller, 'depop');
+    // The shop's listing is the one Listora holds: no new item, no second listing, no question.
+    expect(first).toMatchObject({ imported: 0, merged: 0, needs_you: 0, failed: 0 });
+    expect(await row()).toEqual([
+      {
+        id: held.id,
+        item_id: item.id,
+        status: 'active',
+        external_listing_id: onDepop,
+        external_sku: 'TW016',
+      },
+    ]);
+    expect(await everything()).toEqual(hers);
+
+    // She corrects the line in Depop's app to the code on the tag; a sync takes it in, and
+    // TW016 is no listing's any more.
+    depop.rewrite(onDepop, 'Plaid skirt\nLined.\n\nSKU: TW010\n\n#plaid #skirt');
+    await sync(seller, 'depop');
+    expect((await row()).map((listing) => listing.external_sku)).toEqual(['TW010']);
+    expect(await nextCode()).toBe('TW011');
+    expect(await everything()).toEqual(hers);
+    expect(writes(depop.requests, depopFrom)).toEqual([]);
   }, 300_000);
 });

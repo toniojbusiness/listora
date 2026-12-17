@@ -433,8 +433,31 @@ the shop's own app, what Listora stores for the listing is what the shop shows n
   or its code. The item's history gets a `listing.changed_on_shop` line that names which of the
   three changed, and no words.
 
-A listing Listora holds without its id on the shop cannot be told from the shop's listings by
-id, so it is not read again this way (see Open items).
+### A listing Listora holds without its id
+
+A listing copied from an earlier server can be `active` in Listora with no id on the shop: it
+says its item is for sale there, and names no listing. The shop's listing for it is then read
+as one Listora does not have. Before any matching, the read listing is set against those rows
+(`heldWithoutShopId` in `apply.ts`): one whose own stored code line is the line the read
+listing shows, or whose item has the code the read listing carries.
+
+- **Exactly one**: the read listing is that listing. The row takes the shop's id and the
+  import's connection and is read as any listing Listora holds (its price, its address, the
+  code line its text shows now), and the entry settles as already listed
+  (`recogniseHeldListing`). No second listing, never a second item, and nothing of the item
+  changes: its title, text, owner, and code stay. The item's history gets a
+  `listing.recognised` line that says how (`code_line` or `item_code`).
+- **More than one** (the line is on one held listing and the code on another's item, or two
+  held listings carry one line): the seller is asked, with those items as the candidates. Her
+  "same item" gives the held listing of the item she names the shop's id.
+- Only a row that could be that listing: `active` or `unknown`, of an item she still has for
+  sale, of no shop or of the import's own, never one from a shop that was unlinked, with no
+  change under way. A sold item's listing stays with the rules for a garment that sold.
+
+Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop")
+and, through the phone runtime on the fake Depop,
+`apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
+without its id on the shop"), both with her items and clients compared whole.
 
 Tests: `apply.int.test.ts` ("takes the title, text, and code line she changed on the shop",
 "keeps the code Listora holds in Poshmark's own SKU field") and, through the phone runtime on
@@ -939,11 +962,6 @@ failed to get the page); `phone_work.purpose` gains `listing_photos`, one per co
 
 ## Open items
 
-- **A listing Listora holds without its id on the shop** (copied from an earlier server with
-  no id) is not recognised when the shop's listings are read: the read listing is looked at as
-  one Listora does not have, and the stored row, with the code line it was copied with, stays.
-  It could be recognised by its code line, or by the code of the item it is of, and take the
-  shop's id then.
 - **A code Listora keeps in Poshmark's SKU field** is not read again: the list of a closet does
   not show that field, only a listing's edit form does. A code she changes there stays as
   Listora stored it.
