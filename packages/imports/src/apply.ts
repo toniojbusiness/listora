@@ -479,6 +479,7 @@ async function refreshHeldListing(
           row,
           lastShownText(entry.marketplace, row.remote_snapshot),
           shownWords(entry.marketplace, listing),
+          REFERENCE_IN_TEXT.has(entry.marketplace),
         )
       : {};
   await trx
@@ -533,34 +534,56 @@ interface StoredWords {
 }
 
 /**
+ * The marketplaces whose listings carry Listora's reference as the last line of their text
+ * (`SKU: JR044`, adapter/sku-line.ts in @listora/automation), and whose list of listings shows
+ * the whole text: there the line the shop shows is the listing's reference, and a text
+ * without one has none. Poshmark keeps Listora's reference in its own SKU field, which no list
+ * shows, so a Poshmark text without a line says nothing of it.
+ */
+const REFERENCE_IN_TEXT: ReadonlySet<EntryRow['marketplace']> = new Set(['depop']);
+
+/**
  * The stored words of a held listing that the seller changed on the shop, with what the shop
  * shows now. Each of the title, the text, and the code line is taken only when what Listora
  * stores is what the shop showed at the last read (`was`) and the shop shows something else
  * now (`now`): then the stored word is the shop's own, and it follows the shop. A word Listora
  * stores differently from what the shop showed is Listora's own (the words it posts a listing
  * with, a code it keeps in the shop's SKU field and not in the text) and stays as it is. A
- * listing never read before (`was` is `null`) has nothing to compare, and stays as it is; so
- * does a word the read does not show (left out of `now`). Pure.
+ * listing never read before (`was` is `null`) has nothing to compare, and its title and text
+ * stay as they are; so does a word the read does not show (left out of `now`).
+ *
+ * The code line has two more cases, since it is the line the scripts find a listing by and
+ * the one that holds a code in use. A line the text shows now is the listing's line, whatever
+ * Listora stored. And where the reference lives in the text (`referenceInText`), a text
+ * without a line has none: she took it out. Pure.
  */
 export function changedOnTheShop(
   stored: StoredWords,
   was: Pick<ImportedListingColumns, 'title' | 'description' | 'sku'> | null,
   now: Partial<Pick<ImportedListingColumns, 'title' | 'description' | 'sku'>>,
+  referenceInText = false,
 ): Partial<StoredWords> {
-  if (was === null) return {};
   const blank = (text: string | null): string | null => (text === '' ? null : text);
   const follows = (
     kept: string | null,
-    before: string | null,
+    before: string | null | undefined,
     shown: string | null | undefined,
   ): shown is string | null =>
-    shown !== undefined && blank(kept) === blank(before) && blank(shown) !== blank(before);
+    shown !== undefined &&
+    before !== undefined &&
+    blank(kept) === blank(before) &&
+    blank(shown) !== blank(before);
+  const line = now.sku === undefined ? undefined : blank(now.sku);
+  const lineChanged =
+    line !== undefined &&
+    line !== blank(stored.external_sku) &&
+    (line !== null || referenceInText || follows(stored.external_sku, was?.sku, line));
   return {
-    ...(follows(stored.title, was.title, now.title) ? { title: blank(now.title) } : {}),
-    ...(follows(stored.description, was.description, now.description)
+    ...(follows(stored.title, was?.title, now.title) ? { title: blank(now.title) } : {}),
+    ...(follows(stored.description, was?.description, now.description)
       ? { description: blank(now.description) }
       : {}),
-    ...(follows(stored.external_sku, was.sku, now.sku) ? { external_sku: blank(now.sku) } : {}),
+    ...(lineChanged ? { external_sku: line } : {}),
   };
 }
 

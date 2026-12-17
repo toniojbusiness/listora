@@ -525,11 +525,11 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       },
     ]);
 
-    // Words Listora keeps of its own are not the shop's: a title it posts the listing with, and
-    // a code it keeps in the shop's SKU field, which the text never showed.
+    // A title Listora keeps of its own (the one it posts the listing with) is not the shop's:
+    // it stays, while the text, which is the shop's, follows.
     await db
       .updateTable('marketplace_listing')
-      .set({ title: 'The title Listora posts', external_sku: 'JR020' })
+      .set({ title: 'The title Listora posts' })
       .where('item_id', '=', item.id)
       .execute();
     const again = coat(
@@ -545,7 +545,7 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     expect(await held()).toMatchObject({
       title: 'The title Listora posts',
       description: 'Camel wool coat, fully lined.',
-      external_sku: 'JR020',
+      external_sku: 'JR014',
     });
 
     // A change she made in Listora that has not reached the shop is not replaced.
@@ -560,20 +560,84 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       ]),
     );
     expect((await held())?.description).toBe('Camel wool coat, fully lined.');
+    expect((await held())?.external_sku).toBe('JR014');
     await db
       .updateTable('marketplace_listing')
-      .set({ desired_version: sql<number>`applied_version`, external_sku: null })
+      .set({ desired_version: sql<number>`applied_version` })
       .where('item_id', '=', item.id)
       .execute();
 
-    // A list that shows no text says nothing of the text: it stays.
+    // A list that shows no text says nothing of the text or its code line: both stay.
     await settled(
       await imported('depop', [
         coat({ fromList: true, description: null, revision: 1_765_000_000_000 }, null),
       ]),
     );
-    expect((await held())?.description).toBe('Camel wool coat, fully lined.');
+    expect(await held()).toMatchObject({
+      description: 'Camel wool coat, fully lined.',
+      external_sku: 'JR014',
+    });
+
+    // She takes the code line out of the Depop text: the listing holds no code any more.
+    await settled(
+      await imported('depop', [
+        coat(
+          {
+            fromList: true,
+            description: 'Camel wool coat, fully lined.',
+            revision: 1_766_000_000_000,
+          },
+          null,
+        ),
+      ]),
+    );
+    expect((await held())?.external_sku).toBeNull();
     expect(await setup()).toEqual(hers);
+  });
+
+  it("keeps the code Listora holds in Poshmark's own SKU field, which a listing's text never shows", async () => {
+    // A blouse Listora posted on Poshmark: its code is in Poshmark's SKU field, not in its text.
+    const blouse = (description: string, revision: number, fromList = true) =>
+      listing('blouse-1', { title: 'Silk blouse', description, revision, fromList });
+    await settled(
+      await imported('poshmark', [blouse('Ivory silk blouse.', 1_761_000_000_000, false)]),
+    );
+    const [item] = await items();
+    if (item === undefined) throw new Error('no item');
+    await db
+      .updateTable('marketplace_listing')
+      .set({ external_sku: 'JR020' })
+      .where('item_id', '=', item.id)
+      .execute();
+    // She changes the text on Poshmark: the text follows, and the code stays.
+    await settled(
+      await imported('poshmark', [blouse('Ivory silk blouse, worn once.', 1_762_000_000_000)]),
+    );
+    expect((await listingsOf(item.id))[0]).toMatchObject({
+      description: 'Ivory silk blouse, worn once.',
+      external_sku: 'JR020',
+    });
+    // A code line she writes into the text herself is the listing's line from then on, and
+    // when she takes it out again the listing holds none.
+    await settled(
+      await imported('poshmark', [
+        listing(
+          'blouse-1',
+          {
+            title: 'Silk blouse',
+            description: 'Ivory silk blouse, worn once.\n\nSKU: JR019',
+            revision: 1_763_000_000_000,
+            fromList: true,
+          },
+          { sku: 'JR019' },
+        ),
+      ]),
+    );
+    expect((await listingsOf(item.id))[0]?.external_sku).toBe('JR019');
+    await settled(
+      await imported('poshmark', [blouse('Ivory silk blouse, worn once.', 1_764_000_000_000)]),
+    );
+    expect((await listingsOf(item.id))[0]?.external_sku).toBeNull();
   });
 
   it('takes the price a listing Listora has shows now, unless a newer read or Listora ended it', async () => {
