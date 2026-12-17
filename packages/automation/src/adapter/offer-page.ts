@@ -12,7 +12,7 @@
  *
  * Only that last step mutates, so a run that stops before it changed nothing and may be sent
  * again, and one that stops in it is only read back. The marketplaces' real offer pages have not
- * been seen with an offer on them (the captain's accounts had none, 2026-10-27), so the selectors
+ * been seen with an offer on them (the owner's accounts had none, 2026-10-27), so the selectors
  * are the fake sites' until a session shows one: a page without them stops the run as a page
  * Listora doesn't know (`element_missing`), and the seller answers in the marketplace's app.
  */

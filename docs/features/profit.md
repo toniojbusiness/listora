@@ -1,6 +1,6 @@
 # Profit dashboard
 
-A captain-picked feature on top of the sales records and fee lines ([sales.md](sales.md)). The
+A feature the owner picked, on top of the sales records and fee lines ([sales.md](sales.md)). The
 seller picks a period (a calendar week, month, or year, or a custom range) and sees revenue, fees,
 shipping, cost of goods, net profit, ROI, the number of sales, the averages, sell-through, a chart
 over time, their own totals per marketplace, the best and worst brands and categories, and dead

@@ -277,12 +277,12 @@ describe('activity timeline (real Postgres)', () => {
   it("tells an item's story newest first, from the server's, the phone's, and the checks' records", async () => {
     const entries = await loadActivity(db, { accountId, itemId: seeded.itemId, limit: 50 });
     expect(entries.map((entry) => [entry.kind, entry.title])).toEqual([
-      ['operation', 'Delist on Depop after the sale'],
-      ['browser_session', 'Your iPhone ended the listing on Depop'],
-      ['operation', 'Delist on Depop after the sale'],
-      ['task', 'Waiting for you: delist it on Poshmark'],
-      ['operation', 'Delist on Depop after the sale'],
-      ['delist', 'Delisting it everywhere else'],
+      ['operation', 'End the Depop listing after the sale'],
+      ['browser_session', 'The Listora app ended the listing on Depop'],
+      ['operation', 'End the Depop listing after the sale'],
+      ['task', 'Waiting for you: end the listing on Poshmark'],
+      ['operation', 'End the Depop listing after the sale'],
+      ['delist', 'Ending its other listings'],
       ['sale', 'Sold on Mercari for $45.00 (order m-order-9)'],
       ['sale_check', 'Checked Mercari for sales'],
       ['item', 'Item created'],
@@ -315,7 +315,7 @@ describe('activity timeline (real Postgres)', () => {
     expect(entries.find((entry) => entry.kind === 'sale_check')).toMatchObject({
       source: 'iphone',
       outcome: 'succeeded',
-      detail: 'Saw 3 sold orders on your iPhone, 1 new.',
+      detail: 'Saw 3 sold orders in the Listora app, 1 new.',
       durationMs: 8_400,
     });
     // Only this item's, and only in its account.
@@ -413,7 +413,7 @@ describe('activity timeline (real Postgres)', () => {
           marketplace: 'depop',
           operationId: seeded.operationId,
           status: 'failed',
-          result: 'Delist failed: Depop no longer shows the listing.',
+          result: "Couldn't end the listing: Depop no longer shows the listing.",
           attempts: 3,
           error: { code: 'listing_not_found' },
           startedAt: at(11.1),
@@ -423,7 +423,7 @@ describe('activity timeline (real Postgres)', () => {
           marketplace: 'poshmark',
           taskId: seeded.taskId,
           status: 'open',
-          result: 'Waiting for you to delist it on Poshmark.',
+          result: 'Waiting for you to end the listing on Poshmark.',
           settledAt: null,
         },
       ],

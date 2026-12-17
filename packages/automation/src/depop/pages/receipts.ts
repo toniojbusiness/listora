@@ -53,7 +53,7 @@ const parcelSchema = z
  * The parcel fields that can name the label's file, in the order they are read: a URL directly
  * under the parcel, or a `url` under a label object. Only a field that says it is the label's
  * counts, never the tracking page (`tracking.url`). Not seen on a real receipt yet: the live test
- * on the captain's test shop confirms which one Depop uses (docs/features/pack-check.md,
+ * on the owner's test shop confirms which one Depop uses (docs/features/pack-check.md,
  * "Printing the label"); a receipt that names none prints from Depop instead.
  */
 const LABEL_FILE_FIELDS = ['label_url', 'shipping_label_url', 'label_pdf_url'] as const;

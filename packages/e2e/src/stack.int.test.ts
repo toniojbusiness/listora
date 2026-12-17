@@ -125,7 +125,7 @@ describe('local e2e stack (real Postgres)', () => {
     expect((await setEbay('reauth_required')).status).toBe(204);
     expect(await health()).toMatchObject({
       needsAttention: true,
-      banner: { label: 'Reconnect eBay' },
+      banner: { label: 'Link eBay again' },
     });
     expect((await setEbay('degraded')).status).toBe(204);
     const check = await fetch(`${stack.apiUrl}/v1/connections/ebay/checks`, {
@@ -134,11 +134,11 @@ describe('local e2e stack (real Postgres)', () => {
     });
     expect(check.status).toBe(202);
     let label = '';
-    for (let tries = 0; tries < 50 && label !== 'Connected'; tries += 1) {
+    for (let tries = 0; tries < 50 && label !== 'Linked'; tries += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
       label = (await health()).connections[0]?.statusDisplay.label ?? '';
     }
-    expect(label).toBe('Connected');
+    expect(label).toBe('Linked');
     expect((await setEbay('broken')).status).toBe(422);
     expect((await setEbay('connected')).status).toBe(204);
     // A sold item to ship is a Today card until the seller marks the sale shipped.

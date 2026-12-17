@@ -181,7 +181,7 @@ async function operationEvents(db: DbExecutor, filter: ActivityFilter): Promise<
       // Only the operator's timeline has these: the seller's leaves out untracked listings.
       title:
         row.history_only === 'unlinked'
-          ? `${operationTitle(row.kind, row.origin, row.marketplace)} (unlinked account)`
+          ? `${operationTitle(row.kind, row.origin, row.marketplace)} (shop no longer linked)`
           : operationTitle(row.kind, row.origin, row.marketplace),
       detail: message,
       itemId: row.item_id,
@@ -730,13 +730,13 @@ async function delistRuns(db: DbExecutor, filter: ActivityFilter): Promise<Activ
         kind: 'delist',
         source: 'listora',
         outcome: row.status === 'completed' ? 'info' : 'in_progress',
-        title: 'Delisting it everywhere else',
-        detail: `It sold on ${name}, so Listora started delisting it on the other marketplaces.`,
+        title: 'Ending its other listings',
+        detail: `It sold on ${name}, so Listora started ending its listings on your other shops.`,
       },
     ];
     for (const [at, id, title] of [
-      [row.realerted_at, 'realert', 'Delist still not done: reminded you'],
-      [row.escalated_at, 'escalate', 'Delist still not done after 30 minutes'],
+      [row.realerted_at, 'realert', 'Still for sale on another shop: Listora reminded you'],
+      [row.escalated_at, 'escalate', 'Still for sale on another shop after 30 minutes'],
     ] as const) {
       if (at === null) continue;
       entries.push({
@@ -756,7 +756,7 @@ async function delistRuns(db: DbExecutor, filter: ActivityFilter): Promise<Activ
         kind: 'delist',
         source: 'listora',
         outcome: 'succeeded',
-        title: 'Delisted everywhere else',
+        title: 'Ended on all your other shops',
         detail: null,
       });
     }
@@ -927,7 +927,7 @@ async function deletedItems(db: DbExecutor, filter: ActivityFilter): Promise<Act
     ...blank(`deleted_item:${row.id}`, row.deleted_at),
     kind: 'item',
     source: 'you',
-    title: row.reason === 'unlinked' ? 'Item removed with an unlinked account' : 'Item deleted',
+    title: row.reason === 'unlinked' ? 'Item removed when its shop was unlinked' : 'Item deleted',
     detail: row.title === null ? row.sku : `${row.sku}: ${row.title}`,
     itemId: row.id,
   }));

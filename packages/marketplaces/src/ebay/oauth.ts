@@ -34,7 +34,7 @@ export const EBAY_USER_SCOPES = [
 
 /** The seller must connect eBay again: the grant was revoked, expired, or never existed. */
 export class EbayReauthRequiredError extends Error {
-  constructor(message = "Listora's access to eBay has expired.") {
+  constructor(message = 'Listora is signed out of eBay. Open Marketplaces and link eBay again.') {
     super(message);
     this.name = 'EbayReauthRequiredError';
   }
@@ -161,7 +161,7 @@ export class EbayOAuthClient {
       throw new EbayReauthRequiredError(
         body?.['error'] === 'invalid_client'
           ? "Listora's eBay application keys were refused."
-          : "Listora's access to eBay has expired.",
+          : 'Listora is signed out of eBay. Open Marketplaces and link eBay again.',
       );
     }
     throw new EbayTokenUnavailableError(`http_${String(result.status)}`);

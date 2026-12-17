@@ -56,7 +56,7 @@ export async function deleteUserData(
   if (owner && (await otherMemberCount(trx, tenant)) > 0) {
     throw new ApiError(
       'forbidden',
-      'This account has other members. They must leave it before it can be deleted.',
+      'Other people still use this Listora account. They have to leave it before it can be deleted.',
     );
   }
 

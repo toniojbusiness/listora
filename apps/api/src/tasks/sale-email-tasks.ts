@@ -95,7 +95,7 @@ async function chosenItem(
   if (completion.rejectMatch === true && !picked) return null;
   if (picked === (completion.rejectMatch === true) || completion.rejectMatch === false) {
     throw validationFailed(
-      [{ field: 'matchedItemId', message: 'pick the item, or set rejectMatch when none matches' }],
+      [{ field: 'matchedItemId', message: 'is needed: pick the item, or say none of them sold' }],
       'Pick the item that sold, or say none of them did.',
     );
   }

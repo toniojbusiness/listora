@@ -2,7 +2,7 @@
  * Where Listora imports from (docs/features/imports.md): only marketplaces whose reads carry each
  * listing's photos and details, and of those only the ones whose imports passed live, except in
  * the owner's Test mode. Vinted's import is built (Vinted plan M4) and hidden until its live
- * import on the captain's test account.
+ * import on the owner's test account.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 

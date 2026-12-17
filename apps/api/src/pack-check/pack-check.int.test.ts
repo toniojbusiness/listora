@@ -579,7 +579,7 @@ describe('pack check (real Postgres)', () => {
     const listed = await api.call('listPackOrders', { token });
     expect(listed.body.data.find((entry) => entry.saleId === unread.saleId)?.labelStatus).toEqual({
       tone: 'neutral',
-      label: 'Reading the label from Depop on your iPhone...',
+      label: 'Reading the label from Depop in the Listora app...',
     });
   });
 

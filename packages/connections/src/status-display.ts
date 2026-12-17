@@ -73,7 +73,7 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
         statusDisplay: {
           tone: 'neutral',
           label: 'Not linked',
-          detail: `Listora works with ${name} in assisted mode: it prepares each listing and change, and you finish it in the ${name} app, then confirm it.`,
+          detail: `Listora gets each ${name} listing and change ready, and you finish it in the ${name} app, then tell Listora it's done.`,
         },
         actions: connect('connect'),
       };
@@ -85,13 +85,13 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
       statusDisplay: canConnect
         ? {
             tone: 'neutral',
-            label: 'Not connected',
-            detail: `Connect your ${name} account so Listora can list, update, and end your items there, and confirm every change with ${name}.`,
+            label: 'Not linked',
+            detail: `Link ${name} so Listora can list, update, and end your listings there for you, and check each change with ${name}.`,
           }
         : {
             tone: 'neutral',
             label: 'Coming soon',
-            detail: `Listora can't connect to ${name} yet.`,
+            detail: `Listora can't link ${name} yet.`,
           },
       actions: connect('connect'),
     };
@@ -132,7 +132,7 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
       statusDisplay: {
         tone: 'checking',
         label: 'Checking...',
-        detail: `Listora is checking your ${name} connection now.`,
+        detail: `Listora is checking that it can still get into ${name}.`,
       },
       actions: [],
       ...(status === 'degraded' ? { attention: 'connection_problem' as const } : {}),
@@ -148,8 +148,8 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
           ...details,
           statusDisplay: {
             tone: 'action_needed',
-            label: `Reconnect within ${String(days)} ${days === 1 ? 'day' : 'days'}`,
-            detail: `Listora's ${name} access ends on ${formatDate(expiresAt)}. Reconnect ${name} before then to keep your listings in sync.`,
+            label: `Link again within ${String(days)} ${days === 1 ? 'day' : 'days'}`,
+            detail: `${name} signs Listora out on ${formatDate(expiresAt)}. Link ${name} again before then, so Listora can keep checking your sales and updating your listings.`,
           },
           actions: connect('reconnect'),
           attention: 'expiring',
@@ -159,7 +159,7 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
         ...details,
         statusDisplay: {
           tone: 'success',
-          label: 'Connected',
+          label: 'Linked',
           ...(row.display_name === null ? {} : { detail: `Signed in as ${row.display_name}.` }),
         },
         actions: [],
@@ -170,7 +170,7 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
         ...details,
         statusDisplay: {
           tone: 'checking',
-          label: 'Connection problem',
+          label: "Can't reach it right now",
           detail: `${row.last_error ?? `Listora could not reach ${name}.`} Listora keeps checking.`,
         },
         // Retry check first: the problem may be gone. Reconnecting also fixes a refused grant.
@@ -182,11 +182,11 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
         ...details,
         statusDisplay: {
           tone: 'action_needed',
-          label: 'Reconnect needed',
+          label: 'Signed out',
           detail: expired
-            ? `Listora's ${name} access expired. Reconnect ${name} to keep your listings in sync.`
+            ? `Listora is signed out of ${name}, so it can't check your sales or update your listings there. Link ${name} again.`
             : (row.last_error ??
-              `Sign in to ${name} again so Listora can keep your listings in sync.`),
+              `Listora is signed out of ${name}, so it can't check your sales or update your listings there. Sign in to ${name} again.`),
         },
         actions: connect('reconnect'),
         attention: 'reconnect',
@@ -196,10 +196,8 @@ export function describeConnection(input: DescribeConnectionInput): ConnectionVi
         ...details,
         statusDisplay: {
           tone: 'action_needed',
-          label: 'Access removed',
-          detail:
-            row.last_error ??
-            `Listora's access to your ${name} account was removed. Reconnect ${name}.`,
+          label: 'Signed out',
+          detail: row.last_error ?? `Listora was signed out of ${name}. Link ${name} again.`,
         },
         actions: connect('reconnect'),
         attention: 'access_removed',

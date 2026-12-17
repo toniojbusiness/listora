@@ -123,7 +123,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
       if (existing.length >= MAX_CLIENTS) {
         throw validationFailed(
           [],
-          `You have ${String(MAX_CLIENTS)} clients, the most an account can have.`,
+          `You have ${String(MAX_CLIENTS)} clients, the most an account can have. Delete one you no longer sell for to add another.`,
         );
       }
       await refuseTakenLetters(trx, tenant, values.code_letters);
@@ -353,7 +353,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
         // It changed hands between the read and the lock.
         throw new ApiError(
           'version_conflict',
-          'This item was changed since you loaded it. Reload it and try again.',
+          'This item changed while you had it open. Pull down to refresh it, then make your change again.',
         );
       }
       const code = await codeFor(trx, tenant, item, client, body.code);
@@ -470,7 +470,7 @@ function translateClientWriteError(error: unknown): never {
   if (error instanceof ClientCodeAllocationError) {
     throw new ApiError(
       'invalid_state_transition',
-      'This account has used all of its client numbers.',
+      'Listora has run out of client numbers for this account. Tell us through Help and contact in Settings.',
       {
         cause: error,
       },
@@ -487,7 +487,7 @@ function translateCodeWriteError(error: unknown): never {
   if (error instanceof ClientCodeAllocationError) {
     throw new ApiError(
       'invalid_state_transition',
-      'This client has used all of its code numbers.',
+      'This client has used every code number there is. Tell us through Help and contact in Settings.',
       {
         cause: error,
       },

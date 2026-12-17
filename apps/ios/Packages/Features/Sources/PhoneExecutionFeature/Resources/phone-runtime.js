@@ -170,7 +170,7 @@
 	*/
 	const DEPOP_API_URL = "https://webapi.depop.com";
 	/**
-	* Depop's pacing: 0.3 seconds before each action, the floor (`PACING_FLOOR`; the captain's
+	* Depop's pacing: 0.3 seconds before each action, the floor (`PACING_FLOOR`; the owner's
 	* call, 2026-10-28), still a person's pace.
 	*/
 	const DEPOP_PACING = {
@@ -507,7 +507,7 @@
 // src/profiles.ts
 /**
 	* The pace of a practiced seller: 0.3 s before each action (the floor, `PACING_FLOOR`; the
-	* captain's call, 2026-10-28, on the efficiency audit: at 0.45 to 1.1 s pacing was about half
+	* owner's call, 2026-10-28, on the efficiency audit: at 0.45 to 1.1 s pacing was about half
 	* of a listing), a quick typist's keystrokes, and a few seconds between sessions
 	* (docs/features/phone-execution.md, "Speed"). Still never faster than a person can act.
 	*/
@@ -9831,7 +9831,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* `textarea#description`, the price `#priceAmount__input`, and its pickers as comboboxes, each
 	* an input, a toggle button, and a menu of options (`#group-` for the category, `#brand-`,
 	* `#condition-`, `#colour-`, `#variants-` for the size, `#attributes.material-`, ...). Confirmed
-	* on every form shape on the captain's session (2026-10-27).
+	* on every form shape on the owner's session (2026-10-27).
 	*/
 	const LISTING_FORM$2 = {
 		/** The form is there once its description field is. */
@@ -9856,12 +9856,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		clearCategory: "button[data-testid=\"groupButton__clear\"]",
 		/**
 		* "Boost your listing" (an extra 12% fee when it sells): Listora never turns it on. Read on
-		* the captain's session (2026-10-27): the form's only switch.
+		* the owner's session (2026-10-27): the form's only switch.
 		*/
 		boost: "input[data-testid=\"switch\"][type=\"checkbox\"]",
 		/**
 		* An added photo, once Depop has it: its preview from Depop's own image server (read on the
-		* captain's session, 2026-10-27, about 3 seconds after adding three).
+		* owner's session, 2026-10-27, about 3 seconds after adding three).
 		*/
 		photoPreview: "div[role=\"button\"] > img[src]"
 	};
@@ -9990,7 +9990,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	/**
 	* Picks exactly these values in one of the form's multi-value pickers (colours, material),
 	* leaving out any other value it had (one Depop filled in from the photos). Read on the
-	* captain's session (2026-10-27): each picked value shows in the picker with its own "Remove
+	* owner's session (2026-10-27): each picked value shows in the picker with its own "Remove
 	* <value>" button, and its option in the menu no longer takes a click.
 	*/
 	async function pickAll(page, name, values) {
@@ -10116,7 +10116,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		return (await page.texts(LISTING_FORM$2.error)).filter((text) => text !== "");
 	}
 	/**
-	* Picks the category. Read on the captain's session (2026-10-26): the category picker is one
+	* Picks the category. Read on the owner's session (2026-10-26): the category picker is one
 	* searchable list (`ul#group-menu`) of groups, each headed by its department and category
 	* ("Men > Tops", "Women > Tops", "Kids > Tops", "Everything else > Home") and holding that
 	* category's product types as options ("T-shirts"). The product type is searched for, then
@@ -10204,7 +10204,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 
 // src/depop/pages/edit-page.ts
 /**
-	* Read on the captain's session (2026-10-26): the seller's own product page has "Delete listing",
+	* Read on the owner's session (2026-10-26): the seller's own product page has "Delete listing",
 	* which opens a dialog ("Are you sure you want to delete this listing? You will lose all the
 	* likes.") with Cancel and its own "Delete listing".
 	*/
@@ -10387,7 +10387,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 /**
 	* The reads Depop's own pages make from its web API (`webapi.depop.com`), made the same way, in
 	* the page with the session's token (`PageDriver.apiGet`): faster than loading a page, and they
-	* carry what the pages no longer show, Depop's last change time (read on the captain's session,
+	* carry what the pages no longer show, Depop's last change time (read on the owner's session,
 	* 2026-10-27, from the requests the edit page and the selling hub make):
 	*
 	* - `GET /presentation/api/v1/products/by-slug/<slug>/edit-listing/`: the seller's own product,
@@ -10961,7 +10961,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 	* The parcel fields that can name the label's file, in the order they are read: a URL directly
 	* under the parcel, or a `url` under a label object. Only a field that says it is the label's
 	* counts, never the tracking page (`tracking.url`). Not seen on a real receipt yet: the live test
-	* on the captain's test shop confirms which one Depop uses (docs/features/pack-check.md,
+	* on the owner's test shop confirms which one Depop uses (docs/features/pack-check.md,
 	* "Printing the label"); a receipt that names none prints from Depop instead.
 	*/
 	const LABEL_FILE_FIELDS = [
@@ -12992,7 +12992,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 	* Mercari's own error (tried again later), or opens the listing's page.
 	*/
 	/**
-	* Read on the captain's verified session (2026-10-27): the sell page is drawn by Mercari's
+	* Read on the owner's verified session (2026-10-27): the sell page is drawn by Mercari's
 	* scripts with no form element; its parts are named by test ids. The category is a dialog of
 	* rows level by level ("Men", "Tops", "T-shirts"); brand and size are searchable lists of
 	* options; condition is a radio per Mercari condition id (1 New ... 5 Poor). Shipping starts on
@@ -13033,7 +13033,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 		price: "input[data-testid=\"Price\"]",
 		/**
 		* Smart Pricing (automatic price drops, which want a lowest price), on by default on some
-		* sellers' forms (seen on the captain's phone, 2026-10-27). Listora sets no automatic price
+		* sellers' forms (seen on the owner's phone, 2026-10-27). Listora sets no automatic price
 		* drops, so it is switched off.
 		*/
 		smartPricing: "button[data-testid=\"SmartPricingButton\"]",
@@ -13069,7 +13069,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 		/**
 		* Mercari's own failure under the List button, there only once a List failed: "Your item could
 		* not be listed due to an error. Please return to the Home screen and try listing the item
-		* again." (read on the captain's session, 2026-10-27, twice in a day of listing).
+		* again." (read on the owner's session, 2026-10-27, twice in a day of listing).
 		*/
 		listingError: "[data-testid=\"ListingError\"]"
 	};
@@ -13225,7 +13225,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 		return name.toLowerCase().replaceAll("&", "and").replace(/[^a-z0-9]+/g, "");
 	}
 	/**
-	* Picks the size. Read on the captain's session (2026-10-27): the list heads each of its parts
+	* Picks the size. Read on the owner's session (2026-10-27): the list heads each of its parts
 	* (`Standard`, `Petite`, `Maternity`, `Tall`), and each option's label names its part and size
 	* (`aria-label="Petite S (4-6)"`), so a size in a later part is picked by that label.
 	*/
@@ -13639,7 +13639,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 
 // src/mercari/pages/listings-page.ts
 /**
-	* Read on the captain's verified session (2026-10-27, its active and sold tabs): the tab is a
+	* Read on the owner's verified session (2026-10-27, its active and sold tabs): the tab is a
 	* table (`[data-testid="Listings"]`) of `tr[data-testid="ListingRow"]` rows, each with its
 	* listing's link (`a[data-testid="ItemLink"]`, the title as its text) and price (`ItemPrice`).
 	* A sold row shows no sold time, only the day it last changed, in its "Updated" column
@@ -14177,7 +14177,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	* member's `id` and `login`.
 	*
 	* A session Vinted signed out does not always go to the chooser's own address first: on the
-	* captain's phone (2026-11-05 to 11-08), the settings page was drawn for a visitor, with the
+	* owner's phone (2026-11-05 to 11-08), the settings page was drawn for a visitor, with the
 	* header's "Sign up | Log in" button (`header--login-button`) and the chooser over it, and the
 	* wait for the user menu ran the step out of time, shown as a timeout instead of "link Vinted
 	* again". So the wait ends at either header: the visitor's stops the run as signed out.
@@ -14187,7 +14187,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 		userMenu: "header [data-testid=\"user-menu-button\"]",
 		/**
 		* What Vinted draws for a visitor instead: the header's "Sign up | Log in" button, or the
-		* sign-up and sign-in chooser's "Log in" switch (read in the page evidence of the captain's
+		* sign-up and sign-in chooser's "Log in" switch (read in the page evidence of the owner's
 		* phone, 2026-11-08).
 		*/
 		signedOut: "[data-testid=\"header--login-button\"], [data-testid=\"auth-select-type--register-switch\"]"
@@ -15898,7 +15898,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	* change (the same form, filled in). Every selector the adapter uses on it is here, so a change
 	* to Poshmark's form is fixed in this one file.
 	*
-	* Read in Poshmark's own public listing-editor code (2026-10-26) and on the captain's real
+	* Read in Poshmark's own public listing-editor code (2026-10-26) and on the owner's real
 	* session (from the evidence of runs that stopped there): the form's text inputs are named by
 	* their validation names (`data-vv-name`: `title`, `description`, `originalPrice`,
 	* `listingPrice`, `sku`), the photos input is `#img-file-input`, and a new listing is published in
@@ -15923,7 +15923,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 		photos: "input#img-file-input[type=\"file\"]",
 		/**
 		* The photos section of a new listing's form, which names the listing the form makes in
-		* `data-et-prop-listing_id` (read on the captain's session, 2026-10-27).
+		* `data-et-prop-listing_id` (read on the owner's session, 2026-10-27).
 		*/
 		newListing: "[data-et-name=\"listingEditorImageSection\"][data-et-prop-listing_id]",
 		title: "input[data-vv-name=\"title\"]",
@@ -15933,7 +15933,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 		/** The listing price, as the form a seller's session shows names it. */
 		listingPrice: "input[data-vv-name=\"listingPrice\"]",
 		/**
-		* The Listing Price dialog the price field opens (read on the captain's session, 2026-10-26):
+		* The Listing Price dialog the price field opens (read on the owner's session, 2026-10-26):
 		* the price again, Automate Offers (on by default, and then a lowest price is required), the
 		* original price, and Done. Listora sets no automatic offers, so it turns them off. This is the
 		* dialog while it shows (`modal--in`); it stays in the page once closed.
@@ -15960,7 +15960,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 		/**
 		* Once a category is chosen (an edit form, or a form filled in again), the picker opens on that
 		* category's department, with "All Categories" to go back to the departments (read on the
-		* captain's session, 2026-10-27).
+		* owner's session, 2026-10-27).
 		*/
 		allCategories: ".listing-editor__category-container a.dropdown__menu__item[data-et-name=\"all\"]",
 		/**
@@ -15981,7 +15981,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 		conditionSelector: ".listing-editor__condition-container .dropdown__selector",
 		condition: (title) => `div[data-et-name="listing_condition"] > div.fw--med:text-is("${quote(title)}")`,
 		/**
-		* The color picker (read on the captain's session, 2026-10-27): its selector, a tile per color
+		* The color picker (read on the owner's session, 2026-10-27): its selector, a tile per color
 		* whose circle is the button and holds a checkmark once the color is chosen, and Done.
 		*/
 		colorSelector: "[data-et-name=\"color\"]",
@@ -16035,7 +16035,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	/**
 	* The id of the listing a new listing's form makes, or `null` when the form doesn't name it.
 	* Poshmark gives the listing its id when the form opens, and the listing keeps it once listed
-	* (read on the captain's session, 2026-10-27: a new listing's id dates from its form's opening,
+	* (read on the owner's session, 2026-10-27: a new listing's id dates from its form's opening,
 	* not from its List). So right after List the new listing is read on its own page, not looked
 	* for in the closet, which can lag minutes behind.
 	*/
@@ -16250,7 +16250,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	}
 	/**
 	* Waits for where Poshmark goes once it saved the listing: the listing's page, or (read on the
-	* captain's session, 2026-10-26: after List on a new listing) the seller's closet.
+	* owner's session, 2026-10-26: after List on a new listing) the seller's closet.
 	*/
 	async function saved(page) {
 		await page.waitForPath(/^\/(listing|closet)\//);
@@ -16283,13 +16283,13 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	*
 	* A listing that isn't on the site answers 404, and its page holds Poshmark's own record of what
 	* became of it instead (`listingDetails.error`, a `PostRemovedError` whose `params.post_info`
-	* names the listing and its status; read on the captain's listings, 2026-10-27): `archived` for
+	* names the listing and its status; read on the owner's listings, 2026-10-27): `archived` for
 	* one its seller deleted, which is definitive (the listing is gone), and `hidden` for one Poshmark
 	* hides, as it did with a listing it removed under its rules, which is not (Poshmark can show it
 	* again). Any other page without the listing (one without that record, or no longer published)
 	* reads as "not found, maybe not yet", never as "gone" (docs/features/marketplaces.md).
 	*
-	* After a change Poshmark reviews the listing (`status: "for_review"`, read on the captain's
+	* After a change Poshmark reviews the listing (`status: "for_review"`, read on the owner's
 	* listings, 2026-10-27: over 20 minutes after a price change). Its page still embeds the
 	* listing, with the change, for its seller, but buyers get the 404 page: the listing is not live
 	* while it is reviewed. So a listing under review is there to change, and as a read-back it is
@@ -16394,7 +16394,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	* The seller's sales, for Pack check's label reads (docs/features/pack-check.md, "Reading
 	* labels"). `/order/sales` opens the Seller Hub's sales list (`/seller-hub/sales`), whose
 	* embedded data holds the seller's orders in `$_order_list.userSales.data.sales_summary`, with
-	* `meta.count` (read on the captain's session 2026-10-27, which has no sale: `sales_summary`
+	* `meta.count` (read on the owner's session 2026-10-27, which has no sale: `sales_summary`
 	* was empty and the page said "You have not sold anything yet."). One order's own page is
 	* `/order/sales/<order id>`.
 	*
@@ -16441,7 +16441,7 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 	* `purchase_offer_summaries` (the seller's own offers as a buyer) and `sale_offer_summaries`
 	* (buyers' offers on the seller's listings), each with `content.data` and its `content.type`;
 	* `activeOffersMeta.offers_pending_response_count.waiting_on_seller` counts the ones waiting on
-	* the seller. Read on the captain's session (2026-10-27), which had no offer: both stories were
+	* the seller. Read on the owner's session (2026-10-27), which had no offer: both stories were
 	* `info_message`s ("No Active Offers"), so an offer's own record is read by field names only
 	* (adapter/offer-fields.ts) until a session shows one. Only the `sale_offer_summaries` story is
 	* read; an offer's page is its record's link, else `/offers/<id>`. The page fills that data

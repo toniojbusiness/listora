@@ -34,7 +34,7 @@ export function registerLocalStorageRoutes(app: FastifyInstance, storage: LocalD
 
     scope.put(`${LOCAL_STORAGE_ROUTE_PREFIX}*`, async (request, reply) => {
       const key = keyOf(request);
-      if (!isStorageKey(key)) throw notFound('Object');
+      if (!isStorageKey(key)) throw notFound('File');
       if (!(request.body instanceof Buffer)) {
         throw new ApiError('invalid_request', 'Send the file bytes with the signed content type.');
       }
@@ -57,7 +57,10 @@ export function registerLocalStorageRoutes(app: FastifyInstance, storage: LocalD
             'This upload link does not match the request. Send exactly the signed headers.',
           );
         case 'checksum_mismatch':
-          throw new ApiError('invalid_request', 'The file does not match its SHA-256 checksum.');
+          throw new ApiError(
+            'invalid_request',
+            'The file that arrived is not the file that was sent. Upload it again.',
+          );
       }
     });
 
@@ -70,7 +73,7 @@ export function registerLocalStorageRoutes(app: FastifyInstance, storage: LocalD
         query['signature'] !== undefined &&
         storage.acceptsRead({ key, expires: query['expires'], signature: query['signature'] });
       const body = signed || isPublicKey(key) ? await storage.get(key) : undefined;
-      if (body === undefined) throw notFound('Object');
+      if (body === undefined) throw notFound('File');
       return reply
         .header('content-type', key.endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream')
         .header('cache-control', signed ? PRIVATE_CACHE_CONTROL : PUBLIC_CACHE_CONTROL)

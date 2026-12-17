@@ -661,7 +661,7 @@ The workflow never runs on pushes or pull requests (macOS minutes cost 10 times 
 
 ### One-time setup (gate G-Apple)
 
-What the captain creates once the Apple Developer Program account exists. The ids below use the
+What the owner creates once the Apple Developer Program account exists. The ids below use the
 placeholder `BASE_BUNDLE_IDENTIFIER` (`com.listora.app`, in `Config/Base.xcconfig`). If that id
 is taken, choose another, change `BASE_BUNDLE_IDENTIFIER` (the only place it is set), and use
 the new one everywhere below.

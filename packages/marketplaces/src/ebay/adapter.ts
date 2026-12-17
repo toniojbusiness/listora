@@ -309,7 +309,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
         return {
           type: 'transient',
           code: 'call_budget',
-          message: `Listora has used today's ${NAME} calls for this kind of change; it will try again when they reset.`,
+          message: `${NAME} lets Listora make only so many changes a day, and today's are used up. Listora tries again tomorrow.`,
           retryAfterMs: result.retryAfterMs,
           excerpt,
         };
@@ -373,7 +373,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
       return {
         type: 'transient',
         code: 'token_expired',
-        message: `${NAME} asked Listora to sign in again; it will retry.`,
+        message: `${NAME} asked Listora to sign in again. Listora is trying again.`,
         retryAfterMs: 1_000,
         excerpt,
       };
@@ -382,7 +382,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
       return {
         type: 'transient',
         code: 'call_limit',
-        message: `Listora has reached ${NAME}'s daily call limit; it will try again when it resets.`,
+        message: `${NAME} lets Listora make only so many changes a day, and today's are used up. Listora tries again tomorrow.`,
         retryAfterMs: this.#options.budget.exhausted(),
         excerpt,
       };
@@ -435,7 +435,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
       return {
         type: 'rejected',
         code: 'cannot_relist',
-        message: `${NAME} can't relist this listing: it is still active, or it ended too long ago.`,
+        message: `${NAME} can't put this listing back for sale: it is still for sale, or it ended too long ago.`,
         excerpt,
       };
     }
@@ -625,7 +625,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
     const expired: Health = {
       status: 'reauth_required',
       code: 'unauthorized',
-      message: `Listora's access to ${NAME} has expired.`,
+      message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again.`,
     };
     const token = await this.#token(ctx);
     if (token.type !== 'ok') {
@@ -680,7 +680,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
         ? {
             type: 'unavailable',
             code: 'reauth_required',
-            message: `Reconnect ${NAME} to read its fees.`,
+            message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again so Listora can read its fees.`,
           }
         : {
             type: 'transient',
@@ -700,7 +700,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
         ? {
             type: 'unavailable',
             code: 'reauth_required',
-            message: `Reconnect ${NAME} to read its fees.`,
+            message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again so Listora can read its fees.`,
           }
         : {
             type: 'transient',
@@ -726,7 +726,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
           return {
             type: 'unavailable',
             code: 'no_finances_access',
-            message: `Listora can't read ${NAME} fees yet. Connect ${NAME} again to allow it.`,
+            message: `Listora isn't allowed to read ${NAME} fees yet. Open Marketplaces and link ${NAME} again to allow it.`,
           };
         }
         if (result.status === 404) {
@@ -830,7 +830,7 @@ export class EbayAdapter implements MarketplaceAdapter<EbayListingPayload> {
       return {
         type: 'unavailable',
         code: 'reauth_required',
-        message: `Listora's access to ${NAME} has expired.`,
+        message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again.`,
       };
     }
     if (
@@ -1227,13 +1227,13 @@ function refusalText(error: TradingError): string {
 
 function reauthRequired(
   excerpt: Excerpt,
-  message = `Listora's access to ${NAME} has expired.`,
+  message = `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again.`,
 ): Outcome {
   return {
     type: 'rejected',
     code: 'reauth_required',
     message,
-    fixHint: `Reconnect ${NAME}, then tap Retry.`,
+    fixHint: `Open Marketplaces and link ${NAME} again, then tap Retry.`,
     excerpt,
   };
 }
@@ -1264,7 +1264,7 @@ function unavailable(
     return {
       type: 'unavailable',
       code: 'reauth_required',
-      message: `Listora's access to ${NAME} has expired.`,
+      message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again.`,
     };
   }
   return {

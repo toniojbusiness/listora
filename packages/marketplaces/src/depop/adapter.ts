@@ -248,7 +248,7 @@ export class DepopAdapter implements MarketplaceAdapter<DepopListingPayload> {
       return {
         type: 'rejected',
         code: 'not_active',
-        message: `This ${NAME} listing isn't on sale, so it can't be changed.`,
+        message: `This ${NAME} listing isn't for sale, so it can't be changed.`,
         fixHint: 'Relist it first.',
         excerpt,
       };
@@ -295,7 +295,7 @@ export class DepopAdapter implements MarketplaceAdapter<DepopListingPayload> {
         return {
           type: 'transient',
           code: 'rate_limited',
-          message: `Listora is pacing its requests to ${NAME}; it will try again shortly.`,
+          message: `Listora goes slowly on ${NAME} so the shop doesn't block it. It tries again in a few minutes.`,
           retryAfterMs: result.retryAfterMs,
           excerpt,
         };
@@ -345,7 +345,7 @@ export class DepopAdapter implements MarketplaceAdapter<DepopListingPayload> {
       return {
         type: 'rejected',
         code: 'partner_access_denied',
-        message: `${NAME} has paused Listora's access to its API.`,
+        message: `${NAME} has stopped letting Listora in for now. Listora tries again later. Until then, make changes in the ${NAME} app.`,
         excerpt,
       };
     }
@@ -462,7 +462,7 @@ export class DepopAdapter implements MarketplaceAdapter<DepopListingPayload> {
           ? {
               type: 'unavailable',
               code: 'reauth_required',
-              message: `Reconnect ${NAME} to read its fees.`,
+              message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again so Listora can read its fees.`,
             }
           : {
               type: 'transient',
@@ -495,7 +495,7 @@ export class DepopAdapter implements MarketplaceAdapter<DepopListingPayload> {
       return {
         type: 'unavailable',
         code: 'no_orders_access',
-        message: `Reconnect ${NAME} to read its fees.`,
+        message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again so Listora can read its fees.`,
       };
     }
     if (result.status !== 200) {
@@ -572,8 +572,8 @@ function reauthRequired(excerpt: Excerpt): Outcome {
   return {
     type: 'rejected',
     code: 'reauth_required',
-    message: `Listora's access to ${NAME} has expired.`,
-    fixHint: `Reconnect ${NAME}, then tap Retry.`,
+    message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again.`,
+    fixHint: `Open Marketplaces and link ${NAME} again, then tap Retry.`,
     excerpt,
   };
 }
@@ -582,7 +582,7 @@ function expired(): Health {
   return {
     status: 'reauth_required',
     code: 'unauthorized',
-    message: `Listora's access to ${NAME} has expired.`,
+    message: `Listora is signed out of ${NAME}. Open Marketplaces and link ${NAME} again.`,
   };
 }
 

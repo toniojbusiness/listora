@@ -216,7 +216,7 @@ export function registerPackCheckRoutes(
       const claim = await deps.uploads.claim(trx, tenant, body.uploadFileId);
       switch (claim.status) {
         case 'not_found':
-          throw notFound('Upload file');
+          throw notFound('Uploaded photo');
         case 'incomplete':
           throw new ApiError(
             'upload_incomplete',
@@ -326,7 +326,7 @@ async function sellerTimeZone(
   if (sent !== undefined) {
     if (isTimeZone(sent)) return sent;
     throw validationFailed([
-      { field: 'timeZone', message: 'must be an IANA time zone, for example America/New_York' },
+      { field: 'timeZone', message: 'must be a time zone, for example America/New_York' },
     ]);
   }
   const saved = (await loadSummarySettings(db, tenant.accountId)).timeZone;

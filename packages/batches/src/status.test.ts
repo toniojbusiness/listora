@@ -65,7 +65,7 @@ describe('describeBatchItem', () => {
       state: 'failed',
       display: {
         tone: 'failed',
-        label: 'Photo failed - replace it',
+        label: "A photo didn't work. Replace it.",
         detail: 'This file is not a JPEG.',
       },
       problem: { code: 'photo_failed', message: 'This file is not a JPEG.', retryable: false },
@@ -87,7 +87,7 @@ describe('describeBatchItem', () => {
       state: 'failed',
       display: {
         tone: 'failed',
-        label: 'Analysis failed - Retry',
+        label: "The AI couldn't read it. Tap Retry.",
         detail: 'The AI answer was unreadable twice. Try again.',
       },
       problem: {
@@ -106,7 +106,7 @@ describe('describeBatchItem', () => {
         },
       }),
     );
-    expect(final.display.label).toBe('Analysis failed');
+    expect(final.display.label).toBe("The AI couldn't read it");
   });
 
   it('pauses on a budget or quota and fails on any other refusal to start', () => {
@@ -119,19 +119,19 @@ describe('describeBatchItem', () => {
     expect(budget.state).toBe('failed');
     expect(budget.display).toEqual({
       tone: 'action_needed',
-      label: "Paused - today's AI budget is used up",
+      label: "Paused: today's AI allowance is used up",
       detail: 'Used up.',
     });
     const quota = describeBatchItem(
       facts({ startError: { code: 'quota_exceeded', message: 'Plan.', retryable: false } }),
     );
-    expect(quota.display.label).toBe("Paused - your plan's limit is reached");
+    expect(quota.display.label).toBe("Paused: your plan's limit is reached");
     const blocked = describeBatchItem(
       facts({ startError: { code: 'ai_account_blocked', message: 'Off.', retryable: false } }),
     );
     expect(blocked.display).toEqual({
       tone: 'failed',
-      label: "Couldn't start the analysis",
+      label: "Couldn't start the AI",
       detail: 'Off.',
     });
   });

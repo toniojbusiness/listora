@@ -88,13 +88,63 @@ export class ApiError extends Error {
   }
 }
 
+/** What the seller calls the thing a field holds, by the last part of the field's path. */
+const FIELD_NAMES: Readonly<Record<string, string>> = {
+  amount: 'The amount',
+  businessName: 'The business name',
+  category: 'The category',
+  code: 'The code',
+  codeLetters: 'The letters',
+  cost: 'The cost',
+  description: 'The description',
+  email: 'The email address',
+  floorPrice: 'The lowest price',
+  incurredOn: 'The day',
+  itemCount: 'The number of items',
+  listPrice: 'The price',
+  miles: 'The miles',
+  month: 'The month',
+  name: 'The name',
+  phone: 'The phone number',
+  price: 'The price',
+  returnedOn: 'The day',
+  soldAt: 'The sold date',
+  timeZone: 'The time zone',
+  title: 'The title',
+  total: 'The total',
+  upc: 'The barcode',
+};
+
+/** How a field's message starts when it says what the value must be: "must be at most 80". */
+const SAYS_WHAT_FITS = /^(?:must|may|is|was|has|can|needs|only) /;
+
+const GENERIC_MISFIT = "Something you typed doesn't fit. Check what you typed, then try again.";
+
+/**
+ * The one sentence the app shows for a refused request, from its first problem: the problem's
+ * own words when they are a sentence, the thing's name and what fits when the seller knows the
+ * thing by a name ("The price must be more than zero."), and else a sentence that names nothing
+ * of the app's inner parts.
+ */
+function misfitSentence(fieldErrors: readonly FieldError[]): string {
+  const [first] = fieldErrors;
+  if (first === undefined) return GENERIC_MISFIT;
+  if (/^[A-Z].*[.?!]$/.test(first.message)) return first.message;
+  const parts = first.field
+    .replaceAll(/\[\d+\]/g, '')
+    .split('.')
+    .filter((part) => part !== 'amountCents' && part !== 'currency');
+  const name = FIELD_NAMES[parts.at(-1) ?? ''];
+  return name !== undefined && SAYS_WHAT_FITS.test(first.message)
+    ? `${name} ${first.message}.`
+    : GENERIC_MISFIT;
+}
+
 /** `422 validation_failed` with one entry per problem. */
 export function validationFailed(fieldErrors: readonly FieldError[], message?: string): ApiError {
-  return new ApiError(
-    'validation_failed',
-    message ?? "Something you typed doesn't fit. Check what you typed, then try again.",
-    { fieldErrors },
-  );
+  return new ApiError('validation_failed', message ?? misfitSentence(fieldErrors), {
+    fieldErrors,
+  });
 }
 
 export function notFound(what: string): ApiError {

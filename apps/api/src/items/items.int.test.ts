@@ -665,7 +665,7 @@ describe('items (real Postgres)', () => {
       return { listings: listings.length, operations: tracked.length, kept: kept.length };
     }
 
-    // The captain's item: a Poshmark publish canceled, a Mercari publish dismissed, and a Depop
+    // The owner's item: a Poshmark publish canceled, a Mercari publish dismissed, and a Depop
     // listing ended. None is live, so it is deleted, and their history is kept for the owner.
     it('deletes an item whose listings were never posted or have ended, keeping their history', async () => {
       const created = (await create({ title: 'Boxer briefs' })).body;

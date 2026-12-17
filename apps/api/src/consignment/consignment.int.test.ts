@@ -793,7 +793,7 @@ describe('consignment money (real Postgres)', () => {
       const final = await put(reported.saleId, 36_00);
       expect(final.status).toBe(409);
       expect(final.error.message).toBe(
-        "The marketplace reported this sale's fees itself, so its split is already final.",
+        "The shop reported this sale's fees itself, so its split is already final.",
       );
 
       const mine = await item('Invented tee', { ownership: 'own' });

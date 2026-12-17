@@ -107,13 +107,13 @@ function revocationMessage(reason: EbayRevokeReason): string {
   const name = MARKETPLACE_NAMES.ebay;
   switch (reason) {
     case 'REVOKED_BY_APP':
-      return `Listora's access to your ${name} account was removed. Reconnect ${name} to keep your listings in sync.`;
+      return `Listora is signed out of ${name}, so it can't check your sales or update your listings there. Open Marketplaces and link ${name} again.`;
     case 'REVOKED_BY_USER':
-      return `You removed Listora's access in your ${name} account settings. Reconnect ${name} to keep your listings in sync.`;
+      return `You removed Listora in your ${name} settings, so it can't check your sales or update your listings there. To use it again, open Marketplaces and link ${name} again.`;
     case 'REVOKED_BY_EBAY':
-      return `${name} ended Listora's access to your account. Reconnect ${name} to keep your listings in sync.`;
+      return `${name} signed Listora out, so it can't check your sales or update your listings there. Open Marketplaces and link ${name} again.`;
     case 'PASSWORD_CHANGE':
-      return `${name} ended Listora's access because your ${name} password or user name changed. Reconnect ${name}.`;
+      return `${name} signed Listora out because your ${name} password or user name changed. Open Marketplaces and link ${name} again.`;
     default:
       return assertNever(reason, 'eBay revoke reason');
   }

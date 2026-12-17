@@ -2,7 +2,7 @@
  * The server reads an app's answers whatever its runtime: an app built before sales history (its
  * sale checks send orders without the sold listing, the shipped state, or fees) is read as it was,
  * and a newer app's orders with them are read whole. The server still hands an app on runtime
- * version 2 (the app the captain runs, built before sales history) every marketplace step.
+ * version 2 (the app the owner runs, built before sales history) every marketplace step.
  */
 import { describe, expect, it } from 'vitest';
 

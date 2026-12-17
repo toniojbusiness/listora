@@ -156,7 +156,7 @@ export function validateMercariPayload(payload: MercariListingPayload): Validati
     issues.push({
       field: 'variant.description',
       code: 'too_long',
-      message: `Mercari descriptions can be at most ${String(descriptionMax)} characters here (Listora adds a SKU line to the ${String(limits.descriptionMaxLength)} Mercari allows).`,
+      message: `Mercari descriptions can be at most ${String(descriptionMax)} characters here (Listora adds a line with the item's code to the ${String(limits.descriptionMaxLength)} Mercari allows).`,
     });
   }
   const cents = payload.price.amountCents;

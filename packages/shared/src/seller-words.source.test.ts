@@ -24,41 +24,35 @@ const SOURCE_ROOTS = ['apps/api/src', 'apps/worker/src', 'packages'];
  * a listing, a notification. A new file that words what she reads is added here.
  */
 const WORDING_FILES = [
+  'apps/api/src/client-updates/message.ts',
   'apps/api/src/clients/views.ts',
   'apps/api/src/imports/views.ts',
+  'apps/api/src/item-words.ts',
   'apps/api/src/listings/views.ts',
   'apps/api/src/sync/sync.ts',
   'apps/api/src/tasks/views.ts',
+  'packages/activity/src/sale.ts',
+  'packages/activity/src/words.ts',
   'packages/auto-delist/src/messages.ts',
   'packages/auto-delist/src/results.ts',
+  'packages/connections/src/execution.ts',
+  'packages/connections/src/health-summary.ts',
+  'packages/connections/src/notifications.ts',
+  'packages/connections/src/revocation.ts',
+  'packages/connections/src/session-status.ts',
+  'packages/connections/src/status-display.ts',
+  'packages/batches/src/status.ts',
   'packages/imports/src/question-words.ts',
   'packages/imports/src/summary.ts',
   'packages/operations/src/read-only.ts',
   'packages/operations/src/shop-identity.ts',
   'packages/operations/src/status-display.ts',
   'packages/operations/src/unlinked.ts',
+  'packages/pack-check/src/verdict.ts',
   'packages/today/src/cards.ts',
   'packages/today/src/morning-summary.ts',
   'packages/today/src/pickup-cards.ts',
   'packages/today/src/pickup-clock.ts',
-];
-
-/**
- * Source whose error messages are not rewritten yet: the second half of the rewrite takes each
- * entry out, and nothing is ever added. An entry is a file, or a directory with its `/`.
- */
-const NOT_REWRITTEN_YET: readonly string[] = [
-  'apps/api/src/auth/dev-driver.ts',
-  'apps/api/src/clients/agreement-routes.ts',
-  'apps/api/src/connections/routes.ts',
-  'apps/api/src/invites/limiter.ts',
-  'apps/api/src/invites/routes.ts',
-  'apps/api/src/marketplace-sessions/routes.ts',
-  'apps/api/src/operations/routes.ts',
-  'apps/api/src/phone/routes.ts',
-  'apps/api/src/prefill/routes.ts',
-  'apps/api/src/sales/routes.ts',
-  'apps/api/src/storage/local-routes.ts',
 ];
 
 /** Calls whose text is not the seller's: a log line, a fault only a developer reads. */
@@ -145,7 +139,11 @@ function literalsUnder(node: ts.Node, source: ts.SourceFile, file: string): Sent
   const found: Sentence[] = [];
   const visit = (child: ts.Node): void => {
     const words = wordsOf(child, source);
-    if (words !== null) {
+    // A value something is compared with (`mode !== 'api'`) is no one's sentence.
+    const compared =
+      ts.isBinaryExpression(child.parent) &&
+      /^[!=]==?$/.test(child.parent.operatorToken.getText(source));
+    if (words !== null && !compared) {
       const { line } = source.getLineAndCharacterOfPosition(child.getStart(source));
       found.push({ file, line: line + 1, ...words });
     }
@@ -178,6 +176,26 @@ function sentencesOf(file: string): Sentence[] {
         const words = node.arguments?.[index];
         if (words !== undefined) found.push(...literalsUnder(words, source, file));
       }
+      // `notFound('Item')` reads "Listora can't find that item."
+      if (callee === 'notFound' && ts.isCallExpression(node)) {
+        for (const what of node.arguments.flatMap((argument) =>
+          literalsUnder(argument, source, file),
+        )) {
+          found.push({ ...what, text: `Listora can't find that ${what.text.toLowerCase()}.` });
+        }
+      }
+      // One problem of a refused request: `{ field, message }`.
+      if (ts.isObjectLiteralExpression(node)) {
+        const named = (name: string) =>
+          node.properties.find(
+            (property): property is ts.PropertyAssignment =>
+              ts.isPropertyAssignment(property) && property.name.getText(source) === name,
+          );
+        const message = named('message');
+        if (named('field') !== undefined && message !== undefined) {
+          found.push(...literalsUnder(message.initializer, source, file));
+        }
+      }
     }
     ts.forEachChild(node, visit);
   };
@@ -194,12 +212,6 @@ function problemsOf(sentence: Sentence): string[] {
   ];
 }
 
-function isNotRewrittenYet(file: string): boolean {
-  return NOT_REWRITTEN_YET.some((entry) =>
-    entry.endsWith('/') ? file.startsWith(entry) : file === entry,
-  );
-}
-
 const files = SOURCE_ROOTS.flatMap(sourceFiles);
 
 describe('the words the server sends the seller', () => {
@@ -210,7 +222,6 @@ describe('the words the server sends the seller', () => {
 
   it('says nothing the word list rules out', () => {
     const faults = files
-      .filter((file) => !isNotRewrittenYet(file))
       .flatMap(sentencesOf)
       .flatMap((sentence) =>
         problemsOf(sentence).map(

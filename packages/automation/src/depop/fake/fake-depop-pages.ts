@@ -169,7 +169,7 @@ function flightScripts(rows: readonly string[]): string {
 
 /**
  * The header, drawn by the page's script: the Sell link, and the user menu (read on the
- * captain's session, 2026-10-26), whose items are buttons that are only there while it is open.
+ * owner's session, 2026-10-26), whose items are buttons that are only there while it is open.
  * "Your profile" opens the viewer's shop with the page's own navigation: the address changes,
  * and no page loads.
  */
