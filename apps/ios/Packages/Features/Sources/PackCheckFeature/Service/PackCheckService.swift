@@ -18,7 +18,8 @@ protocol PackCheckService: Sendable {
     func saleOrder(saleID: String) async throws(APIFailure) -> PackOrder?
     /// Asks for label reads; returns how many orders' labels will be read.
     func refreshLabels() async throws(APIFailure) -> Int
-    /// What a scan means for the order being packed (`checkPackScan`); only reads.
+    /// What a scan means for the order being packed (`checkPackScan`); only reads. The label of
+    /// an order whose items were all pulled from the shelf is a match with no sticker.
     func check(label: String?, sticker: String?, saleID: String?) async throws(APIFailure) -> PackScan
     func pack(
         saleID: String,
@@ -91,7 +92,10 @@ struct APIPackCheckService: PackCheckService {
 
     func check(label: String?, sticker: String?, saleID: String?) async throws(APIFailure) -> PackScan {
         let output = try await call {
-            try await client.checkPackScan(query: .init(label: label, sticker: sticker, saleId: saleID))
+            // This build packs an order whose items were all pulled with its label alone.
+            try await client.checkPackScan(
+                query: .init(label: label, sticker: sticker, saleId: saleID, usePulls: true),
+            )
         }
         switch output {
         case let .ok(response): return try body { try response.body.json }
@@ -112,7 +116,12 @@ struct APIPackCheckService: PackCheckService {
             try await client.packOrder(
                 path: .init(saleId: saleID),
                 headers: .init(idempotencyKey: idempotencyKey),
-                body: .json(.init(label: label, sticker: sticker, photoCheck: photoCheck ? true : nil)),
+                body: .json(.init(
+                    label: label,
+                    sticker: sticker,
+                    photoCheck: photoCheck ? true : nil,
+                    usePulls: true,
+                )),
             )
         }
         switch output {

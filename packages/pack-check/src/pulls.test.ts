@@ -66,6 +66,12 @@ describe('readPullCode', () => {
       clientCode: null,
     });
     expect(readPullCode(' listora:aj-000184 ')).toMatchObject({ kind: 'sku', sku: 'AJ-000184' });
+    // The link a sticker printed since Scan a sticker holds names the same item.
+    expect(readPullCode('listora://item/AJ-000184')).toEqual({
+      kind: 'sku',
+      sku: 'AJ-000184',
+      clientCode: null,
+    });
     // A system code that also reads as a client code names both; the system code comes first.
     expect(readPullCode('JR-000014')).toEqual({
       kind: 'sku',

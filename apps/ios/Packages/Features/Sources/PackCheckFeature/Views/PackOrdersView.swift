@@ -85,18 +85,33 @@ struct PackOrdersView: View {
                     )
                 }
                 if !model.unpacked.isEmpty {
-                    Button {
-                        start(model.unpacked)
+                    // The stage before packing: gather what sold from the shelves.
+                    NavigationLink {
+                        environment.pullScreen()
                     } label: {
-                        Label(
-                            model.unpacked.count == 1 ? "Pack 1 order" : "Pack all \(model.unpacked.count) orders",
-                            systemImage: "barcode.viewfinder",
-                        )
+                        Label("Pull items", systemImage: "qrcode.viewfinder")
                     }
-                    .buttonStyle(ListoraButtonStyle(.primary))
-                    .accessibilityIdentifier("pack.startAll")
-                    SectionHeader("To pack", subtitle: "\(model.unpacked.count) not packed")
-                    ForEach(model.unpacked, id: \.saleId) { order in
+                    .buttonStyle(ListoraButtonStyle(.secondary))
+                    .accessibilityIdentifier("pack.pullItems")
+                    if !model.ready.isEmpty {
+                        Picker("Orders shown", selection: $model.showsReadyOnly) {
+                            Text("All \(model.unpacked.count)").tag(false)
+                            Text("Ready to pack \(model.ready.count)").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("pack.readyFilter")
+                    }
+                    if !model.shown.isEmpty {
+                        Button {
+                            start(model.shown)
+                        } label: {
+                            Label(startAllTitle, systemImage: "barcode.viewfinder")
+                        }
+                        .buttonStyle(ListoraButtonStyle(.primary))
+                        .accessibilityIdentifier("pack.startAll")
+                    }
+                    SectionHeader("To pack", subtitle: toPackSubtitle)
+                    ForEach(model.shown, id: \.saleId) { order in
                         // The order and its print actions, ruled off from the next order together.
                         VStack(alignment: .leading, spacing: Spacing.sm) {
                             Button { start([order]) } label: { PackOrderCard(order: order, ruled: false) }
@@ -122,6 +137,21 @@ struct PackOrdersView: View {
             .frame(maxWidth: Layout.readableWidth)
             .frame(maxWidth: .infinity)
         }
+    }
+
+    /// "Pack 1 order", "Pack all 5 orders"; only the ready ones while the list shows those.
+    private var startAllTitle: String {
+        let count = model.shown.count
+        if model.showsReadyOnly, !model.ready.isEmpty {
+            return count == 1 ? "Pack 1 ready order" : "Pack \(count) ready orders"
+        }
+        return count == 1 ? "Pack 1 order" : "Pack all \(count) orders"
+    }
+
+    /// "5 not packed", and how many of them are ready once any is.
+    private var toPackSubtitle: String {
+        let notPacked = "\(model.unpacked.count) not packed"
+        return model.ready.isEmpty ? notPacked : "\(notPacked), \(model.ready.count) ready to pack"
     }
 
     /// "a label", "3 labels".
@@ -190,7 +220,8 @@ struct PackOrderCard: View {
                         .font(Typography.sku)
                         .foregroundStyle(Palette.textSecondary)
                 }
-                if let findIt = BinCode.findIt(order.items.map { $0.location?.code }) {
+                // Where the items still on the shelf are; one already pulled is no longer there.
+                if let findIt = BinCode.findIt(order.items.filter { $0.pulledAt == nil }.map { $0.location?.code }) {
                     Label(findIt, systemImage: "archivebox")
                         .font(Typography.smallEmphasis)
                         .foregroundStyle(Palette.textPrimary)

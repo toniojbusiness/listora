@@ -13,6 +13,9 @@ public final class PackCheckEnvironment {
     /// Storage bins (docs/features/storage-bins.md), which share Pack check's scanner and
     /// sticker printing.
     let bins: any BinsService
+    /// Pulling sold items from the shelves before packing (docs/features/pack-check.md,
+    /// "Pulling").
+    let pulls: any PullService
     let isSignedIn: @MainActor () -> Bool
     let runPhoneWork: @MainActor () -> Void
     let scanSource: ScanSource
@@ -42,6 +45,7 @@ public final class PackCheckEnvironment {
         self.init(
             service: APIPackCheckService(client: apiClient.client),
             bins: APIBinsService(client: apiClient.client),
+            pulls: APIPullService(client: apiClient.client),
             isSignedIn: { accessTokens.grant != nil },
             runPhoneWork: run,
             scanSource: scannedCodes.map { .scripted(ScriptedScans($0)) } ?? .camera,
@@ -56,6 +60,7 @@ public final class PackCheckEnvironment {
     init(
         service: any PackCheckService,
         bins: any BinsService = UnavailableBins(),
+        pulls: any PullService = UnavailablePulls(),
         isSignedIn: @escaping @MainActor () -> Bool = { true },
         runPhoneWork: @escaping @MainActor () -> Void = {},
         scanSource: ScanSource = .camera,
@@ -65,6 +70,7 @@ public final class PackCheckEnvironment {
     ) {
         self.service = service
         self.bins = bins
+        self.pulls = pulls
         self.isSignedIn = isSignedIn
         self.runPhoneWork = runPhoneWork
         self.scanSource = scanSource
@@ -118,6 +124,23 @@ public final class PackCheckEnvironment {
         BinPickerView(environment: self, request: request, onDone: onDone)
     }
 
+    /// Pull items: the camera on the shelf, each sticker answered at once, and the To pull list
+    /// by bin (from Pack orders).
+    public func pullScreen() -> some View {
+        PullItemsScreen(environment: self)
+    }
+
+    /// One item's place in the pulling stage, for the item's own screen (`sku` is the item's
+    /// system code): it shows nothing unless the item sold and waits to ship, then offers
+    /// "Ready to pack", and once pulled "Put it back".
+    public func itemPullAction(sku: String) -> some View {
+        ItemPullAction(sku: sku, service: pulls)
+    }
+
+    func makePullModel() -> PullItemsModel {
+        PullItemsModel(service: pulls, isSignedIn: isSignedIn)
+    }
+
     func makeOrdersModel() -> PackOrdersModel {
         PackOrdersModel(service: service, isSignedIn: isSignedIn, runPhoneWork: runPhoneWork)
     }
@@ -169,5 +192,20 @@ private struct PackOrdersScreen: View {
 
     var body: some View {
         PackOrdersView(environment: environment, model: model)
+    }
+}
+
+/// Holds Pull items' model for as long as the screen shows.
+private struct PullItemsScreen: View {
+    let environment: PackCheckEnvironment
+    @State private var model: PullItemsModel
+
+    init(environment: PackCheckEnvironment) {
+        self.environment = environment
+        _model = State(initialValue: environment.makePullModel())
+    }
+
+    var body: some View {
+        PullItemsView(environment: environment, model: model)
     }
 }
