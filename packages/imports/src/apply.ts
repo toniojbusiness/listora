@@ -39,10 +39,12 @@ import { sql, type Selectable } from 'kysely';
 
 import { listingsTheReadDidNotShow } from '@listora/automation';
 import {
+  closeCodeLineTasks,
   createInventoryItem,
   inTransaction,
   jsonb,
   lockConnections,
+  REFERENCE_IN_TEXT,
   type Db,
   type DbTransaction,
   type ItemStatus,
@@ -517,6 +519,10 @@ async function refreshHeldListing(
     .where('account_id', '=', entry.account_id)
     .where('id', '=', listingId)
     .execute();
+  // The shop no longer shows the code a task asked her to correct there: the task is done.
+  if ('external_sku' in words) {
+    await closeCodeLineTasks(trx, entry.account_id, listingId, words.external_sku ?? null);
+  }
   if (Object.keys(words).length > 0) {
     await audit(
       trx,
@@ -554,15 +560,6 @@ interface StoredWords {
   description: string | null;
   external_sku: string | null;
 }
-
-/**
- * The marketplaces whose listings carry Listora's reference as the last line of their text
- * (`SKU: JR044`, adapter/sku-line.ts in @listora/automation), and whose list of listings shows
- * the whole text: there the line the shop shows is the listing's reference, and a text
- * without one has none. Poshmark keeps Listora's reference in its own SKU field, which no list
- * shows, so a Poshmark text without a line says nothing of it.
- */
-const REFERENCE_IN_TEXT: ReadonlySet<EntryRow['marketplace']> = new Set(['depop']);
 
 /**
  * The stored words of a held listing that the seller changed on the shop, with what the shop
