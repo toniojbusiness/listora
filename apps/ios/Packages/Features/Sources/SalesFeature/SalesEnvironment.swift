@@ -28,6 +28,8 @@ public struct PackOrdersEntry {
 @MainActor
 public final class SalesEnvironment {
     let service: any SalesService
+    /// Correcting a recorded sale's figures (the sale screen's Edit).
+    let corrections: any SaleCorrecting
     let profitService: any ProfitService
     let reportsService: any ReportsService
     let timing: SalesTiming
@@ -61,6 +63,7 @@ public final class SalesEnvironment {
             service: APISalesService(client: apiClient.client) { [weak phoneWork] in
                 phoneWork?.runPhoneWork(.userAction)
             },
+            corrections: APISaleCorrections(client: apiClient.client),
             profitService: APIProfitService(client: apiClient.client),
             reportsService: APIReportsService(client: apiClient.client),
             isSignedIn: { accessTokens.grant != nil },
@@ -72,6 +75,7 @@ public final class SalesEnvironment {
 
     init(
         service: any SalesService,
+        corrections: any SaleCorrecting = NoSaleCorrections(),
         profitService: any ProfitService,
         reportsService: any ReportsService,
         timing: SalesTiming = .standard,
@@ -83,6 +87,7 @@ public final class SalesEnvironment {
         self.packOrders = packOrders
         self.salePacking = salePacking
         self.service = service
+        self.corrections = corrections
         self.profitService = profitService
         self.reportsService = reportsService
         self.timing = timing
@@ -128,5 +133,10 @@ public final class SalesEnvironment {
 
     func makeDetailModel(saleID: String) -> SaleDetailModel {
         SaleDetailModel(saleID: saleID, service: service, timing: timing)
+    }
+
+    /// Edit on a sale, opened with the sale as it is.
+    func makeEditModel(sale: Sale) -> SaleEditModel {
+        SaleEditModel(sale: sale, service: corrections)
     }
 }

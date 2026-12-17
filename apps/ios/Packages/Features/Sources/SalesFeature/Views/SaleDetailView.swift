@@ -16,6 +16,9 @@ struct SaleDetailView: View {
     @State private var confirming: Components.Schemas.KnownSaleAction?
     @State private var shipping = false
     @State private var packing: Packing?
+    /// Edit, open on the sale as it is.
+    @State private var editing: SaleEditModel?
+    private let makeEdit: @MainActor (Sale) -> SaleEditModel
     private let phoneProgress: (any PhoneWorkProgressSource)?
     private let packScreen: (@MainActor (SalePackOrder, @escaping @MainActor () -> Void) -> AnyView)?
     /// The split of the sale's client items, when the app has consignment money.
@@ -24,6 +27,7 @@ struct SaleDetailView: View {
     init(environment: SalesEnvironment, saleID: String) {
         _model = State(initialValue: environment.makeDetailModel(saleID: saleID))
         _package = State(initialValue: environment.makePackModel(saleID: saleID))
+        makeEdit = environment.makeEditModel(sale:)
         phoneProgress = environment.phoneProgress
         packScreen = environment.salePacking?.packScreen
         saleSplit = environment.saleSplit
@@ -34,6 +38,18 @@ struct SaleDetailView: View {
             .background(Palette.background)
             .navigationTitle("Sale")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // Edit corrects the sale's figures while it stands and Listora can be reached.
+                if let sale = model.sale, model.canEdit {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button("Edit") { editing = makeEdit(sale) }
+                            .accessibilityIdentifier("sale.edit")
+                    }
+                }
+            }
+            .sheet(item: $editing) { edit in
+                SaleEditView(model: edit) { _ in Task { await model.load() } }
+            }
             .task {
                 await model.load()
                 await package?.load()
@@ -120,20 +136,15 @@ struct SaleDetailView: View {
                     Task { await model.load() }
                 }
             }
-            readOnlyNote.padding(.top, Spacing.sm)
+            if let sale = model.sale, let note = SaleFigureWords.note(for: sale) {
+                Text(note)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Spacing.sm)
+                    .accessibilityIdentifier("sale.figures")
+            }
         }
-    }
-
-    /// Read only, and why: no screen and no route changes a recorded sale's figures.
-    private var readOnlyNote: some View {
-        Text(
-            "What it sold for, the day, and the shop are the record your profit and client statements "
-                + "are worked out from, so they can't be changed here.",
-        )
-        .font(Typography.footnote)
-        .foregroundStyle(Palette.textSecondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("sale.readOnly")
     }
 
     private func details(of sale: Sale) -> some View {

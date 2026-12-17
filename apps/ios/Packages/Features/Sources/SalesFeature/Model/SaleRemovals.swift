@@ -18,6 +18,18 @@ enum SaleRemovals {
         )
     }
 
+    /// Saving a correction to a sale that is on a paid statement: the server's own sentence says
+    /// by how much the client's share would differ from what was paid.
+    static func correctingPaid(_ sentence: String) -> RemovalConfirmation {
+        RemovalConfirmation(
+            id: "saleEdit.confirm",
+            title: "Save the change to a paid sale?",
+            message: sentence,
+            confirm: "Save the change",
+            keep: "Keep the sale as it is",
+        )
+    }
+
     /// Deleting one expense.
     static func deleteExpense(_ what: String) -> RemovalConfirmation {
         RemovalConfirmation(
