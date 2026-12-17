@@ -80,7 +80,7 @@ describe('the Vinted payload', () => {
       'required: Vinted needs a description.',
     ]);
     expect(issues({ variant: { description: 'x'.repeat(1_950) } })).toEqual([
-      'too_long: Vinted descriptions can be at most 1929 characters here (Listora adds a SKU line to the 2000 Vinted allows).',
+      "too_long: Vinted descriptions can be at most 1929 characters here (Listora adds a line with the item's code to the 2000 Vinted allows).",
     ]);
     expect(issues({ variant: { price: { amountCents: 50, currency: 'USD' } } })).toEqual([
       'out_of_range: Vinted prices are from $1 to $5,000.',

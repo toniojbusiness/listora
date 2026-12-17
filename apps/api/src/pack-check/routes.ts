@@ -193,7 +193,7 @@ export function registerPackCheckRoutes(
       const claim = await deps.uploads.claim(trx, tenant, body.uploadFileId);
       switch (claim.status) {
         case 'not_found':
-          throw notFound('Upload file');
+          throw notFound('Uploaded photo');
         case 'incomplete':
           throw new ApiError(
             'upload_incomplete',

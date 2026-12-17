@@ -89,7 +89,7 @@ times. A connection whose steps
 run in the cloud is not read (no marketplace with a label read may run there today); its labels
 are scanned instead.
 
-What each marketplace's page gives, as read on the captain's accounts (2026-10-27):
+What each marketplace's page gives, as read on the owner's accounts (2026-10-27):
 
 | Marketplace | Where                                                                                                                                                 | Verified                                                                                                                                                                                                                                                                                                                                  |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -224,7 +224,7 @@ together are always the same order's.
   seller prints it there. So does a failed download (not linked on this iPhone, signed out, not a
   PDF).
 
-Per marketplace (2026-10-30, not live-tested yet; the captain tests it on the test shops):
+Per marketplace (2026-10-30, not live-tested yet; the owner tests it on the test shops):
 
 | Marketplace | Prints in Listora                                                                                                                                                                                                                                                                                                 | Otherwise opens                                   |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
@@ -368,6 +368,6 @@ the order ([privacy.md](privacy.md#retention)).
   list until the seller packs or ships it in Listora.
 - The label's expiry is recorded but not shown yet ("label expires Nov 24").
 - eBay's labels (its Fulfillment API) are not read; eBay orders are packed with the photo check.
-- Label printing is live-tested on the captain's test shops next: which receipt field holds
+- Label printing is live-tested on the owner's test shops next: which receipt field holds
   Depop's label file (a file on another host, such as a storage link, is not taken now), and
   whether Poshmark's order page offers its file as a plain read.

@@ -150,7 +150,7 @@ function labelStatus(order: PackOrderRecord, context: PackViewContext): StatusDi
     };
   }
   if (context.reading.has(order.marketplace)) {
-    return { tone: 'neutral', label: `Reading the label from ${name} on your iPhone...` };
+    return { tone: 'neutral', label: `Reading the label from ${name} in the Listora app...` };
   }
   switch (order.read?.status) {
     case 'no_label':

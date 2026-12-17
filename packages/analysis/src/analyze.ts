@@ -147,19 +147,22 @@ export function analysisFailure(error: unknown): {
       case 'kill_switch':
         return {
           code: 'ai_unavailable',
-          message: 'AI analysis is paused right now. Try again later.',
+          message:
+            "Listora's AI is paused right now. Fill in the details by hand, or try again in an hour.",
           retryable: true,
         };
       case 'account_blocked':
         return {
           code: 'ai_account_blocked',
-          message: 'AI analysis is turned off for this account. Contact support.',
+          message:
+            'The AI is turned off for this account. Tell us through Help and contact in Settings.',
           retryable: false,
         };
       case 'daily_budget':
         return {
           code: 'ai_budget_exceeded',
-          message: `Today's AI budget for this account is used up. Try again after ${reason.resetsAt.toISOString()}.`,
+          message:
+            "Today's AI allowance for this account is used up. It starts again within a day. Until then, fill in the details by hand.",
           retryable: true,
         };
       case 'quota':
@@ -192,7 +195,7 @@ function callFailure(
   switch (code) {
     case 'invalid_output':
       return {
-        message: 'The AI gave an unusable answer twice in a row. Try again.',
+        message: "The AI's answer made no sense twice in a row. Try again.",
         retryable: true,
       };
     case 'truncated':
@@ -207,7 +210,7 @@ function callFailure(
     case 'timeout':
     case 'connection':
       return {
-        message: 'The AI service is busy or unreachable. Try again in a few minutes.',
+        message: 'The AI is busy right now. Try again in a few minutes.',
         retryable: true,
       };
     case 'aborted':
@@ -220,7 +223,11 @@ function callFailure(
     case 'auth':
     case 'bad_request':
     case 'unknown':
-      return { message: 'The analysis failed. Try again later.', retryable };
+      return {
+        message:
+          "The AI couldn't read this item. Try again in a few minutes, or fill in the details by hand.",
+        retryable,
+      };
     default:
       return assertNever(code);
   }

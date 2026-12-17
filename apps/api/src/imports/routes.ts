@@ -62,7 +62,7 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiRouteContext
     if (found === undefined) throw notFound('Import');
     if (body.answer === 'same_item' && body.itemId === undefined) {
       throw validationFailed(
-        [{ field: 'itemId', message: 'is required for same_item' }],
+        [{ field: 'itemId', message: 'is needed to say which item it is' }],
         'Tap the item this listing is.',
       );
     }

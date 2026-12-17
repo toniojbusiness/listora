@@ -308,7 +308,7 @@ describe('item analysis (real Postgres)', () => {
         status: 'failed',
         failure: {
           code: 'invalid_output',
-          message: 'The AI gave an unusable answer twice in a row. Try again.',
+          message: "The AI's answer made no sense twice in a row. Try again.",
           retryable: true,
         },
       });

@@ -32,7 +32,7 @@ export const DEPOP_GRANT_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 
 /** The seller must connect Depop again: the grant was revoked, expired, or never existed. */
 export class DepopReauthRequiredError extends Error {
-  constructor(message = "Listora's access to Depop has expired.") {
+  constructor(message = 'Listora is signed out of Depop. Open Marketplaces and link Depop again.') {
     super(message);
     this.name = 'DepopReauthRequiredError';
   }
@@ -194,7 +194,7 @@ export class DepopOAuthClient {
       throw new DepopReauthRequiredError(
         result.status === 401 && body?.['error'] !== 'invalid_refresh_token'
           ? "Listora's Depop application keys were refused."
-          : "Listora's access to Depop has expired.",
+          : 'Listora is signed out of Depop. Open Marketplaces and link Depop again.',
       );
     }
     throw new DepopTokenUnavailableError(`http_${String(result.status)}`);

@@ -86,7 +86,7 @@ describe('marketplace connections API (fake eBay)', () => {
     expect(ebay).toMatchObject({
       mode: 'api',
       status: 'not_connected',
-      statusDisplay: { tone: 'neutral', label: 'Not connected' },
+      statusDisplay: { tone: 'neutral', label: 'Not linked' },
       availableActions: ['connect'],
       capabilities: { connect: 'oauth' },
     });
@@ -131,7 +131,7 @@ describe('marketplace connections API (fake eBay)', () => {
         status: 'connected',
         statusDisplay: {
           tone: 'success',
-          label: 'Connected',
+          label: 'Linked',
           detail: 'Signed in as listora_dev_seller.',
         },
         displayName: 'listora_dev_seller',
@@ -172,7 +172,8 @@ describe('marketplace connections API (fake eBay)', () => {
       status: 'failed',
       failure: {
         code: 'marketplace_authorization_denied',
-        message: "You didn't allow Listora to use your eBay account, so nothing changed.",
+        message:
+          "You didn't let Listora into your eBay shop, so nothing changed. To link it after all, open Marketplaces and tap Connect eBay.",
         retryable: true,
       },
     });
@@ -293,14 +294,14 @@ describe('marketplace connections API (fake eBay)', () => {
           status: 'needs_domain',
           statusDisplay: {
             tone: 'neutral',
-            label: 'Set up when you add a domain',
+            label: 'Not available yet',
             detail:
-              "Forwarding your marketplaces' sale emails to Listora lets it spot sales sooner. It needs Listora's email domain, which isn't set up yet.",
+              "Forwarding your shops' sale emails to Listora lets it spot sales sooner. Listora's own email address isn't set up yet, so this can't be turned on.",
           },
         },
       });
       expect(health.body.connections.map((connection) => connection.statusDisplay.label)).toEqual([
-        'Not connected',
+        'Not linked',
         'Not linked',
         'Not linked',
         'Not linked',
@@ -314,7 +315,7 @@ describe('marketplace connections API (fake eBay)', () => {
       expect(healthy.body).toMatchObject({ needsAttention: false, attention: [] });
       expect(healthy.body.connections[0]).toMatchObject({
         status: 'connected',
-        statusDisplay: { label: 'Connected' },
+        statusDisplay: { label: 'Linked' },
       });
       expect(healthy.body.connections[0]?.lastOkAt).toBeDefined();
 
@@ -328,14 +329,14 @@ describe('marketplace connections API (fake eBay)', () => {
         needsAttention: true,
         banner: {
           tone: 'action_needed',
-          label: 'Reconnect eBay',
+          label: 'Link eBay again',
           detail: 'eBay no longer accepts Listora. Reconnect eBay.',
         },
         attention: [
           {
             marketplace: 'ebay',
             reason: 'reconnect',
-            statusDisplay: { label: 'Reconnect needed' },
+            statusDisplay: { label: 'Signed out' },
           },
         ],
       });
@@ -354,7 +355,7 @@ describe('marketplace connections API (fake eBay)', () => {
       });
       const before = await api.call('getConnection', { token, params: { marketplace: 'ebay' } });
       expect(before.body).toMatchObject({
-        statusDisplay: { label: 'Connection problem' },
+        statusDisplay: { label: "Can't reach it right now" },
         availableActions: ['check', 'reconnect'],
       });
 
@@ -394,7 +395,7 @@ describe('marketplace connections API (fake eBay)', () => {
       expect(refused.status).toBe(409);
       expect(refused.error).toMatchObject({
         code: 'invalid_state_transition',
-        message: "Listora can't check this eBay connection. Reconnect eBay.",
+        message: "Listora can't check eBay right now. Open Marketplaces and link eBay again.",
       });
 
       const other = await api.signIn('health-nothing@example.com');
@@ -403,7 +404,7 @@ describe('marketplace connections API (fake eBay)', () => {
         params: { marketplace: 'ebay' },
       });
       expect(nothing.status).toBe(409);
-      expect(nothing.error.message).toBe('Connect eBay first.');
+      expect(nothing.error.message).toBe('Link eBay first, in Marketplaces.');
     });
   });
 
@@ -417,7 +418,7 @@ describe('marketplace connections API (fake eBay)', () => {
     expect(started.error).toMatchObject({
       code: 'marketplace_action_unavailable',
       message:
-        'Poshmark has no account connection in Listora yet; Listora works with Poshmark in assisted mode.',
+        "Listora can't link Poshmark yet. It gets each step ready, and you finish it in the Poshmark app.",
     });
   });
 });
@@ -452,7 +453,7 @@ describe('marketplace connections API without eBay or a token vault', () => {
     });
     expect(started.status).toBe(409);
     expect(started.error.message).toBe(
-      'eBay has no account connection in Listora yet; Listora works with eBay in assisted mode.',
+      "Listora can't link eBay yet. It gets each step ready, and you finish it in the eBay app.",
     );
     const checked = await api.call('requestConnectionCheck', {
       token,
@@ -461,7 +462,7 @@ describe('marketplace connections API without eBay or a token vault', () => {
     expect(checked.status).toBe(409);
     expect(checked.error).toMatchObject({
       code: 'marketplace_action_unavailable',
-      message: "Listora can't check eBay connections yet.",
+      message: "Listora can't check eBay for you yet.",
     });
   });
 });

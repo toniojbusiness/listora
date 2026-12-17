@@ -32,7 +32,7 @@ export function registerTodayRoutes(app: FastifyInstance, deps: TodayRouteDepend
   contractRoute(app, deps, 'getToday', async ({ tenant, db, query }) => {
     if (query.timeZone !== undefined && !isTimeZone(query.timeZone)) {
       throw validationFailed([
-        { field: 'timeZone', message: 'must be an IANA time zone, for example America/New_York' },
+        { field: 'timeZone', message: 'must be a time zone, for example America/New_York' },
       ]);
     }
     const summary = await loadToday(db, tenant.accountId, deps.now(), {

@@ -38,7 +38,7 @@ import {
  * `textarea#description`, the price `#priceAmount__input`, and its pickers as comboboxes, each
  * an input, a toggle button, and a menu of options (`#group-` for the category, `#brand-`,
  * `#condition-`, `#colour-`, `#variants-` for the size, `#attributes.material-`, ...). Confirmed
- * on every form shape on the captain's session (2026-10-27).
+ * on every form shape on the owner's session (2026-10-27).
  */
 export const LISTING_FORM = {
   /** The form is there once its description field is. */
@@ -63,12 +63,12 @@ export const LISTING_FORM = {
   clearCategory: 'button[data-testid="groupButton__clear"]',
   /**
    * "Boost your listing" (an extra 12% fee when it sells): Listora never turns it on. Read on
-   * the captain's session (2026-10-27): the form's only switch.
+   * the owner's session (2026-10-27): the form's only switch.
    */
   boost: 'input[data-testid="switch"][type="checkbox"]',
   /**
    * An added photo, once Depop has it: its preview from Depop's own image server (read on the
-   * captain's session, 2026-10-27, about 3 seconds after adding three).
+   * owner's session, 2026-10-27, about 3 seconds after adding three).
    */
   photoPreview: 'div[role="button"] > img[src]',
 } as const;
@@ -251,7 +251,7 @@ async function expectPicked(
 /**
  * Picks exactly these values in one of the form's multi-value pickers (colours, material),
  * leaving out any other value it had (one Depop filled in from the photos). Read on the
- * captain's session (2026-10-27): each picked value shows in the picker with its own "Remove
+ * owner's session (2026-10-27): each picked value shows in the picker with its own "Remove
  * <value>" button, and its option in the menu no longer takes a click.
  */
 async function pickAll(page: PageDriver, name: string, values: readonly string[]): Promise<void> {
@@ -364,7 +364,7 @@ export async function submitListing(page: PageDriver, button: 'post' | 'save'): 
     const slug = slugFromPath(path);
     if (slug !== null) return { type: 'posted', slug };
     if (button === 'post' && DONE_PAGE.test(path)) {
-      // Read on the captain's session (2026-10-26): after Post, Depop opens "Done - Depop" under
+      // Read on the owner's session (2026-10-26): after Post, Depop opens "Done - Depop" under
       // the sell page's path, with "List another item". It names the product in its path or
       // links to it, so the new listing is known at once.
       const named = DONE_PAGE.exec(path)?.[1];
@@ -435,7 +435,7 @@ async function messages(page: PageDriver): Promise<string[]> {
 }
 
 /**
- * Picks the category. Read on the captain's session (2026-10-26): the category picker is one
+ * Picks the category. Read on the owner's session (2026-10-26): the category picker is one
  * searchable list (`ul#group-menu`) of groups, each headed by its department and category
  * ("Men > Tops", "Women > Tops", "Kids > Tops", "Everything else > Home") and holding that
  * category's product types as options ("T-shirts"). The product type is searched for, then

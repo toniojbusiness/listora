@@ -80,7 +80,7 @@ switch needs no data migration ([depop.md](depop.md), "SKUs are listing ids").
   names, as the list shows it, with Depop's last change time as when she marked it. Nothing of
   a sale comes with it: Depop has none.
 - **Boost is never turned on.** The sell form's "Boost your listing" adds a 12% fee when the item
-  sells. Listora turns it off if Depop drew it on (a test listing on the captain's account once
+  sells. Listora turns it off if Depop drew it on (a test listing on the owner's account once
   came out boosted), and checks it is off before posting.
 
 ## Reads: Depop's own web API
@@ -391,8 +391,8 @@ Selling API, not the website.
 
 ## Live verification
 
-Verified on the captain's own account (2026-10-27) on the Mac, with Listora's own phone runtime
-and scripts in a background tab of the signed-in Chrome, on the captain's real inventory items,
+Verified on the owner's own account (2026-10-27) on the Mac, with Listora's own phone runtime
+and scripts in a background tab of the signed-in Chrome, on the owner's real inventory items,
 each one listed, confirmed, repriced, ended, relisted, and ended again, every listing deleted
 after (Depop's own list of the seller's listings read back empty):
 
@@ -407,7 +407,7 @@ Confirm times include opening a fresh background tab per read on the Mac (most o
 read itself takes 1 to 3 seconds. Every listing came out with Boost off and Listora's own colour,
 brand, and size.
 
-The captain's inventory had only those three items, so every other kind of form was verified by
+The owner's inventory had only those three items, so every other kind of form was verified by
 filling it without posting (the same scripts up to a complete form with its Post button, then
 leaving the page): one product type for each of the 17 form shapes (department and size list):
 Men's tops, bottoms (`32"`), outerwear, shoes (`US 10.5`), underwear, and unsized accessories;
@@ -416,13 +416,13 @@ clothing (`8 years`), shoes (`11`), and accessories; and Everything else (Home a
 Makeup brand new).
 
 **Women's dresses and bottoms** (2026-10-27): the sell form's women's Dresses (`Dresses` and
-`Casual dresses`), Jeans, Skirts, and Shorts were read on the captain's session without posting:
+`Casual dresses`), Jeans, Skirts, and Shorts were read on the owner's session without posting:
 every picker and its values (sizes `00` to `36` for dresses; numbers, waists `21"` to `68"`, and
 letters for bottoms; Length on dresses and skirts; Type on dresses and jeans, and Fit on jeans;
 Body fit on every one but the specific dress types; Style on every product type). The Length,
 Type, Body fit, and Style pickers each took a pick and showed it with its Remove button.
 
-**Women's dresses, jeans, shorts, and skirts, the whole cycle** (2026-10-27, after the captain
+**Women's dresses, jeans, shorts, and skirts, the whole cycle** (2026-10-27, after the owner
 cleared Depop's check; one Depop session at a time machine-wide, at least 10 minutes apart, each
 in a background tab of its own): one real item of each, listed, confirmed, repriced, ended,
 relisted, and ended again, and every listing deleted after (each read back as gone for good).
@@ -443,7 +443,7 @@ listing. Once, the read right after a Post failed in the page ("Failed to fetch"
 was still on its way to the next one, so the run didn't know the listing it had made; a read of
 Depop's API the page couldn't make is now made once more ([automation.md](automation.md)).
 
-**A seller with sales** (2026-10-28, read-only, on a seller's own shop the captain connected: a
+**A seller with sales** (2026-10-28, read-only, on a seller's own shop the owner connected: a
 background tab of the Mac's signed-in Chrome, through the machine-wide Depop pacing): before
 this change, the sale check refused her sold items page, which listed receipts ("lists sales in
 a way Listora cannot read yet"), so none of her sales reached Listora, and the import reads only

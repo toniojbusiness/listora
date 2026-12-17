@@ -124,12 +124,12 @@ per marketplace like listing refresh. It is verified on Depop only, so:
 
 In Test mode each finished drop goes in the owner's log (`feature_test_run`, feature
 `price_drops`, the operation as its subject), passed with its read-back or failed with its
-error: the evidence for marking it verified. Its live tests run only on the captain's own test
+error: the evidence for marking it verified. Its live tests run only on the owner's own test
 shops.
 
 ### The Depop live run (2026-10-31)
 
-On the captain's Depop test shop (the signed-in shop read first, nothing written otherwise), with
+On the owner's Depop test shop (the signed-in shop read first, nothing written otherwise), with
 Listora's own API, the real schedule (`runPriceDrops`), and the operation engine on a local
 database, and the Depop scripts in the signed-in Mac Chrome as the phone runs them:
 

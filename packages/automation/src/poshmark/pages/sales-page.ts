@@ -2,7 +2,7 @@
  * The seller's sales, for Pack check's label reads (docs/features/pack-check.md, "Reading
  * labels"). `/order/sales` opens the Seller Hub's sales list (`/seller-hub/sales`), whose
  * embedded data holds the seller's orders in `$_order_list.userSales.data.sales_summary`, with
- * `meta.count` (read on the captain's session 2026-10-27, which has no sale: `sales_summary`
+ * `meta.count` (read on the owner's session 2026-10-27, which has no sale: `sales_summary`
  * was empty and the page said "You have not sold anything yet."). One order's own page is
  * `/order/sales/<order id>`.
  *

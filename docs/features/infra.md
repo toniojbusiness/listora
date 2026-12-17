@@ -48,7 +48,7 @@ app in `infra/` and documented in [infra/README.md](../../infra/README.md). In s
   services (infra/README.md, Deploying from GitHub). The same script is one command from a Mac,
   `scripts/deploy-personal.sh --profile <profile>` (`--dry-run` checks everything offline and
   prints each step), for the first deploy and as the fallback. It refuses any
-  account but the captain's, bootstraps with the restricted policy, runs the workflow's steps
+  account but the owner's, bootstraps with the restricted policy, runs the workflow's steps
   in the same order, stores the Anthropic key from `~/.config/listora/anthropic.env`, and ends
   with a smoke test (`infra/src/deploy/smoke.ts`: health, that the API refuses requests
   without a token and has no dev sign-in, and with `LISTORA_SMOKE_ID_TOKEN` creating and

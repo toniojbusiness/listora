@@ -50,13 +50,13 @@ export function registerOperationRoutes(app: FastifyInstance, deps: RouteDepende
 
   contractRoute(app, deps, 'getOperation', async ({ tenant, db, params }) => {
     const row = await findOperation(db, tenant, params.operationId);
-    if (!row) throw notFound('Operation');
+    if (!row) throw notFound('Change');
     return { status: 200, body: operationView(row, row) };
   });
 
   contractRoute(app, deps, 'listOperationEvents', async ({ tenant, db, params, query }) => {
     const operation = await findOperation(db, tenant, params.operationId);
-    if (!operation) throw notFound('Operation');
+    if (!operation) throw notFound('Change');
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const rows = await listEventRows(db, tenant, operation.id, {
       afterId: query.cursor === undefined ? undefined : decodeCursor(query.cursor),
@@ -78,7 +78,7 @@ export function registerOperationRoutes(app: FastifyInstance, deps: RouteDepende
       retryOperation(db, target(tenant, params.operationId)),
     );
     const row = await findOperation(db, tenant, operation.id);
-    if (!row) throw notFound('Operation');
+    if (!row) throw notFound('Change');
     return { status: 202, body: operationView(row, row) };
   });
 
@@ -87,7 +87,7 @@ export function registerOperationRoutes(app: FastifyInstance, deps: RouteDepende
       tryOperationNow(db, target(tenant, params.operationId)),
     );
     const row = await findOperation(db, tenant, operation.id);
-    if (!row) throw notFound('Operation');
+    if (!row) throw notFound('Change');
     return { status: 200, body: operationView(row, row) };
   });
 
@@ -96,7 +96,7 @@ export function registerOperationRoutes(app: FastifyInstance, deps: RouteDepende
       cancelOperation(db, target(tenant, params.operationId)),
     );
     const row = await findOperation(db, tenant, operation.id);
-    if (!row) throw notFound('Operation');
+    if (!row) throw notFound('Change');
     return { status: 200, body: operationView(row, row) };
   });
 }
@@ -118,14 +118,14 @@ export async function engineCommand<T>(command: () => Promise<T>): Promise<T> {
 }
 
 export function engineError(error: unknown): ApiError | undefined {
-  if (error instanceof OperationNotFoundError) return notFound('Operation');
+  if (error instanceof OperationNotFoundError) return notFound('Change');
   if (error instanceof ReadOnlyConnectionError) {
     return new ApiError('connection_read_only', error.message, { cause: error });
   }
   if (error instanceof SupersededOperationError) {
     return new ApiError(
       'invalid_state_transition',
-      'A newer change to this listing was made since, so this one can no longer be retried.',
+      'You changed this listing again after this, so this older change can no longer be tried again.',
       { cause: error },
     );
   }
@@ -136,15 +136,15 @@ export function engineError(error: unknown): ApiError | undefined {
       error.to === 'canceled'
         ? `This change is ${state}, so it can no longer be canceled.`
         : error.to === 'running'
-          ? `Only a change waiting to try again can be tried now; this one is ${state}.`
-          : `Only a failed change can be retried; this one is ${state}.`,
+          ? `Only a change that is waiting to try again can be tried now. This one is ${state}.`
+          : `Only a change that didn't go through can be tried again. This one is ${state}.`,
       { cause: error },
     );
   }
   if (error instanceof ConcurrentOperationChangeError) {
     return new ApiError(
       'invalid_state_transition',
-      'This change was just updated. Reload and try again.',
+      'This change just moved on. Pull down to refresh, then try again.',
       { cause: error },
     );
   }
@@ -159,7 +159,7 @@ export function engineError(error: unknown): ApiError | undefined {
 
 const STATE_WORDS = {
   queued: 'waiting to start',
-  running: 'running',
+  running: 'under way',
   retrying: 'waiting to try again',
   verifying: 'being checked',
   succeeded: 'done',

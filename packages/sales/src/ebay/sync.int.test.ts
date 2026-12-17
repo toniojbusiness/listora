@@ -416,7 +416,9 @@ describe('eBay order sync', () => {
     }
     expect(await event(stored.id)).toMatchObject({
       result: 'failed',
-      error_message: expect.stringContaining('Reconnect eBay') as string,
+      error_message: expect.stringContaining(
+        "eBay signed Listora out, so Listora couldn't read this order. Open Marketplaces and link eBay again. Listora records the sale once you do.",
+      ) as string,
     });
   });
 

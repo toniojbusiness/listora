@@ -175,7 +175,7 @@ describe('with no web origin configured (real Postgres)', () => {
       errorAnswer(
         404,
         'not_found',
-        "Listora can't find that object. It may have been removed. Go back and pull down to refresh.",
+        "Listora can't find that file. It may have been removed. Go back and pull down to refresh.",
       ),
     );
   });

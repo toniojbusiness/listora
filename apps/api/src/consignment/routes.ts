@@ -484,7 +484,7 @@ function sitePayoutRefusal(split: LoadedSaleSplit): string | null {
   }
   if (split.paid.length > 0) return PAID_SALE;
   if (split.marketplaceFees) {
-    return "The marketplace reported this sale's fees itself, so its split is already final.";
+    return "The shop reported this sale's fees itself, so its split is already final.";
   }
   return null;
 }

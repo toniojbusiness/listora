@@ -847,7 +847,7 @@ describe('scanCall weighed against what the item costs at the bins', () => {
     );
   });
 
-  // The captain's report (2026-11-04): a navy maxi dress at the bins came back "Maybe" on a
+  // The owner's report (2026-11-04): a navy maxi dress at the bins came back "Maybe" on a
   // 0.7-sure read with the web's asks, Depop's asks, one Poshmark sale, and a $250 retail all
   // well over the line. Invented fixtures with the same shape.
   it('grabs a clearly valuable dress on an unsure read, saying the item is unsure', () => {

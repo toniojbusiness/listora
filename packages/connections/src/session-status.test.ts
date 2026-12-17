@@ -71,8 +71,8 @@ describe('describeAutomationSession', () => {
     const waiting = { linked: true, checkWaiting: true };
     const onPhone = {
       tone: 'checking',
-      label: 'Checking on your iPhone...',
-      detail: 'Open Listora on your iPhone to finish checking your Poshmark sign-in.',
+      label: 'Checking...',
+      detail: 'Keep the Listora app open while it finishes checking your Poshmark sign-in.',
     };
     expect(session(check(), {}, NOW, waiting).statusDisplay).toEqual(onPhone);
     expect(session(check({ attempts: 1 }), {}, NOW, waiting).statusDisplay).toEqual(onPhone);
@@ -92,11 +92,11 @@ describe('describeAutomationSession', () => {
         tone: 'action_needed',
         label: 'Not confirmed',
         detail:
-          "Listora's check of your Poshmark sign-in didn't finish. Check again, or link Poshmark again if it keeps failing.",
+          "Listora's check of your Poshmark sign-in didn't finish. It checks again soon. If it keeps happening, tap Relink and sign in again.",
       },
       issue: {
         code: 'check_timed_out',
-        message: "Listora's check of your Poshmark sign-in didn't finish.",
+        message: "Listora's check of your Poshmark sign-in didn't finish. It checks again soon.",
         occurredAt: NOW,
       },
       canCheck: true,
