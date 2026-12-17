@@ -161,6 +161,14 @@ describe('stickers', () => {
     expect(stickerSku('aj-000184')).toBe('AJ-000184');
     expect(stickerSku('9400111899223197428490')).toBeNull();
   });
+
+  it('reads the link a newly printed sticker holds, as an app from before the link sends it', () => {
+    expect(stickerSku('listora://item/AJ-000184')).toBe('AJ-000184');
+    expect(stickerSku(' LISTORA://ITEM/aj-000184 ')).toBe('AJ-000184');
+    expect(stickerSku('listora://item/')).toBeNull();
+    expect(stickerSku('listora://invite/K7QD3M9PXW2TH8RA')).toBeNull();
+    expect(stickerSku('https://example.com/item/AJ-000184')).toBeNull();
+  });
 });
 
 describe('ago', () => {

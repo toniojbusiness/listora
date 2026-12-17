@@ -167,8 +167,8 @@ struct InventoryFilterMenu: View {
                     Text(owner.title).tag(Optional(owner))
                 }
             }
-            Picker("Marketplace", selection: $model.query.marketplace) {
-                Text("Any marketplace").tag(KnownMarketplace?.none)
+            Picker("Shop", selection: $model.query.marketplace) {
+                Text("Any shop").tag(KnownMarketplace?.none)
                 ForEach(KnownMarketplace.allCases, id: \.self) { marketplace in
                     Text("On \(Formatting.marketplaceName(marketplace.rawValue))").tag(Optional(marketplace))
                 }
