@@ -1,15 +1,18 @@
 // One sale, as the iPad's sale screen: what sold, where, and for how much; each fee (estimated
 // until the marketplace reports it); the payout and the profit; what other features hand over
 // for a sale (Money's split of a client's item);
-// and the delist on every other marketplace, exactly as the server words it. This page reads:
-// confirming, shipping, canceling, a return, and relisting stay on the iPad.
+// and the delist on every other marketplace, exactly as the server words it. Edit corrects the
+// sale's figures in Listora (`SaleEditDialog`); confirming, shipping, canceling, a return, and
+// relisting stay on the iPad.
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useParams } from 'react-router';
 
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import {
   Banner,
+  Button,
   ButtonLink,
   Card,
   ErrorState,
@@ -28,6 +31,8 @@ import {
 } from '../../design/index.ts';
 import { ExternalLink } from '../../frame/ExternalLink.tsx';
 import { Deducted, Result } from './amounts.tsx';
+import { canEdit, feeNote, figuresNote, historyOf } from './correction.ts';
+import { SaleEditDialog } from './SaleEditDialog.tsx';
 import { SaleSections } from './SaleSections.tsx';
 import {
   day,
@@ -50,7 +55,7 @@ function DelistSection({ sale }: { readonly sale: Sale }) {
   return (
     <>
       {sale.delistRuns.map((run) => (
-        <Section key={run.id} title="Other marketplaces" detail={run.statusDisplay.label}>
+        <Section key={run.id} title="Other shops" detail={run.statusDisplay.label}>
           <Card>
             {run.results.length === 0 ? (
               <p className="sales-plain ds-type-body">It wasn&apos;t listed anywhere else.</p>
@@ -98,6 +103,8 @@ function ProfitRow({ sale, split }: { readonly sale: Sale; readonly split: boole
 function MoneySection({ sale }: { readonly sale: Sale }) {
   const site = marketplaceName(sale.marketplace);
   const estimated = sale.feesEstimated === true;
+  // Whose the figures are: the shop's, or the ones she corrected.
+  const whose = figuresNote(sale);
   return (
     <Section
       title="Fees and profit"
@@ -122,7 +129,7 @@ function MoneySection({ sale }: { readonly sale: Sale }) {
               <Fact
                 key={`${String(index)} ${fee.type}`}
                 label={feeLabel(fee)}
-                note={fee.source === 'estimated' ? 'Estimated' : `From ${site}`}
+                note={feeNote(fee, sale)}
               >
                 <Deducted amount={fee.amount} />
               </Fact>
@@ -144,6 +151,7 @@ function MoneySection({ sale }: { readonly sale: Sale }) {
             )}
           </Facts>
           <ProfitRow sale={sale} split={hasClientItem(sale)} />
+          {whose === undefined ? null : <p className="sales-note">{whose}</p>}
         </Stack>
       </Card>
     </Section>
@@ -249,6 +257,50 @@ function DatesSection({ sale }: { readonly sale: Sale }) {
   );
 }
 
+/**
+ * The sale's history, once she corrected one of its figures: each change in the server's
+ * words (what it was, what it is now) and when, newest first. Asked for only then.
+ */
+function HistorySection({ sale }: { readonly sale: Sale }) {
+  const api = useApi();
+  const corrected = (sale.correctedFigures ?? []).length > 0;
+  const explanation = useQuery({
+    queryKey: ['sales', 'sale', sale.id, 'explanation'],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/v1/sales/{saleId}/explanation', {
+          params: { path: { saleId: sale.id } },
+          signal,
+        }),
+      ),
+    enabled: corrected,
+  });
+  if (!corrected || explanation.isPending) return null;
+  if (explanation.isError) {
+    return (
+      <Section title="History">
+        <ErrorState problem={explanation.error} onRetry={() => void explanation.refetch()} />
+      </Section>
+    );
+  }
+  const entries = historyOf(explanation.data, sale);
+  if (entries.length === 0) return null;
+  return (
+    <Section title="History" detail="What changed on this sale in Listora, newest first.">
+      <Card>
+        <ul className="sales-history">
+          {entries.map((entry) => (
+            <li key={entry.id}>
+              <span>{entry.title}</span>
+              <span className="sales-quiet-line">{timestamp(entry.at)}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </Section>
+  );
+}
+
 export function SalePage() {
   const api = useApi();
   const { saleId = '' } = useParams();
@@ -257,6 +309,9 @@ export function SalePage() {
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/v1/sales/{saleId}', { params: { path: { saleId } }, signal })),
   });
+  const [editing, setEditing] = useState(false);
+  // Each time the form opens it starts from the sale as it is now: its key changes.
+  const [formKey, setFormKey] = useState(0);
 
   if (sale.isPending) {
     return (
@@ -283,15 +338,39 @@ export function SalePage() {
           <StatusBadge status={saleStatus(found.status)} />
         </Row>
       }
-      actions={<Money amount={found.salePrice} size="priceLarge" tone="brand" />}
+      actions={
+        <Row gap="sm">
+          <Money amount={found.salePrice} size="priceLarge" tone="brand" />
+          {canEdit(found) ? (
+            <Button
+              icon="edit"
+              onClick={() => {
+                setFormKey((key) => key + 1);
+                setEditing(true);
+              }}
+            >
+              Edit
+            </Button>
+          ) : null}
+        </Row>
+      }
     >
       <DoubleSaleBanners sale={found} />
       {found.items.length > 1 ? <ItemsSection sale={found} /> : null}
       <DelistSection sale={found} />
       <MoneySection sale={found} />
       <DatesSection sale={found} />
+      <HistorySection sale={found} />
       {/* What other features hand over for a sale (the split, from Money). */}
       <SaleSections saleId={found.id} />
+      <SaleEditDialog
+        key={`edit-${String(formKey)}`}
+        open={editing}
+        onClose={() => {
+          setEditing(false);
+        }}
+        sale={found}
+      />
     </Page>
   );
 }

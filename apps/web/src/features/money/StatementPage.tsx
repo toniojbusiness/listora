@@ -1,7 +1,8 @@
 // One client's statement for a month: each item sold with its split, any return taken off, and
 // the total owed. An open statement is marked paid here, once no line is still from estimated
 // fees; a line that is says so and takes the payout its site showed. A paid statement shows how
-// and when it was paid, and can be undone. Listora moves no money: the seller pays the client.
+// and when it was paid; its day and note can be corrected, and the payout can be undone.
+// Listora moves no money: the seller pays the client.
 import { useState } from 'react';
 import { useParams } from 'react-router';
 
@@ -19,6 +20,7 @@ import {
   LoadingState,
   Money,
   Page,
+  Row,
   Section,
   Stack,
   StatusBadge,
@@ -27,6 +29,7 @@ import {
 } from '../../design/index.ts';
 import { useClients } from '../../frame/Shell.tsx';
 import { PayStatementDialog, SitePayoutDialog } from './dialogs.tsx';
+import { PayoutEditDialog } from './PayoutEditDialog.tsx';
 import { monthTitle, shortDayText, yearOf } from './month.ts';
 import { StatementLine, colorOf, moneyPath, parseStatementId, takesPayout } from './parts.tsx';
 import { useClientStatement, useMoneyActions } from './queries.ts';
@@ -86,13 +89,18 @@ function TotalsCard({ statement }: { readonly statement: ClientStatement }) {
   );
 }
 
-/** How and when the statement was paid, with the way to undo a payout marked by mistake. */
+/**
+ * How and when the statement was paid, with the way to correct its day or note and the way to
+ * undo a payout marked by mistake.
+ */
 function PayoutCard({
   payout,
+  onEdit,
   onUndo,
   busy,
 }: {
   readonly payout: StatementPayout;
+  readonly onEdit: () => void;
   readonly onUndo: () => void;
   readonly busy: boolean;
 }) {
@@ -110,11 +118,14 @@ function PayoutCard({
             </Fact>
           </Facts>
           {payout.note === undefined ? null : <p className="money-words">{payout.note}</p>}
-          <div>
+          <Row gap="sm">
+            <Button icon="edit" onClick={onEdit} disabled={busy}>
+              Edit day or note
+            </Button>
             <Button variant="destructiveText" icon="undo" onClick={onUndo} disabled={busy}>
               Undo payout
             </Button>
-          </div>
+          </Row>
         </Stack>
       </Card>
     </Section>
@@ -146,6 +157,7 @@ function Statement({ clientId, month }: { readonly clientId: string; readonly mo
   // Each time a form opens it starts empty: its key changes, so its state is new.
   const [formKey, setFormKey] = useState(0);
   const [typingFor, setTypingFor] = useState<ConsignmentLine>();
+  const [editingPayout, setEditingPayout] = useState(false);
   const [confirmingUndo, setConfirmingUndo] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [notice, setNotice] = useState<string>();
@@ -264,6 +276,10 @@ function Statement({ clientId, month }: { readonly clientId: string; readonly mo
         <PayoutCard
           payout={statement.payout}
           busy={undoing}
+          onEdit={() => {
+            setFormKey((key) => key + 1);
+            setEditingPayout(true);
+          }}
           onUndo={() => {
             setConfirmingUndo(true);
           }}
@@ -313,6 +329,17 @@ function Statement({ clientId, month }: { readonly clientId: string; readonly mo
         site={marketplaceName(typingFor?.marketplace ?? '')}
         currency={statement.totals.clientTotal.currency}
       />
+      {statement.payout === undefined ? null : (
+        <PayoutEditDialog
+          key={`edit-${String(formKey)}`}
+          open={editingPayout}
+          onClose={() => {
+            setEditingPayout(false);
+          }}
+          statement={statement}
+          payout={statement.payout}
+        />
+      )}
       <RemovalDialog
         open={confirmingUndo}
         title="Undo this payout?"
