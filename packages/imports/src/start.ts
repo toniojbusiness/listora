@@ -18,7 +18,7 @@ import {
 } from '@listora/marketplaces';
 import type { Selectable } from 'kysely';
 
-import { askSoldDoubles } from './doubles.ts';
+import { askJoinReviews, askSoldDoubles } from './doubles.ts';
 import { adoptSaleQuestions } from './sold.ts';
 
 /**
@@ -135,6 +135,12 @@ export async function startListingImport(
     });
     // And her open questions about second copies whose listing here is sold: no page shows it.
     await askSoldDoubles(trx, {
+      accountId: request.accountId,
+      importId: created.id,
+      marketplace: request.marketplace,
+    });
+    // And the pairs she joined before, asked about once more, whose listing here is sold.
+    await askJoinReviews(trx, {
       accountId: request.accountId,
       importId: created.id,
       marketplace: request.marketplace,

@@ -24,6 +24,7 @@ import { listingRefreshes } from '../listing-refresh/views.ts';
 import { itemHaulView } from '../hauls/views.ts';
 import { itemOwnerViews, type ItemOwnerView } from '../clients/views.ts';
 import type { Tenant } from '../tenancy.ts';
+import { joinedCopyStatuses } from './joined-copies.ts';
 import { detailsFromRow, provenanceFromRow } from './details.ts';
 import { storageLocationSummary } from './repository.ts';
 
@@ -83,10 +84,15 @@ export async function itemView(
   const sale = run === undefined ? undefined : await saleSummary(db, tenant, run);
   const doubleSale = doubleSales.at(-1);
   const provenance = provenanceFromRow(row);
+  // A hidden second copy says where its listing is now, not "Archived" (joined-copies.ts).
+  const joinedCopy =
+    row.status === 'archived'
+      ? (await joinedCopyStatuses(db, tenant, [row.id])).get(row.id)
+      : undefined;
   return {
     id: row.id,
     sku: row.sku,
-    status: shownItemStatus(row.status),
+    status: joinedCopy ?? shownItemStatus(row.status),
     version: row.version,
     details: detailsFromRow(row),
     ...(Object.keys(provenance).length > 0 ? { fieldProvenance: provenance } : {}),
@@ -166,11 +172,13 @@ export function itemSummaryView(
   urls: PublicUrls,
   listings: readonly ListingState[] = [],
   owner: ItemOwnerView = { ownership: row.ownership },
+  /** What a hidden second copy says instead of "Archived" (joined-copies.ts). */
+  joinedCopy?: ItemStatus,
 ): ItemSummary {
   return {
     id: row.id,
     sku: row.sku,
-    status: shownItemStatus(row.status),
+    status: joinedCopy ?? shownItemStatus(row.status),
     ...(row.title === null || row.title === '' ? {} : { title: row.title }),
     ...(row.brand === null || row.brand === '' ? {} : { brand: row.brand }),
     ...(row.size_label === null || row.size_label === '' ? {} : { sizeLabel: row.size_label }),

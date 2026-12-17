@@ -54,7 +54,12 @@ each sold item:
    pending listing id a relist may have left), or a draft that was never sent anywhere, in
    both cases with nothing in flight. The listing that sold is never touched, and neither is one
    on a read-only connection: it gets no delist, no task, and no word in the push
-   ([read-only.md](read-only.md)).
+   ([read-only.md](read-only.md)). **A delist is automatic only where the listing that sold
+   and the one to end are certainly one garment** (Listora posted them, their item was made
+   from them, or they joined by Listora's SKU or her code), and never after a sale from her
+   sales history. A listing that joined on her "same item" answer or by its looks gets a task
+   that asks her whether to end it instead, and only her tap ends it
+   ([shop-removal.md](shop-removal.md#certainly-one-garment)).
 6. **Push.** One time-sensitive notification: "Levi's trucker jacket sold on eBay. Listora is
    delisting it on Depop. Delist it on Mercari and Poshmark now." Delists that run on the phone
    add "Tap to delist it on Depop from your iPhone.": tapping opens the app, which runs them, and

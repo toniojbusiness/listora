@@ -21,6 +21,7 @@ import type { FastifyInstance } from 'fastify';
 import { writeAudit } from '../audit.ts';
 import { newItemOwnerColumns, ownerAudit, resolveOwner } from '../clients/owner.ts';
 import { itemOwnerViews } from '../clients/views.ts';
+import { confirmRemoval } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
@@ -61,6 +62,7 @@ import {
 } from './repository.ts';
 import { itemSummarySales, withSale } from './sold.ts';
 import { DEFAULT_ITEM_SORT, itemListOrder } from './sort.ts';
+import { joinedCopyStatuses } from './joined-copies.ts';
 import { itemSummaryView, itemView } from './views.ts';
 
 export interface ItemRouteDependencies extends RouteDependencies {
@@ -102,6 +104,12 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
     ]);
     const states = await listingStates(db, tenant, [...listingRows.values()].flat());
     const listings = Map.groupBy(states, (state) => state.row.item_id);
+    // One statement whatever the page holds, so a page costs the same at any size.
+    const joinedCopies = await joinedCopyStatuses(
+      db,
+      tenant,
+      page.map((row) => row.id),
+    );
     const last = page.at(-1);
     return {
       status: 200,
@@ -114,6 +122,7 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
               deps.storage,
               listings.get(row.id),
               owners.get(row.id),
+              joinedCopies.get(row.id),
             ),
             sales,
           ),
@@ -229,6 +238,22 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       const row = await lockItem(trx, tenant, params.itemId);
       if (!row) throw notFound('Item');
       await assertDeletable(trx, tenant, row.id, query.leaveListings === true);
+      // The first tap only says what the delete does; the same tap again does it
+      // (../confirm.ts). Not for a draft that was never on a shop: the app asks about it in
+      // its own box, and its upload queue sends a refused delete again by itself, so a
+      // repeated request would not be her tap.
+      const left = await liveListingMarketplaces(trx, tenant, row.id);
+      if (row.status !== 'draft' || left.length > 0) {
+        const name = row.client_code ?? 'this item';
+        await confirmRemoval(deps, tenant, request, {
+          action: 'delete_item',
+          target: row.id,
+          says:
+            left.length > 0
+              ? `This deletes ${name} from Listora for good. Its ${left.length === 1 ? 'listing stays' : 'listings stay'} for sale on ${marketplaceNames(left)}, and Listora no longer keeps track of ${left.length === 1 ? 'it' : 'them'}.`
+              : `This deletes ${name} from Listora for good, with its photos and details. Nothing changes on your shops.`,
+        });
+      }
       // Read before the delete cascades to them, so their objects can be deleted afterwards.
       const itemPhotos = await listPhotoRows(trx, tenant, row.id);
       await deleteItem(trx, tenant, row);

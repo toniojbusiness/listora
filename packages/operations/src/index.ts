@@ -23,6 +23,23 @@ export type { SuccessProof } from './evidence.ts';
 export { remoteSnapshot } from './evidence.ts';
 export { syncItemListedStatus } from './item-status.ts';
 export {
+  assertRemovalAllowed,
+  certainJoin,
+  certainlyOneGarment,
+  isRemovalKind,
+  onShopRemovalRefused,
+  REMOVAL_KINDS,
+  ShopRemovalRefusedError,
+} from './shop-removal.ts';
+export {
+  askToEndListing,
+  END_STILL_FOR_SALE,
+  endStillForSale,
+  stillForSaleOf,
+} from './still-for-sale.ts';
+export type { StillForSaleAsk, StillForSalePayload } from './still-for-sale.ts';
+export type { RefusedRemoval, RemovalCause, RemovalKind, RemovalRefusal } from './shop-removal.ts';
+export {
   callOperationStep,
   claimedStepRef,
   claimOperationStep,

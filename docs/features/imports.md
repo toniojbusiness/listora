@@ -524,11 +524,12 @@ marketplace (`CandidateStanding`):
      later, and the new listing keeps waiting.
 3. **A listing for sale whose code is on an item that sold or shipped** (it sold on one
    marketplace while the other's listing is still up). Not a new item, and nothing is ended by
-   itself: a question. "It is that item" adds the listing to the sold item and ends it the way
-   the seller's own End listing, sold elsewhere, does (an `end` operation with origin `user`,
-   and the history line `listing.end_requested` with `sold_elsewhere`). Never on a read-only
-   connection, nor for an item from one ([read-only.md](read-only.md)): the listing then joins
-   and stays as it is, for the seller to take down. "It's a different item" makes a new item.
+   itself: a question. "It is that item" adds the listing to the sold item and ends nothing:
+   the listing stays for sale, and a task asks her whether to end it; only her tap on that
+   task ends it ([shop-removal.md](shop-removal.md#still-for-sale-the-task)). Never a task
+   for a listing on a read-only connection, nor for an item from one
+   ([read-only.md](read-only.md)): the listing then joins and stays as it is, for the seller
+   to end. "It's a different item" makes a new item.
 4. **A listing whose code is on an item with a live listing on that same marketplace** (two
    listings, one code, both shown by the read): a question, never a new item by itself. An
    item has one listing per marketplace, so "it is that item" is refused in plain words ("That
@@ -544,9 +545,10 @@ marketplace (`CandidateStanding`):
    of that connection, since the app shows the newest import's questions; a sale found before
    any import of its connection waits without a question and is asked about when the first
    import starts (`adoptSaleQuestions`). "It is that item": the sale is recorded on the item
-   (its price, fees, and day are the sale's) and its other listings are delisted as after any
-   sale ([auto-delist.md](auto-delist.md)), also for a sale from the sales history
-   (`delistOthers`); a sale on a read-only account delists nothing, as always. "It's a
+   (its price, fees, and day are the sale's). Its other listings are not ended by her answer:
+   each gets a task that asks her whether to end it, also for a sale from the sales history
+   (`delistOthers`, [shop-removal.md](shop-removal.md#certainly-one-garment)); a sale on a
+   read-only account asks and ends nothing, as always. "It's a
    different item": a sold item of its own, as before. "Don't import": the sale is left out. A
    sold listing with no code never joins anything, by design: a wrong match by looks would
    delist the item everywhere else.
@@ -608,18 +610,21 @@ itself: the seller is asked, with the import's own question, and only her answer
   listing as a question instead of "already in Listora" (`apply.ts`), and a listing that is
   sold, which no page shows, is asked about when an import of its shop starts
   (`askSoldDoubles`). So the question is in the newest import, where the app shows it, and
-  the sync line counts it. The words under the item she had first say that both are in
-  Listora and what choosing it does (`doubleWhy`): "The title and a photo are close. Listora
-  has this Poshmark listing as an item of its own. Choose this one if they are one garment,
-  and Listora makes them one item."
+  the sync line counts it. The words under the item she had first say what choosing it does
+  and what it does not do (`doubleWhy`): "The title and a photo are close. Choose it if they
+  are one garment: Listora makes them one item, and this listing stays for sale on
+  Poshmark."
 - **"It is that item."** The second copy's listing becomes a listing of the item she had
   first, which keeps its client, code, price, title, text, and photos; its offers and tasks go
   with it. The second copy is archived with the status it had (so it never returns to her
   stock), keeps its own details and photos, and gives back the code an import read for it.
-  Nothing is ended on a shop, with one exception: a listing still up for an item that sold is
-  ended as the same answer to any import question ends one (her own End listing, sold
-  elsewhere), never on a read-only connection. A listing she marked as sold that joins an item
-  with a sale is explained by that sale, so Today asks nothing about it.
+  Nothing is ended, hidden, or changed on a shop, whatever the item she names: for a listing
+  still for sale for an item that sold, a task asks her whether to end it
+  ([shop-removal.md](shop-removal.md#still-for-sale-the-task)). The listing remembers the copy
+  it came from, so she can separate the two again
+  ([shop-removal.md](shop-removal.md#looking-again)), and the hidden copy says where its
+  listing is now instead of "Archived". A listing she marked as sold that joins an item with a
+  sale is explained by that sale, so Today asks nothing about it.
 - **"It's a different item"** (or "Don't import"): both stay as they are, and the pair is
   never asked about again, by any import or any later look.
 - **Refused, with nothing changed**: the item she names already has a listing on that shop,
@@ -681,8 +686,10 @@ not call alike. Hence the near rule's two bars.
 cover photo on the marketplace's CDN, and link) and each item it may be, with why, in the
 server's words (`candidateWhy` in `question-words.ts`): what points to the item ("A photo looks
 the same", "Its code line names this item"; both codes when the two differ), and for an item
-that sold or whose listing there is still up, where it stands and what choosing it does ("It
-already sold. Choose it if this is the same garment, and Listora takes this listing down.").
+that sold or whose listing there is still up, where it stands, what choosing it does, and
+what it does not do ("It already sold. Choose it if this is the same garment. The listing
+stays for sale: a task asks you whether to end it."). An answer never ends anything on a shop,
+and "same item" answers are taken one at a time ([shop-removal.md](shop-removal.md)).
 An item whose listing there the read did not show is never a question when it is asked
 (the listing waits instead); one that comes to stand so later is refused in plain words until
 that listing's page was read as gone ("Listora is still checking whether that item's Depop

@@ -214,6 +214,24 @@ describe('one garment stays one item (real Postgres)', () => {
       .orderBy('operation.created_at')
       .execute();
 
+  /** The tasks that ask her whether to end a listing still for sale, oldest first. */
+  const endTasks = () =>
+    harness.db
+      .selectFrom('user_task as task')
+      .innerJoin('marketplace_listing as listing', 'listing.id', 'task.listing_id')
+      .select([
+        'task.kind',
+        'task.status',
+        'task.operation_id',
+        'listing.marketplace',
+        'listing.external_listing_id',
+        sql<string | null>`task.payload->>'ask'`.as('ask'),
+        sql<string | null>`task.payload->>'soldOn'`.as('sold_on'),
+      ])
+      .where('task.account_id', '=', harness.accountId)
+      .orderBy('task.id')
+      .execute();
+
   /** The import's entry of `listing`, as it stands. */
   const entryOf = (importId: string, listing: string) =>
     harness.db
@@ -230,6 +248,8 @@ describe('one garment stays one item (real Postgres)', () => {
       harness.db,
       { accountId: harness.accountId, userId: harness.userId, importId, entryId: entry.id },
       answer,
+      // These tests answer in a row; the pace of answers has its own test.
+      0,
     );
   }
 
@@ -570,7 +590,7 @@ describe('one garment stays one item (real Postgres)', () => {
       return coat;
     }
 
-    it('asks her, and when she says it is that garment, joins the sold item and ends the listing as her own "sold elsewhere" would', async () => {
+    it('asks her, and when she says it is that garment, joins the sold item and ends nothing: a task asks whether to end the listing', async () => {
       const coat = await soldCoat();
       const before = await snapshot(coat);
       // Still up on Poshmark with the same code.
@@ -598,24 +618,29 @@ describe('one garment stays one item (real Postgres)', () => {
         { marketplace: 'depop', external_listing_id: 'coat', status: 'sold' },
         { marketplace: 'poshmark', external_listing_id: 'p-coat', status: 'active' },
       ]);
-      // The existing path: the listing's end is queued, as the seller's own End listing is.
-      expect(await operations()).toEqual([
+      // Her answer ends nothing on Poshmark: no change is queued for any shop.
+      expect(await operations()).toEqual([]);
+      // One task asks her whether to end it, and says where the garment sold.
+      expect(await endTasks()).toEqual([
         {
-          kind: 'end',
-          origin: 'user',
-          status: 'queued',
+          kind: 'delist_manually',
+          status: 'open',
+          operation_id: null,
           marketplace: 'poshmark',
           external_listing_id: 'p-coat',
+          ask: 'end_still_for_sale',
+          sold_on: 'depop',
         },
       ]);
-      expect((await history(coat)).slice(-2)).toMatchObject([
-        { actor_kind: 'user', action: 'listing.imported', changes: { match: 'seller' } },
-        {
-          actor_kind: 'user',
-          action: 'listing.end_requested',
-          changes: { reason: 'sold_elsewhere' },
-        },
-      ]);
+      expect((await history(coat)).at(-1)).toMatchObject({
+        actor_kind: 'user',
+        action: 'listing.imported',
+        changes: { match: 'seller' },
+      });
+      // Asked again, by a second import that reads the listing: still one task.
+      await harness.settled(await harness.imported('poshmark', [poshmark('p-coat', 'JR301')]));
+      expect(await endTasks()).toHaveLength(1);
+      expect(await operations()).toEqual([]);
     });
 
     it('never queues a change on a read-only connection: the listing joins and stays as it is', async () => {
@@ -629,8 +654,9 @@ describe('one garment stays one item (real Postgres)', () => {
         { marketplace: 'depop', external_listing_id: 'coat', status: 'sold' },
         { marketplace: 'poshmark', external_listing_id: 'p-coat', status: 'active' },
       ]);
-      // Read and never written.
+      // Read and never written, and nothing for Listora to offer: no task either.
       expect(await operations()).toEqual([]);
+      expect(await endTasks()).toEqual([]);
       expect(await snapshot(coat)).toEqual(before);
       expect(await itemCount()).toBe(1);
     });
@@ -800,7 +826,7 @@ describe('one garment stays one item (real Postgres)', () => {
       return { vase, importId };
     }
 
-    it('asks her instead of making a second, sold item; said to be that item, the sale is recorded on it and its Depop listing is delisted', async () => {
+    it('asks her instead of making a second, sold item; said to be that item, the sale is recorded on it and its Depop listing stays for sale until she says', async () => {
       const { vase, importId } = await vaseOnDepop();
       const before = await snapshot(vase);
       const order = pastOrder('P-9001', soldListing('p-vase-sold', 'JR501'));
@@ -872,14 +898,23 @@ describe('one garment stays one item (real Postgres)', () => {
       expect(fees).toEqual([{ kind: 'marketplace', amount_cents: 1040, source: 'actual' }]);
       expect(await event(eventId)).toMatchObject({ result: 'processed' });
       expect(['sold_pending_delist', 'shipped']).toContain(await status(vase));
-      // Its other listing is delisted through the sale's own delist, as after any sale.
-      expect(await operations()).toEqual([
+      // A sale from her history ends nothing by itself: its other listing stays for sale, and
+      // a task asks her whether to end it.
+      expect(await operations()).toEqual([]);
+      expect(await listingsOf(vase)).toContainEqual({
+        marketplace: 'depop',
+        external_listing_id: 'vase',
+        status: 'active',
+      });
+      expect(await endTasks()).toEqual([
         {
-          kind: 'end',
-          origin: 'auto_delist',
-          status: 'queued',
+          kind: 'delist_manually',
+          status: 'open',
+          operation_id: null,
           marketplace: 'depop',
           external_listing_id: 'vase',
+          ask: 'end_still_for_sale',
+          sold_on: 'poshmark',
         },
       ]);
       // What she set on the item is as it was.
@@ -892,7 +927,8 @@ describe('one garment stays one item (real Postgres)', () => {
       // Running the job again records nothing twice.
       await recordSaleOrder(saleJob(), { accountId: harness.accountId, inboundEventId: eventId });
       expect(await sales()).toHaveLength(1);
-      expect(await operations()).toHaveLength(1);
+      expect(await operations()).toEqual([]);
+      expect(await endTasks()).toHaveLength(1);
     });
 
     it('waits without a second item when no import of that shop exists yet, and asks with the first one', async () => {
