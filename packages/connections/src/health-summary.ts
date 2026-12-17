@@ -50,9 +50,9 @@ export const SALE_FORWARDING: SaleForwardingView = {
   status: 'needs_domain',
   statusDisplay: {
     tone: 'neutral',
-    label: 'Set up when you add a domain',
+    label: 'Not available yet',
     detail:
-      "Forwarding your marketplaces' sale emails to Listora lets it spot sales sooner. It needs Listora's email domain, which isn't set up yet.",
+      "Forwarding your shops' sale emails to Listora lets it spot sales sooner. Listora's own email address isn't set up yet, so this can't be turned on.",
   },
 };
 
@@ -108,8 +108,8 @@ function bannerFor(attention: readonly ConnectionAttentionView[]): StatusDisplay
   const names = attention.map((entry) => MARKETPLACE_NAMES[entry.marketplace]);
   return {
     tone,
-    label: `${String(attention.length)} marketplaces need attention`,
-    detail: `${listOf(names)} need you to look at their connections.`,
+    label: `${String(attention.length)} shops need you`,
+    detail: `${listOf(names)} need you. Open Marketplaces to see what each one needs.`,
   };
 }
 
@@ -117,11 +117,11 @@ function bannerLabel(reason: ConnectionAttentionReason, name: string): string {
   switch (reason) {
     case 'reconnect':
     case 'access_removed':
-      return `Reconnect ${name}`;
+      return `Link ${name} again`;
     case 'expiring':
-      return `Reconnect ${name} soon`;
+      return `Link ${name} again soon`;
     case 'connection_problem':
-      return `${name} connection problem`;
+      return `Listora can't reach ${name}`;
     case 'not_confirmed':
       return `${name} sign-in not confirmed`;
     default:

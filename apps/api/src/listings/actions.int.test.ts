@@ -300,12 +300,14 @@ describe('listing actions through the operation engine and the fake eBay (real P
     // A retry of a settled operation is refused.
     const again = await api.call('retryOperation', { token, params: { operationId } });
     expect(again.status).toBe(409);
-    expect(again.error.message).toBe('Only a failed change can be retried; this one is done.');
+    expect(again.error.message).toBe(
+      "Only a change that didn't go through can be tried again. This one is done.",
+    );
     // So is Try now, which only moves a waiting attempt to now (engine.int.test.ts).
     const tried = await api.call('tryOperationNow', { token, params: { operationId } });
     expect(tried.status).toBe(409);
     expect(tried.error.message).toBe(
-      'Only a change waiting to try again can be tried now; this one is done.',
+      'Only a change that is waiting to try again can be tried now. This one is done.',
     );
 
     // Relist: a new eBay listing id, active again.

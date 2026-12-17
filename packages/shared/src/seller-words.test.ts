@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sellerWordProblems } from './seller-words.ts';
+import { internalNameProblems, sellerWordProblems } from './seller-words.ts';
 
 describe('the words the seller reads', () => {
   it('takes a sentence in everyday words', () => {
@@ -72,5 +72,14 @@ describe('the words the seller reads', () => {
       'says "iPhone": the device may be an iPad, so say "the Listora app"',
     ]);
     expect(sellerWordProblems('Open Listora on your iPad or iPhone.')).toEqual([]);
+  });
+
+  it('finds what a filled-in part put into a finished sentence, and leaves her own words alone', () => {
+    expect(internalNameProblems('This item is sold_pending_delist, so it stays.')).toEqual([
+      'shows the internal name "sold_pending_delist"',
+    ]);
+    expect(internalNameProblems('JR001 already has a Depop listing that is for sale.')).toEqual([]);
+    // A word the list rules out is the source test's to find: this looks only for internal names.
+    expect(internalNameProblems('Reconnect eBay.')).toEqual([]);
   });
 });

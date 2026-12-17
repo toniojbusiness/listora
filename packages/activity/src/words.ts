@@ -111,15 +111,17 @@ export function operationTitle(
   const name = MARKETPLACE_NAMES[marketplace];
   switch (kind) {
     case 'create':
-      return `Publish on ${name}`;
+      return `List on ${name}`;
     case 'revise':
       return `Update the ${name} listing`;
     case 'price':
       return `Change the price on ${name}`;
     case 'end':
-      return origin === 'auto_delist' ? `Delist on ${name} after the sale` : `End on ${name}`;
+      return origin === 'auto_delist'
+        ? `End the ${name} listing after the sale`
+        : `End the ${name} listing`;
     case 'relist':
-      return `Relist on ${name}`;
+      return `Put back for sale on ${name}`;
     case 'mark_sold':
       return origin === 'auto_delist'
         ? `Mark sold on ${name} after the sale`
@@ -147,7 +149,7 @@ const SCRIPT_WORDS: Readonly<Record<string, string>> = {
   revise: 'updated the listing',
   price: 'changed the price',
   end: 'ended the listing',
-  relist: 'relisted it',
+  relist: 'put it back for sale',
   markSold: 'marked it sold',
   read: 'read the listing',
   health: 'checked your sign-in',
@@ -162,7 +164,7 @@ export function browserSessionTitle(run: {
   script: string;
   marketplace: Marketplace;
 }): string {
-  const where = run.host === 'phone' ? 'Your iPhone' : "Listora's cloud browser";
+  const where = run.host === 'phone' ? 'The Listora app' : 'Listora';
   const name = MARKETPLACE_NAMES[run.marketplace];
   switch (run.purpose) {
     case 'operation':
@@ -202,7 +204,7 @@ export function browserSessionDetail(run: {
     case 'canceled':
       return `Stopped before it finished${run.failed_step === null ? '' : ` (at “${run.failed_step}”)`}.`;
     case 'challenge':
-      return `Stopped at “${run.failed_step ?? 'start'}”: the marketplace asked to check it's you.`;
+      return `Stopped at “${run.failed_step ?? 'start'}”: the shop asked to check it's you.`;
     case 'timeout':
       return `Stopped at “${run.failed_step ?? 'start'}”: the step took too long.`;
     case 'failed':
@@ -217,15 +219,15 @@ function stopReason(code: string | null): string {
     case 'element_missing':
       return "the page wasn't what Listora expected";
     case 'rate_limited':
-      return 'the marketplace asked Listora to slow down';
+      return 'the shop asked Listora to slow down';
     case 'server_error':
-      return 'the marketplace had an error';
+      return 'the shop had a problem';
     case 'unreachable':
-      return "Listora couldn't reach the marketplace";
+      return "Listora couldn't reach the shop";
     case 'browser_unavailable':
-      return "Listora's browser didn't start";
+      return 'Listora had a problem of its own';
     case 'stopped_for_check':
-      return 'a check waits for you on your iPhone';
+      return 'a check waits for you in the Listora app';
     case 'session_missing':
       return 'there was no sign-in to use';
     case null:
@@ -274,7 +276,7 @@ export function saleCheckDetail(check: {
   new_orders: number | null;
   error_message: string | null;
 }): string {
-  const where = check.host === 'phone' ? 'on your iPhone' : "in Listora's cloud browser";
+  const where = check.host === 'phone' ? 'in the Listora app' : 'from Listora';
   if (check.outcome === null) return `Running ${where} now.`;
   if (check.outcome !== 'succeeded') return check.error_message ?? 'It failed.';
   const seen = check.orders_seen ?? 0;
@@ -371,9 +373,9 @@ export function soldElsewhereDetail(
 ): string {
   switch (result) {
     case null:
-      return 'Waiting to be brought in, or for your answer in Import your listings.';
+      return 'Waiting to be imported, or for your answer in Import listings.';
     case 'processed':
-      return 'Brought in as sold, with no sale: Listora knows no price for it.';
+      return 'Imported as sold, with no sale: Listora knows no price for it.';
     case 'ignored':
       return error ?? 'Nothing to do: Listora already has it.';
     case 'failed':
@@ -409,7 +411,7 @@ export function taskTitle(kind: UserTaskKind, marketplace: Marketplace | null): 
     case 'list_manually':
       return `Waiting for you: list it${on}`;
     case 'delist_manually':
-      return `Waiting for you: delist it${on}`;
+      return `Waiting for you: end the listing${on}`;
     case 'edit_manually':
       return `Waiting for you: change the listing${on}`;
     case 'confirm_sale':
@@ -449,7 +451,7 @@ export function itemChangeTitle(action: string, changes: JsonObject): string {
     case 'item.sold_elsewhere':
       return `Marked as sold${on}`;
     case 'item.delisted':
-      return 'Delisted everywhere else';
+      return 'Ended on all your other shops';
     case 'item.double_sale':
       return `Sold twice${on}`;
     case 'item.shipped':

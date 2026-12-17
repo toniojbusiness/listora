@@ -450,7 +450,7 @@ describe('activity and sale detection (real Postgres)', () => {
     output = '';
     const timeline = await run(['activity', '--account', alpha, '--marketplace', 'mercari']);
     expect(timeline).toContain('Read your Mercari sold history');
-    expect(timeline).toContain('Saw 1 sold order on your iPhone. Nothing was changed.');
+    expect(timeline).toContain('Saw 1 sold order in the Listora app. Nothing was changed.');
   });
 
   it("lists every connection's reads and when each last worked, with the last error", async () => {

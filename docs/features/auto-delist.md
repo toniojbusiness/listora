@@ -78,19 +78,19 @@ time it is read; the API and the SLA job both use it. Per listing:
 
 | State               | When                                          | Label                                                              |
 | ------------------- | --------------------------------------------- | ------------------------------------------------------------------ |
-| `delisted`          | The operation succeeded by a read-back        | `Delisted (confirmed by eBay)`, `Marked sold (confirmed by Depop)` |
+| `delisted`          | The operation succeeded by a read-back        | `Ended (confirmed by eBay)`, `Marked sold (confirmed by Depop)`    |
 | `user_confirmed`    | The seller confirmed an assisted delist       | `Done (you confirmed)`                                             |
-| `pending`           | Queued, running, or waiting to retry          | `Delisting...`                                                     |
+| `pending`           | Queued, running, or waiting to retry          | `Ending the listing...`                                            |
 | `verifying`         | Its outcome is unknown and is being read back | `Checking...`                                                      |
-| `needs_user_action` | The seller has to delist it                   | `Action needed - delist on Poshmark`                               |
-| `failed`            | It failed; the reason and Retry are shown     | `Delist failed - Retry` (Retry is `retryOperation`)                |
-| `canceled`          | Listora stopped delisting it                  | `Delist canceled`, with "check the listing there"                  |
+| `needs_user_action` | The seller has to delist it                   | `Your turn: end the listing on Poshmark`                           |
+| `failed`            | It failed; the reason and Retry are shown     | `Couldn't end the listing. Tap Retry.` (Retry is `retryOperation`) |
+| `canceled`          | Listora stopped delisting it                  | `Listing not ended`, with "check the listing there"                |
 
 Only `delisted` and `user_confirmed` count as done. The run is `completed` when every listing
 is done (or there was nothing to delist), `attention_needed` (`needs_attention` in the API)
 when one failed, waits for the seller, or was canceled, and otherwise `in_progress`. Its label
-names the most urgent part: `Delist failed on Depop - Retry`, `Action needed - delist on
-Poshmark and Mercari`, `Delisting on Depop...`, or `Delisted everywhere`.
+names the most urgent part: `Couldn't end the listing on Depop. Tap Retry on the item.`,
+`Your turn: end the listing on Poshmark and Mercari`, `Ending the listing on Depop...`, or `Ended on all your other shops`.
 
 ## Speed
 

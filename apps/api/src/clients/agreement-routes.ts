@@ -55,7 +55,12 @@ export function registerClientAgreementRoutes(
           parsed = JSON.parse(body as string);
         } catch {
           // The parser's own error quotes the body, which here is a page of the agreement.
-          done(new ApiError('invalid_request', 'The request body is not valid JSON.'));
+          done(
+            new ApiError(
+              'invalid_request',
+              "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
+            ),
+          );
           return;
         }
         done(null, parsed);

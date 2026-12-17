@@ -20,8 +20,10 @@ import {
 
 describe('activity words', () => {
   it('names each marketplace action as the seller would', () => {
-    expect(operationTitle('end', 'auto_delist', 'depop')).toBe('Delist on Depop after the sale');
-    expect(operationTitle('end', 'user', 'ebay')).toBe('End on eBay');
+    expect(operationTitle('end', 'auto_delist', 'depop')).toBe(
+      'End the Depop listing after the sale',
+    );
+    expect(operationTitle('end', 'user', 'ebay')).toBe('End the eBay listing');
     expect(operationTitle('price', 'user', 'mercari')).toBe('Change the price on Mercari');
   });
 
@@ -73,14 +75,14 @@ describe('activity words', () => {
       saleCheckTitle({ kind: 'scheduled', outcome: 'succeeded', marketplace: 'mercari' }),
     ).toBe('Checked Mercari for sales');
     expect(saleCheckDetail({ ...check, kind: 'scheduled', outcome: 'succeeded' })).toBe(
-      'Saw 1 sold order on your iPhone, none new.',
+      'Saw 1 sold order in the Listora app, none new.',
     );
     expect(saleCheckTitle({ kind: 'history', outcome: 'succeeded', marketplace: 'depop' })).toBe(
       'Read your Depop sold history',
     );
     expect(
       saleCheckDetail({ ...check, kind: 'history', outcome: 'succeeded', orders_seen: 11 }),
-    ).toBe('Saw 11 sold orders on your iPhone. Nothing was changed.');
+    ).toBe('Saw 11 sold orders in the Listora app. Nothing was changed.');
     expect(
       saleCheckDetail({
         ...check,
@@ -107,7 +109,7 @@ describe('activity words', () => {
       'A Depop listing you marked as sold, seen by a sale check',
     );
     expect(soldElsewhereDetail('processed', null)).toBe(
-      'Brought in as sold, with no sale: Listora knows no price for it.',
+      'Imported as sold, with no sale: Listora knows no price for it.',
     );
     expect(soldElsewhereDetail('ignored', 'Listora already has this listing.')).toBe(
       'Listora already has this listing.',

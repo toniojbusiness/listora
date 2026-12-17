@@ -253,7 +253,7 @@ real marketplace page has been measured.
   is never cached, and one an older build cached is dropped, so the photo loads the next time
   it is shown instead of staying blank until the cache evicts it.
 - **Listing photos load like thumbnails (2026-10-28).** After importing 118 real Depop listings
-  (526 photos), the captain found the photos slow. Measured on those photos through the real
+  (526 photos), the owner found the photos slow. Measured on those photos through the real
   photo CDN, in the simulator on the Mac's Wi-Fi with an empty cache: the Inventory grid, the
   default layout since the Hang Tag redesign, showed each cell's 1600 px listing image (about
   300 KB) because the 400 px thumbnail was too small for a 161-point cell at 3x, and fetched it
@@ -421,7 +421,7 @@ took 19.3 of the 43.5 UI test minutes (`scripts/ios-ui-test-seconds.tsv` has the
 ## Live phone timings of 2026-10-30
 
 The phone's own runtime and marketplace scripts, run in a signed-in Mac Chrome tab at normal
-pacing on the captain's own test shops: main (983214fc) against the phone time savings of
+pacing on the owner's own test shops: main (983214fc) against the phone time savings of
 [#192](https://github.com/toniojbusiness/listora/pull/192) (R13-R15, 038e1686). One create of a
 marked test listing, its read-back, a delete, and one re-import (every listings page) per run;
 each test listing was deleted and read back as gone.

@@ -243,7 +243,7 @@ export class ConnectionAwareAdapter implements MarketplaceAdapter {
       return {
         type: 'needs_seller',
         code: 'no_session',
-        message: 'Listora can answer this offer once the marketplace is linked again.',
+        message: 'Listora can answer this offer once the shop is linked again.',
       };
     }
     return adapter.answerOffer(request, ctx);
@@ -256,7 +256,7 @@ export class ConnectionAwareAdapter implements MarketplaceAdapter {
       return {
         type: 'unavailable',
         code: 'not_reported',
-        message: 'This marketplace does not report order fees to Listora.',
+        message: "This shop doesn't tell Listora its fees for an order.",
       };
     }
     return adapter.readOrderFees(externalOrderId, ctx);

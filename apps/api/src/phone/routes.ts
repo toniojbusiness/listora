@@ -136,7 +136,7 @@ function available(deps: PhoneRouteDependencies): PhoneWorkDependencies {
   if (deps.phone === undefined) {
     throw new ApiError(
       'marketplace_action_unavailable',
-      "Listora can't run marketplace changes on this device here.",
+      "Listora can't work on your shops from this device.",
     );
   }
   return deps.phone;
@@ -164,7 +164,7 @@ function apiError(error: unknown): unknown {
   if (error instanceof PhoneRuntimeMismatchError) {
     return new ApiError('app_update_required', error.message, { cause: error });
   }
-  if (error instanceof PhoneRunGoneError) return notFound('Phone run');
+  if (error instanceof PhoneRunGoneError) return notFound('Piece of work');
   if (error instanceof PhoneCallConflictError) {
     return new ApiError('invalid_state_transition', error.message, { cause: error });
   }

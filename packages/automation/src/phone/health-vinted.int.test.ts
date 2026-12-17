@@ -107,7 +107,7 @@ describe('Vinted session check on the phone', () => {
   ])(
     'asks to link Vinted again when the settings are drawn for a visitor that %s, not a timeout',
     async (_name, fault) => {
-      // The captain's phone, 2026-11-05 to 11-08: a session Vinted had signed out ran each read
+      // The owner's phone, 2026-11-05 to 11-08: a session Vinted had signed out ran each read
       // out of time at "open your profile settings" instead of asking to link again.
       site.injectFault({ action: 'health', fault });
       expect(await adapter(site.url).healthCheck(ctx())).toMatchObject({

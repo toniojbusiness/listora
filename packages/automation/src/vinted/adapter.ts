@@ -13,7 +13,7 @@
  *   the offer's own conversation, each confirmed by a read-back (M7). Offers and their answers
  *   are hidden for sellers until they pass live (`offers`, `offer_answers` in `features.ts`).
  *
- * The listing scripts serve only the owner's Test mode until they pass live on the captain's
+ * The listing scripts serve only the owner's Test mode until they pass live on the owner's
  * test account (`LISTING_AUTOMATION_NOT_VERIFIED`); every other seller's Vinted steps stay the
  * assisted adapter's tasks.
  */

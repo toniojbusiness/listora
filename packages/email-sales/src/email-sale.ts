@@ -185,8 +185,8 @@ export async function createEmailSaleTask(
       title: task.kind === 'confirm_sale' ? `Sold on ${name}?` : `Something sold on ${name}`,
       body:
         task.kind === 'confirm_sale'
-          ? `A ${name} sale email says ${task.details.title ?? 'an item'} sold. Confirm it to delist it everywhere else.`
-          : `Listora couldn't tell which item a ${name} sale email is about. Pick it to delist it everywhere else.`,
+          ? `An email from ${name} says ${task.details.title ?? 'an item'} sold. Open Listora to confirm it, and Listora ends its listings on your other shops.`
+          : `Listora couldn't tell which item an email from ${name} is about. Open Listora and pick it, so Listora ends its listings on your other shops.`,
       urgency: 'time_sensitive',
       threadId: null,
       data: { taskId: inserted.id },

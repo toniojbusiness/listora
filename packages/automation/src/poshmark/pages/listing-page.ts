@@ -4,13 +4,13 @@
  *
  * A listing that isn't on the site answers 404, and its page holds Poshmark's own record of what
  * became of it instead (`listingDetails.error`, a `PostRemovedError` whose `params.post_info`
- * names the listing and its status; read on the captain's listings, 2026-10-27): `archived` for
+ * names the listing and its status; read on the owner's listings, 2026-10-27): `archived` for
  * one its seller deleted, which is definitive (the listing is gone), and `hidden` for one Poshmark
  * hides, as it did with a listing it removed under its rules, which is not (Poshmark can show it
  * again). Any other page without the listing (one without that record, or no longer published)
  * reads as "not found, maybe not yet", never as "gone" (docs/features/marketplaces.md).
  *
- * After a change Poshmark reviews the listing (`status: "for_review"`, read on the captain's
+ * After a change Poshmark reviews the listing (`status: "for_review"`, read on the owner's
  * listings, 2026-10-27: over 20 minutes after a price change). Its page still embeds the
  * listing, with the change, for its seller, but buyers get the 404 page: the listing is not live
  * while it is reviewed. So a listing under review is there to change, and as a read-back it is

@@ -214,7 +214,7 @@ class Book {
     const photoCount = (item: BackupItemRow) => this.#data.photos?.perItem.get(item.id) ?? 0;
     return this.#sheet(
       'Items.csv',
-      'every item, with its code, status, price, and where it is listed and stored',
+      'every item, with its code, where it stands, its price, and where it is listed and stored',
       this.#data.items,
       [
         column('Client', (item) =>
@@ -599,7 +599,7 @@ function saleFeesFrom(sale: SoldItemMoney<SalesExportRow>): string {
 function lineFeesFrom(basis: ConsignmentLineBasis): string {
   switch (basis) {
     case 'marketplace':
-      return 'The marketplace';
+      return 'The shop';
     case 'entered':
       return 'The payout you typed';
     case 'estimated':

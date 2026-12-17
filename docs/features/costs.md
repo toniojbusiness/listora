@@ -20,7 +20,7 @@ alarm, $0.40 a month, and sale-check health ([activity.md](activity.md)) another
 ([alerts.md](alerts.md)) added the worker's heartbeat alarm ($0.10), the alert and weekly
 summary functions, and the monthly budget, $0.14 a month in all.
 
-On 2026-10-28 the task went from 0.25 to 0.5 vCPU (the captain's call on the efficiency audit:
+On 2026-10-28 the task went from 0.25 to 0.5 vCPU (the owner's call on the efficiency audit:
 the smaller task's CPU starvation was behind slow launches and photo bursts), $7.39 a month
 more. No one-year commitment was taken (levers, item 4).
 
@@ -41,7 +41,7 @@ by about $1.80 a month:
   (`scripts/deploy-personal.sh`; 57 runner images were pushed in 3 days before).
 
 The cost budget (`infra/src/config.ts`) and the account's free allowances are shared with any
-other workload in the same AWS account; the captain's personal account holds only Listora.
+other workload in the same AWS account; the owner's personal account holds only Listora.
 
 On 2026-10-29 rejected-traffic VPC flow logs were turned on (security audit L16; the earlier
 follow-up 14 in [security.md](security.md)), about $2 a month: only rejected flows, kept 7 days.
@@ -214,7 +214,7 @@ What the savings give up, and why that is acceptable for one person:
 ## Levers to cut it further
 
 1. **Free Tier credits.** New AWS accounts receive $100 in credits, and up to $100 more for
-   trying foundational services, valid for up to 12 months. None were applied to the captain's
+   trying foundational services, valid for up to 12 months. None were applied to the owner's
    account (October 2026): it is an existing account in an AWS organization, which may not be
    eligible. Do not count on them.
 2. **Graviton Fargate.** ARM tasks cost $0.03238 per vCPU and $0.00356 per GB an hour, so the

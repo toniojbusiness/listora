@@ -37,7 +37,7 @@ struct ItemEditView: View {
                                 }
                             }
                         }
-                        .disabled(!model.hasChanges || model.isSaving)
+                        .disabled(!model.canSave)
                         .accessibilityIdentifier("itemEdit.save")
                     }
                 }
@@ -118,12 +118,25 @@ struct ItemEditView: View {
         }
     }
 
-    /// The list price, the cost, and where it was bought.
+    /// The list price, the price to stop at, the cost, and where and when it was bought.
     private var money: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader("Price and cost")
             PriceField("List price", minorUnits: $model.listPriceCents)
                 .accessibilityIdentifier("itemEdit.listPrice")
+            PriceField(
+                "Don't sell below",
+                minorUnits: $model.floorCents,
+                hint: "Price drops stop here. Empty it for none.",
+            )
+            .accessibilityIdentifier("itemEdit.floor")
+            if let problem = model.floorProblem {
+                Text(problem)
+                    .font(Typography.footnote)
+                    .foregroundStyle(Palette.danger)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("itemEdit.floorProblem")
+            }
             if let haul = model.item?.haul {
                 Text("Cost: its share of a \(Formatting.money(haul.total)) haul of \(haul.itemCount). "
                     + "Only the haul changes it.")
@@ -137,6 +150,34 @@ struct ItemEditView: View {
             }
             ListoraTextField("Bought at", text: $model.purchaseSource, hint: "The store or the seller, if you like.")
                 .accessibilityIdentifier("itemEdit.boughtAt")
+            if model.item?.haul == nil {
+                boughtOn
+            }
+        }
+    }
+
+    /// The day it was bought: a day to pick once there is one, and a way to have none.
+    @ViewBuilder
+    private var boughtOn: some View {
+        if let day = model.purchaseDate {
+            HStack(spacing: Spacing.sm) {
+                DatePicker(
+                    "Bought on",
+                    selection: Binding(get: { day }, set: { model.purchaseDate = $0 }),
+                    in: ...Date(),
+                    displayedComponents: .date,
+                )
+                .font(Typography.emphasis)
+                .tint(Palette.brand.color)
+                .accessibilityIdentifier("itemEdit.boughtOn")
+                Button("No day") { model.purchaseDate = nil }
+                    .buttonStyle(.listora(.secondary, size: .compact))
+                    .accessibilityIdentifier("itemEdit.boughtOn.clear")
+            }
+        } else {
+            Button("Add the day you bought it", systemImage: "calendar") { model.purchaseDate = Date() }
+                .buttonStyle(.listora(.secondary, size: .compact))
+                .accessibilityIdentifier("itemEdit.boughtOn.add")
         }
     }
 

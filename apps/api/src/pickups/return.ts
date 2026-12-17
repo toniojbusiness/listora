@@ -23,7 +23,7 @@ import { findPickupById, setReturnedOn } from './repository.ts';
 export function sellerToday(timeZone: string, now: Date): Day {
   if (!isTimeZone(timeZone)) {
     throw validationFailed([
-      { field: 'timeZone', message: 'must be an IANA time zone, for example America/New_York' },
+      { field: 'timeZone', message: 'must be a time zone, for example America/New_York' },
     ]);
   }
   return dayIn(timeZone, now);

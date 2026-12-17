@@ -145,7 +145,8 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
     expect(await connect(tenant, 'decline')).toMatchObject({
       status: 'failed',
       failure_code: 'marketplace_authorization_denied',
-      failure_message: "You didn't allow Listora to use your eBay account, so nothing changed.",
+      failure_message:
+        "You didn't let Listora into your eBay shop, so nothing changed. To link it after all, open Marketplaces and tap Connect eBay.",
     });
     expect((await accountConnections(database.db, tenant.accountId)).size).toBe(0);
   });
@@ -220,7 +221,8 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
     fake.inject({ action: 'token', fault: { type: 'server_error' } });
     expect(await connect(tenant)).toMatchObject({
       status: 'failed',
-      failure_message: "eBay couldn't be reached to finish connecting. Connect eBay again.",
+      failure_message:
+        "Listora couldn't reach eBay to finish linking it. Open Marketplaces and tap Connect eBay to try again.",
     });
     expect((await accountConnections(database.db, tenant.accountId)).size).toBe(0);
   });
@@ -250,7 +252,7 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
     expect(await connect(tenant)).toMatchObject({
       status: 'failed',
       failure_message:
-        'You signed in to a different eBay account (other_shop) than the one connected to Listora (listora_dev_seller). Sign in to that account to reconnect it.',
+        'You signed in to a different eBay account (other_shop) than the one linked to Listora (listora_dev_seller). Sign in to that one to link it again.',
     });
     expect((await connectionOf(tenant.accountId)).external_user_id).toBe(devSeller);
     // The other seller's grant was not kept, so Listora revoked it at eBay.
@@ -497,7 +499,7 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
           token_ciphertext: null,
           last_error_code: 'revoked_by_seller',
           last_error:
-            "You removed Listora's access in your eBay account settings. Reconnect eBay to keep your listings in sync.",
+            "You removed Listora in your eBay settings, so it can't check your sales or update your listings there. To use it again, open Marketplaces and link eBay again.",
         });
       }
       const connection = await connectionOf(first.accountId);
@@ -575,7 +577,7 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
       });
       expect(await view(accountId)).toMatchObject({
         status: 'degraded',
-        statusDisplay: { tone: 'checking', label: 'Connection problem' },
+        statusDisplay: { tone: 'checking', label: "Can't reach it right now" },
         actions: ['check', 'reconnect'],
         attention: 'connection_problem',
       });
@@ -598,7 +600,7 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
       expect(await checkConnectionHealth(health(), connection.id)).toBe('reauth_required');
       expect(await view(accountId)).toMatchObject({
         status: 'reauth_required',
-        statusDisplay: { tone: 'action_needed', label: 'Reconnect needed' },
+        statusDisplay: { tone: 'action_needed', label: 'Signed out' },
         actions: ['reconnect'],
         attention: 'reconnect',
       });
@@ -606,8 +608,8 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
         {
           accountId,
           category: 'connection_needs_attention',
-          title: 'Reconnect eBay',
-          body: expect.stringContaining('Reconnect eBay') as unknown,
+          title: 'Link eBay again',
+          body: expect.stringContaining('link eBay again') as unknown,
           urgency: 'normal',
           threadId: 'connection:ebay',
           data: { marketplace: 'ebay' },
@@ -662,11 +664,14 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
       );
       expect(await view(accountId)).toMatchObject({
         status: 'revoked',
-        statusDisplay: { label: 'Access removed' },
+        statusDisplay: { label: 'Signed out' },
         attention: 'access_removed',
       });
       expect(await brokenPushes(accountId)).toMatchObject([
-        { title: 'Reconnect eBay', body: 'You removed Listora. Reconnect eBay.' },
+        {
+          title: 'Link eBay again',
+          body: 'You removed Listora. Reconnect eBay.',
+        },
       ]);
     });
 
@@ -686,7 +691,7 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
         last_error_code: 'grant_expired',
       });
       expect(await brokenPushes(accountId)).toMatchObject([
-        { body: "Listora's eBay access expired. Reconnect eBay." },
+        { body: 'Listora is signed out of eBay. Open Marketplaces and link eBay again.' },
       ]);
     });
 
@@ -707,7 +712,7 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
       await runRequestedHealthCheck(health(), { connectionId: connection.id });
       expect(await view(accountId)).toMatchObject({
         status: 'connected',
-        statusDisplay: { label: 'Connected' },
+        statusDisplay: { label: 'Linked' },
         actions: [],
       });
     });
@@ -717,7 +722,7 @@ describe('eBay connections (real Postgres, fake eBay)', () => {
       expect(await requestHealthCheck(database.db, connection.id, now())).toBe(true);
       // The worker never ran it: after 10 minutes the app stops saying Checking.
       clock.now += 11 * 60_000;
-      expect((await view(accountId)).statusDisplay.label).toBe('Connected');
+      expect((await view(accountId)).statusDisplay.label).toBe('Linked');
 
       fake.revokeSellerAccess(seller);
       await checkConnectionHealth(health(), connection.id);

@@ -342,7 +342,7 @@ line was gone, and with it its "Last synced". Now the line names what the seller
 - **The installed app** shows it with no change: it puts the marketplace's name before the
   server's words and keeps a `failed` line, with Try again, until the next sync. Its Sync code
   at commit `a4e732bd` was given the answer for a signed-out shop and showed "Depop: Signed
-  out, so its sales aren't being checked. Link Depop again." (the words of that day; they now
+  out, so your sales there aren't being checked. Link Depop again." (the words of that day; they now
   read "Depop: Listora is signed out, so your sales there aren't being checked. Link Depop
   again in Link accounts.")
 - **On Today**, a working shop whose sales were last checked more than a day ago has a card

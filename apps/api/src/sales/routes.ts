@@ -251,10 +251,10 @@ export function registerSaleRoutes(app: FastifyInstance, deps: ApiRouteContext):
           [
             {
               field: `${field}.listingIds`,
-              message: 'can only name listings Listora can relist now',
+              message: 'can only name listings Listora can put back for sale now',
             },
           ],
-          "Listora can't relist that listing now.",
+          "Listora can't put that listing back for sale right now. Open the item and try from there.",
         );
       }
       await saleCommand(() =>
@@ -315,10 +315,10 @@ async function checkedLines(db: DbExecutor, tenant: Tenant, body: SaleCreate) {
           [
             {
               field: `${field}.listingId`,
-              message: "is not this item's listing on the marketplace",
+              message: "is not this item's listing on that shop",
             },
           ],
-          "That listing isn't this item's listing on the marketplace it sold on.",
+          "That listing isn't this item's listing on the shop it sold on.",
         );
       }
     }

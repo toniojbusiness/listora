@@ -75,8 +75,11 @@ for (const marketplace of RECORDED_MARKETPLACES) {
           },
           entry.script(recorded.input),
         );
-        expect(replayed.divergences).toEqual([]);
-        expect(recordedResult(replayed.result)).toEqual(recorded.result);
+        expect(replayed.divergences).toEqual(entry.divergesBy ?? []);
+        // A page the script of its day misread has no state for what today's script does next.
+        if (entry.divergesBy === undefined) {
+          expect(recordedResult(replayed.result)).toEqual(recorded.result);
+        }
       }, 60_000);
     }
   });

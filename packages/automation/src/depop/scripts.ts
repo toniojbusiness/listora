@@ -26,11 +26,15 @@ import { deleteListing, expectDelete, openEditor } from './pages/edit-page.ts';
 import { hubSeller, openHub } from './pages/hub-page.ts';
 import {
   expectSubmit,
+  FieldsNotKeptError,
   fillListing,
   fillPrice,
   openSellForm,
   PhotosNotAddedError,
+  refillListing,
   submitListing,
+  type FilledField,
+  type FillWaits,
   type MarkedField,
   type Submitted,
 } from './pages/listing-form.ts';
@@ -65,8 +69,8 @@ export interface DepopScriptOptions {
   /** The site the scripts drive: Depop, or its stand-in in development and tests. */
   site: DepopSite;
   photos: PhotoSource;
-  /** How long Depop gets to show the photos as added (`PHOTOS_MS`); shorter in tests only. */
-  photosWaitMs?: number;
+  /** How long the form's fill waits for Depop (`FillWaits`); shorter in tests only. */
+  waits?: FillWaits;
 }
 
 export function createDepopScripts(
@@ -182,9 +186,46 @@ export function createDepopScripts(
   }
 
   /**
+   * Depop changed fields Listora filled each time Listora filled them again, so the form was
+   * never posted: a failure with a Retry, in plain words, never a listing.
+   */
+  function notKept(fields: readonly FilledField[]): WriteResult {
+    return {
+      type: 'rejected',
+      code: 'form_not_kept',
+      message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? 'it' : 'them'} in, so this listing is not on Depop.`,
+      fixHint: 'Tap Retry to try again.',
+    };
+  }
+
+  /**
+   * Fields Depop marked on both Posts of one run, the second right after Listora filled them
+   * again: nothing was posted. A field that is empty now is one Depop emptied, whatever its
+   * words for it ("This field is required" for a description that was fine, 2026-11-07): a
+   * failure with a Retry. Any other is told as a first mark is (`marked`).
+   */
+  function markedTwice(
+    fields: readonly MarkedField[],
+    op: OperationRequest<DepopAutomationPayload>,
+  ): WriteResult {
+    const emptied = fields.filter((field) => !field.photos && field.empty);
+    if (emptied.length === 0) return marked(fields, op);
+    return {
+      type: 'rejected',
+      code: 'form_refused',
+      message: `Depop emptied ${fieldNames(emptied)} Listora filled in, so this listing is not on Depop.`,
+      fixHint: 'Tap Retry to try again.',
+    };
+  }
+
+  /**
    * Posts a new listing (a create, a relist, or a refresh's fresh copy); an attempt after one
    * that may have posted first looks for it. `except` is the listing a refresh copies, which
    * has the same SKU and is never taken for the new one.
+   *
+   * A Post Depop answers by marking a field Listora filled (one it emptied, one it doesn't
+   * explain, or the photos while it still takes them) sent nothing, so the same run fills those
+   * fields again on the same form and posts once more; a second mark ends it.
    */
   async function post(
     op: OperationRequest<DepopAutomationPayload>,
@@ -204,32 +245,61 @@ export function createDepopScripts(
     const files = await step('get the photos', { mutates: false }, (_page, signal) =>
       Promise.all(payload.photos.map((photo) => options.photos.fetch(photo.url, signal))),
     );
+    /** A sell form filled and ready to post, or the fields Depop would not keep. */
     const fill = async (page: PageDriver) => {
       await openSellForm(page, site);
-      await fillListing(page, payload, sku, files, options.photosWaitMs);
-      await expectSubmit(page, 'post');
+      try {
+        const filled = await fillListing(page, payload, sku, files, options.waits);
+        await expectSubmit(page, 'post');
+        return filled;
+      } catch (thrown) {
+        if (thrown instanceof FieldsNotKeptError) return { notKept: thrown.fields };
+        throw thrown;
+      }
     };
-    const filled = await step(
+    let filled = await step(
       'fill in the listing',
       { mutates: false, timeScale: 4 },
       async (page) => {
         try {
-          await fill(page);
-          return true;
+          return await fill(page);
         } catch (thrown) {
-          if (thrown instanceof PhotosNotAddedError) return false;
+          if (thrown instanceof PhotosNotAddedError) return null;
           throw thrown;
         }
       },
     );
     // Depop never showed the photos as added: a fresh form, the photos once more, before the
     // listing goes to the seller.
-    if (!filled) {
-      await step('add the photos again', { mutates: false, timeScale: 4 }, fill);
-    }
-    const result = await step('post', { mutates: true, timeScale: 2 }, async (page) =>
-      submitted(await submitListing(page, 'post'), op),
+    filled ??= await step('add the photos again', { mutates: false, timeScale: 4 }, fill);
+    if ('notKept' in filled) return notKept(filled.notKept);
+    const form = filled;
+    let outcome = await step('post', { mutates: true, timeScale: 2 }, (page) =>
+      submitListing(page, 'post'),
     );
+    if (outcome.type === 'marked' && outcome.fields.some(worthFillingAgain)) {
+      const fields = outcome.fields;
+      const changed = await step(
+        'fill in the listing again',
+        { mutates: false, timeScale: 4 },
+        async (page) => {
+          try {
+            await refillListing(page, form, fields, files.length, options.waits);
+            await expectSubmit(page, 'post');
+            return null;
+          } catch (thrown) {
+            if (thrown instanceof FieldsNotKeptError) return thrown.fields;
+            throw thrown;
+          }
+        },
+      );
+      if (changed !== null) return notKept(changed);
+      outcome = await step('post again', { mutates: true, timeScale: 2 }, (page) =>
+        submitListing(page, 'post'),
+      );
+      if (outcome.type === 'marked') return markedTwice(outcome.fields, op);
+    }
+    const result = submitted(outcome, op);
     if (result.type !== 'applied' || result.externalListingId !== undefined) return result;
     // Depop's Done page doesn't name the new listing: it is found by its SKU in the same run,
     // so it shows as listed at once. Not finding it yet leaves it to the operation's check.
@@ -531,13 +601,41 @@ function revisionOf(read: ProductPageRead | ApiProduct): Extract<WriteResult, { 
     : { type: 'applied' };
 }
 
+/**
+ * Whether a field Depop marked on a Post is worth filling again in the same run: one it emptied,
+ * one it doesn't explain, or the photos. One it explains while it holds what Listora filled is
+ * about the listing's own content, which a second Post would only show again.
+ */
+function worthFillingAgain(field: MarkedField): boolean {
+  return field.photos || field.empty || field.words === null;
+}
+
 /** "the description", "the photos", "the description and the photos". */
 function fieldNames(fields: readonly MarkedField[]): string {
-  const names = [
-    ...new Set(
-      fields.map((field) => (field.photos ? 'the photos' : `the ${field.name.toLowerCase()}`)),
-    ),
-  ];
+  return listed(
+    fields.map((field) => (field.photos ? 'the photos' : `the ${field.name.toLowerCase()}`)),
+  );
+}
+
+/** The fields Listora fills, as the seller knows them. */
+const FIELD_WORDS: Readonly<Record<FilledField, string>> = {
+  description: 'the description',
+  category: 'the category',
+  size: 'the size',
+  brand: 'the brand',
+  condition: 'the condition',
+  details: 'the item details',
+  price: 'the price',
+  boost: 'Boost',
+};
+
+/** "the category", "the category and the size". */
+function fieldWords(fields: readonly FilledField[]): string {
+  return listed(fields.map((field) => FIELD_WORDS[field]));
+}
+
+function listed(words: readonly string[]): string {
+  const names = [...new Set(words)];
   if (names.length === 0) return 'a field';
   if (names.length === 1) return names[0] ?? 'a field';
   return `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`;

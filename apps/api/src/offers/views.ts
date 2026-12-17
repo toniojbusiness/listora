@@ -225,7 +225,7 @@ function responseStatusText(
   switch (row.status) {
     case 'queued':
     case 'running':
-      return `${doing} on your iPhone...`;
+      return `${doing} in the Listora app...`;
     case 'verifying':
       return `${doing}... checking that ${name} took it`;
     case 'succeeded':

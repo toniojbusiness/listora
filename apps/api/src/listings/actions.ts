@@ -107,7 +107,7 @@ export function registerListingActionRoutes(
       if (!item) throw notFound('Item');
       const categories = marketplaceCategories(params.marketplace, item);
       if (categories === null || !isPrefillMarketplace(params.marketplace)) {
-        throw notFound('Marketplace categories');
+        throw notFound('The categories of that shop');
       }
       // The pre-fill's category: the seller's answer on the review, the AI's sure pick, or
       // Listora's mapping; while it is a question, its ranked short list is the likely ones.

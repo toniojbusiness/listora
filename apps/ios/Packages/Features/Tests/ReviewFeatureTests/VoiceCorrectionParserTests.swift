@@ -14,7 +14,7 @@ struct VoiceCorrectionParserTests {
 
     private static let medium: [VoiceChange] = [.set(.sizeLabel, .text("M")), .set(.sizeSystem, .text("letter"))]
 
-    // MARK: The captain's example
+    // MARK: The owner's example
 
     @Test
     func `reads the size, the flaw, and the price paid with where it was bought`() {

@@ -16,7 +16,7 @@ describe('connectionBrokenNotification', () => {
     ).toEqual({
       accountId: broken.accountId,
       category: 'connection_needs_attention',
-      title: 'Reconnect Depop',
+      title: 'Link Depop again',
       body: "Listora's Depop access expired.",
       urgency: 'normal',
       threadId: 'connection:depop',

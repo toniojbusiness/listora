@@ -29,6 +29,7 @@ export const APP_NAMES = [
   'Unlink',
   'Link',
   'Relink',
+  'Connect',
   'Reconnect',
   'Import again',
   'Accept',
@@ -126,7 +127,19 @@ const IPAD = /\bipads?\b/i;
 
 /** Names that look like code and are not: brands, and the few short forms everyone reads. */
 const KNOWN_NAMES = new Set(['eBay', 'iPad', 'iPhone', 'PayPal', 'iCloud']);
-const KNOWN_CAPITALS = new Set(['USD', 'JPEG', 'PNG', 'HEIC', 'PDF', 'CSV', 'USPS', 'UPS', 'ZIP']);
+const KNOWN_CAPITALS = new Set([
+  'USD',
+  'JPEG',
+  'PNG',
+  'HEIC',
+  'PDF',
+  'CSV',
+  'USPS',
+  'UPS',
+  'ZIP',
+  // What Mercari asks for a phone it lists.
+  'IMEI',
+]);
 
 const SNAKE_CASE = /\b[a-z0-9]+(?:_[a-z0-9]+)+\b/g;
 const CAMEL_CASE = /\b[a-z]+[A-Z][A-Za-z]*\b/g;
@@ -173,15 +186,27 @@ export function sellerWordProblems(text: string): string[] {
   if (IPHONE.test(words) && !IPAD.test(words)) {
     problems.push('says "iPhone": the device may be an iPad, so say "the Listora app"');
   }
-  for (const code of words.match(SNAKE_CASE) ?? []) {
-    problems.push(`shows the internal name "${code}"`);
-  }
-  for (const code of words.match(CAMEL_CASE) ?? []) {
-    if (!KNOWN_NAMES.has(code)) problems.push(`shows the internal name "${code}"`);
-  }
+  problems.push(...internalNameProblems(words));
   for (const shout of words.match(ALL_CAPITALS) ?? []) {
     if (!KNOWN_CAPITALS.has(shout)) problems.push(`shouts "${shout}"`);
   }
-  if (PLACEHOLDER.test(words)) problems.push('leaves a placeholder unfilled');
+  return problems;
+}
+
+/**
+ * The internal names a sentence shows as they are stored (`sold_pending_delist`, `clientCode`)
+ * and the placeholders it left unfilled. What a filled-in part put into a sentence shows only
+ * once the sentence is made, so the API's tests check every error they are answered with this
+ * way (apps/api/src/test-support.ts).
+ */
+export function internalNameProblems(text: string): string[] {
+  const problems: string[] = [];
+  for (const code of text.match(SNAKE_CASE) ?? []) {
+    problems.push(`shows the internal name "${code}"`);
+  }
+  for (const code of text.match(CAMEL_CASE) ?? []) {
+    if (!KNOWN_NAMES.has(code)) problems.push(`shows the internal name "${code}"`);
+  }
+  if (PLACEHOLDER.test(text)) problems.push('leaves a placeholder unfilled');
   return problems;
 }

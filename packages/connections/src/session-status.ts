@@ -71,10 +71,10 @@ export function describeAutomationSession(input: AutomationSessionInput): Automa
   if (phone?.linked === false) {
     // It runs from the phone, and no phone holds a session for it: whatever the cloud found,
     // linking it on the phone is what makes it work.
-    const message = `Listora runs ${name} from your iPhone, in your own session. Link ${name} on your iPhone to start.`;
+    const message = `Listora works on ${name} from inside the app, signed in as you. Tap Link to sign in to ${name} and start.`;
     return {
       state: 'needs_relink',
-      statusDisplay: { tone: 'action_needed', label: 'Link on your iPhone', detail: message },
+      statusDisplay: { tone: 'action_needed', label: 'Not linked yet', detail: message },
       issue: { code: 'phone_link_needed', message, occurredAt: connection.updatedAt },
       canCheck: false,
     };
@@ -85,7 +85,7 @@ export function describeAutomationSession(input: AutomationSessionInput): Automa
       const message =
         connection.lastError ??
         (check?.status === 'failed' ? check.failureMessage : null) ??
-        `Sign in to ${name} again to keep automating.`;
+        `Listora is signed out of ${name}. Tap Relink and sign in again, so Listora can keep working there.`;
       return {
         state: 'needs_relink',
         statusDisplay: { tone: 'action_needed', label: 'Sign in again', detail: message },
@@ -113,7 +113,7 @@ export function describeAutomationSession(input: AutomationSessionInput): Automa
     const detail =
       phone === undefined
         ? signedIn
-        : [signedIn, 'Runs from your iPhone.'].filter(Boolean).join(' ');
+        : [signedIn, 'Listora works on it while the app is open.'].filter(Boolean).join(' ');
     return {
       state: 'linked',
       statusDisplay: {
@@ -131,8 +131,8 @@ export function describeAutomationSession(input: AutomationSessionInput): Automa
       state: 'checking',
       statusDisplay: {
         tone: 'checking',
-        label: 'Checking on your iPhone...',
-        detail: `Open Listora on your iPhone to finish checking your ${name} sign-in.`,
+        label: 'Checking...',
+        detail: `Keep the Listora app open while it finishes checking your ${name} sign-in.`,
       },
       canCheck: false,
     };
@@ -157,7 +157,7 @@ export function describeAutomationSession(input: AutomationSessionInput): Automa
     statusDisplay: {
       tone: 'action_needed',
       label: 'Not confirmed',
-      detail: `${issue.message} Check again, or link ${name} again if it keeps failing.`,
+      detail: `${issue.message} If it keeps happening, tap Relink and sign in again.`,
     },
     issue,
     canCheck: true,
@@ -180,13 +180,14 @@ function unconfirmed(
   if (check.status === 'pending') {
     return {
       code: 'check_timed_out',
-      message: `Listora's check of your ${name} sign-in didn't finish.`,
+      message: `Listora's check of your ${name} sign-in didn't finish. It checks again soon.`,
       occurredAt: new Date(check.requestedAt.getTime() + SESSION_CHECK_DEADLINE_MS),
     };
   }
   return {
     code: check.failureCode ?? 'check_failed',
-    message: check.failureMessage ?? `Listora couldn't check your ${name} sign-in.`,
+    message:
+      check.failureMessage ?? `Listora couldn't check your ${name} sign-in. It checks again soon.`,
     occurredAt: check.finishedAt ?? check.requestedAt,
   };
 }

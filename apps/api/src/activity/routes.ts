@@ -78,7 +78,7 @@ export function registerActivityRoutes(
 
   contractRoute(app, deps, 'listOperationActivity', async ({ tenant, db, params, query }) => {
     const operation = await findOperation(db, tenant, params.operationId);
-    if (!operation) throw notFound('Operation');
+    if (!operation) throw notFound('Change');
     return page(db, { accountId: tenant.accountId, operationId: operation.id }, query);
   });
 

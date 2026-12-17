@@ -373,7 +373,7 @@ and fails fast, naming the missing or invalid key without printing its value.
 ## Deploying the personal environment
 
 The personal environment deploys with one script, `scripts/deploy-personal.sh`, which deploys
-only to the captain's account, pinned in the script as `EXPECTED_ACCOUNT` (any other account is
+only to the owner's account, pinned in the script as `EXPECTED_ACCOUNT` (any other account is
 refused; `<account>` below stands for it). While the pin is twelve zeros, which no account
 has, the account does not exist yet and every deploy is refused: write its 12 digits on that
 one line and commit ([The first deploy into a new account](#the-first-deploy-into-a-new-account)).

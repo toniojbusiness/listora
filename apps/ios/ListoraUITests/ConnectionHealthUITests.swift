@@ -23,7 +23,7 @@ final class ConnectionHealthUITests: XCTestCase {
         let banner = app.descendants(matching: .any)["connectionAttention.banner"]
         // The first launch on CI's busy simulator can take most of 15 seconds before Inventory asks.
         XCTAssertTrue(banner.waitForExistence(timeout: 30), "no connection banner")
-        XCTAssertTrue(banner.label.contains("Reconnect eBay"), banner.label)
+        XCTAssertTrue(banner.label.contains("Link eBay again"), banner.label)
         keepScreenshot("Inventory with the connection banner")
         app.buttons["connectionAttention.open"].tap()
 

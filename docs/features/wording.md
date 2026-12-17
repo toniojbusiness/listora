@@ -65,15 +65,30 @@ app and change with it, not with the server.
 file and line, when a sentence breaks a rule:
 
 - the message of every error an API route answers with (`ApiError`, `validationFailed`, an
-  import's `AnswerRefusedError`), wherever it is written;
+  import's `AnswerRefusedError`), wherever it is written, the thing `notFound` names ("Listora
+  can't find that item."), and the words of each problem of a refused request
+  (`{ field, message }`);
 - every sentence in the files that word what she reads (`WORDING_FILES`: Today's cards, the
   tasks, the import questions and summaries, the sync line, a listing's badge and the sentence
-  under it, the notifications after a sale). A new file that words what she reads is added to
-  that list.
+  under it, a shop's row on Marketplaces and Link accounts, the activity lines, the
+  notifications). A new file that words what she reads is added to that list.
+
+What a filled-in part puts into a sentence shows only once the sentence is made, so the API's
+integration tests check every error they are answered with for internal names
+(`internalNameProblems`, called from `apps/api/src/test-support.ts`): a status printed as it is
+stored (`sold_pending_delist`) fails the test that met it.
 
 The machine-readable error codes (`invalid_state_transition`, `not_found`, ...) stay as they
-are: only the words changed. `NOT_REWRITTEN_YET` in that test names the route files whose error
-messages the first half of the rewrite did not reach; the second half empties it.
+are: only the words changed.
+
+## A refused request
+
+The app shows one sentence for a refused request (`validationFailed`). With no sentence of its
+own it is made from the first problem: the problem's words when they are a sentence ("Pick
+times like 22:00."), the thing's everyday name and what fits when the seller knows the thing
+by a name ("The price must be more than zero.", from `FIELD_NAMES` in
+`apps/api/src/errors.ts`), and otherwise "Something you typed doesn't fit. Check what you
+typed, then try again."
 
 `apps/api/src/plain-words.int.test.ts` proves on real Postgres that the screens whose words
 changed leave every client, item, code, price, text and listing the seller has exactly as it
