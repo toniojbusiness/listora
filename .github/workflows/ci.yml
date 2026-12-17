@@ -67,8 +67,11 @@ jobs:
           # `ios_inputs`: what the iOS build and unit tests read outside apps/ios and the
           # ListoraAPI Swift package (those two are the `app` step below). Not the local stack
           # (packages/e2e): only the UI tests read it, and they run nightly (ios-nightly.yml).
-          # `web`: the web app, the API contract its pages call, the local stack its browser
-          # tests start, the dependency manifests, and this file.
+          # `web`: the web app, the dependency manifests, and this file. Not the server its
+          # pages call: the API contract (the static checks compile the pages against its
+          # regenerated types on every pull request) or the local stack the browser tests start
+          # (packages/e2e). A server change that breaks a page is found by main's run, which
+          # runs the web job on every push (README, CI section).
           filters: |
             ios_inputs:
               - 'packages/shared/fixtures/listing-urls.json'
@@ -78,8 +81,6 @@ jobs:
               - '.github/workflows/ios-tests.yml'
             web:
               - 'apps/web/**'
-              - 'packages/api-contract/**'
-              - 'packages/e2e/**'
               - 'package.json'
               - 'package-lock.json'
               - '.github/workflows/ci.yml'
@@ -105,7 +106,10 @@ jobs:
               - '.github/workflows/ci.yml'
       # A file matches one of these filters only when it matches every pattern: inside the
       # directory and none of the exclusions. `ios_app`: the app's source; documentation never
-      # builds anything. `ios_contract_package`: the hand-written part of the ListoraAPI Swift
+      # builds anything, and the phone runtime is not app source: `npm run phone:bundle` writes
+      # it from packages/automation, whose tests run that code through the runtime and fail
+      # while the file is stale, so a server change that rebuilds it starts no macOS job (the
+      # nightly runs the app's tests that read it). `ios_contract_package`: the hand-written part of the ListoraAPI Swift
       # package (its manifest, pins, generator configuration, and tests). The Swift files
       # `npm run contract:generate` writes do not count as an app change, and neither does the
       # OpenAPI spec they come from: a server change that adds a field to the contract
@@ -120,6 +124,7 @@ jobs:
             ios_app:
               - 'apps/ios/**'
               - '!**/*.md'
+              - '!apps/ios/Packages/Features/Sources/PhoneExecutionFeature/Resources/phone-runtime.js'
             ios_contract_package:
               - 'packages/api-contract/swift/**'
               - '!packages/api-contract/swift/Sources/ListoraAPI/Generated/**'
@@ -350,9 +355,10 @@ jobs:
   # bundle guard, and its browser tests on Chromium, WebKit, and Firefox against the local stack
   # (packages/e2e). Its lint, type check, and format check are part of the static checks above.
   # On a pull request it runs only when a web input changed (the `web` filter in `changes`: the
-  # web app, the API contract, the local stack) and is skipped otherwise, so a server change
-  # does not wait for the browsers. Every push to main runs it, because a change to the API
-  # can break the pages that call it: main finds that out within the half hour.
+  # web app and the dependency manifests) and is skipped otherwise, so a server change, to the
+  # API contract or the local stack included, does not wait for the browsers. Every push to
+  # main runs it, because a change to the API can break the pages that call it: main finds
+  # that out within the half hour.
   web:
     name: Web app (Linux)
     needs: changes
