@@ -305,6 +305,7 @@ extension AppDependencies {
         packCheck.attach(to: inventory)
         packCheck.attach(to: review)
         inventory.reviewScreen = { request, onFinished in AnyView(review.flow(for: request, onFinished: onFinished)) }
+        inventory.editScreen = { itemID, onFinished in AnyView(review.editor(forItem: itemID, onFinished: onFinished)) }
         review.clientItemSheet = { item in inventory.clientItemSheet?(item) }
         inventory.phoneProgress = phone.runner
     }

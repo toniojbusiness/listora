@@ -318,6 +318,22 @@ function withSales(): FakeServer {
   });
 }
 
+test("a client's page says the day their sales count from, in the server's words, when one was set", async () => {
+  const note = "This client's sales count from December 1, 2026. Earlier sales stay yours.";
+  const moved = client(3, 'Mara Voss', 'MV', { salesCountFrom: '2026-12-01', salesNote: note });
+  await open('/clients/client-3', fakeServer({ clients: [jane, moved], items: [] }));
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Client 3 - Mara Voss - MV' }),
+  ).toBeTruthy();
+  expect(screen.getByText(note)).toBeTruthy();
+  // A client she added herself has no such day, and no line for it.
+  await userEvent.setup().click(screen.getByRole('link', { name: 'Client 1' }));
+  expect(
+    await screen.findByRole('heading', { level: 1, name: 'Client 1 - Jane Roe - JR' }),
+  ).toBeTruthy();
+  expect(screen.queryByText(/sales count from/)).toBeNull();
+});
+
 test("a client's page keeps what is for sale on top, then what sold, the newest sale first, then what was given back", async () => {
   const user = userEvent.setup();
   await open('/clients/client-1', withSales());

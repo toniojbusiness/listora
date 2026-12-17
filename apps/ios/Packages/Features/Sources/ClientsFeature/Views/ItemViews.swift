@@ -140,8 +140,8 @@ struct ItemPhotoCard: View {
             if let price = item.priceText {
                 BrightTag(price, style: .ink)
             }
-            if item.isSold {
-                BrightTag("Sold", systemImage: "checkmark", style: .tone(.success))
+            if let sold = item.soldLabel() {
+                BrightTag(sold, systemImage: "checkmark", style: .tone(.success))
             } else {
                 BrightTag(item.statusLabel, style: .plain)
             }

@@ -121,6 +121,18 @@ public enum ClientRules {
         return .valid(formatCode(letters: letters, number: number))
     }
 
+    /// The code a client's codes are to go on from, as the seller typed it in Edit client: a code
+    /// in the client's letters, or the number alone (`15` is `JR015`). Left empty, the next code
+    /// follows the highest code on the client's items, which is no code to send.
+    public static func nextCode(_ raw: String, letters: String) -> Checked<String?> {
+        let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !typed.isEmpty else { return .valid(nil) }
+        switch typedCode(typed.allSatisfy(isDigit) ? letters + typed : typed, letters: letters) {
+        case let .valid(code): return .valid(code)
+        case let .invalid(message): return .invalid(message)
+        }
+    }
+
     private static func isCapital(_ character: Character) -> Bool {
         character.isASCII && character.isUppercase && character.isLetter
     }

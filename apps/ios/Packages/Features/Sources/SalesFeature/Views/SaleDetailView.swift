@@ -120,7 +120,20 @@ struct SaleDetailView: View {
                     Task { await model.load() }
                 }
             }
+            readOnlyNote.padding(.top, Spacing.sm)
         }
+    }
+
+    /// Read only, and why: no screen and no route changes a recorded sale's figures.
+    private var readOnlyNote: some View {
+        Text(
+            "What it sold for, the day, and the shop are the record your profit and client statements "
+                + "are worked out from, so they can't be changed here.",
+        )
+        .font(Typography.footnote)
+        .foregroundStyle(Palette.textSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("sale.readOnly")
     }
 
     private func details(of sale: Sale) -> some View {

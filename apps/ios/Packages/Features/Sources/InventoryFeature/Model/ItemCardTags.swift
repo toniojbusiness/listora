@@ -1,5 +1,6 @@
 import Core
 import DesignSystem
+import Foundation
 import ListoraAPI
 
 /// What another feature is told about an item to add facts to its photo card: the pickup clock
@@ -57,7 +58,7 @@ enum ItemCardTags {
         if let owner = ownerTag(of: item, in: scope) {
             tags.append(owner)
         }
-        if let price = item.listPrice {
+        if let price = item.shownPrice {
             tags.append(CardTag(text: Formatting.money(price), style: .ink))
         }
         tags.append(standing(of: item))
@@ -97,7 +98,7 @@ enum ItemCardTags {
     /// words.
     private static func standing(of item: ItemSummary) -> CardTag {
         if item.isSold {
-            return CardTag(text: "Sold", systemImage: "checkmark", style: .tone(.success))
+            return CardTag(text: item.soldLabel(), systemImage: "checkmark", style: .tone(.success))
         }
         return CardTag(
             text: item.standingLabel,
@@ -122,10 +123,27 @@ extension ItemSummary {
     }
 
     /// Where the item stands, in the words every list and card shows: "Returned Dec 3" for one
-    /// given back, which is not "Ready to list" however its status reads; else its status.
+    /// given back, which is not "Ready to list" however its status reads; "Sold Dec 7" for one
+    /// that sold, with the day its sale says; else its status.
     var standingLabel: String {
+        if isSold, sale != nil {
+            return soldLabel()
+        }
         guard !isSold, let returnedOn else { return status.label }
         return Formatting.returned(on: returnedOn)
+    }
+
+    /// The price a list shows: what the item sold for once it sold and its sale is recorded,
+    /// until then what it is listed at.
+    var shownPrice: Components.Schemas.Money? {
+        isSold ? sale?.salePrice ?? listPrice : listPrice
+    }
+
+    /// A sold item's tag: "Sold Dec 7", with the day its sale says; "Sold" while no sale is
+    /// recorded for it.
+    func soldLabel(now: Date = Date(), locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        guard let sale else { return "Sold" }
+        return "Sold \(Formatting.soldDay(sale.soldAt, now: now, locale: locale, timeZone: timeZone))"
     }
 
     /// What a feature that tags cards is told about the item.

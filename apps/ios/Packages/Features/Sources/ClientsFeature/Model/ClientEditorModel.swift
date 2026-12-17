@@ -6,7 +6,9 @@ import Observation
 /// Adding a client, or editing one: the name, the letters their codes start with, their color,
 /// how to reach them, when they want updates, and how they are paid. The letters are suggested
 /// from the name until the seller types their own, and letters another client has are warned
-/// about as they are typed. Nothing is saved until Save.
+/// about as they are typed. Editing a client also has their next code: the code their codes go
+/// on from, which the seller can set herself or leave to follow the highest code on their items
+/// (docs/features/clients.md, "A next code the seller set"). Nothing is saved until Save.
 @MainActor
 @Observable
 public final class ClientEditorModel: Identifiable {
@@ -21,6 +23,8 @@ public final class ClientEditorModel: Identifiable {
     public var updateCadence: ClientUpdateCadence
     public var payoutLabel: String
     public var payoutHandle: String
+    /// The code she set the next code to, as typed; empty while it follows their items.
+    public var nextCode: String
 
     public private(set) var isSaving = false
     public private(set) var isDeleting = false
@@ -52,6 +56,7 @@ public final class ClientEditorModel: Identifiable {
         updateCadence = client?.updateCadence ?? .beforePayday
         payoutLabel = client?.payout?.label ?? ""
         payoutHandle = client?.payout?.handle ?? ""
+        nextCode = client?.nextCodeSet ?? ""
     }
 
     public var isNew: Bool {
@@ -131,6 +136,42 @@ public final class ClientEditorModel: Identifiable {
         return "2 to 4 letters, usually the initials."
     }
 
+    // MARK: Next code
+
+    /// The next code as typed, checked in the letters as they will be saved.
+    private var nextCodeCheck: Checked<String?> {
+        ClientRules.nextCode(nextCode, letters: ClientRules.letters(letters).value ?? editing?.codeLetters ?? "")
+    }
+
+    /// True when Save has a next code to set or to take away.
+    private var nextCodeChanged: Bool {
+        guard let editing else { return false }
+        guard case let .valid(typed) = nextCodeCheck else { return true }
+        return typed != editing.nextCodeSet
+    }
+
+    public var nextCodeError: String? {
+        showsErrors ? nextCodeCheck.message : nil
+    }
+
+    /// What the next code field says under it: the code the next item takes, and what typing a
+    /// code or clearing the field does. Nil while adding a client, who has no field.
+    public var nextCodeHint: String? {
+        guard let editing, case let .valid(typed) = nextCodeCheck else { return nil }
+        let takes = editing.nextCodeNote ?? "The next item takes \(editing.nextCode)."
+        guard let typed else {
+            let follows = editing.nextCodeSet == nil
+                ? takes
+                : "The next code will follow the highest code on their items again."
+            return "\(follows) Type a code to go on from it instead."
+        }
+        if typed == editing.nextCodeSet {
+            return "\(takes) Clear this to follow the highest code on their items again."
+        }
+        return "The next item takes \(typed), or the first code after it that is not in use. "
+            + "No item's code changes."
+    }
+
     // MARK: Checks
 
     public var nameError: String? {
@@ -173,8 +214,14 @@ public final class ClientEditorModel: Identifiable {
         )
     }
 
-    /// True when the fields differ from the client as saved; always while adding one.
+    /// True when the fields or the next code differ from the client as saved; always while
+    /// adding one.
     public var hasChanges: Bool {
+        detailsChanged || nextCodeChanged
+    }
+
+    /// True when the details differ from the client as saved; always while adding one.
+    private var detailsChanged: Bool {
         guard let editing else { return true }
         let saved = ClientDetails(
             name: editing.name,
@@ -199,16 +246,21 @@ public final class ClientEditorModel: Identifiable {
     public func save() async -> Bool {
         showsErrors = true
         failure = nil
-        guard canSave, let details else { return false }
+        guard canSave, let details, case let .valid(typedNextCode) = nextCodeCheck else { return false }
         isSaving = true
         defer { isSaving = false }
         do {
-            let saved: Client = if let editing {
-                try await service.replace(clientID: editing.id, with: details)
+            if let editing {
+                if detailsChanged {
+                    try await directory.saved(service.replace(clientID: editing.id, with: details))
+                }
+                // The next code is its own call: saving the details never changes it.
+                if nextCodeChanged {
+                    try await directory.saved(service.setNextCode(clientID: editing.id, to: typedNextCode))
+                }
             } else {
-                try await service.create(details, idempotencyKey: createKey(for: details))
+                try await directory.saved(service.create(details, idempotencyKey: createKey(for: details)))
             }
-            directory.saved(saved)
             return true
         } catch {
             if error.code == "already_exists" {
