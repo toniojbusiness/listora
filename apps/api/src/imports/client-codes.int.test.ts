@@ -416,8 +416,10 @@ describe('a client the import made from a code (real Postgres)', () => {
       ['Tess Wren', 1],
     ]);
     expect(before.clients).toMatchObject({ unsortedItemCount: 0, ownItemCount: 2 });
+    // Jane's next code was JR001: the codes the first read gave her items were taken off them
+    // again above, so none of her items had one.
     expect(before.items.map((item) => item.client_code).sort()).toEqual([
-      'JR204',
+      'JR001',
       'TW400',
       null,
       null,
