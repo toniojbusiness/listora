@@ -76,13 +76,16 @@ final class SaleCorrectionUITests: XCTestCase {
         let question = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "$1.00 less")).firstMatch
         try require(question.waitForExistence(timeout: 15), "the server's question did not come: \(failure)")
         try require(question.label.contains("which you marked paid"), question.label)
+        // The box says how to go ahead itself; the server's words on asking again are left out.
+        try require(!question.label.contains("send it again"), question.label)
         try shot("sale-edit-paid-question")
         try require(app.confirmRemoval("Save the change"), "the change could not be confirmed")
         try require(save.waitForNonExistence(timeout: 15), "the change was not saved: \(failure)")
 
         try requireLabel(of: "sale.payout", contains: "$80.00")
         try requireLabel(of: "sale.figures", contains: "You corrected the fees")
-        try requireLabel(of: "saleSplit.line.0.clientShare", contains: "$32.00")
+        // The split's line is on the paid statement, so it stays as it was paid.
+        try requireLabel(of: "saleSplit.line.0.clientShare", contains: "$33.00")
         try shot("sale-corrected")
     }
 

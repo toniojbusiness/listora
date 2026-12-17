@@ -175,9 +175,9 @@ struct SaleEditModelTests {
         let model = model()
         model.prices["item-1"] = 4400
         let sentence = "This sale is on Client 2's statement for November 2026, which you marked paid."
-        service.fail(with: APIFailure(
-            statusCode: 409, code: "confirmation_required", message: sentence, retryable: false,
-        ))
+        // The server adds how a client asks again; the box says that itself.
+        let asked = sentence + " Nothing has changed yet. To save the change anyway, type the word and send it again."
+        service.fail(with: APIFailure(statusCode: 409, code: "confirmation_required", message: asked, retryable: false))
         #expect(await model.save() == nil)
         // Not a failure: the question, in the server's words, with the typed word to answer it.
         #expect(model.failure == nil)

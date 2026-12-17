@@ -21,10 +21,14 @@ enum SaleRemovals {
     /// Saving a correction to a sale that is on a paid statement: the server's own sentence says
     /// by how much the client's share would differ from what was paid.
     static func correctingPaid(_ sentence: String) -> RemovalConfirmation {
-        RemovalConfirmation(
+        // The server ends its refusal with how a client asks again ("Nothing has changed yet.
+        // To save the change anyway, type the word and send it again."). The question's box
+        // says that itself, under its field, so the sentence stops before it.
+        let question = sentence.components(separatedBy: " Nothing has changed yet.").first ?? sentence
+        return RemovalConfirmation(
             id: "saleEdit.confirm",
             title: "Save the change to a paid sale?",
-            message: sentence,
+            message: question,
             confirm: "Save the change",
             keep: "Keep the sale as it is",
         )
