@@ -495,7 +495,7 @@ async function pickAll(page: PageDriver, name: string, values: readonly string[]
   for (const value of values) {
     if ((await pickedValues(page, name)).includes(value)) continue;
     if (!(await page.exists(box.open))) await page.click(box.toggle);
-    await awaitElement(page, box.anyOption, FORM, `${name} options`);
+    await awaitOptions(page, box.anyOption, `${name} options`);
     if (!(await page.exists(box.option(value)))) {
       throw changed(FORM, `offers no ${name} "${value}"`);
     }
@@ -695,7 +695,7 @@ async function pickCategory(page: PageDriver, path: readonly string[]): Promise<
   for (const search of [type, category]) {
     await page.fill(box.input, '');
     await page.type(box.input, search);
-    await awaitElement(page, box.anyOption, FORM, 'category options');
+    await awaitOptions(page, box.anyOption, 'category options');
     const headers = (await page.texts(CATEGORY_GROUP_HEADERS)).map((text) =>
       text.replace(/\s+/g, ' ').trim(),
     );
@@ -722,12 +722,33 @@ const FORM_DEPARTMENTS: Readonly<Record<string, string>> = {
 };
 
 /** Whether `selector` is on the page within `ms` (a part Depop's scripts draw). */
-async function appears(page: PageDriver, selector: string, ms: number): Promise<boolean> {
+async function appears(
+  page: PageDriver,
+  selector: string,
+  ms: number,
+  everyMs = 500,
+): Promise<boolean> {
   const end = Date.now() + ms;
   for (;;) {
     if (await page.exists(selector)) return true;
     if (Date.now() >= end) return false;
-    await lookAgain(page, 500);
+    await lookAgain(page, everyMs);
+  }
+}
+
+/** How long an open picker gets to show its options (the brand search asks Depop for them). */
+const OPTIONS_MS = 10_000;
+
+/**
+ * Waits for an open picker's options, and throws `PageChangedError` naming them when they
+ * don't come in `OPTIONS_MS`. Never the step's whole time (108 of its 120 seconds): a picker
+ * Depop's own fill redrew under Listora's pick shows none, which fits the one stopped post
+ * whose fill ran 148.8 seconds where the others took 22 to 32 (2026-12-16). The fill is made
+ * again instead (`keepFilled`).
+ */
+async function awaitOptions(page: PageDriver, selector: string, what: string): Promise<void> {
+  if (!(await appears(page, selector, OPTIONS_MS, LOOK_EVERY_MS))) {
+    throw changed(FORM, `has no ${what} (${selector})`);
   }
 }
 
@@ -736,7 +757,7 @@ async function pick(page: PageDriver, name: string, text: string, what: string):
   const box = combo(name);
   await expectElement(page, box.toggle, FORM, `${what} picker`);
   if (!(await page.exists(box.open))) await page.click(box.toggle);
-  await awaitElement(page, box.anyOption, FORM, `${what} options`);
+  await awaitOptions(page, box.anyOption, `${what} options`);
   await expectElement(page, box.option(text), FORM, `${what} "${text}"`);
   await page.click(box.option(text));
 }
@@ -752,7 +773,7 @@ async function pickSize(page: PageDriver, size: string): Promise<void> {
     throw changed(FORM, `has no size picker (${box.toggle})`);
   }
   if (!(await page.exists(box.open))) await page.click(box.toggle);
-  await awaitElement(page, box.anyOption, FORM, 'size options');
+  await awaitOptions(page, box.anyOption, 'size options');
   const offered = (await page.texts(box.anyOption)).map((option) => option.trim());
   const label = offered.includes(size)
     ? size
@@ -788,7 +809,7 @@ async function pickBrand(page: PageDriver, brand: string | null, fresh: boolean)
 async function searchBrand(page: PageDriver, brand: string): Promise<string> {
   const box = combo('brand');
   await page.type(box.input, brand);
-  await awaitElement(page, box.anyOption, FORM, 'brand suggestions');
+  await awaitOptions(page, box.anyOption, 'brand suggestions');
   const suggestions = (await page.texts(box.anyOption)).map((suggestion) => suggestion.trim());
   const own = brand.toLowerCase();
   // The brand itself, ignoring case; else the one brand Depop lists under its longer name

@@ -10219,7 +10219,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		for (const value of values) {
 			if ((await pickedValues(page, name)).includes(value)) continue;
 			if (!await page.exists(box.open)) await page.click(box.toggle);
-			await awaitElement$2(page, box.anyOption, FORM$3, `${name} options`);
+			await awaitOptions(page, box.anyOption, `${name} options`);
 			if (!await page.exists(box.option(value))) throw changed$4(FORM$3, `offers no ${name} "${value}"`);
 			await page.click(box.option(value));
 		}
@@ -10354,7 +10354,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		for (const search of [type, category]) {
 			await page.fill(box.input, "");
 			await page.type(box.input, search);
-			await awaitElement$2(page, box.anyOption, FORM$3, "category options");
+			await awaitOptions(page, box.anyOption, "category options");
 			const index = (await page.texts(CATEGORY_GROUP_HEADERS)).map((text) => text.replace(/\s+/g, " ").trim()).indexOf(group);
 			if (index < 0) continue;
 			const option = `${CATEGORY_GROUPS} >> nth=${String(index)} >> [role="option"]:text-is("${type.replaceAll("\"", "\\\"")}")`;
@@ -10374,20 +10374,32 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		Kidswear: "Kids"
 	};
 	/** Whether `selector` is on the page within `ms` (a part Depop's scripts draw). */
-	async function appears$3(page, selector, ms) {
+	async function appears$3(page, selector, ms, everyMs = 500) {
 		const end = Date.now() + ms;
 		for (;;) {
 			if (await page.exists(selector)) return true;
 			if (Date.now() >= end) return false;
-			await lookAgain$2(page, 500);
+			await lookAgain$2(page, everyMs);
 		}
+	}
+	/** How long an open picker gets to show its options (the brand search asks Depop for them). */
+	const OPTIONS_MS = 1e4;
+	/**
+	* Waits for an open picker's options, and throws `PageChangedError` naming them when they
+	* don't come in `OPTIONS_MS`. Never the step's whole time (108 of its 120 seconds): a picker
+	* Depop's own fill redrew under Listora's pick shows none, which fits the one stopped post
+	* whose fill ran 148.8 seconds where the others took 22 to 32 (2026-12-16). The fill is made
+	* again instead (`keepFilled`).
+	*/
+	async function awaitOptions(page, selector, what) {
+		if (!await appears$3(page, selector, OPTIONS_MS, LOOK_EVERY_MS$4)) throw changed$4(FORM$3, `has no ${what} (${selector})`);
 	}
 	/** Opens one of the form's comboboxes and picks the option with exactly this text. */
 	async function pick$1(page, name, text, what) {
 		const box = combo(name);
 		await expectElement$2(page, box.toggle, FORM$3, `${what} picker`);
 		if (!await page.exists(box.open)) await page.click(box.toggle);
-		await awaitElement$2(page, box.anyOption, FORM$3, `${what} options`);
+		await awaitOptions(page, box.anyOption, `${what} options`);
 		await expectElement$2(page, box.option(text), FORM$3, `${what} "${text}"`);
 		await page.click(box.option(text));
 	}
@@ -10397,7 +10409,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		const box = combo("variants");
 		if (!await appears$3(page, box.toggle, SIZE_PICKER_MS)) throw changed$4(FORM$3, `has no size picker (${box.toggle})`);
 		if (!await page.exists(box.open)) await page.click(box.toggle);
-		await awaitElement$2(page, box.anyOption, FORM$3, "size options");
+		await awaitOptions(page, box.anyOption, "size options");
 		const offered = (await page.texts(box.anyOption)).map((option) => option.trim());
 		const label = offered.includes(size) ? size : offered.find((option) => sizeOptionMatches(option, size));
 		if (label === void 0) throw changed$4(FORM$3, `offers no size "${size}" for this category`);
@@ -10427,7 +10439,7 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	async function searchBrand(page, brand) {
 		const box = combo("brand");
 		await page.type(box.input, brand);
-		await awaitElement$2(page, box.anyOption, FORM$3, "brand suggestions");
+		await awaitOptions(page, box.anyOption, "brand suggestions");
 		const suggestions = (await page.texts(box.anyOption)).map((suggestion) => suggestion.trim());
 		const own = brand.toLowerCase();
 		const longer = suggestions.filter((suggestion) => suggestion.toLowerCase().startsWith(`${own} `));
