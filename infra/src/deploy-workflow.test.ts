@@ -231,18 +231,9 @@ describe('deploy personal workflow', () => {
         "${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}",
       'cancel-in-progress': true,
     });
-    // Only the web job gives way to a newer commit's, and no server check waits for it.
+    // No job has a group of its own in which a newer commit's could cancel it.
     const giveWay = Object.entries(jobs).filter(([, job]) => job.concurrency !== undefined);
-    expect(giveWay.map(([id]) => id)).toEqual(['web']);
-    expect(jobs['web']?.concurrency).toEqual({
-      group: '${{ github.workflow }}-web-${{ github.ref }}',
-      'cancel-in-progress': true,
-    });
-    for (const id of ['changes', 'backend', 'image', 'server']) {
-      const needs = [jobs[id]?.needs ?? []].flat();
-      expect(needs).not.toContain('web');
-      for (const needed of needs) expect([jobs[needed]?.needs ?? []].flat()).not.toContain('web');
-    }
+    expect(giveWay.map(([id]) => id)).toEqual([]);
   });
 
   it('assumes the personal deploy role through OIDC in the personal environment, with no AWS keys', () => {
