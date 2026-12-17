@@ -401,15 +401,47 @@ the listing again, so that a post whose answer was lost is never posted twice
   marketplace listing was ever named for and that has no operation but canceled ones,
   `followItemReferences` brings its reference in step whenever the item's code changes or the
   item changes hands.
-- **A listing that was posted keeps its line**, whatever happens to the item's code afterwards.
-  Changing it would make the scripts look for a line that is not on the marketplace and could
-  post the item a second time. Listings posted before this change keep the reference they went
-  up with (their Listora listing id) and still match.
-- **The line follows the shop.** Listora never rewrites a posted listing's line by itself, but
-  when the seller changes or takes out the code line in the shop's own app, the listing Listora
-  holds takes the line the shop shows the next time her listings are read
-  ([imports.md](imports.md#a-listing-she-changed-on-the-shop)). The old code is then no
-  listing's, and free again.
+- **A listing that was posted keeps the line the shop shows.** Listora never rewrites a
+  listing's text on a shop because an item's code changed. Listings posted before client codes
+  keep the reference they went up with (their Listora listing id) and still match.
+- **The line follows the shop.** When the seller changes or takes out the code line in the
+  shop's own app, the listing Listora holds takes the line the shop shows the next time her
+  listings are read ([imports.md](imports.md#a-listing-she-changed-on-the-shop)). The old code
+  is then no listing's, and free again.
+
+### When an item's code changes
+
+The seller types another code on an item, or the item loses its code with its owner
+(`setItemClientCode`, `setItemsOwner`). The code Listora stores for the item's listings
+follows where that stored code is Listora's own record, in the same transaction
+(`followItemCodeChanges` in `packages/db/src/client-codes.ts`; only a listing that still stores
+exactly the code the item had is looked at):
+
+- **A listing that was never posted** follows, as ever.
+- **A listing whose code only Listora's record names** follows at once: one on a shop whose
+  text does not show the code (Poshmark, where Listora keeps it in the shop's own SKU field),
+  one that is sold or ended, and one she posted by hand and confirmed, of which Listora has no
+  id on the shop and no read. The old code is no listing's any more and is free for the
+  client's next item.
+- **A listing whose text on the shop shows the old code** keeps it, since Listora stores what
+  the shop shows: a Depop listing with its id on the shop (`REFERENCE_IN_TEXT`), and any
+  listing whose text ended with that code line at the last read. She gets **one task** for it,
+  "Change the code on Depop", that says which code the description still shows, which code the
+  item has now, and that Listora changes nothing on the shop (`CORRECT_CODE_LINE`, an
+  `edit_manually` task with no change of Listora's behind it; worded in
+  `apps/api/src/tasks/views.ts`). It is one task per listing however often the code changes.
+  It closes by itself when a read of the listing shows another line or none
+  (`closeCodeLineTasks`), when her item takes the code the shop shows, or on her Done. Until a
+  read shows the change the old code stays in use, and the client's page says so
+  (`nextCodeNote`).
+- **A listing with a change under way** (an unfinished change, an id no read-back confirmed,
+  or a posting that did not succeed and may have reached the shop) is left as it is: the
+  scripts find it again by the line it was sent with.
+
+This closes what happened on a live account on 2026-12-16: six items were created with the
+next codes 15 to 20 and posted, then given 9 to 14 by hand. Their listings kept 15 to 20, so
+the next code read 21. With this rule the same sequence ends at the right next code with no
+operator step (`apps/api/src/clients/code-change-follows.int.test.ts`).
 
 The listing's stored content (`ItemSnapshot.sku`, `content.ts`) carries the same code, `client_code
 ?? sku`. Only the dormant Depop API adapter reads it, to name a listing `JR044-D1`; see the open
