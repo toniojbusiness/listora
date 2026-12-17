@@ -41,8 +41,22 @@ jobs:
       ios_unit: ${{ steps.plan.outputs.ios_unit }}
       web: ${{ steps.filter.outputs.web }}
       image: ${{ steps.filter.outputs.image }}
+      tree: ${{ steps.content.outputs.tree }}
+      base: ${{ steps.content.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # What this run tests, for the name of the `server` job below: the tree of the commit every
+      # job checks out (its files, whatever the commit is called), and the commit it changes, its
+      # first parent. On a pull request the commit is GitHub's merge of the branch into its base
+      # branch, so the parent is the commit `main` was at; on `main` it is the commit before.
+      # The raw commit names its parents even in this checkout of one commit.
+      - name: Name the tested content
+        id: content
+        run: |
+          {
+            echo "tree=$(git rev-parse 'HEAD^{tree}')"
+            echo "base=$(git cat-file commit HEAD | awk '/^$/ { exit } $1 == "parent" { print $2; exit }')"
+          } | tee -a "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
@@ -166,6 +180,7 @@ jobs:
       # branch; a push to main against the commit before it, which catches two pull requests that
       # each passed but merged in the wrong order, so main's CI fails before anything deploys.
       - name: Check migration order
+        id: migrations
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && github.base_ref || '' }}
           BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
@@ -179,6 +194,13 @@ jobs:
           else
             echo "migration order: nothing to compare with"
           fi
+          # And against the commit this run's tree changes, its first parent, which the `server`
+          # job below names: Deploy personal takes that job's result on a pull request for the
+          # same change on `main`. The base branch above is wherever it is when this job runs,
+          # or runs again: after the merge it holds this change, and nothing is new against it.
+          parent=$(git cat-file commit HEAD | awk '/^$/ { exit } $1 == "parent" { print $2; exit }')
+          git fetch --no-tags --depth=1 origin "$parent"
+          scripts/check-migration-order.sh "$parent"
       - uses: ./.github/actions/npm-ci
       # `npm run contract:check` (part of `npm run check:static`) regenerates the Swift client
       # and runs its tests with the Swift toolchain preinstalled on the Ubuntu runner image.
@@ -280,6 +302,45 @@ jobs:
               echo "${result%%:*}: success"
             else
               echo "::error::The backend ${result%%:*} ended with '${result#*:}'."
+              status=1
+            fi
+          done
+          exit $status
+
+  # One result for the server checks, named after what they ran on: the tree, and the commit it
+  # changes (`Name the tested content` in `changes`). Deploy personal releases a commit of
+  # `main` without waiting for this run when the pull request merged as that commit carries
+  # this check, passed, for the same tree on the same commit: the same files, changed from the
+  # same commit, already passed the same checks (infra/README.md, Deploying from GitHub). The
+  # name says nothing when change detection failed, and the job fails. Skipped on a draft pull
+  # request.
+  server:
+    name: Server checks (tree ${{ needs.changes.outputs.tree }} on ${{ needs.changes.outputs.base }})
+    needs: [changes, backend, image]
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every server check to have passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          BACKEND: ${{ needs.backend.result }}
+          IMAGE: ${{ needs.image.result }}
+          TREE: ${{ needs.changes.outputs.tree }}
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          status=0
+          for result in "change detection:$CHANGES" "backend check:$BACKEND" "image check:$IMAGE"; do
+            if [[ ${result#*:} == success ]]; then
+              echo "${result%%:*}: success"
+            else
+              echo "::error::The ${result%%:*} ended with '${result#*:}'."
+              status=1
+            fi
+          done
+          for id in "tree:$TREE" "commit it changes:$BASE"; do
+            if [[ ! ${id#*:} =~ ^[0-9a-f]{40}$ ]]; then
+              echo "::error::The run did not name the ${id%%:*} it tested ('${id#*:}')."
               status=1
             fi
           done

@@ -186,8 +186,10 @@ describe('deploy personal workflow', () => {
       .map(([, job]) => job.name);
     expect(ios.length).toBeGreaterThan(0);
     for (const name of ios) expect(waited).not.toContain(name);
+    // release-gate.test.ts runs this step against a fake GitHub; here, what it is made of.
     const run = step?.run ?? '';
-    expect(run).toContain('-f check_name="$check" -f filter=latest');
+    expect(run).toContain('-f check_name="$2" -f filter=latest');
+    expect(run).toContain('state=$(check_state "$SHA" "$check")');
     expect(run).toContain("'completed success') ;;");
     // A failed server check fails the job, so nothing deploys.
     expect(run).toMatch(/completed\*\)\n.*\n\s*exit 1 ;;/);
@@ -213,7 +215,12 @@ describe('deploy personal workflow', () => {
   it('assumes the personal deploy role through OIDC in the personal environment, with no AWS keys', () => {
     expect(deploy.environment).toBe('personal');
     expect(personal.permissions).toEqual({ contents: 'read' });
-    expect(pick.permissions).toEqual({ contents: 'read', checks: 'read' });
+    // It reads the commit, its check runs, and the pull request merged as it: nothing else.
+    expect(pick.permissions).toEqual({
+      contents: 'read',
+      checks: 'read',
+      'pull-requests': 'read',
+    });
     expect(deploy.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
     expect(personalSource).not.toMatch(/aws-access-key-id|aws-secret-access-key/);
     // The one secret is the owner's address, a secret only so the public log masks it.
