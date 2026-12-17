@@ -67,6 +67,7 @@ The app:
 | Delete client; remove a signed agreement              | Edit client; a client's page     | Nothing                                                 |
 | Move, when it takes codes away                        | Move items (item sheet, To sort) | Nothing; asked nothing before                           |
 | Cancel sale; Record return                            | Sale                             | Nothing                                                 |
+| Save (a change to a sale on a paid statement)         | Edit sale                        | Nothing; the paid statement stays as it was paid        |
 | Delete an expense; delete a supplies purchase (swipe) | Expenses; Supplies               | Nothing; asked nothing before                           |
 | Undo payout; Go back to the estimate                  | Statement; a sale's payout       | Nothing; the second asked nothing before                |
 | Delete pickup                                         | A pickup's page                  | Nothing                                                 |
