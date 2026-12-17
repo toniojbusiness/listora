@@ -202,6 +202,20 @@ export type {
   FakePoshmarkOptions,
 } from './poshmark/fake/fake-poshmark.ts';
 export type { PoshmarkListingPayload } from './poshmark/payload.ts';
+export { FakeVintedSite } from './vinted/fake/fake-vinted-site.ts';
+export type {
+  FakeVintedAction,
+  FakeVintedFault,
+  FakeVintedFaultRule,
+  FakeVintedItem,
+  FakeVintedOrder,
+} from './vinted/fake/fake-vinted-site.ts';
+export {
+  VINTED_CHECK_MESSAGES,
+  VINTED_READ_GAP_MS,
+  VINTED_READ_PACING,
+  VINTED_READS_PER_CALL,
+} from './vinted/site.ts';
 export { PlaywrightBrowserRunner } from './runner/browser-runner.ts';
 export { PageChangedError } from './runner/errors.ts';
 export type { PlaywrightBrowserRunnerOptions } from './runner/browser-runner.ts';

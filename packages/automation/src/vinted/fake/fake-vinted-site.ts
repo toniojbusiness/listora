@@ -28,14 +28,14 @@
  *   POST /inbox/<id>/offer            answers the offer (accept, decline, counter at `price`)
  *   POST /inbox/<id>/messages         sends a message (recorded: Listora must never send one)
  *   GET  /users/verification          Vinted's account verification before listing
- *   GET  /media/<name>.jpg            a listing photo on the fake's image CDN (fake-photos.ts)
+ *   GET  /media/<name>.jpg            a listing photo on the fake's image CDN (fake-photos.ts; no session)
  *
  * A new upload goes live at once, or into Vinted's review first while `reviewUploads` is set
  * (until `finishReview`): its seller has it, its web API record says it is being processed, and
  * its page offers no Hide.
  *
- * Every page except the sign-in pages needs the session cookie; without a valid one it
- * redirects to the sign-in chooser, as Vinted does.
+ * Every page except the sign-in pages and the photos needs the session cookie; without a valid
+ * one it redirects to the sign-in chooser, as Vinted does.
  */
 import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -219,6 +219,11 @@ export class FakeVintedSite {
   orders: FakeVintedOrder[] = [];
   /** The most the web API puts on one page, whatever a read asks for. */
   maxPageSize = 96;
+  /**
+   * An order's record shows only the cover photo of each item that sold in it, where the item's
+   * own record shows every photo: what no real order has been read to rule out yet.
+   */
+  ordersShowCoverOnly = false;
   /** New uploads go into Vinted's review before they go live (until `finishReview`). */
   reviewUploads = false;
   #nextItem = 7_400_000_000;
@@ -395,19 +400,21 @@ export class FakeVintedSite {
       return;
     }
 
-    const token = cookieValue(request.headers.cookie, SESSION_COOKIE);
-    const member = token === undefined ? undefined : this.#sessions.get(token);
-    if (member === undefined || token === undefined) {
-      send(redirectToLogin(url.pathname));
-      return;
-    }
-
+    // A listing's photo is on Vinted's image CDN, which needs no session: an import's photos
+    // are fetched by Listora's server, which holds none.
     const media = FAKE_MEDIA_PATH.exec(url.pathname)?.[1];
     if (media !== undefined) {
       record.status = 200;
       const photo = await fakeMediaPhoto(media);
       response.writeHead(200, { 'content-type': 'image/jpeg' });
       response.end(photo);
+      return;
+    }
+
+    const token = cookieValue(request.headers.cookie, SESSION_COOKIE);
+    const member = token === undefined ? undefined : this.#sessions.get(token);
+    if (member === undefined || token === undefined) {
+      send(redirectToLogin(url.pathname));
       return;
     }
 
@@ -534,7 +541,13 @@ export class FakeVintedSite {
       if (order === undefined) return json(404, { code: 404, message: 'Not found' });
       const items = order.itemIds.flatMap((id) => {
         const found = this.items.find((one) => one.id === id);
-        return found === undefined ? [] : [this.#itemJson(found, true)];
+        if (found === undefined) return [];
+        const record = this.#itemJson(found, true);
+        return [
+          this.ordersShowCoverOnly
+            ? { ...record, photos: (record['photos'] as unknown[]).slice(0, 1) }
+            : record,
+        ];
       });
       return json(200, {
         transaction: {
