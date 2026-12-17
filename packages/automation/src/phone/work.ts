@@ -186,7 +186,9 @@ export interface PhoneRunState {
 /** The device's runtime can't run this server's calls: the app needs an update. */
 export class PhoneRuntimeMismatchError extends Error {
   constructor() {
-    super('This version of Listora on this device needs an update to run marketplace changes.');
+    super(
+      'This Listora app is too old to make changes on your shops. Update the app, then try again.',
+    );
     this.name = 'PhoneRuntimeMismatchError';
   }
 }

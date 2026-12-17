@@ -104,16 +104,16 @@ describe('the heads-up', () => {
       id: 'pickup_heads_up:pickup-1',
       urgency: 'normal',
       title: "Client 1's items go back in 15 days",
-      detail: "4 haven't sold. Drop the price or push them once more. 1 is not listed yet.",
+      detail: "4 haven't sold. Drop their prices or share them once more. 1 is not listed yet.",
       action: { label: "See what's left", destination: 'pickups', clientId: 'client-1' },
       pickup: { daysLeft: 15, itemCount: 4 },
     });
     expect(pickupCards(pickup({ listed: 1 }), '2027-02-28')[0]).toMatchObject({
       title: "Client 1's items go back tomorrow",
-      detail: "1 hasn't sold. Drop its price or push it once more.",
+      detail: "1 hasn't sold. Drop its price or share it once more.",
     });
     expect(pickupCards(pickup({ to_list: 2, listed: 1 }), '2027-02-20')[0]?.detail).toBe(
-      "3 haven't sold. Drop the price or push them once more. 2 are not listed yet.",
+      "3 haven't sold. Drop their prices or share them once more. 2 are not listed yet.",
     );
   });
 
@@ -132,7 +132,7 @@ describe('give back', () => {
         urgency: 'high',
         title: 'Give back 3 items to Client 1',
         detail:
-          'Their 90 days end today. Mark each one returned when you hand it back, and its listing comes down.',
+          'Their 90 days end today. As you hand each one back, mark it returned, and Listora ends its listings.',
         action: {
           label: 'Open Give back list',
           destination: 'pickups',
@@ -165,7 +165,7 @@ describe('give back', () => {
     expect(pickupCards(pickup({ listed: 1 }), '2027-03-03')[0]).toMatchObject({
       title: 'Give back 1 item to Client 1',
       detail:
-        'Its 90 days ended 2 days ago. Mark it returned when you hand it back, and its listing comes down.',
+        'Its 90 days ended 2 days ago. When you hand it back, mark it returned, and Listora ends its listings.',
     });
   });
 

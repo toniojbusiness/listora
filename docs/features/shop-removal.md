@@ -93,10 +93,10 @@ time zone of her morning summary, else UTC).
 - **An answer changes Listora only.** "It is that item" joins the listing to the item
   ([imports.md](imports.md#one-garment-one-item)); it never queues anything for a shop.
 - **The words say so** (`question-words.ts`): what points to the item, what choosing it does,
-  and what it does not do. "A photo looks the same. Choose it if this is the same garment: the
-  listing joins it. Nothing changes on Poshmark." For an item that sold: "It already sold.
-  Choose it if this is the same garment. The listing stays for sale: a task asks you whether to
-  end it."
+  and what it does not do. "A photo looks the same. Tap it if this is the same garment. Nothing
+  changes on Poshmark." For an item that sold: "This item already sold.
+  Tap it if it's the same garment. The listing stays for sale: a task asks whether to end
+  it."
 - **One at a time.** A "same item" answer that comes within five seconds of her last one
   (`ANSWER_GAP_SECONDS`) is not taken: "One at a time. Listora kept your last answer and did
   not take this one. Read what choosing an item does, then answer again." (`409
@@ -111,7 +111,7 @@ question is the import's own, so the installed app shows it: where an import rea
 listing (`openJoinReview`), and for a listing that is sold, which no page shows, when an import
 of its shop starts (`askJoinReviews`).
 
-> You said this Poshmark listing is this item. Choose it to keep them as one item. Tap It's a
+> You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a
 > different item, and the listing gets its own item back. Nothing changes on Poshmark.
 
 - **The item** ("Yes, same item"): they stay one item, and from then on the pair is certain

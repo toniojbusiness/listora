@@ -102,7 +102,7 @@ describe('read-only connections in the operation engine (real Postgres, fake mar
     // The message tells the seller what is going on and how to change it.
     const listing = await connectedListing();
     await expect(harness.enqueue(listing, 'end', DESIRED.end)).rejects.toThrow(
-      "Your eBay account is read only, so Listora won't change anything on it.",
+      'eBay is set to Read only, so Listora changes nothing there. To let Listora change it, turn off Read only for eBay in Link accounts.',
     );
   });
 

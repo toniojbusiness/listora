@@ -49,7 +49,7 @@ describe('delist results', () => {
   it('labels each state honestly', () => {
     expect(labelOf('ebay', op('succeeded', { successEvidence: 'read_back' }), 'ended')).toEqual({
       tone: 'success',
-      label: 'Delisted (confirmed by eBay)',
+      label: 'Ended (confirmed by eBay)',
     });
     expect(
       labelOf(
@@ -63,27 +63,27 @@ describe('delist results', () => {
     ).toEqual({
       tone: 'success',
       label: 'Done (you confirmed)',
-      detail: 'You delisted it on Poshmark.',
+      detail: 'You ended the listing on Poshmark.',
     });
     expect(
       labelOf('depop', op('retrying', { attempts: 2, errorMessage: 'Depop is busy.' })),
-    ).toEqual({ tone: 'in_progress', label: 'Delisting...' });
+    ).toEqual({ tone: 'in_progress', label: 'Ending the listing...' });
     expect(labelOf('depop', op('verifying'))).toMatchObject({
       tone: 'checking',
       label: 'Checking...',
     });
     expect(labelOf('mercari', op('needs_user_action'))).toEqual({
       tone: 'action_needed',
-      label: 'Action needed - delist on Mercari',
+      label: 'Your turn: end the listing on Mercari',
     });
     expect(labelOf('ebay', op('failed', { errorMessage: 'eBay refused.' }))).toEqual({
       tone: 'failed',
-      label: 'Delist failed - Retry',
+      label: "Couldn't end the listing. Tap Retry.",
       detail: 'eBay refused.',
     });
     expect(labelOf('ebay', op('canceled'))).toMatchObject({
       tone: 'action_needed',
-      label: 'Delist canceled',
+      label: 'Listing not ended',
     });
   });
 
@@ -102,7 +102,7 @@ describe('delist results', () => {
       ]),
     ).toEqual({
       status: 'in_progress',
-      display: { tone: 'in_progress', label: 'Waiting on your iPhone to delist on Depop' },
+      display: { tone: 'in_progress', label: 'Keep Listora open to end the listing on Depop' },
     });
   });
 
@@ -115,11 +115,11 @@ describe('delist results', () => {
     });
     expect(run(['ebay', 'delisted'], ['poshmark', 'user_confirmed'])).toEqual({
       status: 'completed',
-      display: { tone: 'success', label: 'Delisted everywhere' },
+      display: { tone: 'success', label: 'Ended on all your other shops' },
     });
     expect(run(['ebay', 'delisted'], ['depop', 'verifying'])).toEqual({
       status: 'in_progress',
-      display: { tone: 'in_progress', label: 'Delisting on Depop...' },
+      display: { tone: 'in_progress', label: 'Ending the listing on Depop...' },
     });
     expect(
       run(
@@ -129,12 +129,18 @@ describe('delist results', () => {
       ),
     ).toEqual({
       status: 'attention_needed',
-      display: { tone: 'action_needed', label: 'Action needed - delist on Poshmark and Mercari' },
+      display: {
+        tone: 'action_needed',
+        label: 'Your turn: end the listing on Poshmark and Mercari',
+      },
     });
     // A failure is the most urgent thing to show.
     expect(run(['poshmark', 'needs_user_action'], ['depop', 'failed'])).toEqual({
       status: 'attention_needed',
-      display: { tone: 'failed', label: 'Delist failed on Depop - Retry' },
+      display: {
+        tone: 'failed',
+        label: "Couldn't end the listing on Depop. Tap Retry on the item.",
+      },
     });
     expect(run(['ebay', 'delisted'], ['depop', 'canceled'])).toMatchObject({
       status: 'attention_needed',

@@ -99,8 +99,8 @@ export async function resolveTenant(
     throw new ApiError(
       'forbidden',
       found.length === 0
-        ? 'This sign-in is not a member of any Listora account.'
-        : 'This sign-in belongs to several accounts, which is not supported yet.',
+        ? "This sign-in isn't part of any Listora account. Ask the owner of the account to invite you."
+        : "This sign-in belongs to more than one Listora account, which Listora can't handle yet. Write to the person who invited you.",
     );
   }
   const [membership] = found;

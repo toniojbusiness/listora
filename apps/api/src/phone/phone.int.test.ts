@@ -124,7 +124,8 @@ describe('the phone API (real Postgres)', () => {
       deviceInstallationId: installationId,
       deviceName: "Tonio's iPhone",
       cloudAllowed: false,
-      cloudBlockedReason: 'Depop blocks cloud servers, so Listora runs it from your phone',
+      cloudBlockedReason:
+        'Depop only lets Listora in from your own device, so Listora works there while the app is open',
     };
     // Waiting there: the session check, the first sale check, and the import of the listings.
     expect(linked.body).toMatchObject({
@@ -399,7 +400,8 @@ describe('the phone API (real Postgres)', () => {
     expect(refused.status).toBe(409);
     expect(refused.error).toMatchObject({
       code: 'marketplace_action_unavailable',
-      message: 'Depop blocks cloud servers, so Listora runs it from your phone.',
+      message:
+        'Depop only lets Listora in from your own device, so Listora works there while the app is open.',
     });
     expect((await connection()).body).toMatchObject({
       execution: { location: 'phone', label: 'Runs on your iPhone', cloudAllowed: false },

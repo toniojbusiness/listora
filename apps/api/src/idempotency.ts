@@ -62,7 +62,7 @@ export async function runIdempotent(
     if (rows[0]?.locked !== true) {
       throw new ApiError(
         'idempotency_key_in_progress',
-        'This request is still being processed. Try again in a moment.',
+        'Listora is still working on that. Give it a moment before you tap again.',
         { retryAfterSeconds: 1 },
       );
     }
@@ -93,7 +93,7 @@ export async function runIdempotent(
       if (stored.operation_id !== request.operationId || stored.request_hash !== requestHash) {
         throw new ApiError(
           'idempotency_key_reused',
-          'This Idempotency-Key was already used for a different request. Use a new key.',
+          'Listora got that tap twice with different details. Go back, open this screen again, and try once more.',
         );
       }
       const body =

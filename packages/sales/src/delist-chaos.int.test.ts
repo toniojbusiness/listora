@@ -411,19 +411,22 @@ describe('auto-delist chaos: an item listed on four marketplaces sells', () => {
       depop: { state: 'delisted', label: 'Marked sold (confirmed by Depop)', mode: 'api' },
       mercari: {
         state: 'needs_user_action',
-        label: 'Action needed - delist on Mercari',
+        label: 'Your turn: end the listing on Mercari',
         mode: 'assisted',
       },
       poshmark: {
         state: 'needs_user_action',
-        label: 'Action needed - delist on Poshmark',
+        label: 'Your turn: end the listing on Poshmark',
         mode: 'assisted',
       },
     });
     expect(run).toMatchObject({
       soldOn: 'ebay',
       status: 'attention_needed',
-      display: { tone: 'action_needed', label: 'Action needed - delist on Mercari and Poshmark' },
+      display: {
+        tone: 'action_needed',
+        label: 'Your turn: end the listing on Mercari and Poshmark',
+      },
     });
     // eBay sold the listing itself: nothing was sent to end it.
     expect(ebayFake.requests.filter((request) => request.action === 'end')).toEqual([]);
@@ -469,7 +472,7 @@ describe('auto-delist chaos: an item listed on four marketplaces sells', () => {
     expect(sender.sent.find((push) => push.data['delistRunId'] === run?.id)).toMatchObject({
       category: 'item_sold',
       title: 'Sold on eBay',
-      body: "Levi's trucker jacket sold on eBay. Listora is delisting it on Depop. Delist it on Mercari and Poshmark now.",
+      body: "Levi's trucker jacket sold on eBay. Listora is ending its listing on Depop. End its listing on Mercari and Poshmark now, before it sells twice.",
     });
 
     // The seller delists on Poshmark; Mercari is still open 10 minutes after the sale.
@@ -482,7 +485,7 @@ describe('auto-delist chaos: an item listed on four marketplaces sells', () => {
       Promise.resolve(sender.sent.some((push) => push.category === 'delist_reminder')),
     );
     expect(sender.sent.find((push) => push.category === 'delist_reminder')?.body).toBe(
-      'It sold on eBay 10 minutes ago. Delist it on Mercari now.',
+      'It sold on eBay 10 minutes ago. End its listing on Mercari now, before it sells twice.',
     );
     run = await runOf(listed.itemId);
     expect(byMarketplace(run)['poshmark']).toEqual({
@@ -494,7 +497,10 @@ describe('auto-delist chaos: an item listed on four marketplaces sells', () => {
 
     await confirm(run, 'mercari', confirmed);
     run = await runOf(listed.itemId);
-    expect(run).toMatchObject({ status: 'completed', display: { label: 'Delisted everywhere' } });
+    expect(run).toMatchObject({
+      status: 'completed',
+      display: { label: 'Ended on all your other shops' },
+    });
     await runDelistSla({ db, logger });
     const item = await db
       .selectFrom('inventory_item')
@@ -557,10 +563,10 @@ describe('auto-delist chaos: an item listed on four marketplaces sells', () => {
     const run = await runOf(listed.itemId);
     expect(byMarketplace(run)).toEqual({
       depop: { state: 'delisted', label: 'Marked sold (confirmed by Depop)', mode: 'api' },
-      ebay: { state: 'delisted', label: 'Delisted (confirmed by eBay)', mode: 'api' },
+      ebay: { state: 'delisted', label: 'Ended (confirmed by eBay)', mode: 'api' },
       poshmark: {
         state: 'needs_user_action',
-        label: 'Action needed - delist on Poshmark',
+        label: 'Your turn: end the listing on Poshmark',
         mode: 'assisted',
       },
     });

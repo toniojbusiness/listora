@@ -24,7 +24,7 @@ const notification: PushNotification = {
   accountId: 'account-1',
   category: 'item_sold',
   title: 'Sold on eBay',
-  body: "Levi's jacket sold on eBay. Tap to delist it on Depop from your iPhone.",
+  body: "Levi's jacket sold on eBay. Tap to open Listora, so it can end the listing on Depop.",
   urgency: 'time_sensitive',
   threadId: 'item:1',
   data: { itemId: 'item-1', delistRunId: 'run-1' },

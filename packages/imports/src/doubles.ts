@@ -571,7 +571,10 @@ export async function answerDoubleQuestion(
   }
   const asked = (entry.candidates as { itemId?: unknown }[]).map((candidate) => candidate.itemId);
   if (!asked.includes(answer.itemId)) {
-    throw new AnswerRefusedError('not_a_candidate', 'Choose one of the items Listora asked about.');
+    throw new AnswerRefusedError(
+      'not_a_candidate',
+      'Tap one of the items shown under this listing.',
+    );
   }
   const listingId = await joinSecondCopy(trx, {
     accountId,
@@ -888,7 +891,10 @@ async function joinSecondCopy(
     second.status === 'archived' ||
     firstId === secondId
   ) {
-    throw new AnswerRefusedError('not_a_candidate', 'That item is no longer in Listora.');
+    throw new AnswerRefusedError(
+      'not_a_candidate',
+      "That item is no longer in Listora. Tap another one, or tap It's a different item.",
+    );
   }
   const sold = await trx
     .selectFrom('sale_item')
@@ -899,7 +905,7 @@ async function joinSecondCopy(
   if (sold !== undefined) {
     throw new AnswerRefusedError(
       'listed_there',
-      "This listing sold since Listora asked, so its sale stays on its own item. Tap It's a different item, and end the other listing yourself if it is the same garment.",
+      "This listing sold after Listora asked, so its sale stays on its own item. Tap It's a different item. If it is the same garment, end the other listing yourself.",
     );
   }
   const listings = await trx
@@ -922,7 +928,7 @@ async function joinSecondCopy(
     if (busy !== undefined) {
       throw new AnswerRefusedError(
         'listed_there',
-        'Listora is still changing this listing. Answer again in a moment.',
+        'Listora is still working on this listing. Answer again in a minute.',
       );
     }
   }
@@ -941,7 +947,7 @@ async function joinSecondCopy(
       const name = MARKETPLACE_NAMES[taken.marketplace];
       throw new AnswerRefusedError(
         'listed_there',
-        `That item already has a ${name} listing that is still up, and an item has one listing on ${name}. If this is another garment, tap It's a different item.`,
+        `That item already has a ${name} listing that is still for sale, and an item can have only one ${name} listing. If this is another garment, tap It's a different item.`,
       );
     }
   }

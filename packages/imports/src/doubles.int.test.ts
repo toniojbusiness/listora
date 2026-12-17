@@ -380,7 +380,7 @@ describe('second copies (real Postgres)', () => {
         candidates: [{ itemId: skirt, reason: 'near' }],
       });
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. Choose it if they are one garment: Listora makes them one item, and this listing stays for sale on Poshmark.',
+        'The title and a photo are close. Listora has this Poshmark listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on Poshmark.',
       );
 
       // The next sync asks again; the earlier question stays answerable.
@@ -468,7 +468,7 @@ describe('second copies (real Postgres)', () => {
       await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
       const importId = await newestImport();
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment. It stays for sale: a task asks you whether to end it.',
+        'The title and a photo are close. This item already sold. Tap it if this Poshmark listing is the same garment. The listing stays for sale: a task asks whether to end it.',
       );
 
       await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
@@ -525,7 +525,7 @@ describe('second copies (real Postgres)', () => {
       await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
       const importId = await newestImport();
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and end the listing yourself: Poshmark is read only.',
+        'The title and a photo are close. This item already sold. Tap it if this Poshmark listing is the same garment, then end the listing yourself: Poshmark is set to Read only.',
       );
       await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
       expect(await listingsOf(skirt)).toHaveLength(2);
@@ -670,7 +670,7 @@ describe('second copies (real Postgres)', () => {
       });
       expect(await needsYou(started.id)).toBe(1);
       expect(await words(started.id, 'coat')).toBe(
-        'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment: Listora counts it once. Nothing changes on your shops.',
+        'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
       );
 
       await answers(started.id, 'coat', { answer: 'same_item', itemId: coat });
@@ -757,14 +757,16 @@ describe('second copies (real Postgres)', () => {
         })
         .execute();
       expect(await words(importId, 'p-skirt')).toBe(
-        "The title and a photo are close. It has a Poshmark listing of its own, so tap It's a different item.",
+        "The title and a photo are close. But this item has a Poshmark listing of its own, so tap It's a different item.",
       );
 
       const refused = await refusal(
         answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt }),
       );
       expect(refused.code).toBe('listed_there');
-      expect(refused.message).toContain('already has a Poshmark listing that is still up');
+      expect(refused.message).toContain(
+        "That item already has a Poshmark listing that is still for sale, and an item can have only one Poshmark listing. If this is another garment, tap It's a different item.",
+      );
       expect(await listingsOf(copy)).toHaveLength(1);
       expect(await item(copy)).toMatchObject({ status: 'listed' });
       expect(await pairs()).toMatchObject([{ answer: null }]);
@@ -810,7 +812,9 @@ describe('second copies (real Postgres)', () => {
         answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt }),
       );
       expect(refused.code).toBe('listed_there');
-      expect(refused.message).toContain('sold since Listora asked');
+      expect(refused.message).toContain(
+        "This listing sold after Listora asked, so its sale stays on its own item. Tap It's a different item. If it is the same garment, end the other listing yourself.",
+      );
       expect(await listingsOf(copy)).toHaveLength(1);
       expect(await listingsOf(skirt)).toHaveLength(1);
       expect(await pairs()).toMatchObject([{ answer: null }]);
@@ -871,7 +875,7 @@ describe('second copies (real Postgres)', () => {
         candidates: [{ itemId: skirt, reason: 'near' }],
       });
       expect(await words(importId, 'p-skirt')).toBe(
-        "You said this Poshmark listing is this item. Choose it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on Poshmark.",
+        "You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on Poshmark.",
       );
 
       await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });

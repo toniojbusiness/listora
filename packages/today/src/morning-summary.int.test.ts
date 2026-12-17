@@ -84,7 +84,7 @@ describe('the morning summary (real Postgres)', () => {
     expect(await run(new Date('2027-03-01T16:00:00Z'))).toEqual({ claimed: 1, sent: 1 });
     const jobs = await harness.jobs(PUSH_TASK);
     expect(jobs[0]?.payload).toMatchObject({
-      body: 'Give back 2 items, list 1 pickup item, and push 1 item that goes back soon.',
+      body: 'Give back 2 items, list 1 pickup item, and look at 1 item that goes back soon.',
     });
   });
 

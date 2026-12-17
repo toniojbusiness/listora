@@ -340,7 +340,7 @@ describe('Mercari automation adapter on the fake Mercari site', () => {
       expect(await adapter.healthCheck(ctx())).toMatchObject({
         status: 'reauth_required',
         code: 'captcha',
-        message: expect.stringContaining('never solves') as unknown,
+        message: expect.stringContaining('never answers that for you') as unknown,
       });
     });
 
@@ -475,7 +475,9 @@ describe('Mercari automation adapter on the fake Mercari site', () => {
   it('fails a read-back of a listing page it no longer understands', async () => {
     const { ref } = await create();
     inject('read', { type: 'redesigned' });
-    await expect(adapter.readListing(ref, ctx())).rejects.toThrow('element_missing');
+    await expect(adapter.readListing(ref, ctx())).rejects.toMatchObject({
+      code: 'element_missing',
+    });
   });
 
   it('reads the page of only the listings Listora does not have: the ones it holds come from their rows', async () => {

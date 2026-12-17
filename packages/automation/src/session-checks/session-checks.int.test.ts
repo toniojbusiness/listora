@@ -247,7 +247,9 @@ describe('session checks (real Postgres, headless Chromium)', () => {
     await run(linked);
     const check = await checkRow(linked.connectionId);
     expect(check).toMatchObject({ status: 'failed', attempts: SESSION_CHECK_ATTEMPTS });
-    expect(check.failure_message).toBe("Listora couldn't check your Poshmark sign-in just now.");
+    expect(check.failure_message).toBe(
+      "Listora couldn't check your Poshmark sign-in just now. It checks again soon.",
+    );
     expect((await connection(linked.connectionId)).status).toBe('connected');
   });
 
@@ -303,7 +305,7 @@ describe('session checks (real Postgres, headless Chromium)', () => {
         attempts: SESSION_CHECK_ATTEMPTS,
         failure_code: 'browser_unavailable',
         failure_message:
-          "Listora's browser didn't start, so it couldn't check your Poshmark sign-in. The problem is on Listora's side, not Poshmark's.",
+          "Listora had a problem of its own and couldn't check your Poshmark sign-in. Nothing is wrong with Poshmark. Listora checks again soon.",
       });
       // The marketplace was never asked, and the session is kept for a check again.
       expect(site.requests.slice(before)).toEqual([]);

@@ -245,7 +245,7 @@ describe('Idempotency-Key (real Postgres)', () => {
     const missing = await createItem(null);
     expect(missing.status).toBe(400);
     expect(missing.error).toMatchObject({ code: 'invalid_request' });
-    expect(missing.error.message).toContain('Idempotency-Key');
+    expect(missing.error.message).toContain("Listora couldn't read what the app sent");
 
     expect((await createItem('k'.repeat(256))).status).toBe(400);
     expect((await createItem('k'.repeat(255))).status).toBe(201);

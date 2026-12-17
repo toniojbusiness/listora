@@ -82,9 +82,15 @@ export async function answerImportQuestion(
       .forUpdate()
       .executeTakeFirst();
     if (entry === undefined)
-      throw new AnswerRefusedError('not_found', 'There is no such question.');
+      throw new AnswerRefusedError(
+        'not_found',
+        'This question is no longer here. Pull down to see the ones that are left.',
+      );
     if (entry.outcome !== 'needs_you') {
-      throw new AnswerRefusedError('answered', 'This question is already answered.');
+      throw new AnswerRefusedError(
+        'answered',
+        'This question was already answered. Pull down to see the ones that are left.',
+      );
     }
     if (answer.answer === 'same_item' && gapSeconds > 0) {
       const last = await trx
@@ -141,7 +147,7 @@ export async function answerImportQuestion(
         if (!candidates.includes(answer.itemId)) {
           throw new AnswerRefusedError(
             'not_a_candidate',
-            'Choose one of the items Listora asked about.',
+            'Tap one of the items shown under this listing.',
           );
         }
         const listing = listedListing(entry.listing);
@@ -158,12 +164,15 @@ export async function answerImportQuestion(
           .where('id', '=', answer.itemId)
           .executeTakeFirst();
         if (item === undefined) {
-          throw new AnswerRefusedError('not_a_candidate', 'That item is no longer in Listora.');
+          throw new AnswerRefusedError(
+            'not_a_candidate',
+            "That item is no longer in Listora. Tap another one, or tap It's a different item.",
+          );
         }
         const name = MARKETPLACE_NAMES[entry.marketplace];
         const listedThere = new AnswerRefusedError(
           'listed_there',
-          `That item already has a ${name} listing that is still up, and an item has one listing on ${name}. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.`,
+          `That item already has a ${name} listing that is still for sale, and an item can have only one ${name} listing. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.`,
         );
         // The item has a listing there: still up, or not shown by the read and not read as gone
         // yet. Either way the listing cannot join it now.
@@ -195,7 +204,7 @@ export async function answerImportQuestion(
           if (await listingNotShown(trx, entry, live.id)) {
             throw new AnswerRefusedError(
               'listed_there',
-              `Listora is still checking whether that item's ${name} listing is gone. Sync again in a little while, then answer.`,
+              `Listora is still checking whether that item's earlier ${name} listing is gone. Tap Sync now in a few minutes, then answer again.`,
             );
           }
           throw listedThere;
@@ -270,7 +279,7 @@ async function answerSaleQuestion(
       if (!candidates.includes(answer.itemId)) {
         throw new AnswerRefusedError(
           'not_a_candidate',
-          'Choose one of the items Listora asked about.',
+          'Tap one of the items shown under this listing.',
         );
       }
       await settle(trx, entry, 'merged', { itemId: answer.itemId, match: 'seller' });

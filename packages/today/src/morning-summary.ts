@@ -122,8 +122,9 @@ function summaryParts(cards: readonly TodayCard[]): string[] {
 
   const delist = of('delist');
   const stuck = delist.filter((card) => card.urgency === 'urgent').length;
-  if (stuck > 0) parts.push(`finish delisting ${plural(stuck, 'sold item')}`);
-  if (delist.length > stuck) parts.push(`${plural(delist.length - stuck, 'delist')} in progress`);
+  if (stuck > 0) parts.push(`end the other listings of ${plural(stuck, 'sold item')}`);
+  if (delist.length > stuck)
+    parts.push(`${plural(delist.length - stuck, 'sold item')} still coming off your other shops`);
 
   const ship = of('ship');
   if (ship.length > 0) {
@@ -139,7 +140,7 @@ function summaryParts(cards: readonly TodayCard[]): string[] {
   const reconnect = of('reconnect');
   if (reconnect.length > 0) {
     const names = [...new Set(reconnect.map((card) => MARKETPLACE_NAMES[card.marketplace]))];
-    parts.push(`reconnect ${joinList(names)}`);
+    parts.push(`link ${joinList(names)} again`);
   }
 
   const count = (kind: 'give_back' | 'finish_listing' | 'pickup_heads_up'): number =>
@@ -150,7 +151,9 @@ function summaryParts(cards: readonly TodayCard[]): string[] {
   if (toList > 0) parts.push(`list ${plural(toList, 'pickup item')}`);
   const headsUp = count('pickup_heads_up');
   if (headsUp > 0)
-    parts.push(`push ${plural(headsUp, 'item')} that ${headsUp === 1 ? 'goes' : 'go'} back soon`);
+    parts.push(
+      `look at ${plural(headsUp, 'item')} that ${headsUp === 1 ? 'goes' : 'go'} back soon`,
+    );
 
   const drafts = of('review_drafts')[0];
   if (drafts !== undefined) parts.push(`review ${plural(drafts.count, 'draft')}`);

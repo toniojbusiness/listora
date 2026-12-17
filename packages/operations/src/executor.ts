@@ -544,7 +544,7 @@ async function claimStep(
             ? cannotConfirm(loaded.name)
             : {
                 code: 'marketplace_unavailable',
-                message: `Listora can't connect to ${loaded.name} yet.`,
+                message: `Listora can't make changes on ${loaded.name} yet. Make this change in the ${loaded.name} app.`,
               },
         });
         return null;
@@ -556,7 +556,7 @@ async function claimStep(
           to: 'failed',
           error: {
             code: 'invalid_operation',
-            message: `This change can't be sent to ${loaded.name}.`,
+            message: `Listora had a problem getting this change ready for ${loaded.name}. Tap Retry. If it happens again, make the change in the ${loaded.name} app.`,
           },
         },
         { reason: loaded.reason },
@@ -645,7 +645,7 @@ async function claimStep(
               ? cannotConfirm(name)
               : {
                   code: PHONE_UNAVAILABLE_ERROR,
-                  message: `Your iPhone hasn't run this on ${name} for ${String(Math.round(settings.maxWaitMs / 3_600_000))} hours. Open Listora on your iPhone, then tap Retry.`,
+                  message: `This waited ${String(Math.round(settings.maxWaitMs / 3_600_000))} hours for the Listora app and was not done on ${name}. Keep Listora open where you linked ${name}, then tap Retry.`,
                 },
         });
         log.warn({ waitedMs: waited }, 'an operation waited for the phone too long');
@@ -692,7 +692,10 @@ async function claimStep(
           to: 'failed',
           // A step that may have reached the marketplace and can't be read back is unconfirmed.
           error: purelyAssisted
-            ? { code: 'interrupted', message: 'Listora was interrupted. Tap Retry.' }
+            ? {
+                code: 'interrupted',
+                message: 'Listora was interrupted before it finished. Tap Retry.',
+              }
             : cannotConfirm(name),
         });
       }
@@ -753,7 +756,9 @@ async function claimStep(
         to: 'failed',
         error: {
           code: op.error_code ?? 'attempts_exhausted',
-          message: op.error_message ?? `Listora tried ${String(max)} times.`,
+          message:
+            op.error_message ??
+            `Listora tried ${String(max)} times and it did not go through. Tap Retry.`,
         },
       });
       return null;
@@ -1283,7 +1288,7 @@ function preparePayload(deps: StepDependencies, ctx: StepContext): PreparedPaylo
       ok: false,
       error: {
         code: REFUSED_CONTENT_ERROR,
-        message: `${first.message} Fix it, then try again.`,
+        message: `${first.message} Fix it on the item, then tap Retry.`,
       },
       detail: { issues: issues.map(({ field, code, message }) => ({ field, code, message })) },
     };
@@ -1292,7 +1297,10 @@ function preparePayload(deps: StepDependencies, ctx: StepContext): PreparedPaylo
     deps.logger.error({ err: error, operationId: ctx.op.id }, 'building the payload failed');
     return {
       ok: false,
-      error: { code: 'invalid_operation', message: `This change can't be sent to ${ctx.name}.` },
+      error: {
+        code: 'invalid_operation',
+        message: `Listora had a problem getting this change ready for ${ctx.name}. Tap Retry. If it happens again, make the change in the ${ctx.name} app.`,
+      },
       detail: { reason: 'the payload builder threw' },
     };
   }
@@ -1588,7 +1596,7 @@ function readAgain(
     type: 'verify',
     error: {
       code: read.heldBack.code,
-      message: `Listora is pacing its visits to ${ctx.name} and checks the listing again shortly.`,
+      message: `Listora goes slowly on ${ctx.name} so the shop doesn't block it. It checks the listing again in a few minutes.`,
     },
     unknownResult,
     heldBack: { ms: read.heldBack.retryAfterMs, sent },
@@ -1610,7 +1618,7 @@ async function executeOnce(
       }),
     );
     if (!result.done) {
-      return { type: 'unknown', code: 'timeout', message: `${ctx.name} didn't answer in time.` };
+      return { type: 'unknown', code: 'timeout', message: `${ctx.name} took too long to answer.` };
     }
     return result.value;
   } catch (error) {
@@ -1619,7 +1627,7 @@ async function executeOnce(
     return {
       type: 'unknown',
       code: 'adapter_error',
-      message: `Listora lost track of the request to ${ctx.name}.`,
+      message: `Listora isn't sure the change reached ${ctx.name}.`,
     };
   }
 }
@@ -2033,12 +2041,12 @@ function outcomeSummary(outcome: Outcome): Record<string, unknown> {
 }
 
 const FIELD_WORDS = {
-  status: 'status',
+  status: 'whether it is for sale',
   title: 'title',
   description: 'description',
   priceCents: 'price',
   currency: 'currency',
-  refreshedAfter: 'refresh',
+  refreshedAfter: 'when it was refreshed',
 } as const satisfies Record<keyof DesiredListingState, string>;
 
 function describeFields(fields: readonly (keyof DesiredListingState)[]): string {
@@ -2057,10 +2065,10 @@ function notShown(
     };
   }
   return fields.length === 0
-    ? { code: 'not_applied', message: `${name} doesn't show the change.` }
+    ? { code: 'not_applied', message: `${name} doesn't show the change yet.` }
     : {
         code: 'read_back_mismatch',
-        message: `${name} doesn't show the change${describeFields(fields)}.`,
+        message: `${name} doesn't show the change yet${describeFields(fields)}.`,
       };
 }
 
@@ -2098,6 +2106,6 @@ function cannotConfirm(name: string): OperationError {
 function linkedElsewhere(name: string): OperationError {
   return {
     code: 'listing_conflict',
-    message: `This ${name} listing is already linked to another Listora listing.`,
+    message: `This ${name} listing already belongs to another item in Listora.`,
   };
 }

@@ -134,7 +134,7 @@ describe('the phone runtime hands a check to the seller', () => {
     expect(await adapter.execute(request('create', ref), ctx())).toMatchObject({
       type: 'transient',
       code: 'stopped_for_check',
-      message: expect.stringContaining('complete a check on your iPhone') as unknown,
+      message: expect.stringContaining('finish the check it shows') as unknown,
     });
     expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(0);
   });
@@ -145,7 +145,7 @@ describe('the phone runtime hands a check to the seller', () => {
     expect(await adapter.healthCheck(ctx())).toMatchObject({
       status: 'degraded',
       code: 'stopped_for_check',
-      message: expect.stringContaining('Open Listora') as unknown,
+      message: expect.stringContaining('Keep the Listora app open') as unknown,
     });
   });
 

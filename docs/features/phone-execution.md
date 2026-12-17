@@ -41,7 +41,7 @@ Code:
   and for Vinted, which never runs there ([vinted.md](vinted.md)),
   true for eBay (`AUTOMATION_<MARKETPLACE>_CLOUD_ALLOWED` changes it, so a marketplace can go back
   to the cloud without an app update). The connection's `execution.cloudAllowed` carries it, with
-  `cloudBlockedReason` ("Depop blocks cloud servers, so Listora runs it from your phone") while
+  `cloudBlockedReason` ("Depop only lets Listora in from your own device, so Listora works there while the app is open") while
   it is false. The app then offers no "Run in the cloud" and shows that reason, and the API
   refuses a move to the cloud with `409 marketplace_action_unavailable`. A connection already in
   the cloud can still move to the phone.
@@ -277,7 +277,7 @@ photos, and hands checks to the seller. Every rule stays in the runtime.
   ([sync.md](sync.md#while-the-app-stays-open)): each of the app's waits notes its time on the
   device, which is how the worker knows the app is open.
 - **A push.** A sale whose delists run on the phone sends a visible, time-sensitive notification
-  that says what sold and "Tap to delist it on Depop from your iPhone."; tapping it opens the app,
+  that says what sold and "Tap to open Listora, so it can end the listing on Depop."; tapping it opens the app,
   which runs the delists. The same notification also asks iOS to wake the app
   (`content-available`), and the worker's watch sends a background push for work that waits,
   at most every 15 minutes per account. iOS throttles and may drop both, so nothing depends on

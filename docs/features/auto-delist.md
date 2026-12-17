@@ -62,7 +62,7 @@ each sold item:
    ([shop-removal.md](shop-removal.md#certainly-one-garment)).
 6. **Push.** One time-sensitive notification: "Levi's trucker jacket sold on eBay. Listora is
    delisting it on Depop. Delist it on Mercari and Poshmark now." Delists that run on the phone
-   add "Tap to delist it on Depop from your iPhone.": tapping opens the app, which runs them, and
+   add "Tap to open Listora, so it can end the listing on Depop.": tapping opens the app, which runs them, and
    the notification also asks iOS to wake the app at once, which iOS may not do. A delist is
    claimed only once the phone's read-back confirms it. A run with nothing to delist is
    completed at once, the item is `sold`, and nothing is pushed.
