@@ -30,8 +30,8 @@ struct MarketplacesSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader(
-                "Marketplaces",
-                subtitle: "A change shows as done only once the marketplace confirms it, or you do.",
+                "Shops",
+                subtitle: "A change shows as done only once the shop confirms it, or you do.",
             )
             AllMarketplacesActions(
                 rows: rows,

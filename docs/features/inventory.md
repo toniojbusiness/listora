@@ -17,7 +17,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   and the choice is kept on the iPhone (`InventoryLayout`). Search goes over the client code, the
   system code, title, brand, and keywords. The quick filters above the list (`InventoryFilter`, kept under the search field
   on the screen's background, so items scroll out of sight beneath them) are one tap each: All, Needs
-  you, Drafts, Ready to list, Listed, Sold (sold, delisting, or shipped), and Archived (an item
+  you, Drafts, Ready to list, Listed, Sold (sold, ending its other listings, or shipped), and Hidden (the server's `archived`; an item
   given back to its client is under none of Drafts, Ready to list, and Listed, and reads
   "Returned Mar 1" in place of its status: it is not stock,
   [pickups.md](pickups.md#a-returned-item-is-not-stock)); the filter
@@ -115,6 +115,16 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   reviewing one marketplace's version first). "List it now" on the review flow's Saved screen
   opens the new item in Inventory with it open (`ItemReviewOutcome.saved(listNow:)`,
   `AddItemEnvironment.onListItem`).
+- **Edit** (the item screen's bar, for an item that is not a draft): the item's title and
+  description, its details, condition, and flaws, its measurements, its list price, its cost,
+  and where it was bought, each changed in place as on the review, with Save and Cancel
+  (`ItemEditing`, and the review feature's `ItemEditModel` and `ItemEditView` through
+  `InventoryEnvironment.editScreen`). Save sends only what she changed, on the version she read
+  (`replaceItem`); a change made elsewhere meanwhile is read and hers applied on top of it once.
+  A change here is Listora's only: while the item is for sale on a shop the form says that its
+  listings keep the title, text, and price they have there, and that a shop's price is changed
+  on that shop's card. The cost of an item in a haul is the haul's and has no field. A draft has
+  no Edit: it is reviewed.
 - **Item screen**: photos, title, SKU, status, list price; one row per marketplace (eBay, Depop,
   Poshmark, Mercari) with the listing's `statusDisplay`, how Listora works with that marketplace
   ("Listora does it for you through eBay", "... in your linked Poshmark account", or "You finish

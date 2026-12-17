@@ -71,6 +71,12 @@ public final class ReviewEnvironment {
             .environment(\.clientItemSheet, clientItemSheet)
     }
 
+    /// Edit, for an item that is already saved (the item screen's Edit): its details,
+    /// measurements, list price, and cost. `onFinished` hears whether a change was saved.
+    public func editor(forItem itemID: String, onFinished: @escaping @MainActor (Bool) -> Void) -> some View {
+        ItemEditView(model: ItemEditModel(itemID: itemID, service: service), onFinished: onFinished)
+    }
+
     /// The rapid review of a batch's items (docs/features/batch.md): `onEvent` hears of each saved
     /// item as it is saved, and of the seller finishing.
     public func batchFlow(

@@ -306,7 +306,7 @@ struct ClientItemRow: View {
 
     @ViewBuilder
     private var price: some View {
-        if let price = item.listPrice {
+        if let price = item.shownPrice {
             Text(Formatting.money(price))
                 .font(Typography.number)
                 .foregroundStyle(Palette.textPrimary)

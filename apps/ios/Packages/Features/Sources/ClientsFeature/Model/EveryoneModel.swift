@@ -53,10 +53,11 @@ public final class EveryoneModel {
             clients[client.id] = client.reference
         }
         return clients.values.sorted { $0.number < $1.number }.map { client in
-            // The same order as the client's own list and Check codes: the ones still without a
-            // code first, since those need the seller, then by code.
-            let lined = ClientItemsModel.linedUp(items[client.id] ?? [], filter: .client(client.id))
-            return Group(scope: .client(client), items: lined, phase: clientItems.phase)
+            // The server's own order, as on the client's page: what is for sale by code, then
+            // what sold, the newest sale first, then what was given back. Lining a group up by
+            // code here would put a sold item back among the ones for sale (Check codes does
+            // that on purpose: it is one client's codes in order, sold or not).
+            Group(scope: .client(client), items: items[client.id] ?? [], phase: clientItems.phase)
         } + [Group(scope: .own, items: ownItems.items, phase: ownItems.phase)]
     }
 

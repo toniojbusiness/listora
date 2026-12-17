@@ -63,6 +63,7 @@ struct ItemDetailView: View {
                 await model.followChanges()
             }
             .refreshable { await model.load() }
+            .modifier(ItemEditing(environment: environment, item: model.item) { Task { await model.refresh() } })
             // A change the server refused (the notice) is felt as well as shown.
             .sensoryFeedback(trigger: model.notice) { _, notice in notice == nil ? nil : .error }
             .sheet(
