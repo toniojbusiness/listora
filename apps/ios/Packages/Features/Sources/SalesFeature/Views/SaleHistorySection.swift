@@ -32,6 +32,8 @@ struct SaleHistorySection: View {
             }
             .cardStyle()
         }
+        // The section is found by its name, and each line by its own.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sale.history")
     }
 }

@@ -88,11 +88,13 @@ final class SaleCorrectionUITests: XCTestCase {
         let hers = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "Corrected by you")).firstMatch
         try require(hers.waitForExistence(timeout: 5), "the corrected fee still reads as the shop's")
-        // The history keeps the change in plain words: what it was, and what it is now.
-        try requireLabel(of: "sale.history.0", contains: "You changed the fees from $17.50 to $20.00")
         // The split's line is on the paid statement, so it stays as it was paid.
         try requireLabel(of: "saleSplit.line.0.clientShare", contains: "$33.00")
         try shot("sale-corrected")
+        // The history keeps the change in plain words: what it was, and what it is now.
+        try require(app.scroll(to: element("sale.history.0")), "the sale's screen shows no history")
+        try requireLabel(of: "sale.history.0", contains: "You changed the fees from $17.50 to $20.00")
+        try shot("sale-history")
     }
 
     private var failure: String {
