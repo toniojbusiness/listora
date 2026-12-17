@@ -137,7 +137,19 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   first with the typed word ([removals.md](removals.md)) and says that a listing already on a
   shop keeps the photos it has there, which is so: a listing takes the item's photos only when
   it is posted, changed, or put back for sale. The item's only photo has no choices: an item
-  keeps at least one. Adding a photo to a saved item is not here yet.
+  keeps at least one.
+
+  **Add photos**, under them, opens the Add screen's own sheet for a saved item
+  (`AddItemEnvironment.savedItemPhotos`, handed to the review feature as `PhotoAdding`, since a
+  feature never imports another): the camera or the library, each photo prepared as the Add
+  screen prepares one (2048 px, JPEG, no location), then added to the item after the photos it
+  has (`createUploadSession`, the bytes to its target, `addItemPhoto`), one after another, with
+  its progress in the sheet (`SavedItemPhotosModel`, `SavedItemPhotoUploader`). A photo that did
+  not go through says why, and "Try again" sends it under the keys it had, so it is never added
+  twice. The sheet takes no more than the item has room for (24 photos in all) and closes by
+  Done; Edit then reads the item's photos again, and for a short while more until the new ones
+  are ready to show. It adds to the item in Listora only: a listing already on a shop keeps the
+  photos it has there, and the sheet says so.
 
 - **Item screen**: photos, title, SKU, status, list price; one row per marketplace (eBay, Depop,
   Poshmark, Mercari) with the listing's `statusDisplay`, how Listora works with that marketplace
