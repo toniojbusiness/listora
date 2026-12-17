@@ -1,3 +1,4 @@
+import APIClient
 import DesignSystem
 import ListoraAPI
 import SwiftUI
@@ -13,7 +14,8 @@ struct BulkActionSheet: View {
     @State private var adjustment = PriceAdjustment()
     @State private var amountCents: Int? = 500
     @State private var reason = EndReason.notAvailable
-    @State private var isConfirmingDelete = false
+    /// The question before End or Delete goes ahead.
+    @State private var removal: RemovalConfirmation?
 
     static let percentChoices = [5, 10, 15, 20, 25, 30]
 
@@ -43,6 +45,21 @@ struct BulkActionSheet: View {
             }
         }
         .interactiveDismissDisabled(model.phase == .running)
+        .removalConfirmation($removal) { choice in
+            guard let action = removalAction(for: choice) else { return }
+            Task { await model.run(action) }
+        }
+    }
+
+    /// What a choice of the End or Delete question starts.
+    private func removalAction(for choice: RemovalConfirmation.Choice) -> BulkAction? {
+        switch choice.id {
+        case "bulk.end.confirm": .end(reason)
+        case "bulk.delete.confirm": .delete(.notListed)
+        case "bulk.delete.endFirst": .delete(.endListingsFirst)
+        case "bulk.delete.leaveListings": .delete(.leaveListings)
+        default: nil
+        }
     }
 
     // MARK: Choosing
@@ -199,7 +216,7 @@ struct BulkActionSheet: View {
             .accessibilityIdentifier("bulk.start")
         case .end:
             Button("End the listings", systemImage: kind.systemImage) {
-                Task { await model.run(.end(reason)) }
+                removal = InventoryRemovals.endListings(ofItems: model.total)
             }
             .buttonStyle(.listoraDestructive)
             .accessibilityIdentifier("bulk.start")
@@ -208,41 +225,12 @@ struct BulkActionSheet: View {
                 .buttonStyle(.listoraPrimary)
                 .accessibilityIdentifier("bulk.start")
         case .delete:
-            Button(kind.title(count: model.total), systemImage: kind.systemImage) { isConfirmingDelete = true }
-                .buttonStyle(.listoraDestructive)
-                .accessibilityIdentifier("bulk.start")
-                .confirmationDialog(
-                    "Delete \(model.total == 1 ? "this item" : "these \(model.total) items") for good?",
-                    isPresented: $isConfirmingDelete,
-                    titleVisibility: .visible,
-                ) {
-                    if model.listedItems == 0 {
-                        Button("Delete", role: .destructive) { Task { await model.run(.delete(.notListed)) } }
-                            .accessibilityIdentifier("bulk.delete.confirm")
-                    } else {
-                        Button("End listings, then delete", role: .destructive) {
-                            Task { await model.run(.delete(.endListingsFirst)) }
-                        }
-                        .accessibilityIdentifier("bulk.delete.endFirst")
-                        Button("Remove from Listora only", role: .destructive) {
-                            Task { await model.run(.delete(.leaveListings)) }
-                        }
-                        .accessibilityIdentifier("bulk.delete.leaveListings")
-                    }
-                    Button("Keep them", role: .cancel) {}
-                } message: {
-                    Text(deleteMessage)
-                }
+            Button(kind.title(count: model.total), systemImage: kind.systemImage) {
+                removal = InventoryRemovals.delete(items: model.total, listed: model.listedItems)
+            }
+            .buttonStyle(.listoraDestructive)
+            .accessibilityIdentifier("bulk.start")
         }
-    }
-
-    /// What the delete confirmation says: what leaves Listora, and for a listed item, the choice.
-    private var deleteMessage: String {
-        let listed = model.listedItems
-        guard listed > 0 else { return "Their photos and details leave Listora. This can't be undone." }
-        let which = model.total == 1 ? "It is" : listed == 1 ? "1 of them is" : "\(listed) of them are"
-        return "\(which) still listed on a marketplace. End those listings first, or remove "
-            + "\(model.total == 1 ? "it" : "them") from Listora only and leave the listings up. This can't be undone."
     }
 
     private var listTitle: String {
@@ -273,7 +261,7 @@ extension BulkActionSheet {
                         "Try again for \(failedItemCount) item\(failedItemCount == 1 ? "" : "s")",
                         systemImage: "arrow.clockwise",
                     ) {
-                        Task { await model.retryFailed() }
+                        Task { await retryFailed() }
                     }
                     .buttonStyle(.listoraSecondary)
                     .accessibilityIdentifier("bulk.retry")
@@ -282,6 +270,16 @@ extension BulkActionSheet {
                     .buttonStyle(.listoraPrimary)
                     .accessibilityIdentifier("bulk.done")
             }
+        }
+    }
+
+    /// Try again. For End and Delete it repeats the removal she confirmed, so the requests carry
+    /// the word she typed for it again.
+    private func retryFailed() async {
+        if kind == .end || kind == .delete {
+            await TypedRemoval.confirmed(with: RemovalConfirmation.word) { await model.retryFailed() }
+        } else {
+            await model.retryFailed()
         }
     }
 

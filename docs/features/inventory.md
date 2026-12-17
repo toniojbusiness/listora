@@ -64,14 +64,15 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
     applied once more on the newest version after a `409`); a listing price below the item's floor
     on that marketplace is skipped with the floor, since the item screen is where the seller
     chooses to go below it.
-  - **End all** asks why (sold elsewhere, no longer available) once; **Relist all** relists every
-    ended listing.
-  - **Delete** confirms first. When a chosen item may still be live on a marketplace (a listing
+  - **End all** asks why (sold elsewhere, no longer available) once, then asks whether to go
+    ahead, with the word typed ([removals.md](removals.md)); **Relist
+    all** relists every ended listing.
+  - **Delete** asks first, with the word typed. When a chosen item may still be live on a marketplace (a listing
     neither draft, ended, nor sold), the confirmation asks what to do with those listings: **End
     listings, then delete** ends each one (reason: no longer available), waits up to two minutes
     for its marketplace to confirm, and deletes the item once none is live; an item still listed
     then is kept, saying which listing is still ending (delete it again once it has) or which
-    did not end and why. **Remove from Listora only** deletes the item and leaves its listings up,
+    did not end and why. **Delete from Listora only** deletes the item and leaves its listings up,
     no longer tracked. Either way the history of what was done on the marketplaces is kept for
     the owner, never shown in the app. An item with a sale is kept with the server's reason; see
     [items.md](items.md#deleting-an-item).
@@ -155,7 +156,8 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   Check status each queue one operation. Retry re-queues the failed operation
   (`retryOperation`). Change price warns, without refusing, when the new price is below the
   item's floor on that marketplace (`getItemPricing`), as the price screen does. End listing
-  asks for the reason on its own card, so the confirmation opens at the button. A change waiting
+  asks first, with the word typed and the reason as its two buttons
+  ([removals.md](removals.md)). A change waiting
   to try again offers Try now (`tryOperationNow`), which runs that attempt at once; when it is
   next tried is Listora's, not shown.
   When two or more marketplaces can take the same change, Relist all and End all (with one

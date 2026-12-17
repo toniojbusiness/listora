@@ -10,6 +10,8 @@ struct ExpensesView: View {
     let model: ReportsModel
     @State private var adding = false
     @State private var failure: String?
+    /// The expense she swiped Delete on, until she confirms.
+    @State private var deleting: Expense?
 
     private static let emptyHint = "Miles and trip spend from a thrift run's checkout show up here."
 
@@ -50,9 +52,9 @@ struct ExpensesView: View {
                         .listRowBackground(Palette.background.color)
                         .swipeActions {
                             if model.expensesSavedCopy == nil {
-                                Button("Delete", role: .destructive) {
-                                    Task { failure = await model.deleteExpense(id: expense.id) }
-                                }
+                                // No destructive role: the row stays until she has confirmed.
+                                Button("Delete", systemImage: "trash") { deleting = expense }
+                                    .tint(Palette.danger.color)
                             }
                         }
                 }
@@ -80,6 +82,11 @@ struct ExpensesView: View {
         }
         .sheet(isPresented: $adding) {
             AddExpenseSheet(model: model)
+        }
+        .removalConfirmation(for: $deleting) { expense in
+            SaleRemovals.deleteExpense(expense.description ?? expense.category)
+        } perform: { expense, _ in
+            Task { failure = await model.deleteExpense(id: expense.id) }
         }
         .task { await model.loadExpenses() }
         .refreshable { await model.loadExpenses() }

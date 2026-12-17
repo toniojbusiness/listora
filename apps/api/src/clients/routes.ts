@@ -301,7 +301,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
       const formerClients = await clientRowsById(trx, tenant, [
         ...new Set([...locked.values()].flatMap((row) => row.client_id ?? [])),
       ]);
-      const changed: string[] = [];
+      const changed: { itemId: string; from: string | null }[] = [];
       // In the request's order, so a bag's items take consecutive codes as the seller sees them.
       for (const itemId of body.itemIds) {
         const row = locked.get(itemId);
@@ -316,7 +316,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
             before.client_id === null ? undefined : formerClients.get(before.client_id),
           ),
         );
-        changed.push(row.id);
+        changed.push({ itemId: row.id, from: before.client_code });
         await writeAudit(trx, tenant, {
           itemId: row.id,
           action: 'item.owner_changed',
@@ -362,7 +362,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
           ...ownerColumnsOf(item),
           client_code: code,
         }).catch(translateCodeWriteError);
-        await followItemReferences(trx, tenant, [item.id]);
+        await followItemReferences(trx, tenant, [{ itemId: item.id, from: item.client_code }]);
         await writeAudit(trx, tenant, {
           itemId: item.id,
           action: 'item.code_changed',

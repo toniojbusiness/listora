@@ -59,11 +59,7 @@ struct KeptRunSection: View {
                     DraftRow(draft: draft, activity: model.activity, fileURL: model.store.fileURL(for:))
                 }
                 .accessibilityIdentifier("draft.row")
-            }
-            .onDelete { offsets in
-                for index in offsets {
-                    model.deleteDraft(run.drafts[index].id)
-                }
+                .modifier(DraftSwipeDelete { model.deleteDraft(draft.id) })
             }
         } header: {
             SectionHeader("Kept at the store", subtitle: Self.subtitle(kept: run.drafts.count, needing: needing))

@@ -16,6 +16,7 @@ struct SitePayoutSheet: View {
     @State private var cents: Int?
     @State private var isSaving = false
     @State private var failure: String?
+    @State private var clearing: RemovalConfirmation?
 
     init(
         marketplaceName: String,
@@ -46,11 +47,14 @@ struct SitePayoutSheet: View {
                     }
                     if let clear, current != nil {
                         Button("Go back to the estimate") {
-                            Task { await run(clear) }
+                            clearing = MoneyRemovals.clearSitePayout(shop: marketplaceName)
                         }
                         .buttonStyle(.listora(.destructiveText, size: .compact))
                         .disabled(isSaving)
                         .accessibilityIdentifier("sitePayout.clear")
+                        .removalConfirmation($clearing) { _ in
+                            Task { await run(clear) }
+                        }
                     }
                 }
                 .padding(Spacing.md)

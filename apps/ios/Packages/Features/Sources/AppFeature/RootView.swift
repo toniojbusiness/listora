@@ -33,6 +33,8 @@ public struct RootView: View {
 
     public init(dependencies: AppDependencies, initialTab: AppTab = .today) {
         BrandAppearance.install()
+        // A removal the seller confirmed sends the word she typed with its requests.
+        RemovalConfirmation.whenConfirmed = { word, removal in TypedRemoval.confirmed(with: word, removal) }
         self.dependencies = dependencies
         _shell = State(initialValue: ShellSelection(tab: initialTab))
     }

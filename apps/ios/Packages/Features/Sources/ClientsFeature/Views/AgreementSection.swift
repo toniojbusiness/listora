@@ -96,7 +96,7 @@ struct AgreementKeptCard: View {
     let onView: @MainActor () -> Void
     let onReplace: @MainActor () -> Void
     let onRemove: @MainActor () -> Void
-    @State private var confirmsRemove = false
+    @State private var removal: RemovalConfirmation?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -125,22 +125,13 @@ struct AgreementKeptCard: View {
                     .buttonStyle(.listora(.tertiary, size: .compact))
                     .accessibilityIdentifier("clientPage.agreement.replace")
                 Button("Remove") {
-                    confirmsRemove = true
+                    removal = ClientRemovals.removeAgreement
                 }
                 .buttonStyle(.listora(.destructiveText, size: .compact))
                 .loading(isRemoving)
                 .accessibilityIdentifier("clientPage.agreement.remove")
-                .confirmationDialog(
-                    "Remove the signed agreement?",
-                    isPresented: $confirmsRemove,
-                    titleVisibility: .visible,
-                ) {
-                    Button("Remove agreement", role: .destructive, action: onRemove)
-                    Button("Keep", role: .cancel) {}
-                } message: {
-                    Text("Its pages are deleted from Listora. A backup you already made keeps its copy.")
-                }
             }
+            .removalConfirmation($removal) { _ in onRemove() }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle(.flat)

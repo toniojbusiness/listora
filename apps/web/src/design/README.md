@@ -131,16 +131,17 @@ their record names, or the iPad's fallback for a name this build does not know.
 
 ### States and feedback
 
-| Component       | Use                                                                                                                                  |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `LoadingState`  | A wait, as placeholders: `<LoadingState label="Loading your clients" shape="rows" />` (`rows`, `wall`, `cards`). Never a spinner.    |
-| `Skeleton`      | One placeholder, for a screen that shapes its own.                                                                                   |
-| `EmptyState`    | Nothing here yet and the one next step: `<EmptyState title detail steps action icon />`; `heading="h1"` when it is the whole page.   |
-| `ErrorState`    | Something went wrong, in the API's words: `<ErrorState problem={query.error} onRetry={() => void query.refetch()} />`.               |
-| `Banner`        | A message across a page or a card: `<Banner tone="warning" title action onDismiss>`; `danger` is announced at once.                  |
-| `Dialog`        | A form or details over the page: `<Dialog open onClose title actions={...} busy>`; the caller holds `open`.                          |
-| `ConfirmDialog` | A question before something that cannot be undone: `<ConfirmDialog open title message confirmLabel destructive onConfirm onCancel>`. |
-| `toast`         | A passing confirmation: `toast('Copied')`, `toast('Marked as paid', { action: { label: 'Undo', onAction } })`. No provider needed.   |
+| Component       | Use                                                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LoadingState`  | A wait, as placeholders: `<LoadingState label="Loading your clients" shape="rows" />` (`rows`, `wall`, `cards`). Never a spinner.                                                                 |
+| `Skeleton`      | One placeholder, for a screen that shapes its own.                                                                                                                                                |
+| `EmptyState`    | Nothing here yet and the one next step: `<EmptyState title detail steps action icon />`; `heading="h1"` when it is the whole page.                                                                |
+| `ErrorState`    | Something went wrong, in the API's words: `<ErrorState problem={query.error} onRetry={() => void query.refetch()} />`.                                                                            |
+| `Banner`        | A message across a page or a card: `<Banner tone="warning" title action onDismiss>`; `danger` is announced at once.                                                                               |
+| `Dialog`        | A form or details over the page: `<Dialog open onClose title actions={...} busy>`; the caller holds `open`.                                                                                       |
+| `ConfirmDialog` | A question that removes nothing ("Mark as paid?"): `<ConfirmDialog open title message confirmLabel destructive onConfirm onCancel>`.                                                              |
+| `RemovalDialog` | The one question before anything is ended, deleted, or hidden: the seller types "remove" before its button works: `<RemovalDialog open title message confirmLabel keepLabel onConfirm onCancel>`. |
+| `toast`         | A passing confirmation: `toast('Copied')`, `toast('Marked as paid', { action: { label: 'Undo', onAction } })`. No provider needed.                                                                |
 
 `src/frame/states.tsx` hands on these same `LoadingState`, `EmptyState`, and `ErrorState`, so a
 screen that imports them from the frame gets the design's.

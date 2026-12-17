@@ -90,6 +90,23 @@ struct PickupContentTests {
     }
 
     @Test
+    func `giving an item back, and ending a returned item's listings, each ask first and say what ends`() throws {
+        let item = try PickupItemContent(decode(ClockItem.self, itemObject()))
+        let name = item.code ?? item.name
+        let giveBack = PickupRemovals.confirmation(for: .init(item: item, action: .giveBack))
+        #expect(giveBack.title == "Give \(name) back?")
+        #expect(giveBack.message.contains("ends its listings on your shops"))
+        #expect(giveBack.message.contains("The item, its photos, and its history stay in Listora."))
+        #expect(giveBack.choices.map(\.id) == ["pickups.confirmReturn"])
+        #expect(giveBack.choices.map(\.removes) == [true])
+        let takeDown = PickupRemovals.confirmation(for: .init(item: item, action: .takeDown))
+        #expect(takeDown.title == "End the listings of \(name)?")
+        #expect(takeDown.message.contains("You already gave this item back"))
+        #expect(takeDown.choices.map(\.id) == ["pickups.confirmTakeDown"])
+        #expect(giveBack.id != takeDown.id)
+    }
+
+    @Test
     func `an item's row names it by title and client code, never by the system code`() throws {
         let item = try PickupItemContent(decode(ClockItem.self, itemObject()))
         #expect(item.name == "Wool coat")
