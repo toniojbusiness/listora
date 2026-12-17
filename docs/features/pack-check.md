@@ -262,6 +262,17 @@ packed, a second copy stopped, the sale's screen, unpack) and holds every answer
 that build can newly show are a pulled order's "Ready to pack" or "1 of 3 pulled" in place of
 "Not packed", once something was pulled from the website or a newer app.
 
+### On the website
+
+To pull is a page of the website (`apps/web/src/features/pulls`, "To pull" under Sales in the
+side list): the same list by bin, with each item's code, photo, and "Sold on Depop on Dec 15",
+and the server's one line above it. With no camera there, she types the code on the sticker
+("Code on the sticker", then Mark as pulled) or presses a row's own "I pulled it", which sends
+that item's sticker code. The answer shows as the server sent it, green for one to take and red
+for one to leave, with "Put it back" under a pull just made. While Pack check is off the page
+says so in the server's words and offers "Turn Pack check on". The page words, counts, and
+dates nothing itself.
+
 ### In the activity
 
 Each pull and each put back is a `package` entry on the item's timeline and on the sale's
@@ -423,6 +434,14 @@ server tests are in `@listora/pack-check/testing`.
   counts, Put it back, packing by the pull and as before, one pull for three scans at once, a
   repeated call, the time zone, Pack check off, the activity, another account, and that nothing
   the seller set up changes); and `installed-app-packing.int.test.ts` (above).
+- The website's To pull page: `apps/web/src/features/pulls/pulls.test.tsx` (the bins in the
+  server's order and words, a typed code sent as typed with its key and time zone, Put it back,
+  an item not sold, a row's own button, a failed call tried again with the same key, Pack check
+  off and turned on, the empty states) and `apps/web/e2e/pulls.spec.ts` (the page against the
+  local stack's real API in a browser: the list, a code typed with small letters and a space,
+  already pulled, Put it back, a code no item has, each row's button, the accessibility scan,
+  and a phone's width in the dark); the web pass looks at the screen with the others
+  (`e2e/pass/world.ts`).
 - Label printing on the server: `pack-check.int.test.ts` (the label's file and the order's page,
   prints counted, a new label starting over, a stale or closed order refused, tenancy),
   `label-reads/parsers.test.ts` (which parcel fields name the file, only on Depop's site), and
