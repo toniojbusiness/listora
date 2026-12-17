@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
 
 import { DEPOP_PACING, DEPOP_READ_ONLY_PACING } from './depop/site.ts';
-import { DEFAULT_LIMITS, DEFAULT_PACING, PACING_FLOOR, READ_ONLY_PACING } from './profiles.ts';
+import {
+  callPacing,
+  DEFAULT_LIMITS,
+  DEFAULT_PACING,
+  PACING_FLOOR,
+  READ_ONLY_PACING,
+  READS_PER_STEP,
+  stepPacingAllowanceMs,
+} from './profiles.ts';
 import { AutomationConfigError, loadAutomationSettings } from './settings.ts';
-import { VINTED_LIMITS, VINTED_PACING, VINTED_READ_ONLY_PACING } from './vinted/site.ts';
+import {
+  VINTED_LIMITS,
+  VINTED_PACING,
+  VINTED_READ_GAP_MS,
+  VINTED_READ_ONLY_PACING,
+  VINTED_READ_PACING,
+  VINTED_READS_PER_CALL,
+} from './vinted/site.ts';
 
 const HOUR = 3_600_000;
 
@@ -68,6 +83,79 @@ describe('loadAutomationSettings', () => {
       expect(min).toBeGreaterThanOrEqual(profile.pacing.actionDelayMs[0]);
       expect(max).toBeGreaterThan(profile.pacing.actionDelayMs[1]);
     }
+  });
+
+  it("reads a seller's Vinted at least 30 seconds a page read, read only or not, and no other marketplace so", () => {
+    const { profiles } = loadAutomationSettings({});
+    // The owner's rule (2026-11-05): at least 30 seconds between page reads on Vinted.
+    expect(VINTED_READ_GAP_MS).toBe(30_000);
+    expect(profiles.vinted.readPacing).toEqual(VINTED_READ_PACING);
+    expect(VINTED_READ_PACING.actionDelayMs[0]).toBe(VINTED_READ_GAP_MS);
+    for (const readOnly of [false, true]) {
+      // Every read call, on a connection Listora may change and on one it only reads.
+      const pacing = callPacing(profiles.vinted, { readOnly, write: false });
+      expect(pacing.actionDelayMs[0]).toBeGreaterThanOrEqual(VINTED_READ_GAP_MS);
+      // A step's time allows for the wait before each of its reads.
+      expect(stepPacingAllowanceMs(profiles.vinted, pacing)).toBe(
+        READS_PER_STEP * VINTED_READ_PACING.actionDelayMs[1],
+      );
+    }
+    // A write (Test mode only) keeps Vinted's own pace: its form could not be filled otherwise.
+    const write = callPacing(profiles.vinted, { readOnly: false, write: true });
+    expect(write).toEqual(VINTED_PACING);
+    expect(stepPacingAllowanceMs(profiles.vinted, write)).toBe(0);
+    // A call's page reads at the slowest pace fit well inside a call's five minutes.
+    expect(VINTED_READS_PER_CALL * VINTED_READ_PACING.actionDelayMs[1]).toBeLessThan(240_000);
+    // The other marketplaces read as before.
+    for (const marketplace of ['poshmark', 'mercari', 'depop', 'ebay'] as const) {
+      const profile = profiles[marketplace];
+      expect(profile.readPacing).toBeUndefined();
+      expect(profile.stopsAtAnyCheck).toBeUndefined();
+      expect(callPacing(profile, { readOnly: false, write: false })).toBe(profile.pacing);
+      expect(callPacing(profile, { readOnly: true, write: false })).toBe(profile.readOnlyPacing);
+      expect(stepPacingAllowanceMs(profile, profile.pacing)).toBe(0);
+    }
+    expect(profiles.vinted.stopsAtAnyCheck).toBe(true);
+  });
+
+  it("only ever slows Vinted's read pace on vinted.com; its local stand-in may be read quickly", () => {
+    // Slower is fine.
+    expect(
+      loadAutomationSettings({ AUTOMATION_VINTED_READ_PACE_MS: '45000-60000' }).profiles.vinted
+        .readPacing?.actionDelayMs,
+    ).toEqual([45_000, 60_000]);
+    // Faster than the rule is refused, whatever the general pace is set to.
+    for (const pace of ['300-300', '29999-40000', '0-0']) {
+      let error: unknown;
+      try {
+        loadAutomationSettings({
+          AUTOMATION_VINTED_READ_PACE_MS: pace,
+          AUTOMATION_VINTED_PACE_MS: '300-300',
+        });
+      } catch (caught) {
+        error = caught;
+      }
+      expect(error).toBeInstanceOf(AutomationConfigError);
+      expect((error as AutomationConfigError).issues).toEqual([
+        'AUTOMATION_VINTED_READ_PACE_MS must be min-max milliseconds, from 30000 up to 120000',
+      ]);
+    }
+    // `AUTOMATION_VINTED_PACE_MS` alone never touches the read pace.
+    expect(
+      loadAutomationSettings({ AUTOMATION_VINTED_PACE_MS: '300-300' }).profiles.vinted.readPacing,
+    ).toEqual(VINTED_READ_PACING);
+    // The fake Vinted site (local development and tests) may be read at the floor.
+    const local = loadAutomationSettings({
+      FAKE_VINTED_SITE_URL: 'http://127.0.0.1:4010',
+      AUTOMATION_VINTED_READ_PACE_MS: '300-300',
+    }).profiles.vinted;
+    expect(local.readPacing?.actionDelayMs).toEqual([300, 300]);
+    expect(local.origins).toEqual(['http://127.0.0.1:4010']);
+    // And keeps the real pace when nothing says otherwise.
+    expect(
+      loadAutomationSettings({ FAKE_VINTED_SITE_URL: 'http://127.0.0.1:4010' }).profiles.vinted
+        .readPacing,
+    ).toEqual(VINTED_READ_PACING);
   });
 
   it('sets pacing and limits per marketplace', () => {
