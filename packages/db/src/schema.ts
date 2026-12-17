@@ -1766,6 +1766,12 @@ export interface ClientTable {
    * migration drops it, so the server from before that change keeps working through a deploy.
    */
   next_code_number: Generated<number>;
+  /**
+   * The number the seller set the client's next code to (`setClientNextCode`): the next code
+   * is the first one not in use at or after it. Null: the next code follows the highest code
+   * on the client's items (`nextClientCodes`).
+   */
+  next_code_from: Nullable<number>;
   color: ClientColor;
   phone: Nullable<string>;
   email: Nullable<string>;

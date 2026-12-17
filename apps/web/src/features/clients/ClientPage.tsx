@@ -103,6 +103,9 @@ function ClientDetailsCard({
             {client.nextCode}
           </Fact>
         </Facts>
+        {client.nextCodeNote === undefined ? null : (
+          <p className="clients-text ds-type-footnote ds-text-secondary">{client.nextCodeNote}</p>
+        )}
         <Row>
           <Button onClick={onEdit}>Edit client</Button>
           <ButtonLink to={clientCodesPath(client.id)} variant="tertiary">

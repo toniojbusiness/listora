@@ -95,7 +95,23 @@ Client:
       description: Every item of this client in Listora, sold ones included.
     nextCode:
       $ref: './items.yaml#/ClientCode'
-      description: The code this client's next item takes, such as `JR045`.
+      description: |
+        The code this client's next item takes, such as `JR045`: the one after the highest code
+        on the client's items, or, when the seller set the next code (`nextCodeSet`), the first
+        one not in use at or after the code she set. Never a code in use.
+    nextCodeSet:
+      $ref: './items.yaml#/ClientCode'
+      description: |
+        The code the seller set this client's next code to (`setClientNextCode`), such as
+        `JR015`. Left out while the next code follows the highest code on the client's items.
+        `nextCode` differs from it when that code is in use.
+    nextCodeNote:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: |
+        A sentence the app shows as given beside the next code, present when codes in use were
+        passed over to reach it: `JR015 to JR020 are already in use, so the next code is JR021.`
     needsDetails:
       type: boolean
       description: |
@@ -396,6 +412,19 @@ ItemsOwnerResult:
       maxItems: 200
       items:
         $ref: './items.yaml#/ItemSummary'
+ClientNextCodeSet:
+  type: object
+  description: The next code the seller sets for a client, or nothing to follow the items again.
+  properties:
+    code:
+      type: string
+      minLength: 1
+      maxLength: 16
+      description: |
+        The code the client's codes go on from, such as `JR015`, as the seller typed it: the
+        client's own letters and a number from 1 to 999999, or the number alone (`15`). Small
+        letters, a space or dash before the number, and missing or extra leading zeros are
+        accepted. Left out: the next code follows the highest code on the client's items again.
 ItemClientCodeSet:
   type: object
   properties:

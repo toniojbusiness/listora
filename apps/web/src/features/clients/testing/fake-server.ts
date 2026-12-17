@@ -48,12 +48,16 @@ export function fakeServer(seed: {
         const used = own
           .filter((item) => item.clientCode?.startsWith(entry.codeLetters) === true)
           .map((item) => codeNumber(item.clientCode) ?? 0);
+        // A next code she set: the first number at or after it that no item of the client has.
+        let fromSet = codeNumber(entry.nextCodeSet);
+        while (fromSet !== undefined && used.includes(fromSet)) fromSet += 1;
         return {
           ...entry,
           itemCount: own.length,
           nextCode: formatCode(
             entry.codeLetters,
-            Math.max(codeNumber(entry.nextCode) ?? 1, ...used.map((number) => number + 1)),
+            fromSet ??
+              Math.max(codeNumber(entry.nextCode) ?? 1, ...used.map((number) => number + 1)),
           ),
         };
       });
@@ -121,6 +125,23 @@ export function fakeServer(seed: {
           ? initials
           : initials + (words.at(-1)?.charAt(1) ?? 'X');
       return json({ initials, letters });
+    }
+    const nextCodeMatch = /^\/v1\/clients\/([^/]+)\/next-code$/u.exec(path);
+    if (nextCodeMatch !== null && request.method === 'PUT') {
+      const existing = server.clients.find((entry) => entry.id === nextCodeMatch[1]);
+      if (existing === undefined)
+        return errorResponse(404, 'not_found', 'There is no such client.');
+      const kept: Client = { ...existing };
+      delete kept.nextCodeSet;
+      const code = fields['code'];
+      const changed: Client =
+        typeof code === 'string'
+          ? { ...kept, nextCodeSet: formatCode(existing.codeLetters, codeNumber(code) ?? 1) }
+          : // Following the items again: the code after the highest one, worked out in `listed`.
+            { ...kept, nextCode: formatCode(existing.codeLetters, 1) };
+      server.clients = server.clients.map((entry) => (entry.id === existing.id ? changed : entry));
+      sync();
+      return json(server.clients.find((entry) => entry.id === existing.id));
     }
     const clientMatch = /^\/v1\/clients\/([^/]+)$/u.exec(path);
     if (clientMatch !== null) {

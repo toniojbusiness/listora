@@ -199,6 +199,11 @@ How an item gets its client code:
   `setItemClientCode` without a code takes the client's next one (or keeps the one the item
   has), and with a code stores the one the seller typed. `setItemsOwner` with `assignCodes` does the
   first for a whole selection, in the order the items are named.
+- **An item whose own listing already carries a code takes that code**, not a new one, when it
+  is given "the next code" either way: a listing of the item whose reference is a code in the
+  client's letters that no item has (`listingCarriedCode`). The garment already goes by that
+  code on the marketplace, so it is one code in Listora and on the shop. Two listings of the
+  item that carry different such codes name none, and the item takes the client's next code.
 - **A typed code** must be in the client's own letters. It is stored one way, so `jr 44`,
   `JR-044`, and `JR0044` are all `JR044`. A code another item has is `409 already_exists`. The
   client's next code then follows the highest number its items have: after typing `JR044` on
@@ -216,23 +221,29 @@ A client's next code ("Next code" on the client's page, `Client.nextCode`) is th
 letters and **the number after the highest one on the client's items' codes**, whatever became
 of those items: for sale, sold, shipped, archived, or given back all count, and so does a code
 given under letters the client had before. A client whose items have no code starts at `001`.
+The seller can also set it herself ([A next code the seller set](#a-next-code-the-seller-set)).
 
-- **It is worked out from the items, and stored nowhere** (`nextClientCodes` in
+- **It is worked out from the items each time** (`nextClientCodes` in
   `packages/db/src/client-codes.ts`). So it cannot run ahead of the codes the seller has: a
   code that leaves its item is the next code again when it was the highest. That happens when
   the item is moved to the seller's own or to another client, when it is deleted, and when it
   is given another code. A code that leaves from the middle leaves a gap, which nothing fills.
 - **A code typed ahead is followed while an item has it.** Typing `JR200` on an item makes the
-  next code `JR201`; giving that item `JR068` instead makes it `JR069`. Edit client has no field
-  for the next code, so a code on an item is the only way the seller sets a number herself.
+  next code `JR201`; giving that item `JR068` instead makes it `JR069`. That holds while the
+  seller has set no next code of her own.
 - **A code already in use is never offered.** The next code passes over a code an item of the
   account has (typed under letters the client had before, or by a client who had these letters
   before), and a code a listing still carries as its reference
   ([The code in a listing](#the-code-in-a-listing)): a listing posted as `JR067` keeps that
   line on the marketplace after its item lost the code, and the scripts would take another
   item's `JR067` for it.
-- **What the page shows is what the next item takes.** `listClients`, `getClient`, and the
-  allocator (`allocateClientCode`) all read `nextClientCodes`, so they never differ. The
+- **What the page shows is what the next new item takes.** `listClients`, `getClient`, and the
+  allocator (`allocateClientCode`) all read `nextClientCodes`, so they never differ. (An item
+  Listora already has takes the code its own listing carries first, see above.)
+- **The page says why a code was passed over.** When the first code looked at was in use,
+  `Client.nextCodeNote` is a sentence the app shows as given beside the next code: "JR015 to
+  JR020 are already in use, so the next code is JR021." The website shows it; the installed
+  iPad build does not read it. The
   allocator locks the client's row until the transaction ends, so one client's codes are handed
   out one after another, and a code that never reaches an item (a rollback) is given out again.
   Every route that changes a client's codes takes that client's row lock first, then its items'
@@ -246,10 +257,73 @@ showed `JR106` as the next code while the client's highest code was `JR067`. Not
 writes that column now; it stays in the table until a later migration drops it, so the server
 from before the change keeps working through a deploy.
 
+### A next code the seller set
+
+The seller can say where a client's codes go on from: **Next code** in the website's Edit
+client, `setClientNextCode` in the API (`PUT /v1/clients/{clientId}/next-code`).
+
+- **With a code** (`JR015`, `jr 15`, or the number alone, `15`), the number is kept on the
+  client (`client.next_code_from`) and shown back as `Client.nextCodeSet`. The next code is then
+  **the first code not in use at or after it**, and each code after that the first one not in
+  use again. So with `JR001` to `JR014` and `JR020` on items and the next code set to `JR015`,
+  the next items take `JR015` to `JR019`, then `JR021`. A code in use is never given out: set
+  to a code an item has, the next code is the first free one after it, and `nextCodeNote` says
+  so.
+- **Without a code**, the number is taken away and the next code follows the highest code on
+  the client's items again, as for every client whose next code was never set.
+- **It stays until she changes it.** Saving the client's details (`replaceClient`, which the
+  installed iPad build's Edit client sends) never touches it, and new letters keep the number
+  (`JRO015`). While it is set, a code typed ahead on an item does not move the next code.
+- **Nothing of an item changes.** Setting, reading, or taking away a next code writes one
+  number on the client: no item is given, loses, or changes a code, and no listing changes
+  (`next-code-gap.int.test.ts`, "changes nothing she has").
+- A code in other letters, text that is no code, and a number outside 1 to 999999 are `422`
+  with a sentence for the field.
+
+The installed iPad build (`a4e732bd`) shows the next code and has no field to set it; its
+field is for the next app install. Until then the seller sets a number on the iPad the way she
+always could: by typing a code on an item.
+
 ### Where a next code comes from
 
-A next code that looks too high to the seller always has a holder, and the operator can read
-which: `npm run admin -- client-codes --account <account id> --client 3` (or `--letters JR`; in
+Reported on a live account on 2026-12-16: a client's Next code showed 21 while the highest code
+the seller saw on that client's items for sale was 14. A next code above "the highest code she
+sees, plus one" always has a holder. These are all the ways it comes about, each recreated
+through the app's own calls in `apps/api/src/clients/next-code-gap.int.test.ts`:
+
+| What holds the higher code                                                                                                                                                                                       | Is the number right?                                                                                                                         | Where she finds it                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| An item of the client that sold, is being taken down, or shipped                                                                                                                                                 | Right: a real garment has the code                                                                                                           | The client's page under what sold; **Check codes**, in the code's place                               |
+| An item of the client she archived                                                                                                                                                                               | Right                                                                                                                                        | Check codes; last on the client's page                                                                |
+| An item given back to the client                                                                                                                                                                                 | Right                                                                                                                                        | Check codes; last on the client's page                                                                |
+| An item of the client with a code under letters the client had before                                                                                                                                            | Right: the number counts on                                                                                                                  | Check codes, under the old letters                                                                    |
+| An item of another client with a code in these letters (the letters changed hands)                                                                                                                               | Right: passed over, since a code names one item                                                                                              | The other client's page                                                                               |
+| **Listing text only**: a listing posted under the code that still carries it after its item was moved away or given another code                                                                                 | Right for the shop: the listing there still reads that code, and the scripts find it by that line. But no item in Listora shows the code     | Nowhere in the installed app. The website's page says the codes are in use; the operator's read below |
+| **Listing text only**: the second copy of a garment, after a "same item" answer. The copy is archived and its code taken off; its listing, which carries the code, becomes a listing of the item the seller kept | **Wrong when the item she kept has no code**: giving it "the next code" gave it a new one, while its own listing showed another. Fixed below | After the fix, on the item itself                                                                     |
+| A code she typed ahead on an item                                                                                                                                                                                | Right: it is followed while the item has it                                                                                                  | Check codes                                                                                           |
+| The number stored on the client before 2026-12-16, which only counted up                                                                                                                                         | Wrong, and gone since that day                                                                                                               |                                                                                                       |
+
+A code whose item was deleted, moved to another owner, or given another code, and that no
+posted listing carries, is free again and is not passed over.
+
+What was wrong, and what changed:
+
+- **An item given "the next code" takes the code its own listing carries** (see
+  [Codes](#codes)). Before, a garment whose shop listing read `JR005` and whose item had no code
+  was given a new code, and `JR005` stayed a code nothing in Listora showed. Now Move with
+  "Next codes" and the item sheet's next code give that item `JR005`.
+- **The seller can set the next code** ([above](#a-next-code-the-seller-set)), and **the page
+  says which codes in use were passed over** (`nextCodeNote`).
+- A code held by a real item is found in the installed app without a new build: **Check codes**
+  on the client's page reads every item of the client with no filter, so sold, archived, and
+  given back items show there in their code's place.
+
+A code that only a posted listing carries is still passed over for a new item. Giving it to
+another garment would put two listings under one code on the shop, and the scripts, which find
+a listing again by that line, could take one for the other.
+
+**The operator's read.** Which of these it is on an account is read, not guessed:
+`npm run admin -- client-codes --account <account id> --client 3` (or `--letters JR`; in
 AWS, `scripts/admin-remote.sh <env> -- client-codes ...`; `apps/admin/src/client-codes.ts`,
 `clientCodeHolders` in `packages/db/src/client-codes.ts`). It prints the highest number on the
 client's items, the next number, and every code number by where it is held:
@@ -400,8 +474,11 @@ the page), `AgreementDraftModel` (the sheet), `AgreementViewerModel` and `Agreem
 ## The API
 
 Clients: `listClients` (by number, with `unsortedItemCount` and `ownItemCount`), `createClient`,
-`getClient`, `replaceClient` (the details as a whole; the number stays), `deleteClient` (only a
-client with no items), `suggestClientCodeLetters`. `Client` carries `needsDetails` for a
+`getClient`, `replaceClient` (the details as a whole; the number and a next code she set stay),
+`deleteClient` (only a client with no items), `suggestClientCodeLetters`, `setClientNextCode`
+(the code the client's codes go on from, or none to follow its items). `Client` carries
+`nextCode`, with `nextCodeSet` when she set one and `nextCodeNote` when codes in use were
+passed over, `needsDetails` for a
 client the import made from a code ([imports.md](imports.md#client-codes)), and
 `salesCountFrom` with `salesNote` for a client whose sales count from a day of its own
 ([consignment.md](consignment.md#from-when-a-clients-sales-count)). Pickups: `listClientPickups`,
@@ -574,6 +651,16 @@ commit the result; never merge generated files by hand.
 - **The apps' test fakes.** `FakeClientsService` (iPad) and `fake-server.ts` (web) still count a
   client's next code up and never back. No test of theirs takes a code back, so they pass;
   bring them in line with the server when either app is next changed.
+- **The iPad's next code field.** The installed build shows a client's next code and cannot
+  set it. With the next app install: a Next code field in `ClientEditorView` that calls
+  `setClientNextCode`, and `nextCodeNote` under the next code on the client's page
+  ([A next code the seller set](#a-next-code-the-seller-set)).
+- **A second copy's code at the answer.** After a "same item" answer the code is in the
+  listing's text until the seller gives the item she kept its code
+  ([Where a next code comes from](#where-a-next-code-comes-from)). The import could give an
+  item still under "To sort" that code at the answer (`joinSecondCopy` in `@listora/imports`).
+- **Backups** do not carry a next code the seller set (`client.next_code_from`); after a
+  restore the next code follows the items.
 
 - **The Depop API adapter** (dormant until Depop grants access) names a listing after the code in
   its content, and Depop never takes a name twice. A client code can be typed again after its

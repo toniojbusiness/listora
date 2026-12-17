@@ -453,6 +453,59 @@ test('changing the color saves the client whole, and the page follows', async ()
   expect(server.clients[0]?.color).toBe('violet');
 });
 
+test('Edit client sets the next code in a call of its own, and clearing it follows the items again', async () => {
+  const user = userEvent.setup();
+  const server = seeded();
+  await open('/clients/client-1', server);
+  await user.click(await screen.findByRole('button', { name: 'Edit client' }));
+  let dialog = within(await screen.findByRole('dialog', { name: 'Client 1' }));
+  const field = dialog.getByLabelText('Next code');
+  // Nothing set: the field is empty, and says which code the next item takes.
+  expect(valueIn(field)).toBe('');
+  expect(field.getAttribute('placeholder')).toBe('JR003');
+  expect(
+    dialog.getByText('The next item takes JR003. Type a code to go on from it instead.'),
+  ).toBeTruthy();
+
+  // A code of another client is said under the field at Save, and nothing is sent.
+  await user.type(field, 'SP010');
+  await user.click(dialog.getByRole('button', { name: 'Save' }));
+  expect(dialog.getByText("This client's codes start with JR, such as JR044.")).toBeTruthy();
+  expect(server.changes).toEqual([]);
+
+  // The number alone is the code in the client's letters.
+  await user.clear(field);
+  await user.type(field, '10');
+  expect(
+    dialog.getByText('The next item takes JR010, or the first code after it that is not in use.'),
+  ).toBeTruthy();
+  await user.click(dialog.getByRole('button', { name: 'Save' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Client 1' })).toBeNull();
+  });
+  // Only the next code was sent: her details were not saved again.
+  expect(server.changes).toEqual([
+    { method: 'PUT', path: '/v1/clients/client-1/next-code', body: { code: 'JR010' } },
+  ]);
+  expect(await screen.findByText('JR010')).toBeTruthy();
+
+  // Cleared, the next code follows the highest code on the client's items again.
+  await user.click(screen.getByRole('button', { name: 'Edit client' }));
+  dialog = within(await screen.findByRole('dialog', { name: 'Client 1' }));
+  expect(valueIn(dialog.getByLabelText('Next code'))).toBe('JR010');
+  await user.clear(dialog.getByLabelText('Next code'));
+  await user.click(dialog.getByRole('button', { name: 'Save' }));
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Client 1' })).toBeNull();
+  });
+  expect(server.changes.at(-1)).toEqual({
+    method: 'PUT',
+    path: '/v1/clients/client-1/next-code',
+    body: {},
+  });
+  expect(await screen.findByText('JR003')).toBeTruthy();
+});
+
 test('changing the letters of a client with items says the codes given stay', async () => {
   const user = userEvent.setup();
   await open('/clients/client-1', seeded());

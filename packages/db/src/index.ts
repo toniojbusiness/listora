@@ -16,13 +16,15 @@ export {
   followItemCodes,
   formatClientCode,
   leastUsedClientColor,
+  listingCarriedCode,
   MAX_CLIENT_CODE_NUMBER,
   MAX_CLIENT_NUMBER,
   MAX_CLIENTS,
+  nextClientCodeOffers,
   nextClientCodes,
   parseClientCode,
 } from './client-codes.ts';
-export type { ClientCodeHolder, ClientCodeOwner } from './client-codes.ts';
+export type { ClientCodeHolder, ClientCodeOwner, NextClientCode } from './client-codes.ts';
 export {
   ClientSalesFromError,
   listClientSalesFrom,

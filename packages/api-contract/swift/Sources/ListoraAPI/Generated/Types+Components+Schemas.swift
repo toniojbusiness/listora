@@ -21524,10 +21524,26 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Client/itemCount`.
             public var itemCount: Swift.Int32
-            /// The code this client's next item takes, such as `JR045`.
+            /// The code this client's next item takes, such as `JR045`: the one after the highest code
+            /// on the client's items, or, when the seller set the next code (`nextCodeSet`), the first
+            /// one not in use at or after the code she set. Never a code in use.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/Client/nextCode`.
             public var nextCode: Components.Schemas.ClientCode
+            /// The code the seller set this client's next code to (`setClientNextCode`), such as
+            /// `JR015`. Left out while the next code follows the highest code on the client's items.
+            /// `nextCode` differs from it when that code is in use.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/nextCodeSet`.
+            public var nextCodeSet: Components.Schemas.ClientCode?
+            /// A sentence the app shows as given beside the next code, present when codes in use were
+            /// passed over to reach it: `JR015 to JR020 are already in use, so the next code is JR021.`
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/nextCodeNote`.
+            public var nextCodeNote: Swift.String?
             /// Present and `true` for a client Listora made from a code on the seller's listings
             /// (docs/features/imports.md) that still has only its letters for a name: the app asks
             /// the seller to say who it is. Saving the client under a name of its own ends it.
@@ -21566,7 +21582,9 @@ extension Components {
             ///   - updateCadence:
             ///   - payoutMethod:
             ///   - itemCount: Every item of this client in Listora, sold ones included.
-            ///   - nextCode: The code this client's next item takes, such as `JR045`.
+            ///   - nextCode: The code this client's next item takes, such as `JR045`: the one after the highest code
+            ///   - nextCodeSet: The code the seller set this client's next code to (`setClientNextCode`), such as
+            ///   - nextCodeNote: A sentence the app shows as given beside the next code, present when codes in use were
             ///   - needsDetails: Present and `true` for a client Listora made from a code on the seller's listings
             ///   - salesCountFrom: The day this client's sales count from, in the seller's calendar, when one was set: the
             ///   - salesNote: A sentence the app shows as given on the client's page, present with `salesCountFrom`:
@@ -21584,6 +21602,8 @@ extension Components {
                 payoutMethod: Components.Schemas.ClientPayoutMethod? = nil,
                 itemCount: Swift.Int32,
                 nextCode: Components.Schemas.ClientCode,
+                nextCodeSet: Components.Schemas.ClientCode? = nil,
+                nextCodeNote: Swift.String? = nil,
                 needsDetails: Swift.Bool? = nil,
                 salesCountFrom: Swift.String? = nil,
                 salesNote: Swift.String? = nil,
@@ -21601,6 +21621,8 @@ extension Components {
                 self.payoutMethod = payoutMethod
                 self.itemCount = itemCount
                 self.nextCode = nextCode
+                self.nextCodeSet = nextCodeSet
+                self.nextCodeNote = nextCodeNote
                 self.needsDetails = needsDetails
                 self.salesCountFrom = salesCountFrom
                 self.salesNote = salesNote
@@ -21619,6 +21641,8 @@ extension Components {
                 case payoutMethod
                 case itemCount
                 case nextCode
+                case nextCodeSet
+                case nextCodeNote
                 case needsDetails
                 case salesCountFrom
                 case salesNote
@@ -21980,6 +22004,29 @@ extension Components {
             }
             public enum CodingKeys: String, CodingKey {
                 case data
+            }
+        }
+        /// The next code the seller sets for a client, or nothing to follow the items again.
+        ///
+        /// - Remark: Generated from `#/components/schemas/ClientNextCodeSet`.
+        public struct ClientNextCodeSet: Codable, Hashable, Sendable {
+            /// The code the client's codes go on from, such as `JR015`, as the seller typed it: the
+            /// client's own letters and a number from 1 to 999999, or the number alone (`15`). Small
+            /// letters, a space or dash before the number, and missing or extra leading zeros are
+            /// accepted. Left out: the next code follows the highest code on the client's items again.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ClientNextCodeSet/code`.
+            public var code: Swift.String?
+            /// Creates a new `ClientNextCodeSet`.
+            ///
+            /// - Parameters:
+            ///   - code: The code the client's codes go on from, such as `JR015`, as the seller typed it: the
+            public init(code: Swift.String? = nil) {
+                self.code = code
+            }
+            public enum CodingKeys: String, CodingKey {
+                case code
             }
         }
         /// - Remark: Generated from `#/components/schemas/ItemClientCodeSet`.

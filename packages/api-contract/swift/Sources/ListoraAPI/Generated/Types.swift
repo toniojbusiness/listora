@@ -1923,6 +1923,20 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `DELETE /v1/clients/{clientId}/pickups/{pickupId}`.
     /// - Remark: Generated from `#/paths//v1/clients/{clientId}/pickups/{pickupId}/delete(deleteClientPickup)`.
     func deleteClientPickup(_ input: Operations.DeleteClientPickup.Input) async throws -> Operations.DeleteClientPickup.Output
+    /// Set a client's next code
+    ///
+    /// With `code`: the seller sets the code the client's codes go on from. The client's next
+    /// code is then the first one not in use at or after it, and each code after that the first
+    /// one not in use again, so a code an item has or a listing still carries is never given
+    /// out. Without `code`: the next code follows the highest code on the client's items again,
+    /// as it does for a client whose next code was never set. Nothing of an item changes: no
+    /// item is given, loses, or changes a code. The client comes back with its `nextCode`,
+    /// `nextCodeSet`, and, when codes in use were passed over, `nextCodeNote`.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}/next-code`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/next-code/put(setClientNextCode)`.
+    func setClientNextCode(_ input: Operations.SetClientNextCode.Input) async throws -> Operations.SetClientNextCode.Output
     /// Move items to a client or to the seller's own
     ///
     /// Sorts items: each becomes the named client's, or the seller's own. An item that changes
@@ -5512,6 +5526,30 @@ extension APIProtocol {
         try await deleteClientPickup(Operations.DeleteClientPickup.Input(
             path: path,
             headers: headers
+        ))
+    }
+    /// Set a client's next code
+    ///
+    /// With `code`: the seller sets the code the client's codes go on from. The client's next
+    /// code is then the first one not in use at or after it, and each code after that the first
+    /// one not in use again, so a code an item has or a listing still carries is never given
+    /// out. Without `code`: the next code follows the highest code on the client's items again,
+    /// as it does for a client whose next code was never set. Nothing of an item changes: no
+    /// item is given, loses, or changes a code. The client comes back with its `nextCode`,
+    /// `nextCodeSet`, and, when codes in use were passed over, `nextCodeNote`.
+    ///
+    ///
+    /// - Remark: HTTP `PUT /v1/clients/{clientId}/next-code`.
+    /// - Remark: Generated from `#/paths//v1/clients/{clientId}/next-code/put(setClientNextCode)`.
+    public func setClientNextCode(
+        path: Operations.SetClientNextCode.Input.Path,
+        headers: Operations.SetClientNextCode.Input.Headers = .init(),
+        body: Operations.SetClientNextCode.Input.Body
+    ) async throws -> Operations.SetClientNextCode.Output {
+        try await setClientNextCode(Operations.SetClientNextCode.Input(
+            path: path,
+            headers: headers,
+            body: body
         ))
     }
     /// Move items to a client or to the seller's own

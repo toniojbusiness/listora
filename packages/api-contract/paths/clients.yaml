@@ -379,6 +379,40 @@
         $ref: '../components/responses.yaml#/ValidationFailed'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+/v1/clients/{clientId}/next-code:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ClientId'
+  put:
+    tags: [clients]
+    operationId: setClientNextCode
+    summary: Set a client's next code
+    description: |
+      With `code`: the seller sets the code the client's codes go on from. The client's next
+      code is then the first one not in use at or after it, and each code after that the first
+      one not in use again, so a code an item has or a listing still carries is never given
+      out. Without `code`: the next code follows the highest code on the client's items again,
+      as it does for a client whose next code was never set. Nothing of an item changes: no
+      item is given, loses, or changes a code. The client comes back with its `nextCode`,
+      `nextCodeSet`, and, when codes in use were passed over, `nextCodeNote`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/clients.yaml#/ClientNextCodeSet'
+    responses:
+      '200':
+        description: The client with its next code.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/clients.yaml#/Client'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
 /v1/items/{itemId}/client-code:
   parameters:
     - $ref: '../components/parameters.yaml#/ItemId'

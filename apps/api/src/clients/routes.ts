@@ -9,7 +9,7 @@ import {
   ClientCodeAllocationError,
   clientCodeTaken,
   inTransaction,
-  nextClientCodes,
+  nextClientCodeOffers,
   type ClientColor,
   type DbExecutor,
   type DbTransaction,
@@ -34,6 +34,7 @@ import {
   checkEmail,
   checkLetters,
   checkName,
+  checkNextCode,
   checkPhone,
   checkTypedCode,
   MAX_PAYOUT_HANDLE_LENGTH,
@@ -61,6 +62,7 @@ import {
   MAX_PICKUPS,
   ownershipCounts,
   pickupItemCounts,
+  setClientNextCodeFrom,
   setItemOwner,
   updateClient,
   updatePickup,
@@ -81,7 +83,7 @@ export interface ClientRouteDependencies extends RouteDependencies {
 
 /**
  * Clients (docs/features/clients.md): `listClients`, `createClient`, `getClient`,
- * `replaceClient`, `deleteClient`, `suggestClientCodeLetters`; a client's pickups
+ * `replaceClient`, `deleteClient`, `suggestClientCodeLetters`, `setClientNextCode`; a client's pickups
  * (`listClientPickups`, `createClientPickup`, `replaceClientPickup`, `deleteClientPickup`);
  * sorting items (`setItemsOwner`) and giving a client's item its code (`setItemClientCode`).
  * Every change that touches a client's codes takes that client's row lock first, then its
@@ -100,7 +102,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
         rows.map((row) => row.id),
       ),
       ownershipCounts(db, tenant),
-      nextClientCodes(db, tenant.accountId, rows),
+      nextClientCodeOffers(db, tenant.accountId, rows),
     ]);
     return {
       status: 200,
@@ -146,6 +148,27 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
         ...values,
         details_needed: current.details_needed && values.name === current.name,
       }).catch(translateClientWriteError);
+      return { status: 200, body: await clientWithCount(trx, tenant, row) };
+    }),
+  );
+
+  contractRoute(app, deps, 'setClientNextCode', async ({ tenant, db, params, body }) =>
+    inTransaction(db, async (trx) => {
+      // The client's lock, as every change of its codes takes it: a code being given out under
+      // the next code as it was is on its item before this one is read.
+      const current = await lockClient(trx, tenant, params.clientId);
+      if (!current) throw notFound('Client');
+      let from: number | null = null;
+      if (body.code !== undefined) {
+        const checked = checkNextCode(body.code, current.code_letters);
+        if (!checked.ok) throw validationFailed([{ field: 'code', message: checked.message }]);
+        from = checked.value;
+      }
+      // Only the client's own number changes: no item is given, loses, or changes a code.
+      const row =
+        from === current.next_code_from
+          ? current
+          : await setClientNextCodeFrom(trx, tenant, current.id, from);
       return { status: 200, body: await clientWithCount(trx, tenant, row) };
     }),
   );
@@ -276,7 +299,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
         const row = locked.get(itemId);
         if (!row) continue;
         const before = ownerColumnsOf(row);
-        const after = await movedOwnerColumns(trx, tenant, before, owner, body.assignCodes);
+        const after = await movedOwnerColumns(trx, tenant, row.id, before, owner, body.assignCodes);
         if (sameOwner(before, after)) continue;
         await setItemOwner(trx, tenant, row.id, after).catch((error: unknown) =>
           translateMoveError(
@@ -349,7 +372,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
 async function clientWithCount(db: DbExecutor, tenant: Tenant, row: ClientRow) {
   const [counts, nextCodes] = await Promise.all([
     clientItemCounts(db, tenant, [row.id]),
-    nextClientCodes(db, tenant.accountId, [row]),
+    nextClientCodeOffers(db, tenant.accountId, [row]),
   ]);
   return clientView(row, counts.get(row.id) ?? 0, nextCodes.get(row.id));
 }
@@ -510,11 +533,13 @@ function sameOwner(a: OwnerColumns, b: OwnerColumns): boolean {
  * Whose the item is after a move. To the seller's own, or to another client: the code, pickup,
  * and returned date it had from its former client go. Within its client: it keeps its code and
  * returned date, and takes the named pickup when one is named. With `assignCodes`, an item left
- * without a code takes the client's next one.
+ * without a code takes the code its own listing carries, or else the client's next one
+ * (`allocateClientCode`).
  */
 async function movedOwnerColumns(
   trx: DbTransaction,
   tenant: Tenant,
+  itemId: string,
   before: OwnerColumns,
   owner: ResolvedOwner,
   assignCodes: boolean,
@@ -535,7 +560,7 @@ async function movedOwnerColumns(
     client_id: owner.client.id,
     client_code:
       code === null && assignCodes
-        ? await allocateClientCode(trx, tenant.accountId, owner.client.id).catch(
+        ? await allocateClientCode(trx, tenant.accountId, owner.client.id, itemId).catch(
             translateCodeWriteError,
           )
         : code,
@@ -546,7 +571,8 @@ async function movedOwnerColumns(
 
 /**
  * The code a client's item is to have: the one the seller typed, checked and not on another
- * item, or else the one it has, or else the client's next.
+ * item, or else the one it has, or else the one its own listing carries, or else the client's
+ * next (`allocateClientCode`).
  */
 async function codeFor(
   trx: DbTransaction,
@@ -558,7 +584,9 @@ async function codeFor(
   if (typed === undefined) {
     return (
       item.client_code ??
-      (await allocateClientCode(trx, tenant.accountId, client.id).catch(translateCodeWriteError))
+      (await allocateClientCode(trx, tenant.accountId, client.id, item.id).catch(
+        translateCodeWriteError,
+      ))
     );
   }
   const checked = checkTypedCode(typed, client.code_letters);

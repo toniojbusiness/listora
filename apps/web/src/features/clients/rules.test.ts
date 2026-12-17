@@ -4,6 +4,7 @@ import {
   checkEmail,
   checkLetters,
   checkName,
+  checkNextCode,
   checkPayout,
   checkPhone,
   checkTypedCode,
@@ -100,4 +101,16 @@ test('counts are said in words', () => {
   expect(countOf(1, 'item')).toBe('1 item');
   expect(countOf(0, 'item')).toBe('0 items');
   expect(countOf(6, 'client')).toBe('6 clients');
+});
+
+test("a next code is a code in the client's letters or the number alone, and empty follows the items", () => {
+  expect(valueOf(checkNextCode('jr 15', 'JR'))).toBe('JR015');
+  expect(valueOf(checkNextCode(' 15 ', 'JR'))).toBe('JR015');
+  expect(valueOf(checkNextCode('1000', 'JR'))).toBe('JR1000');
+  expect(checkNextCode('   ', 'JR')).toEqual({ ok: true, value: undefined });
+  expect(messageOf(checkNextCode('SP015', 'JR'))).toBe(
+    "This client's codes start with JR, such as JR044.",
+  );
+  expect(messageOf(checkNextCode('0', 'JR'))).toBe('Use a number from 1 to 999999, such as JR044.');
+  expect(messageOf(checkNextCode('soon', 'JR'))).toBe('Type letters and a number, such as JR044.');
 });
