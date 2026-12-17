@@ -290,7 +290,9 @@ iPhone, and later the web.
   it asks for the day (today to start with, never later) and an optional note, and sends the
   total as shown, so a statement that changed meanwhile is refused, read again, and shows its
   new total. A retry of the same payment reuses its Idempotency-Key. A paid statement shows how
-  and when it was paid and offers "Undo payout", which asks first. A line opens its sale.
+  and when it was paid and offers "Edit day or note" (`PayoutEditSheet`: the amount is shown and
+  stays as it was paid, and only the day or the note that differs is sent, an emptied note
+  removing it) and "Undo payout", which asks first. A line opens its sale.
 - **A client's page** (the `money` section of `ClientPageSections`): for one client, what they
   are owed now and their statements, newest first; for "Everyone", this month's owed total and
   take-home with the way to Money; nothing for the seller's own and unsorted items.

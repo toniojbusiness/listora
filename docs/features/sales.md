@@ -364,9 +364,17 @@ of its latest sale that stands.
   a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
   and ROI, "How Listora found it" (which check saw the sale, where and when, and each delist's
   result and when it settled; [activity.md](activity.md)), and the actions the sale allows
-  (cancel and return ask first). What it sold for, the day, and the shop are read only in the
-  app until its screens use `correctSale` ([Correcting a sale](#correcting-a-sale)); until then
-  the screen says under the money that they can't be changed there.
+  (cancel and return ask first). **Edit**, in the top bar of a sale that stands and was read
+  from the server, opens the sale's figures to correct ([Correcting a sale](#correcting-a-sale),
+  `SaleEditModel`, `SaleEditView`): what each item sold for (one field each for a bundle), the
+  shipping the buyer paid, the day (the time of day stays the sale's), the fees as one amount
+  with a line saying whose they are now (Listora's estimate, the shop's, or hers), the label
+  cost, and, on a sale she marked sold herself, where it sold; a sale Listora read from a shop
+  says where it sold stays. It opens as the sale is, Save is off until something differs, and
+  only what she changed is sent. It says that only Listora's record changes. A sale on a paid
+  statement is answered with the server's sentence about the difference, asked in the typed
+  confirmation; the same Save then carries the word. Under the money the screen says whose the
+  figures are: "Depop reported what it sold for and the day. You corrected the fees."
 - **Sales tab.** All your sales on a price tag (Hang Tag, [design.md](design.md)): the total
   across every marketplace in Fraunces, how many sales and items since when, and each marketplace
   on the tag's string, a bead each with its own sales and revenue (a marketplace without a sale
@@ -383,7 +391,9 @@ of its latest sale that stands.
 Nothing needs a credential. The fake eBay serves the Finances API's `getTransactions` (13.6% of
 the item price and shipping plus the per-order fee), and the fake Depop the order fee breakdown.
 The local stack's control endpoint seeds an item live on eBay (`POST /items/listed`), which
-`SaleFlowUITests` marks sold on Depop, cancels, and relists on eBay. The fake Depop site sells
+`SaleFlowUITests` marks sold on Depop, cancels, and relists on eBay; `SaleCorrectionUITests`
+corrects the fees of a client's sale that is already on a paid statement, with the typed word,
+and then the paid statement's note. The fake Depop site sells
 listings with Depop's own receipts (an accepted offer, a bundle, shipped or not, canceled) and
 lets the seller mark one as sold elsewhere (`FakeDepopSite.sell`, `sellBundle`, `markAsSold`).
 
