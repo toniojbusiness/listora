@@ -13,7 +13,8 @@
  * - **One garment stays one item**: a listing joins the item with its code (the one she typed,
  *   or the one its Depop listing carries) or with the same title and photo; she is asked where
  *   Listora must not decide (a listing still up for an item that sold, a past sale of an item
- *   still for sale); nothing is ever made twice, and nothing she set on an item changes.
+ *   still for sale, by its code or by its looks); nothing is ever made twice, and nothing she
+ *   set on an item changes.
  * - **Every photo** of a listing comes in, and a sold item made from an order that showed only
  *   the cover gets the rest from its listing's own record.
  * - **Sold listings and past sales**: her sales history comes in as sold items, and a new sale
@@ -405,13 +406,14 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
 
   it('joins her Vinted listings to the items she has, asks where it must, brings in what is new with every photo, and writes to neither shop', async () => {
     // Her Depop shop as she built it by hand: a jacket and a scarf for two clients, boots of
-    // her own, a blouse, and a rain coat that sold there a month ago.
+    // her own, a blouse, a plaid skirt of her own, and a rain coat that sold there a month ago.
     const onDepop = (description: string, priceCents: number, photo: string) =>
       depop.seed({ seller: name, description, priceCents, photos: [photo] });
     onDepop('Denim jacket\nLight wash, barely worn.\n\nJR001\n\n#denim', 4500, 'j.jpg');
     onDepop('Wool scarf\nSoft and warm.\n\n#wool #scarf\n\nTW002', 1800, 's.jpg');
     onDepop('Leather boots\nResoled once.', 6000, 'b.jpg');
     onDepop('Silk blouse\nNever worn.\n\nJR004', 3200, 'bl.jpg');
+    onDepop('Plaid skirt\nWool blend.', 3000, 'ps.jpg');
     const coat = onDepop('Rain coat\nWaterproof.\n\nJR006', 5400, 'c.jpg');
     depop.sell(coat, new Date(Date.now() - 30 * DAY));
     depop.purchaseStatus(coat, 'shipped');
@@ -437,6 +439,7 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
     expect(await shape()).toEqual([
       ['Denim jacket', 'listed', 'client', 'JR', 'JR001'],
       ['Leather boots', 'listed', 'own', null, null],
+      ['Plaid skirt', 'listed', 'own', null, null],
       ['Rain coat', 'shipped', 'client', 'JR', 'JR006'],
       ['Silk blouse', 'listed', 'client', 'JR', 'JR004'],
       ['Wool scarf', 'listed', 'client', 'TW', null],
@@ -446,8 +449,9 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
 
     // Her Vinted wardrobe, newest first: the jacket and the scarf again under the same codes,
     // the boots with the same title and photo, the rain coat (still up there), a skirt of a
-    // client's and a tote of her own that are only on Vinted, a hat she hid, and a draft. Two
-    // sold there: the blouse three weeks ago, and a tee two months ago that Listora never had.
+    // client's and a tote of her own that are only on Vinted, a hat she hid, and a draft. Three
+    // sold there: the blouse three weeks ago, the plaid skirt ten days ago (with no code: only
+    // its title and photo say it is hers), and a tee two months ago that Listora never had.
     vinted.items = [
       onVinted('8001', 'Jean jacket light blue', 'A wardrobe favorite.\n\nJR001', 4800, [
         'vj1',
@@ -469,6 +473,7 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
       onVinted('8010', 'Vintage band tee', 'Soft cotton.', 2200, ['ve1', 've2', 've3'], {
         state: 'sold',
       }),
+      onVinted('8011', 'Plaid skirt', 'Wool blend.', 3100, ['ps', 'vp2'], { state: 'sold' }),
     ];
     vinted.orders = [
       {
@@ -487,6 +492,14 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
         priceCents: 2000,
         title: 'Vintage band tee',
       },
+      {
+        id: '9004',
+        paidAt: new Date(Date.now() - 10 * DAY),
+        state: 'completed',
+        itemIds: ['8011'],
+        priceCents: 2900,
+        title: 'Plaid skirt',
+      },
     ];
     // An order shows only the cover of what sold in it; the listing's own record shows all.
     vinted.ordersShowCoverOnly = true;
@@ -504,12 +517,15 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
 
     // The jacket and the scarf joined their items by code (the scarf by the code its Depop
     // listing carries) and the boots by their title and photo; the skirt and the tote are new;
-    // and Listora asks about the two it must not decide: the rain coat's listing (its item
-    // sold) and the blouse's past sale (its item is still for sale on Depop).
-    expect(first).toMatchObject({ imported: 2, merged: 3, needs_you: 2, failed: 0 });
+    // and Listora asks about the three it must not decide: the rain coat's listing (its item
+    // sold), the blouse's past sale (its item is still for sale on Depop), and the plaid
+    // skirt's past sale, which carries no code and looks like the skirt she has: no second,
+    // sold skirt is made of it.
+    expect(first).toMatchObject({ imported: 2, merged: 3, needs_you: 3, failed: 0 });
     expect(importWords(first).summary).toBe(
-      'From Vinted: 2 new items, 3 joined to items you have, 2 need your answer',
+      'From Vinted: 2 new items, 3 joined to items you have, 3 need your answer',
     );
+    expect((await items()).filter((item) => item.title === 'Plaid skirt')).toHaveLength(1);
     expect((await questions(first.id)).map((question) => question.sale_event_id !== null)).toEqual(
       expect.arrayContaining([true, false]),
     );
@@ -520,6 +536,7 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
       { title: 'Denim jacket', marketplace: 'vinted', status: 'active' },
       { title: 'Leather boots', marketplace: 'depop', status: 'active' },
       { title: 'Leather boots', marketplace: 'vinted', status: 'active' },
+      { title: 'Plaid skirt', marketplace: 'depop', status: 'active' },
       { title: 'Rain coat', marketplace: 'depop', status: 'sold' },
       { title: 'Silk blouse', marketplace: 'depop', status: 'active' },
       { title: 'Vintage band tee', marketplace: 'vinted', status: 'sold' },
@@ -556,7 +573,8 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
     expect(await photoCount('Canvas tote bag')).toBe(3);
     await until(quiet, (done) => done, 'the photos');
 
-    // Her past sales: the tee's, as a sold item of its own; no sale of the blouse yet.
+    // Her past sales: the tee's, as a sold item of its own; no sale of the blouse or of the
+    // plaid skirt yet.
     expect(await sales()).toEqual([
       {
         title: 'Rain coat',
@@ -572,41 +590,55 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
       },
     ]);
 
-    // "It is that item", twice.
+    // "It is that item", three times.
     const open = await questions(first.id);
-    expect(open).toHaveLength(2);
+    expect(open).toHaveLength(3);
     for (const question of open) {
       const [candidate] = question.candidates as { itemId: string }[];
       await answerImportQuestion(
         db,
         { accountId, userId, importId: first.id, entryId: question.id },
         { answer: 'same_item', itemId: candidate?.itemId ?? '' },
+        // Answered in a row here; the pace of answers has its own test.
+        0,
       );
     }
     await until(
       async () => ({ sales: await sales(), quiet: await quiet() }),
-      (state) => state.sales.length === 3 && state.quiet,
-      'the blouse sale',
+      (state) => state.sales.length === 4 && state.quiet,
+      'the blouse and the skirt sales',
     );
     // The blouse is sold with its Vinted sale, at what the buyer paid; the rain coat's Vinted
-    // listing is on the coat. Still eight items, and nothing she set on one changed.
+    // listing is on the coat; the plaid skirt is sold with its Vinted sale too, on the one
+    // skirt she has. Still nine items, and nothing she set on one changed.
     expect((await sales()).find((sale) => sale.title === 'Silk blouse')).toEqual({
       title: 'Silk blouse',
       marketplace: 'vinted',
       detection_source: 'history',
       sale_price_cents: 3400,
     });
+    expect((await sales()).filter((sale) => sale.title === 'Plaid skirt')).toEqual([
+      {
+        title: 'Plaid skirt',
+        marketplace: 'vinted',
+        detection_source: 'history',
+        sale_price_cents: 2900,
+      },
+    ]);
     expect(
       (await listings()).filter((listing) =>
-        ['Rain coat', 'Silk blouse'].includes(listing.title ?? ''),
+        ['Plaid skirt', 'Rain coat', 'Silk blouse'].includes(listing.title ?? ''),
       ),
     ).toEqual([
+      // Her answers end nothing on a shop: each Depop listing is still for sale.
+      { title: 'Plaid skirt', marketplace: 'depop', status: 'active' },
+      { title: 'Plaid skirt', marketplace: 'vinted', status: 'sold' },
       { title: 'Rain coat', marketplace: 'depop', status: 'sold' },
       { title: 'Rain coat', marketplace: 'vinted', status: 'active' },
       { title: 'Silk blouse', marketplace: 'depop', status: 'active' },
       { title: 'Silk blouse', marketplace: 'vinted', status: 'sold' },
     ]);
-    expect(await items()).toHaveLength(8);
+    expect(await items()).toHaveLength(9);
     const sorted = await setup();
     expect(sorted.filter((item) => !made.includes(item.title ?? ''))).toEqual(before);
     // Nothing was queued to change a shop: Vinted is only read, so a sale found there ends
@@ -640,7 +672,7 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
       detection_source: 'poll',
       sale_price_cents: 4700,
     });
-    expect(await items()).toHaveLength(8);
+    expect(await items()).toHaveLength(9);
     expect((await setup()).filter((item) => !made.includes(item.title ?? ''))).toEqual(before);
     expect(await clients()).toEqual(clientsBefore);
     // Vinted is only read here, so its sale ends nothing by itself: the jacket's Depop listing
@@ -678,6 +710,7 @@ describe('her Vinted wardrobe into the items she has (processes, the fake Depop 
       ['8008', 'draft', 100],
       ['8009', 'sold', 3500],
       ['8010', 'sold', 2200],
+      ['8011', 'sold', 3100],
     ]);
   }, 420_000);
 });

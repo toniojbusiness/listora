@@ -4,7 +4,9 @@
  * (`recordSaleOrder` with `soldItemMaker`), becomes a sold item made from the sold listing (its
  * photos from a local stand-in for the marketplace's image CDN, its details, and the listing on
  * its marketplace, sold), and the sale is recorded on it once. Without the listing, the order
- * line's title makes it; without either, nothing is recorded. It never joins an item Listora has.
+ * line's title makes it; without either, nothing is recorded. It never joins an item Listora has
+ * by itself, and one that looks like an item she has waits for her answer instead of becoming a
+ * second item.
  */
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -317,12 +319,12 @@ describe('sold items for the sales history (real Postgres, a local image CDN)', 
     expect(ignored.result).toBe('ignored');
   });
 
-  it('never joins an item Listora has, even one that looks the same', async () => {
+  it('never joins an item Listora has by itself, and makes no second item of one that looks the same: the sale waits for her', async () => {
     const own = await createInventoryItem(db, accountId, {
       title: 'Denim jacket',
       brand: 'Levi’s',
     });
-    await recordOrder({
+    const event = await recordOrder({
       externalOrderId: '9100004',
       soldAt: new Date(Date.now() - DAY),
       items: [
@@ -335,14 +337,22 @@ describe('sold items for the sales history (real Postgres, a local image CDN)', 
         },
       ],
     });
-    const [sold] = await sales();
-    expect(sold?.item_id).not.toBe(own.id);
-    const untouched = await db
+    // The same title as her item: only she knows whether it is that garment. No sale is
+    // recorded, no item is made, and hers is as it was, until she has answered (the question
+    // is put with the shop's next import: one-garment.int.test.ts).
+    expect(await sales()).toEqual([]);
+    const items = await db
       .selectFrom('inventory_item')
-      .select('status')
-      .where('id', '=', own.id)
+      .select(['id', 'status'])
+      .where('account_id', '=', accountId)
+      .execute();
+    expect(items).toEqual([{ id: own.id, status: 'draft' }]);
+    const waiting = await db
+      .selectFrom('inbound_event')
+      .select(['processed_at', 'result'])
+      .where('id', '=', event)
       .executeTakeFirstOrThrow();
-    expect(untouched.status).toBe('draft');
+    expect(waiting).toEqual({ processed_at: null, result: null });
   });
 
   it("records the sale without photos when the marketplace's image CDN doesn't give them", async () => {
