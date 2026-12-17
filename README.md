@@ -371,15 +371,16 @@ change detection fails. When a build starts reading a new file, add it to its fi
 
 Which jobs do real work, by change:
 
-| Change on a pull request                  | Real work                                           |
-| ----------------------------------------- | --------------------------------------------------- |
-| iOS only (`apps/ios/**`)                  | changes, backend, iOS lint, build, and unit tests   |
-| Backend only (`apps/api/src/**`)          | changes, backend                                    |
-| Backend with a change to the API contract | changes, backend, web, image (the bundled contract) |
-| Web only (`apps/web/**`)                  | changes, backend, web                               |
-| Infra (`infra/**`, `Dockerfile`)          | changes, backend, image                             |
-| Docs only                                 | changes, backend                                    |
-| Draft pull request                        | nothing until ready for review                      |
+| Change on a pull request                  | Real work                                         |
+| ----------------------------------------- | ------------------------------------------------- |
+| iOS only (`apps/ios/**`)                  | changes, backend, iOS lint, build, and unit tests |
+| Backend only (`apps/api/src/**`)          | changes, backend                                  |
+| Backend with a change to the API contract | changes, backend, image (the bundled contract)    |
+| Backend that rebuilds the phone runtime   | changes, backend                                  |
+| Web only (`apps/web/**`)                  | changes, backend, web                             |
+| Infra (`infra/**`, `Dockerfile`)          | changes, backend, image                           |
+| Docs only                                 | changes, backend                                  |
+| Draft pull request                        | nothing until ready for review                    |
 
 A backend-only pull request has its result in about 10 minutes (the longer integration shard;
 December 2026), all of it on Linux runners, which never queue. A push to `main` adds the web
