@@ -138,6 +138,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   shop keeps the photos it has there, which is so: a listing takes the item's photos only when
   it is posted, changed, or put back for sale. The item's only photo has no choices: an item
   keeps at least one. Adding a photo to a saved item is not here yet.
+
 - **Item screen**: photos, title, SKU, status, list price; one row per marketplace (eBay, Depop,
   Poshmark, Mercari) with the listing's `statusDisplay`, how Listora works with that marketplace
   ("Listora does it for you through eBay", "... in your linked Poshmark account", or "You finish
