@@ -882,7 +882,7 @@ Migration `20261216215318_import_doubles` ([Second copies](#second-copies)):
   other entry, and again once she has answered). A second copy she deletes takes its open
   questions with it.
 
-Migration `20261216222746_listing_photo_reads`: `marketplace_listing.photos_read_at` (when the
+Migration `20261217011654_listing_photo_reads`: `marketplace_listing.photos_read_at` (when the
 listing's own page was read for its item's photos) and `photos_tried_at` (when such a read last
 failed to get the page); `phone_work.purpose` gains `listing_photos`, one per connection.
 
