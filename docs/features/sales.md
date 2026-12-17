@@ -374,7 +374,10 @@ of its latest sale that stands.
   only what she changed is sent. It says that only Listora's record changes. A sale on a paid
   statement is answered with the server's sentence about the difference, asked in the typed
   confirmation; the same Save then carries the word. Under the money the screen says whose the
-  figures are: "Depop reported what it sold for and the day. You corrected the fees."
+  figures are: "Depop reported what it sold for and the day. You corrected the fees."; a fee
+  she corrected reads "Corrected by you" where a shop's reads "From Depop"; and once a figure
+  was corrected a History section lists the sale's changes in the server's words, with when,
+  newest first (`SaleHistorySection`, the `item` entries of `getSaleExplanation`).
 - **Sales tab.** All your sales on a price tag (Hang Tag, [design.md](design.md)): the total
   across every marketplace in Fraunces, how many sales and items since when, and each marketplace
   on the tag's string, a bead each with its own sales and revenue (a marketplace without a sale
