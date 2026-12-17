@@ -5,9 +5,13 @@
  *
  * **The next code** of a client is the code after the highest one its items have, whatever
  * became of those items (for sale, sold, shipped, archived, given back). It is worked out from
- * the items each time and stored nowhere, so it cannot run ahead of them: a code that leaves
- * its item (the item moved to another owner, deleted, or given another code) is the next code
- * again when it was the highest. A code already in use is never offered (`nextClientCodes`).
+ * the items each time, so it cannot run ahead of them: a code that leaves its item (the item
+ * moved to another owner, deleted, or given another code) is the next code again when it was
+ * the highest. A code already in use is never offered (`nextClientCodes`).
+ *
+ * **A next code the seller set** (`client.next_code_from`, `setClientNextCode` in the API) is
+ * where the client's codes go on from instead: the next code is the first one not in use at or
+ * after the number she set, and stays so until she sets another or takes it away.
  *
  * Every function that gives out a code takes the client's row lock first, so the codes of one
  * client are handed out one after another: unique, and gapless unless the seller types a code
@@ -99,10 +103,27 @@ export async function allocateClientNumber(trx: DbTransaction, accountId: string
   return allocated.next_number - 1;
 }
 
-/** A client as its next code is worked out: its id and the letters its codes start with. */
+/**
+ * A client as its next code is worked out: its id, the letters its codes start with, and the
+ * number the seller set its next code to, when she set one.
+ */
 export interface ClientCodeOwner {
   id: string;
   code_letters: string;
+  next_code_from?: number | null;
+}
+
+/** A client's next code, and how it came about. */
+export interface NextClientCode {
+  /** The code the client's next item takes; none once the client's numbers are used up. */
+  code: string | undefined;
+  /**
+   * The number the search for it began at: the one the seller set, or else the one after the
+   * highest on the client's items.
+   */
+  from: number;
+  /** Whether `from` is a number the seller set. */
+  set: boolean;
 }
 
 /** How many codes in a row are looked at for one that is free, after the first was in use. */
@@ -111,14 +132,16 @@ const FREE_CODE_WINDOW = 64;
 /**
  * Each client's next code, by client id: the client's letters and the number after the highest
  * one on its items' codes (`001` for a client whose items have none), under whatever letters
- * those codes were given. A client whose numbers are used up has no entry.
+ * those codes were given; or, for a client whose next code the seller set (`next_code_from`),
+ * the client's letters and that number. A client whose numbers are used up has no entry.
  *
  * A code already in use is passed over, so the code offered is always one the client's next
- * item can take. In use is a code an item of the account has (typed under letters the client
- * had before, or by a client who had these letters before), and a code a listing still carries
- * as its reference (`marketplace_listing.external_sku`): a listing posted under a code keeps
- * that line on the marketplace after its item lost the code, and the scripts find the listing
- * again by it (docs/features/clients.md, "The code in a listing").
+ * item can take: the first one free at or after that number. In use is a code an item of the
+ * account has (the client's own, one typed under letters the client had before, or one of a
+ * client who had these letters before), and a code a listing still carries as its reference
+ * (`marketplace_listing.external_sku`): a listing posted under a code keeps that line on the
+ * marketplace after its item lost the code, and the scripts find the listing again by it
+ * (docs/features/clients.md, "The code in a listing").
  *
  * What the client's page shows and what `allocateClientCode` gives out are both this, so they
  * never differ.
@@ -129,24 +152,49 @@ export async function nextClientCodes(
   clients: readonly ClientCodeOwner[],
 ): Promise<Map<string, string>> {
   const next = new Map<string, string>();
+  for (const [id, offer] of await nextClientCodeOffers(executor, accountId, clients)) {
+    if (offer.code !== undefined) next.set(id, offer.code);
+  }
+  return next;
+}
+
+/** `nextClientCodes` with where each search began, for the words a client's page says of it. */
+export async function nextClientCodeOffers(
+  executor: DbExecutor,
+  accountId: string,
+  clients: readonly ClientCodeOwner[],
+): Promise<Map<string, NextClientCode>> {
+  const next = new Map<string, NextClientCode>();
   if (clients.length === 0) return next;
-  const highest = await executor
-    .selectFrom('inventory_item')
-    .select([
-      'client_id',
-      sql<number>`max(substring(client_code from '[0-9]+$')::integer)`.as('number'),
-    ])
-    .where('account_id', '=', accountId)
-    .where(
-      'client_id',
-      'in',
-      clients.map((client) => client.id),
-    )
-    .where('client_code', 'is not', null)
-    .groupBy('client_id')
-    .execute();
+  // The highest code is only read for the clients whose next code follows it.
+  const following = clients.filter((client) => (client.next_code_from ?? null) === null);
+  const highest =
+    following.length === 0
+      ? []
+      : await executor
+          .selectFrom('inventory_item')
+          .select([
+            'client_id',
+            sql<number>`max(substring(client_code from '[0-9]+$')::integer)`.as('number'),
+          ])
+          .where('account_id', '=', accountId)
+          .where(
+            'client_id',
+            'in',
+            following.map((client) => client.id),
+          )
+          .where('client_code', 'is not', null)
+          .groupBy('client_id')
+          .execute();
   const after = new Map(highest.map((row) => [row.client_id, row.number + 1]));
-  let waiting = clients.map((client) => ({ client, from: after.get(client.id) ?? 1 }));
+  const began = new Map(
+    clients.map((client) => {
+      const set = client.next_code_from ?? null;
+      return [client.id, { from: set ?? after.get(client.id) ?? 1, set: set !== null }];
+    }),
+  );
+  for (const [id, start] of began) next.set(id, { code: undefined, ...start });
+  let waiting = clients.map((client) => ({ client, from: began.get(client.id)?.from ?? 1 }));
   // One code each at first, which is nearly always free; then a run of them at a time.
   for (let window = 1; waiting.length > 0; window = FREE_CODE_WINDOW) {
     const offered = waiting.map(({ client, from }) => ({
@@ -165,7 +213,8 @@ export async function nextClientCodes(
     waiting = [];
     for (const { client, from, codes } of offered) {
       const free = codes.find((code) => !inUse.has(code));
-      if (free !== undefined) next.set(client.id, free);
+      const start = began.get(client.id);
+      if (free !== undefined && start !== undefined) next.set(client.id, { code: free, ...start });
       // None of them is free: on to the run after, unless the numbers end here.
       else if (codes.length === window) waiting.push({ client, from: from + window });
     }
@@ -357,21 +406,32 @@ export async function clientCodeHolders(
  * allocated: the client's row stays locked until that transaction ends, which serializes the
  * client's codes, and the code is given out again only if it never reaches an item (a
  * rollback).
+ *
+ * For an item Listora already has (`itemId`), the code is first the one its own listing
+ * carries: a listing of the item whose reference is a code in the client's letters that no
+ * item has (`listingCarriedCode`). That garment already goes by that code on the marketplace,
+ * so the item takes it and not a new one, and the code is no longer one nothing in Listora
+ * shows.
  */
 export async function allocateClientCode(
   trx: DbTransaction,
   accountId: string,
   clientId: string,
+  itemId?: string,
 ): Promise<string> {
   const client = await trx
     .selectFrom('client')
-    .select(['id', 'code_letters'])
+    .select(['id', 'code_letters', 'next_code_from'])
     .where('account_id', '=', accountId)
     .where('id', '=', clientId)
     .forUpdate()
     .executeTakeFirst();
   if (client === undefined) {
     throw new ClientCodeAllocationError(`Client ${clientId} does not exist`);
+  }
+  if (itemId !== undefined) {
+    const carried = await listingCarriedCode(trx, accountId, client, itemId);
+    if (carried !== undefined) return carried;
   }
   const code = (await nextClientCodes(trx, accountId, [client])).get(client.id);
   if (code === undefined) {
@@ -380,6 +440,41 @@ export async function allocateClientCode(
     );
   }
   return code;
+}
+
+/**
+ * The code the item's own listings carry as their reference, when it is one code in the
+ * client's letters and no item of the account has it. Two listings of the item that carry
+ * different such codes name none.
+ */
+export async function listingCarriedCode(
+  executor: DbExecutor,
+  accountId: string,
+  client: ClientCodeOwner,
+  itemId: string,
+): Promise<string | undefined> {
+  const carried = await executor
+    .selectFrom('marketplace_listing')
+    .select('external_sku')
+    .distinct()
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', itemId)
+    .where('external_sku', 'is not', null)
+    .execute();
+  const codes = carried.flatMap((row) =>
+    row.external_sku !== null && parseClientCode(row.external_sku)?.letters === client.code_letters
+      ? [row.external_sku]
+      : [],
+  );
+  const [code] = codes;
+  if (code === undefined || codes.length > 1) return undefined;
+  const holder = await executor
+    .selectFrom('inventory_item')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('client_code', '=', code)
+    .executeTakeFirst();
+  return holder === undefined ? code : undefined;
 }
 
 /** Whether an item of the account already has this code. */

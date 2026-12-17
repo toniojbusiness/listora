@@ -2,8 +2,10 @@ import type { Client, ClientPickup, ItemClient, ItemPickup } from '@listora/api-
 import {
   formatClientCode,
   MAX_CLIENT_CODE_NUMBER,
+  parseClientCode,
   type DbExecutor,
   type InventoryItem,
+  type NextClientCode,
 } from '@listora/db';
 
 import type { Tenant } from '../tenancy.ts';
@@ -16,13 +18,14 @@ import {
 
 /**
  * The contract's `Client` for a row, how many items it has, and the code its next item takes
- * (`nextClientCodes`; none once the client's numbers are used up).
+ * (`nextClientCodeOffers`; no code once the client's numbers are used up).
  */
 export function clientView(
   row: ClientRow,
   itemCount: number,
-  nextCode: string | undefined,
+  next: NextClientCode | undefined,
 ): Client {
+  const note = next === undefined ? undefined : nextCodeNote(row.code_letters, next);
   return {
     id: row.id,
     number: row.number,
@@ -41,10 +44,13 @@ export function clientView(
           },
         }),
     itemCount,
-    // The code after the highest one the client's items have, which is the one the allocator
-    // gives out. A client whose numbers are used up has none to offer; the contract needs a
-    // code, so it shows the last one.
-    nextCode: nextCode ?? formatClientCode(row.code_letters, MAX_CLIENT_CODE_NUMBER),
+    // The code the allocator gives out next. A client whose numbers are used up has none to
+    // offer; the contract needs a code, so it shows the last one.
+    nextCode: next?.code ?? formatClientCode(row.code_letters, MAX_CLIENT_CODE_NUMBER),
+    ...(row.next_code_from === null
+      ? {}
+      : { nextCodeSet: formatClientCode(row.code_letters, row.next_code_from) }),
+    ...(note === undefined ? {} : { nextCodeNote: note }),
     ...(row.details_needed ? { needsDetails: true } : {}),
     ...(row.sales_count_from_day === null
       ? {}
@@ -55,6 +61,21 @@ export function clientView(
     createdAt: row.created_at.toISOString(),
     updatedAt: row.updated_at.toISOString(),
   };
+}
+
+/**
+ * What a client's page says beside a next code that is not the first one looked at: the codes
+ * from there up to it are all in use (on an item, or still carried by a listing), so they were
+ * passed over. Nothing to say when the first code was free.
+ */
+export function nextCodeNote(letters: string, next: NextClientCode): string | undefined {
+  const number = next.code === undefined ? undefined : parseClientCode(next.code)?.number;
+  if (next.code === undefined || number === undefined || number <= next.from) return undefined;
+  const first = formatClientCode(letters, next.from);
+  const last = formatClientCode(letters, number - 1);
+  return first === last
+    ? `${first} is already in use, so the next code is ${next.code}.`
+    : `${first} to ${last} are already in use, so the next code is ${next.code}.`;
 }
 
 const LONG_DAY = new Intl.DateTimeFormat('en-US', {

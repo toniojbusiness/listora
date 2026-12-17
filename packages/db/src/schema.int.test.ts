@@ -1024,6 +1024,7 @@ const COLUMNS = {
     'details_needed',
     'sales_count_from',
     'sales_count_from_day',
+    'next_code_from',
   ],
   client_pickup: ['id', 'account_id', 'client_id', 'picked_up_on', 'created_at', 'updated_at'],
   client_agreement_page: [

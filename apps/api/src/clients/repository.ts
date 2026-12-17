@@ -128,6 +128,25 @@ export async function updateClient(
     .executeTakeFirstOrThrow();
 }
 
+/**
+ * Sets the number the client's next code goes on from, or takes it away (`null`), so that the
+ * next code follows the client's items again. Nothing else of the client changes.
+ */
+export async function setClientNextCodeFrom(
+  trx: DbTransaction,
+  tenant: Tenant,
+  clientId: string,
+  from: number | null,
+): Promise<ClientRow> {
+  return trx
+    .updateTable('client')
+    .set({ next_code_from: from })
+    .where('account_id', '=', tenant.accountId)
+    .where('id', '=', clientId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
 /** Deletes the client with its pickups (foreign-key cascade); the caller checked it has no items. */
 export async function deleteClient(
   trx: DbTransaction,
