@@ -3,7 +3,8 @@ import XCTest
 /// The photos of a saved item in Edit, against the real API of the local stack: the stack seeds
 /// a ready item with two processed photos. The second is made the cover, which the server then
 /// has first; one is removed after the typed word, which the server then no longer has; and the
-/// only photo left offers no way to remove it.
+/// only photo left offers no way to remove it. Photos are added from the library (the bundled
+/// fixture photos stand in for the picker), which the server then has after the two.
 @MainActor
 final class ItemPhotosUITests: XCTestCase {
     private let app = XCUIApplication()
@@ -58,13 +59,57 @@ final class ItemPhotosUITests: XCTestCase {
         try require(only.firstMatch.waitForExistence(timeout: 15), "the item's screen does not show one photo")
     }
 
-    private func launch(signedInTo stack: E2EStack) {
+    func testPhotosFromTheLibraryAreAddedAfterTheOnesTheItemHas() async throws {
+        let stack = try E2EStack.fromEnvironment()
+        let item = try await stack.seedReadyItem()
+        let seeded = try await stack.photoIDs(ofItem: item.id)
+        let fixtures = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "Fixtures", withExtension: nil))
+        launch(signedInTo: stack, fixturePhotos: fixtures.path(percentEncoded: false))
+        let row = app.buttons["inventory.row.\(item.sku)"]
+        try require(row.waitForExistence(timeout: 15), "the seeded item is not in the inventory")
+        row.tap()
+        let edit = app.buttons["item.edit"]
+        try require(edit.waitForExistence(timeout: 15), "the item screen offers no Edit")
+        edit.tap()
+        let add = app.buttons["itemEdit.photos.add"]
+        try require(add.waitForExistence(timeout: 15), "Edit offers no Add photos")
+
+        // Add photos opens the Add screen's library; the three fixture photos are added in order.
+        let library = app.buttons["savedPhotos.library"]
+        try require(add.tap(until: library, timeout: 5), "Add photos did not open")
+        try require(app.staticTexts["savedPhotos.note"].exists, "the sheet does not say what adding does")
+        library.tap()
+        let last = app.descendants(matching: .any)["savedPhotos.photo.2"].firstMatch
+        try require(last.waitForExistence(timeout: 15), "the chosen photos are not shown")
+        try require(
+            last.wait(until: NSPredicate(format: "label CONTAINS %@", "Added"), timeout: 45),
+            "the last photo was not added: \(last.label)",
+        )
+        keepScreenshot("Add photos - added")
+        app.buttons["savedPhotos.done"].tap()
+
+        // Edit shows five photos, and the server has the three new ones after the two it had.
+        try require(app.buttons["itemEdit.photo.4"].waitForExistence(timeout: 30), "Edit does not show the new photos")
+        let now = try await stack.photoIDs(ofItem: item.id)
+        try require(now.count == 5, "the server has \(now.count) photos")
+        try require(Array(now.prefix(2)) == seeded, "the photos the item had moved: \(now)")
+        let close = app.buttons["itemEdit.cancel"]
+        try require(close.label == "Done", close.label)
+        keepScreenshot("Edit item - photos added")
+        close.tap()
+        try require(close.waitForNonExistence(timeout: 10), "Done did not close Edit")
+    }
+
+    private func launch(signedInTo stack: E2EStack, fixturePhotos: String? = nil) {
         app.launchEnvironment = [
             "LISTORA_RESET_LOCAL_DATA": "1",
             "LISTORA_DEV_API_BASE_URL": stack.apiURL.absoluteString,
             "LISTORA_DEV_ACCESS_TOKEN": stack.token,
             "LISTORA_DEV_ACCESS_EMAIL": stack.email,
         ]
+        if let fixturePhotos {
+            app.launchEnvironment["LISTORA_FIXTURE_PHOTOS"] = fixturePhotos
+        }
         app.launchQuietly()
         let inventory = app.areaButton("Inventory")
         XCTAssertTrue(inventory.waitForExistence(timeout: 10))
