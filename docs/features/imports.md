@@ -74,7 +74,9 @@ until its live import. Starting one elsewhere is refused.
      from `/api/v2/users/current`), then each listing for sale's own item read for its
      description, `catalog_id`, and colours. A listing the seller hid, a draft, and a sold one
      are not for sale; one reserved for a buyer is. Until Vinted's taxonomy snapshot exists (M2),
-     an imported item has no category ([vinted.md](vinted.md)).
+     an imported item has no category ([vinted.md](vinted.md)). Every page read on Vinted waits
+     at least 30 seconds, so a call reads three new listings and the next goes on in the same
+     wardrobe page (the cursor `1#3`, [vinted.md](vinted.md#pace)).
      Every read is a GET; nothing is typed or submitted. A page's listings are kept as the import's
      entries (each listing once), the worker is asked to settle them, and the next page is asked
      for until the marketplace has no more (at most 100 pages).
@@ -391,6 +393,13 @@ item's row locked:
   and its history gets no line. Nothing on the marketplace changes.
 - It is safe to run twice: the second run finds an item with more than one photo and adds
   nothing.
+
+**Vinted.** An import reads each new Vinted listing's own record, which shows every photo, and
+says so (`ownPages`), so no listing for sale is read a second time. A sold item is made from
+its order's record, and no real Vinted order has been read yet to say whether that shows every
+photo; so Vinted is among the marketplaces read this way (`LIST_SHOWS_COVER_ONLY`), and a sold
+item that came in with one photo has its listing's own record read once, five listings a visit
+(`maxPhotoReads`, one call at Vinted's pace).
 
 An imported Poshmark item therefore carries several photo hashes (`photo.phash`, cover first)
 where it carried one, which is what the match and the doubles measure compare.

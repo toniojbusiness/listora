@@ -38,6 +38,127 @@ Vinted runs on the assisted adapter (`createVintedAdapter` in
   Vinted sales. Behind `market_comps` on Vinted, off for sellers until the captain's live test
   on the phone ([thrift-scan.md](thrift-scan.md), "Vinted").
 
+## The rules of a seller's reads
+
+Vinted is strict about automated access, so every read of a seller's Vinted keeps two rules of
+the owner's, both decided on the server: an app installed before them keeps them too.
+
+### Pace
+
+**At least 30 seconds between page reads** (the owner, 2026-11-05: "30 second pace is fine"). A
+page read is a page load or a read of Vinted's web API.
+
+- **How.** A read call (a script that only reads: `health`, `listings`, `orders`, `read`,
+  `labels`, `offers`, `offer`) goes at Vinted's read pace (`VINTED_READ_PACING`, the profile's
+  `readPacing`): 30 to 36 seconds before every action, and a read script's only actions are page
+  loads and reads of the web API. The wait comes before a call's first read too, so two page
+  reads are never less than 30 seconds apart, within a call or from one call to the next.
+- **Decided on the server.** The pace travels with each call (`PhoneCallInput.pacing`,
+  `issueCall`), and the scripts have always waited what a call says. So the device keeps it
+  whichever scripts it runs, the ones built into the app included. A step's time allows for
+  its waits (`stepPacingAllowanceMs`: up to three reads a step).
+- **On every connection.** A connection Listora only reads takes the same pace: `readPacing`
+  comes before `readOnlyPacing` ([read-only.md](read-only.md)).
+- **It can only be slowed.** `AUTOMATION_VINTED_READ_PACE_MS` under 30000 is refused at startup
+  on vinted.com, whatever `AUTOMATION_VINTED_PACE_MS` says. The fake Vinted site (local
+  development and tests) may be read at any pace down to the floor.
+- **A call makes few page reads** (`VINTED_READS_PER_CALL`, 6: 3 to 3.6 minutes of waits, well
+  inside a call's five). A read that needs more hands back where it stopped, and the next
+  call goes on from there:
+  - `listings`: the settings page, the member, the wardrobe's page, then three new listings'
+    own records. The cursor is the wardrobe's page and the place in it (`1#3`). A wardrobe of
+    11 new listings is four calls, about a quarter of an hour of the app being open; one
+    Listora already has is one call.
+  - `orders`: the settings page, a list of sold orders, then up to four orders' own records.
+    The cursor names the list, its page, the place in it, and how many of the list's orders
+    were read (`0.1.4.4`); the adapter follows it in the same visit (`OrdersPage`,
+    `listOrdersSince`), so a check is still one run. A check with no new sale is one call of
+    four page reads.
+  - `listingPages`: the settings page, then five named listings' own records.
+- **Not held to it:** a write's own reads (Test mode only, on the captain's test account), and
+  the thrift scan's logged-out comparisons, which hold no session and are off for sellers
+  ([thrift-scan.md](thrift-scan.md)).
+
+### Stop at any check
+
+A check is handed to the seller to complete on her own screen, and Listora never tries again
+or works around it (`stopsAtAnyCheck` in Vinted's profile).
+
+- **Shown once.** With the app open, the page the read stopped at shows in the app's own
+  browser ("Vinted wants to check it's you"). When she completes it and taps Done, the call
+  starts over on the page past the check.
+- **Anything else ends the session.** A check she put off (Not now), one met while the app was
+  not in front, and one that comes back after she completed it end the run as the check
+  itself. The server discards the stored session (`markNeedsRelink`), the connection waits for
+  a relink, and one task says so. A connection in that state holds no session, so nothing else
+  runs on Vinted and nothing is tried again: not the read that stopped, not a sale check, an
+  import, or a timed read. Other marketplaces put such a check off and ask again later
+  ([phone-execution.md](phone-execution.md)).
+- **Until she has dealt with it.** She links Vinted again in Link accounts: she signs in on
+  Vinted's own page and completes there whatever Vinted asks. The new link's session check and
+  first reads then run as after any link.
+- **Her words** (`VINTED_CHECK_MESSAGES`): "Vinted asked to check it's you, so Listora stopped
+  reading Vinted. When you are ready, open Link accounts, tap Relink next to Vinted, and sign
+  in on Vinted's own page. Listora reads Vinted again after that." For Vinted's own steps for a
+  member (a code it sent, or the account's verification): "Vinted asked you to verify your
+  account, so Listora stopped reading Vinted. Open Vinted and finish what it asks (a code it
+  sent you, or adding your phone number). Then open Link accounts, tap Relink next to Vinted,
+  and sign in again."
+- **Whichever scripts the device runs.** Scripts from before the rule answer a check she put
+  off as "stopped for a check" (`stopped_for_check`); on a marketplace that stops at any check
+  the server reads that as the check and ends the session all the same (`checkThatStopped`).
+- **An account Vinted has not verified.** The sold orders answer "Member verification required"
+  until the member verifies their account (read on the test account, 2026-11-05). That is a
+  check: the first sale check stops there, before the import, and stops again after each new
+  link until she has verified her account in Vinted.
+
+Tests: `vinted/pace-and-checks.int.test.ts` (real Postgres, the fake Vinted, the phone runtime,
+with the pace a deployment loads: at least 30 seconds of waiting before every page read of the
+session check, the sales history over several calls, and an import, on a connection Listora may
+change and one it only reads; no call with more than six page reads; the share of the hour's
+runs kept from Listora's own reads; a check she was not there for, put off, or that came back
+ending the session, with nothing run or tried again until a new link; and the same from older
+scripts' answer), `phone/health-vinted.int.test.ts` (the hand-off: completed once, put off,
+not there, back again), `settings.test.ts` (the read pace only ever slowed on vinted.com),
+`vinted/adapter.int.test.ts` (three listings and four orders a call, their cursors), and
+`phone/open-app-reads.int.test.ts` (the timed reads inside Vinted's own limits).
+
+## What a seller's Vinted brings in
+
+What landed for Depop and Poshmark in December 2026 holds on Vinted, through the shared import
+and sale paths ([imports.md](imports.md), [sales.md](sales.md)):
+
+| What                                   | On Vinted                                                                                                                                                                                                |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Her code, sorted to its client         | Read from the listing's text (its own record's `description`) or its title; a new item is the client's with that code, else her own                                                                      |
+| One garment, one item                  | A listing joins the item with its code (typed, or carried by its Depop or Poshmark listing) or with the same title and photo; a near one, a sold item's listing, and a past sale of an item for sale ask |
+| Every photo                            | Each new listing's own record is read (`ownPages`); an item made from an order's record with one photo has its listing's record read once (`listingPages`, `LIST_SHOWS_COVER_ONLY`)                      |
+| Past sales                             | The newest twelve sales in progress and twelve completed (`HISTORY_ORDER_LIMITS`), each a sold item of its own or, with the code of an item she has, a question                                          |
+| The "same item?" questions             | The import's own, in the shape the installed app decodes                                                                                                                                                 |
+| The share kept for a delist, the timer | Vinted's 15 runs an hour: 2 kept from Listora's own reads, and the open app's reads fill 7 at the most                                                                                                   |
+| The last-checked notice                | Today's card and the sync line name Vinted like any shop whose sales Listora checks                                                                                                                      |
+| Read only                              | A read-only Vinted is read at the same pace and never written; a sale found there ends nothing elsewhere                                                                                                 |
+
+Not on Vinted yet:
+
+- **A listing she marked as sold by hand** ([sales.md](sales.md#sold-outside-the-marketplace)) is
+  not read: Vinted's wardrobe shows a sold listing the same whether a buyer bought it or she
+  marked it, and the sales history reads only her newest orders, so Listora cannot tell the two
+  apart without calling a real sale "no sale". Such a listing is simply not in Listora.
+- **Listings that left the shop** ([imports.md](imports.md#listings-that-left-the-shop)) are not
+  checked: Vinted's reads carry no revision, which one read is recorded from. A listing she
+  hides, deletes, or marks as sold in Vinted stays "Listed" in Listora until she ends it there,
+  and one she relists by hand waits un-imported.
+- **A past sale with no code** is a sold item of its own, as on every marketplace: when the
+  same garment is in Listora from another shop, it is there twice, and nothing asks.
+
+Tests: `apps/worker/src/vinted-shop.int.test.ts` (as processes: a real worker, the fake Depop
+and Vinted, and the device running the scripts the server hands it at the installed build's
+runtime version, on a Vinted Listora only reads: joined by code and by title and photo, the two
+questions and their answers, new items sorted by their code with every photo, a sold item's
+photos filled from its listing, past sales and a new one, every item she had as she set it, her
+clients unchanged, and no request to either shop that could change it).
+
 ## Linking and the session check (M3)
 
 Vinted is linked by signing in, like Poshmark, Mercari, and Depop
@@ -51,14 +172,15 @@ Vinted is linked by signing in, like Poshmark, Mercari, and Depop
   Origins `https://www.vinted.com` and `https://vinted.com`, cookies on `vinted.com`, and its web
   API on its own origin (`https://www.vinted.com/api/v2/`), which its pages read signed in by the
   session's cookies alone (`apiGet`'s `pageCookies`).
-- **Pace.** 0.45 to 1.1 s before every action and 5 to 20 s between sessions (read-only
-  connections 0.6 to 1.5 s), and 15 runs an hour and 100 a day: half the other marketplaces',
-  while Vinted has no live run behind it. `AUTOMATION_VINTED_*` changes them within the floor and
-  ceiling ([automation.md](automation.md)).
+- **Pace.** Every read waits 30 to 36 seconds before each page read, and 15 runs an hour and
+  100 a day, half the other marketplaces' ([The rules of a seller's reads](#the-rules-of-a-sellers-reads)).
+  A write (Test mode only) keeps 0.45 to 1.1 s before every action; 5 to 20 s between sessions.
+  `AUTOMATION_VINTED_*` changes them within the floor and ceiling ([automation.md](automation.md)).
 - **Checks.** Vinted's sign-up and sign-in chooser (`/member/signup/...`, `/member/login`), its
   code and ID-check steps, and DataDome (its challenge frames on `captcha-delivery.com`, already
   a generic sign, and its `#ddChallengeContainer`) stop the run, and the app hands the check to
-  the seller. Listora never solves, skips, or hides one.
+  the seller. Listora never solves, skips, or hides one, and on Vinted a check she did not
+  complete ends the session ([Stop at any check](#stop-at-any-check)).
 - **Private parts.** Screenshots black out addresses, conversations, messages, and the member's
   own details (`VINTED_PRIVATE_SELECTORS`), on top of every form field.
 - **Linking.** Link accounts opens Vinted's sign-in chooser
@@ -121,8 +243,9 @@ API from the seller's settings page, on their iPhone, with GETs only
 - **Listings** (`listings`, [imports.md](imports.md)): the member from
   `/api/v2/users/current`, then their wardrobe (`/api/v2/wardrobe/<id>/items`, 96 a page, newest
   first, `pagination.total_pages`), then each listing for sale's own item read
-  (`/api/v2/items/<id>`) for its description, category id, and colours. A listing Listora has
-  is taken from the wardrobe's record alone (`fromList`). Hidden listings, drafts, and sold ones
+  (`/api/v2/items/<id>`) for its description, category id, and colours, three a call
+  ([Pace](#pace)). A listing Listora has is taken from the wardrobe's record alone
+  (`fromList`). Hidden listings, drafts, and sold ones
   are not for sale; one reserved for a buyer is. The details (`pages/listing-details.ts`): the
   photos' `full_size_url`s, `brand_title` ("No brand" is none), `size_title`, the condition
   ("New with tags", "New without tags", "Very good" is pre-owned excellent, "Good",
@@ -134,8 +257,9 @@ API from the seller's settings page, on their iPhone, with GETs only
   never canceled ones, each with the items that sold in it (`/api/v2/transactions/<id>`). A
   bundle is one order with several items, each at its own price; a single item takes the
   order's price. A completed order is shipped (delivered, and confirmed or two days passed).
-  The sales history reads at most 10 pages and 150 orders' items per state; a later check
-  reads 2 pages and 20, back to the last check. Where an order in progress stands, a cancel
+  The sales history reads the newest 12 orders' items of each list, and a later check up to
+  12, back to the last check, four a call ([Pace](#pace)): each order is a page read of its
+  own. Older sales are not brought in. Where an order in progress stands, a cancel
   after payment, and the delists a new sale starts are M6's (below).
 - **Checks.** DataDome's answer to an API call it blocks (403, JSON naming
   `captcha-delivery.com`) stops the run as a CAPTCHA, and Vinted's "Member verification
@@ -378,6 +502,10 @@ once, done only by read-back); what differs on Vinted is in `vinted/pages/offers
   inbox names the conversations with offers.
 - **The phone** needs no new app build: the server hands the app the runtime with the offer
   scripts (`npm run phone:bundle`), and offers already run on runtime version 3.
+- **Not shaped for the read pace yet.** An offers read is three page reads and one more for
+  each of up to 20 conversations, in one call. At 30 seconds a page read ([Pace](#pace)) a call
+  holds about nine, so in Test mode a read of more than a few conversations runs out of time.
+  It needs a cursor, like `listings` and `orders`, before offers can pass live.
 
 **The live test** is the captain's, in Test mode, on toniojx only, once Vinted's seller
 verification of the account is done: a second account makes offers on a toniojx test listing;
@@ -431,6 +559,9 @@ buyer in Vinted for 3 or 5 more days.
   extension itself.
 - **Checks.** DataDome on the web API stops the read as a CAPTCHA, for the seller, like every
   other Vinted read; the order is then scanned.
+- **Not shaped for the read pace yet.** A label read is one page read per order after the
+  settings page, in one call: more than about eight orders at once run out of time at 30
+  seconds a page read ([Pace](#pace)). It needs a bound per call before label reads pass live.
 - **Modeled.** Every shipment field is Listora's model (`SHIPMENT_FIELDS`: Vinted's EU web API
   names a tracking number `tracking_code`) until the mapping (M2) records an order with a label.
   A value counts only under a field that names it; a shipment in no shape Listora knows reads

@@ -95,8 +95,8 @@ describe("Vinted's pace and its stop at any check (real Postgres, the phone runt
   let accountId: string;
   let deviceId: string;
   let connectionId: string;
-  /** The device's own web data: its signed-in Vinted session. */
-  let webData: BrowserContext;
+  /** The device's own web data: its signed-in Vinted session (none before the first link). */
+  let webData: BrowserContext | undefined;
   /** Every wait the runtime made, with how many requests Vinted had served when it began. */
   let waits: { ms: number; requests: number }[];
   /** Every call the server handed the device, in order. */
@@ -181,6 +181,7 @@ describe("Vinted's pace and its stop at any check (real Postgres, the phone runt
   /** Runs one call on the device: its waits are recorded, not slept. */
   async function runCall(input: PhoneCallInput, answers: HandOffAnswer[]): Promise<unknown> {
     calls.push(input);
+    if (webData === undefined) throw new Error('the device is not signed in to Vinted');
     const host = new PlaywrightPhoneHost(await webData.newPage());
     host.answers = [...answers];
     // Nobody is there to complete a check unless a test says so.
@@ -501,13 +502,14 @@ describe("Vinted's pace and its stop at any check (real Postgres, the phone runt
     await runPhone();
     await enqueueSaleCheck(db, { accountId, connectionId, marketplace: 'vinted' });
     const run = await claim();
-    if (run?.call == null) throw new Error('no call to answer');
+    const call = run?.call ?? null;
+    if (run === null || call === null) throw new Error('no call to answer');
     // What scripts from before the rule answer for a check the seller was not there for.
     await answerPhoneCall(phone, {
       accountId,
       deviceId,
       runId: run.id,
-      index: run.call.index,
+      index: call.index,
       answer: {
         type: 'ran',
         result: {

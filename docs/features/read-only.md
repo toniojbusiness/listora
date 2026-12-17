@@ -37,7 +37,9 @@ Code:
   `packages/automation/src/profiles.ts`): 0.3 to 0.8 s before each action on Depop and 0.45 to
   1.1 s elsewhere, where a connection that can write waits the 0.3 s floor. The server hands the
   phone that pace with each call on a read-only connection (`issueCall`), whatever
-  `AUTOMATION_<MARKETPLACE>_PACE_MS` says.
+  `AUTOMATION_<MARKETPLACE>_PACE_MS` says. Vinted's reads are slower than that on every
+  connection, read only or not: at least 30 seconds before each page read
+  ([vinted.md](vinted.md#pace)).
 
 ## Where a write is refused
 

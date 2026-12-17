@@ -379,8 +379,9 @@ export function createVintedScripts(
         );
         ownPages.push(id);
         // Deleted, or a draft: no listing to show.
-        if (read === null || read.state === null) continue;
-        listings.push(listedListing(read));
+        const listed = listedItem(read);
+        if (listed === null) continue;
+        listings.push(listedListing(listed));
       }
       return { listings, next: null, ownPages };
     },

@@ -15489,8 +15489,9 @@ toggle: "button[data-testid=\"ActivateDeactivateButton\"]" };
 				for (const id of named) {
 					const read = await step("read a listing", { mutates: false }, (page) => readItem(page, site, id));
 					ownPages.push(id);
-					if (read === null || read.state === null) continue;
-					listings.push(listedListing(read));
+					const listed = listedItem(read);
+					if (listed === null) continue;
+					listings.push(listedListing(listed));
 				}
 				return {
 					listings,
