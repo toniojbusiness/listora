@@ -11,6 +11,11 @@ and a feature turns on only after it passes live on the captain's Vinted test ac
 ([verified-features.md](verified-features.md)). Every write to a real Vinted account first reads
 the signed-in member name and stops unless it is the named test account.
 
+**On for every seller, by the owner's decision:** linking Vinted, and its three reads (the
+listings for sale, the sales history, and the sale checks), each ahead of its live run
+([verified-features.md](verified-features.md#vinteds-reads-on-by-the-owners-decision)).
+Everything that would change something on Vinted stays as below: assisted, or Test mode only.
+
 ## Today: assisted (M1), with linking, import, sales history, listing, sale checks, offers, and labels built
 
 Vinted runs on the assisted adapter (`createVintedAdapter` in
@@ -21,8 +26,7 @@ Vinted runs on the assisted adapter (`createVintedAdapter` in
   to vinted.com. The seller does the step in the Vinted app and confirms it. Only that
   confirmation finishes the step; Listora never says Vinted confirmed it.
 - **Sales.** The seller confirms each Vinted sale (`saleDetection: ['manual']`). Listora reads
-  no Vinted sale emails yet. A linked Vinted's sold orders are read too (M4 and M6, below),
-  behind features that are still hidden.
+  no Vinted sale emails yet. A linked Vinted's sold orders are read too (M4 and M6, below).
 - **Shared listings.** Sharing a Vinted listing to Listora links it. The URL parser
   (`packages/shared/src/listing-url.ts`, and `ListingURL` in the iPhone app) reads
   `vinted.com/items/<id>-<title>`, keeps the numeric id as the listing id, and stores
@@ -207,13 +211,13 @@ Vinted is linked by signing in, like Poshmark, Mercari, and Depop
   (`FAKE_AUTOMATION_SITE_URL`) serves Vinted only its session check, never its writing scripts.
   A linked Vinted's offers are read and answered only in Test mode until they pass live (M7,
   below).
-- **Hidden until its live link.** Linking is not on the feature list yet, so Vinted is in
-  `LINKING_NOT_VERIFIED` (`packages/marketplaces/src/features.ts`): Link accounts lists it only in
-  the owner's Test mode ([test-mode.md](test-mode.md)) or once the account linked it (so a linked
-  account can still be checked, relinked, and unlinked), and `getMarketplaceSession` and
-  `linkMarketplaceSession` answer `404` otherwise. The live test is the captain's link of the
-  Vinted test account on the iPhone, in Test mode; it removes Vinted from that list in the
-  change that records it.
+- **On for every seller**, by the owner's decision, ahead of a live link from a device
+  ([verified-features.md](verified-features.md#vinteds-reads-on-by-the-owners-decision)): Link
+  accounts lists Vinted for every account, and `getMarketplaceSession` and
+  `linkMarketplaceSession` serve it. Vinted left `LINKING_NOT_VERIFIED`
+  (`packages/marketplaces/src/features.ts`); put back there, Link accounts lists it only in the
+  owner's Test mode ([test-mode.md](test-mode.md)) or once the account linked it (so a linked
+  account can still be checked, relinked, and unlinked).
 - **Modeled pages.** The settings page's user menu and the web API's member, wardrobe, and sold
   orders were read on the test account (2026-11-05); the other paths and selectors
   (`vinted/site.ts`, `vinted/pages/`) are still Listora's model: the read-only mapping (M2,
@@ -235,10 +239,10 @@ phone, and still listed once linked).
 
 ## Listing import and sales history (M4)
 
-Built, and hidden until their live test (`listing_import`, `sales_history`, and `sale_checks`
-stay off the list in `features.ts`; the owner's Test mode shows them). Both read Vinted's web
-API from the seller's settings page, on their iPhone, with GETs only
-(`vinted/pages/api.ts`):
+Built, and on for every seller by the owner's decision, ahead of their live test
+(`listing_import`, `sales_history`, and `sale_checks` in `features.ts`, each saying what is
+still to prove). Both read Vinted's web API from the seller's settings page, on their device,
+with GETs only (`vinted/pages/api.ts`):
 
 - **Listings** (`listings`, [imports.md](imports.md)): the member from
   `/api/v2/users/current`, then their wardrobe (`/api/v2/wardrobe/<id>/items`, 96 a page, newest
@@ -275,19 +279,19 @@ reads are still modeled. Listora's own scripts, run through the phone runtime ag
 stopped at a bot check on the settings page and handed it to the seller, as they must; a check
 from a desktop browser driven over CDP says nothing of the iPhone.
 
-**The live test** is the captain's, on the iPhone in Test mode, on toniojx only: link Vinted
-(which starts the import and the first sale check), then Import your listings. It needs a listing
-on the account, and the account's verification done, for the import and the history to read
-anything. It removes `listing_import` and `sales_history` from hidden in the change that records
-it.
+**The live test** is still owed: a link of an account with listings and sales, from a device
+(linking starts the first sale check and the import). It needs the account's verification done
+for the history to read anything. The change that records it takes `stillToProve` off the
+entries it proved.
 
 Tests: `vinted/adapter.int.test.ts` (listings with their details, pages, the listings Listora
 has, the member's own wardrobe; orders in progress and completed, a bundle, a canceled order left
 out, `since`, the history's pages; DataDome, verification required, a rate limit, an answer
 Listora doesn't know, a signed-out answer), `phone/health-vinted.int.test.ts` (both reads through
-the phone runtime), `vinted/pages/listing-details.test.ts`, `imports/src/start.test.ts` (hidden
-from a seller, on in Test mode), and `automation/src/adapters.test.ts` (a linked Vinted reads, and
-its listing steps are automated only in Test mode).
+the phone runtime), `vinted/pages/listing-details.test.ts`, `imports/src/start.test.ts` (offered
+to every seller), `automation/src/adapters.test.ts` (a linked Vinted reads, and its listing
+steps are automated only in Test mode), and `apps/worker/src/vinted-seller.int.test.ts` (as
+processes on the verified features: a seller's reads run and nothing writes to Vinted).
 
 Not yet for Vinted:
 
@@ -382,9 +386,9 @@ again, and the gate reaches the adapter), and `operations/src/status-display.tes
 
 ## Sale checks and auto-delist (M6)
 
-Built, and hidden until their live test: `sale_checks` stays off the list in `features.ts` (it
-needs `sales_history`), so a seller's Vinted sales are confirmed by hand, and only an account in
-Test mode gets Vinted's sale checks, on its iPhone. A check is the `orders` read above, run on
+Built, and on for every seller by the owner's decision, ahead of their live test
+(`sale_checks` in `features.ts`, which needs `sales_history`): a linked Vinted's sales are
+found by its sale checks, on the seller's device. A check is the `orders` read above, run on
 the schedule every marketplace's sale checks run on ([automation.md](automation.md)); each new
 paid order goes to the sale intake (`recordSale`), which delists its items everywhere else
 ([auto-delist.md](auto-delist.md)).
@@ -435,12 +439,10 @@ paid order goes to the sale intake (`recordSale`), which delists its items every
   (`npm run phone:bundle` rebuilt the committed copy), and the push opens the item as every
   other does.
 
-**The live test** is the captain's, in Test mode, on toniojx only, after Vinted's seller
-verification of the account: a test listing on Vinted, also listed on one of the captain's test
-shops (never Tristin's Depop), bought on Vinted by a second account. The next sync's sale check
-finds the sale, and the listing elsewhere is delisted; then the order's shipping, and a
-cancel of a second test purchase before it ships, reach their sales. It removes `sales_history`
-(once M4's test has run) and `sale_checks` from hidden in the change that records it.
+**The live test** is still owed: a sale on a linked Vinted found by a sync's sale check, with
+the listing elsewhere delisted; then the order's shipping, and a cancel before it ships, reach
+their sales. The change that records it takes `stillToProve` off `sales_history` and
+`sale_checks`.
 
 Tests: `vinted/sale-checks.int.test.ts` (on real Postgres and Chromium: a bundle as one sale
 delisting each item elsewhere, then shipped and completed; an accepted offer not paid for; a
