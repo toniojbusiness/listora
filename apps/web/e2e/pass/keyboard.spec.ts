@@ -125,6 +125,7 @@ test('signing in, the side list, and opening a screen, by keyboard', async ({
     'Today',
     'Inventory',
     'Sales',
+    'To pull',
     'Money',
     'Client updates',
     'Pickups',

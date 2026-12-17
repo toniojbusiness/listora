@@ -68,7 +68,8 @@ async function seed<Answer>(
 /**
  * A shop with something on every screen, all of it invented (packages/e2e, seed.ts): two
  * clients; a client's sale with its split and statement; a pickup past its 90 days with a Give
- * back list; a client whose update is due; an item no one's yet (To sort) and one of her own.
+ * back list; a client whose update is due; two sold items to pull from the shelf; an item no
+ * one's yet (To sort) and one of her own.
  */
 export async function seedWorld(request: APIRequestContext): Promise<World> {
   requireStack();
@@ -83,6 +84,8 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
     '/pickups/give-back',
   );
   await seed(request, '/client-updates/client');
+  // Pack check on, and two orders whose items are still on the shelf (To pull).
+  await seed(request, '/pack/orders');
   await seed(request, '/items', { details: { title: 'Pass Unsorted Linen Shirt Size M' } });
   await seed(request, '/items', {
     details: { title: 'Pass Own Denim Jacket Size L' },
@@ -136,6 +139,12 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
         lit: 'Sales',
       },
       { name: 'profit', caption: 'Profit by month or year', path: '/sales/profit', lit: 'Sales' },
+      {
+        name: 'to-pull',
+        caption: 'To pull: the sold items still on the shelf, by bin',
+        path: '/to-pull',
+        lit: 'To pull',
+      },
       { name: 'money', caption: 'Money: take-home and payday', path: '/money', lit: 'Money' },
       {
         name: 'statement',
