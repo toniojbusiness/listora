@@ -31,7 +31,8 @@ export const WEB_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
 
 /**
  * The request headers a listed origin's page may send: its token, a JSON body, the retry key,
- * its own request id, and the ask for compressed answers (compression.ts).
+ * its own request id, the ask for compressed answers (compression.ts), and the word the seller
+ * typed before something is removed (confirm.ts).
  */
 export const WEB_REQUEST_HEADERS = [
   'authorization',
@@ -39,6 +40,7 @@ export const WEB_REQUEST_HEADERS = [
   'idempotency-key',
   'x-request-id',
   'x-listora-compression',
+  'listora-confirm',
 ] as const;
 
 /** The answer headers a listed origin's page may read, besides the ones a browser always shows. */

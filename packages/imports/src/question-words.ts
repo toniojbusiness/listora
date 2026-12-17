@@ -54,7 +54,11 @@ const POINTS: Readonly<Record<MatchReason, string>> = {
 /** The longest sentence the contract takes (`ListingImportCandidate.why`). */
 export const WHY_MAX_LENGTH = 200;
 
-/** What points to the item, then where the item stands and what choosing it does. */
+/**
+ * What points to the item, then where the item stands, what choosing it does, and what it does
+ * not do: an answer never ends, hides, or changes anything on a shop
+ * (docs/features/shop-removal.md).
+ */
 export function candidateWhy(facts: CandidateFacts): string {
   const name = MARKETPLACE_NAMES[facts.marketplace];
   // Two codes: said first and short, so the words fit with what follows. Never for a sold
@@ -81,19 +85,19 @@ export function candidateWhy(facts: CandidateFacts): string {
   if (facts.soldListing) {
     return facts.readOnly
       ? `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. ${name} is read only, so end its other listings yourself.`
-      : `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it and takes its other listings down.`;
+      : `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. It ends no other listing: a task asks you first.`;
   }
   switch (facts.standing) {
     case 'sold':
       return facts.readOnly
-        ? `${points}. It already sold. Choose it if this is the same garment, and take this listing down yourself: ${name} is read only.`
-        : `${points}. It already sold. Choose it if this is the same garment, and Listora takes this listing down.`;
+        ? `${points}. It already sold. Choose it if this is the same garment, and end this listing yourself: ${name} is read only.`
+        : `${points}. It already sold. Choose it if this is the same garment. The listing stays for sale: a task asks you whether to end it.`;
     case 'listed_there':
       return `${points}. It already has a ${name} listing that is still up.`;
     case 'unseen':
       return `${points}. Listora is checking whether its ${name} listing is gone, so it can't join this one yet.`;
     case 'free':
-      return points;
+      return `${points}. Choose it if this is the same garment: the listing joins it. Nothing changes on ${name}.`;
   }
 }
 
@@ -107,32 +111,41 @@ export interface DoubleFacts {
   /** Where the item she had first stands on that marketplace. */
   standing: QuestionStanding;
   readOnly: boolean;
+  /**
+   * She said before that the two are one garment, and is asked once more (doubles.ts, the one
+   * look at the pairs answered before answers were asked for one at a time).
+   */
+  review?: boolean;
 }
 
 /**
  * The words under an item a second copy may be: what points to it, that both are in Listora,
- * and what choosing it does. Nothing of the item she had first changes, and nothing is ended
- * unless that item sold and this listing is still up.
+ * what choosing it does, and what it does not do. Nothing of the item she had first changes,
+ * and nothing is ended, hidden, or changed on a shop, whatever she answers.
  */
 export function doubleWhy(facts: DoubleFacts): string {
   const name = MARKETPLACE_NAMES[facts.marketplace];
   const points = POINTS[facts.reason];
+  if (facts.review === true) {
+    // Asked once more: what yes keeps, what no gives back, and that neither touches the shop.
+    return `You said this ${name} listing is this item. Choose it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on ${name}.`;
+  }
   if (facts.soldListing) {
     const marked = `${points}. You marked this ${name} listing as sold.`;
     return facts.standing === 'sold'
-      ? `${marked} This item sold too. Choose it if they are one garment, and Listora counts it once.`
+      ? `${marked} This item sold too. Choose it if they are one garment: Listora counts it once. Nothing changes on your shops.`
       : `${marked} Choose it if they are one garment: Listora makes them one item and asks you where it sold.`;
   }
   switch (facts.standing) {
     case 'sold':
       return facts.readOnly
-        ? `${points}. It already sold. Choose it if this ${name} listing is the same garment, and take the listing down yourself: ${name} is read only.`
-        : `${points}. It already sold. Choose it if this ${name} listing is the same garment, and Listora takes the listing down.`;
+        ? `${points}. It already sold. Choose it if this ${name} listing is the same garment, and end the listing yourself: ${name} is read only.`
+        : `${points}. It already sold. Choose it if this ${name} listing is the same garment. It stays for sale: a task asks you whether to end it.`;
     case 'listed_there':
     case 'unseen':
       return `${points}. It has a ${name} listing of its own, so tap It's a different item.`;
     case 'free':
-      return `${points}. Listora has this ${name} listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.`;
+      return `${points}. Choose it if they are one garment: Listora makes them one item, and this listing stays for sale on ${name}.`;
   }
 }
 
@@ -140,6 +153,8 @@ export function doubleWhy(facts: DoubleFacts): string {
 export interface QuestionFacts {
   /** The import's marketplace is read only for the account. */
   marketplaceReadOnly: boolean;
+  /** The second copies whose join she is asked about once more (`DoubleFacts.review`). */
+  reviews?: ReadonlySet<string>;
   /**
    * The events (`sale_event_id`) of the import's questions about a listing sold with no order.
    * Absent: none.
@@ -178,6 +193,7 @@ export function questionWords(
       soldListing: (entry.listing as { status?: unknown }).status === 'sold',
       standing: item?.standing ?? 'free',
       readOnly: facts.marketplaceReadOnly || item?.fromReadOnly === true,
+      ...(facts.reviews?.has(entry.double_item_id) === true ? { review: true } : {}),
     });
   }
   // A question about a listing that sold (a sale check's order), not one for sale.
@@ -290,8 +306,17 @@ export async function questionFacts(
     .where('entry.import_id', '=', question.importId)
     .where('event.provider_event_id', 'like', SOLD_ELSEWHERE_EVENT_LIKE)
     .execute();
+  const reviews = await db
+    .selectFrom('import_double')
+    .select('item_id')
+    .distinct()
+    .where('account_id', '=', question.accountId)
+    .where('review_owed_at', 'is not', null)
+    .where('reviewed_at', 'is', null)
+    .execute();
   return {
     marketplaceReadOnly,
+    reviews: new Set(reviews.map((pair) => pair.item_id)),
     soldElsewhere: new Set(soldElsewhere.map((event) => event.id)),
     items: new Map(
       items.map((item) => {

@@ -18,7 +18,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LocalTokenVault, SessionVault } from '@listora/connections';
 import { createInventoryItem, type Db } from '@listora/db';
 import { createLogger } from '@listora/shared';
-import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
+import {
+  createMigratedDatabase,
+  insertAccount,
+  insertMember,
+  type MigratedDatabase,
+} from '@listora/db/testing';
 import {
   createMarketplaceAdapters,
   useMarketplaceFeatures,
@@ -263,7 +268,12 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
       db,
       kind === 'create'
         ? { ...base, kind, content }
-        : { ...base, kind, desired: { status: 'ended' } },
+        : {
+            ...base,
+            kind,
+            desired: { status: 'ended' },
+            cause: { type: 'seller_tap', userId: await insertMember(db, accountId) },
+          },
     );
     return operation;
   }

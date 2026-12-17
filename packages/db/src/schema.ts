@@ -63,6 +63,7 @@ import type {
   MarketComparisonStatus,
   LabelOrderState,
   LabelReadStatus,
+  ConfirmedRemoval,
   ListingImportMatch,
   ListingImportOutcome,
   ListingImportStatus,
@@ -648,6 +649,20 @@ export interface MarketplaceListingTable {
    * listing a buyer bought, and for one Listora knows nothing of the kind about.
    */
   marked_sold_at: NullableTimestamp;
+  /**
+   * How the listing came to be on an item that existed before it (an import joined it): by
+   * Listora's own SKU, the seller's code, its looks, or her "same item" answer. Null for a
+   * listing Listora posted and for the one its item was made from
+   * (docs/features/shop-removal.md, `certainJoin` in @listora/operations).
+   */
+  joined_by: Nullable<ListingImportMatch>;
+  /** When the seller looked at such a pair again and said the two are one garment. */
+  join_confirmed_at: NullableTimestamp;
+  /**
+   * The second copy this listing came from when it joined the item the seller had first
+   * (docs/features/imports.md, "Second copies"), so the two can be separated again.
+   */
+  joined_from_item_id: Nullable<string>;
   /**
    * When the listing's own page was read for its item's photos, on a marketplace whose list of
    * listings shows fewer than the listing has (docs/features/imports.md, "Photos the list does
@@ -1313,8 +1328,26 @@ export interface ImportDoubleTable {
   /** `same`: joined. `different`: both stay, never asked again. Null while open. */
   answer: Nullable<'same' | 'different'>;
   answered_at: NullableTimestamp;
+  /** Set for a pair answered `same` before answers were asked for one at a time. */
+  review_owed_at: NullableTimestamp;
+  /** When she looked at that pair again: kept as one item, separated, or left as it is. */
+  reviewed_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
+}
+
+/**
+ * A first tap on something that takes a listing off a shop, or removes an item, a shop or a
+ * client from Listora: answered with what it would do, and done only when the same member taps
+ * it again within a short time (docs/features/shop-removal.md).
+ */
+export interface RemovalConfirmationTable {
+  account_id: string;
+  user_id: string;
+  action: ConfirmedRemoval;
+  /** The id of what would be removed, or the shop's name for an unlink. */
+  target: string;
+  asked_at: Generated<Date>;
 }
 
 /**
@@ -2068,6 +2101,7 @@ export interface Database {
   imported_item_sort: ImportedItemSortTable;
   import_double: ImportDoubleTable;
   import_double_pass: ImportDoublePassTable;
+  removal_confirmation: RemovalConfirmationTable;
   // Slot: pickups and the 90-day clock (piece P2) ----------------------------------------------
   // (end of the pickups slot)
   //

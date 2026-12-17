@@ -42,7 +42,7 @@ export type {
   QuestionFacts,
   QuestionStanding,
 } from './question-words.ts';
-export { answerImportQuestion, AnswerRefusedError } from './resolve.ts';
+export { ANSWER_GAP_SECONDS, answerImportQuestion, AnswerRefusedError } from './resolve.ts';
 export type { AnswerRefusal, ImportAnswer } from './resolve.ts';
 export {
   IMPORT_MARKETPLACES,

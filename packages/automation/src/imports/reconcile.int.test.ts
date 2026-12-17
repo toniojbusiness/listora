@@ -21,7 +21,12 @@ import {
   type Db,
   type NewInventoryItem,
 } from '@listora/db';
-import { createMigratedDatabase, insertAccount, type MigratedDatabase } from '@listora/db/testing';
+import {
+  createMigratedDatabase,
+  insertAccount,
+  insertMember,
+  type MigratedDatabase,
+} from '@listora/db/testing';
 import { createMarketplaceAdapters, type AdapterLookup } from '@listora/marketplaces';
 import { enqueueOperation } from '@listora/operations';
 import { changeSale, recordSale } from '@listora/sales';
@@ -899,6 +904,7 @@ describe('listings that left the shop (real Postgres, the fake Depop, the phone 
       idempotencyKey: crypto.randomUUID(),
       origin: 'user',
       delistRunId: null,
+      cause: { type: 'seller_tap', userId: await insertMember(db, accountId) },
     });
     await db.deleteFrom('phone_work').where('account_id', '=', accountId).execute();
     // The lost one was looked at two days ago; the others never.

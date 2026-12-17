@@ -18,23 +18,48 @@ const asked: CandidateFacts = {
 };
 
 describe('what a question says under each item', () => {
-  it('says what points to an item that has no listing there, as before', () => {
-    expect(candidateWhy(asked)).toBe('Its code line names this item');
-    expect(candidateWhy({ ...asked, reason: 'photo_and_title' })).toBe(
-      'A photo and the title look the same',
+  it('says what points to an item that has no listing there, what yes does, and that the shop is left alone', () => {
+    expect(candidateWhy(asked)).toBe(
+      'Its code line names this item. Choose it if this is the same garment: the listing joins it. Nothing changes on Poshmark.',
     );
-    expect(candidateWhy({ ...asked, reason: 'photo' })).toBe('A photo looks the same');
-    expect(candidateWhy({ ...asked, reason: 'title' })).toBe('The title is the same or nearly');
+    expect(candidateWhy({ ...asked, reason: 'photo_and_title' })).toMatch(
+      /^A photo and the title look the same\. Choose it if this is the same garment/,
+    );
+    expect(candidateWhy({ ...asked, reason: 'photo' })).toMatch(/^A photo looks the same\. /);
+    expect(candidateWhy({ ...asked, reason: 'title' })).toMatch(
+      /^The title is the same or nearly\. /,
+    );
   });
 
-  it('says that the item sold, and what choosing it does to the listing', () => {
+  it('says that the item sold, that the listing stays for sale, and that a task asks her', () => {
     expect(candidateWhy({ ...asked, standing: 'sold' })).toBe(
-      'Its code line names this item. It already sold. Choose it if this is the same garment, and Listora takes this listing down.',
+      'Its code line names this item. It already sold. Choose it if this is the same garment. The listing stays for sale: a task asks you whether to end it.',
     );
     // Listora changes nothing on a read-only account.
     expect(candidateWhy({ ...asked, standing: 'sold', readOnly: true })).toBe(
-      'Its code line names this item. It already sold. Choose it if this is the same garment, and take this listing down yourself: Poshmark is read only.',
+      'Its code line names this item. It already sold. Choose it if this is the same garment, and end this listing yourself: Poshmark is read only.',
     );
+  });
+
+  it('never says that an answer ends, hides, or takes a listing down', () => {
+    const reasons = ['sku', 'photo_and_title', 'photo', 'title', 'near'] as const;
+    const standings = ['free', 'unseen', 'listed_there', 'sold'] as const;
+    for (const reason of reasons) {
+      for (const standing of standings) {
+        for (const soldListing of [false, true]) {
+          for (const soldElsewhere of [false, true]) {
+            const facts = { ...asked, reason, standing, soldListing, soldElsewhere };
+            for (const why of [
+              candidateWhy(facts),
+              doubleWhy({ ...facts, review: false }),
+              doubleWhy({ ...facts, review: true }),
+            ]) {
+              expect(why).not.toMatch(/takes? .*down|Listora ends|Listora hides|delist/i);
+            }
+          }
+        }
+      }
+    }
   });
 
   it('says that the item is still listed there, or that its listing left the shop', () => {
@@ -55,12 +80,14 @@ describe('what a question says under each item', () => {
         reason: 'photo_and_title',
         otherCode: { listing: 'TW203', item: 'JR203' },
       }),
-    ).toBe('It looks the same, but its own listing says JR203, not TW203');
+    ).toBe(
+      'It looks the same, but its own listing says JR203, not TW203. Choose it if this is the same garment: the listing joins it. Nothing changes on Poshmark.',
+    );
   });
 
-  it('says that the listing sold, and what choosing the item records and takes down', () => {
+  it('says that the listing sold, what choosing the item records, and that no other listing is ended', () => {
     expect(candidateWhy({ ...asked, soldListing: true })).toBe(
-      'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it and takes its other listings down.',
+      'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it. It ends no other listing: a task asks you first.',
     );
     expect(candidateWhy({ ...asked, soldListing: true, readOnly: true })).toBe(
       'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it. Poshmark is read only, so end its other listings yourself.',
@@ -126,21 +153,31 @@ describe('what a question about a second copy says under the item she had first'
     readOnly: false,
   };
 
-  it('says that both are in Listora, and that choosing it makes them one', () => {
+  it('says that choosing it makes them one item, and that the listing stays for sale', () => {
     expect(doubleWhy(double)).toBe(
-      'The title and a photo are close. Listora has this Poshmark listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.',
+      'The title and a photo are close. Choose it if they are one garment: Listora makes them one item, and this listing stays for sale on Poshmark.',
     );
     expect(doubleWhy({ ...double, reason: 'title' })).toMatch(
-      /^The title is the same or nearly\. Listora has this Poshmark listing as an item of its own\./,
+      /^The title is the same or nearly\. Choose it if they are one garment/,
     );
   });
 
-  it('says when choosing it takes a listing down: only for an item that sold, never on a read-only shop', () => {
+  it('says for an item that sold that the listing stays for sale and a task asks her', () => {
     expect(doubleWhy({ ...double, standing: 'sold' })).toBe(
-      'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and Listora takes the listing down.',
+      'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment. It stays for sale: a task asks you whether to end it.',
     );
     expect(doubleWhy({ ...double, standing: 'sold', readOnly: true })).toBe(
-      'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and take the listing down yourself: Poshmark is read only.',
+      'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and end the listing yourself: Poshmark is read only.',
+    );
+  });
+
+  it('asks once more about a pair she joined before, with what yes and no do', () => {
+    expect(doubleWhy({ ...double, review: true })).toBe(
+      "You said this Poshmark listing is this item. Choose it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on Poshmark.",
+    );
+    // The same words whatever the item's standing: neither answer touches the shop.
+    expect(doubleWhy({ ...double, review: true, standing: 'sold', soldListing: true })).toBe(
+      doubleWhy({ ...double, review: true }),
     );
   });
 
@@ -148,7 +185,7 @@ describe('what a question about a second copy says under the item she had first'
     expect(
       doubleWhy({ ...double, marketplace: 'depop', soldListing: true, standing: 'sold' }),
     ).toBe(
-      'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment, and Listora counts it once.',
+      'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment: Listora counts it once. Nothing changes on your shops.',
     );
     expect(doubleWhy({ ...double, marketplace: 'depop', soldListing: true })).toBe(
       'The title and a photo are close. You marked this Depop listing as sold. Choose it if they are one garment: Listora makes them one item and asks you where it sold.',
@@ -167,9 +204,18 @@ describe('what a question about a second copy says under the item she had first'
         for (const standing of ['free', 'unseen', 'listed_there', 'sold'] as const) {
           for (const soldListing of [false, true]) {
             for (const readOnly of [false, true]) {
-              const why = doubleWhy({ reason, marketplace, soldListing, standing, readOnly });
-              expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
-              expect(why).not.toMatch(/iphone/i);
+              for (const review of [false, true]) {
+                const why = doubleWhy({
+                  reason,
+                  marketplace,
+                  soldListing,
+                  standing,
+                  readOnly,
+                  review,
+                });
+                expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
+                expect(why).not.toMatch(/iphone/i);
+              }
             }
           }
         }
