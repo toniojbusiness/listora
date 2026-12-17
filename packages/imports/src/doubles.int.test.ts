@@ -230,6 +230,8 @@ describe('second copies (real Postgres)', () => {
       harness.db,
       { accountId: harness.accountId, userId: harness.userId, importId, entryId: entry.id },
       answer,
+      // These tests answer in a row; the pace of answers has its own test.
+      0,
     );
   }
 
@@ -378,7 +380,7 @@ describe('second copies (real Postgres)', () => {
         candidates: [{ itemId: skirt, reason: 'near' }],
       });
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. Listora has this Poshmark listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.',
+        'The title and a photo are close. Choose it if they are one garment: Listora makes them one item, and this listing stays for sale on Poshmark.',
       );
 
       // The next sync asks again; the earlier question stays answerable.
@@ -450,7 +452,7 @@ describe('second copies (real Postgres)', () => {
       expect(next.entries).toMatchObject([{ outcome: 'already_listed', item_id: skirt }]);
     });
 
-    it('takes a listing down only when the item she had first sold, as her own answer to any import question does', async () => {
+    it('ends nothing on a shop even when the item she had first sold: the listing stays for sale, and a task asks her', async () => {
       const { skirt } = await skirtTwice();
       await harness.db
         .updateTable('inventory_item')
@@ -466,13 +468,38 @@ describe('second copies (real Postgres)', () => {
       await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
       const importId = await newestImport();
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and Listora takes the listing down.',
+        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment. It stays for sale: a task asks you whether to end it.',
       );
 
       await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
       expect(await item(skirt)).toMatchObject({ status: 'sold' });
-      expect(await operations()).toEqual([
-        { kind: 'end', origin: 'user', external_listing_id: 'p-skirt' },
+      // Nothing is queued for any shop: her answer changed Listora only.
+      expect(await operations()).toEqual([]);
+      const [moved] = (await listingsOf(skirt)).filter((row) => row.marketplace === 'poshmark');
+      expect(moved).toMatchObject({ status: 'active', external_listing_id: 'p-skirt' });
+      // One task asks whether to end it, about that listing, and nothing waits on an operation.
+      const tasks = await harness.db
+        .selectFrom('user_task as task')
+        .innerJoin('marketplace_listing as listing', 'listing.id', 'task.listing_id')
+        .select([
+          'task.kind',
+          'task.status',
+          'task.item_id',
+          'task.operation_id',
+          'task.payload',
+          'listing.external_listing_id',
+        ])
+        .where('task.account_id', '=', harness.accountId)
+        .execute();
+      expect(tasks).toEqual([
+        {
+          kind: 'delist_manually',
+          status: 'open',
+          external_listing_id: 'p-skirt',
+          item_id: skirt,
+          operation_id: null,
+          payload: expect.objectContaining({ ask: 'end_still_for_sale' }) as unknown,
+        },
       ]);
     });
 
@@ -498,11 +525,19 @@ describe('second copies (real Postgres)', () => {
       await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
       const importId = await newestImport();
       expect(await words(importId, 'p-skirt')).toBe(
-        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and take the listing down yourself: Poshmark is read only.',
+        'The title and a photo are close. It already sold. Choose it if this Poshmark listing is the same garment, and end the listing yourself: Poshmark is read only.',
       );
       await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
       expect(await listingsOf(skirt)).toHaveLength(2);
       expect(await operations()).toEqual([]);
+      // Nor a task: Listora never changes that shop, so there is nothing for it to offer.
+      expect(
+        await harness.db
+          .selectFrom('user_task')
+          .select('id')
+          .where('account_id', '=', harness.accountId)
+          .execute(),
+      ).toEqual([]);
     });
   });
 
@@ -635,7 +670,7 @@ describe('second copies (real Postgres)', () => {
       });
       expect(await needsYou(started.id)).toBe(1);
       expect(await words(started.id, 'coat')).toBe(
-        'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment, and Listora counts it once.',
+        'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment: Listora counts it once. Nothing changes on your shops.',
       );
 
       await answers(started.id, 'coat', { answer: 'same_item', itemId: coat });
@@ -779,6 +814,220 @@ describe('second copies (real Postgres)', () => {
       expect(await listingsOf(copy)).toHaveLength(1);
       expect(await listingsOf(skirt)).toHaveLength(1);
       expect(await pairs()).toMatchObject([{ answer: null }]);
+    });
+  });
+
+  describe('7. looking again at a pair she joined before', () => {
+    /** The pairs joined before answers were asked for one at a time are owed one more look. */
+    const owed = () =>
+      harness.db
+        .updateTable('import_double')
+        .set({ review_owed_at: sql<Date>`now()` })
+        .where('account_id', '=', harness.accountId)
+        .where('answer', '=', 'same')
+        .execute();
+    const joinOf = (listing: string) =>
+      harness.db
+        .selectFrom('marketplace_listing')
+        .select(['item_id', 'joined_by', 'join_confirmed_at', 'joined_from_item_id'])
+        .where('account_id', '=', harness.accountId)
+        .where('external_listing_id', '=', listing)
+        .executeTakeFirstOrThrow();
+    const reviews = () =>
+      harness.db
+        .selectFrom('import_double')
+        .select(['answer', 'reviewed_at'])
+        .where('account_id', '=', harness.accountId)
+        .execute();
+
+    /** The skirt's two items joined on her answer, as before this change; the pair is owed. */
+    async function joinedSkirt() {
+      const { skirt, copy } = await skirtTwice();
+      await looked();
+      const before = { skirt: await snapshot(skirt), copy: await snapshot(copy) };
+      const copyWas = await item(copy);
+      await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      await answers(await newestImport(), 'p-skirt', { answer: 'same_item', itemId: skirt });
+      // The join says which copy the listing came from, and is not certain yet.
+      expect(await joinOf('p-skirt')).toEqual({
+        item_id: skirt,
+        joined_by: 'seller',
+        join_confirmed_at: null,
+        joined_from_item_id: copy,
+      });
+      await owed();
+      return { skirt, copy, before, copyWas };
+    }
+
+    it('asks once more where the joined listing is read, in words that say what yes and no do; yes keeps them one item and makes the pair certain', async () => {
+      const { skirt, copy, before } = await joinedSkirt();
+      const asked = await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      expect(asked.row).toMatchObject({ needs_you: 1, imported: 0, merged: 0 });
+      const importId = await newestImport();
+      expect(await entryOf(importId, 'p-skirt')).toMatchObject({
+        outcome: 'needs_you',
+        item_id: skirt,
+        double_item_id: copy,
+        candidates: [{ itemId: skirt, reason: 'near' }],
+      });
+      expect(await words(importId, 'p-skirt')).toBe(
+        "You said this Poshmark listing is this item. Choose it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on Poshmark.",
+      );
+
+      await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
+      const kept = await joinOf('p-skirt');
+      expect(kept).toMatchObject({
+        item_id: skirt,
+        joined_by: 'seller',
+        joined_from_item_id: copy,
+      });
+      expect(kept.join_confirmed_at).toBeInstanceOf(Date);
+      expect(await reviews()).toMatchObject([{ answer: 'same' }]);
+      expect((await reviews())[0]?.reviewed_at).toBeInstanceOf(Date);
+      // Nothing of hers changed, nothing was queued for a shop, and she is not asked again.
+      expect(await snapshot(skirt)).toEqual(before.skirt);
+      expect(await item(copy)).toMatchObject({ status: 'archived' });
+      expect(await operations()).toEqual([]);
+      const next = await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      expect(next.row).toMatchObject({ needs_you: 0, already_listed: 1 });
+    });
+
+    it('separates them on "It\'s a different item": the copy comes back as its own item with its listing, its status and its code, and her first item is as it was', async () => {
+      const { skirt, copy, before, copyWas } = await joinedSkirt();
+      await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      const importId = await newestImport();
+
+      await answers(importId, 'p-skirt', { answer: 'new_item' });
+
+      // The copy: an item of its own again, exactly as before the join.
+      expect(await item(copy)).toEqual(copyWas);
+      expect(await snapshot(copy)).toEqual(before.copy);
+      expect(await listingsOf(copy)).toEqual([
+        { marketplace: 'poshmark', external_listing_id: 'p-skirt', status: 'active' },
+      ]);
+      expect(await joinOf('p-skirt')).toEqual({
+        item_id: copy,
+        joined_by: null,
+        join_confirmed_at: null,
+        joined_from_item_id: null,
+      });
+      // Her first item: as she set it, with its own listing only.
+      expect(await snapshot(skirt)).toEqual(before.skirt);
+      expect(await item(skirt)).toMatchObject({ status: 'listed', client_code: 'JR007' });
+      expect(await listingsOf(skirt)).toEqual([
+        { marketplace: 'depop', external_listing_id: 'skirt', status: 'active' },
+      ]);
+      // Nothing was ended, hidden, or changed on either shop.
+      expect(await operations()).toEqual([]);
+      // The pair is closed as two garments, and no import asks about it again.
+      expect(await reviews()).toMatchObject([{ answer: 'different' }]);
+      expect(await entryOf(importId, 'p-skirt')).toMatchObject({ outcome: 'already_listed' });
+      const next = await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      expect(next.row).toMatchObject({ needs_you: 0, already_listed: 1, imported: 0 });
+    });
+
+    it('leaves them as they are on "Don\'t import", still not certain, and asks no more', async () => {
+      const { skirt, copy } = await joinedSkirt();
+      await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      await answers(await newestImport(), 'p-skirt', { answer: 'skip' });
+      expect(await joinOf('p-skirt')).toMatchObject({
+        item_id: skirt,
+        join_confirmed_at: null,
+        joined_from_item_id: copy,
+      });
+      expect(await item(copy)).toMatchObject({ status: 'archived' });
+      expect(await operations()).toEqual([]);
+      const next = await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      expect(next.row).toMatchObject({ needs_you: 0, already_listed: 1 });
+    });
+
+    it('takes the task with it when the first item had sold: separated, nothing asks to end the listing any more', async () => {
+      const { skirt, copy } = await skirtTwice();
+      await harness.db
+        .updateTable('inventory_item')
+        .set({ status: 'sold' })
+        .where('id', '=', skirt)
+        .execute();
+      await harness.db
+        .updateTable('marketplace_listing')
+        .set({ status: 'sold' })
+        .where('item_id', '=', skirt)
+        .execute();
+      await looked();
+      await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      await answers(await newestImport(), 'p-skirt', { answer: 'same_item', itemId: skirt });
+      const tasks = () =>
+        harness.db
+          .selectFrom('user_task')
+          .select(['status', 'item_id'])
+          .where('account_id', '=', harness.accountId)
+          .execute();
+      expect(await tasks()).toEqual([{ status: 'open', item_id: skirt }]);
+      await owed();
+
+      await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt lined')]);
+      await answers(await newestImport(), 'p-skirt', { answer: 'new_item' });
+      expect(await tasks()).toEqual([{ status: 'dismissed', item_id: copy }]);
+      expect(await listingsOf(copy)).toEqual([
+        { marketplace: 'poshmark', external_listing_id: 'p-skirt', status: 'active' },
+      ]);
+      expect(await item(skirt)).toMatchObject({ status: 'sold' });
+      expect(await operations()).toEqual([]);
+    });
+  });
+
+  describe('8. one at a time', () => {
+    it('does not take a "same item" answer that comes right after her last one, and changes nothing', async () => {
+      const { skirt, copy } = await skirtTwice();
+      // A second garment twice, so two questions wait.
+      const boots = await imported('depop', depop('boots', 'Invented green rain boots'), OTHER);
+      const bootsCopy = await imported(
+        'poshmark',
+        poshmark('p-boots', 'Green rain boots tall'),
+        // The same photograph as another shop crops it: sixteen bits from `OTHER`.
+        'ffffffff0000ffff',
+      );
+      await looked();
+      await harness.run('poshmark', [
+        poshmark('p-skirt', 'Plaid wool skirt lined'),
+        poshmark('p-boots', 'Green rain boots tall'),
+      ]);
+      const importId = await newestImport();
+      const entry = async (listing: string) => (await entryOf(importId, listing)).id;
+      const paced = (entryId: string, itemId: string) =>
+        answerImportQuestion(
+          harness.db,
+          { accountId: harness.accountId, userId: harness.userId, importId, entryId },
+          { answer: 'same_item', itemId },
+        );
+
+      await paced(await entry('p-skirt'), skirt);
+      const refused = await paced(await entry('p-boots'), boots).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+      expect(refused).toBeInstanceOf(AnswerRefusedError);
+      expect((refused as AnswerRefusedError).code).toBe('too_fast');
+      expect((refused as AnswerRefusedError).message).toBe(
+        'One at a time. Listora kept your last answer and did not take this one. Read what choosing an item does, then answer again.',
+      );
+      // The first answer stands; the second changed nothing.
+      expect(await item(copy)).toMatchObject({ status: 'archived' });
+      expect(await item(bootsCopy)).toMatchObject({ status: 'listed' });
+      expect(await entryOf(importId, 'p-boots')).toMatchObject({ outcome: 'needs_you' });
+
+      // "It's a different item" and "Don't import" join nothing, so they are taken at once.
+      await answerImportQuestion(
+        harness.db,
+        {
+          accountId: harness.accountId,
+          userId: harness.userId,
+          importId,
+          entryId: await entry('p-boots'),
+        },
+        { answer: 'new_item' },
+      );
+      expect(await entryOf(importId, 'p-boots')).toMatchObject({ outcome: 'already_listed' });
     });
   });
 });

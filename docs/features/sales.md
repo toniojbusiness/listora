@@ -66,9 +66,9 @@ Listora's listings, and keeps it current: the sale checks of an automation conne
   match would delist that item everywhere else. One that carries the client code of an item the
   seller still has for sale is most likely that item, sold here while its other listing is
   still up: it is not made a second item, the order waits, and the seller is asked in the
-  import's questions. Said to be that item, the sale is recorded on it and its other listings
-  are delisted as after any sale, also when the sale is from the history
-  ([imports.md](imports.md#one-garment-one-item)). One that carries the code of a sold item
+  import's questions. Said to be that item, the sale is recorded on it, and each of its other
+  listings gets a task that asks her whether to end it; her answer ends none
+  ([imports.md](imports.md#one-garment-one-item), [shop-removal.md](shop-removal.md)). One that carries the code of a sold item
   with no sale (a garment she marked as sold on another marketplace,
   [below](#sold-outside-the-marketplace)) is that garment's sale, and is recorded on that item.
   Nothing on the marketplace changes by itself.

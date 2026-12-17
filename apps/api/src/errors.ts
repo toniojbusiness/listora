@@ -1,11 +1,22 @@
 import type { ErrorResponse, FieldError, KnownErrorCode } from '@listora/api-contract';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
-/** Codes an HTTP response can carry; the other two appear only inside a failed authorization. */
-export type HttpErrorCode = Exclude<
+/** The contract's codes an HTTP response can carry; the other two appear only inside a failed authorization. */
+type ContractErrorCode = Exclude<
   KnownErrorCode,
   'marketplace_authorization_denied' | 'marketplace_authorization_failed'
 >;
+
+/**
+ * Codes newer than the contract's list of known codes, and their HTTP status. The contract lets
+ * a client meet a code it does not know and show its `message` (`ErrorCode`), which is what the
+ * app installed before such a code does. `confirmation_required` (confirm.ts) joins
+ * `KnownErrorCode` with the clients that show the typed box.
+ */
+export const NEWER_ERROR_STATUS = { confirmation_required: 409 } as const;
+
+/** Codes an HTTP response can carry. */
+export type HttpErrorCode = ContractErrorCode | keyof typeof NEWER_ERROR_STATUS;
 
 /** HTTP status per error code, exactly as `KnownErrorCode` in openapi.yaml documents them. */
 export const ERROR_STATUS = {
@@ -33,7 +44,7 @@ export const ERROR_STATUS = {
   ai_budget_exceeded: 429,
   internal_error: 500,
   service_unavailable: 503,
-} as const satisfies Record<HttpErrorCode, number>;
+} as const satisfies Record<ContractErrorCode, number>;
 
 /** Codes whose request can succeed later unchanged (retried with the same Idempotency-Key). */
 const RETRYABLE_CODES: ReadonlySet<HttpErrorCode> = new Set([
@@ -67,7 +78,7 @@ export class ApiError extends Error {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
     this.name = 'ApiError';
     this.code = code;
-    this.statusCode = ERROR_STATUS[code];
+    this.statusCode = code in NEWER_ERROR_STATUS ? 409 : ERROR_STATUS[code as ContractErrorCode];
     this.fieldErrors = options.fieldErrors;
     this.retryAfterSeconds = options.retryAfterSeconds;
   }
@@ -94,7 +105,9 @@ export function errorBody(error: ApiError, requestId: string): ErrorResponse {
   const fieldErrors = error.fieldErrors?.slice(0, MAX_FIELD_ERRORS);
   return {
     error: {
-      code: error.code,
+      // The wire contract takes a code its list does not name yet (`ErrorCode`); the server's
+      // own type is the list, so the one newer code is said here (see `HttpErrorCode`).
+      code: error.code as ErrorResponse['error']['code'],
       message: error.message,
       retryable: error.retryable,
       requestId,

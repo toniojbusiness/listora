@@ -188,6 +188,7 @@ export async function createTodayHarness(prefix: string): Promise<TodayHarness> 
             saleId: sale.id,
             marketplace,
             detectionSource: 'webhook',
+            soldAt: new Date(),
             items: items.map((item) => ({
               itemId: item.itemId,
               listingId: item.listingId ?? null,

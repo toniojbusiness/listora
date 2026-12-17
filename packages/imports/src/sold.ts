@@ -561,7 +561,7 @@ export async function createSoldItem(
   });
   await insertItemPhotos(deps, trx, source.accountId, item.id, photos);
   const externalListingId = soldListingId(prepared);
-  const listingId = await insertSoldListing(trx, prepared, item.id, true);
+  const listingId = await insertSoldListing(trx, prepared, item.id, true, null);
   await trx
     .insertInto('audit_log')
     .values({
@@ -611,6 +611,8 @@ async function insertSoldListing(
   prepared: PreparedSoldItem,
   itemId: string,
   unexplained: boolean,
+  /** How it joins an item that existed before it; `null` for a sold item's own listing. */
+  joinedBy: 'seller' | 'code' | null,
 ): Promise<string | null> {
   const { source, listing } = prepared;
   const marked = source.soldElsewhere;
@@ -637,6 +639,7 @@ async function insertSoldListing(
       last_verified_at: listing === null ? null : new Date(),
       remote_snapshot: listing === null ? null : jsonb(remoteSnapshot(listing)),
       remote_revision: listing?.revision ?? null,
+      joined_by: joinedBy,
       ...(marked === undefined
         ? {}
         : {
@@ -669,7 +672,7 @@ async function joinSoldListing(
   unexplained = false,
 ): Promise<string | null> {
   const { source } = prepared;
-  const listingId = await insertSoldListing(trx, prepared, itemId, unexplained);
+  const listingId = await insertSoldListing(trx, prepared, itemId, unexplained, match);
   await trx
     .insertInto('audit_log')
     .values({

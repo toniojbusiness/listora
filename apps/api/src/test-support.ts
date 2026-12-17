@@ -80,6 +80,7 @@ import type { FastifyInstance } from 'fastify';
 import { buildApp, type AppDependencies } from './app.ts';
 import { DevAuthDriver } from './auth/dev-driver.ts';
 import type { AuthDriver, IdentityClient } from './auth/driver.ts';
+import { CONFIRM_HEADER, CONFIRM_WORD } from './confirm.ts';
 import type { ConnectionsDependencies } from './connections/routes.ts';
 import { operationSpec, responseContractErrors } from './contract/contract.ts';
 import type { ContractReply, OperationId } from './contract/routes.ts';
@@ -102,7 +103,25 @@ export interface CallOptions {
   /** Defaults to a new UUID for operations that take one; `null` sends none. */
   idempotencyKey?: string | null;
   headers?: Record<string, string>;
+  /**
+   * A call that removes something is done only once the seller confirmed it (confirm.ts). The
+   * test client is a client with the typed box: it sends the word she typed with each such
+   * call. `false` sends none, as the app installed before the box does, so the first call is
+   * answered with the sentence and only the repeated one is done.
+   */
+  confirm?: false;
 }
+
+/** The operations a seller confirms before they are done (confirm.ts). */
+const CONFIRMED_OPERATIONS: ReadonlySet<string> = new Set([
+  'endListing',
+  'returnItem',
+  'completeTask',
+  'deleteItem',
+  'disconnectConnection',
+  'deleteClient',
+  'deleteAccount',
+]);
 
 /** The JSON body of an operation's success responses (undefined for 204). */
 export type SuccessBody<K extends OperationId> =
@@ -635,6 +654,9 @@ export async function createTestApi(
         ? randomUUID()
         : options.idempotencyKey;
     if (typeof key === 'string') headers['idempotency-key'] = key;
+    if (CONFIRMED_OPERATIONS.has(operationId) && options.confirm !== false) {
+      headers[CONFIRM_HEADER] ??= CONFIRM_WORD;
+    }
 
     const response = await app.inject({
       method: spec.method,

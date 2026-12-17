@@ -22,6 +22,12 @@
  *    needs no delist, and neither does one on a read-only connection
  *    (docs/features/read-only.md): Listora never changes that account, so it gets no task either.
  *    A sale on a read-only account delists nothing anywhere: its items are never listed elsewhere.
+ *    **Only where the two listings are certainly one garment** (docs/features/shop-removal.md):
+ *    the listing that sold and the one to end are each one Listora posted, one its item was
+ *    made from, or one that joined by Listora's SKU or the seller's code. A listing that joined
+ *    on her "same item" answer or by its looks is never ended by itself, and neither is any
+ *    listing after a sale from her sales history: it gets a task that asks her
+ *    (`askToEndListing`), and only her tap ends it.
  * 6. **Push.** One time-sensitive notification says what Listora delists and what the seller
  *    has to. A run with nothing to delist is completed at once and the item is `sold`.
  *
@@ -40,7 +46,9 @@ import {
 } from '@listora/db';
 import { operationMode, type AdapterLookup, type OperationMode } from '@listora/marketplaces';
 import {
+  askToEndListing,
   cancelMootOperations,
+  certainJoin,
   enqueueOperation,
   isReadOnlyMarketplace,
   listingIsReadOnly,
@@ -68,11 +76,17 @@ export interface SaleToDelist {
   /** The marketplace the order is on. */
   marketplace: Marketplace;
   detectionSource: SaleDetectionSource;
+  /** When it sold, for the words of a task that asks about a listing still for sale. */
+  soldAt: Date;
   items: readonly SoldItem[];
 }
 
 export type ItemDelistStart =
-  | { type: 'delist_started'; itemId: string; delistRunId: string; delists: number }
+  /**
+   * `delists`: the listings Listora ends by itself. `asked`: the ones it left a task about
+   * instead, because they are not certainly the garment that sold.
+   */
+  | { type: 'delist_started'; itemId: string; delistRunId: string; delists: number; asked: number }
   /** The fan-out ran for this sale and item before. */
   | { type: 'already_started'; itemId: string; delistRunId: string }
   | { type: 'double_sale'; itemId: string; earlierSaleId: string; taskId: string };
@@ -166,9 +180,16 @@ async function startItem(
   });
   // A sale on a read-only account (docs/features/read-only.md) changes nothing on the account's
   // other marketplaces either: an item from that account is never listed on them.
-  const targets = (await isReadOnlyMarketplace(trx, { accountId, marketplace: sale.marketplace }))
+  const other = (await isReadOnlyMarketplace(trx, { accountId, marketplace: sale.marketplace }))
     ? []
     : prepared;
+  // Ended by itself only where the sale is one Listora recorded as it happened and the listing
+  // that sold and the one to end are certainly one garment; every other one waits for her tap.
+  const soldCertainly =
+    sale.detectionSource !== 'history' &&
+    (await certainlyItsItem(trx, { accountId, itemId: item.id, listingId: sold.listingId }));
+  const targets = other.filter((target) => soldCertainly && target.certain);
+  const asked = other.filter((target) => !targets.includes(target));
   for (const target of targets) {
     await enqueueOperation(trx, {
       accountId,
@@ -178,6 +199,17 @@ async function startItem(
       idempotencyKey: `auto_delist:${run.id}:${target.listingId}`,
       origin: 'auto_delist',
       delistRunId: run.id,
+      cause: { type: 'recorded_sale', saleId: sale.saleId },
+    });
+  }
+  for (const target of asked) {
+    await askToEndListing(trx, {
+      accountId,
+      itemId: item.id,
+      listingId: target.listingId,
+      saleId: sale.saleId,
+      soldOn: sale.marketplace,
+      soldAt: sale.soldAt,
     });
   }
 
@@ -214,6 +246,15 @@ async function startItem(
           marketplace: target.marketplace,
           kind: target.kind,
         })),
+        // Left to the seller as a task: not certainly the garment that sold.
+        ...(asked.length === 0
+          ? {}
+          : {
+              asked: asked.map((target) => ({
+                listingId: target.listingId,
+                marketplace: target.marketplace,
+              })),
+            }),
       }),
     })
     .execute();
@@ -244,7 +285,32 @@ async function startItem(
       { key: `item_sold:${run.id}` },
     );
   }
-  return { type: 'delist_started', itemId: item.id, delistRunId: run.id, delists: targets.length };
+  return {
+    type: 'delist_started',
+    itemId: item.id,
+    delistRunId: run.id,
+    delists: targets.length,
+    asked: asked.length,
+  };
+}
+
+/**
+ * Whether the listing the item sold through is certainly that item's (`certainJoin`). A sale
+ * that names no listing (the seller's own Mark as sold, a sale email) is about the item itself.
+ */
+async function certainlyItsItem(
+  trx: DbTransaction,
+  sold: { accountId: string; itemId: string; listingId: string | null },
+): Promise<boolean> {
+  if (sold.listingId === null) return true;
+  const listing = await trx
+    .selectFrom('marketplace_listing')
+    .select(['joined_by', 'join_confirmed_at'])
+    .where('account_id', '=', sold.accountId)
+    .where('id', '=', sold.listingId)
+    .where('item_id', '=', sold.itemId)
+    .executeTakeFirst();
+  return listing !== undefined && certainJoin(listing);
 }
 
 interface DelistTarget {
@@ -255,6 +321,8 @@ interface DelistTarget {
   mode: OperationMode;
   /** An automated delist that runs on the seller's iPhone (docs/features/phone-execution.md). */
   onPhone: boolean;
+  /** The listing is certainly its item's garment (`certainJoin`). */
+  certain: boolean;
 }
 
 /**
@@ -284,6 +352,8 @@ async function prepareTargets(
       'listing.status',
       'listing.external_listing_id',
       'listing.pending_external_listing_id',
+      'listing.joined_by',
+      'listing.join_confirmed_at',
       'connection.id as connection_id',
       'connection.mode as connection_mode',
       'connection.status as connection_status',
@@ -344,6 +414,7 @@ async function prepareTargets(
       kind,
       mode,
       onPhone: mode === 'automation' && listing.connection_runs_on === 'phone',
+      certain: certainJoin(listing),
     });
   }
   return targets;

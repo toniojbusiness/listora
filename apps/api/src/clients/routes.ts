@@ -19,11 +19,13 @@ import type { ObjectStorage } from '@listora/storage';
 import type { FastifyInstance } from 'fastify';
 
 import { writeAudit } from '../audit.ts';
+import { confirmRemoval } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import { coverPhotoRows, findItem, itemRowsByIds, lockItem } from '../items/repository.ts';
 import { itemSummarySales, withSale } from '../items/sold.ts';
+import { joinedCopyStatuses } from '../items/joined-copies.ts';
 import { itemSummaryView, itemView } from '../items/views.ts';
 import { followItemReferences, itemListingRows } from '../listings/repository.ts';
 import { listingStates, type ListingViewContext } from '../listings/views.ts';
@@ -173,7 +175,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
     }),
   );
 
-  contractRoute(app, deps, 'deleteClient', async ({ tenant, db, params }) =>
+  contractRoute(app, deps, 'deleteClient', async ({ tenant, db, params, request }) =>
     inTransaction(db, async (trx) => {
       const client = await lockClient(trx, tenant, params.clientId);
       if (!client) throw notFound('Client');
@@ -185,6 +187,12 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
             'Move them to another client or to your own first.',
         );
       }
+      // The first tap only says what is deleted; the same tap again does it.
+      await confirmRemoval(deps, tenant, request, {
+        action: 'delete_client',
+        target: client.id,
+        says: `This deletes client ${String(client.number)} from Listora for good. Nothing changes on your shops.`,
+      });
       try {
         await deleteClient(trx, tenant, client.id);
       } catch (error) {
@@ -617,6 +625,12 @@ async function summaries(
   ]);
   const states = await listingStates(db, tenant, [...listingRows.values()].flat());
   const listings = Map.groupBy(states, (state) => state.row.item_id);
+  // One statement whatever the items are, so the page costs the same at any size.
+  const joinedCopies = await joinedCopyStatuses(
+    db,
+    tenant,
+    [...rows.values()].map((row) => row.id),
+  );
   return itemIds.flatMap((itemId) => {
     const row = rows.get(itemId);
     return row
@@ -628,6 +642,7 @@ async function summaries(
               deps.storage,
               listings.get(row.id),
               owners.get(row.id),
+              joinedCopies.get(row.id),
             ),
             sales,
           ),

@@ -49,6 +49,7 @@ import {
   type JsonArray,
   type JsonObject,
   type ListingImportEntryTable,
+  type ListingImportMatch,
   type ListingImportOutcome,
 } from '@listora/db';
 import { MARKETPLACE_NAMES, type ListedListing } from '@listora/marketplaces';
@@ -59,7 +60,7 @@ import type { ObjectStorage } from '@listora/storage';
 
 import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
-import { openDoubleCandidates } from './double-pairs.ts';
+import { openDoubleCandidates, openJoinReview } from './double-pairs.ts';
 import { codeHolders, MAX_CANDIDATES, matchListing, type MatchCandidate } from './match.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
@@ -187,6 +188,18 @@ async function decide(
     await refreshHeldListing(trx, entry, listing, existing.id);
     // Its item may be a second copy of an item the seller had first (doubles.ts): until she
     // has said, the listing Listora already has is one of this import's questions.
+    // A listing she joined to this item before answers were asked for one at a time: she is
+    // asked about the pair once more, with what yes and no do (doubles.ts).
+    const review = await openJoinReview(trx, entry.account_id, existing.id);
+    if (review !== undefined) {
+      await settle(trx, entry, 'needs_you', {
+        itemId: existing.item_id,
+        listingId: existing.id,
+        candidates: [review.candidate],
+        doubleItemId: review.secondId,
+      });
+      return 'settled';
+    }
     const firsts = await openDoubleCandidates(trx, entry.account_id, existing.item_id);
     if (firsts.length > 0) {
       await settle(trx, entry, 'needs_you', {
@@ -281,7 +294,7 @@ async function decide(
     case 'match': {
       // The item is one Listora already has: it keeps its owner and its code, whatever code
       // this listing carries. Only a new item is sorted by its listing's code.
-      const listingId = await insertListing(trx, entry, listing, result.itemId);
+      const listingId = await insertListing(trx, entry, listing, result.itemId, result.match);
       if (listingId === null) {
         // The item has a listing there after all (a change began on it meanwhile): the seller
         // decides.
@@ -358,7 +371,7 @@ export async function createItem(
     ),
   });
   await insertItemPhotos(deps, trx, entry.account_id, item.id, photos);
-  const listingId = await insertListing(trx, entry, listing, item.id);
+  const listingId = await insertListing(trx, entry, listing, item.id, null);
   if (listingId === null) throw new Error('a new item already has a listing there');
   await syncItemListedStatus(trx, entry.account_id, item.id);
   await audit(trx, entry, item.id, 'item.imported', {
@@ -496,6 +509,11 @@ export async function insertListing(
   entry: EntryRow,
   listing: ListedListing,
   itemId: string,
+  /**
+   * How the listing joins an item that existed before it; `null` for the listing a new item
+   * is made from (docs/features/shop-removal.md).
+   */
+  joinedBy: ListingImportMatch | null,
 ): Promise<string | null> {
   const live = await trx
     .selectFrom('marketplace_listing')
@@ -528,6 +546,7 @@ export async function insertListing(
       last_verified_at: entry.created_at,
       remote_snapshot: jsonb(remoteSnapshot(listing)),
       remote_revision: listing.revision,
+      joined_by: joinedBy,
     })
     .returning('id')
     .executeTakeFirstOrThrow();

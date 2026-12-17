@@ -185,6 +185,15 @@ describe('the questions that keep one garment one item, for the installed app (r
     },
   });
 
+  /** Time passes between two of her answers: long enough to read the next question. */
+  const afterAPause = () =>
+    api.db
+      .updateTable('listing_import_entry')
+      .set({ settled_at: sql<Date>`settled_at - interval '1 minute'` })
+      .where('account_id', '=', tenant.accountId)
+      .where('match', '=', 'seller')
+      .execute();
+
   it('lists each question with words that say where the item stands and what choosing it does, and takes her answers', async () => {
     await api.call('createClient', { token, body: { name: 'Jane Roe', codeLetters: 'JR' } });
     const depop = await link('depop', cookie('access_token', '.depop.com'));
@@ -357,7 +366,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           [
             'Rain coat',
             'JR301',
-            'Its code line names this item. It already sold. Choose it if this is the same garment, and Listora takes this listing down.',
+            'Its code line names this item. It already sold. Choose it if this is the same garment. The listing stays for sale: a task asks you whether to end it.',
           ],
         ],
       ],
@@ -393,7 +402,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           [
             'Tall ceramic vase',
             'JR501',
-            'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it and takes its other listings down.',
+            'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it. It ends no other listing: a task asks you first.',
           ],
         ],
       ],
@@ -401,7 +410,13 @@ describe('the questions that keep one garment one item, for the installed app (r
         aboutScarf.id,
         'Wool scarf',
         { amountCents: 3100, currency: 'USD' },
-        [['Wool scarf', undefined, 'It looks the same, but its own listing says JR601, not TW601']],
+        [
+          [
+            'Wool scarf',
+            undefined,
+            'It looks the same, but its own listing says JR601, not TW601. Choose it if this is the same garment: the listing joins it. Nothing changes on Poshmark.',
+          ],
+        ],
       ],
     ]);
 
@@ -413,11 +428,11 @@ describe('the questions that keep one garment one item, for the installed app (r
       .execute();
     const readOnly = await questions();
     expect(readOnly.map((question) => question.candidates[0]?.why)).toEqual([
-      'Its code line names this item. It already sold. Choose it if this is the same garment, and take this listing down yourself: Poshmark is read only.',
+      'Its code line names this item. It already sold. Choose it if this is the same garment, and end this listing yourself: Poshmark is read only.',
       'Its code line names this item. It already has a Poshmark listing that is still up.',
       "The title is the same or nearly. Listora is checking whether its Poshmark listing is gone, so it can't join this one yet.",
       'Its code line names this item. This Poshmark listing sold. Choose it, and Listora records the sale on it. Poshmark is read only, so end its other listings yourself.',
-      'It looks the same, but its own listing says JR601, not TW601',
+      'It looks the same, but its own listing says JR601, not TW601. Choose it if this is the same garment: the listing joins it. Nothing changes on Poshmark.',
     ]);
     await api.db
       .updateTable('marketplace_connection')
@@ -481,7 +496,9 @@ describe('the questions that keep one garment one item, for the installed app (r
       .execute();
     expect(
       (await questions()).find((question) => question.id === aboutTee.id)?.candidates[0]?.why,
-    ).toBe('The title is the same or nearly');
+    ).toBe(
+      'The title is the same or nearly. Choose it if this is the same garment: the listing joins it. Nothing changes on Poshmark.',
+    );
     expect(await answer(aboutTee.id, { answer: 'same_item', itemId: tee.id })).toMatchObject({
       status: 200,
       body: {
@@ -498,30 +515,93 @@ describe('the questions that keep one garment one item, for the installed app (r
     ).toEqual(expect.arrayContaining([['https://poshmark.com/listing/p-tee-new', 'active']]));
     expect(teeShown.body.status).toBe('listed');
 
-    // The coat: it sold, so the listing joins it and its end is queued, as her own End listing.
+    // One at a time: an answer that comes right after the last one is not taken, in words the
+    // app shows as they are, and not as one to send again by itself.
+    const tooFast = await answer(aboutCoat.id, { answer: 'same_item', itemId: coat.id });
+    expect(tooFast).toMatchObject({
+      status: 409,
+      error: {
+        code: 'invalid_state_transition',
+        retryable: false,
+        message:
+          'One at a time. Listora kept your last answer and did not take this one. Read what choosing an item does, then answer again.',
+      },
+    });
+    const ending = () =>
+      api.db
+        .selectFrom('marketplace_operation as operation')
+        .innerJoin('marketplace_listing as listing', 'listing.id', 'operation.listing_id')
+        .select([
+          'operation.kind',
+          'operation.origin',
+          'listing.external_listing_id',
+          'listing.item_id',
+        ])
+        .where('operation.account_id', '=', tenant.accountId)
+        .execute();
+    expect(await ending()).toEqual([]);
+
+    // The coat: it sold, so the listing joins it. Her answer ends nothing on Poshmark: the
+    // listing stays for sale, and a task asks her whether to end it.
+    await afterAPause();
     expect(await answer(aboutCoat.id, { answer: 'same_item', itemId: coat.id })).toMatchObject({
       status: 200,
       body: { counts: { merged: 2, needsYou: 2 } },
     });
-    const ending = await api.db
-      .selectFrom('marketplace_operation as operation')
-      .innerJoin('marketplace_listing as listing', 'listing.id', 'operation.listing_id')
-      .select([
-        'operation.kind',
-        'operation.origin',
-        'listing.external_listing_id',
-        'listing.item_id',
-      ])
-      .where('operation.account_id', '=', tenant.accountId)
-      .execute();
-    expect(ending).toEqual([
-      { kind: 'end', origin: 'user', external_listing_id: 'p-coat', item_id: coat.id },
-    ]);
+    expect(await ending()).toEqual([]);
     expect((await api.call('getItem', { token, params: { itemId: coat.id } })).body.status).toBe(
       'sold',
     );
+    const tasks = await api.call('listTasks', { token, query: { status: ['open'] } });
+    const [stillForSale, ...otherTasks] = tasks.body.data.filter((task) => task.itemId === coat.id);
+    expect(otherTasks).toEqual([]);
+    expect(stillForSale).toMatchObject({
+      kind: 'delist_manually',
+      marketplace: 'poshmark',
+      title: 'Still for sale on Poshmark: end the listing?',
+    });
+    // The words name both shops, both buttons of the installed app, and what each one does.
+    expect(stillForSale?.instructions).toBe(
+      'This listing is still for sale on Poshmark. Listora has the same garment as sold on Depop. If it is the same garment, tap Done: Listora ends the listing on Poshmark, and does nothing more if you ended it already. If it is another garment, tap Dismiss task: the listing stays for sale. Nothing changes until you tap.',
+    );
+    expect(stillForSale?.instructions).not.toMatch(/iphone|delist|marketplace/i);
+
+    // Her tap on Done, from the app installed before the typed box: the first tap changes
+    // nothing and says what ending does; the same tap again, a moment later, ends it.
+    const done = () =>
+      api.call('completeTask', {
+        token,
+        params: { taskId: stillForSale?.id ?? '' },
+        body: {},
+        confirm: false,
+      });
+    const firstTap = await done();
+    expect(firstTap).toMatchObject({
+      status: 409,
+      error: {
+        code: 'confirmation_required',
+        retryable: false,
+        message:
+          'This ends the listing on Poshmark: buyers can no longer buy it there. The item stays in Listora, and you can put it back for sale later. Nothing has changed yet. To go ahead, tap the same button again within 2 minutes.',
+      },
+    });
+    expect(await ending()).toEqual([]);
+    // A double tap is a slip of the finger, not an answer.
+    expect((await done()).status).toBe(409);
+    expect(await ending()).toEqual([]);
+    await api.db
+      .updateTable('removal_confirmation')
+      .set({ asked_at: sql<Date>`asked_at - interval '5 seconds'` })
+      .where('account_id', '=', tenant.accountId)
+      .execute();
+    const secondTap = await done();
+    expect([secondTap.status, secondTap.body.status]).toEqual([200, 'completed']);
+    expect(await ending()).toEqual([
+      { kind: 'end', origin: 'user', external_listing_id: 'p-coat', item_id: coat.id },
+    ]);
 
     // The vase's past sale: her answer is taken, and the worker is asked to record the sale.
+    await afterAPause();
     expect(await answer(aboutVase.id, { answer: 'same_item', itemId: vase.id })).toMatchObject({
       status: 200,
       body: { counts: { merged: 3, needsYou: 1 } },
@@ -538,6 +618,7 @@ describe('the questions that keep one garment one item, for the installed app (r
     });
     // The scarf: she says it is that item after all (a typing slip on Poshmark). It joins, and
     // her item keeps its client and stays without a typed code.
+    await afterAPause();
     expect(await answer(aboutScarf.id, { answer: 'same_item', itemId: scarf.id })).toMatchObject({
       status: 200,
       body: { counts: { merged: 4, needsYou: 0 } },
@@ -733,7 +814,7 @@ describe('the questions that keep one garment one item, for the installed app (r
           itemId: skirt.id,
           title: 'Plaid wool skirt',
           reason: 'photo_and_title',
-          why: 'The title and a photo are close. Listora has this Poshmark listing as an item of its own. Choose this one if they are one garment, and Listora makes them one item.',
+          why: 'The title and a photo are close. Choose it if they are one garment: Listora makes them one item, and this listing stays for sale on Poshmark.',
         },
       ],
     });
@@ -744,7 +825,7 @@ describe('the questions that keep one garment one item, for the installed app (r
       candidates: [
         {
           itemId: camel.id,
-          why: 'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment, and Listora counts it once.',
+          why: 'The title and a photo are close. You marked this Depop listing as sold. This item sold too. Choose it if they are one garment: Listora counts it once. Nothing changes on your shops.',
         },
       ],
     });
@@ -754,6 +835,7 @@ describe('the questions that keep one garment one item, for the installed app (r
     );
 
     // "It is that item": one skirt, on both shops, and the copy out of her stock.
+    await afterAPause();
     const joined = await api.call('answerListingImportQuestion', {
       token,
       params: { importId: closet.id, questionId: aboutSkirt.id },
@@ -766,9 +848,16 @@ describe('the questions that keep one garment one item, for the installed app (r
       'depop',
       'poshmark',
     ]);
+    // The second copy is hidden in Listora, and says where its listing is now instead of
+    // "Archived", which read as "taken down": on its own page, and in the list of items.
+    const hiddenCopy = 'Second copy. Its Poshmark listing is still for sale.';
     expect(
       (await api.call('getItem', { token, params: { itemId: skirtCopy.id } })).body.status,
-    ).toBe('archived');
+    ).toBe(hiddenCopy);
+    const listed = await api.call('listItems', { token, query: { status: ['archived'] } });
+    expect(
+      listed.body.data.filter((item) => item.id === skirtCopy.id).map((item) => item.status),
+    ).toEqual([hiddenCopy]);
 
     // "It's a different item": both sold items stay, and the question is gone.
     const kept = await api.call('answerListingImportQuestion', {

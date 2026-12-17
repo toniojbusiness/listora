@@ -1,5 +1,6 @@
 import type { ItemClient, PickupClockItem } from '@listora/api-contract';
 import { inTransaction, type DbExecutor, type DbTransaction } from '@listora/db';
+import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import {
   addDays,
   isOpenPickup,
@@ -13,6 +14,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { clientRowsById, findClient } from '../clients/repository.ts';
 import { itemClientView } from '../clients/views.ts';
+import { confirmRemoval, shopList } from '../confirm.ts';
 import { contractRoute } from '../contract/routes.ts';
 import { notFound } from '../errors.ts';
 import type { ApiRouteContext } from '../features.ts';
@@ -125,6 +127,13 @@ export function registerPickupRoutes(app: FastifyInstance, deps: ApiRouteContext
         returnedOn: body.returnedOn,
         today: sellerToday(query.timeZone, deps.now()),
         key: String(request.headers['idempotency-key']),
+        // The first tap only says which listings the return ends; the same tap again does it.
+        confirm: ({ name, shops }) =>
+          confirmRemoval(deps, tenant, request, {
+            action: 'return_item',
+            target: params.itemId,
+            says: `This gives ${name === 'This item' ? 'this item' : name} back to its client and ends its ${shops.length === 1 ? 'listing' : 'listings'} on ${shopList(shops.map((shop) => MARKETPLACE_NAMES[shop]))}: buyers can no longer buy it there.`,
+          }),
       },
       views,
     );
