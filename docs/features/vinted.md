@@ -300,7 +300,8 @@ Listora doesn't know, a signed-out answer), `phone/health-vinted.int.test.ts` (b
 the phone runtime), `vinted/pages/listing-details.test.ts`, `imports/src/start.test.ts` (offered
 to every seller), `automation/src/adapters.test.ts` (a linked Vinted reads, and its listing
 steps are automated only in Test mode), and `apps/worker/src/vinted-seller.int.test.ts` (as
-processes on the verified features: a seller's reads run and nothing writes to Vinted).
+processes on the verified features: a seller's reads run, nothing writes to Vinted, and a
+Vinted sale ends a Depop listing by itself only where the two are certainly one garment).
 
 Not yet for Vinted:
 

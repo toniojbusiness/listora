@@ -114,7 +114,8 @@ The tests run like this:
   - `sale-checks.int.test.ts`: no check, overdue mark, or push for eBay.
   - `apps/worker/src/vinted-seller.int.test.ts`: what a seller gets of Vinted, as processes on
     the verified features: its reads run, Vinted gets no request that could change it, a price
-    change and a delist there are her tasks, and a sale found there ends the Depop listing.
+    change and a delist there are her tasks, and a sale found there ends the Depop listing by
+    itself only where the two joined by her code; where they joined by their looks, a task asks.
   - `marketplace-features.int.test.ts` also: no revise offered or queued on a live listing,
     while a draft still edits.
   - `features.test.ts`: the list's evidence, what each feature requires, the key, and
@@ -273,17 +274,26 @@ each page read, and a check she did not complete stops Vinted until she links it
 - label reads for Pack check (`LABEL_READS_NOT_VERIFIED`).
 
 **What comes with finding a sale.** A sale starts its delists ([auto-delist.md](auto-delist.md)),
-as on every marketplace: a sale a check finds on Vinted ends the item's listings on the
-seller's other shops, on her device while Listora is open there. So does her "It is that item"
-to a question about a past Vinted sale of an item she still has for sale
-([imports.md](imports.md#one-garment-one-item)). Both are skipped on a read-only connection
-([read-only.md](read-only.md)). A sale found elsewhere cannot end the item's Vinted listing:
-it becomes an urgent task for her.
+under the rule of every shop ([shop-removal.md](shop-removal.md)):
+
+- A **new** sale a check finds on Vinted ends the item's listing on another shop by itself,
+  on her device while Listora is open there, only where the two listings are certainly one
+  garment: Listora posted them, the item was made from one, or the Vinted listing joined by
+  Listora's SKU or her code. Where it joined by its looks or on her answer, the other listing
+  stays for sale and a task asks her whether to end it.
+- A sale from her **sales history** ends nothing: a task asks.
+- Her **"It is that item"** to a question (a past Vinted sale, by its code or by its looks)
+  records the sale on that item and ends nothing: a task asks.
+- A sale on a **read-only** Vinted ends nothing and asks nothing ([read-only.md](read-only.md)).
+- A sale found **elsewhere** cannot end the item's Vinted listing: it becomes an urgent task
+  for her to hide it in Vinted.
 
 **Known limits.**
 
-- The sales history is her newest sales only, and a past sale whose listing carries no code is
-  a sold item of its own: a garment Listora already has from another shop is then there twice.
+- The sales history is her newest sales only. A past sale with no code that looks like an
+  item she has asks her and makes no second item; one whose listing shares neither a close
+  title nor a close photo with her item of that garment is still a sold item of its own
+  ([imports.md](imports.md#one-garment-one-item), case 5).
 - A listing she marked as sold by hand on Vinted is not read, and one she hides, deletes, or
   marks as sold in Vinted stays "Listed" in Listora until she ends it there
   ([vinted.md](vinted.md#what-a-sellers-vinted-brings-in)).

@@ -14,7 +14,9 @@
  *   sold on Depop, are tasks for her to do in Vinted. Vinted gets no request that could change
  *   it, no offer is read or answered, and no label is read.
  * - **What comes with a sale check**: a sale found on Vinted ends the item's Depop listing,
- *   through her device, as a sale found on any shop does.
+ *   through her device, only where the two listings are certainly one garment (they joined by
+ *   her code). Where they joined by their looks, the Depop listing stays for sale and a task
+ *   asks her (docs/features/shop-removal.md).
  *
  * Every listing, code, and client is invented.
  */
@@ -52,6 +54,7 @@ import {
 import { enqueueOperation } from '@listora/operations';
 import { createLogger } from '@listora/shared';
 import { startNodeProcess, type StartedProcess } from '@listora/testing';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const workerEntry = fileURLToPath(new URL('main.ts', import.meta.url));
@@ -353,25 +356,18 @@ describe('Vinted for a seller, on the verified features (processes, the fake Dep
     photos,
   });
 
-  it('reads her Vinted, never writes to it, and ends the Depop listing of what sold on Vinted', async () => {
+  it('reads her Vinted, never writes to it, and after a Vinted sale ends a Depop listing by itself only where the two are certainly one garment', async () => {
     // What is on for a seller, and what is not.
     expect(isLinkingOn('vinted', SELLER_FEATURES)).toBe(true);
     expect(isListingAutomationOn('vinted', SELLER_FEATURES)).toBe(false);
 
-    // Her Depop shop: a client's jacket and boots of her own.
+    // Her Depop shop: a jacket and a scarf with a client's codes, and boots of her own.
+    const onDepop = (description: string, priceCents: number, photo: string) =>
+      depop.seed({ seller: name, description, priceCents, photos: [photo] });
     const d = {
-      jacket: depop.seed({
-        seller: name,
-        description: 'Denim jacket\nLight wash, barely worn.\n\nJR001\n\n#denim',
-        priceCents: 4500,
-        photos: ['j.jpg'],
-      }),
-      boots: depop.seed({
-        seller: name,
-        description: 'Leather boots\nResoled once.',
-        priceCents: 6000,
-        photos: ['b.jpg'],
-      }),
+      jacket: onDepop('Denim jacket\nLight wash, barely worn.\n\nJR001\n\n#denim', 4500, 'j.jpg'),
+      scarf: onDepop('Wool scarf\nSoft and warm.\n\nJR002', 1800, 's.jpg'),
+      boots: onDepop('Leather boots\nResoled once.', 6000, 'b.jpg'),
     };
     await link('depop');
     await sync('depop');
@@ -379,50 +375,64 @@ describe('Vinted for a seller, on the verified features (processes, the fake Dep
     expect(before.map((item) => [item.title, item.client, item.client_code])).toEqual([
       ['Denim jacket', 'JR', 'JR001'],
       ['Leather boots', null, null],
+      ['Wool scarf', 'JR', 'JR002'],
     ]);
 
-    // Her Vinted wardrobe: the jacket under its code, the boots with the same title and
-    // photo, and a tote that is only there. Linked as she links it: Listora may change it.
+    // Her Vinted wardrobe: the jacket and the scarf under their codes, the boots with the same
+    // title and photo, and a tote that is only there. Linked as she links it: Listora may
+    // change it.
     vinted.items = [
       onVinted('8001', 'Jean jacket light blue', 'A wardrobe favorite.\n\nJR001', 4800, ['vj1']),
+      onVinted('8002', 'Cozy knit wrap', 'Great for winter.\n\nJR002', 2000, ['vs1']),
       onVinted('8003', 'Leather boots', 'Resoled once.', 6200, ['b', 'vb2']),
       onVinted('8006', 'Canvas tote bag', 'Roomy, with a zip.', 1500, ['vt1', 'vt2']),
     ];
     const vintedId = await link('vinted');
     const first = await sync('vinted');
-    // Read for a seller: two joined to the items she has, one new, with nothing asked.
-    expect(first).toMatchObject({ imported: 1, merged: 2, needs_you: 0, failed: 0 });
-    const joined = await setup();
-    expect(joined.filter((item) => item.title !== 'Canvas tote bag')).toEqual(before);
+    // Read for a seller: three joined to the items she has, one new, with nothing asked.
+    expect(first).toMatchObject({ imported: 1, merged: 3, needs_you: 0, failed: 0 });
+    const made = 'Canvas tote bag';
+    expect((await setup()).filter((item) => item.title !== made)).toEqual(before);
+
+    const tasks = () =>
+      db
+        .selectFrom('user_task as task')
+        .innerJoin('marketplace_listing as listing', 'listing.id', 'task.listing_id')
+        .innerJoin('inventory_item as item', 'item.id', 'listing.item_id')
+        .select([
+          'item.title',
+          'listing.marketplace',
+          'task.kind',
+          'task.urgency',
+          'task.status',
+          sql<boolean>`task.operation_id is not null`.as('of_a_change'),
+          sql<string | null>`task.payload->>'ask'`.as('ask'),
+        ])
+        .where('task.account_id', '=', accountId)
+        .orderBy('item.title')
+        .orderBy('listing.marketplace')
+        .execute();
 
     // A price change she asks for on Vinted is hers to make there: a task, never a request.
-    const vintedJacket = await listingOf('Denim jacket', 'vinted');
+    const tote = await listingOf(made, 'vinted');
     await enqueueOperation(db, {
       accountId,
-      listingId: vintedJacket.id,
+      listingId: tote.id,
       idempotencyKey: crypto.randomUUID(),
       origin: 'user',
       delistRunId: null,
       kind: 'price',
-      desired: { priceCents: 4200 },
+      desired: { priceCents: 1200 },
     });
     await until(
       operations,
       (all) => all.some((one) => one.kind === 'price' && one.status === 'needs_user_action'),
       'the price change to become her task',
     );
-    const tasks = () =>
-      db
-        .selectFrom('user_task')
-        .select(['kind', 'urgency', 'status'])
-        .where('account_id', '=', accountId)
-        .orderBy('kind')
-        .execute();
-    expect(await tasks()).toEqual([{ kind: 'edit_manually', urgency: 'normal', status: 'open' }]);
 
-    // The jacket sells on Depop. Its Vinted listing cannot be hidden by Listora: a task asks
-    // her to, and the listing on Vinted stays exactly as it is.
-    depop.sell(d.jacket, new Date());
+    // The scarf sells on Depop. Its Vinted listing cannot be hidden by Listora: an urgent task
+    // asks her to, and the listing on Vinted stays exactly as it is.
+    depop.sell(d.scarf, new Date());
     await sync('depop');
     await until(
       operations,
@@ -436,60 +446,107 @@ describe('Vinted for a seller, on the verified features (processes, the fake Dep
         ),
       'the Vinted delist to become her task',
     );
-    expect(vinted.items.find((item) => item.id === '8001')).toMatchObject({
+    expect(vinted.items.find((item) => item.id === '8002')).toMatchObject({
       state: 'active',
-      priceCents: 4800,
+      priceCents: 2000,
     });
-    // One urgent task: take it down in Vinted. The price change no longer matters.
-    expect(await tasks()).toEqual([
-      { kind: 'delist_manually', urgency: 'urgent', status: 'open' },
-      { kind: 'edit_manually', urgency: 'normal', status: 'dismissed' },
-    ]);
 
-    // The boots sell on Vinted. The next sync's check finds the sale, and the boots' Depop
-    // listing is ended through her device: what a sale found on any shop does.
-    const boots = vinted.items.find((item) => item.id === '8003');
-    if (boots !== undefined) boots.state = 'sold';
-    vinted.orders.unshift({
-      id: '9003',
-      paidAt: new Date(),
-      state: 'in_progress',
-      itemIds: ['8003'],
-      priceCents: 6000,
-      title: 'Leather boots',
-    });
+    // Two sales on Vinted, found by the next sync's check. The jacket's two listings are
+    // certainly one garment (they joined by her code): its Depop listing is ended through her
+    // device. The boots joined by their looks: their Depop listing stays for sale, and a task
+    // asks her whether to end it.
+    for (const id of ['8001', '8003']) {
+      const sold = vinted.items.find((item) => item.id === id);
+      if (sold !== undefined) sold.state = 'sold';
+    }
+    vinted.orders.unshift(
+      {
+        id: '9003',
+        paidAt: new Date(),
+        state: 'in_progress',
+        itemIds: ['8001'],
+        priceCents: 4700,
+        title: 'Jean jacket light blue',
+      },
+      {
+        id: '9004',
+        paidAt: new Date(),
+        state: 'in_progress',
+        itemIds: ['8003'],
+        priceCents: 6000,
+        title: 'Leather boots',
+      },
+    );
     await sync('vinted');
     await until(
-      async () => ({ boots: depop.product(d.boots)?.status, quiet: await quiet() }),
-      (state) => state.boots !== 'ONSALE' && state.quiet,
-      'the Depop delist of the boots',
+      async () => ({
+        jacket: depop.product(d.jacket)?.status,
+        sales: (await sales()).length,
+        quiet: await quiet(),
+      }),
+      (state) => state.jacket !== 'ONSALE' && state.sales === 3 && state.quiet,
+      'the Depop delist of the jacket',
     );
+    expect(depop.product(d.boots)?.status).toBe('ONSALE');
     expect(await sales()).toEqual([
-      { title: 'Denim jacket', marketplace: 'depop', detection_source: 'poll' },
+      { title: 'Denim jacket', marketplace: 'vinted', detection_source: 'poll' },
       { title: 'Leather boots', marketplace: 'vinted', detection_source: 'poll' },
+      { title: 'Wool scarf', marketplace: 'depop', detection_source: 'poll' },
     ]);
     expect(await operations()).toEqual([
+      // Her price change is hers to make in Vinted.
+      {
+        title: made,
+        marketplace: 'vinted',
+        kind: 'price',
+        origin: 'user',
+        status: 'needs_user_action',
+      },
+      // The one listing Listora took off a shop: for a sale it recorded, of a certain pair.
       {
         title: 'Denim jacket',
+        marketplace: 'depop',
+        kind: 'end',
+        origin: 'auto_delist',
+        status: 'succeeded',
+      },
+      // On Vinted, the end after a sale is hers to make too.
+      {
+        title: 'Wool scarf',
         marketplace: 'vinted',
         kind: 'end',
         origin: 'auto_delist',
         status: 'needs_user_action',
       },
-      // Her price change was hers to make in Vinted, and ended with the item's sale.
+    ]);
+    expect(await tasks()).toEqual([
       {
-        title: 'Denim jacket',
+        title: made,
         marketplace: 'vinted',
-        kind: 'price',
-        origin: 'user',
-        status: 'canceled',
+        kind: 'edit_manually',
+        urgency: 'normal',
+        status: 'open',
+        of_a_change: true,
+        ask: null,
       },
+      // Not certainly one garment: asked, with nothing queued behind it.
       {
         title: 'Leather boots',
         marketplace: 'depop',
-        kind: 'end',
-        origin: 'auto_delist',
-        status: 'succeeded',
+        kind: 'delist_manually',
+        urgency: expect.any(String) as unknown,
+        status: 'open',
+        of_a_change: false,
+        ask: 'end_still_for_sale',
+      },
+      {
+        title: 'Wool scarf',
+        marketplace: 'vinted',
+        kind: 'delist_manually',
+        urgency: 'urgent',
+        status: 'open',
+        of_a_change: true,
+        ask: null,
       },
     ]);
 
@@ -508,6 +565,6 @@ describe('Vinted for a seller, on the verified features (processes, the fake Dep
       .execute();
     expect(runs.map((run) => run.purpose)).toEqual(['health', 'import', 'sale_check']);
     // What she set on each item is as it was: its client, code, price, words, and photos.
-    expect((await setup()).filter((item) => item.title !== 'Canvas tote bag')).toEqual(before);
+    expect((await setup()).filter((item) => item.title !== made)).toEqual(before);
   }, 420_000);
 });
