@@ -280,7 +280,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/npm-ci
+      - uses: ./.github/actions/apt-archives
+        id: apt
+        with:
+          family: integration
       - name: Install PostgreSQL 18 from PGDG
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-common
@@ -299,13 +304,21 @@ jobs:
         with:
           path: .local/playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: scripts/dev-browser.sh --with-deps
+      - name: Install headless Chromium and its system libraries
+        timeout-minutes: 10
+        run: scripts/dev-browser.sh --with-deps
       - name: Save headless Chromium
         if: ${{ github.event_name == 'push' && matrix.shard == 1 && steps.chromium.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .local/playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - name: Save the downloaded apt packages
+        if: ${{ github.event_name == 'push' && matrix.shard == 1 && steps.apt.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.apt.outputs.path }}
+          key: ${{ steps.apt.outputs.key }}
       - run: npm run test:integration -- --shard=${{ matrix.shard }}/4
 
   # One result for the backend jobs: it passes only when every one of them passed. Deploy
@@ -381,22 +394,40 @@ jobs:
   # web app and the dependency manifests) and is skipped otherwise, so a server change, to the
   # API contract or the local stack included, does not wait for the browsers. Every push to
   # main runs it, because a change to the API can break the pages that call it: main finds
-  # that out within the half hour.
-  web:
-    name: Web app (Linux)
+  # that out within the quarter hour.
+  #
+  # One job per browser, side by side, each with its own local stack: the same 60 tests take
+  # about 6 minutes on Chromium, 9 on WebKit, and 10 on Firefox, and one after another in one
+  # job they took 22 to 26 (README, CI section). `Web app (Linux)` below sums them up.
+  web-browsers:
+    name: Web app browser tests (Linux, ${{ matrix.browser }})
     needs: changes
     if: ${{ !github.event.pull_request.draft && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
+    strategy:
+      # Every browser reports its own failures, not only the first one's.
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit, firefox]
     env:
       PG_BIN_DIR: /usr/lib/postgresql/18/bin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/npm-ci
-      - run: npm run test:web
-      # Builds the files a deploy uploads and fails if they hold anything a browser must not get.
-      - run: npm run web:build
+      # Once, beside the quickest browser: the unit tests, and the build of the files a deploy
+      # uploads, which fails if they hold anything a browser must not get. (`npm run e2e:web`
+      # builds them again for every browser's tests.)
+      - if: ${{ matrix.browser == 'chromium' }}
+        run: npm run test:web
+      - if: ${{ matrix.browser == 'chromium' }}
+        run: npm run web:build
+      - uses: ./.github/actions/apt-archives
+        id: apt
+        with:
+          family: web
       - name: Install PostgreSQL 18 from PGDG
+        timeout-minutes: 10
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-common
@@ -406,8 +437,9 @@ jobs:
       # open it with her computer's own tool.
       - run: sudo apt-get install -y libarchive-tools
       - run: scripts/dev-db.sh
-      # Chromium, WebKit, and Firefox at the builds the locked Playwright pins. Its own cache
-      # family: the integration tests' entry holds Chromium only. Only main saves it.
+      # Chromium, WebKit, and Firefox at the builds the locked Playwright pins, for every
+      # browser's job: one cache entry, and one command to install them, here as on a Mac. Its
+      # own cache family: the integration tests' entry holds Chromium only. Only main saves it.
       - name: Read the pinned Playwright version
         id: playwright
         run: echo "version=$(jq -r '.packages["node_modules/playwright-core"].version' package-lock.json)" >>"$GITHUB_OUTPUT"
@@ -417,24 +449,53 @@ jobs:
         with:
           path: .local/playwright
           key: playwright-web-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: npm run e2e:browsers --workspace @listora/web -- --with-deps
+      # Ten minutes at most: it takes half a minute, and a mirror slow enough to need more
+      # would otherwise use up the job's whole time before a test ran.
+      - name: Install the browsers and their system libraries
+        timeout-minutes: 10
+        run: npm run e2e:browsers --workspace @listora/web -- --with-deps
       - name: Save the web tests' browsers
-        if: ${{ github.event_name == 'push' && steps.browsers.outputs.cache-hit != 'true' }}
+        if: ${{ github.event_name == 'push' && matrix.browser == 'chromium' && steps.browsers.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .local/playwright
           key: playwright-web-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: npm run e2e:web
+      - name: Save the downloaded apt packages
+        if: ${{ github.event_name == 'push' && matrix.browser == 'chromium' && steps.apt.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.apt.outputs.path }}
+          key: ${{ steps.apt.outputs.key }}
+      - run: npm run e2e:web -- --project ${{ matrix.browser }}
       - name: Upload the failed tests' traces and the stack's logs
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: web-test-results
+          name: web-test-results-${{ matrix.browser }}
           path: |
             .local/web/test-results
             .local/web/e2e-logs
             .local/pg/server.log
           retention-days: 7
+
+  # One result for the web app: it passes only when every browser's job passed. Skipped, as
+  # those jobs are, on a pull request that changed no web input.
+  web:
+    name: Web app (Linux)
+    needs: [changes, web-browsers]
+    if: ${{ !cancelled() && !github.event.pull_request.draft && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every browser's tests to have passed
+        env:
+          BROWSERS: ${{ needs.web-browsers.result }}
+        run: |
+          if [[ $BROWSERS != success ]]; then
+            echo "::error::The web app's browser tests ended with '$BROWSERS'."
+            exit 1
+          fi
+          echo "browser tests: success"
 
   # This job always reports a result, so it can be a required check: when no image input
   # changed it succeeds in seconds without building. It never succeeds when change detection

@@ -178,22 +178,23 @@ docs/                   Architecture overview, roadmap, one doc per feature (doc
 ready for review starts it) and on every push to `main`. Branch pushes without a pull request
 do not run CI, so one commit never runs twice. Its jobs:
 
-| Job                                               | Runner              | When it does real work                                             |
-| ------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| `Detect changed areas`                            | Linux               | Always; decides whether the iOS, web, and image jobs do real work  |
-| `Backend lint (Linux)`                            | Linux               | Always                                                             |
-| `Backend static checks (Linux)`                   | Linux               | Always                                                             |
-| `Backend unit tests (Linux)`                      | Linux               | Always                                                             |
-| `Backend integration tests (Linux, shard N of 4)` | Linux, four of them | Always                                                             |
-| `Backend check (Linux)`                           | Linux               | Always; passes when every backend job passed                       |
-| `Server checks (tree <tree> on <commit>)`         | Linux               | Always; passes when every server check passed, and names its files |
-| `Web app (Linux)`                                 | Linux               | Every push to `main`; a pull request only when a web input changed |
-| `Application image build and smoke test (Linux)`  | Linux               | Only when an image input changed; otherwise a passing no-op        |
-| `iOS lint (Linux)`                                | Linux               | Only when an iOS input changed; otherwise skipped                  |
-| `iOS / Build (macOS)`                             | macOS               | Only when an iOS input changed, after the lint passed              |
-| `iOS / Unit and package tests (macOS)`            | macOS               | Only when an iOS input changed, after the build                    |
-| `iOS checks`                                      | Linux               | Always; passes when every iOS job the change needed passed         |
-| `Prune superseded caches (Linux)`                 | Linux               | Pushes to `main` only                                              |
+| Job                                               | Runner               | When it does real work                                             |
+| ------------------------------------------------- | -------------------- | ------------------------------------------------------------------ |
+| `Detect changed areas`                            | Linux                | Always; decides whether the iOS, web, and image jobs do real work  |
+| `Backend lint (Linux)`                            | Linux                | Always                                                             |
+| `Backend static checks (Linux)`                   | Linux                | Always                                                             |
+| `Backend unit tests (Linux)`                      | Linux                | Always                                                             |
+| `Backend integration tests (Linux, shard N of 4)` | Linux, four of them  | Always                                                             |
+| `Backend check (Linux)`                           | Linux                | Always; passes when every backend job passed                       |
+| `Server checks (tree <tree> on <commit>)`         | Linux                | Always; passes when every server check passed, and names its files |
+| `Web app browser tests (Linux, <browser>)`        | Linux, three of them | Every push to `main`; a pull request only when a web input changed |
+| `Web app (Linux)`                                 | Linux                | With the browser tests; passes when every browser's job passed     |
+| `Application image build and smoke test (Linux)`  | Linux                | Only when an image input changed; otherwise a passing no-op        |
+| `iOS lint (Linux)`                                | Linux                | Only when an iOS input changed; otherwise skipped                  |
+| `iOS / Build (macOS)`                             | macOS                | Only when an iOS input changed, after the lint passed              |
+| `iOS / Unit and package tests (macOS)`            | macOS                | Only when an iOS input changed, after the build                    |
+| `iOS checks`                                      | Linux                | Always; passes when every iOS job the change needed passed         |
+| `Prune superseded caches (Linux)`                 | Linux                | Pushes to `main` only                                              |
 
 The iOS UI tests are not in this list: `.github/workflows/ios-nightly.yml` runs them once a
 night (the installed app rule below).
@@ -259,28 +260,43 @@ merged files are not the ones that were tested, no check has that name, and the 
 there stops the deploy, whatever the pull request showed
 ([infra/README.md](infra/README.md#deploying-from-github)).
 
-`Web app (Linux)` runs the web app's tests (`npm run test:web`), builds it with the bundle guard
-(`npm run web:build`), then runs its browser tests on Chromium, WebKit, and Firefox against the local stack
-(`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). The web app's lint, type
+The web job runs the web app's tests (`npm run test:web`), builds it with the bundle guard
+(`npm run web:build`), and runs its browser tests on Chromium, WebKit, and Firefox against the local stack
+(`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). It is one job per browser,
+`Web app browser tests (Linux, <browser>)`, side by side, each with its own local stack and
+`npm run e2e:web -- --project <browser>`; the unit tests and the guarded build run once, beside
+Chromium. `Web app (Linux)` sums them up. The same 60 browser tests take about 6 minutes on
+Chromium, 9 on WebKit, and 10 on Firefox; one after another in one job they took 22 to 26, so
+the web job took about 26 minutes and takes about 13 (December 2026). The web app's lint, type
 check, and format check are part of the static job. On a pull request it runs only when the
 change touches a web input (the `web` filter in the `changes` job): `apps/web/**`,
 `package.json`, `package-lock.json`, or `.github/workflows/ci.yml`.
-Otherwise it is skipped, so a server change does not wait about 25 minutes for the browsers.
+Otherwise it is skipped, so a server change does not wait for the browsers.
 The server the pages call is not a web input, and since December 2026 neither are the API
 contract (`packages/api-contract/**`) and the local stack the browser tests start
 (`packages/e2e/**`): the static job compiles the pages against the contract's regenerated types
 on every pull request, and a server change that breaks a page at run time is found the same way
 whichever server package it is in.
 Every push to `main` runs the web job whatever changed, because a change to the API can break the pages
-that call it: `main` shows that within the half hour.
+that call it: `main` shows that within the quarter hour.
 
 **Cache rule.** The repository's Actions caches share 10 GB, past which GitHub evicts the least
 recently used. So only pushes to `main` save a cache, and pull requests restore `main`'s: the npm
 downloads (keyed by the lockfile), headless Chromium (keyed by the pinned `playwright-core`
 version, not the whole lockfile), the web tests' Chromium, WebKit, and Firefox (the same key, in a family
-of its own), the API contract's SwiftPM builds, and the iOS jobs' caches below. After each push to `main`, `Prune superseded caches` deletes every `main` entry but the
+of its own), the packages apt downloads (below), the API contract's SwiftPM builds, and the iOS jobs' caches below. After each push to `main`, `Prune superseded caches` deletes every `main` entry but the
 newest of each family (the key without its last part), so the caches stay near one entry each
 (10.6 GB and evicting before, October 2026).
+
+**Downloaded apt packages.** The integration shards and the web jobs install PostgreSQL 18 and
+the browsers' system libraries with apt (20 MB and 23 MB for a shard, 222 MB for a web job),
+normally in seconds. The runner's Ubuntu mirror is sometimes a thousand times slower (about
+60 kB/s): on 2026-12-16 the web job twice spent its whole 40 minutes downloading them and never
+ran a test. `.github/actions/apt-archives` makes apt keep its downloads in a directory the
+Actions cache holds and restores the ones an earlier run downloaded, so an install fetches only
+what the mirror has changed since; apt checks every file against the mirror's index before it
+uses it. One entry a week for the shards and one for the web jobs, saved by `main`. The install
+steps also stop after 10 minutes instead of using up the job's time.
 
 The image job runs `scripts/container-smoke.sh`: it builds the application and runner images,
 checks that the runner image's browser starts, runs the schema migrations, and starts the
