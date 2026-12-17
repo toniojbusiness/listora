@@ -5,7 +5,8 @@
  * chosen category, a UPC check digit, Depop's description rules, price order). A vocabulary
  * word or hashtag the model spelled its own way is first read as the id it plainly means
  * (`answer-repair.ts`); an answer that still breaks any rule is rejected as `invalid_output`
- * and the call is retried once.
+ * and the call is retried once. A valid answer's listing is then held to the listing rules as
+ * it is decoded (`listing-rules.ts`), which never fails an analysis.
  */
 import { isValidGtin } from '@listora/tag-parse';
 import { z } from 'zod';
@@ -20,6 +21,14 @@ import {
   vocabularyList,
   vocabularyWord,
 } from './answer-repair.ts';
+import {
+  DEPOP_FORM,
+  listingText,
+  POSHMARK_FORM,
+  poshmarkListing,
+  repairListing,
+  type ListingFacts,
+} from './listing-rules.ts';
 import {
   depopDescription,
   EMAIL_ADDRESS,
@@ -176,7 +185,7 @@ const variantsSchema = z
         ),
       })
       .strict()
-      .describe('Style-forward, casual copy; hashtags without the #'),
+      .describe('The listing, in the listing style; exactly 3 hashtags, without the #'),
     poshmark: copy(LIMITS.poshmark.title, LIMITS.poshmark.description).describe(
       'Fashion copy: brand, style, fit, and how to wear it',
     ),
@@ -285,7 +294,14 @@ export interface ItemAnalysisOutput {
   escalationReason: string | null;
 }
 
-export function decodeAnalysisAnswer(answer: ItemAnalysisAnswer): ItemAnalysisOutput {
+/**
+ * The answer decoded. `ownStyle` says the account wrote its own listing layout, which shapes
+ * the Poshmark draft too; without one the listing is in Listora's default, on Depop only.
+ */
+export function decodeAnalysisAnswer(
+  answer: ItemAnalysisAnswer,
+  options: { readonly ownStyle?: boolean } = {},
+): ItemAnalysisOutput {
   const attributes = Object.fromEntries(
     ATTRIBUTE_KEYS.map((key) => {
       const value: string | readonly string[] = answer.attributes[key];
@@ -301,7 +317,11 @@ export function decodeAnalysisAnswer(answer: ItemAnalysisAnswer): ItemAnalysisOu
     attributes,
     title: { value: own.title, confidence: answer.confidence.title },
     description: { value: own.description, confidence: answer.confidence.description },
-    variants: answer.variants,
+    variants: listingVariants(
+      answer.variants,
+      listingFactsOf(attributes),
+      options.ownStyle === true,
+    ),
     priceEstimate:
       price.lowCents === 0 && price.midCents === 0 && price.highCents === 0 ? null : price,
     looksVintage: answer.looksVintage,
@@ -309,6 +329,64 @@ export function decodeAnalysisAnswer(answer: ItemAnalysisAnswer): ItemAnalysisOu
     needsEscalation: answer.needsEscalation,
     escalationReason: answer.escalationReason === NOT_FOUND ? null : answer.escalationReason,
   };
+}
+
+/** What the answer found out about the item, as far as its listing has to say it. */
+export function listingFactsOf(attributes: AnalyzedAttributes): ListingFacts {
+  return {
+    brand: attributes.brand?.value ?? null,
+    productName: attributes.productName?.value ?? null,
+    subcategory: attributes.subcategory?.value ?? null,
+    sizeLabel: attributes.sizeLabel?.value ?? null,
+    colors: attributes.colors?.values ?? [],
+    pattern: attributes.pattern?.value ?? null,
+    materials: attributes.materials?.values ?? [],
+    condition: attributes.condition?.value ?? null,
+    conditionNotes: attributes.conditionNotes?.value ?? null,
+    flaws: attributes.flaws?.values ?? [],
+    keywords: attributes.keywords?.values ?? [],
+  };
+}
+
+/**
+ * The variants with the listing held to the listing rules (`listing-rules.ts`). Depop's draft
+ * is the listing under either layout. Poshmark's is the same listing only under a seller's own
+ * layout, where it gets the same three hashtags as its last line, every detail and flaw the
+ * answer names, and no more chat than fits; under Listora's default it stays the fashion copy
+ * the model wrote, as eBay's and Mercari's copy always does.
+ */
+function listingVariants(
+  variants: ItemAnalysisAnswer['variants'],
+  facts: ListingFacts,
+  ownStyle: boolean,
+): ItemAnalysisAnswer['variants'] {
+  // The default's Depop copy opens with a title line. A model often writes that line into the
+  // draft's title, which Depop never shows, and leaves it out of the copy: it is put back. A
+  // seller's own layout may have no title line.
+  const title = ownStyle ? undefined : variants.depop.title;
+  const depop = repairListing(variants.depop, facts, DEPOP_FORM, title);
+  const listed = {
+    ...variants,
+    depop: { ...variants.depop, description: depop.description, hashtags: [...depop.hashtags] },
+  };
+  if (!ownStyle) return listed;
+  const poshmark = repairListing(
+    { description: poshmarkListing(variants.poshmark.description).description, hashtags: [] },
+    facts,
+    { ...POSHMARK_FORM, limit: POSHMARK_FORM.limit - hashtagsRoom(depop.hashtags) },
+  );
+  return {
+    ...listed,
+    poshmark: {
+      ...variants.poshmark,
+      description: listingText({ description: poshmark.description, hashtags: depop.hashtags }),
+    },
+  };
+}
+
+/** Characters a line of hashtags adds to the copy it ends. */
+function hashtagsRoom(hashtags: readonly string[]): number {
+  return listingText({ description: '', hashtags }).length;
 }
 
 /** The wire form of a decoded answer, for fixtures the fake provider answers with. */

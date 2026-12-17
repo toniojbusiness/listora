@@ -107,7 +107,7 @@ export async function analyzeItem(
       });
       costMicros += answer.costMicros;
       const { result, autoEscalate } = buildAnalysisResult(
-        decodeAnalysisAnswer(answer.output),
+        decodeAnalysisAnswer(answer.output, { ownStyle: input.depopStyle !== undefined }),
         input,
         request.tagFacts,
         options.tier,

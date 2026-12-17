@@ -4,39 +4,100 @@ How Listora's AI writes a seller's listing copy. Each account has a listing layo
 instructions the item analysis follows when it writes the listing. It starts as Listora's
 default, which shapes the Depop draft, and a seller who sells differently picks another of
 Listora's layouts or writes their own in Settings. A seller's own layout is used on Depop, on
-Poshmark, and on Vinted ("On Poshmark and Vinted" below). The titles also learn from the
-seller's own sold items ("Title words" below).
+Poshmark, and on Vinted ("On Poshmark and Vinted" below). Whatever the layout, a listing is
+held to the listing rules: complete, searchable, alive, exactly three hashtags, short enough
+to post, and no code line of the model's ("Listing rules" below). The titles also learn from
+the seller's own sold items ("Title words" below).
 
 The seller reads "Listing layout" everywhere. The code, the API, and the table still say
 "description style", and the field that holds the layout is still `depop`: both names date from
 when it shaped the Depop draft only, and renaming them would break the stored rows and the apps
 that have the contract ("Settings and the API" below).
 The code is `packages/analysis/src/description-style.ts` (the default, the layouts, and the
-setting), `own-title-words.ts` beside it, the prompt in `packages/analysis/src/prompt.ts`, each
-site's limits in `packages/analysis/src/marketplace-copy.ts`, the API in
+setting), `listing-rules.ts` (the rules' checker and the repair step), `own-title-words.ts`
+beside them, the prompt in `packages/analysis/src/prompt.ts`, each site's limits in
+`packages/analysis/src/marketplace-copy.ts`, the API in
 `apps/api/src/description-style/`, and the screen in `SettingsFeature/DescriptionStyle/`.
 The analysis itself is in [ai.md](ai.md).
 
 ## Listora's default style
 
 The default is the structure a working Depop shop's current listings follow, measured on 180 of
-them (read only, [read-only.md](read-only.md)). The repository holds only the structure and an
-invented example, never a real listing's text. In order:
+them (read only, [read-only.md](read-only.md)), written to the listing rules below. The
+repository holds only the structure and an invented example, never a real listing's text. In
+order:
 
 1. A title line: brand, key details, and item type in title case, then the size ("– Size M"),
    then one emoji matched to the item's main color (🤍 white or cream, 🖤 black, 💙 blue or denim,
    and so on). No hashtags on it.
-2. One to three sentences opening with an enthusiastic lead ("Such a cute…"), then the fabric,
-   construction, and details.
-3. Optionally, a sentence on how to style it or its vibe, with an era or aesthetic (Y2K, boho).
-4. A bulleted spec list with "• ", `Brand:` and `Size:` first (sizes spelled out), then color,
-   material as percentages, origin, and one feature per line.
-5. A hedged condition sentence that points at the photos ("Please review photos for overall
-   condition and normal signs of wear."), naming each flaw and where it is.
-6. 4 or 5 lowercase hashtags, the brand first, then the item type and the aesthetic.
+2. The lead, two or three sentences: an opening with some life in it, then the fabric, the cut,
+   and the details in the words a buyer would search for.
+3. The styling, one or two sentences: a real outfit or a real place for this piece, with an era
+   or aesthetic when it truly fits (Y2K, boho).
+4. A details list with "• ": `Brand:`, `Size:` (spelled out), `Material:` (as the tag gives it,
+   with its percentages), `Color:`, then up to three lines for facts worth a line each (the
+   origin, a feature). A line is left out when the photos and tags do not show its value. The
+   seller's measurements are Listora's to add, at the end of this list
+   ([measurements.md](measurements.md)).
+5. The condition, said to the buyer: the condition in plain words, every flaw named plainly
+   with where it is, then a pointer to the photos. With no flaw to name it says so; it never
+   says the condition is unknown.
+6. Exactly 3 lowercase hashtags: the brand, the item type ("truckerjacket", not "jacket"), and
+   the style or era.
 
-The tone is warm and upbeat and never mentions shipping, bundles, or offers. The style aims at
-500 to 800 characters before the hashtags.
+The tone is the seller telling a friend about the piece: warm, specific, a little playful, never
+pushy, and it never mentions shipping, bundles, or offers. The style aims at 600 to 780
+characters with the hashtags.
+
+The default was a looser version of the same parts until 2026-12-16 (an upbeat paragraph that
+opened with a set phrase, an optional styling sentence, 4 or 5 hashtags). The owner asked for
+listings like the detailed ones the seller had been writing with a chat assistant: every
+detail, searchable words, more personality and styling, three hashtags, under Depop's 1,000
+characters, and ready to post. An evaluation on ten invented items with the real provider is
+what the wording above was settled on; the old default opened five of the ten with the same
+two words.
+
+## Listing rules
+
+What a listing is, whatever its layout. The system prompt asks the model for each rule
+(`ITEM_ANALYSIS_SYSTEM`, "The listing"); `listing-rules.ts` checks each one and repairs what
+code can repair, on every answer, when it is decoded (`decodeAnalysisAnswer`). The repair never
+fails an analysis and never invents anything: what it writes in is the answer's own details, in
+the answer's own words. A listing that follows the rules comes back exactly as written.
+
+| Rule                   | What it asks                                                                                                                                                              | What the repair does                                                                                                                                                                                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Complete               | Every detail the answer has: the brand, the size, the material, the color, the condition, and every flaw. Under the default on Depop, the copy opens with its title line. | Writes a missing detail as a line of the details list, in the list's order (a list of its own when the copy has none). States the condition when nothing does. Adds each flaw the copy leaves out ("Flaws: …"). Puts back a title line the model wrote only into the draft's title. |
+| Nothing guessed        | No measurement (only the seller knows them), no flaw the analysis did not find, no sentence telling the buyer the condition is unknown.                                   | Takes out a measurement line and a sentence that only says the condition is unknown. A measurement inside a sentence and a flaw the analysis did not find are the checker's to report.                                                                                              |
+| Searchable             | Two of the item's keywords (all of them when it has fewer) are in the text.                                                                                               | Adds them as one line of the list ("• Style: …") when the text has too few.                                                                                                                                                                                                         |
+| Alive                  | A lead, a styling suggestion, no stock opener ("This is a", "Introducing", "Such a cute"), no filler ("a must-have", "wardrobe staple").                                  | Nothing: wording is the model's. The checker reports it, for the evaluation and the tests.                                                                                                                                                                                          |
+| Exactly three hashtags | Three, each about the item, none generic ("fashion", "thrifted", an item type by itself), none typed into the Depop copy.                                                 | Keeps the answer's first three that are about the item, fills up from its brand, keywords, type, pattern, material, and color, and falls back on a generic one only when the item gives nothing else.                                                                               |
+| Short enough to post   | Depop: 809 characters with the hashtags. Poshmark: 1,380 with its line of hashtags.                                                                                       | Drops chat, whole sentences, the last first: the styling down to its first suggestion, then the lead down to its opening, then those too. Never a detail, the condition, or a flaw; a listing whose facts alone are over the length stays over it, for the seller to shorten.       |
+| No code line           | The model writes no item code; Listora's scripts add the line.                                                                                                            | Takes out a code line however it is labeled (`SKU:`, `Item code:`).                                                                                                                                                                                                                 |
+
+- **Which drafts.** The Depop draft, under either layout. The Poshmark draft too once the seller
+  has a layout of their own, since it is then the same listing; under Listora's default it stays
+  the fashion copy the model wrote, as the apps tell the seller ("Listora's default shapes your
+  Depop drafts only"). eBay's and Mercari's copy and the item's own are not touched.
+- **How long.** 809 is Depop's 1,000 less the 71 the scripts keep for the code line and the 120
+  five measurement lines take (`DEPOP_COPY_LENGTH`), so a listing with its hashtags, every
+  measurement, and the longest code line fits Depop as it stands. Lengths are UTF-16 units, as
+  the app and the scripts count and as a form's own counter does, which is never fewer than any
+  other way of counting: an emoji counts as two.
+- **Where the code line goes.** The scripts type the copy, a blank line, `SKU: JR044`, a blank
+  line, and the hashtags ([depop-automation.md](depop-automation.md#finding-a-listing-again)),
+  so a client's code sits just above the hashtags. The draft the seller reads never shows a
+  code. The scripts add the line to every listing they post: a client's item carries its client
+  code, one of the seller's own its system code ([clients.md](clients.md)).
+- **How each lead starts.** Every call is the model's first, so told nothing it starts every
+  listing alike. The request names how this item's lead starts (`opening`, one of eight in
+  `LISTING_OPENINGS`: a reaction, the color, the fabric, the fit, the era, the day it is for,
+  the detail that sets it apart, what one notices first), picked from the photo set's hash, so
+  the same photos always get the same one and a shop's listings do not all open alike.
+- **What only the checker does.** `checkListing` gives each rule's verdict with its reasons, and
+  `repeatedOpenings` tells listings that open alike. Production does not act on a failed "alive"
+  or a guessed flaw: neither can be repaired without rewriting, and a retry would bill a second
+  call and could fail the analysis.
 
 ## The details-list layout
 
@@ -73,6 +134,8 @@ theirs to edit and a later change to Listora's layout does not rewrite it.
 A seller's own style is their layout on every site that takes one: the same parts in the same
 order on Depop, on Poshmark, and on Vinted. Listora's default stays on Depop only, where it was
 measured; an account on the default keeps Poshmark's fashion copy and the item's neutral copy.
+With a layout of the seller's own, the Poshmark draft is the same listing as Depop's and is held
+to the same listing rules, as far as Poshmark's form allows.
 
 The style is written once, in Depop's terms, and saved once (`description_style.depop`). The
 system prompt tells the model how the other two take it:
@@ -88,16 +151,17 @@ Where a site forces a difference:
 | -------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Title line                 | The description's first line (Depop has no title)    | The title, at most 80 characters; not repeated in the description                | The title, 3 to 100 characters; not repeated in the description       |
 | Paragraph and details list | In the description                                   | The same                                                                         | The same                                                              |
-| Hashtags                   | Their own field, at most 5, never in the description | No field: the description's last line, each with its `#`                         | The same as Poshmark                                                  |
-| Description length         | 1,000 with the hashtags; the draft aims at 929       | 1,500; the draft aims at 1,380                                                   | 2,000; the item's own description is held to 1,809                    |
+| Hashtags                   | Their own field, exactly 3, never in the description | No field: the description's last line, the same 3, each with its `#`             | The same as Poshmark, as the model wrote them                         |
+| Description length         | 1,000 with the hashtags; the draft is held to 809    | 1,500; the draft is held to 1,380                                                | 2,000; the item's own description is held to 1,809                    |
 | The item's code            | A line above the hashtags, added by the scripts      | Poshmark's private SKU field, never the description ([poshmark.md](poshmark.md)) | The description's last line, after the hashtags, added by the scripts |
 | Measurements               | Added by the app at the end of the details list      | The same, above the hashtags                                                     | The same as Poshmark                                                  |
 
 - **A title too long for the title field** drops its least telling words; the brand, the item
   type, and the size stay.
 - **Hashtags.** Neither Poshmark nor Vinted has a hashtag field, and both show a hashtag typed
-  in a description, so the style's hashtags, the same ones as Depop's, end the description. A
-  style that asks for none gets no such line. Vinted allows them with one condition: "Do not
+  in a description, so the listing's hashtags, the same ones as Depop's, end the description. A
+  style that asks for more than three, or for none, still gets exactly three on Depop and on
+  Poshmark ("Listing rules"). Vinted allows them with one condition: "Do not
   add hashtags of unrelated brand names in your item description" (Help Center, "Uploading step
   by step"; its Catalog Rules say the same). Poshmark's Community Guidelines name no rule on
   hashtags. The system prompt holds every hashtag, on every site, to the item itself: its own
@@ -109,7 +173,8 @@ Where a site forces a difference:
   ([poshmark.md](poshmark.md)).
 - **The limits.** The output schema refuses a Poshmark title over 80 characters or description
   over 1,500, as before; the prompt aims the description at 1,380 (`POSHMARK_DRAFT_LENGTH`), so
-  the seller's measurements fit in it. Vinted's are enforced in code after the AI answers: the
+  the seller's measurements fit in it, and under a seller's own layout the repair holds it to
+  that by dropping chat. Vinted's are enforced in code after the AI answers: the
   schema allows the item's own copy more than Vinted takes, so `fitVintedCopy` holds the title
   to 100 characters and the description to 1,809 (`VINTED_COPY_LIMITS`, `VINTED_DRAFT_LENGTH`:
   2,000 less the 71 its code line takes and the 120 five measurement lines take). It shortens
@@ -168,16 +233,20 @@ marketplace's own search in the browser, on its sold listings where it has them
   every account, so caching is unchanged; only a seller's own style adds its tokens to a call.
 - **The rules still hold.** A style shapes only wording and layout. The analysis's accuracy
   rules (describe only what the photos show, name every flaw, no claims of value or rarity, no
-  contact details or links), each site's limits, and Depop's hashtags in their own field come
-  first, and the output schema checks the answer as before ([ai.md](ai.md)).
-- **Room for the SKU line.** The analysis aims the Depop copy and hashtags at 929 characters
-  (`DEPOP_DRAFT_LENGTH`): Depop's 1,000 less the 71 the automation scripts keep for the SKU line
-  ([depop-automation.md](depop-automation.md#finding-a-listing-again)). A unit test in
-  `@listora/automation` keeps the two numbers in step. The output schema still allows Depop's
-  1,000, so a draft a little over is copy the seller shortens on the review, never a failed
-  analysis.
-- **Analyze once.** A saved style applies to analyses requested afterwards; existing analyses
-  keep their copy and are not re-run.
+  contact details or links), the listing rules, each site's limits, and Depop's hashtags in
+  their own field come first, and the output schema checks the answer as before
+  ([ai.md](ai.md)).
+- **Room for the SKU line and the measurements.** The Depop copy and hashtags are held to 809
+  characters (`DEPOP_COPY_LENGTH`): what the scripts can post, 929 (`DEPOP_DRAFT_LENGTH`,
+  Depop's 1,000 less the 71 they keep for the SKU line,
+  [depop-automation.md](depop-automation.md#finding-a-listing-again)), less the 120 the seller's
+  measurements take. A unit test in `@listora/automation` keeps the scripts' number in step. The
+  output schema still allows Depop's 1,000, so an answer between the two is shortened by the
+  repair, never a failed analysis.
+- **Analyze once.** A saved style, and a change to the default or to the rules, apply to
+  analyses requested afterwards; existing analyses keep their copy and are not re-run, and
+  nothing rewrites an item's own text or a draft listing (`job.int.test.ts`, "rewrites nothing
+  the seller already has").
 
 ## Settings and the API
 
@@ -217,9 +286,13 @@ names, so stored rows and the apps that have the contract are untouched; only th
 
 Nothing extra: the fake AI answers from fixtures whatever the layout and the title words
 ([ai.md](ai.md), "Providers"), so a layout's wording is only seen with the real provider.
-`description-style.test.ts` holds each layout's example to its own rules, and invented items in
-the details-list layout, with their measurements, to Poshmark's and Vinted's limits as each
-site takes them; `marketplace-copy.test.ts` holds the fit of the item's own copy to Vinted's
+`description-style.test.ts` holds each layout's example to its own rules (the default's to
+every listing rule), and invented items in the details-list layout, with their measurements, to
+Poshmark's and Vinted's limits as each site takes them; `listing-rules.test.ts` holds the
+checker and the repair step (three hashtags exactly, Depop's 1,000 with five measurements and
+the longest code line, no detail or flaw dropped when a listing is shortened, every flaw
+stated, the code line's place), through the analysis with the fake AI too;
+`marketplace-copy.test.ts` holds the fit of the item's own copy to Vinted's
 form (at the limit, one over, the hashtags and the details list kept, room for the code line),
 through the analysis with the fake AI too; `prompt.test.ts` holds the system prompt to the rules
 above; `own-title-words.test.ts` has the golden cases on invented sales, and
@@ -235,8 +308,19 @@ back to the default.
   were renamed.
 - A Vinted listing has no draft of its own from the analysis, so the item's own description
   carries the hashtags a Vinted listing needs.
-- How closely the model keeps a layout on the other two sites is only seen with the real
-  provider; the fake AI answers from fixtures.
+- How closely the model keeps a layout on the other two sites, and how alive its writing is,
+  are only seen with the real provider; the fake AI answers from fixtures.
+- Listora's default shapes the Depop draft only. Making it Poshmark's layout too would give a
+  seller on the default the same listing on both sites; the apps' Settings screen says "Depop
+  drafts only" in its own words, so that is a change for an app release.
+- Under the default, the model often writes the title line into the Depop draft's title and
+  leaves it out of the copy; the repair puts it back. A seller's own layout may have no title
+  line, so there nothing is added.
+- The measurements land at the end of the details list, after the color and any feature line,
+  because the app decides where its lines go (`MeasurementCopy`).
+- The scripts add their code line to every listing they post, the seller's own stock included
+  (its system code): it is how a post whose answer was lost is found again rather than posted
+  twice ([depop-automation.md](depop-automation.md#finding-a-listing-again)).
 - The measurements are one line each inside the details list, on every site, rather than one
   "Measurements:" line.
 - The fit of the item's own copy runs when the AI answers. Copy the seller edits afterwards is
