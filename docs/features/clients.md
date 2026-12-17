@@ -347,6 +347,44 @@ client's items, the next number, and every code number by where it is held:
 It is a read in a read-only transaction, and it prints kinds and numbers only: no title, text,
 name, price, or letters.
 
+### Listings whose stored code is not their item's
+
+Found on the live account on 2026-12-16 with the read above: one client had codes 1 to 14 on
+its items and a next code of 21. Codes 15 to 20 were on no item: each was the stored code of the
+listings (one per shop) of six of the client's own items, which had 9 to 14. The stickers on
+the garments read 9 to 14, so the items are right and the listings' stored codes are out of
+date. Listings a re-read reaches correct themselves
+([imports.md](imports.md#a-listing-she-changed-on-the-shop)); for the rest, and where the code
+sits where no read shows it (Poshmark's own SKU field), two operator commands in
+`apps/admin/src/client-codes.ts`:
+
+- `npm run admin -- client-codes listings --account <account id> --client 2` (a read): for
+  each listing of the client's items whose stored code is not its item's code, how the listing
+  came to be and what was read of it: when its row was made and with how many others in the
+  same second (a copy makes many at once), the changes Listora made on the shop for it and
+  their outcome, the imports that named it, when it was last read, whether the stored text is
+  what that read showed, whether the stored code is in either text, and what its item's history
+  says of its code. Kinds, numbers, and times only.
+- `npm run admin -- client-codes set-listing-codes --account <account id> --client 2 --actor
+<name> --reason <text>` says what it would do and writes nothing (a read-only transaction).
+  With `--confirm` it sets the stored code (`external_sku`) of each of those listings to its
+  own item's code (`setListingCodeLines` in `packages/db/src/client-codes.ts`). Only that one
+  column of those rows changes, each with a `listing.code_line_set` line in its item's history
+  naming who asked and why. No item, no client, no other listing, no change on a shop.
+
+**A stored code is corrected only on a listing proven to be its item's garment**
+(`listingProof`), since the codes are printed on the garments. Each line of the plan says PASS
+or FAIL and why, and `--confirm` changes only the rows that pass:
+
+- **Depop**: the text the shop showed for the listing at the last read names the item's code.
+- **Any other shop**: the shop's text names the item's code; or Listora posted the listing from
+  this very item (a create or relist of it that succeeded); or the item's own history shows it
+  had the code the listing stores, so the listing went up as this item.
+- Never a listing whose id on the shop another listing row has too, one that stores a code
+  another item has (it may be that item's), or one with a change under way.
+
+A draft that was never posted is not one of these: it follows its item's code by itself.
+
 ### The code in a listing
 
 The marketplace scripts write a reference line into each listing's text and look for it to find
