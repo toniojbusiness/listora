@@ -456,7 +456,13 @@ as one Listora does not have. Before any matching, the read listing is set again
 (`heldWithoutShopId` in `apply.ts`): one whose own stored code is the code the read listing
 shows, **however the shop writes it** (the `SKU:` line that ends its text, a code on a line of
 its own, a code set apart in the title); or, when no held listing stores that code, the held
-listing of the item that has the code now.
+listing of the item that has the code now. Several held listings can store one code (one went
+up under it and its item was given another code since, while another item took the code and
+went up under it too): then the shop's text says which it is, when it is the text exactly one
+of them holds (`sameWords`: the same words, lines that are only a code left out), and
+otherwise the seller is asked, with those items as the candidates. A held listing that still
+stores a code its item no longer has heals at the next read of its shop's listing: it takes
+the shop's id and the code line the shop shows now, or none.
 
 - **Exactly one**: the read listing is that listing. The row takes the shop's id and the
   import's connection and is read as any listing Listora holds (its price, its address, the
@@ -474,7 +480,8 @@ listing of the item that has the code now.
 **A second copy that was already made.** Until 2026-12-17 the held listing's stored code was
 only set against a `SKU:` line, so a shop listing that showed the code on a line of its own
 came in as a new item with that code, next to the item it is of. Such a pair is not joined by
-anything but her answer: when the new item's listing is read again, and its item has a code
+anything but her answer: when the new item's listing is read again, and its item was made by
+an import (never one she made herself, whatever code she typed on it) and has a code
 that a held listing with no shop id of another item of the same client stores on that shop,
 the two become an open pair (`pairWithHeldListing` in `double-pairs.ts`) and the import asks
 its existing question, once per pair. "It is that item" makes them one
