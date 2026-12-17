@@ -13,7 +13,9 @@ struct ItemPhotosSection: View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader(
                 "Photos",
-                subtitle: "The first is the cover. Tap a photo to move or remove it; that is saved at once.",
+                subtitle: model.photos.count > 1
+                    ? "The first is the cover. Tap a photo to move or remove it; that is saved at once."
+                    : "The item's only photo, so it stays.",
             )
             if let failure = model.failure {
                 Banner("Not changed", message: failure, tone: .failed, identifier: "itemEdit.photos.failure")
@@ -29,7 +31,19 @@ struct ItemPhotosSection: View {
         }
     }
 
+    /// A photo with its choices; the only photo has none, and is just shown.
+    @ViewBuilder
     private func tile(_ photo: Photo, at index: Int) -> some View {
+        if model.photos.count > 1 {
+            choices(for: photo, at: index)
+        } else {
+            thumbnail(of: photo, isCover: true)
+                .accessibilityLabel("Photo 1 of 1, the cover")
+                .accessibilityIdentifier("itemEdit.photo.0")
+        }
+    }
+
+    private func choices(for photo: Photo, at index: Int) -> some View {
         Menu {
             if index > 0 {
                 Button("Make cover", systemImage: "star") { Task { await model.makeCover(photo.id) } }
