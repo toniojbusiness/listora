@@ -1,0 +1,1 @@
+drop index marketplace_listing_reference_idx;

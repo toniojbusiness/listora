@@ -1760,7 +1760,11 @@ export interface ClientTable {
   name: string;
   /** The capitals the client's codes start with, `JR`; unique in the account. */
   code_letters: string;
-  /** The number the client's next code takes (`allocateClientCode`). */
+  /**
+   * No longer read or written: a client's next code is worked out from its items' codes
+   * (`nextClientCodes`), which a stored number ran ahead of. The column stays until a later
+   * migration drops it, so the server from before that change keeps working through a deploy.
+   */
   next_code_number: Generated<number>;
   color: ClientColor;
   phone: Nullable<string>;

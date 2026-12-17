@@ -58,7 +58,9 @@ Where the code lives:
 
 - **Room is kept for them.** Five lines of the longest kind take 120 characters
   (`MEASUREMENT_LINES_RESERVE` in `packages/analysis/src/marketplace-copy.ts`). The analysis
-  writes the Poshmark description within 1,500 less that room, and the item's own description
+  holds the Depop copy and its hashtags to 1,000 less that room and the 71 characters of the
+  code line ([description-style.md](description-style.md#listing-rules)), writes the Poshmark
+  description within 1,500 less that room, and the item's own description
   within 2,000 less that room and the 71 characters of the code line; the item's own copy is also
   held to it in code after the AI answers ([ai.md](ai.md)), so a Vinted listing with every
   measurement and its code line fits Vinted's 2,000. The lines still count toward each site's
@@ -86,9 +88,6 @@ kept for them. Fixtures are invented.
 - eBay item specifics and Mercari's copy do not carry the measurements; they could later.
 - The lines are written by the app (`MeasurementCopy` in Core), not the server, so the web
   version will need the same rule on the server or in its own code.
-- Depop's draft keeps no room for the lines beyond what a layout's own length aim leaves (the
-  details-list layout aims at 350 to 600 characters); a long Depop draft with every measurement
-  shows the review's warning.
 
 ## Data
 

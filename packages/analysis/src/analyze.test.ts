@@ -105,7 +105,8 @@ describe('analyzeItem', () => {
     expect(
       outcome.result.variants.find((variant) => variant.marketplace === 'depop'),
     ).toMatchObject({
-      hashtags: ['y2k', 'levis501'],
+      // Read without the "#" and the underscore, then brought to three with the item's brand.
+      hashtags: ['y2k', 'levis501', 'levis'],
     });
   });
 

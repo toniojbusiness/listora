@@ -3,8 +3,9 @@
  * a client's code makes its new item that client's, with that exact code; a listing without one
  * makes it the seller's own, with no code. Nothing imported waits under "To sort".
  *
- * - **The code is kept as it is.** It is never renumbered, and the client's counter moves past
- *   it, so a code Listora gives out later never repeats one a listing already shows.
+ * - **The code is kept as it is.** It is never renumbered. The client's next code follows the
+ *   highest one its items have (`nextClientCodes` in @listora/db), so a code Listora gives out
+ *   later never repeats one an item took from its listing.
  * - **A code another item has** is not given twice (a code names one item): the item is still
  *   the client's, but has no code, so it leads the client's lists as one that needs the seller,
  *   and its history says which code its listing carries.
@@ -22,7 +23,6 @@ import {
   clientCodeTaken,
   followItemCodes,
   jsonb,
-  noteClientCodeUsed,
   type DbTransaction,
   type ItemOwnership,
   type JsonObject,
@@ -66,8 +66,6 @@ export async function ownerByCode(
   if (code === null) return OWN;
   const client = await clientForLetters(trx, accountId, code.letters, now);
   if (client === null) return OWN;
-  // Past the number seen, whether or not this item gets the code.
-  await noteClientCodeUsed(trx, accountId, client.id, code.code);
   const taken = await clientCodeTaken(trx, accountId, code.code);
   return {
     columns: { ownership: 'client', client_id: client.id, client_code: taken ? null : code.code },

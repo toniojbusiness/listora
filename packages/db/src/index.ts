@@ -15,13 +15,13 @@ export {
   followItemCodes,
   formatClientCode,
   leastUsedClientColor,
-  lockClientCodes,
   MAX_CLIENT_CODE_NUMBER,
   MAX_CLIENT_NUMBER,
   MAX_CLIENTS,
-  noteClientCodeUsed,
+  nextClientCodes,
   parseClientCode,
 } from './client-codes.ts';
+export type { ClientCodeOwner } from './client-codes.ts';
 export {
   ClientSalesFromError,
   listClientSalesFrom,

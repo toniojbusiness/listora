@@ -70,13 +70,15 @@ export const MARKETPLACE_COPY_LIMITS = {
 } as const satisfies Record<Exclude<KnownMarketplace, 'vinted'>, MarketplaceCopyLimits>;
 
 /**
- * Characters the analysis aims the Depop copy and its hashtags at: Depop's 1,000 less the 71 the
- * automation scripts keep free for the SKU line they add before the hashtags (`SKU_LINE_RESERVE`
- * in @listora/automation, docs/features/depop-automation.md, "Finding a listing again"). The
- * output schema still allows Depop's own limit, so a draft a little over this is a listing the
- * seller shortens, never a failed analysis.
+ * Characters the Depop copy and its hashtags may have for the automation scripts to post them:
+ * Depop's 1,000 less the 71 the scripts keep free for the SKU line they add before the hashtags
+ * (`SKU_LINE_RESERVE` in @listora/automation, docs/features/depop-automation.md, "Finding a
+ * listing again"). The seller's measurement lines count toward it too.
  */
 export const DEPOP_DRAFT_LENGTH = 929;
+
+/** Hashtags a listing carries on every site that shows them: exactly three (`listing-rules.ts`). */
+export const LISTING_HASHTAGS = 3;
 
 /**
  * What Vinted's upload form takes, for the item's own title and description: a Vinted listing
@@ -112,10 +114,19 @@ export const MEASUREMENT_LINES_RESERVE = 5 * '\n• Pit to pit: 999.99 cm'.lengt
 export const CODE_LINE_RESERVE = 71;
 
 /**
- * Characters the analysis aims the Poshmark description at: Poshmark's 1,500 less the room the
- * seller's measurements take. Poshmark keeps the item's code in its private SKU field, so no
- * code line comes off. The output schema still allows Poshmark's own limit, so a draft a little
- * over this is a listing the seller shortens, never a failed analysis.
+ * Characters the Depop copy and its hashtags are held to when the AI writes them
+ * (`listing-rules.ts`): what the scripts can post (`DEPOP_DRAFT_LENGTH`) less the room the
+ * seller's measurements take. So a listing with its hashtags, every measurement, and the longest
+ * code line fits Depop's 1,000 as it stands. Lengths are UTF-16 units, as the app and the scripts
+ * count them and as a form's own counter does: never fewer than any other way of counting, so
+ * an emoji counts as two.
+ */
+export const DEPOP_COPY_LENGTH = DEPOP_DRAFT_LENGTH - MEASUREMENT_LINES_RESERVE;
+
+/**
+ * Characters the Poshmark description is held to when the AI writes it, its line of hashtags
+ * included: Poshmark's 1,500 less the room the seller's measurements take. Poshmark keeps the
+ * item's code in its private SKU field, so no code line comes off.
  */
 export const POSHMARK_DRAFT_LENGTH =
   MARKETPLACE_COPY_LIMITS.poshmark.description - MEASUREMENT_LINES_RESERVE;
@@ -175,7 +186,7 @@ function startOfWord(word: string, limit: number): string {
  * longer than the limit stays whole when `keepFirstWord` says so; otherwise it is the one word
  * that is cut, there being no whole word to keep.
  */
-function leadingWords(text: string, limit: number, keepFirstWord = false): string {
+export function leadingWords(text: string, limit: number, keepFirstWord = false): string {
   const [first = '', ...rest] = text.split(/\s+/).filter((word) => word !== '');
   if (first.length > limit) return keepFirstWord ? first : startOfWord(first, limit);
   let kept = first;
@@ -187,7 +198,7 @@ function leadingWords(text: string, limit: number, keepFirstWord = false): strin
 }
 
 /** `words` without the joining words and commas a cut left at their end. */
-function withoutLooseEnd(words: readonly string[]): string[] {
+export function withoutLooseEnd(words: readonly string[]): string[] {
   const kept = [...words];
   while (kept.length > 0 && JOINING_WORD.test(kept.at(-1) ?? '')) kept.pop();
   const last = kept.at(-1);
@@ -220,37 +231,50 @@ export function fitTitle(title: string, limit: number): string {
 }
 
 /** A line of a list ("• Brand: Acme", "- Size: 32"), as the app's measurement lines follow. */
-const BULLETED_LINE = /^\s*[•●▪◦·\-–*]\s+/;
+export const BULLETED_LINE = /^\s*[•●▪◦·\-–*]\s+/;
 /** A line of hashtags and nothing else ("#levis #denimjacket #90s"). */
-const HASHTAG_LINE = /^\s*#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*\s*$/u;
+export const HASHTAG_LINE = /^\s*#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*\s*$/u;
 /** The code line, should a description carry one. */
-const CODE_LINE = /^\s*SKU: \S+\s*$/;
+export const CODE_LINE = /^\s*SKU: \S+\s*$/;
 /** A sentence that tells the item's condition or names a flaw. */
-const CONDITION_SENTENCE =
+export const CONDITION_SENTENCE =
   /\b(?:condition|flaws?|stain(?:s|ed|ing)?|holes?|tears?|torn|rip(?:s|ped)?|pill(?:s|ed|ing)|fad(?:ed|ing)|marks?|snag(?:s|ged)?|damaged?|defects?|missing|scuff(?:s|ed)?|crack(?:s|ed|ing)?|discolou?r\w*|fray(?:ed|ing)?|signs of wear|(?:light|minor|some|heavy|visible|normal|general) wear|wear (?:at|on|along|around|under|near|throughout))\b/i;
 
 /** One line of a description: kept whole, or prose that may lose sentences. */
-interface ProseLine {
+export interface ProseLine {
   readonly kind: 'prose';
   sentences: string[];
 }
-type DescriptionLine =
+export type DescriptionLine =
   { readonly kind: 'blank' | 'list' | 'kept'; readonly text: string } | ProseLine;
 
-function descriptionLines(description: string): DescriptionLine[] {
+/** A dot that ends no sentence: an abbreviation's or an initial's ("Dr. Martens", "J. Crew"). */
+const ABBREVIATION = /(?:^|[\s(])(?:Dr|Mr|Mrs|Ms|St|No|vs|approx|est|Jr|Sr|Co|Inc|U\.S|[A-Z])\.$/;
+
+/** The sentences of a line of prose, never cut at an abbreviation. */
+function sentencesOf(text: string): string[] {
+  const sentences: string[] = [];
+  for (const part of text.split(/(?<=[.!?…]["'”’)\]]?)\s+/)) {
+    if (part.trim() === '') continue;
+    const last = sentences.at(-1);
+    if (last !== undefined && ABBREVIATION.test(last)) {
+      sentences[sentences.length - 1] = `${last} ${part}`;
+    } else sentences.push(part);
+  }
+  return sentences;
+}
+
+export function descriptionLines(description: string): DescriptionLine[] {
   return description.split(/\r?\n/).map((text): DescriptionLine => {
     if (text.trim() === '') return { kind: 'blank', text: '' };
     if (HASHTAG_LINE.test(text) || CODE_LINE.test(text)) return { kind: 'kept', text };
     if (BULLETED_LINE.test(text)) return { kind: 'list', text };
-    return {
-      kind: 'prose',
-      sentences: text.split(/(?<=[.!?…]["'”’)\]]?)\s+/).filter((part) => part.trim() !== ''),
-    };
+    return { kind: 'prose', sentences: sentencesOf(text) };
   });
 }
 
 /** The lines as text again: no emptied line, and no two blank lines in a row. */
-function joinedLines(lines: readonly DescriptionLine[]): string {
+export function joinedLines(lines: readonly DescriptionLine[]): string {
   const texts: string[] = [];
   for (const line of lines) {
     const text = line.kind === 'prose' ? line.sentences.join(' ') : line.text;

@@ -194,7 +194,8 @@ export function repairCategory(attributes: unknown): unknown {
 
 /**
  * Depop hashtags as the copy rules want them: without the "#", lowercase letters and digits
- * only, at most 30 characters each, each once, and no more than Depop's five.
+ * only, at most 30 characters each, each once, and no more than Depop's five. The listing
+ * rules then bring them to exactly three when the answer is decoded (`listing-rules.ts`).
  */
 export function repairHashtags(hashtags: unknown): unknown {
   if (!Array.isArray(hashtags) || hashtags.some((tag) => typeof tag !== 'string')) {

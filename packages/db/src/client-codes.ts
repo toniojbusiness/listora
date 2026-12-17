@@ -3,13 +3,19 @@
  * client's letters and a number of the client's own, `JR044`. The account's system code
  * (`sku`, sku.ts) stays what the machines use.
  *
- * Every function that gives out or records a number takes the client's row lock first, so the
- * codes of one client are handed out one after another: unique, and gapless unless the seller
- * types a code that skips ahead.
+ * **The next code** of a client is the code after the highest one its items have, whatever
+ * became of those items (for sale, sold, shipped, archived, given back). It is worked out from
+ * the items each time and stored nowhere, so it cannot run ahead of them: a code that leaves
+ * its item (the item moved to another owner, deleted, or given another code) is the next code
+ * again when it was the highest. A code already in use is never offered (`nextClientCodes`).
+ *
+ * Every function that gives out a code takes the client's row lock first, so the codes of one
+ * client are handed out one after another: unique, and gapless unless the seller types a code
+ * that skips ahead.
  */
 import { sql } from 'kysely';
 
-import type { DbTransaction } from './database.ts';
+import type { DbExecutor, DbTransaction } from './database.ts';
 import { CLIENT_COLORS, type ClientColor } from './values.ts';
 
 /** The letters a client's codes start with: 2 to 4 capitals. */
@@ -86,12 +92,113 @@ export async function allocateClientNumber(trx: DbTransaction, accountId: string
   return allocated.next_number - 1;
 }
 
+/** A client as its next code is worked out: its id and the letters its codes start with. */
+export interface ClientCodeOwner {
+  id: string;
+  code_letters: string;
+}
+
+/** How many codes in a row are looked at for one that is free, after the first was in use. */
+const FREE_CODE_WINDOW = 64;
+
 /**
- * Allocates the client's next code. It must run inside the transaction that puts the code on an
- * item: the client's row stays locked until that transaction ends, which serializes the
- * client's codes, and a rollback returns the number. A number whose code an item already has
- * (typed by hand under letters the client had before, or by a client who had these letters
- * before) is passed over.
+ * Each client's next code, by client id: the client's letters and the number after the highest
+ * one on its items' codes (`001` for a client whose items have none), under whatever letters
+ * those codes were given. A client whose numbers are used up has no entry.
+ *
+ * A code already in use is passed over, so the code offered is always one the client's next
+ * item can take. In use is a code an item of the account has (typed under letters the client
+ * had before, or by a client who had these letters before), and a code a listing still carries
+ * as its reference (`marketplace_listing.external_sku`): a listing posted under a code keeps
+ * that line on the marketplace after its item lost the code, and the scripts find the listing
+ * again by it (docs/features/clients.md, "The code in a listing").
+ *
+ * What the client's page shows and what `allocateClientCode` gives out are both this, so they
+ * never differ.
+ */
+export async function nextClientCodes(
+  executor: DbExecutor,
+  accountId: string,
+  clients: readonly ClientCodeOwner[],
+): Promise<Map<string, string>> {
+  const next = new Map<string, string>();
+  if (clients.length === 0) return next;
+  const highest = await executor
+    .selectFrom('inventory_item')
+    .select([
+      'client_id',
+      sql<number>`max(substring(client_code from '[0-9]+$')::integer)`.as('number'),
+    ])
+    .where('account_id', '=', accountId)
+    .where(
+      'client_id',
+      'in',
+      clients.map((client) => client.id),
+    )
+    .where('client_code', 'is not', null)
+    .groupBy('client_id')
+    .execute();
+  const after = new Map(highest.map((row) => [row.client_id, row.number + 1]));
+  let waiting = clients.map((client) => ({ client, from: after.get(client.id) ?? 1 }));
+  // One code each at first, which is nearly always free; then a run of them at a time.
+  for (let window = 1; waiting.length > 0; window = FREE_CODE_WINDOW) {
+    const offered = waiting.map(({ client, from }) => ({
+      client,
+      from,
+      codes: Array.from(
+        { length: Math.max(0, Math.min(window, MAX_CLIENT_CODE_NUMBER - from + 1)) },
+        (_, index) => formatClientCode(client.code_letters, from + index),
+      ),
+    }));
+    const inUse = await clientCodesInUse(
+      executor,
+      accountId,
+      offered.flatMap((offer) => offer.codes),
+    );
+    waiting = [];
+    for (const { client, from, codes } of offered) {
+      const free = codes.find((code) => !inUse.has(code));
+      if (free !== undefined) next.set(client.id, free);
+      // None of them is free: on to the run after, unless the numbers end here.
+      else if (codes.length === window) waiting.push({ client, from: from + window });
+    }
+  }
+  return next;
+}
+
+/** Which of these codes are in use: on an item of the account, or a listing's reference. */
+async function clientCodesInUse(
+  executor: DbExecutor,
+  accountId: string,
+  codes: readonly string[],
+): Promise<Set<string>> {
+  if (codes.length === 0) return new Set();
+  const [items, listings] = await Promise.all([
+    executor
+      .selectFrom('inventory_item')
+      .select('client_code')
+      .where('account_id', '=', accountId)
+      .where('client_code', 'in', codes)
+      .execute(),
+    executor
+      .selectFrom('marketplace_listing')
+      .select('external_sku')
+      .where('account_id', '=', accountId)
+      .where('external_sku', 'in', codes)
+      .execute(),
+  ]);
+  return new Set([
+    ...items.flatMap((row) => row.client_code ?? []),
+    ...listings.flatMap((row) => row.external_sku ?? []),
+  ]);
+}
+
+/**
+ * Allocates the client's next code (`nextClientCodes`). It must run inside the transaction
+ * that puts the code on an item, and the code must be on its item before the next one is
+ * allocated: the client's row stays locked until that transaction ends, which serializes the
+ * client's codes, and the code is given out again only if it never reaches an item (a
+ * rollback).
  */
 export async function allocateClientCode(
   trx: DbTransaction,
@@ -100,7 +207,7 @@ export async function allocateClientCode(
 ): Promise<string> {
   const client = await trx
     .selectFrom('client')
-    .select(['code_letters', 'next_code_number'])
+    .select(['id', 'code_letters'])
     .where('account_id', '=', accountId)
     .where('id', '=', clientId)
     .forUpdate()
@@ -108,65 +215,13 @@ export async function allocateClientCode(
   if (client === undefined) {
     throw new ClientCodeAllocationError(`Client ${clientId} does not exist`);
   }
-  for (let number = client.next_code_number; number <= MAX_CLIENT_CODE_NUMBER; number += 1) {
-    const code = formatClientCode(client.code_letters, number);
-    if (await clientCodeTaken(trx, accountId, code)) continue;
-    await trx
-      .updateTable('client')
-      .set({ next_code_number: number + 1 })
-      .where('account_id', '=', accountId)
-      .where('id', '=', clientId)
-      .execute();
-    return code;
+  const code = (await nextClientCodes(trx, accountId, [client])).get(client.id);
+  if (code === undefined) {
+    throw new ClientCodeAllocationError(
+      `Client ${clientId} has used all ${String(MAX_CLIENT_CODE_NUMBER)} code numbers`,
+    );
   }
-  throw new ClientCodeAllocationError(
-    `Client ${clientId} has used all ${String(MAX_CLIENT_CODE_NUMBER)} code numbers`,
-  );
-}
-
-/**
- * Records that the client's item took `code` by hand, in the transaction that put it there (the
- * caller holds the client's row lock, `lockClientCodes`): a code in the client's own letters at
- * or past the counter moves the counter after it, so the next code given out follows the
- * highest one used.
- */
-export async function noteClientCodeUsed(
-  trx: DbTransaction,
-  accountId: string,
-  clientId: string,
-  code: string,
-): Promise<void> {
-  const parsed = parseClientCode(code);
-  if (parsed === undefined) return;
-  await trx
-    .updateTable('client')
-    .set({ next_code_number: parsed.number + 1 })
-    .where('account_id', '=', accountId)
-    .where('id', '=', clientId)
-    .where('code_letters', '=', parsed.letters)
-    .where('next_code_number', '<=', parsed.number)
-    .execute();
-}
-
-/**
- * Row-locks the client until the transaction ends and returns the letters its codes start with
- * and the code its next item would take; undefined when the account has no such client.
- */
-export async function lockClientCodes(
-  trx: DbTransaction,
-  accountId: string,
-  clientId: string,
-): Promise<{ letters: string; nextNumber: number } | undefined> {
-  const client = await trx
-    .selectFrom('client')
-    .select(['code_letters', 'next_code_number'])
-    .where('account_id', '=', accountId)
-    .where('id', '=', clientId)
-    .forUpdate()
-    .executeTakeFirst();
-  return client === undefined
-    ? undefined
-    : { letters: client.code_letters, nextNumber: client.next_code_number };
+  return code;
 }
 
 /** Whether an item of the account already has this code. */

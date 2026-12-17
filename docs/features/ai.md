@@ -63,6 +63,15 @@ AI cost is a product constraint, so each item is analyzed once, as cheaply as po
   (`answer-repair.ts`). Live answers on both tiers failed on exactly these, a color, the
   category, and a Depop hashtag (2026-11-05 to 11-07, 4 of 25 analyses), and the retry often
   failed the same way. A contradiction between fields or copy over its limit is not repaired.
+- **The listing is held to the listing rules.** When a valid answer is decoded, the Depop draft
+  (and the Poshmark draft, under a seller's own layout) is checked and repaired by
+  `listing-rules.ts` ([description-style.md](description-style.md#listing-rules)): exactly three
+  hashtags about the item, every detail and flaw the answer names, no code line or measurement
+  of the model's, and Depop's copy within 809 characters with its hashtags, by dropping chat and
+  never a detail or a flaw. It never fails an analysis or costs a call. The request also names
+  how this item's lead starts (`opening`), so a shop's listings do not all open alike. On ten
+  invented items with the real provider (2026-12-16) a call cost about $0.0017 on average,
+  against about $0.0013 before the rules: the model thinks longer and writes a longer listing.
 - **The item's own copy is held to Vinted's form.** A Vinted listing starts from the item's own
   title and description ([vinted.md](vinted.md)), and the schema allows them more than Vinted
   takes (120 and 4,000 characters), so the prompt's lengths for them were only aims. When the
@@ -89,7 +98,8 @@ AI cost is a product constraint, so each item is analyzed once, as cheaply as po
   The copy follows the account's listing layout ([description-style.md](description-style.md)):
   Listora's default, in the system prompt, shapes the Depop variant only; a seller's own, in the
   request, shapes the Depop and Poshmark variants and the item's own title and description,
-  which a Vinted listing starts from, each as far as the site's form allows.
+  which a Vinted listing starts from, each as far as the site's form allows. Either layout is
+  held to the listing rules.
   The answer is flat (details as plain values, empty when not found, with their confidences
   in a parallel object; decoded before use), and its schema travels in the system prompt
   (`enforcement: 'prompt'`).

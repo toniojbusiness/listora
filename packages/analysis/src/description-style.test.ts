@@ -7,12 +7,21 @@ import {
   MAX_DESCRIPTION_STYLE_LENGTH,
 } from './description-style.ts';
 import {
+  checkListing,
+  DEPOP_FORM,
+  listingText,
+  repairListing,
+  type ListingFacts,
+} from './listing-rules.ts';
+import {
   CODE_LINE_RESERVE,
+  DEPOP_COPY_LENGTH,
   DEPOP_DRAFT_LENGTH,
   depopDescription,
   EMAIL_ADDRESS,
   fitVintedCopy,
   HASHTAG,
+  LISTING_HASHTAGS,
   MARKETPLACE_COPY_LIMITS,
   POSHMARK_DRAFT_LENGTH,
   VINTED_COPY_LIMITS,
@@ -45,7 +54,7 @@ describe('description style layouts', () => {
     const [byDefault, detailsList] = DESCRIPTION_STYLE_LAYOUTS;
     // Listora's default shapes the Depop draft only; a layout saved as the seller's own is
     // used on every site that takes one.
-    expect(byDefault?.summary).toMatch(/Used on Depop only\.$/);
+    expect(byDefault?.summary).toMatch(/and 3 hashtags\. Used on Depop only\.$/);
     expect(detailsList?.summary).toMatch(/Used on Depop, Poshmark, and Vinted\.$/);
   });
 
@@ -276,11 +285,80 @@ describe('the details-list layout on Poshmark and Vinted', () => {
   });
 });
 
+/** What an analysis would have found out about the default layout's invented example. */
+const EXAMPLE_FACTS: ListingFacts = {
+  brand: "Levi's",
+  productName: null,
+  subcategory: 'jackets',
+  sizeLabel: 'M',
+  colors: ['blue'],
+  pattern: 'solid',
+  materials: ['cotton'],
+  condition: 'pre_owned_good',
+  conditionNotes: null,
+  flaws: ['Light fading at the cuffs', 'Small mark inside the collar'],
+  keywords: ['trucker jacket', 'light wash', '90s'],
+};
+
 describe("Listora's default layout", () => {
-  it('shows an example within the draft length, with 4 or 5 hashtags', () => {
-    const example = exampleOf(DEFAULT_DEPOP_DESCRIPTION_STYLE);
-    expect(example.hashtags.length).toBeGreaterThanOrEqual(4);
-    expect(example.hashtags.length).toBeLessThanOrEqual(MARKETPLACE_COPY_LIMITS.depop.hashtags);
-    expect(example.description.length).toBeLessThanOrEqual(DEPOP_DRAFT_LENGTH);
+  const style = DEFAULT_DEPOP_DESCRIPTION_STYLE;
+  const example = exampleOf(style);
+  const listing = { description: example.description, hashtags: example.hashtags };
+
+  it('asks for every part of a listing, in order: title line, lead, styling, details, condition', () => {
+    const parts = [
+      '1. A title line',
+      '2. The lead',
+      '3. The styling',
+      '4. A details list',
+      '"• Brand: …"',
+      '"• Size: …"',
+      '"• Material: …"',
+      '"• Color: …"',
+      '5. The condition',
+      'every flaw named plainly with where it is',
+      'Hashtags: exactly 3',
+    ];
+    for (const part of parts) expect(style).toContain(part);
+    const order = parts.map((part) => style.indexOf(part));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('leaves the measurements to the seller, and never says the condition is unknown', () => {
+    expect(style).toContain("Listora adds the seller's measurements to the end of this list");
+    expect(style).toContain('never write or\n   guess a measurement');
+    expect(style).toContain(
+      'Never write that the condition is unknown, unclear, or not confirmed.',
+    );
+    expect(example.description).not.toMatch(/\bSKU\b|\d+(\.\d+)?\s*(?:"|in\b|inches|cm\b)/i);
+  });
+
+  it('shows an example that passes every listing rule, with exactly three hashtags', () => {
+    expect(example.hashtags).toHaveLength(LISTING_HASHTAGS);
+    for (const tag of example.hashtags) expect(tag).toMatch(HASHTAG);
+    expect(checkListing(listing, EXAMPLE_FACTS, DEPOP_FORM).filter((check) => !check.pass)).toEqual(
+      [],
+    );
+    // So the repair step has nothing to do to it.
+    expect(repairListing(listing, EXAMPLE_FACTS, DEPOP_FORM)).toEqual(listing);
+  });
+
+  it('shows an example that fits Depop with five measurements and the longest code line', () => {
+    const text = listingText(listing);
+    expect(text.length).toBeLessThanOrEqual(DEPOP_COPY_LENGTH);
+    expect(text.length + MEASUREMENT_LINES + CODE_LINE_RESERVE).toBeLessThanOrEqual(
+      MARKETPLACE_COPY_LIMITS.depop.description,
+    );
+    // Within the length it aims at.
+    expect(text.length).toBeGreaterThanOrEqual(600);
+    expect(text.length).toBeLessThanOrEqual(780);
+  });
+
+  it('takes the measurements at the end of its details list, above the condition', () => {
+    const measurements = ['• Pit to pit: 21.25"', '• Length: 27.5"'];
+    const parts = withMeasurements(example.description, measurements).split('\n\n');
+    expect(parts.at(-2)?.split('\n').slice(-2)).toEqual(measurements);
+    expect(parts.at(-2)?.split('\n')[0]).toBe("• Brand: Levi's");
+    expect(parts.at(-1)).toMatch(/^Good preowned condition, with light fading at the cuffs/);
   });
 });
