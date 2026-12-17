@@ -8,6 +8,8 @@ import SwiftUI
 @MainActor
 public final class ReviewEnvironment {
     let service: any ReviewService
+    /// The changes Edit makes to a saved item's photos.
+    let photos: any ItemPhotoEditing
     let meter: InteractionMeter
     let listingCopy: ListingCopyStore
     let recentSources: RecentPurchaseSources
@@ -32,6 +34,7 @@ public final class ReviewEnvironment {
     ) {
         self.init(
             service: APIReviewService(client: apiClient.client),
+            photos: APIItemPhotos(client: apiClient.client),
             meter: meter,
             listingCopy: listingCopy,
             recentSources: RecentPurchaseSources(defaults: defaults),
@@ -41,6 +44,7 @@ public final class ReviewEnvironment {
 
     init(
         service: any ReviewService,
+        photos: any ItemPhotoEditing = NoItemPhotos(),
         meter: InteractionMeter,
         listingCopy: ListingCopyStore,
         recentSources: RecentPurchaseSources,
@@ -48,6 +52,7 @@ public final class ReviewEnvironment {
         timing: ReviewTiming = .standard,
     ) {
         self.service = service
+        self.photos = photos
         self.meter = meter
         self.listingCopy = listingCopy
         self.recentSources = recentSources
@@ -71,10 +76,13 @@ public final class ReviewEnvironment {
             .environment(\.clientItemSheet, clientItemSheet)
     }
 
-    /// Edit, for an item that is already saved (the item screen's Edit): its details,
+    /// Edit, for an item that is already saved (the item screen's Edit): its photos, details,
     /// measurements, list price, and cost. `onFinished` hears whether a change was saved.
     public func editor(forItem itemID: String, onFinished: @escaping @MainActor (Bool) -> Void) -> some View {
-        ItemEditView(model: ItemEditModel(itemID: itemID, service: service), onFinished: onFinished)
+        ItemEditView(
+            model: ItemEditModel(itemID: itemID, service: service, photos: photos),
+            onFinished: onFinished,
+        )
     }
 
     /// The rapid review of a batch's items (docs/features/batch.md): `onEvent` hears of each saved
