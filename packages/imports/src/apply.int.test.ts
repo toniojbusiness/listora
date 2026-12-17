@@ -838,6 +838,210 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     expect(await setup()).toEqual(hers);
   });
 
+  it('her sequence: a shop listing that shows the code its held listing went up under settles onto that listing, however the shop writes the code, and no second item is made', async () => {
+    // Two garments she renumbered after posting them on Depop by hand: the items have TW010
+    // and TW011, their Depop listings (no shop id) still store TW016 and TW017, and the text
+    // on Depop shows those codes on a line of their own, not as a `SKU:` line.
+    const client = await db
+      .insertInto('client')
+      .values({
+        account_id: accountId,
+        number: 1,
+        name: 'Invented',
+        code_letters: 'TW',
+        color: 'teal',
+      })
+      .returning(['id', 'code_letters'])
+      .executeTakeFirstOrThrow();
+    const garment = async (code: string, depopLine: string, poshmarkLine: string) => {
+      const item = await createInventoryItem(db, accountId, {
+        title: `Invented garment ${code}`,
+        status: 'listed',
+        ownership: 'client',
+        client_id: client.id,
+        client_code: code,
+      });
+      for (const [marketplace, line, id] of [
+        ['depop', depopLine, null],
+        ['poshmark', poshmarkLine, `p-${code}`],
+      ] as const) {
+        await db
+          .insertInto('marketplace_listing')
+          .values({
+            account_id: accountId,
+            item_id: item.id,
+            marketplace,
+            status: 'active',
+            external_listing_id: id,
+            external_sku: line,
+            title: `Invented garment ${code}`,
+            description: 'The text Listora posted it with.',
+            price_cents: 3000,
+          })
+          .execute();
+      }
+      return item.id;
+    };
+    // One whose Poshmark listing stores the item's code, one whose Poshmark listing still
+    // stores the old one: it made a second item either way.
+    const ten = await garment('TW010', 'TW016', 'TW010');
+    const eleven = await garment('TW011', 'TW017', 'TW017');
+    const setup = async () => ({
+      items: await db.selectFrom('inventory_item').selectAll().orderBy('id').execute(),
+      clients: await db.selectFrom('client').selectAll().orderBy('id').execute(),
+    });
+    const hers = await setup();
+    const shown = (id: string, description: string) =>
+      listing(id, { title: null, description, priceCents: 3200 }, { sku: null });
+    const { entries } = await settled(
+      await imported('depop', [
+        shown('d-ten', 'Shirt, worn twice.\n\nTW016'),
+        shown('d-eleven', 'Skirt, lined.\n\nTW017'),
+      ]),
+    );
+    // Each is the listing Listora already holds: no new item, no question.
+    expect(
+      entries.map((entry) => [entry.external_listing_id, entry.outcome, entry.item_id]),
+    ).toEqual([
+      ['d-eleven', 'already_listed', eleven],
+      ['d-ten', 'already_listed', ten],
+    ]);
+    expect(await setup()).toEqual(hers);
+    const depop = await db
+      .selectFrom('marketplace_listing')
+      .select(['item_id', 'external_listing_id', 'status'])
+      .where('account_id', '=', accountId)
+      .where('marketplace', '=', 'depop')
+      .orderBy('external_listing_id')
+      .execute();
+    expect(depop).toEqual([
+      { item_id: eleven, external_listing_id: 'd-eleven', status: 'active' },
+      { item_id: ten, external_listing_id: 'd-ten', status: 'active' },
+    ]);
+  });
+
+  it('asks her about a second copy that was already made of a held listing, and her "same item" makes them one: the item she had keeps everything, and the held record gives way to the listing with the shop\'s id', async () => {
+    const client = await db
+      .insertInto('client')
+      .values({
+        account_id: accountId,
+        number: 1,
+        name: 'Invented',
+        code_letters: 'TW',
+        color: 'teal',
+      })
+      .returning(['id', 'code_letters'])
+      .executeTakeFirstOrThrow();
+    const item = async (code: string, at: string) =>
+      createInventoryItem(db, accountId, {
+        title: `Invented garment ${code}`,
+        status: 'listed',
+        ownership: 'client',
+        client_id: client.id,
+        client_code: code,
+        created_at: new Date(at),
+      });
+    const depop = await link('depop');
+    const listed = (itemId: string, shopId: string | null, stored: string | null) =>
+      db
+        .insertInto('marketplace_listing')
+        .values({
+          account_id: accountId,
+          item_id: itemId,
+          marketplace: 'depop',
+          connection_id: depop,
+          status: 'active',
+          external_listing_id: shopId,
+          external_sku: stored,
+          title: 'Invented garment',
+          description: 'Invented text.',
+          price_cents: 3000,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+    // The garment she has as TW010, whose Depop listing (posted by hand under TW016) Listora
+    // holds without its shop id; and the second item an import made of that same Depop
+    // listing, coded TW016. A third garment, TW012, has nothing to do with either.
+    const first = await item('TW010', '2026-12-16T22:37:00Z');
+    const held = await listed(first.id, null, 'TW016');
+    const second = await item('TW016', '2026-12-17T17:55:00Z');
+    const real = await listed(second.id, 'd-ten', null);
+    const other = await item('TW012', '2026-12-16T22:38:00Z');
+    await listed(other.id, 'd-twelve', null);
+    const before = await db
+      .selectFrom('inventory_item')
+      .selectAll()
+      .where('id', 'in', [first.id, other.id])
+      .orderBy('id')
+      .execute();
+
+    // Her next sync reads both Depop listings Listora holds by their id.
+    const fromList = (id: string) =>
+      listing(
+        id,
+        { title: null, description: 'Invented text.', fromList: true },
+        { photoUrls: [] },
+      );
+    const importId = await imported('depop', [fromList('d-ten'), fromList('d-twelve')]);
+    const { row, entries } = await settled(importId);
+    // One question, about the pair; the other listing is simply already in Listora.
+    expect(row).toMatchObject({ needs_you: 1, already_listed: 1, imported: 0 });
+    const asked = entries.find((entry) => entry.outcome === 'needs_you');
+    expect(asked).toMatchObject({
+      external_listing_id: 'd-ten',
+      item_id: second.id,
+      double_item_id: second.id,
+      candidates: [{ itemId: first.id, reason: 'sku' }],
+    });
+    // Nothing changed yet: asking writes the open pair only.
+    expect((await items()).map((found) => [found.client_code, found.status]).sort()).toEqual([
+      ['TW010', 'listed'],
+      ['TW012', 'listed'],
+      ['TW016', 'listed'],
+    ]);
+
+    // "It is that item."
+    await answerImportQuestion(
+      db,
+      { accountId, userId, importId, entryId: asked?.id ?? '' },
+      { answer: 'same_item', itemId: first.id },
+      0,
+    );
+    // The item she had is the row it was, and so is the unrelated one.
+    expect(
+      await db
+        .selectFrom('inventory_item')
+        .selectAll()
+        .where('id', 'in', [first.id, other.id])
+        .orderBy('id')
+        .execute(),
+    ).toEqual(before);
+    // The second copy is out of her stock, without its code.
+    expect(
+      await db
+        .selectFrom('inventory_item')
+        .select(['status', 'client_code'])
+        .where('id', '=', second.id)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ status: 'archived', client_code: null });
+    // Her item has one Depop listing for sale: the one with the shop's id. The held record
+    // without an id gave way to it.
+    const rows = await db
+      .selectFrom('marketplace_listing')
+      .select(['id', 'item_id', 'status', 'external_listing_id'])
+      .where('account_id', '=', accountId)
+      .where('id', 'in', [held.id, real.id])
+      .orderBy('external_listing_id')
+      .execute();
+    expect(rows).toEqual([
+      { id: real.id, item_id: first.id, status: 'active', external_listing_id: 'd-ten' },
+      { id: held.id, item_id: first.id, status: 'ended', external_listing_id: null },
+    ]);
+    // She is not asked again.
+    const again = await settled(await imported('depop', [fromList('d-ten')]));
+    expect(again.entries.map((entry) => entry.outcome)).toEqual(['already_listed']);
+  });
+
   it('takes the price a listing Listora has shows now, unless a newer read or Listora ended it', async () => {
     await settled(
       await imported('depop', [listing('dress-1'), listing('dress-2'), listing('dress-3')]),

@@ -1,8 +1,8 @@
 name: Deploy personal
 
 # Deploys the personal environment with scripts/deploy-personal.sh --ci (infra/README.md,
-# Deploying from GitHub): after every push to main whose server checks passed, and by hand from the
-# Actions tab. The server checks are CI's jobs that cover the server (SERVER_CHECKS below); the
+# Deploying from GitHub): the commit of every push to main, once its server checks passed, and
+# main's head by hand from the Actions tab. A run is green only when it released its commit. The server checks are CI's jobs that cover the server (SERVER_CHECKS below); the
 # iPhone checks do not hold a server deploy back, because nothing they test ships with it. They
 # count when they passed in main's own run for the commit, or in the run of the pull request
 # merged as that commit, for the same files changed from the same commit (the proof below): then
@@ -20,8 +20,12 @@ on:
 permissions:
   contents: read
 
-# One deploy at a time. A deploy that has started is never cancelled; a newer pending run
-# replaces an older pending one.
+# One run at a time, in the order of the pushes. A run that has started is never cancelled, and
+# it releases its own commit even when main has moved on meanwhile: the next run releases the
+# newer one after it. (Giving up for the newer commit's run, as before, left nothing released
+# while merges kept coming: each run was overtaken before its checks ended.) A newer pending
+# run replaces an older pending one, which GitHub shows as cancelled; its commit is part of the
+# newer one.
 concurrency:
   group: deploy-personal
   cancel-in-progress: false
@@ -38,12 +42,15 @@ jobs:
       checks: read
       # Finds the pull request merged as the commit.
       pull-requests: read
+      # Reads which commit is live.
+      deployments: read
     outputs:
       sha: ${{ steps.pick.outputs.sha }}
     steps:
-      # The pushed commit (or main's head, by hand), once CI's server checks passed for it, and
-      # unless main has moved past it: the newer commit's own run deploys that, so an older one
-      # never replaces it. A server check that fails fails this job, so nothing deploys.
+      # The run's commit, once CI's server checks passed for it. A server check that fails fails
+      # this job, so nothing deploys; so does a commit older than the one that is live, which a
+      # run started again long after its push would otherwise put back. Nothing else stops it:
+      # main moving on does not (the workflow's concurrency, above).
       #
       # The checks passed for the commit when either is true:
       # - every one of SERVER_CHECKS passed in main's own CI run for it;
@@ -69,6 +76,8 @@ jobs:
             Application image build and smoke test (Linux)
           # The name of CI's `server` job.
           PROOF_CHECK: Server checks (Linux)
+          # The GitHub environment of the deploy job, whose deployments say what is live.
+          ENVIRONMENT: personal
         run: |
           # The newest run of a check for a commit, from this repository's CI.
           check_state() { # <commit> <check name>
@@ -76,6 +85,29 @@ jobs:
               -f check_name="$2" -f filter=latest \
               --jq '[.check_runs[] | select(.app.slug == "github-actions")][0] | "\(.status) \(.conclusion)"'
           }
+          # In words where a person looks: the run's summary page.
+          say() { echo "$1"; echo "$1" >>"$GITHUB_STEP_SUMMARY"; }
+
+          # What is live: the commit of the newest deployment to the environment that succeeded.
+          deployments=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=$ENVIRONMENT&per_page=30" \
+            --jq '.[] | "\(.id) \(.sha)"')
+          live=
+          while read -r id commit; do
+            [ -n "$id" ] || continue
+            state=$(gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses?per_page=1" --jq '.[0].state')
+            if [ "$state" = success ]; then live=$commit; break; fi
+          done <<<"$deployments"
+          # Never an older commit over a newer one. Runs start in the order of the pushes, so
+          # this only happens to a run started again after a later one has released.
+          if [ -n "$live" ] && [ "$live" != "$SHA" ]; then
+            relation=$(gh api "repos/$GITHUB_REPOSITORY/compare/$live...$SHA" --jq .status)
+            if [ "$relation" != ahead ]; then
+              say "Nothing released: $live is live, and $SHA is not newer than it ($relation)."
+              echo "::error::Nothing released: $live is live, and $SHA is not newer than it ($relation)."
+              exit 1
+            fi
+          fi
+
           # What is being released: the commit's tree, and the commit it changes (its first
           # parent), as the notice of CI's `server` job says them.
           content=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SHA" \
@@ -97,13 +129,6 @@ jobs:
           pull_heads=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
             --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\") | .head.sha")
           while :; do
-            # Once main has moved past this commit, the newer commit's run deploys it (and CI
-            # cancels this commit's superseded run, so its checks may never finish).
-            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-            if [ "$head" != "$SHA" ]; then
-              echo "main is at $head, past $SHA; the run for $head deploys it"
-              exit 0
-            fi
             pending=0
             while IFS= read -r check; do
               [ -n "$check" ] || continue
@@ -111,33 +136,30 @@ jobs:
               case "$state" in
                 'completed success') ;;
                 completed*)
+                  say "Nothing released: $check ended with '${state#completed }' for $SHA."
                   echo "::error::$check ended with '${state#completed }' for $SHA, so it is not deployed."
                   exit 1 ;;
                 *) pending=1 ;;
               esac
             done <<<"$SERVER_CHECKS"
             if [ "$pending" = 0 ]; then
-              echo "The server checks passed for $SHA in main's own run."
+              say "Releasing $SHA: the server checks passed for it in main's own run."
               break
             fi
             for pull_head in $pull_heads; do
               if proven "$pull_head"; then
-                echo "$PROOF_CHECK passed on the pull request (its head $pull_head) for $proof: the same files, changed from the same commit, so main's run is not waited for."
+                say "Releasing $SHA: $PROOF_CHECK passed on the pull request (its head $pull_head) for $proof, the same files changed from the same commit, so main's run is not waited for."
                 break 2
               fi
             done
             sleep 30
           done
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$head" = "$SHA" ]; then
-            echo "sha=$SHA" >>"$GITHUB_OUTPUT"
-          else
-            echo "main is at $head, past $SHA; the run for $head deploys it"
-          fi
+          echo "sha=$SHA" >>"$GITHUB_OUTPUT"
 
   deploy:
     name: Deploy personal
     needs: commit
+    # The commit job passes only by picking the commit, so this job runs whenever that passed.
     if: needs.commit.outputs.sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 60

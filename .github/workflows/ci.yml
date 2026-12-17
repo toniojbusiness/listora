@@ -15,12 +15,15 @@ on:
 permissions:
   contents: read
 
-# A newer run replaces a superseded one, on a pull request (its branch) and on `main` alike: the
-# newest `main` commit contains every earlier merge, so its full run covers them, and the macOS
-# runners every lane shares are not spent on commits already behind. So the latest `main` commit
-# always gets a full result, not every merged commit.
+# On a pull request a newer run replaces a superseded one. On `main` no run is replaced (each
+# commit is a group of its own): every merged commit gets its own server checks to the end,
+# because Deploy personal releases a commit only when its own checks passed. When the next
+# merge cancelled them, merges a few minutes apart left no commit of `main` checked, and so
+# none released (2026-12-17: seven merges, nothing live for half an hour). Only the web job
+# still gives way to a newer commit's on `main` (its own group, below): the newest commit
+# holds every earlier merge, and no release waits for it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -362,6 +365,10 @@ jobs:
     name: Web app (Linux)
     needs: changes
     if: ${{ !github.event.pull_request.draft && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}
+    # On `main` a newer commit's web job replaces this one (the run's other jobs go on).
+    concurrency:
+      group: ${{ github.workflow }}-web-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:

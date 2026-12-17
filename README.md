@@ -384,10 +384,15 @@ Open a pull request as a draft while you are still pushing to it, and mark it re
 done: every push to a ready pull request starts a full run, and a run cancelled by the next push
 still spent its macOS minutes (24% of all macOS minutes in October 2026).
 
-A new push cancels the run it supersedes, on a pull request and on `main` alike: the newest
-`main` commit contains every earlier merge, so its full run covers them, and the shared macOS
-runners are not spent on commits already behind. The latest `main` commit always gets a full
-result. Every job has a `timeout-minutes` limit.
+A new push to a pull request cancels the run it supersedes. A push to `main` cancels nothing
+but the web job of the commit before (the newest commit holds every earlier merge, and no
+release waits for the web job): every merged commit gets its own server checks to the end,
+because Deploy personal releases a commit only when its own checks passed. Until December 2026
+a push to `main` cancelled the whole run of the commit before; with merges a few minutes apart
+no commit's checks ever ended, each release run gave up for the next one, and nothing reached
+the live server for half an hour while every run read green
+([infra/README.md](infra/README.md#deploying-from-github)). Every job has a `timeout-minutes`
+limit.
 
 The full-stack end-to-end suite is separate: `.github/workflows/e2e-full.yml` runs
 `make e2e-full` on a macOS runner nightly and when started by hand, never on a pull request
