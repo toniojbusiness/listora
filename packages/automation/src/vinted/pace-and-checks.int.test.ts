@@ -356,6 +356,55 @@ describe("Vinted's pace and its stop at any check (real Postgres, the phone runt
     expect(gapsBetweenPageReads(from).shortest).toBeGreaterThanOrEqual(VINTED_READ_GAP_MS);
   });
 
+  it("keeps the last two of the hour's fifteen runs from the reads Listora makes on its own", async () => {
+    await runPhone();
+    site.items = [item('7301')];
+    // Thirteen runs this hour: what is left is kept for the seller and a delist after a sale.
+    const used = (await runCount()) + 11;
+    await db
+      .insertInto('automation_run')
+      .values(
+        Array.from({ length: 11 }, () => ({
+          account_id: accountId,
+          connection_id: connectionId,
+          marketplace: 'vinted' as const,
+          purpose: 'operation' as const,
+          script: 'earlier',
+          host: 'phone' as const,
+          finished_at: new Date(),
+          outcome: 'succeeded' as const,
+        })),
+      )
+      .execute();
+    expect(used).toBe(settings.profiles.vinted.limits.runsPerHour - 2);
+    const importId = await startImport();
+    const from = site.requests.length;
+    await runPhone();
+    // The import's page is a read of Listora's own: it waits, and Vinted is not read.
+    expect(site.requests.slice(from).filter(isPageRead)).toEqual([]);
+    expect(await runCount()).toBe(used);
+    expect(await work()).toEqual([{ purpose: 'listing_import' }]);
+    // Once the hour has room again, the same page is read.
+    await db
+      .deleteFrom('automation_run')
+      .where('account_id', '=', accountId)
+      .where('script', '=', 'earlier')
+      .execute();
+    await db
+      .updateTable('phone_work')
+      .set({ due_at: new Date() })
+      .where('account_id', '=', accountId)
+      .execute();
+    expect(await runPhone()).toBe(1);
+    expect(
+      await db
+        .selectFrom('listing_import')
+        .select(['listings_read'])
+        .where('id', '=', importId)
+        .executeTakeFirstOrThrow(),
+    ).toEqual({ listings_read: 1 });
+  });
+
   it('stops at a check she is not there for: nothing else runs on Vinted until she links it again', async () => {
     // Linked and checked; an import and a sale check are then asked for.
     await runPhone();
