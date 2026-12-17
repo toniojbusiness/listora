@@ -294,6 +294,50 @@ describe('client-codes listings and set-listing-codes (real Postgres)', () => {
     expect(await snapshot()).toEqual(before);
   });
 
+  it('items says how each item from a code number on came to be, in kinds, numbers, and times', async () => {
+    const before = await snapshot();
+    const output = await run(
+      'client-codes',
+      'items',
+      '--account',
+      account,
+      '--client',
+      '2',
+      '--from',
+      '10',
+    );
+    const blocks = output.trimEnd().split('\n\n');
+    // The items with 10 to 14, 21, and 22.
+    expect(blocks).toHaveLength(8);
+    expect(blocks[1]?.split('\n')).toEqual([
+      expect.stringMatching(/^The item with code number 10 \(listed\), made \d{4}-/) as string,
+      '  Depop listing, active, with its id on the shop, stored code 16, row made 2026-12-10T08:00:00.000Z',
+      '  Poshmark listing, active, with its id on the shop, stored code 16, row made 2026-12-10T08:00:00.000Z',
+      '    2026-12-10T08:00:05.000Z  create  succeeded  proof: read_back',
+      '  Mercari listing, draft, with no id on the shop, stored code 30, row made 2026-12-10T08:00:00.000Z',
+    ]);
+    expect(blocks[2]?.split('\n').slice(0, 2)).toEqual([
+      expect.stringMatching(/^The item with code number 11 \(listed\), made /) as string,
+      '  2026-12-12T09:00:00.000Z  item.code_changed  by user  from 17, to 11',
+    ]);
+    const json = await run(
+      'client-codes',
+      'items',
+      '--account',
+      account,
+      '--client',
+      '2',
+      '--json',
+    );
+    for (const printed of [output, json]) {
+      for (const secret of [TITLE, TEXT, 'Invented', 'Vale', 'Kai', 'Poe', '4321']) {
+        expect(printed).not.toContain(secret);
+      }
+      expect(printed).not.toMatch(/\b(KV|SP)\b|[A-Z]{2,4}[0-9]{3}/);
+    }
+    expect(await snapshot()).toEqual(before);
+  });
+
   it('without --confirm it says for each listing whether it is proven and what it would do, and writes nothing', async () => {
     const before = await snapshot();
     const output = await run(
@@ -412,7 +456,7 @@ describe('client-codes listings and set-listing-codes (real Postgres)', () => {
       '--actor is required',
     );
     expect(() => parseCommand(['client-codes', 'rename', '--letters', 'KV'])).toThrow(
-      'client-codes takes listings or set-listing-codes, or neither',
+      'client-codes takes listings, items, or set-listing-codes, or neither',
     );
     await expect(
       run(...step, '--account', account, '--client', '9', ...who, '--confirm'),
