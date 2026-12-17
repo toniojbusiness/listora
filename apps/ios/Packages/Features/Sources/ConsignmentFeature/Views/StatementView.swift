@@ -16,6 +16,8 @@ struct StatementView: View {
     @State private var paying = false
     @State private var undoing: RemovalConfirmation?
     @State private var typingPayout: PayoutTarget?
+    /// The paid statement's payout, open to correct its day or note.
+    @State private var editingPayout: EditedPayout?
     @State private var notice: String?
 
     init(
@@ -79,6 +81,9 @@ struct StatementView: View {
                     onChanged()
                 }
             }
+        }
+        .sheet(item: $editingPayout) { edited in
+            PayoutEditSheet(model: model, payout: edited.payout, onSaved: onChanged)
         }
         .sheet(item: $typingPayout) { target in
             SitePayoutSheet(marketplaceName: target.marketplaceName, current: nil) { cents in
@@ -208,6 +213,11 @@ struct StatementView: View {
                         .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                // The day and the note can be corrected; never from a saved copy.
+                Button("Edit day or note") { editingPayout = EditedPayout(payout: payout) }
+                    .buttonStyle(.listora(.secondary, size: .compact))
+                    .disabled(model.isSaving || model.savedCopy != nil)
+                    .accessibilityIdentifier("statement.payout.edit")
                 Button("Undo payout") { undoing = MoneyRemovals.undoPayout }
                     .buttonStyle(.listora(.destructiveText, size: .compact))
                     .disabled(model.isSaving)
@@ -221,6 +231,15 @@ struct StatementView: View {
             }
             .cardStyle()
         }
+    }
+}
+
+/// A payout open in the edit sheet.
+private struct EditedPayout: Identifiable {
+    let payout: StatementPayout
+
+    var id: String {
+        payout.paidOn
     }
 }
 
