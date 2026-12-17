@@ -168,9 +168,26 @@ jobs:
             echo "ios_unit=$unit"
           } | tee -a "$GITHUB_OUTPUT"
 
-  # The backend check, as jobs that run side by side: the static checks, the unit tests, and the
-  # integration tests in two shards (`npm run check` runs the same, one after another).
-  # `Backend check (Linux)` below sums them up into one result.
+  # The backend check, as jobs that run side by side: the lint, the other static checks, the
+  # unit tests, and the integration tests in four shards (`npm run check` runs the same, one
+  # after another). `Backend check (Linux)` below sums them up into one result, which takes
+  # about as long as the slowest of them (README, CI section).
+  #
+  # The format check and the lint: the slowest part of `npm run check:static` (eslint, over two
+  # minutes), in a job of its own so that the static checks end with the longer half, not the sum.
+  backend-lint:
+    name: Backend lint (Linux)
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/npm-ci
+      - run: npm run format:check
+      - run: npm run lint
+
+  # The rest of `npm run check:static`: the type check, the API contract check, and the infra
+  # synth, after the migration order.
   backend-static:
     name: Backend static checks (Linux)
     if: ${{ !github.event.pull_request.draft }}
@@ -205,8 +222,8 @@ jobs:
           git fetch --no-tags --depth=1 origin "$parent"
           scripts/check-migration-order.sh "$parent"
       - uses: ./.github/actions/npm-ci
-      # `npm run contract:check` (part of `npm run check:static`) regenerates the Swift client
-      # and runs its tests with the Swift toolchain preinstalled on the Ubuntu runner image.
+      # `npm run contract:check` regenerates the Swift client and runs its tests with the Swift
+      # toolchain preinstalled on the Ubuntu runner image.
       # The version file keys the SwiftPM cache, so a runner image with a new Swift never
       # restores modules built by the old compiler.
       - name: Show Swift toolchain
@@ -221,7 +238,9 @@ jobs:
             .build/api-contract
             .build/swiftpm-cache
           key: swiftpm-${{ runner.os }}-${{ hashFiles('.build/swift-version.txt', 'packages/api-contract/swift/Package.resolved', 'packages/api-contract/tools/swift-generator/Package.resolved') }}
-      - run: npm run check:static
+      - run: npm run typecheck
+      - run: npm run contract:check
+      - run: npm run infra:synth
       - name: Save SwiftPM builds for the API contract
         if: ${{ github.event_name == 'push' && steps.swiftpm.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -242,7 +261,7 @@ jobs:
       - run: npm run test:unit
 
   backend-integration:
-    name: Backend integration tests (Linux, shard ${{ matrix.shard }} of 2)
+    name: Backend integration tests (Linux, shard ${{ matrix.shard }} of 4)
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -250,7 +269,10 @@ jobs:
       # Every shard reports its own failures, not only the first one's.
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        # vitest gives each shard the same number of test files, in an order that depends only
+        # on their paths. Four of them: with two, the slower held 22 minutes of test files and
+        # took 10 minutes, twice the next slowest backend job (README, CI section).
+        shard: [1, 2, 3, 4]
     env:
       PG_BIN_DIR: /usr/lib/postgresql/18/bin
     steps:
@@ -282,25 +304,26 @@ jobs:
         with:
           path: .local/playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - run: npm run test:integration -- --shard=${{ matrix.shard }}/2
+      - run: npm run test:integration -- --shard=${{ matrix.shard }}/4
 
   # One result for the backend jobs: it passes only when every one of them passed. Deploy
   # personal waits for it (SERVER_CHECKS in deploy-personal.yml). Skipped on a draft pull request.
   backend:
     name: Backend check (Linux)
-    needs: [backend-static, backend-unit, backend-integration]
+    needs: [backend-lint, backend-static, backend-unit, backend-integration]
     if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require every backend job to have passed
         env:
+          LINT: ${{ needs.backend-lint.result }}
           STATIC: ${{ needs.backend-static.result }}
           UNIT: ${{ needs.backend-unit.result }}
           INTEGRATION: ${{ needs.backend-integration.result }}
         run: |
           status=0
-          for result in "static checks:$STATIC" "unit tests:$UNIT" "integration tests:$INTEGRATION"; do
+          for result in "lint:$LINT" "static checks:$STATIC" "unit tests:$UNIT" "integration tests:$INTEGRATION"; do
             if [[ ${result#*:} == success ]]; then
               echo "${result%%:*}: success"
             else

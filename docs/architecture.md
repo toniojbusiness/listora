@@ -576,8 +576,8 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
   contract does not count); `iOS checks` sums them up. The three UI test shards run once a night
   on `main`, not per pull request (the installed app rule in the README).
   A push to `main` whose tree already passed as a pull request's head runs only the build.
-  The Linux backend check runs on every non-draft pull request, as parallel jobs (static checks,
-  unit tests, two integration shards) that `Backend check (Linux)` sums up.
+  The Linux backend check runs on every non-draft pull request, as parallel jobs (lint, static
+  checks, unit tests, four integration shards) that `Backend check (Linux)` sums up.
 
 ## 8. Feature docs
 
