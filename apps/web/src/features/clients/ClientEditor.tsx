@@ -16,7 +16,7 @@ import {
   ChoiceChips,
   CLIENT_COLORS,
   ClientColorPicker,
-  ConfirmDialog,
+  RemovalDialog,
   Dialog,
   Section,
   Stack,
@@ -550,13 +550,12 @@ export function ClientEditor({
           )}
         </Stack>
       </Dialog>
-      <ConfirmDialog
+      <RemovalDialog
         open={open && confirmsDelete}
         title={`Delete ${title}?`}
-        message="This can't be undone."
+        message={`${title} has no items, so no item changes. Their details and their pickups leave Listora for good, and their number is never given to another client. Nothing changes on your shops.`}
         confirmLabel="Delete client"
-        cancelLabel="Keep"
-        destructive
+        keepLabel="Keep the client"
         busy={busy === 'deleting'}
         onConfirm={() => {
           void remove();

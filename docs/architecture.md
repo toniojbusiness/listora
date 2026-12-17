@@ -621,6 +621,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/hauls.md](features/hauls.md)                             | Hauls: one price for many items, each item's share, the leftover cents                       |
 | [features/design.md](features/design.md)                           | The iPhone app's design system, screenshots, and UI audit                                    |
 | [features/inventory.md](features/inventory.md)                     | The Inventory tab, the item screen, the listing flow and its API                             |
+| [features/removals.md](features/removals.md)                       | The one question before a removal: the word "remove" typed, in the app and on the web        |
 | [features/sales.md](features/sales.md)                             | Mark as sold, the sale lifecycle, relisting by choice, fees, profit and ROI                  |
 | [features/sorting.md](features/sorting.md)                         | Sorting Inventory and Sales on the server, keyset paging, the kept choice                    |
 | [features/email-sales.md](features/email-sales.md)                 | Sale emails: forwarding address, SES ingest, DKIM/SPF, parsers, matching                     |

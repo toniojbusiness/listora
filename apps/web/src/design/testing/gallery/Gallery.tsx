@@ -22,7 +22,6 @@ import {
   ClientColorPicker,
   ClientMark,
   CodeChip,
-  ConfirmDialog,
   DataTable,
   Dialog,
   EmptyState,
@@ -42,6 +41,7 @@ import {
   PhotoCard,
   PhotoWall,
   ProgressBar,
+  RemovalDialog,
   Row,
   Section,
   SelectField,
@@ -1030,12 +1030,12 @@ export function Gallery() {
           setEditing(false);
         }}
       />
-      <ConfirmDialog
+      <RemovalDialog
         open={confirming}
         title="Delete Client 1?"
-        message="Their items stay in Listora as your own. This cannot be undone."
+        message="Client 1 has no items, so no item changes. Their details leave Listora for good. Nothing changes on your shops."
         confirmLabel="Delete client"
-        destructive
+        keepLabel="Keep the client"
         onConfirm={() => {
           setConfirming(false);
           toast('Client 1 deleted', {

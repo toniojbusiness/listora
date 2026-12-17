@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import { dismissToasts } from '../../design/index.ts';
 import type { Client, ClientSection, EveryoneSection, WebFeature } from '../../frame/feature.ts';
 import { testApp } from '../../testing/app.tsx';
+import { typeRemove } from '../../testing/removal.ts';
 import { feature } from './feature.ts';
 import { fakeServer, type FakeServer } from './testing/fake-server.ts';
 import { client, clientItem, item } from './testing/fixtures.ts';
@@ -523,8 +524,15 @@ test('a client with no items can be deleted, after a question, and Everyone open
   const dialog = within(await screen.findByRole('dialog', { name: 'Client 2' }));
   expect(dialog.getByText('Their number is never given to another client.')).toBeTruthy();
   await user.click(dialog.getByRole('button', { name: 'Delete client' }));
-  const question = within(await screen.findByRole('alertdialog', { name: 'Delete Client 2?' }));
-  expect(question.getByText("This can't be undone.")).toBeTruthy();
+  const asked = await screen.findByRole('alertdialog', { name: 'Delete Client 2?' });
+  const question = within(asked);
+  expect(asked.textContent).toContain(
+    'Client 2 has no items, so no item changes. Their details and their pickups leave Listora for good',
+  );
+  expect(asked.textContent).toContain('Nothing changes on your shops.');
+  // The button that deletes waits for the word.
+  expect(isDisabled(question.getByRole('button', { name: 'Delete client' }))).toBe(true);
+  await typeRemove(user, asked);
   await user.click(question.getByRole('button', { name: 'Delete client' }));
   expect(await screen.findByRole('heading', { level: 1, name: 'Everyone' })).toBeTruthy();
   expect(window.location.pathname).toBe('/clients');
@@ -713,6 +721,21 @@ test('Check codes: the item sheet types a code, and an item moved to My own leav
   expect(move.getByRole('radio', { name: /Client 2/ })).toBeTruthy();
   await user.click(move.getByRole('radio', { name: /My own/ }));
   await user.click(move.getByRole('button', { name: 'Move' }));
+  // The move takes its code away, so it asks first, and nothing moved yet.
+  const asked = await screen.findByRole('alertdialog', {
+    name: 'Take the code JR007 off this item?',
+  });
+  expect(asked.textContent).toContain(
+    'Moving to My own takes the code JR007 away for good, with the pickup the item came in and the day it was given back.',
+  );
+  expect(asked.textContent).toContain(
+    'A listing already on a shop keeps the code it was posted with.',
+  );
+  expect(server.item('Dotted dress')).toMatchObject({ ownership: 'client', clientCode: 'JR007' });
+  const goAhead = within(asked).getByRole('button', { name: 'Move and take the code off' });
+  expect(isDisabled(goAhead)).toBe(true);
+  await typeRemove(user, asked);
+  await user.click(goAhead);
   const moved = within(await screen.findByRole('dialog', { name: 'Item' }));
   expect(moved.getByText('My own')).toBeTruthy();
   expect(moved.queryByRole('textbox', { name: 'Code' })).toBeNull();

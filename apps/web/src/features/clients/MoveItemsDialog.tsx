@@ -13,6 +13,7 @@ import {
   ChoiceList,
   ClientMark,
   Dialog,
+  RemovalDialog,
   Stack,
 } from '../../design/index.ts';
 import { firstBatch, moveItems, useChanged, useDirectory } from './api.ts';
@@ -68,6 +69,8 @@ export function MoveItemsDialog({
   const [givesNextCodes, setGivesNextCodes] = useState(true);
   const [moving, setMoving] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
+  // A move that takes codes away asks first.
+  const [confirmsCodes, setConfirmsCodes] = useState(false);
   // A move of many items goes a batch at a time: what is still to go, what went, and the key
   // of the batch being sent, kept until it goes through so a retry is the same request.
   const progress = useRef<{ moved: ItemSummary[]; done: number; key: string }>({
@@ -88,6 +91,17 @@ export function MoveItemsDialog({
         ? undefined
         : { kind: 'client', clientId: destinationClient.id };
   const title = `Move ${countOf(items.length, 'item')}`;
+  // An item that changes hands loses the code it had from its client (`setItemsOwner`).
+  const codesLost =
+    destination === undefined
+      ? []
+      : items.flatMap((item) =>
+          item.clientCode === undefined ||
+          (destinationClient !== undefined && item.client?.id === destinationClient.id)
+            ? []
+            : [item.clientCode],
+        );
+  const whereTo = destinationClient === undefined ? 'My own' : clientLabel(destinationClient);
   const nextCodes =
     destinationClient === undefined
       ? undefined
@@ -136,89 +150,117 @@ export function MoveItemsDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={title}
-      busy={moving}
-      actions={
-        <>
-          <Button variant="tertiary" onClick={onClose} disabled={moving}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            disabled={destination === undefined}
-            loading={moving}
-            onClick={() => {
-              void move();
-            }}
-          >
-            Move
-          </Button>
-        </>
-      }
-    >
-      <Stack gap="lg">
-        {failure === undefined ? null : (
-          <Banner tone="danger" title="Couldn't move everything">
-            {failure}
-          </Banner>
-        )}
-        <ChoiceList
-          label="Move to"
-          options={[
-            ...clients.map((client) => ({
-              value: client.id,
-              title: clientLabel(client),
-              subtitle: client.name,
-              leading: (
-                <ClientMark color={colorOf(client)} letters={client.codeLetters} size="row" />
-              ),
-            })),
-            ...(offersOwn
-              ? [
-                  {
-                    value: OWN,
-                    title: 'My own',
-                    subtitle: 'Your own items: no code, no split',
-                    leading: <ClientMark color={null} icon="own" size="row" />,
-                  },
-                ]
-              : []),
-          ]}
-          value={choice ?? null}
-          onChange={setChoice}
-          disabled={moving}
-        />
-        {directory.clients.length === 0 ? (
-          <p className="clients-text ds-type-footnote ds-text-secondary">
-            Add a client first to move items to them.
-          </p>
-        ) : null}
-        {destinationClient === undefined ? null : (
-          <ChoiceChips
-            label="Codes"
-            hint={
-              givesNextCodes
-                ? 'Each item takes the next code, in the order shown.'
-                : 'The items move without a code. You type each one next.'
-            }
+    <>
+      <RemovalDialog
+        open={open && confirmsCodes}
+        title={
+          codesLost.length === 1
+            ? `Take the code ${codesLost[0] ?? ''} off this item?`
+            : `Take ${String(codesLost.length)} codes off these items?`
+        }
+        message={`A code belongs to the client the item is with. Moving to ${whereTo} takes ${
+          codesLost.length === 1
+            ? `the code ${codesLost[0] ?? ''}`
+            : `${String(codesLost.length)} codes (${codesLost.slice(0, 3).join(', ')}${codesLost.length > 3 ? ', and more' : ''})`
+        } away for good, with the pickup the item came in and the day it was given back. A listing already on a shop keeps the code it was posted with. Nothing else changes on your shops.`}
+        confirmLabel={
+          codesLost.length === 1 ? 'Move and take the code off' : 'Move and take the codes off'
+        }
+        keepLabel={codesLost.length === 1 ? 'Keep the code' : 'Keep the codes'}
+        busy={moving}
+        onConfirm={() => {
+          setConfirmsCodes(false);
+          void move();
+        }}
+        onCancel={() => {
+          setConfirmsCodes(false);
+        }}
+      />
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title={title}
+        busy={moving}
+        actions={
+          <>
+            <Button variant="tertiary" onClick={onClose} disabled={moving}>
+              Cancel
+            </Button>
+            <Button
+              variant="primary"
+              disabled={destination === undefined}
+              loading={moving}
+              onClick={() => {
+                if (codesLost.length > 0) setConfirmsCodes(true);
+                else void move();
+              }}
+            >
+              Move
+            </Button>
+          </>
+        }
+      >
+        <Stack gap="lg">
+          {failure === undefined ? null : (
+            <Banner tone="danger" title="Couldn't move everything">
+              {failure}
+            </Banner>
+          )}
+          <ChoiceList
+            label="Move to"
             options={[
-              {
-                value: 'next',
-                label: nextCodes === undefined ? 'Next codes' : `Next codes: ${nextCodes}`,
-              },
-              { value: 'typed', label: "I'll type the codes I wrote down" },
+              ...clients.map((client) => ({
+                value: client.id,
+                title: clientLabel(client),
+                subtitle: client.name,
+                leading: (
+                  <ClientMark color={colorOf(client)} letters={client.codeLetters} size="row" />
+                ),
+              })),
+              ...(offersOwn
+                ? [
+                    {
+                      value: OWN,
+                      title: 'My own',
+                      subtitle: 'Your own items: no code, no split',
+                      leading: <ClientMark color={null} icon="own" size="row" />,
+                    },
+                  ]
+                : []),
             ]}
-            value={givesNextCodes ? 'next' : 'typed'}
-            onChange={(value) => {
-              setGivesNextCodes(value === 'next');
-            }}
+            value={choice ?? null}
+            onChange={setChoice}
             disabled={moving}
           />
-        )}
-      </Stack>
-    </Dialog>
+          {directory.clients.length === 0 ? (
+            <p className="clients-text ds-type-footnote ds-text-secondary">
+              Add a client first to move items to them.
+            </p>
+          ) : null}
+          {destinationClient === undefined ? null : (
+            <ChoiceChips
+              label="Codes"
+              hint={
+                givesNextCodes
+                  ? 'Each item takes the next code, in the order shown.'
+                  : 'The items move without a code. You type each one next.'
+              }
+              options={[
+                {
+                  value: 'next',
+                  label: nextCodes === undefined ? 'Next codes' : `Next codes: ${nextCodes}`,
+                },
+                { value: 'typed', label: "I'll type the codes I wrote down" },
+              ]}
+              value={givesNextCodes ? 'next' : 'typed'}
+              onChange={(value) => {
+                setGivesNextCodes(value === 'next');
+              }}
+              disabled={moving}
+            />
+          )}
+        </Stack>
+      </Dialog>
+    </>
   );
 }

@@ -10,7 +10,7 @@ struct TaskDetailView: View {
     @State private var model: TaskDetailModel
     private let onFinished: (TaskDetailModel.Outcome) -> Void
     @State private var toast: Toast?
-    @State private var confirmsDismiss = false
+    @State private var dismissal: RemovalConfirmation?
     @Environment(\.openURL) private var openURL
 
     init(model: TaskDetailModel, onFinished: @escaping (TaskDetailModel.Outcome) -> Void) {
@@ -38,14 +38,8 @@ struct TaskDetailView: View {
         // Above the bar, not over it: "Copied" must not cover the task's actions.
         .toast($toast)
         .bottomActionBar { actions }
-        .confirmationDialog("Dismiss this task?", isPresented: $confirmsDismiss, titleVisibility: .visible) {
-            Button("Dismiss task", role: .destructive) {
-                Task { await model.dismiss() }
-            }
-            .accessibilityIdentifier("task.dismiss.confirm")
-            Button("Keep it", role: .cancel) {}
-        } message: {
-            Text(model.presentation.dismissMessage)
+        .removalConfirmation($dismissal) { _ in
+            Task { await model.dismiss() }
         }
         .onChange(of: model.outcome) { _, outcome in
             if let outcome {
@@ -142,10 +136,12 @@ struct TaskDetailView: View {
     }
 
     private var dismissButton: some View {
-        Button(model.offer == nil ? "Dismiss task" : "Hide this offer") { confirmsDismiss = true }
-            .buttonStyle(.listora(.destructiveText, size: .large))
-            .disabled(model.isSubmitting)
-            .accessibilityIdentifier("task.dismiss")
+        Button(model.offer == nil ? "Dismiss task" : "Hide this offer") {
+            dismissal = model.presentation.dismissConfirmation
+        }
+        .buttonStyle(.listora(.destructiveText, size: .large))
+        .disabled(model.isSubmitting)
+        .accessibilityIdentifier("task.dismiss")
     }
 
     private func open(_ url: URL) {

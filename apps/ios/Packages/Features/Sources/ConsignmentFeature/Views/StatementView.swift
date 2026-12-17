@@ -14,7 +14,7 @@ struct StatementView: View {
     let onChanged: @MainActor () -> Void
     @State private var model: StatementModel
     @State private var paying = false
-    @State private var confirmingUndo = false
+    @State private var undoing: RemovalConfirmation?
     @State private var typingPayout: PayoutTarget?
     @State private var notice: String?
 
@@ -208,26 +208,15 @@ struct StatementView: View {
                         .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Undo payout") { confirmingUndo = true }
+                Button("Undo payout") { undoing = MoneyRemovals.undoPayout }
                     .buttonStyle(.listora(.destructiveText, size: .compact))
                     .disabled(model.isSaving)
                     .accessibilityIdentifier("statement.undo")
-                    .confirmationDialog(
-                        "Undo this payout?",
-                        isPresented: $confirmingUndo,
-                        titleVisibility: .visible,
-                    ) {
-                        Button("Undo payout", role: .destructive) {
-                            Task {
-                                notice = await model.undoPayout()
-                                onChanged()
-                            }
+                    .removalConfirmation($undoing) { _ in
+                        Task {
+                            notice = await model.undoPayout()
+                            onChanged()
                         }
-                        .accessibilityIdentifier("statement.undo.confirm")
-                        Button("Keep it", role: .cancel) {}
-                    } message: {
-                        Text("The statement is open again and follows the sales as they are now. "
-                            + "Use this for a payout marked by mistake.")
                     }
             }
             .cardStyle()

@@ -73,7 +73,7 @@ final class AssistedTasksUITests: XCTestCase {
         let dismiss = app.buttons["task.dismiss"]
         try require(dismiss.waitForExistence(timeout: 30))
         dismiss.tap()
-        app.buttons["task.dismiss.confirm"].firstMatch.tap()
+        try require(app.confirmRemoval("task.dismiss.confirm"), "dismissing the task did not ask first")
 
         // Dismissing is never counted as done: the step failed, and Retry makes a new task.
         try require(waitForLabel(of: status, "Publish failed - Retry", timeout: 20), status.label)
@@ -183,9 +183,7 @@ final class AssistedTasksUITests: XCTestCase {
         let end = app.buttons["marketplace.poshmark.action.end"]
         try require(end.waitForExistence(timeout: 10))
         end.tap()
-        let endButton = app.buttons["End: no longer available"].firstMatch
-        try require(endButton.waitForExistence(timeout: 5))
-        endButton.tap()
+        try require(app.confirmRemoval("end.notAvailable"), "ending the listing did not ask first")
         // The end request alone once took 24 seconds on a busy CI runner (run 40842344904).
         try require(waitForLabel(of: status, "Action needed - delist on Poshmark", timeout: 60), status.label)
 

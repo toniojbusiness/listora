@@ -87,6 +87,8 @@ final class ClientPickupMoveUITests: XCTestCase {
         try require(scroll(to: own), "My own is not offered as a destination")
         own.tap()
         app.buttons["clients.move.confirm"].tap()
+        // The move takes the item's code away, so it asks first.
+        try require(app.confirmRemoval("clients.move.confirmCodes"), "the move did not ask about the code")
         try require(own.waitForNonExistence(timeout: 15), "the move did not finish")
         try require(owner.label == "My own", owner.label)
         app.buttons["clients.item.done"].tap()

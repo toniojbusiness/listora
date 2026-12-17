@@ -7,6 +7,7 @@
 // own invented items and client, names them apart, and looks only at those.
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
+import { typeRemove } from './support/removal.ts';
 import { askForTheCode } from './support/sign-in.ts';
 import {
   requireStack,
@@ -197,7 +198,10 @@ test('add a client with the letters warning, change the color, and delete the cl
   // A client with no items can be deleted, after a question; Everyone opens without them.
   await edit.getByRole('button', { name: 'Delete client' }).click();
   const question = page.getByRole('alertdialog', { name: `Delete Client ${number}?` });
-  await expect(question.getByText("This can't be undone.")).toBeVisible();
+  await expect(question).toContainText('Nothing changes on your shops.');
+  // The button that deletes waits for the word.
+  await expect(question.getByRole('button', { name: 'Delete client' })).toBeDisabled();
+  await typeRemove(question);
   await question.getByRole('button', { name: 'Delete client' }).click();
   await expect(main(page).getByRole('heading', { level: 1, name: 'Everyone' })).toBeVisible();
   await expect(page).toHaveURL(`${STACK_ORIGIN}/clients`);
@@ -369,6 +373,16 @@ test('Everyone lines items up by code, and an item moved to My own leaves its cl
   await expect(move.getByRole('radio', { name: clientRow(sam) })).toBeVisible();
   await move.getByRole('radio', { name: /^My own/u }).check();
   await move.getByRole('button', { name: 'Move', exact: true }).click();
+  // The move takes the item's code away, so it asks first.
+  const taking = page.getByRole('alertdialog', {
+    name: `Take the code ${earlier.clientCode} off this item?`,
+  });
+  await expect(taking).toContainText(
+    `Moving to My own takes the code ${earlier.clientCode} away for good`,
+  );
+  await expect(taking.getByRole('button', { name: 'Move and take the code off' })).toBeDisabled();
+  await typeRemove(taking);
+  await taking.getByRole('button', { name: 'Move and take the code off' }).click();
 
   // The sheet follows: her own item has no code. Closed, the item is gone from the page.
   const moved = page.getByRole('dialog', { name: 'Item' });

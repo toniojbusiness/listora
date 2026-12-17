@@ -92,9 +92,7 @@ final class SaleFlowUITests: XCTestCase {
     /// Cancel: Listora asks, relists nothing yet; choosing eBay relists it there.
     private func cancelAndRelistOnEbay() {
         app.buttons["sale.action.cancel"].tap()
-        let confirm = app.buttons["sale.confirm.cancel"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        XCTAssertTrue(app.confirmRemoval("sale.confirm.cancel"), "canceling the sale did not ask first")
         let option = app.buttons["relist.option.ebay"]
         XCTAssertTrue(option.waitForExistence(timeout: 15), "no relist question after the cancel")
         let status = app.descendants(matching: .any)["sale.status"]

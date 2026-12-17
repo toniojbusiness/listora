@@ -15,6 +15,8 @@ struct PackSessionView: View {
     @State private var scanning: ScanTarget?
     @State private var takingPhoto = false
     @State private var printingSlip = false
+    /// The question before the order is unpacked or its package photo removed.
+    @State private var removal: RemovalConfirmation?
 
     var body: some View {
         NavigationStack {
@@ -47,6 +49,15 @@ struct PackSessionView: View {
                         }
                     }
                     .accessibilityIdentifier("pack.end")
+                }
+            }
+            .removalConfirmation($removal) { choice in
+                Task {
+                    if choice.id == PackRemovals.unpack.id {
+                        await model.unpack()
+                    } else {
+                        await model.removePhoto()
+                    }
                 }
             }
             .sheet(item: $scanning) { target in
@@ -159,7 +170,7 @@ struct PackSessionView: View {
                     Text("Package photo kept for a claim")
                         .font(Typography.subheadline)
                     Spacer()
-                    Button("Remove") { Task { await model.removePhoto() } }
+                    Button("Remove") { removal = PackRemovals.removePhoto }
                         .buttonStyle(ListoraButtonStyle(.destructiveText, size: .compact))
                 }
                 .cardStyle(.flat)
@@ -186,7 +197,7 @@ struct PackSessionView: View {
             Button(model.unpacked.isEmpty ? "Done" : "Next order") { model.next() }
                 .buttonStyle(ListoraButtonStyle(.primary))
                 .accessibilityIdentifier("pack.next")
-            Button("Unpack this order") { Task { await model.unpack() } }
+            Button("Unpack this order") { removal = PackRemovals.unpack }
                 .buttonStyle(ListoraButtonStyle(.destructiveText))
                 .accessibilityIdentifier("pack.unpack")
         }

@@ -12,6 +12,7 @@ import {
   Facts,
   Money,
   MoneyField,
+  RemovalDialog,
   Stack,
   TextField,
   toast,
@@ -59,6 +60,8 @@ export function SitePayoutDialog({
   const [cents, setCents] = useState<number | null>(current?.amountCents ?? null);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string>();
+  // "Go back to the estimate" asks first: it takes away the payout she typed.
+  const [confirmsClear, setConfirmsClear] = useState(false);
 
   const run = async (change: () => Promise<void>, done: string): Promise<void> => {
     setSaving(true);
@@ -71,6 +74,7 @@ export function SitePayoutDialog({
       setFailure(problemWords(problem).message);
     } finally {
       setSaving(false);
+      setConfirmsClear(false);
     }
   };
 
@@ -81,57 +85,73 @@ export function SitePayoutDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Site's payout"
-      busy={saving}
-      actions={
-        <>
-          <Button variant="tertiary" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            icon="check"
-            type="submit"
-            form={formId}
-            loading={saving}
-            disabled={cents === null}
-          >
-            Save payout
-          </Button>
-        </>
-      }
-    >
-      <form id={formId} className="money-form" onSubmit={save} noValidate>
-        <MoneyField
-          label={`Payout ${site} showed`}
-          hint={`What ${site} paid you for the whole order, after its fees. It is on the order in ${site}. Listora then uses it as the sale's fees everywhere.`}
-          value={cents}
-          onChange={setCents}
-          currency={currency}
-        />
-        {failure === undefined ? null : (
-          <Banner tone="danger" title="Not saved">
-            {failure}
-          </Banner>
-        )}
-        {clearable && current !== undefined ? (
-          <div>
-            <Button
-              variant="destructiveText"
-              disabled={saving}
-              onClick={() => {
-                void run(() => actions.clearSitePayout(saleId), 'Back to the estimate');
-              }}
-            >
-              Go back to the estimate
+    <>
+      <RemovalDialog
+        open={open && confirmsClear}
+        title="Go back to the estimate?"
+        message={`The payout you typed for this sale leaves Listora, and the sale's fees are Listora's estimate again. Nothing changes on ${site}.`}
+        confirmLabel="Go back to the estimate"
+        keepLabel="Keep the payout"
+        busy={saving}
+        onConfirm={() => {
+          void run(() => actions.clearSitePayout(saleId), 'Back to the estimate');
+        }}
+        onCancel={() => {
+          setConfirmsClear(false);
+        }}
+      />
+      <Dialog
+        open={open}
+        onClose={onClose}
+        title="Site's payout"
+        busy={saving}
+        actions={
+          <>
+            <Button variant="tertiary" onClick={onClose} disabled={saving}>
+              Cancel
             </Button>
-          </div>
-        ) : null}
-      </form>
-    </Dialog>
+            <Button
+              variant="primary"
+              icon="check"
+              type="submit"
+              form={formId}
+              loading={saving}
+              disabled={cents === null}
+            >
+              Save payout
+            </Button>
+          </>
+        }
+      >
+        <form id={formId} className="money-form" onSubmit={save} noValidate>
+          <MoneyField
+            label={`Payout ${site} showed`}
+            hint={`What ${site} paid you for the whole order, after its fees. It is on the order in ${site}. Listora then uses it as the sale's fees everywhere.`}
+            value={cents}
+            onChange={setCents}
+            currency={currency}
+          />
+          {failure === undefined ? null : (
+            <Banner tone="danger" title="Not saved">
+              {failure}
+            </Banner>
+          )}
+          {clearable && current !== undefined ? (
+            <div>
+              <Button
+                variant="destructiveText"
+                disabled={saving}
+                onClick={() => {
+                  setConfirmsClear(true);
+                }}
+              >
+                Go back to the estimate
+              </Button>
+            </div>
+          ) : null}
+        </form>
+      </Dialog>
+    </>
   );
 }
 

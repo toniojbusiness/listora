@@ -1,5 +1,6 @@
 import APIClient
 import Core
+import DesignSystem
 import Testing
 @testable import ClientsFeature
 
@@ -58,6 +59,32 @@ struct ItemMoveModelTests {
         #expect(directory.unsortedItemCount == 0)
         #expect(!directory.entries.contains(.unsorted))
         #expect(directory.itemsRevision == 1)
+    }
+
+    @Test
+    func `a move names the codes it takes away, and takes none within the client or from an item without one`() async {
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        let mara = service.seedClient("Mara Voss", letters: "MV")
+        let coded = service.seedItem("Linen shirt", owner: .client(jane.id))
+        let loose = service.seedItem("Wool coat")
+        let model = await ItemMoveModel(items: [coded, loose], directory: directory(), service: service)
+        // Nothing is chosen yet, so nothing is taken.
+        #expect(model.codesLost.isEmpty)
+        // Staying with its client, the item keeps its code.
+        model.destination = .client(jane.id)
+        #expect(model.codesLost.isEmpty)
+        // Changing hands takes it: the screen asks first, with the code by name.
+        model.destination = .client(mara.id)
+        #expect(model.codesLost == ["JR001"])
+        model.destination = .own
+        #expect(model.codesLost == ["JR001"])
+        let ask = ClientRemovals.moveTakingCodes(model.codesLost, to: "My own")
+        #expect(ask.title == "Take the code JR001 off this item?")
+        #expect(ask.message.contains("Moving to My own takes the code JR001 away for good"))
+        #expect(ask.message.contains("A listing already on a shop keeps the code it was posted with."))
+        // Asking sends nothing: the item keeps its code until she confirms the move.
+        #expect(service.moves.isEmpty)
+        #expect(service.item(coded.id)?.code == "JR001")
     }
 
     @Test
