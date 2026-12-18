@@ -116,8 +116,7 @@ struct ClientPageView: View {
 
     private var subtitle: String? {
         guard directory.hasLoaded else { return nil }
-        let count = directory.itemCount(in: current)
-        let items = count == 1 ? "1 item" : "\(count) items"
+        let items = directory.itemsText(in: current)
         switch scope {
         case .everyone:
             let clients = directory.clients.count

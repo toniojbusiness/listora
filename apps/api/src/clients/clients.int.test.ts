@@ -5,6 +5,7 @@
  * search, a batch's consecutive codes, the code in a listing (a draft follows it, a posted
  * listing keeps its line), and another account's clients out of reach.
  */
+import type { ItemStatus } from '@listora/db';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -391,6 +392,92 @@ describe('clients (real Postgres)', () => {
 
       const fetched = await api.call('getClient', { token, params: { clientId: client.id } });
       expect(fetched.body).toMatchObject({ itemCount: 2, nextCode: 'CC003' });
+    });
+
+    it("counts a client's items as two numbers, for sale and sold, as its page groups them, and only reads", async () => {
+      const client = await newClient('Count Client', 'CT');
+      const empty = await api.call('getClient', { token, params: { clientId: client.id } });
+      expect(empty.body).toMatchObject({
+        itemCount: 0,
+        forSaleItemCount: 0,
+        soldItemCount: 0,
+        itemsNote: '0 for sale, 0 sold',
+      });
+
+      // One item of each kind a client's page knows: three still for sale, four that sold (one
+      // of them given back before it sold), one hidden, and one given back unsold.
+      const kinds: [title: string, status: ItemStatus, returnedOn: string | null][] = [
+        ['Draft dress', 'draft', null],
+        ['Ready dress', 'ready', null],
+        ['Listed dress', 'listed', null],
+        ['Sold dress', 'sold', null],
+        ['Dress still ending elsewhere', 'sold_pending_delist', null],
+        ['Shipped dress', 'shipped', null],
+        ['Dress sold after a return', 'sold', '2026-03-01'],
+        ['Hidden dress', 'archived', null],
+        ['Dress given back', 'ready', '2026-03-10'],
+      ];
+      for (const [title, status, returnedOn] of kinds) {
+        const made = await newItem(title, { ownership: 'client', clientId: client.id });
+        await api.db
+          .updateTable('inventory_item')
+          .set({
+            status,
+            returned_on: returnedOn,
+            // A hidden item keeps the status it had before.
+            ...(status === 'archived' ? { pre_archive_status: 'ready' as const } : {}),
+          })
+          .where('id', '=', made.id)
+          .execute();
+      }
+      // Another client's items and her own are no part of it.
+      await newItem("Another client's dress", { ownership: 'client', clientId: sam.id });
+      await newItem('Her own dress', { ownership: 'own' });
+      const hers = () =>
+        api.db
+          .selectFrom('inventory_item')
+          .selectAll()
+          .where('account_id', '=', tenant.accountId)
+          .orderBy('id')
+          .execute();
+      const before = await hers();
+
+      const fetched = await api.call('getClient', { token, params: { clientId: client.id } });
+      expect(fetched.body).toMatchObject({
+        itemCount: 9,
+        forSaleItemCount: 3,
+        soldItemCount: 4,
+        itemsNote: '3 for sale, 4 sold',
+      });
+      const listed = await api.call('listClients', { token });
+      expect(listed.body.data.find((each) => each.id === client.id)).toMatchObject({
+        itemCount: 9,
+        forSaleItemCount: 3,
+        soldItemCount: 4,
+        itemsNote: '3 for sale, 4 sold',
+      });
+
+      // The numbers are the sizes of the groups her page shows, in the page's own order.
+      const page = await api.call('listItems', {
+        token,
+        query: { ownership: 'client', clientId: client.id, sort: 'client_code', limit: '50' },
+      });
+      expect(page.status).toBe(200);
+      const standing = page.body.data.map((each) =>
+        ['sold', 'sold_pending_delist', 'shipped'].includes(each.status)
+          ? 'sold'
+          : each.returnedOn === undefined && each.status !== 'archived'
+            ? 'for sale'
+            : 'neither',
+      );
+      expect(standing).toEqual([
+        ...Array<string>(3).fill('for sale'),
+        ...Array<string>(4).fill('sold'),
+        ...Array<string>(2).fill('neither'),
+      ]);
+
+      // Counting changed nothing she has.
+      expect(await hers()).toEqual(before);
     });
 
     it('refuses an owner that does not add up', async () => {

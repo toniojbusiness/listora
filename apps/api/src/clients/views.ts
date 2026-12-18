@@ -12,6 +12,7 @@ import type { Tenant } from '../tenancy.ts';
 import {
   clientRowsById,
   pickupRowsById,
+  type ClientItemCount,
   type ClientPickupRow,
   type ClientRow,
 } from './repository.ts';
@@ -22,7 +23,7 @@ import {
  */
 export function clientView(
   row: ClientRow,
-  itemCount: number,
+  items: ClientItemCount,
   next: NextClientCode | undefined,
 ): Client {
   const note = next === undefined ? undefined : nextCodeNote(row.code_letters, next);
@@ -43,7 +44,10 @@ export function clientView(
             ...(row.payout_handle === null ? {} : { handle: row.payout_handle }),
           },
         }),
-    itemCount,
+    itemCount: items.total,
+    forSaleItemCount: items.forSale,
+    soldItemCount: items.sold,
+    itemsNote: itemsNote(items),
     // The code the allocator gives out next. A client whose numbers are used up has none to
     // offer; the contract needs a code, so it shows the last one.
     nextCode: next?.code ?? formatClientCode(row.code_letters, MAX_CLIENT_CODE_NUMBER),
@@ -178,4 +182,13 @@ export async function itemOwnerViews(
       ];
     }),
   );
+}
+
+/**
+ * A client's items as two numbers, the way its page groups them: `8 for sale, 4 sold`. Items
+ * given back unsold or hidden are in neither, so a client with only those reads `0 for sale, 0
+ * sold`.
+ */
+export function itemsNote(items: Pick<ClientItemCount, 'forSale' | 'sold'>): string {
+  return `${String(items.forSale)} for sale, ${String(items.sold)} sold`;
 }

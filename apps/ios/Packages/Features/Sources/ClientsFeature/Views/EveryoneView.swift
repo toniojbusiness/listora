@@ -78,7 +78,7 @@ struct EveryoneView: View {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: Spacing.xs)
             if group.phase == .loaded {
-                Text(group.items.count == 1 ? "1 item" : "\(group.items.count) items")
+                Text(model.itemsText(of: group))
                     .font(Typography.metadata)
                     .foregroundStyle(Palette.textSecondary)
             }

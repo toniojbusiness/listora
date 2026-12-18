@@ -155,11 +155,11 @@ final class ClientsUITests: XCTestCase {
 
         try crossCheckEveryone(client)
 
-        // The client's own page counts them.
+        // The client's own page says them as two numbers, in the server's words.
         try open("Client \(client.number)")
         let subtitle = app.staticTexts["clientPage.subtitle"]
         try require(subtitle.waitForExistence(timeout: 10))
-        XCTAssertEqual(subtitle.label, "3 items")
+        XCTAssertEqual(subtitle.label, "3 for sale, 0 sold")
         try shot("client-items")
     }
 

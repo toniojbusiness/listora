@@ -45,6 +45,32 @@ struct ClientMappingTests {
     }
 
     @Test
+    func `a client's two numbers are read in the server's words, and a copy saved before them still reads`() throws {
+        let client = try Client(decode("""
+        {
+          "id": "c1", "number": 2, "name": "Sam Poe", "codeLetters": "SP", "color": "teal",
+          "updateCadence": "weekly", "itemCount": 14, "forSaleItemCount": 8, "soldItemCount": 4,
+          "itemsNote": "8 for sale, 4 sold", "nextCode": "SP015",
+          "createdAt": "2026-12-01T10:00:00Z", "updatedAt": "2026-12-02T10:00:00Z"
+        }
+        """, as: Schemas.Client.self))
+        #expect(client.itemsNote == "8 for sale, 4 sold")
+        // Every item still counts for what it is used for: whether the client can be deleted.
+        #expect(client.itemCount == 14)
+
+        // The clients as the installed app saved them on the device, before the two numbers.
+        let before = try Client(decode("""
+        {
+          "id": "c1", "number": 2, "name": "Sam Poe", "codeLetters": "SP", "color": "teal",
+          "updateCadence": "weekly", "itemCount": 14, "nextCode": "SP015",
+          "createdAt": "2026-12-01T10:00:00Z", "updatedAt": "2026-12-02T10:00:00Z"
+        }
+        """, as: Schemas.Client.self))
+        #expect(before.itemsNote == nil)
+        #expect(before.itemCount == 14)
+    }
+
+    @Test
     func `a color or a cadence added after this build still shows`() throws {
         let client = try Client(decode("""
         {

@@ -99,7 +99,10 @@ test("Everyone lines up every client's items by code, a client with none, then M
     'Dotted dress',
     'Striped top',
   ]);
+  // Each client's group says its two numbers as the API sends them; My own counts its items.
+  expect(screen.getByText('2 for sale, 1 sold')).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Client 2 - Sam Poe' })).toBeTruthy();
+  expect(screen.getByText('0 for sale, 0 sold')).toBeTruthy();
   expect(screen.getByText('No items yet.')).toBeTruthy();
   expect(titles(screen.getByRole('list', { name: 'My own items' }))).toEqual(['Green sweatshirt']);
   // A row shows the code, the price, and the status; an item without a code says so.
@@ -250,7 +253,9 @@ test("a client's page: the heading, what she keeps about them, and their items",
   expect(
     await screen.findByRole('heading', { level: 1, name: 'Client 1 - Jane Roe - JR' }),
   ).toBeTruthy();
-  expect(screen.getByText('3 items')).toBeTruthy();
+  // Not one count of every item: the two numbers the API sends, in its words.
+  expect(screen.getByText('2 for sale, 1 sold')).toBeTruthy();
+  expect(screen.queryByText('3 items')).toBeNull();
   for (const fact of [
     'Every week',
     'Venmo @jane-roe',
@@ -776,7 +781,7 @@ test('Check codes: the item sheet types a code, and an item moved to My own leav
 
   // The client's page and My own follow.
   await user.click(back);
-  expect(await screen.findByText('2 items')).toBeTruthy();
+  expect(await screen.findByText('1 for sale, 1 sold')).toBeTruthy();
   await user.click(screen.getByRole('link', { name: 'My own' }));
   expect(await screen.findByText('2 items · Yours alone: no code, no split')).toBeTruthy();
   expect(titles(await screen.findByRole('list', { name: 'My own items' }))).toContain(

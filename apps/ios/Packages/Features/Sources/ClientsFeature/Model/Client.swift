@@ -55,6 +55,9 @@ public struct Client: Equatable, Identifiable, Sendable {
     public let payout: ClientPayout?
     /// Every item of theirs in Listora, sold ones included.
     public let itemCount: Int
+    /// Their items as two numbers, in the server's words: "8 for sale, 4 sold". Shown as given
+    /// where the app used to count every item; nil from a server that sends none.
+    public let itemsNote: String?
     /// The code their next item takes: "JR045".
     public let nextCode: String
     /// The code the seller set their next code to; nil while it follows the highest code on
@@ -78,6 +81,7 @@ public struct Client: Equatable, Identifiable, Sendable {
         updateCadence: ClientUpdateCadence = .beforePayday,
         payout: ClientPayout? = nil,
         itemCount: Int = 0,
+        itemsNote: String? = nil,
         nextCode: String,
         nextCodeSet: String? = nil,
         nextCodeNote: String? = nil,
@@ -93,6 +97,7 @@ public struct Client: Equatable, Identifiable, Sendable {
         self.updateCadence = updateCadence
         self.payout = payout
         self.itemCount = itemCount
+        self.itemsNote = itemsNote
         self.nextCode = nextCode
         self.nextCodeSet = nextCodeSet
         self.nextCodeNote = nextCodeNote

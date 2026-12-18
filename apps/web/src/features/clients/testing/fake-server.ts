@@ -51,9 +51,15 @@ export function fakeServer(seed: {
         // A next code she set: the first number at or after it that no item of the client has.
         let fromSet = codeNumber(entry.nextCodeSet);
         while (fromSet !== undefined && used.includes(fromSet)) fromSet += 1;
+        // The two groups a client's page leads with, as the API counts them.
+        const sold = own.filter(isSold).length;
+        const forSale = own.filter(isForSale).length;
         return {
           ...entry,
           itemCount: own.length,
+          forSaleItemCount: forSale,
+          soldItemCount: sold,
+          itemsNote: `${String(forSale)} for sale, ${String(sold)} sold`,
           nextCode: formatCode(
             entry.codeLetters,
             fromSet ??

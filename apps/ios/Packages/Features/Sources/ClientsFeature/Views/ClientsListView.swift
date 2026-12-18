@@ -76,8 +76,7 @@ struct ClientsListView: View {
     }
 
     private func subtitle(for scope: ClientScope) -> String {
-        let count = directory.itemCount(in: scope)
-        let items = count == 1 ? "1 item" : "\(count) items"
+        let items = directory.itemsText(in: scope)
         return switch scope {
         case .everyone: "Every client's items and your own, lined up"
         case let .client(client): "\(client.codeLetters) · \(items)"

@@ -155,7 +155,7 @@ test('add a client with the letters warning, change the color, and delete the cl
   await expect(
     main(page).getByRole('heading', { level: 1, name: `Client ${number} - ${name} - ${letters}` }),
   ).toBeVisible();
-  await expect(main(page).getByText('0 items', { exact: true })).toBeVisible();
+  await expect(main(page).getByText('0 for sale, 0 sold', { exact: true })).toBeVisible();
   await expect(main(page).getByText('Every week')).toBeVisible();
   await expect(main(page).getByText('Venmo @invented')).toBeVisible();
   await expect(main(page).getByText(`${letters}001`)).toBeVisible();

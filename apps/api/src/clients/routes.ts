@@ -47,6 +47,7 @@ import {
 import { ownerAudit, resolveOwner, type ResolvedOwner } from './owner.ts';
 import {
   clientItemCounts,
+  NO_CLIENT_ITEMS,
   clientRowsById,
   clientWithLetters,
   countPickups,
@@ -109,7 +110,9 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
     return {
       status: 200,
       body: {
-        data: rows.map((row) => clientView(row, counts.get(row.id) ?? 0, nextCodes.get(row.id))),
+        data: rows.map((row) =>
+          clientView(row, counts.get(row.id) ?? NO_CLIENT_ITEMS, nextCodes.get(row.id)),
+        ),
         unsortedItemCount: others.unsorted,
         ownItemCount: others.own,
       },
@@ -179,7 +182,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
     inTransaction(db, async (trx) => {
       const client = await lockClient(trx, tenant, params.clientId);
       if (!client) throw notFound('Client');
-      const items = (await clientItemCounts(trx, tenant, [client.id])).get(client.id) ?? 0;
+      const items = (await clientItemCounts(trx, tenant, [client.id])).get(client.id)?.total ?? 0;
       if (items > 0) {
         throw new ApiError(
           'invalid_state_transition',
@@ -382,7 +385,7 @@ async function clientWithCount(db: DbExecutor, tenant: Tenant, row: ClientRow) {
     clientItemCounts(db, tenant, [row.id]),
     nextClientCodeOffers(db, tenant.accountId, [row]),
   ]);
-  return clientView(row, counts.get(row.id) ?? 0, nextCodes.get(row.id));
+  return clientView(row, counts.get(row.id) ?? NO_CLIENT_ITEMS, nextCodes.get(row.id));
 }
 
 /** The request's values as stored, or `422` naming every field that can't be saved. */

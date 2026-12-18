@@ -135,7 +135,7 @@ export function ClientPage() {
   return (
     <Page
       title={clientHeading(client)}
-      subtitle={countOf(client.itemCount, 'item')}
+      subtitle={client.itemsNote ?? countOf(client.itemCount, 'item')}
       lead={<ClientMark color={colorOf(client)} letters={client.codeLetters} size="large" />}
     >
       <ClientDetailsCard
