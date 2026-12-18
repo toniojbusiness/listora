@@ -6,6 +6,8 @@ import SwiftUI
 /// asks first, with the typed word.
 struct ItemPhotosSection: View {
     @Bindable var model: ItemPhotosModel
+    @Environment(\.photoAdding) private var photoAdding
+    @State private var isAdding = false
 
     private let columns = [GridItem(.adaptive(minimum: 96, maximum: 132), spacing: Spacing.sm)]
 
@@ -13,9 +15,7 @@ struct ItemPhotosSection: View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             SectionHeader(
                 "Photos",
-                subtitle: model.photos.count > 1
-                    ? "The first is the cover. Tap a photo to move or remove it; that is saved at once."
-                    : "The item's only photo, so it stays.",
+                subtitle: subtitle,
             )
             if let failure = model.failure {
                 Banner("Not changed", message: failure, tone: .failed, identifier: "itemEdit.photos.failure")
@@ -25,9 +25,42 @@ struct ItemPhotosSection: View {
                     tile(photo, at: index)
                 }
             }
+            addButton
         }
         .removalConfirmation($model.asking) { _ in
             Task { await model.remove() }
+        }
+        .sheet(isPresented: $isAdding) {
+            if let photoAdding {
+                photoAdding.screen(model.itemID, model.room) { added in
+                    isAdding = false
+                    if added > 0 {
+                        Task { await model.photosWereAdded() }
+                    }
+                }
+            }
+        }
+    }
+
+    private var subtitle: String {
+        switch model.photos.count {
+        case 0: "This item has no photo yet."
+        case 1:
+            photoAdding == nil
+                ? "The item's only photo, so it stays."
+                : "The item's only photo, so it stays. Add another to take its place."
+        default: "The first is the cover. Tap a photo to move or remove it; that is saved at once."
+        }
+    }
+
+    /// "Add photos", where the app has the Add screen's camera and library to add them with.
+    @ViewBuilder
+    private var addButton: some View {
+        if photoAdding != nil {
+            Button("Add photos", systemImage: "photo.badge.plus") { isAdding = true }
+                .buttonStyle(.listora(.secondary, size: .compact))
+                .disabled(model.isWorking)
+                .accessibilityIdentifier("itemEdit.photos.add")
         }
     }
 
