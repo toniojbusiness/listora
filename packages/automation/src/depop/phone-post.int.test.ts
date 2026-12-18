@@ -8,6 +8,10 @@
  * now filled after Depop's fill and read back before Post; a field Depop still empties at Post
  * is filled again and posted once more in the same run; and a post that cannot go through is a
  * failure with a Retry, in plain words, with nothing left on Depop. No traffic goes to Depop.
+ *
+ * A post that ends as "Depop kept changing ..." also keeps what its script saw, for the run's
+ * record: on 2026-12-18 five of her posts ended so, and the record held neither the category
+ * Listora picked nor what Depop's Category box showed instead.
  */
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 
@@ -21,6 +25,9 @@ import { desiredStateForContent } from '@listora/marketplaces';
 import { sampleListingContent } from '@listora/marketplaces/testing';
 import { isRetryableFailure } from '@listora/operations';
 
+import { runSteps as recordedSteps } from '../adapter/runner-sessions.ts';
+import type { AutomationSessions, SessionRequest, SessionRun } from '../adapter/sessions.ts';
+import { readPhoneAnswer } from '../phone/answers.ts';
 import { phoneSessions } from '../phone/conformance-support.ts';
 import { automationProfile } from '../profiles.ts';
 import { QUICK_PACING, silentLogger, stubPhotos } from '../test-support.ts';
@@ -34,10 +41,19 @@ const ctx = (): AdapterContext => ({ signal: new AbortController().signal, conne
 
 const site = await FakeDepopSite.start();
 const sessions = phoneSessions(site, 'depop', site.url, DEPOP_STEP_TIMEOUT_MS);
+/** Each call the phone answered, with its answer as it crosses the API. */
+const answered: { request: SessionRequest; answer: SessionRun<unknown> }[] = [];
+const noted: AutomationSessions = {
+  use: async <T>(request: SessionRequest) => {
+    const answer = await sessions.use<T>(request);
+    answered.push({ request, answer });
+    return answer;
+  },
+};
 const adapter = createDepopAutomationAdapter({
   siteUrl: site.url,
   profile: { ...automationProfile('depop'), pacing: QUICK_PACING },
-  sessions,
+  sessions: noted,
   photos: stubPhotos,
   logger: silentLogger,
 });
@@ -231,6 +247,93 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
     expect(isRetryableFailure('form_not_kept', 'create')).toBe(true);
     expect(site.productsWithSku(ref.externalSku ?? '')).toHaveLength(0);
     expect(site.drafts()).toBe(0);
+  });
+
+  it('keeps what the script saw of a form Depop kept changing, labels only, with the failed run', async () => {
+    const ref = newRef();
+    site.inject({ action: 'form', fault: { type: 'photo_fill', again: 5 } });
+    answered.length = 0;
+    const refused = await adapter.execute(create(ref), ctx());
+
+    // Nothing of it reaches the seller or the operation: the same words as before.
+    expect(refused).toMatchObject({ type: 'rejected', code: 'form_not_kept' });
+    expect(refused).not.toHaveProperty('seen');
+    expect(JSON.stringify(refused)).not.toContain('T-shirts');
+
+    // The run's record, as the server writes it from the phone's answer.
+    const call = answered.at(-1);
+    if (call === undefined) throw new Error('the phone answered no call');
+    const run = readPhoneAnswer(call.request.call, call.answer);
+    if (run.type !== 'ran') throw new Error(`the call ${run.type}`);
+    const steps = recordedSteps(run.result);
+    expect(steps.map((step) => (step as { name: string }).name)).toEqual([
+      'get the photos',
+      'fill in the listing',
+    ]);
+    expect(steps[0]).not.toHaveProperty('seen');
+    // One look for each of the three fills: the category Listora picked, and Depop's Category
+    // box each time (its own category, set, its menu never searched), with the picks made
+    // just before and the box right after each pick of a fill made again. The fake's fill
+    // also puts its own condition back, which the second look names.
+    const box = { box: 'T-shirts', set: true, menu: 'No option', picked: [], itemInfoAdded: true };
+    const after = (fields: string[]) => fields.map((field) => ({ field, box: 'T-shirts' }));
+    expect(steps[1]).toEqual({
+      name: 'fill in the listing',
+      ms: expect.any(Number) as unknown,
+      seen: {
+        category: ['Women', 'Bottoms', 'Jeans'],
+        looks: [
+          {
+            ...box,
+            fill: 1,
+            filled: [
+              'description',
+              'category',
+              'size',
+              'brand',
+              'condition',
+              'details',
+              'price',
+              'boost',
+            ],
+            boxAfter: [],
+            changed: ['category'],
+          },
+          {
+            ...box,
+            fill: 2,
+            filled: ['category', 'size', 'details'],
+            boxAfter: after(['category', 'size', 'details']),
+            changed: ['category', 'condition'],
+          },
+          {
+            ...box,
+            fill: 3,
+            filled: ['category', 'size', 'condition', 'details'],
+            boxAfter: after(['category', 'size', 'condition', 'details']),
+            changed: ['category'],
+          },
+        ],
+      },
+    });
+    // Labels and the form's state only: none of the listing's text, price, or code.
+    const kept = JSON.stringify(steps);
+    for (const hers of ['dark wash', 'Inseam', 'SKU', ref.externalSku ?? '', '45', '#denim']) {
+      expect(kept).not.toContain(hers);
+    }
+  });
+
+  it('keeps nothing extra with a post that goes through', async () => {
+    const ref = newRef();
+    site.inject({ action: 'form', fault: { type: 'photo_fill', again: 1 } });
+    answered.length = 0;
+
+    expect(await adapter.execute(create(ref), ctx())).toMatchObject({ type: 'confirmed' });
+    for (const { request, answer } of answered) {
+      const run = readPhoneAnswer(request.call, answer);
+      if (run.type !== 'ran') throw new Error(`the call ${run.type}`);
+      for (const step of recordedSteps(run.result)) expect(step).not.toHaveProperty('seen');
+    }
   });
 
   it('changes nothing else: every other listing on the shop and the request itself are as they were', async () => {

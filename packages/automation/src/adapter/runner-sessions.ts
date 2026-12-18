@@ -32,7 +32,7 @@ import { sameCookies, type LoadedSession, type SessionVault } from '@listora/con
 
 import { isAutomatedMarketplace, type AutomationProfile } from '../profiles.ts';
 import { isChangeRun, rateLimitWait, runUseOf } from './run-budget.ts';
-import { isWriteCall } from './script-call.ts';
+import { isWriteCall, type ScriptSeen } from './script-call.ts';
 import { challengeMessage } from '../safety/challenges.ts';
 import { Pacing, type PacingOptions } from '../safety/pacing.ts';
 import { sanitizedError } from '../safety/redaction.ts';
@@ -247,18 +247,38 @@ export interface AutomationRunStep {
   name: string;
   /** How long it took; null when the host did not say (an older phone runtime). */
   ms: number | null;
+  /**
+   * On the run's last step: what its script saw when it gave up on the change (`ScriptSeen`),
+   * the marketplace's own labels only. For an operator's read of the run, never the seller's.
+   */
+  seen?: ScriptSeen;
 }
 
 /** The steps a run took, for its `automation_run` record. */
 export function runSteps(result: ScriptResult<unknown>): JsonArray {
+  const seen = scriptSeen(result);
   return result.steps.map((name, index) => {
     const ms = result.stepMs?.[index];
     const step: AutomationRunStep = {
       name: name.slice(0, 100),
       ms: ms === undefined ? null : Math.max(0, Math.round(ms)),
+      ...(seen !== null && index === result.steps.length - 1 ? { seen } : {}),
     };
     return { ...step };
   });
+}
+
+/** What a script that ran to its end and refused the change says it saw (`ScriptSeen`). */
+function scriptSeen(result: ScriptResult<unknown>): ScriptSeen | null {
+  if (!result.ok) return null;
+  const { value } = result;
+  if (typeof value !== 'object' || value === null || !('type' in value) || !('seen' in value)) {
+    return null;
+  }
+  const { type, seen } = value;
+  return type === 'rejected' && typeof seen === 'object' && seen !== null && !Array.isArray(seen)
+    ? (seen as ScriptSeen)
+    : null;
 }
 
 /** How a run ended, for its `automation_run` record. */

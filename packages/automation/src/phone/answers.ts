@@ -89,6 +89,19 @@ const listedListing = foundListing.extend({
   fromList: z.literal(true).optional(),
 });
 
+/** How long a script's notes may be, as JSON (`ScriptSeen`). */
+export const SEEN_MAX_LENGTH = 6_000;
+
+/**
+ * What a script saw when it gave up (`ScriptSeen`): any small JSON object. It only goes into
+ * the run's record, so notes that are not that are left out and the answer still stands.
+ */
+const seen = z
+  .record(z.string().min(1).max(100), z.json())
+  .refine((notes) => JSON.stringify(notes).length <= SEEN_MAX_LENGTH)
+  .optional()
+  .catch(undefined);
+
 const writeResult = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('applied'),
@@ -100,6 +113,7 @@ const writeResult = z.discriminatedUnion('type', [
     code: short,
     message: z.string().min(1).max(1_000),
     fixHint: z.string().min(1).max(1_000).optional(),
+    seen,
   }),
   z.object({
     type: z.literal('not_yet'),

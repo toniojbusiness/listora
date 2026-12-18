@@ -281,14 +281,97 @@ export class PhotosNotAddedError extends PageChangedError {
  */
 export class FieldsNotKeptError extends PageChangedError {
   readonly fields: readonly FilledField[];
+  /** What the script saw at each look that found a field changed (`FormSeen`). */
+  readonly seen: FormSeen;
 
-  constructor(filled: Filled, fields: readonly FilledField[]) {
+  constructor(filled: Filled, fields: readonly FilledField[], seen: FormSeen) {
     super(
       `Depop's ${FORM} no longer shows ${fields.map((field) => shownAs(filled, field)).join(', ')}.`,
     );
     this.name = 'FieldsNotKeptError';
     this.fields = fields;
+    this.seen = seen;
   }
+}
+
+/**
+ * What the script saw of a form that did not keep what it filled, for the failed run's record
+ * (`ScriptSeen`, adapter/script-call.ts) and an operator's read of it: Depop's own category
+ * labels and the state of its Category box, never the listing's text, price, or photos. A
+ * `form_not_kept` is the script's own answer, so the run keeps no page evidence for it; on a
+ * seller's five posts of 2026-12-18 the record held neither the category Listora picked nor
+ * what the box showed instead.
+ */
+export type FormSeen = {
+  /** The category Listora picked, department first, as the form names it. */
+  category: string[];
+  /** One look for each read-back that found a field changed, in order. */
+  looks: FormLook[];
+};
+
+/** The form at one read-back that found a field changed. */
+export type FormLook = {
+  /** The fill this look followed: 1 to `FILLS`. */
+  fill: number;
+  /**
+   * The fields filled since the look before, in order, so the last is the pick just before this
+   * look; none when the form changed while it was only left alone (`SETTLE_MS`).
+   */
+  filled: FilledField[];
+  /**
+   * In a fill made again: the Category box's words right after each of its picks, so a pick
+   * that changes the box (the category's own, or the size's after it) shows.
+   */
+  boxAfter: { field: FilledField; box: string }[];
+  /** The fields the form did not show as Listora filled them. */
+  changed: FilledField[];
+  /** The Category box's words. */
+  box: string;
+  /** A category is set: the box has its clear button. */
+  set: boolean;
+  /** The category menu: `No option` (nothing searched since it was drawn), or its groups. */
+  menu: string;
+  /** The options the menu marks as picked. */
+  picked: string[];
+  /** Depop's mark "Item info added": its own fill from the photos has run. */
+  itemInfoAdded: boolean;
+};
+
+/** The Category box's words, as the read-back reads them. */
+async function categoryBox(page: PageDriver): Promise<string> {
+  return (await page.value(combo('group').input))?.trim() ?? '';
+}
+
+/** Depop's labels are short; one that is not is cut, so a look stays small. */
+const LABEL_MAX = 80;
+
+/** The form at a read-back that found `changed` (`FormLook`). Only reads. */
+async function lookAt(
+  page: PageDriver,
+  fill: number,
+  filled: readonly FilledField[],
+  boxAfter: readonly { field: FilledField; box: string }[],
+  changed: readonly FilledField[],
+): Promise<FormLook> {
+  const menu = (await page.texts(CATEGORY_MENU_ENTRIES)).map((entry) =>
+    entry.replace(/\s+/g, ' ').trim(),
+  );
+  return {
+    fill,
+    filled: [...filled],
+    boxAfter: [...boxAfter],
+    changed: [...changed],
+    box: (await categoryBox(page)).slice(0, LABEL_MAX),
+    set: await page.exists(LISTING_FORM.clearCategory),
+    menu:
+      menu.length === 1 && menu[0] === NO_OPTION
+        ? NO_OPTION
+        : `${String(await page.count(CATEGORY_GROUPS))} group(s)`,
+    picked: (await page.texts(CATEGORY_PICKED))
+      .slice(0, 5)
+      .map((option) => option.trim().slice(0, LABEL_MAX)),
+    itemInfoAdded: await page.exists(LISTING_FORM.itemInfoAdded),
+  };
 }
 
 /** A field with the value Listora filled, for a stopped run's reason (`the category "Jeans"`). */
@@ -340,61 +423,84 @@ async function keepFilled(
 ): Promise<void> {
   let missing = fields;
   let seenKept = false;
+  // What each look that found a field changed saw (`FormSeen`): only for a form never kept.
+  const looks: FormLook[] = [];
+  let done: FilledField[] = [];
+  let boxAfter: { field: FilledField; box: string }[] = [];
   for (let fills = 0; ;) {
     if (missing.length > 0) {
-      if (fills === FILLS) throw new FieldsNotKeptError(filled, missing);
+      if (fills === FILLS) {
+        throw new FieldsNotKeptError(filled, missing, {
+          category: [...(filled.payload.category ?? [])],
+          looks,
+        });
+      }
       // What changed them is Depop's own fill: it gets to finish first.
       if (fills > 0) await lookAgain(page, settleMs);
       fills += 1;
       seenKept = false;
-      const done: FilledField[] = [];
+      done = [];
+      boxAfter = [];
       try {
-        await fillFields(page, filled, missing, done);
+        // The first fill is every post's: only a fill made again notes the box after each pick.
+        await fillFields(page, filled, missing, done, fills > 1 ? boxAfter : null);
       } catch (thrown) {
         if (!(thrown instanceof PageChangedError) || fills === FILLS) throw thrown;
         missing = await notKept(page, filled);
         if (!done.some((field) => missing.includes(field))) throw thrown;
+        looks.push(await lookAt(page, fills, done, boxAfter, missing));
         continue;
       }
     } else {
       if (seenKept || !filled.fresh) return;
       seenKept = true;
+      done = [];
+      boxAfter = [];
       await lookAgain(page, settleMs);
     }
     missing = await notKept(page, filled);
+    if (missing.length > 0) looks.push(await lookAt(page, fills, done, boxAfter, missing));
   }
 }
 
 /**
  * Fills these fields, in the form's order, noting each one in `done` as it is filled; a new
- * category takes its size and details with it.
+ * category takes its size and details with it. With `boxAfter`, the Category box's words are
+ * read right after each field and noted there (`FormLook`).
  */
 async function fillFields(
   page: PageDriver,
   filled: Filled,
   fields: readonly FilledField[],
   done: FilledField[],
+  boxAfter: { field: FilledField; box: string }[] | null,
 ): Promise<void> {
   const { payload } = filled;
   const has = (field: FilledField): boolean => fields.includes(field);
+  const filledIn = async (field: FilledField): Promise<void> => {
+    done.push(field);
+    if (boxAfter !== null) {
+      boxAfter.push({ field, box: (await categoryBox(page)).slice(0, LABEL_MAX) });
+    }
+  };
   if (has('description')) {
     await page.fill(LISTING_FORM.description, filled.text);
-    done.push('description');
+    await filledIn('description');
   }
   if (has('category')) {
     if (payload.category === null) {
       throw new Error('a listing without a category passed validation');
     }
     await pickCategory(page, payload.category);
-    done.push('category');
+    await filledIn('category');
   }
   if (payload.size !== null && (has('category') || has('size'))) {
     await pickSize(page, payload.size);
-    done.push('size');
+    await filledIn('size');
   }
   if (has('brand')) {
     filled.brand = await pickBrand(page, payload.brand, filled.fresh);
-    done.push('brand');
+    await filledIn('brand');
   }
   if (has('condition')) {
     if (payload.condition === null) {
@@ -406,21 +512,21 @@ async function fillFields(
       payload.condition.label,
       `condition "${payload.condition.label}"`,
     );
-    done.push('condition');
+    await filledIn('condition');
   }
   if (has('category') || has('details')) {
     for (const detail of payload.details ?? []) await pickAll(page, detail.field, detail.values);
-    done.push('details');
+    await filledIn('details');
   }
   if (has('price')) {
     await fillPrice(page, payload.price.amountCents);
-    done.push('price');
+    await filledIn('price');
   }
   // Depop's own SKU field stays empty: Depop takes a SKU once only, even after the listing is
   // deleted (a relist under it is refused), so Listora finds its listings by the SKU line.
   if (has('boost')) {
     await noBoost(page);
-    done.push('boost');
+    await filledIn('boost');
   }
 }
 
@@ -714,6 +820,12 @@ async function pickCategory(page: PageDriver, path: readonly string[]): Promise<
 /** The category picker's groups and their headers ("Men > Tops"), in the same order. */
 const CATEGORY_GROUPS = 'ul#group-menu > div';
 const CATEGORY_GROUP_HEADERS = 'ul#group-menu > div > div:first-child p';
+/** Everything the category menu holds: its groups, or its one line `NO_OPTION`. */
+const CATEGORY_MENU_ENTRIES = 'ul#group-menu > *';
+/** What the category menu says before anything was searched in its box. */
+const NO_OPTION = 'No option';
+/** The options the category menu marks as picked. */
+const CATEGORY_PICKED = 'ul#group-menu [role="option"][aria-selected="true"]';
 /** Listora's department names as the category picker heads its groups. */
 const FORM_DEPARTMENTS: Readonly<Record<string, string>> = {
   Menswear: 'Men',
