@@ -68,6 +68,8 @@ function pullList(changes: Partial<PullList> = {}): PullList {
     pulled: 1,
     readyOrders: 0,
     summary: '4 items to pull from 2 bins and the shelf. 1 pulled so far.',
+    pulledItems: [],
+    pulledSummary: 'Nothing is pulled yet.',
     generatedAt: '2031-12-16T20:00:00Z',
     ...changes,
   };
@@ -262,6 +264,67 @@ test('Put it back undoes the pull just made, with one press', async () => {
   const [undone] = sent(app, 'DELETE', '/v1/pack-check/orders/sale-1/pulls/item-1');
   expect(undone).toBeDefined();
   expect(new URL(undone?.url ?? '').searchParams.get('timeZone')).toBe(ZONE);
+});
+
+test('the items already pulled are listed under the ones to pull, and any of them is put back with one press', async () => {
+  const user = userEvent.setup();
+  const dress = entry({ id: '5', code: 'JR021', title: 'Invented Slip Dress' });
+  const boots = entry({
+    id: '6',
+    code: 'MK040',
+    title: 'Invented Ankle Boots',
+    orderItems: 3,
+    orderPulled: 2,
+  });
+  let list = pullList({
+    pulled: 2,
+    pulledItems: [boots, dress],
+    // A count and words the page could not have worked out from its two rows.
+    pulledSummary: 'Invented: 7 items are off the shelf. Put one back if it should stay.',
+  });
+  const app = await signedIn(
+    api(
+      () => list,
+      (request) => {
+        if (request.method !== 'DELETE') return undefined;
+        list = pullList({ pulled: 1, pulledItems: [boots] });
+        return Response.json(putBack);
+      },
+    ),
+  );
+
+  const section = within(await screen.findByRole('list', { name: 'Pulled' }));
+  expect(
+    screen.getByText('Invented: 7 items are off the shelf. Put one back if it should stay.'),
+  ).toBeDefined();
+  // In the server's order, with the server's words for the day and the order.
+  expect(section.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
+    expect.stringContaining('Invented Ankle Boots'),
+    expect.stringContaining('Invented Slip Dress'),
+  ]);
+  expect(
+    section.getByText('Sold on Depop on Dec 15. 2 of 3 items of its order pulled.'),
+  ).toBeDefined();
+  // Nothing is sent until she presses.
+  expect(app.requests.filter((request) => request.method === 'DELETE')).toEqual([]);
+
+  // Not the pull made last: the one she picks.
+  await user.click(section.getByRole('button', { name: 'Put it back: Invented Slip Dress' }));
+
+  expect(await screen.findByText('Put back. It is to pull again.')).toBeDefined();
+  expect(sent(app, 'DELETE', '/v1/pack-check/orders/sale-5/pulls/item-5')).toHaveLength(1);
+  // The list is read again: the dress left it, the boots stay.
+  await waitFor(() => {
+    expect(screen.queryByRole('button', { name: 'Put it back: Invented Slip Dress' })).toBeNull();
+  });
+  expect(screen.getByRole('button', { name: 'Put it back: Invented Ankle Boots' })).toBeDefined();
+});
+
+test('with nothing pulled the page has no Pulled list', async () => {
+  await signedIn(api(() => pullList()));
+  expect(await screen.findByRole('heading', { level: 1, name: 'To pull' })).toBeDefined();
+  expect(screen.queryByRole('list', { name: 'Pulled' })).toBeNull();
+  expect(screen.queryByText('Nothing is pulled yet.')).toBeNull();
 });
 
 test('an item that has not sold is said so, as a stop, and offers nothing to put back', async () => {

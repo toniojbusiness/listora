@@ -23,6 +23,30 @@ public struct SaleScreens {
     }
 }
 
+/// One item's place in the pulling stage (Pack check's, docs/features/pack-check.md, "Pulling"),
+/// which the item's screen keeps while it shows a sold item: "Ready to pack" for an item that
+/// sold and waits to ship, and "Put it back" once it is pulled. It has nothing to show for any
+/// other item, or while Pack check is off.
+@MainActor
+public struct ItemPulling {
+    /// Whether there is anything to show.
+    let isShown: @MainActor () -> Bool
+    /// Reads where the item stands. It only reads.
+    let load: @MainActor () async -> Void
+    /// The server's sentence, with the button that fits it.
+    let row: @MainActor () -> AnyView
+
+    public init(
+        isShown: @escaping @MainActor () -> Bool,
+        load: @escaping @MainActor () async -> Void,
+        row: @escaping @MainActor () -> AnyView,
+    ) {
+        self.isShown = isShown
+        self.load = load
+        self.row = row
+    }
+}
+
 /// Opens the task an assisted listing waits on (the task inbox's screen, from `AppDependencies`):
 /// the item, the operation, and what to do once the task is done or dismissed.
 public typealias TaskDestination = @MainActor (
@@ -69,6 +93,9 @@ public final class InventoryEnvironment {
     /// Whether Pack check is on: the item screen then shows "Print sticker" near its top, and
     /// offers the sticker once the item is listed.
     public var isPackCheckOn: @MainActor () -> Bool = { false }
+    /// A sold item's place in the pulling stage, by the item's system code (``ItemPulling``).
+    /// Without it, the item screen shows nothing of pulling.
+    public var pulling: (@MainActor (_ sku: String) -> ItemPulling)?
     /// The marketplace work this iPhone runs now, for the item screen's progress; without it,
     /// the screen shows only the server's status.
     public weak var phoneProgress: (any PhoneWorkProgressSource)?

@@ -5,12 +5,21 @@ import SwiftUI
 
 /// Pull items: the camera stays open on the shelf, each sticker scanned is answered at once in
 /// big plain words and a color (green for an item to take, a red stop for one to leave), and the
-/// To pull list under it, by bin in walking order, counts down. The last pull can be put back
-/// with one tap. Every sentence and count is the server's.
+/// To pull list under it, by bin in walking order, counts down. Under that, the Pulled list
+/// names every item that is off the shelf for an order not packed yet. The last pull, and any
+/// item on the Pulled list, can be put back with one tap. The item a scan named, and each row,
+/// opens the item's own screen. Every sentence and count is the server's.
 struct PullItemsView: View {
     let environment: PackCheckEnvironment
     @Bindable var model: PullItemsModel
     @State private var typed = ""
+    /// The item whose own screen is open over this one.
+    @State private var opened: OpenedItem?
+
+    /// An item's own screen, opened from the answer or a row.
+    struct OpenedItem: Identifiable, Hashable {
+        let id: String
+    }
 
     var body: some View {
         content
@@ -19,6 +28,21 @@ struct PullItemsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .task { await model.load() }
             .refreshable { await model.load() }
+            .navigationDestination(item: $opened) { item in
+                environment.itemScreen?(item.id)
+            }
+            // Back from an item, where it may have been pulled or put back.
+            .onChange(of: opened) { _, opened in
+                if opened == nil {
+                    Task { await model.load() }
+                }
+            }
+    }
+
+    /// Opens an item's own screen; nil where the app gave Pull items none.
+    private var open: (@MainActor (String) -> Void)? {
+        guard environment.itemScreen != nil else { return nil }
+        return { itemID in opened = OpenedItem(id: itemID) }
     }
 
     @ViewBuilder
@@ -77,8 +101,14 @@ struct PullItemsView: View {
     private var shelf: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.md) {
-                PullCamera(source: environment.scanSource) { code in
-                    Task { await model.scanned(code) }
+                if opened == nil {
+                    PullCamera(source: environment.scanSource) { code in
+                        Task { await model.scanned(code) }
+                    }
+                } else {
+                    // An item's screen is open over this one: the camera is off until she is
+                    // back, so a sticker in its view pulls nothing meanwhile.
+                    Color.clear.frame(height: PullCamera.height)
                 }
                 typeCode
                 if model.isChecking {
@@ -102,12 +132,26 @@ struct PullItemsView: View {
                     )
                 }
                 if let answer = model.answer {
-                    PullAnswerPanel(scan: answer, isPuttingBack: model.isPuttingBack) {
+                    PullAnswerPanel(
+                        scan: answer,
+                        isPuttingBack: model.isPuttingBack && model.puttingBackItemID == nil,
+                        open: open,
+                    ) {
                         Task { await model.putBack() }
                     }
                 }
                 if let list = model.list {
-                    PullListSection(list: list)
+                    PullListSection(list: list, open: open)
+                    if !list.pulledItems.isEmpty {
+                        PulledListSection(
+                            list: list,
+                            puttingBack: model.puttingBackItemID,
+                            isBusy: model.isPuttingBack,
+                            open: open,
+                        ) { entry in
+                            Task { await model.putBack(entry) }
+                        }
+                    }
                 }
             }
             .padding(Spacing.md)
@@ -142,10 +186,13 @@ struct PullItemsView: View {
     }
 }
 
-/// What the scan means, big and in color, with the item it named and "Put it back" under a pull.
+/// What the scan means, big and in color, with the item it named, which opens the item's own
+/// screen, and "Put it back" under a pull.
 struct PullAnswerPanel: View {
     let scan: PullScan
     let isPuttingBack: Bool
+    /// Opens the item's own screen; nil shows the item without a way in.
+    var open: (@MainActor (String) -> Void)?
     let onPutBack: @MainActor () -> Void
 
     var body: some View {
@@ -170,26 +217,28 @@ struct PullAnswerPanel: View {
                     .accessibilityIdentifier("pull.detail")
             }
             if let item = scan.item {
-                HStack(spacing: Spacing.sm) {
-                    ItemPhoto(url: item.thumbnailUrl, side: 72)
-                    VStack(alignment: .leading, spacing: Spacing.xxs) {
-                        if let code = item.clientCode {
-                            Text(code)
-                                .font(Typography.sku)
-                                .foregroundStyle(Palette.textSecondary)
-                        }
-                        Text(item.title ?? item.description)
-                            .font(Typography.headline)
-                            .foregroundStyle(Palette.textPrimary)
-                            .lineLimit(2)
-                        if let bin = item.location?.code {
-                            Label("Bin \(bin)", systemImage: "archivebox")
-                                .font(Typography.smallEmphasis)
+                OpensItem(itemID: item.itemId, open: open) {
+                    HStack(spacing: Spacing.sm) {
+                        ItemPhoto(url: item.thumbnailUrl, side: 72)
+                        VStack(alignment: .leading, spacing: Spacing.xxs) {
+                            if let code = item.clientCode {
+                                Text(code)
+                                    .font(Typography.sku)
+                                    .foregroundStyle(Palette.textSecondary)
+                            }
+                            Text(item.title ?? item.description)
+                                .font(Typography.headline)
                                 .foregroundStyle(Palette.textPrimary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            if let bin = item.location?.code {
+                                Label("Bin \(bin)", systemImage: "archivebox")
+                                    .font(Typography.smallEmphasis)
+                                    .foregroundStyle(Palette.textPrimary)
+                            }
                         }
                     }
                 }
-                .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("pull.item")
             }
             if scan.canPutBack {
@@ -216,76 +265,5 @@ struct PullAnswerPanel: View {
         case .actionNeeded: "exclamationmark.triangle.fill"
         default: "info.circle.fill"
         }
-    }
-}
-
-/// The To pull list: the server's one line, then each bin's items in the server's order.
-struct PullListSection: View {
-    let list: PullList
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.sm) {
-            SectionHeader("To pull", subtitle: list.summary)
-                .accessibilityIdentifier("pull.summary")
-            ForEach(list.bins, id: \.title) { bin in
-                VStack(alignment: .leading, spacing: Spacing.xs) {
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.xs) {
-                        Label(bin.title, systemImage: bin.code == nil ? "tray" : "archivebox")
-                            .font(Typography.headline)
-                            .foregroundStyle(Palette.textPrimary)
-                        if let label = bin.label {
-                            Text(label)
-                                .font(Typography.subheadline)
-                                .foregroundStyle(Palette.textSecondary)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("pull.bin.\(bin.code ?? "none")")
-                    ForEach(bin.items, id: \.item.itemId) { entry in
-                        PullRow(entry: entry)
-                    }
-                }
-                .cardStyle(.ruled)
-            }
-        }
-    }
-}
-
-/// One sold item still on the shelf: its photo, its code, its name, and the day it sold.
-private struct PullRow: View {
-    let entry: PullEntry
-
-    var body: some View {
-        HStack(alignment: .top, spacing: Spacing.sm) {
-            ItemPhoto(url: entry.item.thumbnailUrl, side: 56)
-            VStack(alignment: .leading, spacing: Spacing.xxs) {
-                if let code = entry.item.clientCode {
-                    Text(code)
-                        .font(Typography.sku)
-                        .foregroundStyle(Palette.textSecondary)
-                }
-                Text(entry.item.title ?? entry.item.description)
-                    .font(Typography.headline)
-                    .foregroundStyle(Palette.textPrimary)
-                    .lineLimit(2)
-                Text(soldLine)
-                    .font(Typography.subheadline)
-                    .foregroundStyle(Palette.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("pull.row.\(entry.item.sku)")
-    }
-
-    /// "Sold on Depop on Dec 15", and for an order of several items how far it is pulled, with
-    /// the server's two numbers.
-    private var soldLine: String {
-        entry.orderItems > 1
-            ? "\(entry.sold). \(entry.orderPulled) of \(entry.orderItems) items of its order pulled."
-            : entry.sold
     }
 }

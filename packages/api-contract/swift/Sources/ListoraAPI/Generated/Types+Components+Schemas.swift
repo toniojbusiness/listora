@@ -15476,7 +15476,9 @@ extension Components {
                 ])
             }
         }
-        /// One sold item still on the shelf, and the order it is for.
+        /// One sold item of an order that waits to be packed, and the order it is for: still on the
+        /// shelf in a bin's `items`, off it in `PullList.pulledItems` (`item.pulledAt` says when).
+        ///
         ///
         /// - Remark: Generated from `#/components/schemas/PullItem`.
         public struct PullItem: Codable, Hashable, Sendable {
@@ -15583,8 +15585,9 @@ extension Components {
             }
         }
         /// The To pull list: the sold items still on the shelf, by bin in walking order, with the
-        /// counts that go down as the seller scans. `summary` is the server's words; clients show it
-        /// as given.
+        /// counts that go down as the seller scans, and the items already pulled, each of which can
+        /// be put back. `summary` and `pulledSummary` are the server's words; clients show them as
+        /// given.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/PullList`.
@@ -15615,6 +15618,19 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PullList/summary`.
             public var summary: Swift.String
+            /// The items pulled for orders that are not packed yet, the one pulled last first: what
+            /// is off the shelf. Each can be put back (`putBackItem`). Empty while nothing is pulled,
+            /// and while Pack check is off.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/pulledItems`.
+            public var pulledItems: [Components.Schemas.PullItem]
+            /// The line over `pulledItems`: `2 items are off the shelf for their orders. Put one back
+            /// if it should stay on the shelf.`, or `Nothing is pulled yet.`
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/pulledSummary`.
+            public var pulledSummary: Swift.String
             /// - Remark: Generated from `#/components/schemas/PullList/generatedAt`.
             public var generatedAt: Components.Schemas.Timestamp
             /// Creates a new `PullList`.
@@ -15626,6 +15642,8 @@ extension Components {
             ///   - pulled: How many items are pulled for orders that are not packed yet.
             ///   - readyOrders: How many orders wait with every item pulled.
             ///   - summary: `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
+            ///   - pulledItems: The items pulled for orders that are not packed yet, the one pulled last first: what
+            ///   - pulledSummary: The line over `pulledItems`: `2 items are off the shelf for their orders. Put one back
             ///   - generatedAt:
             public init(
                 enabled: Swift.Bool,
@@ -15634,6 +15652,8 @@ extension Components {
                 pulled: Swift.Int32,
                 readyOrders: Swift.Int32,
                 summary: Swift.String,
+                pulledItems: [Components.Schemas.PullItem],
+                pulledSummary: Swift.String,
                 generatedAt: Components.Schemas.Timestamp
             ) {
                 self.enabled = enabled
@@ -15642,6 +15662,8 @@ extension Components {
                 self.pulled = pulled
                 self.readyOrders = readyOrders
                 self.summary = summary
+                self.pulledItems = pulledItems
+                self.pulledSummary = pulledSummary
                 self.generatedAt = generatedAt
             }
             public enum CodingKeys: String, CodingKey {
@@ -15651,6 +15673,8 @@ extension Components {
                 case pulled
                 case readyOrders
                 case summary
+                case pulledItems
+                case pulledSummary
                 case generatedAt
             }
         }

@@ -272,7 +272,9 @@ export function registerPackCheckRoutes(
     const now = deps.now();
     const timeZone = await sellerTimeZone(db, tenant, query.timeZone);
     const list = await loadPullList(db, tenant.accountId, now);
-    const orders = list.bins.flatMap((bin) => bin.items.map(({ order }) => order));
+    const orders = [...list.bins.flatMap((bin) => bin.items), ...list.pulledItems].map(
+      ({ order }) => order,
+    );
     const context = await viewContext(db, tenant, deps, orders, now);
     return { status: 200, body: pullListView(list, context, timeZone) };
   });

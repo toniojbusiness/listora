@@ -477,7 +477,9 @@ PullItemScan:
       description: What the camera read from the item's sticker, or the code the seller typed.
 PullItem:
   type: object
-  description: One sold item still on the shelf, and the order it is for.
+  description: |
+    One sold item of an order that waits to be packed, and the order it is for: still on the
+    shelf in a bin's `items`, off it in `PullList.pulledItems` (`item.pulledAt` says when).
   required: [item, saleId, marketplace, soldAt, sold, orderItems, orderPulled]
   properties:
     item:
@@ -530,9 +532,11 @@ PullList:
   type: object
   description: |
     The To pull list: the sold items still on the shelf, by bin in walking order, with the
-    counts that go down as the seller scans. `summary` is the server's words; clients show it
-    as given.
-  required: [enabled, bins, toPull, pulled, readyOrders, summary, generatedAt]
+    counts that go down as the seller scans, and the items already pulled, each of which can
+    be put back. `summary` and `pulledSummary` are the server's words; clients show them as
+    given.
+  required:
+    [enabled, bins, toPull, pulled, readyOrders, summary, pulledItems, pulledSummary, generatedAt]
   properties:
     enabled:
       type: boolean
@@ -564,5 +568,20 @@ PullList:
       description: |
         `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
         while Pack check is off, how to turn it on.
+    pulledItems:
+      type: array
+      maxItems: 10000
+      description: |
+        The items pulled for orders that are not packed yet, the one pulled last first: what
+        is off the shelf. Each can be put back (`putBackItem`). Empty while nothing is pulled,
+        and while Pack check is off.
+      items:
+        $ref: '#/PullItem'
+    pulledSummary:
+      type: string
+      maxLength: 300
+      description: |
+        The line over `pulledItems`: `2 items are off the shelf for their orders. Put one back
+        if it should stay on the shelf.`, or `Nothing is pulled yet.`
     generatedAt:
       $ref: './common.yaml#/Timestamp'

@@ -6,10 +6,11 @@ import SwiftUI
 
 /// One item's place in the pulling stage, for the item's own screen: nothing while the item is
 /// not sold and waiting to ship; "Ready to pack" to tap once it is pulled from the shelf; and,
-/// pulled, that its order is ready, with "Put it back". The words are the server's.
+/// pulled, that its order is ready, with "Put it back". The words are the server's. The item's
+/// screen keeps it while it shows, reads it (``load()``), and draws ``row()`` while ``isShown``.
 @MainActor
 @Observable
-final class ItemPullModel {
+public final class ItemPullModel {
     /// What the server says of the item; `nil` until read, and when it could not be read.
     private(set) var standing: PullScan?
     private(set) var isWorking = false
@@ -34,7 +35,7 @@ final class ItemPullModel {
 
     /// Whether the item's screen shows anything of pulling: only for an item sold and waiting to
     /// ship, pulled or not.
-    var isShown: Bool {
+    public var isShown: Bool {
         switch standing?.verdict.value1 {
         case .toPull, .pulled, .alreadyPulled, .putBack: true
         default: false
@@ -42,7 +43,7 @@ final class ItemPullModel {
     }
 
     /// Reads where the item stands. Only reads; a failure shows nothing, as before pulls.
-    func load() async {
+    public func load() async {
         if let read = try? await service.check(code: code) {
             // "Put back" is what the item's last tap answered; from then on it is to pull again.
             standing = read
@@ -82,46 +83,46 @@ final class ItemPullModel {
     }
 }
 
-/// The row the item's screen shows for ``ItemPullModel``; it takes no room while there is
-/// nothing to say.
-struct ItemPullAction: View {
-    @State private var model: ItemPullModel
-
-    init(sku: String, service: any PullService) {
-        _model = State(initialValue: ItemPullModel(sku: sku, service: service))
+extension ItemPullModel {
+    /// What the item's screen shows while ``isShown``: the server's sentence, with "Ready to
+    /// pack" or, once pulled, "Put it back".
+    public func row() -> some View {
+        ItemPullRow(model: self)
     }
+}
+
+/// The row the item's screen shows for ``ItemPullModel``.
+struct ItemPullRow: View {
+    let model: ItemPullModel
 
     var body: some View {
-        Group {
-            if model.isShown, let standing = model.standing {
-                VStack(alignment: .leading, spacing: Spacing.sm) {
-                    Banner(
-                        standing.headline,
-                        message: standing.detail,
-                        tone: StatusTone(standing.tone),
-                        identifier: "item.pull.standing",
-                    )
-                    if let error = model.error {
-                        Banner("That did not go through", message: error, tone: .failed)
+        if model.isShown, let standing = model.standing {
+            VStack(alignment: .leading, spacing: Spacing.sm) {
+                Banner(
+                    standing.headline,
+                    message: standing.detail,
+                    tone: StatusTone(standing.tone),
+                    identifier: "item.pull.standing",
+                )
+                if let error = model.error {
+                    Banner("That did not go through", message: error, tone: .failed)
+                }
+                if standing.canPutBack {
+                    Button { Task { await model.putBack() } } label: {
+                        Label("Put it back", systemImage: "arrow.uturn.backward")
                     }
-                    if standing.canPutBack {
-                        Button { Task { await model.putBack() } } label: {
-                            Label("Put it back", systemImage: "arrow.uturn.backward")
-                        }
-                        .buttonStyle(ListoraButtonStyle(.secondary))
-                        .disabled(model.isWorking)
-                        .accessibilityIdentifier("item.pull.putBack")
-                    } else {
-                        Button { Task { await model.pull() } } label: {
-                            Label("Ready to pack", systemImage: "shippingbox")
-                        }
-                        .buttonStyle(ListoraButtonStyle(.primary))
-                        .disabled(model.isWorking)
-                        .accessibilityIdentifier("item.pull.ready")
+                    .buttonStyle(ListoraButtonStyle(.secondary))
+                    .disabled(model.isWorking)
+                    .accessibilityIdentifier("item.pull.putBack")
+                } else {
+                    Button { Task { await model.pull() } } label: {
+                        Label("Ready to pack", systemImage: "shippingbox")
                     }
+                    .buttonStyle(ListoraButtonStyle(.primary))
+                    .disabled(model.isWorking)
+                    .accessibilityIdentifier("item.pull.ready")
                 }
             }
         }
-        .task { await model.load() }
     }
 }

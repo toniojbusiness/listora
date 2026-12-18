@@ -6,8 +6,9 @@ import Observation
 /// Pull items (docs/features/pack-check.md, "Pulling"): at the shelf the seller scans an item's
 /// sticker, or types its code, and the server says at once whether it sold and waits to ship.
 /// When it does the item is marked pulled, and the screen stays open for the next scan. The To
-/// pull list under the camera counts down. The last pull can be put back with one tap. Nothing
-/// here changes a listing, a sale, or anything on a shop.
+/// pull list under the camera counts down, and under it the Pulled list names every item that is
+/// off the shelf for an order not packed yet. The last pull, and any item on the Pulled list,
+/// can be put back with one tap. Nothing here changes a listing, a sale, or anything on a shop.
 @MainActor
 @Observable
 final class PullItemsModel {
@@ -26,6 +27,8 @@ final class PullItemsModel {
     /// A scan is on its way to the server.
     private(set) var isChecking = false
     private(set) var isPuttingBack = false
+    /// The item of the Pulled list whose "Put it back" is on its way; nil for the last scan's.
+    private(set) var puttingBackItemID: String?
     /// The last call's failure, safe to show, and the code to send again.
     private(set) var error: String?
     private(set) var failedCode: String?
@@ -58,6 +61,12 @@ final class PullItemsModel {
     /// Whether Pack check is on; off, the screen says so and how to turn it on.
     var isOff: Bool {
         list?.enabled == false
+    }
+
+    /// The items off the shelf for orders not packed yet, in the server's order: the one pulled
+    /// last first.
+    var pulledItems: [PullEntry] {
+        list?.pulledItems ?? []
     }
 
     /// Reads the To pull list. A read that fails after one that worked keeps what it shows.
@@ -119,16 +128,31 @@ final class PullItemsModel {
 
     /// "Put it back": undoes the pull the last scan made (or found), so the item is to pull again.
     func putBack() async {
-        guard let answer, answer.canPutBack, !isPuttingBack,
+        guard let answer, answer.canPutBack,
               let itemID = answer.item?.itemId, let saleID = answer.order?.saleId else { return }
+        await putBack(saleID: saleID, itemID: itemID, fromList: false)
+    }
+
+    /// "Put it back" on a row of the Pulled list: that item is to pull again, whichever pull was
+    /// the last one.
+    func putBack(_ entry: PullEntry) async {
+        await putBack(saleID: entry.saleId, itemID: entry.item.itemId, fromList: true)
+    }
+
+    private func putBack(saleID: String, itemID: String, fromList: Bool) async {
+        guard !isPuttingBack else { return }
         isPuttingBack = true
+        puttingBackItemID = fromList ? itemID : nil
         error = nil
-        defer { isPuttingBack = false }
+        defer {
+            isPuttingBack = false
+            puttingBackItemID = nil
+        }
         do {
             let undone = try await service.putBack(saleID: saleID, itemID: itemID)
             // The same sticker scanned again right away is a new pull, not the camera lingering.
             lastScan = nil
-            self.answer = undone
+            answer = undone
             feedback(undone)
             await load()
         } catch {

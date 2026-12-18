@@ -37,6 +37,111 @@ final class PullItemsUITests: XCTestCase {
         try packTheTeeWithItsLabelAlone(tee)
     }
 
+    /// A sold item opened by its sticker (Scan a sticker) is marked "Ready to pack" from its own
+    /// screen; Pull items then lists it under Pulled, where any pulled item, not only the last
+    /// one, is put back; and a row opens the item's own screen.
+    func testAStickerOpensASoldItemToMarkItReadyAndThePulledListPutsAnyItemBack() async throws {
+        let stack = try E2EStack.fromEnvironment()
+        let orders = try await stack.seedPackOrders()
+        let tee = try XCTUnwrap(orders.first)
+        let dress = try XCTUnwrap(orders.last)
+        app.launchEnvironment = [
+            "LISTORA_RESET_LOCAL_DATA": "1",
+            "LISTORA_DEV_API_BASE_URL": stack.apiURL.absoluteString,
+            "LISTORA_DEV_ACCESS_TOKEN": stack.token,
+            "LISTORA_DEV_ACCESS_EMAIL": stack.email,
+            // The tee's sticker, as one printed since the link holds it.
+            "LISTORA_SCANNED_CODES": "listora://item/\(tee.sku)",
+        ]
+        app.launchQuietly()
+        try markTheTeeReadyFromItsOwnScreen()
+        try openPullItems()
+        try putTheTeeBackFromThePulledList(tee: tee, dress: dress)
+        try openTheTeeFromItsRow(tee)
+    }
+
+    /// Today > Scan a sticker > the tee's sticker: its screen says it needs to ship, and "Ready
+    /// to pack" marks it pulled there.
+    private func markTheTeeReadyFromItsOwnScreen() throws {
+        let open = app.buttons["stickerScan.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15), "Today has no Scan a sticker")
+        open.tap()
+        let scan = app.buttons["scanner.scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10), "Scan a sticker did not open the scanner")
+        scan.tap()
+        XCTAssertTrue(app.staticTexts["item.title"].waitForExistence(timeout: 20), "the sticker did not open its item")
+
+        let standing = app.descendants(matching: .any)["item.pull.standing"]
+        XCTAssertTrue(app.scroll(to: standing), "a sold item waiting to ship says nothing of pulling")
+        XCTAssertTrue(standing.label.contains("It needs to ship."), standing.label)
+        let ready = app.buttons["item.pull.ready"]
+        XCTAssertTrue(ready.exists, "no Ready to pack on the item")
+        XCTAssertFalse(app.buttons["item.pull.putBack"].exists)
+        keepScreenshot("Pull - the item, to pull")
+
+        ready.tap()
+        let putBack = app.buttons["item.pull.putBack"]
+        XCTAssertTrue(putBack.waitForExistence(timeout: 10), "Ready to pack did not mark the item")
+        XCTAssertTrue(standing.label.contains("Ready to pack."), standing.label)
+        XCTAssertFalse(ready.exists)
+        keepScreenshot("Pull - the item, ready to pack")
+        app.buttons["stickerScan.done"].tap()
+        XCTAssertTrue(app.staticTexts["item.title"].waitForNonExistence(timeout: 10), "Done did not close the scanner")
+    }
+
+    /// Pull items lists the tee under Pulled; the dress is pulled after it and stands first; the
+    /// tee, which is not the last pull, is put back from its row, and the dress stays pulled.
+    private func putTheTeeBackFromThePulledList(tee: PackOrderSeed, dress: PackOrderSeed) throws {
+        let pulledTee = app.descendants(matching: .any)["pull.pulled.row.\(tee.sku)"]
+        XCTAssertTrue(app.scroll(to: pulledTee), "the tee marked on its own screen is not under Pulled")
+        XCTAssertTrue(pulledTee.label.contains("Shaka Wear Heavyweight Tee"), pulledTee.label)
+        XCTAssertTrue(pulledSummary(says: "1 item is off the shelf for its order.").exists, "not the server's line")
+        XCTAssertFalse(app.descendants(matching: .any)["pull.row.\(tee.sku)"].exists, "the tee is still to pull")
+
+        let typed = app.textFields["pull.typed"]
+        XCTAssertTrue(app.scroll(to: typed, down: true), "no field to type a code")
+        typed.tap()
+        typed.typeText(dress.sku.lowercased())
+        app.buttons["pull.useTyped"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pull.answer.pulled"].waitForExistence(timeout: 10))
+        let pulledDress = app.descendants(matching: .any)["pull.pulled.row.\(dress.sku)"]
+        XCTAssertTrue(app.scroll(to: pulledDress), "the dress is not under Pulled")
+        XCTAssertTrue(
+            pulledSummary(says: "2 items are off the shelf for their orders.").waitForExistence(timeout: 10),
+            "the line over Pulled did not count the dress",
+        )
+        // The one pulled last stands first.
+        XCTAssertLessThan(pulledDress.frame.minY, pulledTee.frame.minY, "the last pull is not first")
+        keepScreenshot("Pull - the Pulled list")
+
+        let putBack = app.buttons["pull.pulled.putBack.\(tee.sku)"]
+        XCTAssertTrue(app.scroll(to: putBack), "no Put it back on the tee's row")
+        putBack.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["pull.answer.put_back"].waitForExistence(timeout: 10))
+        XCTAssertTrue(pulledTee.waitForNonExistence(timeout: 10), "the tee is still under Pulled")
+        XCTAssertTrue(pulledDress.exists, "the dress left the Pulled list with the tee")
+        XCTAssertTrue(
+            app.scroll(to: app.descendants(matching: .any)["pull.row.\(tee.sku)"]),
+            "the tee is not to pull again",
+        )
+        keepScreenshot("Pull - one put back from the list")
+    }
+
+    /// The line over the Pulled list (its heading carries the same identifier), by its words.
+    private func pulledSummary(says words: String) -> XCUIElement {
+        app.staticTexts
+            .matching(NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "pull.pulled.summary", words))
+            .firstMatch
+    }
+
+    /// A row of the To pull list opens the item's own screen, with Ready to pack on it again.
+    private func openTheTeeFromItsRow(_ tee: PackOrderSeed) throws {
+        app.descendants(matching: .any)["pull.row.\(tee.sku)"].tap()
+        XCTAssertTrue(app.staticTexts["item.title"].waitForExistence(timeout: 20), "the row did not open its item")
+        XCTAssertTrue(app.scroll(to: app.buttons["item.pull.ready"]), "the tee put back is not to mark again")
+        keepScreenshot("Pull - the item from its row")
+    }
+
     /// Sales > Pack orders > Pull items.
     private func openPullItems() throws {
         let sales = app.areaButton("Sales")

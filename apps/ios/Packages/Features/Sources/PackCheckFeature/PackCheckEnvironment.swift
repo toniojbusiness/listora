@@ -26,6 +26,9 @@ public final class PackCheckEnvironment {
     let defaults: UserDefaults
     /// On or off; the Sales tab shows "Pack orders" while it is on.
     public let settings: PackCheckSettingsModel
+    /// An item's own screen (Inventory's), by the item's id: what Pull items opens for the item a
+    /// scan named or a row of its lists. Until the app sets it, they open nothing.
+    public var itemScreen: (@MainActor (_ itemID: String) -> AnyView)?
 
     /// `phoneWork` reads the labels Listora asks this phone for, and `sessions` are the
     /// marketplace sessions it downloads a label to print through; `scannedCodes` stands in for
@@ -130,11 +133,11 @@ public final class PackCheckEnvironment {
         PullItemsScreen(environment: self)
     }
 
-    /// One item's place in the pulling stage, for the item's own screen (`sku` is the item's
-    /// system code): it shows nothing unless the item sold and waits to ship, then offers
-    /// "Ready to pack", and once pulled "Put it back".
-    public func itemPullAction(sku: String) -> some View {
-        ItemPullAction(sku: sku, service: pulls)
+    /// One item's place in the pulling stage, for the item's own screen to keep while it shows
+    /// (`sku` is the item's system code): it has nothing to show unless the item sold and waits
+    /// to ship, then offers "Ready to pack", and once pulled "Put it back".
+    public func itemPull(sku: String) -> ItemPullModel {
+        ItemPullModel(sku: sku, service: pulls)
     }
 
     func makePullModel() -> PullItemsModel {

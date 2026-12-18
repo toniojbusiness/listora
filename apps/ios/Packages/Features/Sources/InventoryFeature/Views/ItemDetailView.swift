@@ -21,6 +21,8 @@ struct ItemDetailView: View {
     @State private var listEverywhere: BulkActionModel?
     @State private var printingSticker: StickerRequest?
     @State private var choosingBin: BinRequest?
+    /// A sold item's place in the pulling stage, kept while its screen shows.
+    @State private var pulling: ItemPulling?
     /// Just listed with Pack check on: the screen offers the item's sticker.
     @State private var offersSticker = false
     /// The item sold while this screen was open, so the sold stamp is pressed onto its tag.
@@ -62,7 +64,13 @@ struct ItemDetailView: View {
                 model.hasLoadedOnce = true
                 await model.followChanges()
             }
-            .refreshable { await model.load() }
+            // A sold item's place in the pulling stage is read once the item is known, and again
+            // with the item.
+            .task(id: model.item?.isSold == true ? model.item?.sku : nil) { await loadPulling() }
+            .refreshable {
+                await model.load()
+                await pulling?.load()
+            }
             .modifier(ItemEditing(environment: environment, item: model.item) { Task { await model.refresh() } })
             // A change the server refused (the notice) is felt as well as shown.
             .sensoryFeedback(trigger: model.notice) { _, notice in notice == nil ? nil : .error }
@@ -203,7 +211,7 @@ struct ItemDetailView: View {
                     )
                     .transition(.rise)
                 }
-                saleBanners(of: item)
+                ItemSaleBanners(item: item, environment: environment, pulling: pulling, openSale: $openSale)
                 if item.status.value1 == .draft, environment.reviewScreen != nil {
                     // A draft from another device or an earlier install has no draft on this
                     // iPhone's Add Item tab: it is reviewed from here.
@@ -234,28 +242,12 @@ struct ItemDetailView: View {
         }
     }
 
-    /// After a cancel or return, the relist question; once sold, the sale and its delist.
-    @ViewBuilder
-    private func saleBanners(of item: Item) -> some View {
-        if let prompt = item.relistPrompt, environment.saleScreens != nil {
-            Banner(
-                "The sale was \(prompt.saleStatus.value1 == .returned ? "returned" : "canceled"). "
-                    + "Put it back for sale?",
-                message: "Listora puts it back for sale only where you choose.",
-                tone: .actionNeeded,
-                action: .init("Choose", identifier: "item.relistPrompt.open") {
-                    openSale = SaleLink(id: prompt.saleId)
-                },
-                identifier: "item.relistPrompt",
-            )
-        }
-        if let summary = item.saleSummary {
-            SoldSection(summary: summary, run: item.delistRun) {
-                if environment.saleScreens != nil {
-                    openSale = SaleLink(id: summary.saleId)
-                }
-            }
-        }
+    /// Reads a sold item's place in the pulling stage: nothing for one that has not sold.
+    private func loadPulling() async {
+        guard let item = model.item, item.isSold, let make = environment.pulling else { return }
+        let pulling = pulling ?? make(item.sku)
+        self.pulling = pulling
+        await pulling.load()
     }
 
     /// "Mark as sold", and the item's sticker while Pack check is off.

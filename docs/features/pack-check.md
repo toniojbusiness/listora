@@ -236,6 +236,14 @@ says it in words ("3 items to pull from 2 bins. 2 pulled so far.", "Everything i
 orders are ready to pack."). While Pack check is off the list is empty and `summary` says how to
 turn it on.
 
+The same answer lists what is already off the shelf: `pulledItems`, the items pulled for orders
+that are not packed yet, the one pulled last first, each with the same photo, code, sold day,
+and order counts as a row to pull (`item.pulledAt` says when). `pulledSummary` is the line over
+them ("2 items are off the shelf for their orders. Put one back if it should stay on the
+shelf."). Any of them can be put back (`putBackItem`), not only the last pull. An item leaves
+the list when its order is packed (what is in a package is put back only after Unpack), and the
+list is empty while Pack check is off.
+
 ### Ready to pack
 
 A `PackOrder` whose items are all pulled has `pulls.ready`, and its `packStatus` reads "Ready to
@@ -269,7 +277,9 @@ side list): the same list by bin, with each item's code, photo, and "Sold on Dep
 and the server's one line above it. With no camera there, she types the code on the sticker
 ("Code on the sticker", then Mark as pulled) or presses a row's own "I pulled it", which sends
 that item's sticker code. The answer shows as the server sent it, green for one to take and red
-for one to leave, with "Put it back" under a pull just made. While Pack check is off the page
+for one to leave, with "Put it back" under a pull just made. Under the bins, "Pulled" lists the
+items already off the shelf in the server's order under the server's line, each with its own
+"Put it back"; with nothing pulled the page has no such list. While Pack check is off the page
 says so in the server's words and offers "Turn Pack check on". The page words, counts, and
 dates nothing itself.
 
@@ -292,17 +302,37 @@ color, with the item's photo, code, and bin, and it is heard and felt without lo
 failure tap for one to leave, one short note for the rest; the sounds are made in the app and
 respect the silent setting). Under a pull, "Put it back" undoes it with one tap. A code can be
 typed instead. The To pull list sits under the camera, bin by bin in the server's order, and is
-read again after every scan, so it counts down. A scan that did not reach the server says so,
+read again after every scan, so it counts down. Under it, "Pulled" (`PulledListSection`) lists
+the items already off the shelf in the server's order under the server's line, each with its
+own "Put it back" (`PullItemsModel.putBack(_:)`): any pulled item goes back with one tap, not
+only the last one, and the lists are read again. Put it back asks for no typed word: it deletes
+nothing, and one more scan pulls the item again. A scan that did not reach the server says so,
 and Try again is the same scan (the same `Idempotency-Key`). With Pack check off the screen
 shows the server's sentence and opens Settings > Pack check.
+
+The item a scan named, and each row of To pull and of Pulled, opens the item's own screen
+(`PackCheckEnvironment.itemScreen`, which the app sets to Inventory's), so a sticker scanned
+here leads to the item as one scanned with Scan a sticker does. While an item's screen is open
+over Pull items the camera is off, so a sticker left in its view pulls nothing; back on Pull
+items the lists are read again.
 
 On Pack orders an order shows the server's "Ready to pack" or "1 of 3 pulled", and once any
 order is ready a switch shows all the orders or only the ready ones, which "Pack N ready orders"
 then packs in turn. The packing session of a ready order says its items were pulled and offers
 only "Scan the label"; any other order's session is as before. This build sends `usePulls` with
-every scan and pack. `PackCheckEnvironment.itemPullAction(sku:)` is the same stage for one item
-on its own screen: nothing unless the item sold and waits to ship, then "Ready to pack", and
-once pulled "Put it back".
+every scan and pack.
+
+**On the item's own screen.** `PackCheckEnvironment.itemPull(sku:)` is the same stage for one
+item (`ItemPullModel`): nothing unless the item sold and waits to ship, then the server's
+sentence ("Sold on Depop on Dec 15. It needs to ship." with "Pull it from bin B-12 to get its
+order ready to pack.") and "Ready to pack", and once pulled "Put it back". The item's screen
+keeps one for a sold item while it shows (`InventoryEnvironment.pulling`, an `ItemPulling`),
+reads it once the item is known and again on a pull to refresh (`checkPull`, which records
+nothing), and draws its row under the sale (`ItemSaleBanners`); the row takes no room for an
+item that shipped or while Pack check is off. The screen reads it itself because a row that
+shows nothing cannot start its own read. So Scan a sticker (Today, Inventory, the iPad's
+Camera) on a sold item's sticker opens the item with "Ready to pack" on it: the item is marked
+from there, without opening Pull items.
 
 ## Item stickers
 
@@ -487,11 +517,17 @@ server tests are in `@listora/pack-check/testing`.
   shipped, then its packed state).
 - The app's pulling screens: `PackCheckFeatureTests` `PullItemsTests` (a scan that pulls and the
   list counting down, an item not sold, scan after scan, a sticker the camera still sees, Put it
-  back and a refusal, a failed scan tried again as the same scan, Pack check off, a list that
-  could not be read, signed out) and `PullToneTests` (which sound a tone is, and that each is a
-  playable file); `PullItemsUITests` (on the simulator against the local stack: Pull items from
-  Pack orders, a scanned sticker, a bin's sticker, Put it back, typed codes, the order ready on
-  Pack orders, and its session packing with the label alone).
+  back and a refusal, the pulled items listed with the last pull first, any of them put back
+  from the list while the rest stay pulled, a put back from the list that is refused, a failed
+  scan tried again as the same scan, Pack check off, a list that could not be read, signed out),
+  `ItemPullTests` (an item's own screen: a sold item waiting to ship only read until she taps,
+  Ready to pack once and Put it back, a failed tap tried again as the same pull, nothing for an
+  item not sold or with Pack check off) and `PullToneTests` (which sound a tone is, and that
+  each is a playable file); `PullItemsUITests` (on the simulator against the local stack: Pull
+  items from Pack orders, a scanned sticker, a bin's sticker, Put it back, typed codes, the
+  order ready on Pack orders, and its session packing with the label alone; and a sold item
+  opened with Scan a sticker marked Ready to pack on its own screen, then listed under Pulled,
+  put back from its row while a later pull stays, and opened again from its To pull row).
 - Scan a sticker: `StickerScanTests` in `Core` (an item's sticker in both forms, a bin's, what is
   neither, the Camera's link), `StickerLookupTests` (an item's or a bin's sticker opening it and
   changing nothing, what is not a sticker told with what it read, an item or a bin Listora does
@@ -505,12 +541,15 @@ server tests are in `@listora/pack-check/testing`.
   only for a client that says so, only when every item is pulled, never for a wrong or used
   label); `apps/api/src/pack-check/pulls.int.test.ts` (a scan that pulls, each scan that changes
   nothing and why, typed codes, an order of several items, the To pull list by bin and its
-  counts, Put it back, packing by the pull and as before, one pull for three scans at once, a
+  counts, the pulled items with the last pull first and any of them put back, Put it back,
+  packing by the pull and as before, one pull for three scans at once, a
   repeated call, the time zone, Pack check off, the activity, another account, and that nothing
   the seller set up changes); and `installed-app-packing.int.test.ts` (above).
 - The website's To pull page: `apps/web/src/features/pulls/pulls.test.tsx` (the bins in the
   server's order and words, a typed code sent as typed with its key and time zone, Put it back,
-  an item not sold, a row's own button, a failed call tried again with the same key, Pack check
+  the Pulled list in the server's order and words with any of its items put back, no such list
+  with nothing pulled, an item not sold, a row's own button, a failed call tried again with the
+  same key, Pack check
   off and turned on, the empty states) and `apps/web/e2e/pulls.spec.ts` (the page against the
   local stack's real API in a browser: the list, a code typed with small letters and a space,
   already pulled, Put it back, a code no item has, each row's button, the accessibility scan,

@@ -428,6 +428,11 @@ export interface PullListRecord {
   pulled: number;
   /** How many orders wait with every item pulled. */
   readyOrders: number;
+  /**
+   * The items pulled for orders not packed yet, the one pulled last first: what is off the
+   * shelf, each of which can be put back.
+   */
+  pulledItems: { item: PackItemRecord; order: PackOrderRecord }[];
 }
 
 const BY_CODE = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
@@ -443,19 +448,19 @@ export async function loadPullList(
   now: Date,
 ): Promise<PullListRecord> {
   if (!(await isPackCheckEnabled(executor, accountId))) {
-    return { enabled: false, bins: [], toPull: 0, pulled: 0, readyOrders: 0 };
+    return { enabled: false, bins: [], toPull: 0, pulled: 0, readyOrders: 0, pulledItems: [] };
   }
   const waiting = (await loadPackOrders(executor, accountId, now)).filter(
     (order) => order.pack === null,
   );
   const bins = new Map<string, PullBinRecord>();
   let noBin: PullBinRecord | undefined;
-  let pulled = 0;
+  const pulledItems: PullListRecord['pulledItems'] = [];
   let toPull = 0;
   for (const order of waiting) {
     for (const item of order.items) {
       if (item.pulledAt !== null) {
-        pulled += 1;
+        pulledItems.push({ item, order });
         continue;
       }
       toPull += 1;
@@ -483,12 +488,19 @@ export async function loadPullList(
         left.item.itemId.localeCompare(right.item.itemId),
     );
   }
+  // The one pulled last first: the pull she is most likely to want back is the latest.
+  pulledItems.sort(
+    (left, right) =>
+      (right.item.pulledAt?.getTime() ?? 0) - (left.item.pulledAt?.getTime() ?? 0) ||
+      left.item.itemId.localeCompare(right.item.itemId),
+  );
   return {
     enabled: true,
     bins: sorted,
     toPull,
-    pulled,
+    pulled: pulledItems.length,
     readyOrders: waiting.filter((order) => pullProgress(order).ready).length,
+    pulledItems,
   };
 }
 
