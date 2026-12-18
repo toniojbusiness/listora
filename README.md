@@ -186,7 +186,7 @@ do not run CI, so one commit never runs twice. Its jobs:
 | `Backend unit tests (Linux)`                      | Linux              | Always                                                             |
 | `Backend integration tests (Linux, shard N of 4)` | Linux, four shards | Always                                                             |
 | `Backend check (Linux)`                           | Linux              | Always; passes when every backend job passed                       |
-| `Server checks (tree <tree> on <commit>)`         | Linux              | Always; passes when every server check passed, and names its files |
+| `Server checks (Linux)`                           | Linux              | Always; passes when every server check passed, and says its files  |
 | `Web app browser tests (Linux, <browser>)`        | Linux, three jobs  | Every push to `main`; a pull request only when a web input changed |
 | `Web app (Linux)`                                 | Linux              | With the browser tests; passes when every browser's job passed     |
 | `Application image build and smoke test (Linux)`  | Linux              | Only when an image input changed; otherwise a passing no-op        |
@@ -245,18 +245,21 @@ up, and is the server check Deploy personal waits for. Every job installs with
 `.github/actions/npm-ci` (Node from `.nvmrc`, then `npm ci`).
 
 **The server checks run once (December 2026).** The server checks are `Detect changed areas`,
-`Backend check (Linux)`, and the image job. `Server checks (tree <tree> on <commit>)` sums them
-up under a name that says what the run tested: the tree of the commit every job checked out
-(its files, whatever the commit is called) and the commit that tree changes, its first parent.
-A pull request's run checks out GitHub's merge of the branch into `main`, so its name holds the
-files `main` gets if the pull request is merged before `main` moves, on the commit `main` is at.
-When it is merged, Deploy personal asks the pull request for the check named after the tree and
-parent of the new commit on `main`: found and passed, the same files changed from the same
-commit already passed every server check, and the deploy starts without waiting for `main`'s
-run to repeat them (about 10 minutes sooner; of the 15 pull requests merged before this rule,
-10 were merged before `main` moved). When `main` had moved between the pull request's run and the merge, the
-merged files are not the ones that were tested, no check has that name, and the deploy waits for
-`main`'s run as before. `main`'s own run still runs every job, and a server check that fails
+`Backend check (Linux)`, and the image job. `Server checks (Linux)` sums them up and, when all
+passed, writes a notice that says what the run tested, `tree <tree> on <commit>`: the tree of
+the commit every job checked out (its files, whatever the commit is called) and the commit that
+tree changes, its first parent. A pull request's run checks out GitHub's merge of the branch
+into `main`, so its notice holds the files `main` gets if the pull request is merged before
+`main` moves, on the commit `main` is at. When it is merged, Deploy personal asks the pull
+request for that check, passed, with the notice of the tree and parent of the new commit on
+`main`: found, the same files changed from the same commit already passed every server check,
+and the deploy starts without waiting for `main`'s run to repeat them (about 10 minutes sooner;
+of the 15 pull requests merged before this rule, 10 were merged before `main` moved). When
+`main` had moved between the pull request's run and the merge, the merged files are not the
+ones that were tested, the notice says another tree or commit, and the deploy waits for
+`main`'s run as before. (The notice was the job's name for one day: a run cancelled before it
+had a name left a check called by its unread expression, cancelled, that no later run replaced
+in the pull request's list of checks.) `main`'s own run still runs every job, and a server check that fails
 there stops the deploy, whatever the pull request showed
 ([infra/README.md](infra/README.md#deploying-from-github)).
 
