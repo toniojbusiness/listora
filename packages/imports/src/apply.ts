@@ -69,7 +69,8 @@ import {
   type ImportedListingColumns,
 } from './details.ts';
 import { openDoubleCandidates, openJoinReview, pairWithHeldListing } from './double-pairs.ts';
-import { codeHolders, MAX_CANDIDATES, matchListing, type MatchCandidate } from './match.ts';
+import { codeHolders, matchListing, MAX_CANDIDATES, type MatchCandidate } from './match.ts';
+import { nearlySameWords, sameWords } from './words.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
 import { listedListing } from './read-entry.ts';
@@ -194,14 +195,16 @@ async function decide(
       text: columns.description,
     });
     const [only] = held;
-    if (held.length === 1 && only !== undefined) {
+    if (held.length === 1 && only !== undefined && only.by !== 'near') {
       await recogniseHeldListing(trx, entry, listing, only, { actor: 'marketplace' });
       existing = { id: only.id, item_id: only.item_id, shop_unlinked_at: null };
-    } else if (held.length > 1) {
+    } else if (held.length > 0) {
+      // Several it could be, or one whose words are only nearly the shop's: she says which.
+      const byCode = held.some((row) => row.by === 'code_line' || row.by === 'item_code');
       await settle(trx, entry, 'needs_you', {
         candidates: [...new Set(held.map((row) => row.item_id))]
           .slice(0, MAX_CANDIDATES)
-          .map((itemId) => ({ itemId, reason: 'sku' })),
+          .map((itemId) => ({ itemId, reason: byCode ? 'sku' : 'title' })),
       });
       return 'settled';
     }
@@ -233,7 +236,15 @@ async function decide(
       return 'settled';
     }
     // Its item may be a second copy made of a listing Listora held without its shop id.
-    await pairWithHeldListing(trx, entry.account_id, entry.marketplace, existing);
+    await pairWithHeldListing(
+      trx,
+      entry.account_id,
+      entry.marketplace,
+      existing,
+      listing.description === null
+        ? null
+        : importedListingColumns(entry.marketplace, listing).description,
+    );
     const firsts = await openDoubleCandidates(trx, entry.account_id, existing.item_id);
     if (firsts.length > 0) {
       await settle(trx, entry, 'needs_you', {
@@ -623,8 +634,12 @@ function listingItem(trx: DbTransaction, entry: EntryRow, listingId: string) {
 export interface HeldWithoutShopId {
   id: string;
   item_id: string;
-  /** How the read listing names it: by the listing's own code line, or by its item's code. */
-  by: 'code_line' | 'item_code';
+  /**
+   * How the read listing names it: by the listing's own code line, by its item's code, by
+   * having the very words Listora holds for it (`words`), or by having nearly those words
+   * (`near`), which is never enough to settle it without the seller.
+   */
+  by: 'code_line' | 'item_code' | 'words' | 'near';
 }
 
 /**
@@ -647,7 +662,6 @@ export async function heldWithoutShopId(
   entry: Pick<EntryRow, 'account_id' | 'marketplace' | 'import_id'>,
   named: { line: string | null; code: string | null; text?: string | null; itemId?: string },
 ): Promise<HeldWithoutShopId[]> {
-  if (named.line === null && named.code === null && named.itemId === undefined) return [];
   const { connection_id: connectionId } = await importConnection(trx, entry);
   const rows = await trx
     .selectFrom('marketplace_listing as listing')
@@ -714,27 +728,21 @@ export async function heldWithoutShopId(
   if (stored.length > 0) {
     return stored.map((row) => ({ id: row.id, item_id: row.item_id, by: 'code_line' }));
   }
+  const byItem = rows.filter((row) => named.code !== null && row.client_code === named.code);
+  if (byItem.length > 0) {
+    return byItem.map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
+  }
+  // The shop's text shows no code that names one. A listing she posted by hand from Listora's
+  // own words has those words: the held listing with the very same words is it. One whose
+  // words are only nearly the same may be it, and is hers to say.
+  const sameAs = rows.filter((row) => sameWords(row.description, named.text));
+  if (sameAs.length > 0) {
+    return sameAs.map((row) => ({ id: row.id, item_id: row.item_id, by: 'words' }));
+  }
   return rows
-    .filter((row) => named.code !== null && row.client_code === named.code)
-    .map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
-}
-
-/**
- * Whether a shop listing's text is the text Listora holds for a listing: the same words once
- * the lines that are only a code (`TW016`, `SKU: TW016`) and the spacing are left out. Never
- * true for two empty texts.
- */
-function sameWords(held: string | null, shown: string | null | undefined): boolean {
-  const words = (text: string | null | undefined): string =>
-    (text ?? '')
-      .split(/\r\n|[\r\n]/)
-      .filter((line) => listingClientCode({ title: null, description: line, sku: null }) === null)
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase();
-  const text = words(held);
-  return text !== '' && text === words(shown);
+    .filter((row) => nearlySameWords(row.description, named.text))
+    .slice(0, MAX_CANDIDATES)
+    .map((row) => ({ id: row.id, item_id: row.item_id, by: 'near' }));
 }
 
 /**

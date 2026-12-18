@@ -1064,6 +1064,325 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
     expect(await db.selectFrom('inventory_item').selectAll().orderBy('id').execute()).toEqual(hers);
   });
 
+  describe('a listing she posted on Depop by hand, whose text shows no code', () => {
+    const WORDS = 'Cropped denim jacket in a light wash, with brass buttons and two chest pockets.';
+
+    async function tw() {
+      return db
+        .insertInto('client')
+        .values({
+          account_id: accountId,
+          number: 1,
+          name: 'Invented',
+          code_letters: 'TW',
+          color: 'teal',
+        })
+        .returning(['id', 'code_letters'])
+        .executeTakeFirstOrThrow();
+    }
+
+    /** An item she made for the client, with the Depop listing she posted by hand: no shop id. */
+    async function hers(clientId: string, code: string, words: string, at: string) {
+      const item = await createInventoryItem(db, accountId, {
+        title: `Invented garment ${code}`,
+        status: 'listed',
+        ownership: 'client',
+        client_id: clientId,
+        client_code: code,
+        created_at: new Date(at),
+      });
+      await db
+        .insertInto('audit_log')
+        .values({
+          account_id: accountId,
+          item_id: item.id,
+          actor_kind: 'user',
+          action: 'item.created',
+          changes: jsonb({ ownership: 'client', clientNumber: 1 }),
+        })
+        .execute();
+      const held = await db
+        .insertInto('marketplace_listing')
+        .values({
+          account_id: accountId,
+          item_id: item.id,
+          marketplace: 'depop',
+          status: 'active',
+          external_sku: code,
+          title: `Invented garment ${code}`,
+          description: words,
+          price_cents: 3000,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      return { itemId: item.id, heldId: held.id };
+    }
+
+    const everyItem = () => db.selectFrom('inventory_item').selectAll().orderBy('id').execute();
+    const shown = (id: string, description: string) =>
+      listing(id, { title: null, description, priceCents: 3200 }, { sku: null });
+
+    it('settles onto the one listing Listora holds with the same words, and makes no second item; with two such, or words only nearly the same, she is asked and nothing is guessed', async () => {
+      const client = await tw();
+      const jacket = await hers(client.id, 'TW021', WORDS, '2026-12-17T17:15:00Z');
+      const twinA = await hers(
+        client.id,
+        'TW022',
+        'Black cotton tee, size M, worn once.',
+        '2026-12-17T17:15:01Z',
+      );
+      const twinB = await hers(
+        client.id,
+        'TW023',
+        'Black cotton tee, size M, worn once.',
+        '2026-12-17T17:15:02Z',
+      );
+      const skirt = await hers(
+        client.id,
+        'TW024',
+        'Pleated plaid wool skirt with a side zip, fully lined, knee length.',
+        '2026-12-17T17:15:03Z',
+      );
+      const before = await everyItem();
+
+      const { entries } = await settled(
+        await imported('depop', [
+          // The very words, spaced and cased as Depop shows them.
+          shown('d-jacket', `  ${WORDS.toUpperCase()}\n`),
+          // Two held listings have these words.
+          shown('d-tee', 'Black cotton tee, size M, worn once.'),
+          // Nearly the words of one held listing: she added a sentence on the shop.
+          shown(
+            'd-skirt',
+            'Pleated plaid wool skirt with a side zip, fully lined, knee length. Ships tomorrow!',
+          ),
+        ]),
+      );
+      const outcome = new Map(
+        entries.map((entry) => [
+          entry.external_listing_id,
+          [
+            entry.outcome,
+            entry.item_id,
+            (entry.candidates as { itemId: string; reason: string }[])
+              .map((candidate) => `${candidate.itemId} ${candidate.reason}`)
+              .sort(),
+          ],
+        ]),
+      );
+      expect(outcome.get('d-jacket')).toEqual(['already_listed', jacket.itemId, []]);
+      expect(outcome.get('d-tee')).toEqual([
+        'needs_you',
+        null,
+        [`${twinA.itemId} title`, `${twinB.itemId} title`].sort(),
+      ]);
+      expect(outcome.get('d-skirt')).toEqual(['needs_you', null, [`${skirt.itemId} title`]]);
+      // No second item was made, and the items she made are the rows they were.
+      expect(await everyItem()).toEqual(before);
+      // Only the jacket's held listing took a shop id.
+      const ids = await db
+        .selectFrom('marketplace_listing')
+        .select(['id', 'external_listing_id'])
+        .where('account_id', '=', accountId)
+        .execute();
+      expect(ids.filter((row) => row.external_listing_id !== null)).toEqual([
+        { id: jacket.heldId, external_listing_id: 'd-jacket' },
+      ]);
+    });
+
+    it('offers a second copy already made to her as a question, changes nothing until she taps, and her "same item" keeps the item she made, moves a sale recorded on the copy to it, and sends nothing to a shop', async () => {
+      const client = await tw();
+      const first = await hers(client.id, 'TW021', WORDS, '2026-12-17T17:15:00Z');
+      // Her item is also for sale on Poshmark.
+      const poshmark = await link('poshmark');
+      const onPoshmark = await db
+        .insertInto('marketplace_listing')
+        .values({
+          account_id: accountId,
+          item_id: first.itemId,
+          marketplace: 'poshmark',
+          connection_id: poshmark,
+          status: 'active',
+          external_listing_id: 'p-jacket',
+          external_sku: 'TW021',
+          title: 'Invented garment TW021',
+          description: WORDS,
+          price_cents: 3000,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      // The second copy an import made of her Depop listing: her own, with no code, and since
+      // then sold on Depop, with the sale recorded on it.
+      const depop = await link('depop');
+      const copy = await createInventoryItem(db, accountId, {
+        title: 'Cropped denim jacket',
+        status: 'sold',
+        ownership: 'own',
+        created_at: new Date('2026-12-17T17:55:00Z'),
+      });
+      await db
+        .insertInto('audit_log')
+        .values({
+          account_id: accountId,
+          item_id: copy.id,
+          actor_kind: 'marketplace',
+          action: 'item.imported',
+          changes: jsonb({ marketplace: 'depop' }),
+        })
+        .execute();
+      const real = await db
+        .insertInto('marketplace_listing')
+        .values({
+          account_id: accountId,
+          item_id: copy.id,
+          marketplace: 'depop',
+          connection_id: depop,
+          status: 'sold',
+          external_listing_id: 'd-jacket',
+          title: null,
+          description: WORDS,
+          price_cents: 3200,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const sale = await db
+        .insertInto('sale')
+        .values({
+          account_id: accountId,
+          marketplace: 'depop',
+          external_order_id: 'invented-order-1',
+          sold_at: new Date('2026-12-17T20:00:00Z'),
+          shipping_charged_cents: 0,
+          detection_source: 'poll',
+          status: 'confirmed',
+          confirmed_at: new Date('2026-12-17T20:00:00Z'),
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const saleItem = await db
+        .insertInto('sale_item')
+        .values({
+          account_id: accountId,
+          sale_id: sale.id,
+          marketplace: 'depop',
+          item_id: copy.id,
+          listing_id: real.id,
+          sale_price_cents: 3200,
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      const firstRow = () =>
+        db
+          .selectFrom('inventory_item')
+          .selectAll()
+          .where('id', '=', first.itemId)
+          .executeTakeFirstOrThrow();
+      const before = await firstRow();
+      const operations = () =>
+        db
+          .selectFrom('marketplace_operation')
+          .select('id')
+          .where('account_id', '=', accountId)
+          .execute();
+
+      // The sold listing is no longer in the shop's list of listings for sale; the question is
+      // raised where its item's listing is read, so here by a read of it by its id.
+      const importId = await imported('depop', [{ ...shown('d-jacket', WORDS), fromList: true }]);
+      const { entries } = await settled(importId);
+      const asked = entries[0];
+      expect(asked).toMatchObject({
+        outcome: 'needs_you',
+        double_item_id: copy.id,
+        candidates: [{ itemId: first.itemId, reason: 'title' }],
+      });
+      // Asked, and nothing else: her item, the copy, the sale, and every listing are as they were.
+      expect(await firstRow()).toEqual(before);
+      expect(
+        await db
+          .selectFrom('inventory_item')
+          .select(['status', 'ownership'])
+          .where('id', '=', copy.id)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ status: 'sold', ownership: 'own' });
+      expect(
+        (
+          await db
+            .selectFrom('sale_item')
+            .select('item_id')
+            .where('id', '=', saleItem.id)
+            .executeTakeFirstOrThrow()
+        ).item_id,
+      ).toBe(copy.id);
+
+      // "It is that item."
+      await answerImportQuestion(
+        db,
+        { accountId, userId, importId, entryId: asked?.id ?? '' },
+        { answer: 'same_item', itemId: first.itemId },
+        0,
+      );
+      // The item she made stays, with its client, code, price, title, and text; it is sold now,
+      // as the garment is.
+      const after = await firstRow();
+      expect({ ...after, status: null, version: 0, updated_at: null }).toEqual({
+        ...before,
+        status: null,
+        version: 0,
+        updated_at: null,
+      });
+      expect(after.status).toBe('sold');
+      // The sale is her item's, so it counts for that item's client.
+      const counted = await db
+        .selectFrom('sale_item')
+        .innerJoin('inventory_item as item', 'item.id', 'sale_item.item_id')
+        .select(['sale_item.item_id', 'item.client_id', 'item.client_code'])
+        .where('sale_item.id', '=', saleItem.id)
+        .executeTakeFirstOrThrow();
+      expect(counted).toEqual({
+        item_id: first.itemId,
+        client_id: client.id,
+        client_code: 'TW021',
+      });
+      // The copy is out of her stock; the listing with the shop's id is her item's, and the
+      // record Listora held with no id gave way to it.
+      expect(
+        await db
+          .selectFrom('inventory_item')
+          .select(['status', 'pre_archive_status'])
+          .where('id', '=', copy.id)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ status: 'archived', pre_archive_status: 'sold' });
+      const rows = await db
+        .selectFrom('marketplace_listing')
+        .select(['id', 'item_id', 'status', 'external_listing_id'])
+        .where('account_id', '=', accountId)
+        .orderBy('marketplace')
+        .orderBy('status')
+        .execute();
+      expect(rows).toEqual([
+        { id: first.heldId, item_id: first.itemId, status: 'ended', external_listing_id: null },
+        { id: real.id, item_id: first.itemId, status: 'sold', external_listing_id: 'd-jacket' },
+        {
+          id: onPoshmark.id,
+          item_id: first.itemId,
+          status: 'active',
+          external_listing_id: 'p-jacket',
+        },
+      ]);
+      // Nothing was sent to Depop or Poshmark: no change of any kind was queued. The Poshmark
+      // listing, still for sale for a garment that sold, is a task for her to decide.
+      expect(await operations()).toEqual([]);
+      const tasks = await db
+        .selectFrom('user_task')
+        .select(['kind', 'listing_id', 'operation_id', 'status'])
+        .where('account_id', '=', accountId)
+        .execute();
+      expect(tasks).toEqual([
+        { kind: 'delist_manually', listing_id: onPoshmark.id, operation_id: null, status: 'open' },
+      ]);
+    });
+  });
+
   it('asks her about a second copy that was already made of a held listing, and her "same item" makes them one: the item she had keeps everything, and the held record gives way to the listing with the shop\'s id', async () => {
     const client = await db
       .insertInto('client')
