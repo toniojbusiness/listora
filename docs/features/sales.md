@@ -331,6 +331,19 @@ listing is ended, put back, or made.
 It is safe to run while she works: it takes the sale's items' locks, then the sale's, as a typed
 payout does, and changes only that sale's rows.
 
+On the website a sale that stands has **Edit** on its page (`apps/web/src/features/sales`:
+`SaleEditDialog`, `correction.ts`). The form opens as the sale is, Save is off until something
+differs, and only what she changed is sent; the day keeps the time of day it sold. It says that
+only Listora's record changes, and on a sale Listora read from a shop that where it sold stays.
+The page adds no amounts up: a sale with one fee line opens with it, one with several opens
+with the fees field empty, which leaves them as they are, and anything that depends on a sum
+(fees above what the buyer paid) is the server's to refuse, shown in its words. A sale on a paid
+statement is asked in the server's sentence with the typed confirmation, and only the request
+from that question's button carries the word. The page then says whose the figures are ("eBay
+reported what it sold for and the day. You corrected the fees."), a fee she corrected reads
+"Corrected by you", and a History section lists the sale's changes in the server's words,
+newest first (`getSaleExplanation`, read only for a sale with a corrected figure).
+
 ## Payout, profit, and ROI
 
 `saleMoney` (`money.ts`) computes, in integer cents:

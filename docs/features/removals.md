@@ -82,8 +82,8 @@ The app:
 | Remove the profile photo                              | Edit profile                     | Nothing; asked nothing before                           |
 
 The website (nothing there touches a shop): Delete client, Delete pickup, Delete a supplies
-purchase, Undo payout, Go back to the estimate, and Move when it takes codes away. The last two
-asked nothing before.
+purchase, Save on a sale that is on a paid statement, Undo payout, Go back to the estimate, and
+Move when it takes codes away. The last two asked nothing before.
 
 ## What does not ask for the word, and why
 

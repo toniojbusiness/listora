@@ -102,7 +102,9 @@ like Reports' year).
   an empty note removes it); the amount, the method, and the lines cannot. A sale on a paid
   statement can still have its figures corrected ([sales.md](sales.md#correcting-a-sale)): the
   statement stays as it was paid, and the seller is told by how much the client's share differs
-  before she confirms with the typed word.
+  before she confirms with the typed word. On the website a paid statement's page has "Edit day
+  or note" beside "Undo payout" (`PayoutEditDialog`): the amount is shown and has no field, and
+  only the day or the note that differs is sent.
 - **What stops a payout** (`payBlocker`, with a sentence the app shows as given): no line; a
   line still from estimated fees; a total of zero or less, which carries to the next statement.
 - **Paid in order.** A month on or before the client's latest paid month is closed: `paid`
