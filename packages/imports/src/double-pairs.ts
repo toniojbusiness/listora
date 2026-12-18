@@ -5,6 +5,7 @@
 import type { DbExecutor, DbTransaction, ImportDoubleReason, Marketplace } from '@listora/db';
 
 import { MAX_CANDIDATES } from './match.ts';
+import { nearlySameWords, sameWords } from './words.ts';
 
 export interface DoubleCandidate {
   itemId: string;
@@ -78,9 +79,11 @@ export async function openJoinReview(
  * listing that showed the code its held listing went up under came in as a new item with that
  * code, while the item it is of, which has another code now, kept its held listing with no id.
  *
- * `listing` is a listing with its id on the shop that an import just read. When its item was
- * made by an import, and has a code that a held listing with no shop id of another item of the
- * same client stores, on the same shop, the two items may be one garment: they become an open pair (`import_double`),
+ * `listing` is a listing with its id on the shop that an import just read, and `text` its
+ * text as the shop shows it. When its item was made by an import, and a held listing with no
+ * shop id of another item on the same shop stores that item's code (for the same client), or
+ * holds the words of this listing (the very words, or nearly), the two items may be one
+ * garment: they become an open pair (`import_double`),
  * so the import asks the seller with its existing question, and only her answer joins them. A
  * pair she already answered is never opened again. Nothing else is written.
  */
@@ -89,6 +92,7 @@ export async function pairWithHeldListing(
   accountId: string,
   marketplace: Marketplace,
   listing: { id: string; item_id: string },
+  text: string | null = null,
 ): Promise<void> {
   const second = await trx
     .selectFrom('inventory_item')
@@ -96,14 +100,7 @@ export async function pairWithHeldListing(
     .where('account_id', '=', accountId)
     .where('id', '=', listing.item_id)
     .executeTakeFirst();
-  if (
-    second === undefined ||
-    second.client_id === null ||
-    second.client_code === null ||
-    second.status === 'archived'
-  ) {
-    return;
-  }
+  if (second === undefined || second.status === 'archived') return;
   // Only an item an import made can be a second copy. One the seller made herself is a
   // garment of its own, whatever code she gave it: a code she typed may be one a held listing
   // of another item still stores, and that says nothing of the two garments.
@@ -116,35 +113,49 @@ export async function pairWithHeldListing(
     .execute();
   if (!made.some((line) => line.action === 'item.imported')) return;
   if (made.some((line) => line.action === 'item.created')) return;
-  const firsts = await trx
+  // The listings Listora holds on this shop without their id, of other items made before it.
+  const held = await trx
     .selectFrom('marketplace_listing as held')
     .innerJoin('inventory_item as first', (join) =>
       join.onRef('first.account_id', '=', 'held.account_id').onRef('first.id', '=', 'held.item_id'),
     )
-    .select('first.id')
-    .distinct()
+    .select(['first.id', 'first.client_id', 'held.external_sku', 'held.description'])
     .where('held.account_id', '=', accountId)
     .where('held.marketplace', '=', marketplace)
     .where('held.status', 'in', ['active', 'unknown'])
     .where('held.external_listing_id', 'is', null)
     .where('held.pending_external_listing_id', 'is', null)
     .where('held.shop_unlinked_at', 'is', null)
-    .where('held.external_sku', '=', second.client_code)
     .where('first.id', '<>', second.id)
-    .where('first.client_id', '=', second.client_id)
     .where('first.status', '<>', 'archived')
     .where('first.created_at', '<=', second.created_at)
     .orderBy('first.id')
-    .limit(MAX_CANDIDATES)
     .execute();
-  for (const [position, first] of firsts.entries()) {
+  // One that stores the second copy's code, for an item of the same client; else one that
+  // holds the very words of the second copy's listing; else one that holds nearly those words.
+  const byCode = held.filter(
+    (row) =>
+      second.client_code !== null &&
+      row.external_sku === second.client_code &&
+      row.client_id === second.client_id,
+  );
+  const bySame = held.filter((row) => sameWords(row.description, text));
+  const byNear = held.filter((row) => nearlySameWords(row.description, text));
+  const [rows, reason] =
+    byCode.length > 0
+      ? ([byCode, 'sku'] as const)
+      : bySame.length > 0
+        ? ([bySame, 'title'] as const)
+        : ([byNear, 'near'] as const);
+  const firsts = [...new Set(rows.map((row) => row.id))].slice(0, MAX_CANDIDATES);
+  for (const [position, firstId] of firsts.entries()) {
     await trx
       .insertInto('import_double')
       .values({
         account_id: accountId,
         item_id: second.id,
-        candidate_item_id: first.id,
-        reason: 'sku',
+        candidate_item_id: firstId,
+        reason,
         position,
       })
       .onConflict((conflict) =>

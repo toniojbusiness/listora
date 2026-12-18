@@ -464,6 +464,14 @@ otherwise the seller is asked, with those items as the candidates. A held listin
 stores a code its item no longer has heals at the next read of its shop's listing: it takes
 the shop's id and the code line the shop shows now, or none.
 
+A shop text that shows no code names a held listing by its **words** (`words.ts`): a listing
+she posts by hand from Listora's own words has those words on the shop. The held listing with
+the very same words (lines that are only a code and the spacing left out) is it, when there is
+exactly one. Two with the same words, or one whose words are only nearly the same (she added a
+sentence on the shop), are hers to tell: she is asked, and nothing is guessed. Without this,
+every listing she posted by hand came in as a second item at the next read of the shop, since
+the match never looks at an item that already has a listing there.
+
 - **Exactly one**: the read listing is that listing. The row takes the shop's id and the
   import's connection and is read as any listing Listora holds (its price, its address, the
   code line its text shows now), and the entry settles as already listed
@@ -481,13 +489,18 @@ the shop's id and the code line the shop shows now, or none.
 only set against a `SKU:` line, so a shop listing that showed the code on a line of its own
 came in as a new item with that code, next to the item it is of. Such a pair is not joined by
 anything but her answer: when the new item's listing is read again, and its item was made by
-an import (never one she made herself, whatever code she typed on it) and has a code
-that a held listing with no shop id of another item of the same client stores on that shop,
+an import (never one she made herself, whatever code she typed on it), and a held listing
+with no shop id of another item on that shop stores its code (for the same client) or holds
+the words of its listing (the very words, or nearly),
 the two become an open pair (`pairWithHeldListing` in `double-pairs.ts`) and the import asks
 its existing question, once per pair. "It is that item" makes them one
 ([Second copies](#second-copies)): the item she had keeps everything, the second copy is
 archived without its code, and the held record with no id is closed in favour of the listing
-with the shop's id. "It's a different item" leaves both, and is never asked again. Nothing
+with the shop's id. A sale already recorded on the second copy is the garment's: it becomes a
+sale of the item she had, which is sold from then on, so it counts for that item and its
+client; a listing of that item still for sale elsewhere becomes a task for her, and nothing is
+ended. Only when both have a sale that stands does each sale stay on its own item, and the
+answer is refused in words. "It's a different item" leaves both, and is never asked again. Nothing
 runs by itself and nothing on a shop changes.
 
 Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop",

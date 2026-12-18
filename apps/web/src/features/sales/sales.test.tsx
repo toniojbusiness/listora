@@ -7,6 +7,7 @@ import { afterEach, expect, test } from 'vitest';
 import { dismissToasts } from '../../design/index.ts';
 import type { WebFeature } from '../../frame/feature.ts';
 import { errorResponse, testApp, type ApiHandler, type TestApp } from '../../testing/app.tsx';
+import { typeRemove } from '../../testing/removal.ts';
 import { feature } from './feature.ts';
 import type { Sale, SalesSummary } from './words.ts';
 
@@ -291,7 +292,7 @@ test('a client’s sale: the fees taken off and the profit before the split', as
   expect(screen.getByText('New')).toBeDefined();
 
   // The other marketplace's delist, exactly as the server words it; nothing looks done.
-  const others = screen.getByRole('region', { name: 'Other marketplaces' });
+  const others = screen.getByRole('region', { name: 'Other shops' });
   expect(within(others).getAllByText('Action needed - delist on Depop')).toHaveLength(2);
 
   const money = screen.getByRole('region', { name: 'Fees and profit' });
@@ -357,7 +358,7 @@ test('her own sale: the marketplace’s fees, the label, the cost, and a loss', 
   expect(fact('Profit')).toContain('-40.2% ROI');
   expect(money.textContent).not.toContain('estimated');
 
-  expect(screen.queryByRole('region', { name: 'Other marketplaces' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Other shops' })).toBeNull();
   expect(screen.getByText('12-34567-89012')).toBeDefined();
   // The split is Money's to ask for: this page asks only for the sale.
   expect(app.requests.some((request) => request.url.includes('/v1/consignment/'))).toBe(false);
@@ -388,4 +389,243 @@ test('a sale that is not there is said in the API’s words, with the way back',
     .getAllByRole('link', { name: 'Sales' })
     .filter((link) => link.closest('nav') === null);
   expect(back.map((link) => link.getAttribute('href'))).toEqual(['/sales']);
+});
+
+/** The explanation of a corrected sale: its timeline holds the change in the server's words. */
+const HISTORY = {
+  saleId: 'sale-own',
+  marketplace: 'ebay',
+  soldAt: '2026-12-14T12:00:00Z',
+  recordedAt: '2026-12-14T12:00:00Z',
+  detectionSource: 'manual',
+  detection: 'You marked it sold.',
+  delists: [],
+  entries: [
+    {
+      id: 'item:2',
+      at: '2026-12-15T15:30:00Z',
+      kind: 'item',
+      source: 'you',
+      outcome: 'info',
+      title: 'You changed the label cost from $4.50 to $5.25',
+    },
+    {
+      id: 'sale_check:1',
+      at: '2026-12-15T15:00:00Z',
+      kind: 'sale_check',
+      source: 'listora',
+      outcome: 'succeeded',
+      title: 'Checked eBay for sales',
+    },
+    {
+      id: 'item:1',
+      at: '2026-12-14T12:00:00Z',
+      kind: 'item',
+      source: 'you',
+      outcome: 'info',
+      title: 'Sold on eBay',
+    },
+  ],
+} as const;
+
+/** What a correction sent: the figures, the seller's time zone, and the typed word if any. */
+interface SentCorrection {
+  readonly path: string;
+  readonly timeZone: string | null;
+  readonly typed: string | null;
+  readonly body: unknown;
+}
+
+/**
+ * The sales API with `correctSale` answered by `answer`, and every correction kept in `sent`.
+ * A sale the answer saved is the one its page reads from then on, as on the server.
+ */
+function correcting(answer: (sent: SentCorrection, count: number) => Sale | Response): {
+  readonly handler: ApiHandler;
+  readonly sent: SentCorrection[];
+} {
+  const sent: SentCorrection[] = [];
+  const saved = new Map<string, Sale>();
+  const handler = api(async (request) => {
+    const url = new URL(request.url);
+    if (request.method !== 'PATCH') {
+      // A corrected sale's history: the correction over the sale, a check that is not hers.
+      if (url.pathname.endsWith('/explanation')) return Response.json(HISTORY);
+      const now = saved.get(url.pathname);
+      return now === undefined ? undefined : Response.json(now);
+    }
+    const one: SentCorrection = {
+      path: url.pathname,
+      timeZone: url.searchParams.get('timeZone'),
+      typed: request.headers.get('listora-confirm'),
+      body: (await request.json()) as unknown,
+    };
+    sent.push(one);
+    const answered = answer(one, sent.length);
+    if (answered instanceof Response) return answered;
+    saved.set(url.pathname, answered);
+    return Response.json(answered);
+  });
+  return { handler, sent };
+}
+
+test('Edit opens with the sale as it is and sends only the figures she changed', async () => {
+  const corrected: Sale = {
+    ...ownSale,
+    marketplace: 'poshmark',
+    shippingCost: usd(525),
+    profit: usd(-437),
+    correctedFigures: ['marketplace', 'shipping_cost'],
+  };
+  const { handler, sent } = correcting(() => corrected);
+  await open('/sales/sale-own', handler);
+  await screen.findByRole('heading', { level: 1, name: 'Trucker Jacket' });
+  // A sale she marked sold herself and never corrected says nothing about whose its figures are.
+  expect(screen.queryByText(/You corrected/)).toBeNull();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+
+  const form = within(screen.getByRole('dialog', { name: 'Edit sale' }));
+  expect(
+    form.getByText(
+      "This changes the sale in Listora only. Nothing changes on a shop, and each change is kept in the sale's history.",
+    ),
+  ).toBeDefined();
+  expect(form.getByLabelText('Sold for')).toHaveProperty('value', '11.00');
+  expect(form.getByLabelText('Shipping the buyer paid')).toHaveProperty('value', '5.00');
+  expect(form.getByLabelText('Day it sold')).toHaveProperty('value', '2026-12-14');
+  expect(form.getByLabelText('Fees')).toHaveProperty('value', '6.12');
+  expect(form.getByText('As eBay reported them.')).toBeDefined();
+  expect(form.getByLabelText('Label cost')).toHaveProperty('value', '4.50');
+  expect(form.getByLabelText('Where it sold')).toHaveProperty('value', 'ebay');
+  // With nothing changed there is nothing to save.
+  const save = form.getByRole('button', { name: 'Save' });
+  expect(save).toHaveProperty('disabled', true);
+
+  await user.clear(form.getByLabelText('Label cost'));
+  await user.type(form.getByLabelText('Label cost'), '5.25');
+  await user.selectOptions(form.getByLabelText('Where it sold'), 'Poshmark');
+  await user.click(save);
+
+  // The page shows the server's answer, and says which figures are hers now.
+  expect(await screen.findByText('You corrected where it sold and the label cost.')).toBeDefined();
+  expect(screen.queryByRole('dialog', { name: 'Edit sale' })).toBeNull();
+  expect(screen.getByText('Sold on Poshmark · Dec 14, 2026')).toBeDefined();
+  // The history keeps the change in plain words, newest first, without Listora's own checks.
+  const history = await screen.findByRole('region', { name: 'History' });
+  expect(
+    within(history)
+      .getAllByRole('listitem')
+      .map((line) => line.firstElementChild?.textContent),
+  ).toEqual(['You changed the label cost from $4.50 to $5.25', 'Sold on eBay']);
+  expect(sent).toEqual([
+    {
+      path: '/v1/sales/sale-own',
+      timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+      typed: null,
+      body: { marketplace: 'poshmark', shippingCost: usd(525) },
+    },
+  ]);
+});
+
+test('a change to a sale on a paid statement is asked in the server’s sentence and saved only with the typed word', async () => {
+  const question =
+    "This sale is on Client 3's statement for December 2026, which you marked paid. With this change their share of it comes to $30.00, not the $32.00 you paid them: $2.00 less. The paid statement stays as it is, so settle the difference with them yourself. Nothing changes on a shop.";
+  const corrected: Sale = {
+    ...clientSale,
+    fees: [
+      {
+        type: 'other',
+        amount: usd(2500),
+        source: 'actual',
+        description: 'Fees, as you corrected them',
+      },
+    ],
+    feesEstimated: false,
+    netProceeds: usd(7500),
+    profit: usd(7500),
+    correctedFigures: ['fees'],
+  };
+  const { handler, sent } = correcting(({ typed }, count) => {
+    if (count === 1) {
+      return errorResponse(422, 'validation_failed', 'The fees are more than the buyer paid.');
+    }
+    return typed === 'remove'
+      ? corrected
+      : errorResponse(
+          409,
+          'confirmation_required',
+          `${question} Nothing has changed yet. To save the change anyway, type the word and send it again.`,
+          { fieldErrors: [{ field: 'listora-confirm', message: question }] },
+        );
+  });
+  await open('/sales/sale-client', handler);
+  await screen.findByRole('heading', { level: 1, name: 'Linen Blend Blazer' });
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  const form = within(screen.getByRole('dialog', { name: 'Edit sale' }));
+  expect(
+    form.getByText("Listora's estimate. Type what Poshmark took to make it exact."),
+  ).toBeDefined();
+  await user.clear(form.getByLabelText('Fees'));
+  await user.type(form.getByLabelText('Fees'), '25');
+
+  // A refusal is shown in the API's words, and the form keeps what she typed.
+  await user.click(form.getByRole('button', { name: 'Save' }));
+  expect(await form.findByText('The fees are more than the buyer paid.')).toBeDefined();
+  expect(form.getByLabelText('Fees')).toHaveProperty('value', '25.00');
+
+  // The server asks before it changes a paid sale; keeping the sale sends nothing more.
+  await user.click(form.getByRole('button', { name: 'Save' }));
+  const ask = within(
+    await screen.findByRole('alertdialog', { name: 'Save the change to a paid sale?' }),
+  );
+  expect(ask.getByText(question)).toBeDefined();
+  expect(ask.getByRole('button', { name: 'Save the change' })).toHaveProperty('disabled', true);
+  await user.click(ask.getByRole('button', { name: 'Keep the sale as it is' }));
+  expect(sent).toHaveLength(2);
+  expect(screen.getByRole('dialog', { name: 'Edit sale' })).toBeDefined();
+
+  await user.click(form.getByRole('button', { name: 'Save' }));
+  await typeRemove(user, await screen.findByRole('alertdialog'));
+  await user.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Save the change' }),
+  );
+  expect(await screen.findByText('You corrected the fees.')).toBeDefined();
+  // The fee line is hers now, and no longer said to be from the shop.
+  const money = within(screen.getByRole('region', { name: 'Fees and profit' }));
+  expect(money.getByText('Corrected by you')).toBeDefined();
+  expect(money.queryByText('From Poshmark')).toBeNull();
+  expect(screen.queryByRole('dialog', { name: 'Edit sale' })).toBeNull();
+  // Only the request made from the question's own button carried the word, with the same figures.
+  expect(sent.map((one) => one.typed)).toEqual([null, null, null, 'remove']);
+  expect(sent.map((one) => one.body)).toEqual(
+    Array.from({ length: 4 }, () => ({ fees: usd(2500) })),
+  );
+});
+
+test('a sale read from a shop says so and keeps where it sold', async () => {
+  const read: Sale = { ...ownSale, id: 'sale-read', detectionSource: 'poll' };
+  const handler = api((request) =>
+    new URL(request.url).pathname === '/v1/sales/sale-read' ? Response.json(read) : undefined,
+  );
+  const app = await open('/sales/sale-read', handler);
+  await screen.findByRole('heading', { level: 1, name: 'Trucker Jacket' });
+  expect(screen.getByText('eBay reported what it sold for and the day.')).toBeDefined();
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', { name: 'Edit' }));
+  const form = within(screen.getByRole('dialog', { name: 'Edit sale' }));
+  expect(form.queryByLabelText('Where it sold')).toBeNull();
+  expect(
+    form.getByText('Where it sold: eBay. Listora read this sale from eBay, so this stays.'),
+  ).toBeDefined();
+  expect(form.getByText(/eBay reported this sale, so change a figure only where/)).toBeDefined();
+  await user.click(form.getByRole('button', { name: 'Cancel' }));
+  expect(app.requests.every((request) => request.method === 'GET')).toBe(true);
+});
+
+test('a sale that does not stand has no Edit', async () => {
+  await open('/sales/sale-returned');
+  await screen.findByText('No profit: the sale was returned.');
+  expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
 });

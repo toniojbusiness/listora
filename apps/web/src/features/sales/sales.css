@@ -31,6 +31,34 @@
   color: var(--textSecondary);
 }
 
+/* The edit form's fields, one under the other. */
+.sales-form {
+  display: grid;
+  gap: var(--spacingMd);
+}
+
+/* The sale's history: each change over the time it was made. */
+.sales-history {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--spacingSm);
+}
+
+.sales-history li {
+  display: grid;
+  gap: var(--spacingXxs);
+  font: var(--typeBody);
+}
+
+/* Why the form cannot be saved as typed. */
+.sales-problem {
+  margin: 0;
+  font: var(--typeSubheadline);
+  color: var(--danger);
+}
+
 .sales-profit-line {
   font: var(--typeSmallEmphasis);
 }

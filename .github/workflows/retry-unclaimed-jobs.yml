@@ -1,0 +1,73 @@
+name: Retry jobs no runner took
+
+# GitHub cancels a job that no runner has taken about 15 minutes after it was queued ("The job
+# was not acquired by Runner of type hosted even after multiple attempts"), and the run then
+# fails without a line of the change having run. It happens to the macOS jobs, of which GitHub
+# runs about two at once for this repository (README, CI section): on 2026-12-16 one pull
+# request's build was cancelled that way three times, and each time someone had to see it and
+# start it again by hand.
+#
+# When a run of one of the workflows below ends failed, this starts such a job again, with the
+# jobs that wait for it, and nothing else: a job that ran and failed is left failed. (Several
+# such jobs in one run start again with every job of the run that did not pass: GitHub starts
+# one job or all the failed ones.) It gives up after the run's third attempt, so a queue that
+# stays full does not loop for ever.
+#
+# It runs from main's copy of this file, for runs of pull requests too, and executes nothing
+# from the run it looks at: it reads the run's jobs and asks GitHub to start some again.
+on:
+  workflow_run:
+    workflows: [CI, iOS nightly, Full-stack E2E]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Retry the jobs no runner took
+    # A run that a newer push replaced, or that someone stopped, ends cancelled: nothing to retry.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      # Starts jobs again.
+      actions: write
+      # Reads why a job was cancelled.
+      checks: read
+    steps:
+      - name: Start the jobs no runner took again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          # The run's last attempt this starts: after it, a person looks.
+          LAST_ATTEMPT: '3'
+        run: |
+          # Cancelled without ever having a runner or a step...
+          waiting=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and (.runner_id // 0) == 0 and (.steps | length) == 0) | .id')
+          # ...and by GitHub for that reason, not as the rest of a matrix that failed fast.
+          unclaimed=()
+          for job in $waiting; do
+            reason=$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$job/annotations" \
+              --jq '[.[] | select(.message | test("not acquired by Runner"))] | length')
+            if [ "$reason" != 0 ]; then unclaimed+=("$job"); fi
+          done
+          if [ "${#unclaimed[@]}" = 0 ]; then
+            echo "Every job of run $RUN that was to run had a runner: nothing to retry."
+            exit 0
+          fi
+          if [ "$ATTEMPT" -ge "$LAST_ATTEMPT" ]; then
+            echo "::warning::No runner took ${#unclaimed[@]} job(s) of run $RUN in attempt $ATTEMPT either. Not retried again: start it by hand when the queue is shorter (gh run rerun $RUN --failed)."
+            exit 0
+          fi
+          if [ "${#unclaimed[@]}" = 1 ]; then
+            # That job and the jobs that wait for it.
+            echo "No runner took job ${unclaimed[0]} of run $RUN (attempt $ATTEMPT): starting it again."
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/jobs/${unclaimed[0]}/rerun"
+          else
+            # One request can start one job; several are started with every job that did not pass.
+            echo "No runner took ${#unclaimed[@]} jobs of run $RUN (attempt $ATTEMPT): starting the run's failed jobs again."
+            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"
+          fi
