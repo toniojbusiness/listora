@@ -36,20 +36,28 @@ Where the code lives:
 - **Saved with Continue.** Measurements are the seller's edits to the details, sent with the
   others in Continue's `replaceItem` (provenance "You"). A failed save keeps them on the review
   and shows the error, so Continue tries again.
+- **Under the size, on the item's own screen.** A saved item's Details list its measurements
+  right under its Size, in the order a buyer reads them for the category
+  (`Item.orderedMeasurements`), since a buyer reads the measurements as the size. They are
+  changed with Edit. The website's item page lists them the same way
+  (`apps/web/src/features/items/measurements.ts`).
 - **Into the description, on Depop, Poshmark, and Vinted.** Listora writes one spec line per
   measurement in the order a buyer reads them for the category, in the description's own style
-  ([description-style.md](description-style.md)): after its last bulleted line with the same
-  bullet (`• Pit to pit: 21"`), so they end the details list of a seller's layout, or as their
-  own lines at the end when it has no bullets. Writing again replaces the lines Listora wrote
-  (and any line the seller typed for a measurement being written), so a changed or removed
-  measurement changes the copy and nothing is listed twice. A draft listing that already exists
-  keeps its copy. eBay's and Mercari's copy is unchanged (`MeasurementCopy.marketplaces`).
+  ([description-style.md](description-style.md)): with the bullet of its details list
+  (`• Pit to pit: 21"`), right under the list's size line (`• Size: Medium`, however the layout
+  labels it: `- Tagged size: 32`). A list with no size line gets them after its last line, and a
+  description with no bullets as its own lines at the end. Writing again replaces the lines
+  Listora wrote (and any line the seller typed for a measurement being written), so a changed or
+  removed measurement changes the copy and nothing is listed twice. A draft listing that already
+  exists and a listing already on a shop keep their copy: the lines are placed when a listing's
+  text is filled, never afterwards. eBay's and Mercari's copy is unchanged
+  (`MeasurementCopy.marketplaces`).
 - **Where each site takes them.**
 
   | Site     | Which copy                                                                                              | Where the lines land                                                                                                     | The limit they count toward                               |
   | -------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
-  | Depop    | The Depop draft, on the review and when the List flow fills it                                          | After the last bulleted line; the hashtags are a field of their own                                                      | 1,000 with the hashtags and the code line                 |
-  | Poshmark | The Poshmark draft, on the review and when the List flow fills it                                       | After the last bulleted line, above the hashtags that end the description                                                | 1,500; the item's code is in Poshmark's private SKU field |
+  | Depop    | The Depop draft, on the review and when the List flow fills it                                          | Under the size line of the details list; the hashtags are a field of their own                                           | 1,000 with the hashtags and the code line                 |
+  | Poshmark | The Poshmark draft, on the review and when the List flow fills it                                       | Under the size line of the details list, above the hashtags that end the description                                     | 1,500; the item's code is in Poshmark's private SKU field |
   | Vinted   | The item's own description, which a Vinted listing starts from, when the List flow or List all fills it | The same as Poshmark; the scripts add the code line after the hashtags when the listing is sent ([vinted.md](vinted.md)) | 2,000 with the code line                                  |
 
   A description with no bullets that ends with a line of hashtags (Poshmark and Vinted have no
@@ -73,9 +81,12 @@ Where the code lives:
 ## Local development
 
 Nothing extra: no credential, no server change. `MeasurementCopyTests` (Core) covers the copy on
-each site (a seller's layout with its hashtags, a description without bullets, the room the
-lines take) and the categories; `ReviewMeasurementsTests` (ReviewFeature) covers the spoken rule,
-the keypad entry, the section's rows, the save, the copy on the review, undo, and a failed save.
+each site (a seller's layout with its hashtags, the size line however it is labeled, a list
+without one, a description without bullets, the room the lines take) and the categories;
+`ReviewMeasurementsTests` (ReviewFeature) covers the spoken rule, the keypad entry, the section's
+rows, the save, the copy on the review, undo, and a failed save. `ItemMeasurementsTests`
+(InventoryFeature) and `ItemMeasurementsUITests` cover the item's screen, and
+`measurements.test.ts` with `ItemPage.test.tsx` the website's page.
 On the server side, `description-style.test.ts` holds invented items in the details-list layout,
 with five measurement lines, to each site's limit, and `marketplace-copy.test.ts` holds the room
 kept for them. Fixtures are invented.
@@ -87,7 +98,10 @@ kept for them. Fixtures are invented.
 - The batch rapid review has no measurements section yet.
 - eBay item specifics and Mercari's copy do not carry the measurements; they could later.
 - The lines are written by the app (`MeasurementCopy` in Core), not the server, so the web
-  version will need the same rule on the server or in its own code.
+  version will need the same rule on the server or in its own code once it fills a listing's
+  text. The order and the names of the measurements are in both already (`ItemMeasurement` in
+  Core, `measurements.ts` on the web), to be kept the same.
+- The website's Edit has no measurement fields: they are set on the iPad.
 
 ## Data
 

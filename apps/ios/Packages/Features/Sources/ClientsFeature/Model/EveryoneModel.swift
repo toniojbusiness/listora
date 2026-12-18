@@ -83,6 +83,15 @@ public final class EveryoneModel {
         clientItems.isCutShort
     }
 
+    /// What a group's heading says of its items: a client's two numbers in the server's words
+    /// ("8 for sale, 4 sold"), and for the seller's own how many there are.
+    public func itemsText(of group: Group) -> String {
+        if case let .client(reference) = group.scope, let note = directory.client(id: reference.id)?.itemsNote {
+            return note
+        }
+        return group.items.count == 1 ? "1 item" : "\(group.items.count) items"
+    }
+
     /// Every item read so far.
     public var itemCount: Int {
         clientItems.items.count + ownItems.items.count

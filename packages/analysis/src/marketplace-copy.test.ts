@@ -54,11 +54,15 @@ function withCodeLine(description: string): string {
   return `${description}\n\nSKU: ${'J'.repeat(64)}`;
 }
 
-/** Five measurements of the longest kind, written after the list's last bulleted line. */
+/**
+ * Five measurements of the longest kind, written where the app writes them: right under the
+ * list's size line, or after its last bulleted line when it has none.
+ */
 function withMeasurements(description: string): string {
   const lines = description.split('\n');
-  const last = lines.findLastIndex((line) => line.startsWith('• '));
-  lines.splice(last + 1, 0, ...Array.from({ length: 5 }, () => '• Pit to pit: 999.99 cm'));
+  const size = lines.findIndex((line) => line.startsWith('• Size: '));
+  const after = size === -1 ? lines.findLastIndex((line) => line.startsWith('• ')) : size;
+  lines.splice(after + 1, 0, ...Array.from({ length: 5 }, () => '• Pit to pit: 999.99 cm'));
   return lines.join('\n');
 }
 

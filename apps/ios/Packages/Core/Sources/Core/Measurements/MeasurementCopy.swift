@@ -1,11 +1,13 @@
 import Foundation
 
 /// Writes an item's measurements into a listing's description, in the description's own style: one
-/// spec line per measurement ("• Pit to pit: 21\""), after the description's last bulleted line
-/// with the same bullet (the details list of a seller's layout, and the specs of Listora's default
-/// style), or as their own lines at the end when the description has no bullets, above the
-/// hashtags a description ends with. Writing again replaces the lines it wrote before, so changing
-/// or clearing a measurement on the review changes the copy too, and it never adds a line twice.
+/// spec line per measurement ("• Pit to pit: 21\""), with the bullet of the description's details
+/// list (a seller's layout's, and Listora's default style's). They go right under the list's size
+/// line ("• Size: Medium"), since a buyer reads the measurements as the size; in a list with no
+/// size line they follow its last line, and a description with no bullets gets them as their own
+/// lines at the end, above the hashtags a description ends with. Writing again replaces the lines
+/// it wrote before, so changing or clearing a measurement on the review changes the copy too, and
+/// it never adds a line twice.
 ///
 /// Depop, Poshmark, and Vinted listings carry them: the sites a seller's own layout is used on.
 /// They are plain lines of the description like any other, so they count toward each site's
@@ -44,8 +46,10 @@ public enum MeasurementCopy {
         }
         let bullet = lines.lazy.compactMap(bulletMarker).first
         let written = measurements.map { "\(bullet ?? "")\($0.title): \($0.valueText)" }
-        if bullet != nil, let last = lines.lastIndex(where: { bulletMarker($0) != nil }) {
-            lines.insert(contentsOf: written, at: last + 1)
+        if bullet != nil, let after = lines.firstIndex(where: isSizeLine)
+            ?? lines.lastIndex(where: { bulletMarker($0) != nil })
+        {
+            lines.insert(contentsOf: written, at: after + 1)
         } else {
             while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true {
                 lines.removeLast()
@@ -68,6 +72,13 @@ public enum MeasurementCopy {
     /// A line of hashtags and nothing else ("#levis #denimjacket #90s").
     static func isHashtagLine(_ line: String) -> Bool {
         line.wholeMatch(of: /\s*#[\p{L}\p{N}_]+(?:\s+#[\p{L}\p{N}_]+)*\s*/) != nil
+    }
+
+    /// A bulleted line that states the size ("• Size: Medium", "- Tagged size: 32"): the line the
+    /// measurements go under.
+    static func isSizeLine(_ line: String) -> Bool {
+        guard bulletMarker(line) != nil else { return false }
+        return line.firstMatch(of: /^\s*[•●▪◦·\-–*]\s+(?:\p{L}+\s+)?size\s*:/.ignoresCase()) != nil
     }
 
     /// The bullet a spec line starts with, with the spacing after it ("• ", "- "); nil for a line
