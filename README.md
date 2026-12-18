@@ -181,9 +181,10 @@ do not run CI, so one commit never runs twice. Its jobs:
 | Job                                               | Runner             | When it does real work                                             |
 | ------------------------------------------------- | ------------------ | ------------------------------------------------------------------ |
 | `Detect changed areas`                            | Linux              | Always; decides whether the iOS, web, and image jobs do real work  |
+| `Backend lint (Linux)`                            | Linux              | Always                                                             |
 | `Backend static checks (Linux)`                   | Linux              | Always                                                             |
 | `Backend unit tests (Linux)`                      | Linux              | Always                                                             |
-| `Backend integration tests (Linux, shard N of 2)` | Linux, two of them | Always                                                             |
+| `Backend integration tests (Linux, shard N of 4)` | Linux, four shards | Always                                                             |
 | `Backend check (Linux)`                           | Linux              | Always; passes when every backend job passed                       |
 | `Server checks (Linux)`                           | Linux              | Always; passes when every server check passed, and says its files  |
 | `Web app (Linux)`                                 | Linux              | Every push to `main`; a pull request only when a web input changed |
@@ -223,16 +224,20 @@ each line it changed.
 
 The backend check is `npm run check` split into jobs that run side by side, so its result takes
 about the longest of them instead of all of them in a row (about 18 minutes in one job before,
-October 2026). The static job checks the migration order (`scripts/check-migration-order.sh`:
+October 2026; about 10 with two integration shards, whose slower one held 22 minutes of test
+files, until December 2026; about 6 since). The lint job runs the first two parts of
+`npm run check:static`, the format check and the lint (eslint alone takes over two minutes),
+and the static job the rest, so the two end with the longer half instead of the sum. The static job checks the migration order (`scripts/check-migration-order.sh`:
 every migration a pull request adds sorts after the newest on its base branch, on `main`
 after the newest before the push, and in every run after the newest on the first parent of the
 commit it checked out; [architecture.md](docs/architecture.md#6-data-model)), then
-runs `npm run check:static` (format, lint, type check, the API contract check with the Swift
-that comes with the runner image, and the infra synth). The unit job runs `npm run test:unit`.
+runs the type check, the API contract check with the Swift
+that comes with the runner image, and the infra synth. The unit job runs `npm run test:unit`.
 Each integration shard installs PostgreSQL 18 from the PGDG apt repository, runs
 `scripts/dev-db.sh` (with `PG_BIN_DIR=/usr/lib/postgresql/18/bin`) and
-`scripts/dev-browser.sh --with-deps` (headless Chromium and its system libraries), then its half
-of the test files, `npm run test:integration -- --shard=<n>/2`. `Backend check (Linux)` sums them
+`scripts/dev-browser.sh --with-deps` (headless Chromium and its system libraries), then its
+quarter of the test files, `npm run test:integration -- --shard=<n>/4` (vitest gives each shard
+the same number of files, in an order that depends only on their paths). `Backend check (Linux)` sums them
 up, and is the server check Deploy personal waits for. Every job installs with
 `.github/actions/npm-ci` (Node from `.nvmrc`, then `npm ci`).
 
@@ -398,9 +403,9 @@ Which jobs do real work, by change:
 | Docs only                                 | changes, backend                                    |
 | Draft pull request                        | nothing until ready for review                      |
 
-A backend-only pull request has its result in about 10 minutes (the longer integration shard;
-December 2026), all of it on Linux runners, which never queue. A push to `main` adds the web
-job to the same list.
+A backend-only pull request has its result in about 6 minutes (the slowest integration shard;
+about 10 with two shards, December 2026), all of it on Linux runners, which seldom queue. A push
+to `main` adds the web job to the same list.
 
 Open a pull request as a draft while you are still pushing to it, and mark it ready once it is
 done: every push to a ready pull request starts a full run, and a run cancelled by the next push
