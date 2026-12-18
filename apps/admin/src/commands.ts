@@ -22,6 +22,7 @@ import { runClientSalesFromCommand } from './client-sales-from.ts';
 import { runFeatureTestsCommand } from './feature-tests.ts';
 import { runImportCopyCommand } from './import-copy.ts';
 import { runImportDoublesCommand } from './import-doubles.ts';
+import { runImportTiesCommand } from './import-ties.ts';
 import { runReadHealthCommand } from './read-health.ts';
 import { runTestModeAccessCommand } from './test-mode-access.ts';
 import {
@@ -448,6 +449,9 @@ export async function runCommand(command: Command, context: CommandContext): Pro
 
     case 'import-doubles':
       await runImportDoublesCommand(command, context);
+      return;
+    case 'import-ties':
+      await runImportTiesCommand(command, context);
       return;
 
     default:
