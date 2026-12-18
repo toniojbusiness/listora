@@ -25,6 +25,58 @@ struct ClientDirectoryModelTests {
     }
 
     @Test
+    func `a client's items read as two numbers, for sale and sold, in the server's words`() async {
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        let sam = service.seedClient("Sam Poe", letters: "SP", color: "teal")
+        service.seedItem("Denim jacket", owner: .client(jane.id))
+        service.seedItem("Dotted dress", owner: .client(jane.id), status: "listed")
+        service.seedItem("Striped top", owner: .client(jane.id), status: "sold")
+        service.seedItem("Corduroy cap", owner: .client(jane.id), status: "shipped")
+        service.seedItem("Linen shirt", owner: .client(jane.id), status: "archived")
+        service.seedItem("Green sweatshirt", owner: .own)
+        service.seedItem("Wool scarf")
+        let model = ClientDirectoryModel(service: service)
+        await model.refresh()
+
+        // Not "5 items": what is left to sell, and what sold. The hidden one is in neither.
+        #expect(model.itemsText(in: .client(jane.reference)) == "2 for sale, 2 sold")
+        #expect(model.itemsText(in: .client(sam.reference)) == "0 for sale, 0 sold")
+        // Every item still counts where the count is used.
+        #expect(model.itemCount(in: .client(jane.reference)) == 5)
+        // The other pages count their items, as before.
+        #expect(model.itemsText(in: .own) == "1 item")
+        #expect(model.itemsText(in: .unsorted) == "1 item")
+        #expect(model.itemsText(in: .everyone) == "6 items")
+    }
+
+    @Test
+    func `the groups of Everyone say each client's two numbers, and count the seller's own`() async {
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        service.seedItem("Denim jacket", owner: .client(jane.id))
+        service.seedItem("Striped top", owner: .client(jane.id), status: "sold")
+        service.seedItem("Green sweatshirt", owner: .own)
+        service.seedItem("Blue sweatshirt", owner: .own)
+        let directory = ClientDirectoryModel(service: service)
+        await directory.refresh()
+        let everyone = EveryoneModel(directory: directory, service: service)
+        await everyone.load()
+
+        #expect(everyone.groups.map { everyone.itemsText(of: $0) } == ["1 for sale, 1 sold", "2 items"])
+    }
+
+    @Test
+    func `clients read without the two numbers say how many items they have, as before`() async {
+        service.sendsItemsNote = false
+        let jane = service.seedClient("Jane Roe", letters: "JR")
+        service.seedItem("Denim jacket", owner: .client(jane.id))
+        service.seedItem("Striped top", owner: .client(jane.id), status: "sold")
+        let model = ClientDirectoryModel(service: service)
+        await model.refresh()
+
+        #expect(model.itemsText(in: .client(jane.reference)) == "2 items")
+    }
+
+    @Test
     func `the To sort row leaves the list once nothing waits there`() async {
         let client = service.seedClient("Jane Roe", letters: "JR")
         let item = service.seedItem("Denim jacket")

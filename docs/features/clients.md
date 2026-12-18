@@ -171,12 +171,21 @@ Everyone's client groups keep the server's order (`EveryoneModel.groups` cuts th
 sale is recorded. A client's page also shows the server's sentence about the day its sales count
 from (`Client.salesNote`), as the website's does.
 
-**The counts.** "12 items" under a client's name, beside a client in the side list, and beside
-Everyone and My own is every item the owner has in Listora, sold and given back ones included
-(`Client.itemCount`, `ownItemCount`, `unsortedItemCount`): it is not a count of stock, and it is
-also what says a client still has items and cannot be deleted. "Post all of Client 1's ready
-items" counts only ready and listed items that were not given back (the server's `status`
-filter), so nothing sold is ever offered or counted there.
+**The counts.** A client's items read as two numbers, "8 for sale, 4 sold", under the client's
+name on their page, beside the client in the side list, and over their group in Everyone. The
+server counts them by the rules the page is ordered by (`clientItemCounts`: `isStock` for what
+is still for sale, `SOLD_ITEM_STATUSES` for what sold), so they are the sizes of the page's
+first two groups, and sends them as `Client.forSaleItemCount`, `Client.soldItemCount`, and the
+words `Client.itemsNote`, which the apps show as given. An item given back unsold, or hidden,
+is in neither number. The three fields are optional in the contract, though the server always
+sends them: the app keeps a copy of the clients on the device, and a copy saved before they
+existed must still read; without them a client's items read "12 items", as before.
+
+"12 items" beside Everyone and My own, and `Client.itemCount`, is still every item the owner has
+in Listora, sold and given back ones included (`ownItemCount`, `unsortedItemCount`): it is not a
+count of stock, and it is also what says a client still has items and cannot be deleted. "Post
+all of Client 1's ready items" counts only ready and listed items that were not given back (the
+server's `status` filter), so nothing sold is ever offered or counted there.
 
 ## Codes
 
@@ -740,8 +749,6 @@ commit the result; never merge generated files by hand.
   keeps a sold item in its code's place within its client's group, and a sold card shows the
   list price and "Sold" without the sale's price and day
   ([The order of a page](#the-order-of-a-page) says what the app needs).
-- **The item counts.** "12 items" counts sold and given-back items too. Saying "3 for sale, 9
-  sold" needs the counts split in `Client` and `listClients` and new words in both apps.
 - **The unused column.** `client.next_code_number` is no longer read or written
   ([The next code](#the-next-code)). Drop it in a migration of its own once no server from
   before 2026-12-16 can still be running.

@@ -13,8 +13,9 @@ import type {
   ItemOwnership,
 } from '@listora/db';
 import { allocateClientNumber, leastUsedClientColor, MAX_CLIENTS } from '@listora/db';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 
+import { hasStatus, isStock, SOLD_ITEM_STATUSES } from '../pickups/stock.ts';
 import type { Tenant } from '../tenancy.ts';
 
 export type ClientRow = Selectable<ClientTable>;
@@ -160,22 +161,56 @@ export async function deleteClient(
     .execute();
 }
 
-/** How many items each client has, sold ones included. */
+/**
+ * How many items a client has: all of them, and the two groups its page leads with
+ * (docs/features/clients.md, "The order of a page"). An item given back unsold or hidden is in
+ * `total` only.
+ */
+export interface ClientItemCount {
+  /** Every item of the client, whatever became of it. */
+  total: number;
+  /** Still for sale: a draft, ready, or listed, and not given back. */
+  forSale: number;
+  /** Sold: sold, sold and still being ended elsewhere, or shipped. */
+  sold: number;
+}
+
+/** A client with no items. */
+export const NO_CLIENT_ITEMS: ClientItemCount = { total: 0, forSale: 0, sold: 0 };
+
+/**
+ * How many items each client has, by the rules its page is ordered by (`isStock`,
+ * `SOLD_ITEM_STATUSES`), so the numbers are the sizes of the groups she sees. Only reads.
+ */
 export async function clientItemCounts(
   db: DbExecutor,
   tenant: Tenant,
   clientIds: readonly string[],
-): Promise<Map<string, number>> {
+): Promise<Map<string, ClientItemCount>> {
   if (clientIds.length === 0) return new Map();
   const rows = await db
     .selectFrom('inventory_item')
-    .select(['client_id', (eb) => eb.fn.countAll<string>().as('count')])
+    .select([
+      'client_id',
+      (eb) => eb.fn.countAll<string>().as('count'),
+      sql<string>`count(*) filter (where ${isStock()})`.as('for_sale'),
+      sql<string>`count(*) filter (where ${hasStatus(SOLD_ITEM_STATUSES)})`.as('sold'),
+    ])
     .where('account_id', '=', tenant.accountId)
     .where('client_id', 'in', clientIds)
     .groupBy('client_id')
     .execute();
   return new Map(
-    rows.flatMap((row) => (row.client_id === null ? [] : [[row.client_id, Number(row.count)]])),
+    rows.flatMap((row) =>
+      row.client_id === null
+        ? []
+        : [
+            [
+              row.client_id,
+              { total: Number(row.count), forSale: Number(row.for_sale), sold: Number(row.sold) },
+            ],
+          ],
+    ),
   );
 }
 

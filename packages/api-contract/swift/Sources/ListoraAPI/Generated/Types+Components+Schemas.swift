@@ -22206,6 +22206,27 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Client/itemCount`.
             public var itemCount: Swift.Int32
+            /// How many of them are still for sale: a draft, ready, or listed, and not given back to
+            /// the client. The first group of the client's page. The server always sends it and the
+            /// two fields after it; they are optional so that a copy of the clients an app saved on
+            /// the device before these fields existed still reads.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/forSaleItemCount`.
+            public var forSaleItemCount: Swift.Int32?
+            /// How many of them sold: sold, sold and still being ended elsewhere, or shipped. The
+            /// second group of the client's page. An item given back unsold, or hidden, is in neither
+            /// number, only in `itemCount`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/soldItemCount`.
+            public var soldItemCount: Swift.Int32?
+            /// The two numbers in the words the apps show as given where they used to count every
+            /// item: `8 for sale, 4 sold`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/itemsNote`.
+            public var itemsNote: Swift.String?
             /// The code this client's next item takes, such as `JR045`: the one after the highest code
             /// on the client's items, or, when the seller set the next code (`nextCodeSet`), the first
             /// one not in use at or after the code she set. Never a code in use.
@@ -22264,6 +22285,9 @@ extension Components {
             ///   - updateCadence:
             ///   - payoutMethod:
             ///   - itemCount: Every item of this client in Listora, sold ones included.
+            ///   - forSaleItemCount: How many of them are still for sale: a draft, ready, or listed, and not given back to
+            ///   - soldItemCount: How many of them sold: sold, sold and still being ended elsewhere, or shipped. The
+            ///   - itemsNote: The two numbers in the words the apps show as given where they used to count every
             ///   - nextCode: The code this client's next item takes, such as `JR045`: the one after the highest code
             ///   - nextCodeSet: The code the seller set this client's next code to (`setClientNextCode`), such as
             ///   - nextCodeNote: A sentence the app shows as given beside the next code, present when codes in use were
@@ -22283,6 +22307,9 @@ extension Components {
                 updateCadence: Components.Schemas.ClientUpdateCadence,
                 payoutMethod: Components.Schemas.ClientPayoutMethod? = nil,
                 itemCount: Swift.Int32,
+                forSaleItemCount: Swift.Int32? = nil,
+                soldItemCount: Swift.Int32? = nil,
+                itemsNote: Swift.String? = nil,
                 nextCode: Components.Schemas.ClientCode,
                 nextCodeSet: Components.Schemas.ClientCode? = nil,
                 nextCodeNote: Swift.String? = nil,
@@ -22302,6 +22329,9 @@ extension Components {
                 self.updateCadence = updateCadence
                 self.payoutMethod = payoutMethod
                 self.itemCount = itemCount
+                self.forSaleItemCount = forSaleItemCount
+                self.soldItemCount = soldItemCount
+                self.itemsNote = itemsNote
                 self.nextCode = nextCode
                 self.nextCodeSet = nextCodeSet
                 self.nextCodeNote = nextCodeNote
@@ -22322,6 +22352,9 @@ extension Components {
                 case updateCadence
                 case payoutMethod
                 case itemCount
+                case forSaleItemCount
+                case soldItemCount
+                case itemsNote
                 case nextCode
                 case nextCodeSet
                 case nextCodeNote

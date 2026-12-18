@@ -16,6 +16,9 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
     /// Items a page of `items` holds.
     var pageSize = ClientsLimits.pageSize
     var directoryFailure: APIFailure?
+    /// False answers the clients as a server (or a copy saved on the device) from before the
+    /// two numbers did: with no `itemsNote`.
+    var sendsItemsNote = true
     var itemsFailure: APIFailure?
     var saveFailure: APIFailure?
     var codeFailure: APIFailure?
@@ -364,6 +367,7 @@ extension FakeClientsService {
             updateCadence: client.updateCadence,
             payout: client.payout,
             itemCount: items.count { $0.client?.id == client.id },
+            itemsNote: sendsItemsNote ? itemsNote(of: client) : nil,
             // As the server answers it: the code she set, unless an item has it or a later one.
             nextCode: max(
                 nextCodeSet[client.id] ?? "",
@@ -371,6 +375,14 @@ extension FakeClientsService {
             ),
             nextCodeSet: nextCodeSet[client.id],
         )
+    }
+
+    /// The client's two numbers in the server's words: what is still for sale (a draft, ready,
+    /// or listed, and not given back), and what sold.
+    private func itemsNote(of client: Client) -> String {
+        let theirs = items.filter { $0.client?.id == client.id }
+        let forSale = theirs.count { ["draft", "ready", "listed"].contains($0.status) && $0.returnedOn == nil }
+        return "\(forSale) for sale, \(theirs.count { $0.isSold }) sold"
     }
 
     func setNextCode(clientID: String, to code: String?) async throws(APIFailure) -> Client {

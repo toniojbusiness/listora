@@ -9986,6 +9986,26 @@ export interface components {
              */
             itemCount: number;
             /**
+             * Format: int32
+             * @description How many of them are still for sale: a draft, ready, or listed, and not given back to
+             *     the client. The first group of the client's page. The server always sends it and the
+             *     two fields after it; they are optional so that a copy of the clients an app saved on
+             *     the device before these fields existed still reads.
+             */
+            forSaleItemCount?: number;
+            /**
+             * Format: int32
+             * @description How many of them sold: sold, sold and still being ended elsewhere, or shipped. The
+             *     second group of the client's page. An item given back unsold, or hidden, is in neither
+             *     number, only in `itemCount`.
+             */
+            soldItemCount?: number;
+            /**
+             * @description The two numbers in the words the apps show as given where they used to count every
+             *     item: `8 for sale, 4 sold`.
+             */
+            itemsNote?: string;
+            /**
              * @description The code this client's next item takes, such as `JR045`: the one after the highest code
              *     on the client's items, or, when the seller set the next code (`nextCodeSet`), the first
              *     one not in use at or after the code she set. Never a code in use.
