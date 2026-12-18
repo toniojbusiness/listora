@@ -1,6 +1,6 @@
 // The sales screens drawn in the whole app, over an API that lives in the test: what the page
 // asks for, and that every amount and status on it is the one the API answered.
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, test } from 'vitest';
 
@@ -509,7 +509,10 @@ test('Edit opens with the sale as it is and sends only the figures she changed',
 
   // The page shows the server's answer, and says which figures are hers now.
   expect(await screen.findByText('You corrected where it sold and the label cost.')).toBeDefined();
-  expect(screen.queryByRole('dialog', { name: 'Edit sale' })).toBeNull();
+  // The form closes with the answer too, a moment after the page shows it.
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Edit sale' })).toBeNull();
+  });
   expect(screen.getByText('Sold on Poshmark · Dec 14, 2026')).toBeDefined();
   // The history keeps the change in plain words, newest first, without Listora's own checks.
   const history = await screen.findByRole('region', { name: 'History' });
@@ -596,7 +599,9 @@ test('a change to a sale on a paid statement is asked in the server’s sentence
   const money = within(screen.getByRole('region', { name: 'Fees and profit' }));
   expect(money.getByText('Corrected by you')).toBeDefined();
   expect(money.queryByText('From Poshmark')).toBeNull();
-  expect(screen.queryByRole('dialog', { name: 'Edit sale' })).toBeNull();
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Edit sale' })).toBeNull();
+  });
   // Only the request made from the question's own button carried the word, with the same figures.
   expect(sent.map((one) => one.typed)).toEqual([null, null, null, 'remove']);
   expect(sent.map((one) => one.body)).toEqual(
