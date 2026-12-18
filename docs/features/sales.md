@@ -247,7 +247,7 @@ items' audit log.
 While a decision is `pending`, the sale's item carries `relist.options`: the item's newest
 listing on each marketplace with its honest status and `canRelist`, which is true only where the
 item screen would offer Relist (an ended or sold listing Listora wrote, with nothing running, in
-API mode). `getItem` adds `relistPrompt`, and the app asks "Relist it?". `decideSaleRelist`
+API mode). `getItem` adds `relistPrompt`, and the app asks "Put it back for sale?". `decideSaleRelist`
 records the answer per item: the listings to relist, each queued as a `relist` operation with
 the listing actions' own checks (`relistListing` in `apps/api/src/listings/actions.ts`), or
 none (`declined`). A listing that is not offered is `422`; a second answer is `409`. Assisted
@@ -374,7 +374,7 @@ of its latest sale that stands.
   with; "Add item" adds bundle items), the shipping the buyer paid, the day, and an optional order
   number. It keeps one Idempotency-Key per filled-in form, so a lost answer never records two
   sales. A sold item shows a "Sold" card with its profit, ROI, and the delist run's status; after
-  a cancel or return it shows "Relist it?".
+  a cancel or return it shows "Put it back for sale?".
 - **Sale screen.** The header and status, "Put it back for sale?" with one choice per relistable
   listing, the delist on each other shop as the server words it, under "Other shops" (it keeps
   reading the server while a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,

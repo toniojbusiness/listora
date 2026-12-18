@@ -288,7 +288,7 @@ async function assertDeletable(
   if (await hasSale(db, tenant, itemId)) {
     throw new ApiError(
       'invalid_state_transition',
-      "This item sold, so Listora keeps it with its sale and can't delete it. To put it out of sight, tap Archive: that hides it in Listora and changes nothing on your shops.",
+      "This item sold, so Listora keeps it with its sale and can't delete it. It stays with your sold items, and nothing changes on your shops.",
     );
   }
   const working = await inFlightOperationMarketplaces(db, tenant, itemId);

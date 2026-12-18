@@ -174,10 +174,10 @@ final class ListingFlowModel {
             return "Add a title."
         }
         if needsCategory {
-            return "Choose a \(current?.name ?? "marketplace") category."
+            return "Choose a \(current?.name ?? "shop") category."
         }
         if let titleLimit, titleCount > titleLimit {
-            return "The title is \(titleCount) characters; \(current?.name ?? "the marketplace") allows \(titleLimit)."
+            return "The title is \(titleCount) characters; \(current?.name ?? "the shop") allows \(titleLimit)."
         }
         guard let priceCents, priceCents > 0 else { return "Enter a price above $0." }
         return nil

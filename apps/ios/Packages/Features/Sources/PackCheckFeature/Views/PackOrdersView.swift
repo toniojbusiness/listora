@@ -79,7 +79,7 @@ struct PackOrdersView: View {
                 if model.readingLabels > 0 {
                     Banner(
                         "Reading shipping labels",
-                        message: "Your \(ThisDevice.name) is reading \(readingCount) from the marketplaces. "
+                        message: "Your \(ThisDevice.name) is reading \(readingCount) from your shops. "
                             + "It only reads; nothing changes there.",
                         tone: .inProgress,
                     )
@@ -293,7 +293,7 @@ enum MarketplaceName {
         case .poshmark: "Poshmark"
         case .mercari: "Mercari"
         case .vinted: "Vinted"
-        case nil: marketplace.value2 ?? "the marketplace"
+        case nil: marketplace.value2 ?? "the shop"
         }
     }
 }
