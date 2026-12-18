@@ -88,6 +88,8 @@
 .items-item-photos {
   position: sticky;
   top: var(--spacingMd);
+  display: grid;
+  gap: var(--spacingSm);
   min-width: 0;
 }
 
@@ -186,6 +188,52 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Edit photos: one photo to a row, its place, and under it what can be done with it. */
+.items-photo-edits {
+  display: grid;
+  gap: var(--spacingSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items-photo-edits[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.items-photo-edit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spacingXs) var(--spacingSm);
+  align-items: center;
+  padding-bottom: var(--spacingSm);
+  border-bottom: 1px solid var(--separator);
+}
+
+.items-photo-edit:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.items-photo-edit-photo {
+  display: grid;
+  grid-row: span 2;
+  align-self: start;
+}
+
+.items-photo-edit-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+  align-items: center;
+}
+
+.items-photo-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
 }
 
 /* The marketplaces an item is on. */
