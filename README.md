@@ -184,7 +184,7 @@ do not run CI, so one commit never runs twice. Its jobs:
 | `Backend lint (Linux)`                            | Linux              | Always                                                             |
 | `Backend static checks (Linux)`                   | Linux              | Always                                                             |
 | `Backend unit tests (Linux)`                      | Linux              | Always                                                             |
-| `Backend integration tests (Linux, shard N of 4)` | Linux, four jobs   | Always                                                             |
+| `Backend integration tests (Linux, shard N of 4)` | Linux, four shards | Always                                                             |
 | `Backend check (Linux)`                           | Linux              | Always; passes when every backend job passed                       |
 | `Server checks (tree <tree> on <commit>)`         | Linux              | Always; passes when every server check passed, and names its files |
 | `Web app (Linux)`                                 | Linux              | Every push to `main`; a pull request only when a web input changed |
