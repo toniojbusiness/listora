@@ -222,7 +222,7 @@ final class LinkAccountsUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [copied], timeout: 5), .completed, copyCode.label)
     }
 
-    /// Settings > Notifications: "Ask before delisting", saved on the server.
+    /// Settings > Notifications: "Ask before ending listings", saved on the server.
     func testSavesAskBeforeDelistingOnTheServer() throws {
         let server = try StubAPIServer()
         try server.start()

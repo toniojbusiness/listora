@@ -94,7 +94,7 @@ struct ListingRefreshSettingsView: View {
         Text(
             "A listing that hasn't sold is refreshed so it shows as new again: shared to your "
                 + "followers on Poshmark, and saved unchanged on Mercari. eBay listings aren't "
-                + "refreshed. Refreshes stay within each marketplace's pace, and an item can have "
+                + "refreshed. Refreshes stay within each shop's pace, and an item can have "
                 + "its own setting on its screen.",
         )
         .font(Typography.footnote)
@@ -106,14 +106,14 @@ struct ListingRefreshSettingsView: View {
     /// on knowing it resets the listing's likes.
     private var depopRelistCard: some View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
-            Toggle("Relist on Depop", isOn: relistBinding)
+            Toggle("Post again on Depop", isOn: relistBinding)
                 .font(Typography.body)
                 .tint(Palette.brand.color)
                 .accessibilityIdentifier("refreshSettings.depopRelist")
             Text(
-                "Depop only shows a listing as new when it's relisted. Listora posts a fresh copy "
+                "Depop only shows a listing as new when it's posted again. Listora posts a fresh copy "
                     + "with the same photos, text, and price, checks it's live, then deletes the old "
-                    + "one. Relisting resets the listing's likes and saves. Listings with an offer "
+                    + "one. Posting again resets the listing's likes and saves. Listings with an offer "
                     + "waiting are skipped.",
             )
             .font(Typography.footnote)
@@ -122,15 +122,15 @@ struct ListingRefreshSettingsView: View {
         }
         .cardStyle(.flat)
         .confirmationDialog(
-            "Relist Depop listings to refresh them?",
+            "Post Depop listings again to refresh them?",
             isPresented: $isConfirmingRelist,
             titleVisibility: .visible,
         ) {
-            Button("Relist on Depop") { model.relistOnDepop = true }
+            Button("Post again on Depop") { model.relistOnDepop = true }
                 .accessibilityIdentifier("refreshSettings.depopRelist.confirm")
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Each relisted listing starts again with no likes or saves.")
+            Text("Each listing posted again starts with no likes or saves.")
         }
     }
 

@@ -145,7 +145,7 @@ struct MarketplaceProfitSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
-            SectionHeader("By marketplace", subtitle: "Your own totals on each marketplace you sold on.")
+            SectionHeader("By shop", subtitle: "Your own totals on each shop you sold on.")
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 if rows.isEmpty {
                     Text("No sales in this period yet.")

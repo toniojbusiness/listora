@@ -10,7 +10,7 @@ import TodayFeature
 extension AppDependencies {
     /// The sync of the linked marketplaces (docs/features/sync.md): it names the work the phone
     /// runs and runs the reads Listora hands it at once; Today and Sales get Sync now and their
-    /// pull to refresh, Link accounts each marketplace's "Last synced".
+    /// pull to refresh, Link accounts each marketplace's "Last checked".
     static func makeSync(
         _ apiClient: APIClient,
         _ accessTokens: AccessTokenStore,

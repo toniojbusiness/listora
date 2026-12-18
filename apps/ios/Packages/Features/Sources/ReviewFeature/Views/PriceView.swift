@@ -119,7 +119,7 @@ struct PriceView: View {
         VStack(alignment: .leading, spacing: Spacing.sm) {
             if presentation.floors.isEmpty {
                 SectionHeader("Don't sell below")
-                Text("Add what you paid to see the lowest price that covers it on each marketplace.")
+                Text("Add what you paid to see the lowest price that covers it on each shop.")
                     .font(Typography.callout)
                     .foregroundStyle(Palette.textSecondary)
                     .cardStyle(.flat)

@@ -12,7 +12,7 @@ extension SettingsView {
                 if screens.linkAccounts != nil {
                     NavigationLink(value: SettingsDestination.linkAccounts) {
                         ListRow(
-                            "Linked marketplaces",
+                            "Linked shops",
                             subtitle: marketplacesSummary?.text ?? "Poshmark, Mercari, Depop, and eBay",
                             systemImage: "person.badge.key",
                         ) {
@@ -27,7 +27,7 @@ extension SettingsView {
                 if screens.marketplaces != nil {
                     NavigationLink(value: SettingsDestination.marketplaces) {
                         ListRow(
-                            "How Listora connects",
+                            "How Listora works with each shop",
                             subtitle: "Connect eBay, and check each marketplace's connection.",
                             systemImage: "link",
                         )
@@ -38,7 +38,7 @@ extension SettingsView {
                     NavigationLink(value: SettingsDestination.imports) {
                         ListRow(
                             "Import your listings",
-                            subtitle: "Bring in what you already have for sale on your marketplaces.",
+                            subtitle: "Bring in what you already have for sale on your shops.",
                             systemImage: "square.and.arrow.down",
                         )
                     }
@@ -48,7 +48,7 @@ extension SettingsView {
                     NavigationLink(value: SettingsDestination.listingRefresh) {
                         ListRow(
                             "Listing refresh",
-                            subtitle: "Keep listings that haven't sold fresh on each marketplace",
+                            subtitle: "Keep listings that haven't sold fresh on each shop",
                             systemImage: "arrow.clockwise",
                         ) {
                             if features?.isTestingEverywhere(.listingRefresh) == true {

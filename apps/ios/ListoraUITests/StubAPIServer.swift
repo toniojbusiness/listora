@@ -30,7 +30,7 @@ final class StubAPIServer: @unchecked Sendable {
     /// then how many times that check was read.
     private var depopRechecks: Int?
     private var todayState = TodayState.busy
-    /// "Ask before delisting", as the last `PUT /v1/sale-emails/settings` saved it.
+    /// "Ask before ending listings", as the last `PUT /v1/sale-emails/settings` saved it.
     var askBeforeDelist = false
     /// The names `GET /v1/account/profile` answers, as the last `PUT` saved them.
     var profileNames: [String: String] = [:]

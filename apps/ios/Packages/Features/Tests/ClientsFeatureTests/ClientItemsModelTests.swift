@@ -72,7 +72,7 @@ struct ClientItemsModelTests {
         let model = ClientItemsModel(filter: .unsorted, service: service)
         service.itemsFailure = FakeClientsService.offline
         await model.load()
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
         service.itemsFailure = nil
         await model.load()
         #expect(model.items.count == 1)
@@ -198,7 +198,7 @@ struct ClientItemsModelTests {
         let model = EveryoneModel(directory: directory, service: service)
         service.itemsFailure = FakeClientsService.offline
         await model.load()
-        #expect(model.failure == "Can't reach Listora. Check your connection.")
+        #expect(model.failure == "Can't reach Listora. Check that you are online.")
         #expect(model.groups.map(\.items.count) == [0, 0])
         service.itemsFailure = nil
         await model.load()

@@ -39,7 +39,7 @@ struct AgreementViewerModelTests {
         let viewer = viewer([AgreementSample.photo(), AgreementSample.photo()])
         service.fileFailure = FakeClientsService.offline
         await viewer.load()
-        #expect(viewer.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(viewer.phase == .failed(message: "Can't reach Listora. Check that you are online."))
         #expect(viewer.sheets.isEmpty)
         service.fileFailure = nil
         await viewer.load()

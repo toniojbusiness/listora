@@ -69,7 +69,7 @@ struct ClientDirectoryModelTests {
         service.directoryFailure = FakeClientsService.offline
         let model = ClientDirectoryModel(service: service)
         await model.refresh()
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
         #expect(model.entries.isEmpty)
 
         service.directoryFailure = nil

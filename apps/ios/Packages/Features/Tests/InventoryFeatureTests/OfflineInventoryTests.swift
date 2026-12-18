@@ -78,7 +78,7 @@ struct OfflineInventoryTests {
 
         #expect(offline.items.isEmpty)
         #expect(offline.savedCopy == nil)
-        #expect(offline.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(offline.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 
     @Test
@@ -107,7 +107,7 @@ struct OfflineInventoryTests {
         await model.load()
 
         #expect(await model.canStartChange() == false)
-        #expect(model.notice == "Posting to a marketplace needs the internet. Try again once you're back online.")
+        #expect(model.notice == "Posting to a shop needs the internet. Try again once you're back online.")
 
         // Back online the item is read again first, and the change starts on what the server has.
         model.notice = nil

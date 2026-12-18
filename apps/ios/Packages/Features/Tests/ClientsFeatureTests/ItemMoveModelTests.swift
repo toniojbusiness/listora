@@ -144,7 +144,7 @@ struct ItemMoveModelTests {
         model.destination = .client(jane.id)
         service.moveFailure = (2, FakeClientsService.offline)
         #expect(await model.move() == nil)
-        #expect(model.failure == "200 moved, 50 still to go. Can't reach Listora. Check your connection.")
+        #expect(model.failure == "200 moved, 50 still to go. Can't reach Listora. Check that you are online.")
         #expect(model.items.count == 50)
         #expect(directory.unsortedItemCount == 50)
 
@@ -165,7 +165,7 @@ struct ItemMoveModelTests {
         model.destination = .client(jane.id)
         service.moveFailure = (1, FakeClientsService.offline)
         #expect(await model.move() == nil)
-        #expect(model.failure == "Can't reach Listora. Check your connection.")
+        #expect(model.failure == "Can't reach Listora. Check that you are online.")
         #expect(model.items.count == 1)
         #expect(directory.itemsRevision == 0)
     }

@@ -244,7 +244,7 @@ final class ListingFlowModel {
             id: id,
             name: name,
             detail: assisted
-                ? "Assisted - Listora makes a task with everything to copy; you post it in the \(name) app."
+                ? "By hand: Listora makes a task with everything to copy, and you post it in the \(name) app."
                 : connection?.mode.value1 == .automation
                 ? "Listora posts it for you in your linked \(name) account"
                 : "Listora posts it for you through \(name)",

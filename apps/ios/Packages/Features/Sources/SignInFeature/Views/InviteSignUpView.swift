@@ -87,7 +87,7 @@ struct InviteSignUpView: View {
             }
             if let verification = model.verification {
                 Banner(
-                    "Verify your email first",
+                    "Confirm your email first",
                     message: verification,
                     tone: .actionNeeded,
                     systemImage: "envelope.badge",

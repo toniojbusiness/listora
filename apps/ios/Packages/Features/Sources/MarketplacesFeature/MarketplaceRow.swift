@@ -129,7 +129,7 @@ public struct MarketplaceRow: Identifiable, Equatable, Sendable {
     public var modeLabel: String? {
         switch mode {
         case .api: "API"
-        case .automation: "Automation"
+        case .automation: "Listora does it"
         case .assisted: "Assisted"
         case .other: nil
         }

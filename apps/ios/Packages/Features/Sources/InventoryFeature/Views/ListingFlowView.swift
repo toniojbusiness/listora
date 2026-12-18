@@ -37,7 +37,7 @@ struct ListingFlowView: View {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 SectionHeader(
                     "Where to list",
-                    subtitle: "You review each marketplace's version of the listing before it goes live.",
+                    subtitle: "You review each shop's version of the listing before it goes up for sale.",
                 )
                 if model.isPreparing, model.choices.isEmpty {
                     ForEach(0 ..< 4, id: \.self) { _ in
@@ -118,7 +118,7 @@ struct ListingFlowView: View {
                 )
                 if let categories = model.categories {
                     CategoryRow(
-                        marketplace: model.current?.name ?? "the marketplace",
+                        marketplace: model.current?.name ?? "the shop",
                         category: model.category,
                         categories: categories,
                         onChoose: model.chooseCategory,

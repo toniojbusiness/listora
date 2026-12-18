@@ -152,7 +152,7 @@ struct ReviewFormView: View {
         if !model.copies.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 SectionHeader(
-                    "On each marketplace",
+                    "On each shop",
                     subtitle: "Listora wrote a title and description for each one. Tap one to change it.",
                 )
                 VStack(spacing: 0) {
@@ -231,8 +231,8 @@ struct ReviewFormView: View {
         } else if model.marketplaceQuestions > 0 {
             Label(
                 model.marketplaceQuestions == 1
-                    ? "Pick the marketplace detail above to continue."
-                    : "Pick the \(model.marketplaceQuestions) marketplace details above to continue.",
+                    ? "Pick the shop detail above to continue."
+                    : "Pick the \(model.marketplaceQuestions) shop details above to continue.",
                 systemImage: "exclamationmark.triangle.fill",
             )
             .font(Typography.smallEmphasis)

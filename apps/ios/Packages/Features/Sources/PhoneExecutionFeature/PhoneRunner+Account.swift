@@ -8,7 +8,8 @@ import Foundation
 extension PhoneRunner {
     /// How many times linking tries to register the device while Listora can't be reached.
     static let registrationAttempts = 3
-    static let runtimeProblem = "Listora couldn't start its marketplace runner on this \(ThisDevice.name)."
+    static let runtimeProblem =
+        "Listora couldn't start working on your shops on this \(ThisDevice.name). Close the app and open it again."
 
     /// Whether Listora knows this device for the account signed in now.
     var isRegistered: Bool {

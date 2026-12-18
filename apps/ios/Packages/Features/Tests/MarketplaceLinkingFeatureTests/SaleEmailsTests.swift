@@ -6,7 +6,7 @@ import Testing
 @testable import MarketplaceLinkingFeature
 
 /// The sale emails section: the server's forwarding setup as the contract sends it, and the
-/// "Ask before delisting" switch, which always shows what the server saved.
+/// "Ask before ending listings" switch, which always shows what the server saved.
 @MainActor
 struct SaleEmailsTests {
     private actor FakeSaleEmails: SaleEmailsService {

@@ -11,7 +11,7 @@ public enum NeedsInternet {
     }
 
     /// Listing, relisting, ending, or changing a listing on a marketplace.
-    public static let posting = message(for: "Posting to a marketplace")
+    public static let posting = message(for: "Posting to a shop")
     /// Marking a client's statement paid, or undoing it.
     public static let markingPaid = message(for: "Marking a statement paid")
     /// Anything else that saves a change on the server.

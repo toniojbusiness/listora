@@ -26,7 +26,7 @@ struct MarketplacePrefillSection: View {
         if !marketplaces.isEmpty {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 SectionHeader(
-                    "On each marketplace's form",
+                    "On each shop's form",
                     subtitle: model.marketplaceQuestions > 0
                         ? "Listora filled in the rest. Pick one where it isn't sure."
                         : "Listora fills these in where it lists for you. Tap one to change it.",
