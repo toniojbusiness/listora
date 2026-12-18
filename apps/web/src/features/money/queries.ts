@@ -227,6 +227,22 @@ export function useMoneyActions() {
       await readAgain(queryClient);
     },
 
+    /** Changes a supplies purchase she opened, under the log's category (`replaceExpense`). */
+    async changeSupply(expenseId: string, purchase: SupplyPurchase): Promise<void> {
+      unwrap(
+        await api.PUT('/v1/expenses/{expenseId}', {
+          params: { path: { expenseId } },
+          body: {
+            incurredOn: purchase.incurredOn,
+            category: purchase.category,
+            amount: purchase.amount,
+            ...(purchase.description === undefined ? {} : { description: purchase.description }),
+          },
+        }),
+      );
+      await readAgain(queryClient);
+    },
+
     /** Removes a supplies purchase recorded by mistake (`deleteExpense`). */
     async deleteSupply(expenseId: string): Promise<void> {
       unwrap(
