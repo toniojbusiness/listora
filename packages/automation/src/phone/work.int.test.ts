@@ -461,6 +461,49 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     expect(await work()).toEqual([]);
   });
 
+  it('keeps what the script saw with the run of a post Depop kept changing: the failed post has a Retry, and the record says what the form showed', async () => {
+    // 2026-12-18: five posts on a seller's device ended so, and the record held neither the
+    // category Listora picked nor what Depop's Category box showed instead.
+    await runPhone();
+    const listingId = await newListing();
+    site.inject({ action: 'form', fault: { type: 'photo_fill', again: 5 } });
+    const create = await enqueue(listingId, 'create');
+    await step(create);
+    await runPhone();
+
+    expect(await operation(create.id)).toMatchObject({
+      status: 'failed',
+      error_code: 'form_not_kept',
+    });
+    const run = await db
+      .selectFrom('automation_run')
+      .select(['outcome', 'failed_step', 'steps'])
+      .where('operation_id', '=', create.id)
+      .where('script', '=', 'create')
+      .executeTakeFirstOrThrow();
+    // The script ran to its end and gave its answer: no stopped step, and its last step holds
+    // what it saw, Depop's own labels only.
+    expect(run).toMatchObject({ outcome: 'succeeded', failed_step: null });
+    const steps = run.steps as { name: string; seen?: { category: string[]; looks: unknown[] } }[];
+    expect(steps.map((entry) => entry.name)).toEqual(['get the photos', 'fill in the listing']);
+    expect(steps[0]).not.toHaveProperty('seen');
+    expect(steps[1]?.seen?.category).toHaveLength(3);
+    expect(steps[1]?.seen?.looks).toHaveLength(3);
+    expect(steps[1]?.seen?.looks[0]).toMatchObject({
+      fill: 1,
+      changed: ['category'],
+      box: 'T-shirts',
+      set: true,
+      menu: 'No option',
+      itemInfoAdded: true,
+    });
+    // None of the listing's own words is kept with it.
+    expect(JSON.stringify(run.steps)).not.toContain('Trucker');
+    // Nothing reached Depop, and nothing of the notes reached the operation.
+    expect(site.drafts()).toBe(0);
+    expect(JSON.stringify(await operation(create.id))).not.toContain('T-shirts');
+  });
+
   it('never hands the phone a write for a read-only shop, even mid-run, and still runs its reads', async () => {
     await runPhone();
     const readOnly = () =>

@@ -404,7 +404,12 @@ describe('the server reads what a script saw when it gave up, for the run only',
       idempotencyKey: 'key-1',
       attempt: 1,
       desired: { status: 'active' },
-      listing: { listingId: 'listing-1', externalListingId: null, externalSku: 'TO1', externalUrl: null },
+      listing: {
+        listingId: 'listing-1',
+        externalListingId: null,
+        externalSku: 'TO1',
+        externalUrl: null,
+      },
       payload: null,
     },
   } as const;

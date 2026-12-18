@@ -40,6 +40,15 @@ typed value, or buyer's name or address is in any of them.
   (`automation_run.steps`, from `ScriptResult.stepMs`), on the runner and on the phone, whose
   runtime reports them with its answer. A phone runtime older than step timings sends none, and
   the steps show without times.
+- **What a script saw when it gave up.** A script that runs to its end and refuses the change can
+  say what it saw on the page (`ScriptSeen`, `adapter/script-call.ts`): the marketplace's own
+  labels and the state of its page, never the seller's text, a price, or a name. The run keeps
+  it on its last step (`automation_run.steps`, the step's `seen`), from the runner and from the
+  phone's answer, where notes over 6,000 characters or not an object are left out and the answer
+  still stands. It goes nowhere else: not into the operation's outcome, and not to the seller.
+  Depop's posts use it ([depop-automation.md](depop-automation.md#filling-the-form)): a post
+  that ends as "Depop kept changing the category ..." keeps the category Listora picked and
+  what Depop's Category box showed at each look.
 - **Item and operation timelines** show the item's or the operation's records only, in the
   seller's account. An account's timeline, optionally for one marketplace, also shows every sale
   check, every sign-in check, and every order.
@@ -138,7 +147,8 @@ their actions read "(unlinked account)" and an item that went with it "Item remo
 unlinked account" ([privacy.md](privacy.md#unlinking-a-marketplace)); the seller's timelines
 never show them; `sale-why` explains a sale;
 `sale-checks` lists every automation connection's health and the latest checks (`--json` for
-all of them). In AWS, `scripts/admin-remote.sh <env> [--profile <name>] -- <command>` runs the
+all of them). A browser session's entry lists its steps with their times and, under the step
+where its script gave up, what the script saw (`saw {...}`; in `--json`, the step's `seen`). In AWS, `scripts/admin-remote.sh <env> [--profile <name>] -- <command>` runs the
 same CLI (which the application image carries) as a one-off task with the migration task's
 database access and prints its output; for
 example `scripts/admin-remote.sh personal --profile prequal-main -- sale-checks`. CloudWatch Logs
@@ -155,7 +165,8 @@ and the health rules run locally against them; tests never contact a marketplace
 
 Migration `20261027011100_sale_check_health`:
 
-- `automation_run.steps`: the steps of a browser session, in order, with their times.
+- `automation_run.steps`: the steps of a browser session, in order, with their times; the last
+  step also holds what the script saw when it gave up on the change (`seen`), when it said.
 - `sale_check_run`: one sale check or history read: kind, reason, host, start and finish,
   outcome, the window it read from, counts, sale times, the orders it read (bounded, no buyer
   data), error code and message, and its browser session. Deleted with its connection or account,

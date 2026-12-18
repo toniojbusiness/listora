@@ -24,7 +24,12 @@ describe("a browser session's steps, read from its run", () => {
   it('reads a run without steps, a step without a time, and leaves out anything else', () => {
     expect(runSteps(null)).toEqual([]);
     expect(
-      runSteps([{ name: 'open the listing', ms: null }, 'post', { ms: 4 }, { name: 'post', seen: 'x' }]),
+      runSteps([
+        { name: 'open the listing', ms: null },
+        'post',
+        { ms: 4 },
+        { name: 'post', seen: 'x' },
+      ]),
     ).toEqual([
       { name: 'open the listing', durationMs: null },
       { name: 'post', durationMs: null },

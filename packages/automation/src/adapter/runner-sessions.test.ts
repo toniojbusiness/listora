@@ -37,9 +37,9 @@ describe("a run's steps, as its record keeps them", () => {
       plain,
     );
     expect(runSteps(ran({ type: 'applied', seen }))).toEqual(plain);
-    expect(runSteps(ran({ type: 'rejected', code: 'x', message: 'No.', seen: 'Trousers' }))).toEqual(
-      plain,
-    );
+    expect(
+      runSteps(ran({ type: 'rejected', code: 'x', message: 'No.', seen: 'Trousers' })),
+    ).toEqual(plain);
     expect(runSteps(ran(null))).toEqual(plain);
     // A run that stopped has its failure, never notes.
     expect(
