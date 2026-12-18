@@ -41,6 +41,10 @@ final class ItemEditModel: Identifiable {
     private(set) var isSaving = false
     /// Why the last Save did not go through, safe to show.
     private(set) var failure: String?
+    /// The editor of the haul the item is part of, while it is open ("Edit haul").
+    var editingHaul: HaulEditModel?
+    /// A change to the item's haul reached the server while the sheet was open.
+    private(set) var haulChanged = false
 
     private let service: any ReviewService
     private let photoService: any ItemPhotoEditing
@@ -90,6 +94,35 @@ final class ItemEditModel: Identifiable {
             named: kind.rawValue,
             to: value.map { ItemMeasurement(name: kind.rawValue, value: $0, unit: unit) },
         )
+    }
+
+    // MARK: The haul
+
+    /// Opens the editor of the haul the item is part of; nothing for an item in none.
+    func beginEditingHaul() {
+        commitEditing()
+        guard let haul = item?.haul else { return }
+        editingHaul = HaulEditModel(haul: haul, service: service)
+    }
+
+    /// Closes the haul's editor. Once the haul was saved, the item is read again for its new
+    /// share and version: what she has not touched here follows the haul, and what she changed
+    /// here and has not saved stays as she left it.
+    func finishEditingHaul(saved: Bool) async {
+        editingHaul = nil
+        guard saved else { return }
+        haulChanged = true
+        guard let before = item, let after = try? await service.item(id: itemID) else { return }
+        if source == before.details.purchaseSource {
+            purchaseSource = after.details.purchaseSource ?? ""
+        }
+        if boughtOn == before.details.purchaseDate {
+            purchaseDate = after.details.purchaseDate.flatMap(ReviewFlowModel.date(fromDay:))
+        }
+        if costCents.map(Int64.init) == before.details.cost?.amountCents {
+            costCents = after.details.cost.map { Int($0.amountCents) }
+        }
+        item = after
     }
 
     // MARK: What the screen says

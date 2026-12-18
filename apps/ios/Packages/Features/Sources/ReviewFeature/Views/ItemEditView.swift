@@ -6,7 +6,8 @@ import SwiftUI
 /// and flaws, its measurements, its list price, its cost, and where it was bought, each changed
 /// in place as on the review. Save sends what changed; Cancel leaves the item as it was. While
 /// the item is for sale on a shop, the screen says that the change is Listora's only. Its photos
-/// are moved and removed at once (``ItemPhotosSection``), so after one the way out reads Done.
+/// are moved and removed at once (``ItemPhotosSection``), and so is the haul it is part of
+/// ("Edit haul", ``HaulEditView``), so after one of those the way out reads Done.
 struct ItemEditView: View {
     @State private var model: ItemEditModel
     /// Runs when the sheet closes: true once a change was saved.
@@ -25,8 +26,8 @@ struct ItemEditView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        // A photo change is already saved: with nothing else to save, this is Done.
-                        Button(photosChanged && !model.hasChanges ? "Done" : "Cancel") { onFinished(photosChanged) }
+                        // A photo or haul change is already saved: with nothing else to save, this is Done.
+                        Button(savedAtOnce && !model.hasChanges ? "Done" : "Cancel") { onFinished(savedAtOnce) }
                             .disabled(model.isSaving || model.photos?.isWorking == true)
                             .accessibilityIdentifier("itemEdit.cancel")
                     }
@@ -45,13 +46,19 @@ struct ItemEditView: View {
                 }
         }
         .task { await model.load() }
-        // After a photo change the sheet closes by its button, so the item's screen reads it again.
-        .interactiveDismissDisabled(model.isSaving || model.hasChanges || photosChanged)
+        // After a photo or haul change the sheet closes by its button, so the item's screen reads
+        // it again.
+        .interactiveDismissDisabled(model.isSaving || model.hasChanges || savedAtOnce)
+        .sheet(item: Bindable(model).editingHaul) { haul in
+            HaulEditView(model: haul) { saved in
+                Task { await model.finishEditingHaul(saved: saved) }
+            }
+        }
     }
 
-    /// A change to the photos reached the server while the sheet was open.
-    private var photosChanged: Bool {
-        model.photos?.changed == true
+    /// A change to the photos or to the haul reached the server while the sheet was open.
+    private var savedAtOnce: Bool {
+        model.photos?.changed == true || model.haulChanged
     }
 
     @ViewBuilder
@@ -155,6 +162,10 @@ struct ItemEditView: View {
                     .foregroundStyle(Palette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("itemEdit.haulCost")
+                Button("Edit haul", systemImage: "pencil") { model.beginEditingHaul() }
+                    .buttonStyle(.listora(.secondary, size: .compact))
+                    .disabled(model.isSaving)
+                    .accessibilityIdentifier("itemEdit.editHaul")
             } else {
                 PriceField("Cost", minorUnits: $model.costCents, hint: "What you paid for it.")
                     .accessibilityIdentifier("itemEdit.cost")

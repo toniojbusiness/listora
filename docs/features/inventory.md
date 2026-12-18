@@ -125,9 +125,20 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   A change here is Listora's only: while the item is for sale on a shop the form says that its
   listings keep the title, text, and price they have there, and that a shop's price is changed
   on that shop's card. The cost and the day of an item in a haul are the haul's and have no
-  field. A price to stop at that is above the list price (set too high, or left behind by a
-  lowered list price) is said under its field and Save stays off, since the server refuses it.
-  A draft has no Edit: it is reviewed.
+  field: the form has **Edit haul** instead (below). A price to stop at that is above the list
+  price (set too high, or left behind by a lowered list price) is said under its field and Save
+  stays off, since the server refuses it. A draft has no Edit: it is reviewed.
+
+  **Its haul** (`HaulEditView`, `HaulEditModel`): for an item that is part of a haul, "Edit
+  haul" opens the haul's total, how many items it had, and the day and the place it was bought,
+  filled in as they are, with "$1.67 each" under the count as she types. It is the haul's own
+  step on the server (`replaceHaul`), so it has its own Save and Cancel, and under the fields it
+  says what Save does: every item of the haul that is in Listora gets its new share as its
+  cost and takes the day and the place, and nothing changes on a shop. A count under the items
+  already in Listora, an empty count, and an empty total are said before Save. Once it is
+  saved, Edit reads the item again for its new share and version: what she has not touched on
+  the item follows the haul, what she changed there and has not saved stays, and the way out
+  reads "Done" ([hauls.md](hauls.md)).
 
   **Its photos** lead the form (`ItemPhotosSection`, `ItemPhotosModel`, `ItemPhotoEditing`): a
   tap on one opens its choices, "Make cover", "Move earlier", "Move later", and "Remove photo".
