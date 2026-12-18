@@ -239,8 +239,9 @@ struct ItemDetailView: View {
     private func saleBanners(of item: Item) -> some View {
         if let prompt = item.relistPrompt, environment.saleScreens != nil {
             Banner(
-                "The sale was \(prompt.saleStatus.value1 == .returned ? "returned" : "canceled"). Relist it?",
-                message: "Listora relists only where you choose.",
+                "The sale was \(prompt.saleStatus.value1 == .returned ? "returned" : "canceled"). "
+                    + "Put it back for sale?",
+                message: "Listora puts it back for sale only where you choose.",
                 tone: .actionNeeded,
                 action: .init("Choose", identifier: "item.relistPrompt.open") {
                     openSale = SaleLink(id: prompt.saleId)

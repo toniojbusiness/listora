@@ -79,7 +79,7 @@ struct ListingFlowView: View {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 if let problem = model.problem {
                     Banner(
-                        "\(model.current?.name ?? "The marketplace") won't take it like this yet",
+                        "\(model.current?.name ?? "The shop") won't take it like this yet",
                         message: problem,
                         tone: .failed,
                         identifier: "listing.problem",
@@ -114,7 +114,7 @@ struct ListingFlowView: View {
                 PriceField(
                     "Price",
                     minorUnits: $model.priceCents,
-                    hint: "What buyers pay on \(model.current?.name ?? "the marketplace").",
+                    hint: "What buyers pay on \(model.current?.name ?? "the shop").",
                 )
                 if let categories = model.categories {
                     CategoryRow(

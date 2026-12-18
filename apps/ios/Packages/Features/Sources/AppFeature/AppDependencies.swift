@@ -148,7 +148,7 @@ public struct AppDependencies {
         _ launchOptions: DebugLaunchOptions,
     ) -> AddItemEnvironment {
         let review = shared.review
-        return AddItemEnvironment(
+        let addItem = AddItemEnvironment(
             dataDirectory: dataDirectory, apiClient: session.apiClient, accessTokens: session.accessTokens,
             tagReader: tagReader, signalReader: VisionPhotoSignalReader(), meter: shared.meter,
             reviewDestination: { request, onFinished in AnyView(review.flow(for: request, onFinished: onFinished)) },
@@ -158,6 +158,11 @@ public struct AppDependencies {
             transcriber: transcriber(for: launchOptions),
             scanHasNoSignal: launchOptions.scanHasNoSignal,
         )
+        // Edit on a saved item adds photos with the Add screen's camera, library, and upload.
+        review.photoAdder = PhotoAdding { [addItem] itemID, room, onFinished in
+            AnyView(addItem.savedItemPhotos(itemID: itemID, room: room, onFinished: onFinished))
+        }
+        return addItem
     }
 
     /// Marketplaces: each connection's health, and where its automated steps run.

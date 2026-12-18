@@ -137,7 +137,19 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   first with the typed word ([removals.md](removals.md)) and says that a listing already on a
   shop keeps the photos it has there, which is so: a listing takes the item's photos only when
   it is posted, changed, or put back for sale. The item's only photo has no choices: an item
-  keeps at least one. Adding a photo to a saved item is not here yet.
+  keeps at least one.
+
+  **Add photos**, under them, opens the Add screen's own sheet for a saved item
+  (`AddItemEnvironment.savedItemPhotos`, handed to the review feature as `PhotoAdding`, since a
+  feature never imports another): the camera or the library, each photo prepared as the Add
+  screen prepares one (2048 px, JPEG, no location), then added to the item after the photos it
+  has (`createUploadSession`, the bytes to its target, `addItemPhoto`), one after another, with
+  its progress in the sheet (`SavedItemPhotosModel`, `SavedItemPhotoUploader`). A photo that did
+  not go through says why, and "Try again" sends it under the keys it had, so it is never added
+  twice. The sheet takes no more than the item has room for (24 photos in all) and closes by
+  Done; Edit then reads the item's photos again, and for a short while more until the new ones
+  are ready to show. It adds to the item in Listora only: a listing already on a shop keeps the
+  photos it has there, and the sheet says so.
 
 - **Item screen**: photos, title, SKU, status, list price; one row per marketplace (eBay, Depop,
   Poshmark, Mercari) with the listing's `statusDisplay`, how Listora works with that marketplace
@@ -157,7 +169,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   refused for its size can be fixed and listed again. A `draft` item (from another device, or an
   earlier install, so not a draft on this iPhone) offers Review item, which opens the review
   flow. A sold item shows its sale (profit, ROI, the
-  delist run), and after a canceled or returned sale, "Relist it?" ([sales.md](sales.md)). Relist
+  delist run), and after a canceled or returned sale, "Put it back for sale?" ([sales.md](sales.md)). Relist
   is offered only while the item is not sold or archived.
 - **List flow**: List opens the marketplace choice, with the row's marketplace selected. eBay is
   offered when the account's eBay connection is usable (its API, or a linked eBay session,
@@ -177,7 +189,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
 - **Assisted listings**: a listing waiting on the seller ("Your turn: list it on Poshmark") has
   "Open task", which opens its task; Retry after a dismissed task makes a new one.
 - **Changes**: Change price, End listing (sold elsewhere, or no longer available), Relist, and
-  Check status each queue one operation. Retry re-queues the failed operation
+  Check the listing each queue one operation. Retry re-queues the failed operation
   (`retryOperation`). Change price warns, without refusing, when the new price is below the
   item's floor on that marketplace (`getItemPricing`), as the price screen does. End listing
   asks first, with the word typed and the reason as its two buttons

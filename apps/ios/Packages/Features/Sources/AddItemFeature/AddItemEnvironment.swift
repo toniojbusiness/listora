@@ -62,6 +62,8 @@ public final class AddItemEnvironment {
     /// Debug builds only: a folder whose JPEGs "Import photos" adds instead of opening the photo
     /// picker, so UI tests import fixture photos (`LISTORA_FIXTURE_PHOTOS`).
     let fixturePhotosDirectory: URL?
+    /// The upload calls, for the photos added to an item that is already saved.
+    let api: UploadAPI
     /// Measures each new item's interaction time, from its first photo to its saved item.
     let meter: InteractionMeter
     /// Opens the review of a draft's item; nil offers no review (previews).
@@ -170,6 +172,7 @@ public final class AddItemEnvironment {
         self.isCameraAvailable = isCameraAvailable || fakeCameraDirectory != nil
         self.fixturePhotosDirectory = fixturePhotosDirectory
         self.fakeCameraDirectory = fakeCameraDirectory
+        self.api = api
         self.tokenChanges = tokenChanges
         do {
             let store = try DraftStore(database: DraftDatabase(directory: dataDirectory))
@@ -222,6 +225,21 @@ public final class AddItemEnvironment {
                 return nil
             }
         }
+    }
+
+    /// "Add photos" for an item that is already saved (its Edit opens it): the camera or the
+    /// library, as here, then each photo added to the item after the ones it has. `room` is how
+    /// many more photos the item can take; `onFinished` hears how many were added, on Done.
+    public func savedItemPhotos(
+        itemID: String,
+        room: Int,
+        onFinished: @escaping @MainActor (Int) -> Void,
+    ) -> some View {
+        SavedItemPhotosView(
+            model: SavedItemPhotosModel(itemID: itemID, room: room, adder: SavedItemPhotoUploader(api: api)),
+            environment: self,
+            onFinished: onFinished,
+        )
     }
 
     /// A camera for one capture session.

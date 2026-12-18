@@ -23,14 +23,46 @@ final class ItemPhotosModel {
     /// The question before a photo is removed, until she answers it.
     var asking: RemovalConfirmation?
 
+    /// The most photos an item can have, as the server counts them.
+    static let most = 24
+
     private let service: any ItemPhotoEditing
+    /// The wait between two reads while a new photo is still being made ready.
+    private let pause: @Sendable () async -> Void
     /// The photo ``asking`` is about.
     private var toRemove: String?
 
-    init(itemID: String, photos: [Photo], service: any ItemPhotoEditing) {
+    init(
+        itemID: String,
+        photos: [Photo],
+        service: any ItemPhotoEditing,
+        pause: @escaping @Sendable () async -> Void = { try? await Task.sleep(for: .milliseconds(1500)) },
+    ) {
         self.itemID = itemID
         self.photos = photos
         self.service = service
+        self.pause = pause
+    }
+
+    /// How many more photos the item can take.
+    var room: Int {
+        max(Self.most - photos.count, 0)
+    }
+
+    /// Reads the item's photos again after some were added, and for a short while more until
+    /// the new ones are ready to show: a photo just added has no picture to show yet.
+    func photosWereAdded() async {
+        changed = true
+        for attempt in 0 ..< 8 {
+            if attempt > 0 {
+                await pause()
+            }
+            guard let read = try? await service.photos(itemID: itemID) else { return }
+            photos = read
+            if !read.contains(where: { $0.status == .processing }) {
+                return
+            }
+        }
     }
 
     /// An item keeps at least one photo: the last one cannot be removed.

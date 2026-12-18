@@ -19,7 +19,6 @@ export const APP_NAMES = [
   'Relist all',
   'Mark as sold',
   'End listing',
-  'Archive',
   'Delete',
   'Done',
   'Dismiss task',

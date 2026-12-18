@@ -30,6 +30,7 @@ waits to be sorted by hand ([Client codes](#client-codes)).
 | `packages/imports/src/sort-existing.ts`                          | The one sort of the items imported before client codes were read       |
 | `packages/imports/src/doubles.ts`, `double-pairs.ts`             | Second copies: the one look, the question, and the seller's answer     |
 | `apps/admin/src/import-doubles.ts`                               | Measuring whether imports made second items of one garment, in counts  |
+| `apps/admin/src/import-ties.ts`                                  | Measuring what ties an imported item to a listing held with no shop id |
 | `apps/api/src/imports/`                                          | The import endpoints                                                   |
 | `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                                |
 | `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen              |
@@ -559,7 +560,7 @@ and what it shows is recorded (`imports/reconcile.ts`).
 - **A sale Listora already has explains a sold read**, and nothing more happens: a sale of the
   item that stands (it sold on another marketplace), or a sale recorded of this very listing
   since a read last confirmed it for sale (an order canceled or returned since, whose listing
-  the marketplace kept as sold; that sale's own "Relist it?" asks the seller).
+  the marketplace kept as sold; that sale's own "Put it back for sale?" asks the seller).
 - **A listing that reads sold with no such sale** is marked
   (`marketplace_listing.sold_unrecorded_at`), and a sale check is asked for at once, so a sale
   the marketplace has a record of (a buyer bought it between the sync's sale check and its read
@@ -797,6 +798,32 @@ where chance gives 3 to 4. Every Depop photo was square and every Poshmark photo
 the ten listings she had joined by her answer all had titles 80% alike with photos the hash did
 not call alike. Hence the near rule's two bars.
 
+### Measuring ties
+
+A listing she posts by hand from Listora's task leaves Listora
+[holding it without its id](#a-listing-listora-holds-without-its-id). What would tie the shop's
+own listing to it is measured too, not guessed:
+`npm run admin -- import-ties --account <account-id> --since <time>` (in AWS,
+`scripts/admin-remote.sh <env> -- import-ties ...`; `apps/admin/src/import-ties.ts`). It reads
+only, in a read-only transaction, and prints kinds, counts, and times: never a title, text,
+price, code, size, or name.
+
+For each shop it sets every listing whose item an import made since then (and she never made)
+against every listing Listora holds there with no shop id, of another item that was there
+first, and counts how many find **exactly one** held listing, **none**, and **more than one**,
+and how many held listings the ones that found exactly one name between them. It does so for
+each tie alone: the very text; the same words with code lines left out, nearly the same words,
+and half the words, each against the held listing's own text, its item's text, and its item's
+title and text; her code against the held listing's item's code and against the code the held
+listing stores; the same price; the same size; the same number of photos; a photo within 6,
+12, 18, and 24 bits; and the listing appearing in an import within an hour, a day, and a week
+of her confirming the task. Then for two ties together (words, price, size, number of photos,
+photos, and time, one of each kind). Before the counts it says what there is to compare at
+all: how many held listings have a text of their own, a price, a size, photo fingerprints,
+and her confirmation, how many of the imported ones have a text kept, and when an import last
+read them. A rule that asks her may use a tie that finds one for most and several for a few; a
+rule that settles by itself needs one that never finds several.
+
 ## Questions
 
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
@@ -941,6 +968,11 @@ marketplace is configured.
   Postgres an account whose imports made a second copy of a skirt, a jacket just outside both
   bars, a coded item, a past sale, and a listing marked as sold by hand, counted per shop with
   both comparisons, printing no word of any listing, reading one account, and writing nothing.
+- Measuring ties (`apps/admin/src/import-ties.int.test.ts`): on Postgres an account that holds
+  three listings with no shop id and two items an import made of the shop's own listings,
+  counted by each tie and by two together (one held listing, none, several), leaving out an
+  item an import made before, one she made, and another account's, and printing no word, code,
+  or price of any listing.
 - Through the API (`apps/api/src/imports/client-codes.int.test.ts`): what a made client's page
   says, the mark that it needs its details, and its statements around the first of the month
   in the seller's time zone, next to a client the seller added.

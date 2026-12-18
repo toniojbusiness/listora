@@ -24,6 +24,9 @@ public final class ReviewEnvironment {
     /// same one, so there is one way to move an item; without it the review offers no move. It
     /// answers nil where the clients' screens are not there.
     public var clientItemSheet: ClientItemSheet?
+    /// "Add photos" for a saved item, in its Edit (the Add Item feature's, from
+    /// `AppDependencies`); without it Edit moves and removes photos but adds none.
+    public var photoAdder: PhotoAdding?
 
     public convenience init(
         apiClient: APIClient,
@@ -83,6 +86,7 @@ public final class ReviewEnvironment {
             model: ItemEditModel(itemID: itemID, service: service, photos: photos),
             onFinished: onFinished,
         )
+        .environment(\.photoAdding, photoAdder)
     }
 
     /// The rapid review of a batch's items (docs/features/batch.md): `onEvent` hears of each saved
@@ -121,11 +125,25 @@ public struct BinPicking: Sendable {
     }
 }
 
+/// The sheet another feature provides (Add Item's, from `AppDependencies`) to add photos to an
+/// item that is already saved: the item, how many more photos it can take, and what to do when
+/// the seller is done, with how many were added.
+public struct PhotoAdding: Sendable {
+    let screen: @MainActor @Sendable (String, Int, @escaping @MainActor @Sendable (Int) -> Void) -> AnyView
+
+    public init(
+        screen: @escaping @MainActor @Sendable (String, Int, @escaping @MainActor @Sendable (Int) -> Void) -> AnyView,
+    ) {
+        self.screen = screen
+    }
+}
+
 /// The item sheet another feature provides (the Clients feature's, from `AppDependencies`), for
 /// an item as the lists name it; nil when there is none to show.
 public typealias ClientItemSheet = @MainActor (Components.Schemas.ItemSummary) -> AnyView?
 
 extension EnvironmentValues {
     @Entry var binPicking: BinPicking?
+    @Entry var photoAdding: PhotoAdding?
     @Entry var clientItemSheet: ClientItemSheet?
 }
