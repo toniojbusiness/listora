@@ -48,6 +48,44 @@ extension Item {
     }
 }
 
+/// After a cancel or return, the question whether to put the item back for sale; once sold, the
+/// sale and the ending of its other listings; and, for a sold item that waits to ship, its place
+/// in the pulling stage: "Ready to pack" once it is off the shelf for its order (so an item
+/// opened by its sticker is marked from its own screen), then "Put it back".
+struct ItemSaleBanners: View {
+    let item: Item
+    let environment: InventoryEnvironment
+    /// The sold item's place in the pulling stage, once the item's screen read it.
+    let pulling: ItemPulling?
+    @Binding var openSale: SaleLink?
+
+    var body: some View {
+        if let prompt = item.relistPrompt, environment.saleScreens != nil {
+            Banner(
+                "The sale was \(prompt.saleStatus.value1 == .returned ? "returned" : "canceled"). "
+                    + "Put it back for sale?",
+                message: "Listora puts it back for sale only where you choose.",
+                tone: .actionNeeded,
+                action: .init("Choose", identifier: "item.relistPrompt.open") {
+                    openSale = SaleLink(id: prompt.saleId)
+                },
+                identifier: "item.relistPrompt",
+            )
+        }
+        if let summary = item.saleSummary {
+            SoldSection(summary: summary, run: item.delistRun) {
+                if environment.saleScreens != nil {
+                    openSale = SaleLink(id: summary.saleId)
+                }
+            }
+        }
+        if item.isSold, let pulling, pulling.isShown() {
+            // Nothing for an item that shipped, and while Pack check is off.
+            pulling.row()
+        }
+    }
+}
+
 /// Where and for how much the item sold, its profit and ROI, and the delist everywhere else.
 struct SoldSection: View {
     let summary: Components.Schemas.ItemSaleSummary

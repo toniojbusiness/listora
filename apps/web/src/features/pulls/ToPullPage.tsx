@@ -1,8 +1,8 @@
 // To pull (docs/features/pack-check.md, "Pulling"): the sold items still on the shelf, by bin in
-// walking order, and marking one pulled by typing the code on its sticker. Every sentence and
-// every count on the page is the server's: what a code means, the day an item sold, how many
-// are left.
-import { useRef, useState, type SubmitEvent } from 'react';
+// walking order, marking one pulled by typing the code on its sticker, and under them the items
+// already pulled, each with "Put it back". Every sentence and every count on the page is the
+// server's: what a code means, the day an item sold, how many are left, how many are pulled.
+import { useRef, useState, type ReactNode, type SubmitEvent } from 'react';
 
 import { problemWords } from '../../api/problem.ts';
 import {
@@ -83,12 +83,12 @@ export function ToPullPage() {
     );
   };
 
-  const undo = (pulled: PullScan): void => {
-    const { item, order } = pulled;
-    if (item === undefined || order === undefined || putBack.isPending) return;
+  /** "Put it back", under the pull just made and on each row of the Pulled list. */
+  const undo = (saleId: string | undefined, itemId: string | undefined): void => {
+    if (saleId === undefined || itemId === undefined || putBack.isPending) return;
     setFailure(undefined);
     putBack.mutate(
-      { saleId: order.saleId, itemId: item.itemId },
+      { saleId, itemId },
       {
         onSuccess: setAnswer,
         onError: (problem) => {
@@ -201,7 +201,7 @@ export function ToPullPage() {
                     icon="undo"
                     loading={putBack.isPending}
                     onClick={() => {
-                      undo(answer);
+                      undo(answer.order?.saleId, answer.item?.itemId);
                     }}
                   >
                     Put it back
@@ -231,8 +231,62 @@ export function ToPullPage() {
             />
           ))
         )}
+        {data.pulledItems.length === 0 ? null : (
+          <Section title="Pulled" detail={data.pulledSummary}>
+            <List label="Pulled">
+              {data.pulledItems.map((entry) => (
+                <PullRow
+                  key={`${entry.saleId} ${entry.item.itemId}`}
+                  entry={entry}
+                  clients={clients.data?.data}
+                  action={
+                    <Button
+                      icon="undo"
+                      disabled={putBack.isPending}
+                      aria-label={`Put it back: ${itemName(entry)}`}
+                      onClick={() => {
+                        undo(entry.saleId, entry.item.itemId);
+                      }}
+                    >
+                      Put it back
+                    </Button>
+                  }
+                />
+              ))}
+            </List>
+          </Section>
+        )}
       </Stack>
     </Page>
+  );
+}
+
+/** One sold item of an order to pack: its photo, its code, its name, and the day it sold. */
+function PullRow({
+  entry,
+  clients,
+  action,
+}: {
+  readonly entry: PullItem;
+  readonly clients: readonly Client[] | undefined;
+  readonly action: ReactNode;
+}) {
+  const { clientCode } = entry.item;
+  return (
+    <ListRow
+      title={itemName(entry)}
+      to={`/items/${entry.item.itemId}`}
+      leading={<Thumbnail src={entry.item.thumbnailUrl} />}
+      {...(clientCode === undefined
+        ? {}
+        : { above: <CodeChip code={clientCode} color={codeColor(clientCode, clients)} /> })}
+      subtitle={
+        entry.orderItems > 1
+          ? `${entry.sold}. ${String(entry.orderPulled)} of ${String(entry.orderItems)} items of its order pulled.`
+          : entry.sold
+      }
+      trailing={action}
+    />
   );
 }
 
@@ -250,37 +304,24 @@ function BinSection({
   return (
     <Section title={bin.title} {...(bin.label === undefined ? {} : { detail: bin.label })}>
       <List label={bin.title}>
-        {bin.items.map((entry) => {
-          const name = itemName(entry);
-          const { clientCode } = entry.item;
-          return (
-            <ListRow
-              key={`${entry.saleId} ${entry.item.itemId}`}
-              title={name}
-              to={`/items/${entry.item.itemId}`}
-              leading={<Thumbnail src={entry.item.thumbnailUrl} />}
-              {...(clientCode === undefined
-                ? {}
-                : { above: <CodeChip code={clientCode} color={codeColor(clientCode, clients)} /> })}
-              subtitle={
-                entry.orderItems > 1
-                  ? `${entry.sold}. ${String(entry.orderPulled)} of ${String(entry.orderItems)} items of its order pulled.`
-                  : entry.sold
-              }
-              trailing={
-                <Button
-                  disabled={busy}
-                  aria-label={`I pulled it: ${name}`}
-                  onClick={() => {
-                    onPull(entry);
-                  }}
-                >
-                  I pulled it
-                </Button>
-              }
-            />
-          );
-        })}
+        {bin.items.map((entry) => (
+          <PullRow
+            key={`${entry.saleId} ${entry.item.itemId}`}
+            entry={entry}
+            clients={clients}
+            action={
+              <Button
+                disabled={busy}
+                aria-label={`I pulled it: ${itemName(entry)}`}
+                onClick={() => {
+                  onPull(entry);
+                }}
+              >
+                I pulled it
+              </Button>
+            }
+          />
+        ))}
       </List>
     </Section>
   );

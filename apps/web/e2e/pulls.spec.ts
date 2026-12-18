@@ -1,8 +1,9 @@
 // To pull on the computer, against the local stack's real API (docs/features/pack-check.md,
 // "Pulling"): two sold items, one a client's with its code in a bin and one in no bin; the page
 // lists them by bin in the server's words; a code typed with small letters and a space marks the
-// first pulled, "Put it back" undoes it, and a row's own button marks the other. Every sentence
-// the page shows is the one the API sent.
+// first pulled, "Put it back" undoes it, and a row's own button marks the other. What is pulled
+// is listed under Pulled, where any item is put back. Every sentence the page shows is the one
+// the API sent.
 import AxeBuilder from '@axe-core/playwright';
 import {
   expect,
@@ -41,6 +42,8 @@ interface PullListAnswer {
   bins: { code?: string; title: string; items: PullEntry[] }[];
   toPull: number;
   summary: string;
+  pulledItems: PullEntry[];
+  pulledSummary: string;
 }
 interface PullScanAnswer {
   verdict: string;
@@ -176,8 +179,17 @@ async function picture(page: Page, testInfo: TestInfo, name: string): Promise<vo
   await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
 }
 
+/** An item's row among the ones to pull: under its bin, with its own "I pulled it". */
 const row = (page: Page, itemId: string): Locator =>
-  page.getByRole('main').locator('li', { has: page.locator(`a[href="/items/${itemId}"]`) });
+  page
+    .getByRole('main')
+    .locator('li', { has: page.locator(`a[href="/items/${itemId}"]`) })
+    .filter({ has: page.getByRole('button', { name: /^I pulled it: / }) });
+/** An item's row under Pulled, with its own "Put it back". */
+const pulledRow = (page: Page, itemId: string): Locator =>
+  page
+    .getByRole('list', { name: 'Pulled' })
+    .locator('li', { has: page.locator(`a[href="/items/${itemId}"]`) });
 const answer = (page: Page): Locator => page.getByRole('main').getByRole('status');
 
 test('the sold items by bin, a typed code that pulls one, Put it back, and a row’s own button', async ({
@@ -221,6 +233,9 @@ test('the sold items by bin, a typed code that pulls one, Put it back, and a row
     loose.locator('li', { has: page.locator(`a[href="/items/${dress.id}"]`) }),
   ).toBeVisible();
   await expect(row(page, dress.id)).toContainText(dressSent?.sold ?? '');
+  // Nothing is pulled yet: the page has no Pulled list.
+  expect(sent.pulledItems).toEqual([]);
+  await expect(page.getByRole('list', { name: 'Pulled' })).toHaveCount(0);
   // No system code is on the page.
   await expect(page.getByRole('main')).not.toContainText(tee.sku);
   await picture(page, testInfo, 'to-pull');
@@ -246,7 +261,13 @@ test('the sold items by bin, a typed code that pulls one, Put it back, and a row
   await expect(answer(page)).toContainText(pulled.detail ?? '');
   await expect(row(page, tee.id)).toHaveCount(0);
   await expect(page.getByLabel('Code on the sticker')).toHaveValue('');
-  await expect(page.getByRole('main')).toContainText((await readList(request)).summary);
+  const onePulled = await readList(request);
+  await expect(page.getByRole('main')).toContainText(onePulled.summary);
+  // It is listed under Pulled, under the server's line, with its code and the day it sold.
+  expect(onePulled.pulledItems.map((entry) => entry.item.itemId)).toEqual([tee.id]);
+  await expect(page.getByRole('main')).toContainText(onePulled.pulledSummary);
+  await expect(pulledRow(page, tee.id)).toContainText(tee.code);
+  await expect(pulledRow(page, tee.id)).toContainText(teeSent?.sold ?? '');
   await picture(page, testInfo, 'to-pull-pulled');
   expect(await scan(page)).toEqual([]);
 
@@ -261,6 +282,7 @@ test('the sold items by bin, a typed code that pulls one, Put it back, and a row
   await expect(answer(page)).toContainText('Put back. It is to pull again.');
   await expect(row(page, tee.id)).toBeVisible();
   await expect(answer(page).getByRole('button', { name: 'Put it back' })).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Pulled' })).toHaveCount(0);
 
   // A code no item has is said so, and nothing is marked.
   await page.getByLabel('Code on the sticker').fill('ZZ999');
@@ -281,6 +303,24 @@ test('the sold items by bin, a typed code that pulls one, Put it back, and a row
   expect(entryOf(after, tee.id)).toBeUndefined();
   expect(entryOf(after, dress.id)).toBeUndefined();
   await expect(page.getByRole('main')).toContainText(after.summary);
+
+  // Both are under Pulled, the one pulled last first, as the API lists them. The dress, which
+  // is not the last pull, is put back from its own row: it is to pull again, and the tee stays.
+  expect(after.pulledItems.map((entry) => entry.item.itemId)).toEqual([tee.id, dress.id]);
+  await expect(page.getByRole('main')).toContainText(after.pulledSummary);
+  await expect(page.getByRole('list', { name: 'Pulled' }).getByRole('listitem')).toHaveCount(2);
+  await picture(page, testInfo, 'to-pull-pulled-list');
+  expect(await scan(page)).toEqual([]);
+  await pulledRow(page, dress.id)
+    .getByRole('button', { name: /^Put it back: / })
+    .click();
+  await expect(answer(page)).toContainText('Put back. It is to pull again.');
+  await expect(pulledRow(page, dress.id)).toHaveCount(0);
+  await expect(pulledRow(page, tee.id)).toBeVisible();
+  await expect(row(page, dress.id)).toBeVisible();
+  const back = await readList(request);
+  expect(back.pulledItems.map((entry) => entry.item.itemId)).toEqual([tee.id]);
+  expect(entryOf(back, dress.id)).toBeDefined();
 
   // Her time zone goes with every read and every scan.
   expect(reads.length).toBeGreaterThan(0);

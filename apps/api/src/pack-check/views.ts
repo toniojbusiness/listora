@@ -3,6 +3,7 @@ import type {
   PackOrder,
   PackScan,
   PullBin,
+  PullItem,
   PullList,
   PullScan,
   StatusDisplay,
@@ -336,6 +337,18 @@ export function pullListView(
   timeZone: string,
 ): PullList {
   const words = pullWordsContext(context.now, timeZone);
+  const entry = ({ item, order }: PullListRecord['pulledItems'][number]): PullItem => {
+    const { pulled, total } = pullProgress(order);
+    return {
+      item: packItemView(item, context),
+      saleId: order.saleId,
+      marketplace: order.marketplace,
+      soldAt: order.soldAt.toISOString(),
+      sold: soldWords(order, words),
+      orderItems: total,
+      orderPulled: pulled,
+    };
+  };
   return {
     enabled: list.enabled,
     bins: list.bins.map((bin): PullBin => ({
@@ -346,23 +359,22 @@ export function pullListView(
             ...(bin.location.label === null ? {} : { label: bin.location.label }),
           }),
       title: bin.location === null ? 'Not in a bin' : `Bin ${bin.location.code}`,
-      items: bin.items.map(({ item, order }) => {
-        const { pulled, total } = pullProgress(order);
-        return {
-          item: packItemView(item, context),
-          saleId: order.saleId,
-          marketplace: order.marketplace,
-          soldAt: order.soldAt.toISOString(),
-          sold: soldWords(order, words),
-          orderItems: total,
-          orderPulled: pulled,
-        };
-      }),
+      items: bin.items.map(entry),
     })),
     toPull: list.toPull,
     pulled: list.pulled,
     readyOrders: list.readyOrders,
     summary: pullSummary(list),
+    pulledItems: list.pulledItems.map(entry),
+    pulledSummary: pulledSummary(list),
     generatedAt: context.now.toISOString(),
   };
+}
+
+/** The Pulled list's one line: how many items are off the shelf, and that one can go back. */
+function pulledSummary(list: PullListRecord): string {
+  if (list.pulled === 0) return 'Nothing is pulled yet.';
+  return list.pulled === 1
+    ? '1 item is off the shelf for its order. Put it back if it should stay on the shelf.'
+    : `${String(list.pulled)} items are off the shelf for their orders. Put one back if it should stay on the shelf.`;
 }

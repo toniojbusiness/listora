@@ -14,6 +14,8 @@ actor FakePulls: PullService {
     }
 
     private(set) var pulled: Set<String> = []
+    /// The pulled items in the order they were pulled.
+    private var pulledInOrder: [String] = []
     private(set) var pullCalls: [PullCall] = []
     private(set) var putBackCalls: [String] = []
     private(set) var checks: [String] = []
@@ -117,13 +119,19 @@ actor FakePulls: PullService {
             return try read(PullList.self, [
                 "enabled": false, "bins": [], "toPull": 0, "pulled": 0, "readyOrders": 0,
                 "summary": "Pack check is off. Turn it on in Settings, under Pack check, to pull your sold items.",
+                "pulledItems": [[String: Any]](), "pulledSummary": "Nothing is pulled yet.",
                 "generatedAt": "2026-12-16T20:00:00Z",
             ])
         }
         func entry(_ name: String) -> [String: Any] {
-            [
-                "item": Self.item(named: name), "saleId": "sale-\(name)", "marketplace": "depop",
-                "soldAt": "2026-12-16T02:30:00Z", "sold": "Sold on Depop on Dec 15", "orderItems": 1, "orderPulled": 0,
+            var item = Self.item(named: name)
+            if pulled.contains(name) {
+                item["pulledAt"] = "2026-12-16T20:00:00Z"
+            }
+            return [
+                "item": item, "saleId": "sale-\(name)", "marketplace": "depop",
+                "soldAt": "2026-12-16T02:30:00Z", "sold": "Sold on Depop on Dec 15", "orderItems": 1,
+                "orderPulled": pulled.contains(name) ? 1 : 0,
             ]
         }
         var bins: [[String: Any]] = []
@@ -139,6 +147,11 @@ actor FakePulls: PullService {
             "summary": left == 0
                 ? "Everything is pulled. 2 orders are ready to pack."
                 : "\(left) \(left == 1 ? "item" : "items") to pull.",
+            // The one pulled last first, as the server sends them.
+            "pulledItems": pulledInOrder.reversed().map(entry),
+            "pulledSummary": pulledInOrder.isEmpty
+                ? "Nothing is pulled yet."
+                : "\(pulledInOrder.count) off the shelf. Put one back if it should stay on the shelf.",
             "generatedAt": "2026-12-16T20:00:00Z",
         ])
     }
@@ -192,6 +205,7 @@ actor FakePulls: PullService {
             )
         }
         pulled.insert(name)
+        pulledInOrder.append(name)
         return try scan(
             "pulled", tone: "success", headline: "Sold on Depop on Dec 15. Ready to pack.",
             detail: "Packing it needs only its shipping label.", item: name, withOrder: true, canPutBack: true,
@@ -209,6 +223,7 @@ actor FakePulls: PullService {
         putBackCalls.append("\(saleID)/\(itemID)")
         let name = String(itemID.dropFirst("item-".count))
         pulled.remove(name)
+        pulledInOrder.removeAll { $0 == name }
         return try scan(
             "put_back", tone: "neutral", headline: "Put back. It is to pull again.", item: name, withOrder: true,
         )

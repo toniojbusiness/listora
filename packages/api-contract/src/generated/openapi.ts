@@ -8351,7 +8351,10 @@ export interface components {
             /** @description What the camera read from the item's sticker, or the code the seller typed. */
             code: string;
         };
-        /** @description One sold item still on the shelf, and the order it is for. */
+        /**
+         * @description One sold item of an order that waits to be packed, and the order it is for: still on the
+         *     shelf in a bin's `items`, off it in `PullList.pulledItems` (`item.pulledAt` says when).
+         */
         PullItem: {
             item: components["schemas"]["PackItem"];
             saleId: components["schemas"]["Id"];
@@ -8383,8 +8386,9 @@ export interface components {
         };
         /**
          * @description The To pull list: the sold items still on the shelf, by bin in walking order, with the
-         *     counts that go down as the seller scans. `summary` is the server's words; clients show it
-         *     as given.
+         *     counts that go down as the seller scans, and the items already pulled, each of which can
+         *     be put back. `summary` and `pulledSummary` are the server's words; clients show them as
+         *     given.
          */
         PullList: {
             /** @description Whether Pack check is on. While it is off the list is empty. */
@@ -8411,6 +8415,17 @@ export interface components {
              *     while Pack check is off, how to turn it on.
              */
             summary: string;
+            /**
+             * @description The items pulled for orders that are not packed yet, the one pulled last first: what
+             *     is off the shelf. Each can be put back (`putBackItem`). Empty while nothing is pulled,
+             *     and while Pack check is off.
+             */
+            pulledItems: components["schemas"]["PullItem"][];
+            /**
+             * @description The line over `pulledItems`: `2 items are off the shelf for their orders. Put one back
+             *     if it should stay on the shelf.`, or `Nothing is pulled yet.`
+             */
+            pulledSummary: string;
             generatedAt: components["schemas"]["Timestamp"];
         };
         /** @description A `KnownActivitySource`, or one added after this client was built. */

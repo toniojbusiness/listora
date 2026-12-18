@@ -631,6 +631,88 @@ describe('pulling sold items from the shelves (real Postgres)', () => {
     expect((await putBack(tee.saleId, tee.itemId)).status).toBe(200);
   });
 
+  it('lists what is pulled, the last pull first, and any of them can be put back', async () => {
+    const b12 = await bin('B-12');
+    const jeans = await item({ title: 'Wide jeans', code: 'JR031', binId: b12 });
+    const tee = await item({ title: 'Band tee', code: 'JR004', binId: b12 });
+    const mug = await item({ title: 'Enamel mug', code: 'JR050' });
+    const bundle = await sale([jeans.itemId, tee.itemId], { marketplace: 'poshmark' });
+    const single = await sale([mug.itemId], { tracking: DOUBLE_PRINT.trackingA });
+    expect(await toPull()).toMatchObject({
+      pulled: 0,
+      pulledItems: [],
+      pulledSummary: 'Nothing is pulled yet.',
+    });
+
+    expect((await pull('JR031')).body.verdict).toBe('pulled');
+    expect(await toPull()).toMatchObject({
+      pulled: 1,
+      pulledSummary:
+        '1 item is off the shelf for its order. Put it back if it should stay on the shelf.',
+    });
+    api.clock.now = NOW + 60_000;
+    expect((await pull('JR050')).body.verdict).toBe('pulled');
+    api.clock.now = NOW + 120_000;
+    expect((await pull('JR004')).body.verdict).toBe('pulled');
+
+    const list = await toPull();
+    expect(list).toMatchObject({
+      toPull: 0,
+      pulled: 3,
+      readyOrders: 2,
+      bins: [],
+      pulledSummary:
+        '3 items are off the shelf for their orders. Put one back if it should stay on the shelf.',
+    });
+    expect(
+      list.pulledItems.map((entry) => [
+        entry.item.clientCode,
+        entry.saleId,
+        entry.sold,
+        entry.orderPulled,
+        entry.orderItems,
+        entry.item.pulledAt,
+      ]),
+    ).toEqual([
+      ['JR004', bundle, 'Sold on Poshmark on Dec 15', 2, 2, new Date(NOW + 120_000).toISOString()],
+      ['JR050', single, 'Sold on Depop on Dec 15', 1, 1, new Date(NOW + 60_000).toISOString()],
+      ['JR031', bundle, 'Sold on Poshmark on Dec 15', 2, 2, new Date(NOW).toISOString()],
+    ]);
+    expect(list.pulledItems[0]?.item.thumbnailUrl).toContain(
+      `/public/photos/${tee.itemId}/thumbnail.jpg`,
+    );
+
+    // Any of them goes back, not only the last one pulled: it is to pull again, and the rest stay.
+    expect((await putBack(bundle, jeans.itemId)).body.verdict).toBe('put_back');
+    const after = await toPull();
+    expect(after).toMatchObject({ toPull: 1, pulled: 2, readyOrders: 1 });
+    expect(after.pulledItems.map((entry) => [entry.item.clientCode, entry.orderPulled])).toEqual([
+      ['JR004', 1],
+      ['JR050', 1],
+    ]);
+    expect(after.bins.flatMap((each) => each.items.map((entry) => entry.item.clientCode))).toEqual([
+      'JR031',
+    ]);
+
+    // A packed order's items leave the list: what is in a package is not put back from here.
+    const packed = await api.call('packOrder', {
+      token,
+      params: { saleId: single },
+      body: { label: DOUBLE_PRINT.labelA, usePulls: true },
+    });
+    expect(packed.status).toBe(200);
+    expect((await toPull()).pulledItems.map((entry) => entry.item.clientCode)).toEqual(['JR004']);
+
+    // While Pack check is off the list is empty.
+    await packCheck(false);
+    expect(await toPull()).toMatchObject({
+      enabled: false,
+      pulled: 0,
+      pulledItems: [],
+      pulledSummary: 'Nothing is pulled yet.',
+    });
+  });
+
   it('packs a ready order with its label alone for a client that says so, the label checked as ever', async () => {
     const tee = await soldTee(DOUBLE_PRINT.trackingA);
     const dress = await item({ title: 'Free People dress', code: 'JR021' });
@@ -806,6 +888,8 @@ describe('pulling sold items from the shelves (real Postgres)', () => {
       readyOrders: 0,
       summary:
         'Pack check is off. Turn it on in Settings, under Pack check, to pull your sold items.',
+      pulledItems: [],
+      pulledSummary: 'Nothing is pulled yet.',
       generatedAt: new Date(NOW).toISOString(),
     });
     for (const scan of [await pull('JR014'), await check('JR014')]) {

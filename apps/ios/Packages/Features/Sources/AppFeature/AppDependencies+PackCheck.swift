@@ -108,12 +108,18 @@ extension PackCheckEnvironment {
         )
     }
 
-    /// The item screen's "Print sticker" (near the top while Pack check is on), and its offer
-    /// after listing while Pack check is on.
+    /// The item screen's "Print sticker" (near the top while Pack check is on), its offer after
+    /// listing while Pack check is on, and its "Ready to pack" for an item that sold and waits to
+    /// ship; and the item's screen for Pull items, which opens the item a scan named.
     func attach(to inventory: InventoryEnvironment) {
         inventory.stickerScreen = { [self] request in AnyView(stickerScreen(request)) }
         inventory.isPackCheckOn = { [settings] in settings.isEnabled }
         inventory.binPicker = { [self] request, onDone in AnyView(binPicker(request, onDone: onDone)) }
+        inventory.pulling = { [self] sku in
+            let pull = itemPull(sku: sku)
+            return ItemPulling(isShown: { pull.isShown }, load: { await pull.load() }, row: { AnyView(pull.row()) })
+        }
+        itemScreen = { [weak inventory] itemID in AnyView(inventory?.itemDetail(itemID: itemID)) }
     }
 
     /// Storage bins (docs/features/storage-bins.md) for a saved item and a batch's or run's saved

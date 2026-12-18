@@ -126,6 +126,65 @@ struct PullItemsTests {
     }
 
     @Test
+    func `the pulled items are listed, the last pull first, and nothing is sent until she taps`() async {
+        let model = model()
+        await model.load()
+        #expect(model.pulledItems.isEmpty)
+        #expect(model.list?.pulledSummary == "Nothing is pulled yet.")
+
+        await model.scanned("LISTORA:AJ-000184")
+        await model.scanned("LISTORA:AJ-000185")
+
+        #expect(model.pulledItems.map(\.item.itemId) == ["item-dress", "item-tee"])
+        #expect(model.pulledItems.map(\.saleId) == ["sale-dress", "sale-tee"])
+        #expect(model.list?.pulledSummary == "2 off the shelf. Put one back if it should stay on the shelf.")
+        // Listing them puts nothing back.
+        #expect(await server.putBackCalls.isEmpty)
+        #expect(await server.pulled == ["tee", "dress"])
+    }
+
+    @Test
+    func `any pulled item is put back from the list, not only the last one, and the rest stay pulled`() async throws {
+        let model = model()
+        await model.load()
+        await model.scanned("LISTORA:AJ-000184")
+        await model.scanned("LISTORA:AJ-000185")
+        // The tee was pulled first; the last scan's answer is the dress.
+        let tee = try #require(model.pulledItems.last)
+        #expect(tee.item.itemId == "item-tee")
+
+        await model.putBack(tee)
+
+        #expect(await server.putBackCalls == ["sale-tee/item-tee"])
+        #expect(await server.pulled == ["dress"])
+        #expect(model.answer?.verdict.value1 == .putBack)
+        #expect(model.answer?.headline == "Put back. It is to pull again.")
+        #expect(played.tones == [.take, .take, .note])
+        // The lists were read again: the tee is to pull, the dress is still off the shelf.
+        #expect(model.pulledItems.map(\.item.itemId) == ["item-dress"])
+        #expect(model.list?.toPull == 1)
+        #expect(model.list?.bins.map(\.title) == ["Bin B-12"])
+        #expect(model.puttingBackItemID == nil)
+        #expect(!model.isPuttingBack)
+    }
+
+    @Test
+    func `a put back from the list that is refused says why, and the item stays pulled`() async throws {
+        let model = model()
+        await model.load()
+        await model.scanned("LISTORA:AJ-000184")
+        let tee = try #require(model.pulledItems.first)
+
+        await server.failNextPutBack()
+        await model.putBack(tee)
+
+        #expect(model.error == "This order is already packed. Unpack it first, then put the item back.")
+        #expect(await server.pulled == ["tee"])
+        #expect(model.pulledItems.map(\.item.itemId) == ["item-tee"])
+        #expect(model.answer?.verdict.value1 == .pulled)
+    }
+
+    @Test
     func `a scan that did not reach the server says so, and Try again is the same scan`() async {
         let model = model()
         await model.load()
