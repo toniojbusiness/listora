@@ -21,6 +21,16 @@ public final class DescriptionStyleModel {
     /// Characters a layout may have (the contract's limit).
     public static let maxLength = 4000
 
+    /// What the screen says over the layouts. It says in its own words only what holds for any
+    /// layout of the seller's own: the same layout on Depop, Poshmark, and Vinted. Where each of
+    /// Listora's layouts is used is the server's to say, in the layout's own summary ("Used on
+    /// Depop only."), so the screen stays true when the server uses one on another shop.
+    public static let explained = "How Listora writes your listings: the layout, the tone, the hashtags. "
+        + "A layout of your own is used on Depop, Poshmark, and Vinted, so a listing reads the same on "
+        + "each of them. Each of Listora's layouts below says where it is used. New drafts follow it; "
+        + "items already analyzed keep their copy. Listora always names every flaw, keeps to each shop's "
+        + "limits, and adds your measurements under the size and the item's code itself."
+
     public private(set) var phase: Phase = .loading
     public private(set) var style: DescriptionStyle?
     /// The editor's text, filled from the layout once it is read.

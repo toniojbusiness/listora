@@ -101,7 +101,7 @@ export const VINTED_COPY_LIMITS = {
 
 /**
  * Room the seller's measurements take in a description once the app writes them in, one line
- * each at the end of the details list (docs/features/measurements.md): five lines, the most a
+ * each under the size in the details list (docs/features/measurements.md): five lines, the most a
  * category asks for, each as long as the longest the review's keypad can make.
  */
 export const MEASUREMENT_LINES_RESERVE = 5 * '\n• Pit to pit: 999.99 cm'.length;
@@ -291,7 +291,7 @@ export function joinedLines(lines: readonly DescriptionLine[]): string {
  * listing needs last is never what goes first:
  * - a line of hashtags (a seller's layout ends with its three) and a code line always stay;
  * - the bulleted lists stay: a seller's layout keeps the brand, size, material, and condition
- *   there, with every flaw, and the app adds the measurements to its end;
+ *   there, with every flaw, and the app adds the measurements under its size;
  * - the prose gives way, whole sentences from its end: first those that say nothing of the
  *   item's condition, then those that do. The first sentence stays;
  * - should that not be enough, the first sentence loses its last words, never part of a word;

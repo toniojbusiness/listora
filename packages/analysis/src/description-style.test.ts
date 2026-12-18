@@ -156,12 +156,14 @@ const MEASUREMENT_LINES = 5 * '\n• Pit to pit: 21.25"'.length;
 
 /**
  * `description` with the measurement lines where the app writes them (`MeasurementCopy` in the
- * iPhone app's Core): after the last bulleted line.
+ * app's Core): right under the details list's size line, or after the list's last line when it
+ * has no size line.
  */
 function withMeasurements(description: string, measurements: readonly string[]): string {
   const lines = description.split('\n');
-  const last = lines.findLastIndex((line) => line.startsWith('• '));
-  lines.splice(last + 1, 0, ...measurements);
+  const size = lines.findIndex((line) => line.startsWith('• Size: '));
+  const after = size === -1 ? lines.findLastIndex((line) => line.startsWith('• ')) : size;
+  lines.splice(after + 1, 0, ...measurements);
   return lines.join('\n');
 }
 
@@ -217,7 +219,7 @@ describe('the details-list layout on Poshmark and Vinted', () => {
       for (const tag of item.hashtags) expect(tag).toMatch(HASHTAG);
       const last = poshmark.description.split('\n\n').at(-1);
       expect(last).toBe(item.hashtags.map((tag) => `#${tag}`).join(' '));
-      // The details list stays the last bulleted part, so the measurements land at its end.
+      // The details list stays the last bulleted part: the measurements land in it.
       expect(poshmark.description.split('\n\n').at(-2)).toMatch(/^• /);
       expect(vinted.description).toBe(poshmark.description);
     }
@@ -248,18 +250,24 @@ describe('the details-list layout on Poshmark and Vinted', () => {
     }
   });
 
-  it('takes the measurements at the end of the details list on all three sites', () => {
+  it('takes the measurements right under the size of the details list on all three sites', () => {
     const measurements = ['• Pit to pit: 21.25"', '• Length: 27.5"', '• Waist: 40 cm'];
     for (const item of INVENTED_ITEMS) {
       const { depop, poshmark, vinted } = onEachSite(item);
       const hashtags = item.hashtags.map((tag) => `#${tag}`).join(' ');
       for (const description of [depop, poshmark.description, vinted.description]) {
         const written = withMeasurements(description, measurements);
-        // After the list's own last line, before the hashtags, which still end the copy.
+        // Inside the list, which the hashtags still follow to end the copy.
         const parts = written.split('\n\n');
         expect(parts.at(-1)).toBe(hashtags);
-        expect(parts.at(-2)?.split('\n').slice(-3)).toEqual(measurements);
-        expect(parts.at(-2)?.split('\n')[0]).toMatch(/^• (Brand|Size): /);
+        const list = parts.at(-2)?.split('\n') ?? [];
+        expect(list[0]).toMatch(/^• (Brand|Size): /);
+        // Every invented item states its size: the measurements are the lines right under it,
+        // and the condition still ends the list.
+        const size = list.findIndex((line) => line.startsWith('• Size: '));
+        expect(size).toBeGreaterThanOrEqual(0);
+        expect(list.slice(size + 1, size + 4)).toEqual(measurements);
+        expect(list.at(-1)).toMatch(/^• Condition: /);
       }
       // Each stays inside its site's limit, Vinted's with the longest code line after it.
       const most = Array.from({ length: 5 }, () => '• Pit to pit: 999.99 cm');
@@ -354,11 +362,15 @@ describe("Listora's default layout", () => {
     expect(text.length).toBeLessThanOrEqual(780);
   });
 
-  it('takes the measurements at the end of its details list, above the condition', () => {
+  it('takes the measurements right under the size of its details list, above the condition', () => {
     const measurements = ['• Pit to pit: 21.25"', '• Length: 27.5"'];
     const parts = withMeasurements(example.description, measurements).split('\n\n');
-    expect(parts.at(-2)?.split('\n').slice(-2)).toEqual(measurements);
-    expect(parts.at(-2)?.split('\n')[0]).toBe("• Brand: Levi's");
+    expect(parts.at(-2)?.split('\n').slice(0, 5)).toEqual([
+      "• Brand: Levi's",
+      '• Size: Medium',
+      ...measurements,
+      '• Material: 100% cotton',
+    ]);
     expect(parts.at(-1)).toMatch(/^Good preowned condition, with light fading at the cuffs/);
   });
 });

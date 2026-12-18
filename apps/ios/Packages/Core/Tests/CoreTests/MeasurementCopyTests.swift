@@ -17,19 +17,40 @@ struct MeasurementCopyTests {
     """
 
     @Test
-    func `writes each measurement as a spec line after the description's bullets, with its bullet`() {
+    func `writes each measurement as a spec line right under the size, with the list's bullet`() {
         let written = MeasurementCopy.written([Self.pitToPit, Self.length], into: Self.defaultStyle)
         #expect(written == """
         Such a cute vintage flannel! Soft cotton with a relaxed fit.
 
         • Brand: Acme Outfitters
         • Size: Medium
-        • Color: Red plaid
         • Pit to pit: 21"
         • Length: 27.5"
+        • Color: Red plaid
 
         Please review photos for overall condition and normal signs of wear.
         """)
+    }
+
+    @Test
+    func `a list with no size line gets the measurements after its last line, as before`() {
+        let noSize = "Great jeans.\n• Brand: Acme\n• Color: Indigo\n\nWorn twice."
+        #expect(MeasurementCopy.written([Self.pitToPit], into: noSize)
+            == "Great jeans.\n• Brand: Acme\n• Color: Indigo\n• Pit to pit: 21\"\n\nWorn twice.")
+        // A sentence that only mentions the size is no size line, and neither is another detail.
+        let mentioned = "Runs a size small.\n• Brand: Acme\n• Sizing: runs small\n• Color: Indigo"
+        #expect(MeasurementCopy.written([Self.pitToPit], into: mentioned) == mentioned + "\n• Pit to pit: 21\"")
+    }
+
+    @Test
+    func `the size line is found however a layout labels it`() {
+        for size in ["- Size: 32", "* size: 32", "• Tagged size: 32", "• SIZE : 32"] {
+            let layout = "Great jeans.\n\(size)\n\(size.prefix(1)) Color: Indigo"
+            let lines = MeasurementCopy.written([Self.pitToPit], into: layout).components(separatedBy: "\n")
+            #expect(lines.count == 4, "\(size)")
+            #expect(lines[1] == size, "\(size)")
+            #expect(lines[2].hasSuffix("Pit to pit: 21\""), "\(size): \(lines)")
+        }
     }
 
     @Test
@@ -97,17 +118,17 @@ struct MeasurementCopyTests {
     """
 
     @Test
-    func `ends a layout's details list with the measurements, above the hashtags`() {
+    func `writes the measurements under the size of a layout's details list, and leaves the hashtags last`() {
         let written = MeasurementCopy.written([Self.pitToPit, Self.length], into: Self.layoutWithHashtags)
         #expect(written == """
         A relaxed flannel in a soft red plaid. It has a point collar and two chest pockets.
 
         • Brand: Acme Outfitters
         • Size: Medium
-        • Material: 100% cotton
-        • Condition: Preowned, with light fading at the cuffs
         • Pit to pit: 21"
         • Length: 27.5"
+        • Material: 100% cotton
+        • Condition: Preowned, with light fading at the cuffs
 
         #acmeoutfitters #flannel #casual
         """)

@@ -31,6 +31,12 @@ struct DetailsSection: View {
             .accessibilityLabel("Size, \(item.details.sizeLabel ?? "not set")")
             .accessibilityHint("Changes the size")
             .accessibilityIdentifier("item.size")
+            // The measurements belong with the size: a buyer reads them as the size. They are
+            // changed with Edit, where the review's measurement fields are.
+            ForEach(item.orderedMeasurements, id: \.name) { measurement in
+                LabeledRow(measurement.title, value: measurement.valueText)
+                    .accessibilityIdentifier("item.measurement.\(measurement.name)")
+            }
             if let condition = item.details.condition {
                 LabeledRow("Condition", value: condition.label)
             }

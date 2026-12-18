@@ -1,6 +1,12 @@
 import { expect, test } from 'vitest';
 
-import { canSaveLayout, chosenLayout, layoutLength, MAX_LAYOUT_LENGTH } from './listing-layout.ts';
+import {
+  canSaveLayout,
+  chosenLayout,
+  LAYOUT_EXPLAINED,
+  layoutLength,
+  MAX_LAYOUT_LENGTH,
+} from './listing-layout.ts';
 import { connectionsSummary, marketplaceName, modeLabel } from './marketplaces.ts';
 import { profileChanged, profileReplace, profileTitle } from './profile.ts';
 import type { Connection, DescriptionStyle } from './queries.ts';
@@ -98,4 +104,15 @@ test('a marketplace or a mode this build does not know shows as sent, or not at 
   expect(marketplaceName('constructor')).toBe('constructor');
   expect(modeLabel('api')).toBe('API');
   expect(modeLabel('telepathy')).toBeUndefined();
+});
+
+test('the page says her own layout is the same on Poshmark, and leaves Listora’s layouts to the API', () => {
+  expect(LAYOUT_EXPLAINED).toContain(
+    'A layout of your own is used on Depop, Poshmark, and Vinted, so a listing reads the same on each of them.',
+  );
+  // Where each of Listora's layouts is used is in that layout's summary, as the API sends it.
+  expect(LAYOUT_EXPLAINED).toContain("Each of Listora's layouts below says where it is used.");
+  expect(LAYOUT_EXPLAINED).not.toContain('Depop drafts only');
+  expect(LAYOUT_EXPLAINED).not.toContain('default');
+  expect(LAYOUT_EXPLAINED).toContain('adds your measurements under the size');
 });

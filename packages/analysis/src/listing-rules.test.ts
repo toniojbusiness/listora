@@ -97,10 +97,15 @@ function asPosted(candidate: Listing, code: string): string {
   return depopDescription(`${candidate.description}\n\nSKU: ${code}`, candidate.hashtags);
 }
 
-/** `description` with the app's measurement lines: after its last bulleted line. */
+/**
+ * `description` with the app's measurement lines: right under its size line, or after its last
+ * bulleted line when it has none.
+ */
 function withMeasurements(description: string, measurements: readonly string[]): string {
   const lines = description.split('\n');
-  lines.splice(lines.findLastIndex((line) => line.startsWith('• ')) + 1, 0, ...measurements);
+  const size = lines.findIndex((line) => line.startsWith('• Size: '));
+  const after = size === -1 ? lines.findLastIndex((line) => line.startsWith('• ')) : size;
+  lines.splice(after + 1, 0, ...measurements);
   return lines.join('\n');
 }
 
@@ -500,10 +505,15 @@ describe('the code line is Listora’s', () => {
     expect(posted.at(-1)).toBe('#wrangler #corduroyshirt #70swestern');
     expect(posted.at(-2)).toBe('SKU: JR067');
     expect(posted.at(-3)).toBe(CONDITION);
-    // With the app's measurements too: the list, the condition, the code, the hashtags.
+    // With the app's measurements too, under the size: the list, the condition, the code, the
+    // hashtags.
     const measured = withMeasurements(WRITTEN.description, ['• Pit to pit: 23"', '• Length: 29"']);
     const parts = asPosted({ ...WRITTEN, description: measured }, 'JR067').split('\n\n');
-    expect(parts.at(-4)).toBe([...DETAILS, '• Pit to pit: 23"', '• Length: 29"'].join('\n'));
+    expect(parts.at(-4)).toBe(
+      [...DETAILS.slice(0, 2), '• Pit to pit: 23"', '• Length: 29"', ...DETAILS.slice(2)].join(
+        '\n',
+      ),
+    );
     expect(parts.slice(-3)).toEqual([
       CONDITION,
       'SKU: JR067',
