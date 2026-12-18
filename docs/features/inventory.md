@@ -162,6 +162,14 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   are ready to show. It adds to the item in Listora only: a listing already on a shop keeps the
   photos it has there, and the sheet says so.
 
+  **On the website**, an item's page has "Edit photos" under its photos
+  (`apps/web/src/features/items/ItemPhotosDialog.tsx`, `photo-edits.ts`): one row to a photo,
+  the cover first and marked "Cover", with the same choices as buttons, "Make cover", "Move
+  earlier", "Move later", and "Remove photo", each offered only where it can be done. They are
+  the same steps on the server, made at once, and the dialog says so; its only way out is
+  "Done". Removing asks first with the typed word and the app's own sentence, and the item's
+  only photo has no choices. Adding a photo from the website is not there yet.
+
 - **Item screen**: photos, title, SKU, status, list price; one row per marketplace (eBay, Depop,
   Poshmark, Mercari) with the listing's `statusDisplay`, how Listora works with that marketplace
   ("Listora does it for you through eBay", "... in your linked Poshmark account", or "You finish

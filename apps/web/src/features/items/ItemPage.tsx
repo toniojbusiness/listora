@@ -36,6 +36,7 @@ import {
 import { ExternalLink, safeExternalUrl } from '../../frame/ExternalLink.tsx';
 import { ItemEditDialog } from './ItemEditDialog.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
+import { ItemPhotosDialog } from './ItemPhotosDialog.tsx';
 import { measurementTitle, measurementValue, orderedMeasurements } from './measurements.ts';
 import {
   RETURNED_REASON,
@@ -347,6 +348,7 @@ export function ItemPage() {
   });
   // Each opening of the form starts from the item as it is then.
   const [editing, setEditing] = useState({ open: false, opened: 0 });
+  const [editingPhotos, setEditingPhotos] = useState({ open: false, opened: 0 });
 
   if (item.isPending) {
     return (
@@ -394,6 +396,18 @@ export function ItemPage() {
       <div className="items-item">
         <div className="items-item-photos">
           <ItemPhotos photos={shown.photos} />
+          {shown.photos.length === 0 ? null : (
+            <div>
+              <Button
+                icon="photo"
+                onClick={() => {
+                  setEditingPhotos((current) => ({ open: true, opened: current.opened + 1 }));
+                }}
+              >
+                Edit photos
+              </Button>
+            </div>
+          )}
         </div>
         <Stack gap="lg">
           <div className="items-item-head">
@@ -419,6 +433,14 @@ export function ItemPage() {
         </Stack>
       </div>
       <Activity itemId={shown.id} />
+      <ItemPhotosDialog
+        key={`photos-${String(editingPhotos.opened)}`}
+        item={shown}
+        open={editingPhotos.open}
+        onClose={() => {
+          setEditingPhotos((current) => ({ ...current, open: false }));
+        }}
+      />
       <ItemEditDialog
         key={editing.opened}
         item={shown}
