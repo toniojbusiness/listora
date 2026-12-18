@@ -628,8 +628,7 @@ ended, and seven runs in a row ended green without deploying anything. Two rules
   long after its push: what is live is the commit of the environment's newest successful
   deployment on GitHub, and the gate refuses a commit that is not newer than it.
 - **CI ends the server checks of every push to `main`.** Its concurrency group is the commit
-  for a push (a pull request's is still its branch, so a new push replaces its run); only the
-  web job gives way to a newer commit's.
+  for a push (a pull request's is still its branch, so a new push replaces its run).
 
 **When the server checks have passed for a commit.** Either in `main`'s own CI run for it, or in
 the run of the pull request merged as it, when that run tested the same files changed from the

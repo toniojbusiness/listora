@@ -160,7 +160,8 @@ describe('the slow jobs a pull request starts', () => {
 describe('what still runs everything', () => {
   it('runs the web job on every push to main, whatever changed', () => {
     expect(Object.keys(ci.on)).toContain('push');
-    expect(ci.jobs['web']?.if).toBe(
+    // Skipped only on a pull request, and only when no web input changed.
+    expect(ci.jobs['web-browsers']?.if).toBe(
       "${{ !github.event.pull_request.draft && (github.event_name != 'pull_request' || needs.changes.outputs.web == 'true') }}",
     );
   });

@@ -1,0 +1,50 @@
+name: Downloaded apt packages
+description: >-
+  Makes apt keep the packages it downloads in a directory the Actions cache holds, and restores
+  the ones an earlier run downloaded, so an install fetches only what is new since. Only pushes
+  to main save it (the job's own step, after its installs: README, CI section). The runner's
+  Ubuntu mirror is sometimes a thousand times slower than usual: the web job's 222 MB of browser
+  libraries then outlast its 40 minutes (twice on 2026-12-16).
+inputs:
+  family:
+    description: The jobs that install the same packages share a family, and so a cache entry.
+    required: true
+outputs:
+  path:
+    description: What the job's save step saves, the package files alone.
+    value: ${{ steps.key.outputs.path }}
+  key:
+    description: The key the job's save step saves under.
+    value: ${{ steps.key.outputs.key }}
+  cache-hit:
+    description: Whether this week's entry was there, so there is nothing to save.
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    # A new entry each week: the mirror's packages move on, and a package that is not the
+    # mirror's current build is downloaded again whatever the cache holds. Until this week's is
+    # saved, the newest older one is restored.
+    - id: key
+      shell: bash
+      env:
+        FAMILY: ${{ inputs.family }}
+        OS: ${{ runner.os }}
+      run: |
+        mkdir -p "$HOME/apt-archives/partial"
+        {
+          echo "path=$HOME/apt-archives/*.deb"
+          echo "key=apt-$FAMILY-$OS-$(date -u +%GW%V)"
+        } >>"$GITHUB_OUTPUT"
+    - name: Restore the downloaded apt packages
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.key.outputs.path }}
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: apt-${{ inputs.family }}-${{ runner.os }}-
+    # apt checks each file against the mirror's index before it uses it, so a stale or damaged
+    # one is only downloaded again.
+    - name: Keep apt's downloads in that directory
+      shell: bash
+      run: echo "Dir::Cache::Archives \"$HOME/apt-archives/\";" | sudo tee /etc/apt/apt.conf.d/90-listora-archives
