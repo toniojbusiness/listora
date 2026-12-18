@@ -53,7 +53,9 @@ with its share; choosing "This item" for an item in a haul takes it out first. A
 request keeps its Idempotency-Key across retries of the same haul, so it is recorded once.
 
 The item screen's cost says when it is the item's share of a haul ("Its share of a $50.00 haul of
-30").
+30"). Edit on a saved item that is part of a haul has **Edit haul**: the haul's total, count,
+day, and place, saved by themselves with what that does to its items said under the fields
+([inventory.md](inventory.md), "Its haul").
 
 A thrift scan run's checkout makes a haul too: the run's kept items, with what the seller paid
 at the register ([thrift-scan.md](thrift-scan.md#checkout-m4)).
@@ -69,8 +71,10 @@ Nothing needs a credential. The share math and the joining are in `shares.ts` an
 `shares.test.ts` covers the rounding, `hauls.int.test.ts` the API on a
 real Postgres (the $50 over 30 split, joining, the count, leaving, moving, deleting, a batch, other
 accounts, and the profit dashboard's cost of goods), and `ReviewFeatureTests` (`HaulCostTests`,
-`BatchReviewTests`) the app's models against a fake server. `BatchListingUITests` marks a 3-item
-batch as one haul on the local stack and checks every item's share on the server.
+`BatchReviewTests`, and for Edit haul `HaulEditModelTests` and `ItemEditHaulTests`) the app's
+models against a fake server. `BatchListingUITests` marks a 3-item batch as one haul on the local
+stack and checks every item's share on the server, and `ItemEditUITests` changes a haul's total
+from Edit haul and checks the haul and both of its items' shares on the server.
 
 ## Data
 

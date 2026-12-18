@@ -166,6 +166,7 @@ enum Fixtures {
         count: Int32 = 30,
         added: Int32 = 1,
         source: String? = "Goodwill Bins",
+        day: String? = "2026-10-26",
     ) -> Schemas.Haul {
         .init(
             id: id,
@@ -173,7 +174,7 @@ enum Fixtures {
             itemCount: count,
             itemsAdded: added,
             eachCost: usd(HaulPresentation.eachCents(totalCents: totalCents, count: Int(count))),
-            purchaseDate: "2026-10-26",
+            purchaseDate: day,
             purchaseSource: source,
             createdAt: date,
             updatedAt: date,
