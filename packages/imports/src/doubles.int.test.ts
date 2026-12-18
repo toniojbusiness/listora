@@ -773,7 +773,7 @@ describe('second copies (real Postgres)', () => {
       expect(await entryOf(importId, 'p-skirt')).toMatchObject({ outcome: 'needs_you' });
     });
 
-    it('changes nothing when the listing sold since she was asked, or she names another item', async () => {
+    it('changes nothing when she names another item, or when both have a sale; a sale on the second copy alone goes with it to the item she had', async () => {
       const { skirt, copy } = await skirtTwice();
       const other = await imported('depop', depop('scarf', 'Invented silk scarf'), ANOTHER);
       await looked();
@@ -784,40 +784,66 @@ describe('second copies (real Postgres)', () => {
         answers(importId, 'p-skirt', { answer: 'same_item', itemId: other }),
       ).rejects.toBeInstanceOf(AnswerRefusedError);
 
-      const sale = await harness.db
-        .insertInto('sale')
-        .values({
-          account_id: harness.accountId,
-          marketplace: 'poshmark',
-          external_order_id: 'invented-skirt-order',
-          sold_at: new Date('2026-12-16T15:00:00Z'),
-          shipping_charged_cents: 0,
-          detection_source: 'poll',
-          status: 'confirmed',
-          confirmed_at: new Date('2026-12-16T15:00:00Z'),
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow();
-      await harness.db
-        .insertInto('sale_item')
-        .values({
-          account_id: harness.accountId,
-          sale_id: sale.id,
-          marketplace: 'poshmark',
-          item_id: copy,
-          sale_price_cents: 3100,
-        })
-        .execute();
+      const sold = async (itemId: string, marketplace: 'poshmark' | 'depop', order: string) => {
+        const sale = await harness.db
+          .insertInto('sale')
+          .values({
+            account_id: harness.accountId,
+            marketplace,
+            external_order_id: order,
+            sold_at: new Date('2026-12-16T15:00:00Z'),
+            shipping_charged_cents: 0,
+            detection_source: 'poll',
+            status: 'confirmed',
+            confirmed_at: new Date('2026-12-16T15:00:00Z'),
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        const line = await harness.db
+          .insertInto('sale_item')
+          .values({
+            account_id: harness.accountId,
+            sale_id: sale.id,
+            marketplace,
+            item_id: itemId,
+            sale_price_cents: 3100,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return { saleId: sale.id, lineId: line.id };
+      };
+      // Both have a sale that stands: each sale stays on its own item, and nothing changes.
+      const onCopy = await sold(copy, 'poshmark', 'invented-skirt-order');
+      const onSkirt = await sold(skirt, 'depop', 'invented-skirt-order-2');
       const refused = await refusal(
         answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt }),
       );
       expect(refused.code).toBe('listed_there');
-      expect(refused.message).toContain(
-        "This listing sold after Listora asked, so its sale stays on its own item. Tap It's a different item. If it is the same garment, end the other listing yourself.",
+      expect(refused.message).toBe(
+        "Both of these have a sale in Listora, so each sale stays on its own item. Tap It's a different item.",
       );
       expect(await listingsOf(copy)).toHaveLength(1);
       expect(await listingsOf(skirt)).toHaveLength(1);
       expect(await pairs()).toMatchObject([{ answer: null }]);
+
+      // The first item's sale was canceled: the sale recorded on the second copy is the
+      // garment's, and goes with it to the item she had.
+      await harness.db
+        .updateTable('sale')
+        .set({ status: 'canceled', canceled_at: new Date('2026-12-16T16:00:00Z') })
+        .where('id', '=', onSkirt.saleId)
+        .execute();
+      await answers(importId, 'p-skirt', { answer: 'same_item', itemId: skirt });
+      expect(
+        await harness.db
+          .selectFrom('sale_item')
+          .select('item_id')
+          .where('id', '=', onCopy.lineId)
+          .executeTakeFirstOrThrow(),
+      ).toEqual({ item_id: skirt });
+      expect(await listingsOf(skirt)).toHaveLength(2);
+      expect(await item(copy)).toMatchObject({ status: 'archived' });
+      expect(await pairs()).toMatchObject([{ answer: 'same' }]);
     });
   });
 

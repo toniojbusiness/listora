@@ -896,16 +896,27 @@ async function joinSecondCopy(
       "That item is no longer in Listora. Tap another one, or tap It's a different item.",
     );
   }
-  const sold = await trx
-    .selectFrom('sale_item')
-    .select('id')
-    .where('account_id', '=', accountId)
-    .where('item_id', '=', secondId)
-    .executeTakeFirst();
-  if (sold !== undefined) {
+  // A sale already recorded on the second copy is the garment's sale: it becomes a sale of
+  // the item she had first, so it counts for that item and for its client. Only when the
+  // first item has a sale of its own that stands does each sale stay where it is.
+  const standing = (itemId: string) =>
+    trx
+      .selectFrom('sale_item')
+      .innerJoin('sale', (on) =>
+        on
+          .onRef('sale.account_id', '=', 'sale_item.account_id')
+          .onRef('sale.id', '=', 'sale_item.sale_id'),
+      )
+      .select('sale_item.id')
+      .where('sale_item.account_id', '=', accountId)
+      .where('sale_item.item_id', '=', itemId)
+      .where('sale.status', 'not in', ['canceled', 'returned'])
+      .executeTakeFirst();
+  const secondSold = (await standing(secondId)) !== undefined;
+  if (secondSold && (await standing(firstId)) !== undefined) {
     throw new AnswerRefusedError(
       'listed_there',
-      "This listing sold after Listora asked, so its sale stays on its own item. Tap It's a different item. If it is the same garment, end the other listing yourself.",
+      "Both of these have a sale in Listora, so each sale stays on its own item. Tap It's a different item.",
     );
   }
   const listings = await trx
@@ -933,22 +944,21 @@ async function joinSecondCopy(
     }
   }
   const live = listings.filter((listing) => !NOT_LIVE.includes(listing.status));
-  if (live.length > 0 && second.client_code !== null) {
-    // The first item's listing there that Listora holds without its id on the shop, under the
-    // very code the second copy was made with, is this same listing: it went up by hand, and
-    // the second copy was made when the shop's listing was read. Her "same item" says so, so
-    // that record is closed and the listing with the shop's id takes its place. Nothing on the
-    // shop changes.
+  if (listings.length > 0) {
+    // The first item's listing there that Listora holds without its id on the shop is this
+    // same listing: she posted it by hand, and the second copy was made when the shop's
+    // listing was read. A garment has one listing on a shop, and her "same item" says the two
+    // are one garment, so that record is closed and the listing with the shop's id takes its
+    // place. Only Listora's record changes: nothing is ended, edited, or posted on the shop.
     await trx
       .updateTable('marketplace_listing')
       .set({ status: 'ended', ended_at: sql<Date>`now()` })
       .where('account_id', '=', accountId)
       .where('item_id', '=', firstId)
-      .where('marketplace', 'in', [...new Set(live.map((listing) => listing.marketplace))])
+      .where('marketplace', 'in', [...new Set(listings.map((listing) => listing.marketplace))])
       .where('status', 'in', ['active', 'unknown'])
       .where('external_listing_id', 'is', null)
       .where('pending_external_listing_id', 'is', null)
-      .where('external_sku', '=', second.client_code)
       .where((eb) =>
         eb.not(
           eb.exists(
@@ -980,6 +990,26 @@ async function joinSecondCopy(
         `That item already has a ${name} listing that is still for sale, and an item can have only one ${name} listing. If this is another garment, tap It's a different item.`,
       );
     }
+  }
+  // A sale names its item and its listing together, so the sales let go of the listing while
+  // it changes hands, and take it up again with their new item below.
+  const sales = secondSold
+    ? await trx
+        .selectFrom('sale_item')
+        .select(['id', 'listing_id'])
+        .where('account_id', '=', accountId)
+        .where('item_id', '=', secondId)
+        .orderBy('id')
+        .forUpdate()
+        .execute()
+    : [];
+  if (sales.length > 0) {
+    await trx
+      .updateTable('sale_item')
+      .set({ listing_id: null })
+      .where('account_id', '=', accountId)
+      .where('item_id', '=', secondId)
+      .execute();
   }
   if (listingIds.length > 0) {
     await trx
@@ -1052,9 +1082,44 @@ async function joinSecondCopy(
       })
       .execute();
   }
+  // The second copy's sale is the first item's now, with what Listora did about it; the item
+  // is sold as the second copy was. Nothing she set on it changes: its client, code, price,
+  // title, text, and photos stay, so the sale counts for that client.
+  if (secondSold) {
+    for (const sale of sales) {
+      await trx
+        .updateTable('sale_item')
+        .set({ item_id: firstId, listing_id: sale.listing_id })
+        .where('account_id', '=', accountId)
+        .where('id', '=', sale.id)
+        .execute();
+    }
+    await trx
+      .updateTable('delist_run')
+      .set({ item_id: firstId })
+      .where('account_id', '=', accountId)
+      .where('item_id', '=', secondId)
+      .execute();
+    if (SOLD.includes(second.status) && !SOLD.includes(first.status)) {
+      await trx
+        .updateTable('inventory_item')
+        .set({ status: second.status })
+        .where('account_id', '=', accountId)
+        .where('id', '=', firstId)
+        .execute();
+    }
+  }
   // Still for sale for a garment that sold: a task asks her, and nothing is ended.
-  if (SOLD.includes(first.status)) {
-    for (const listing of live) {
+  if (SOLD.includes(first.status) || (secondSold && SOLD.includes(second.status))) {
+    const stillUp = await trx
+      .selectFrom('marketplace_listing')
+      .select('id')
+      .where('account_id', '=', accountId)
+      .where('item_id', '=', firstId)
+      .where('status', 'not in', [...NOT_LIVE])
+      .orderBy('id')
+      .execute();
+    for (const listing of stillUp) {
       await askAboutSoldItemsListing(trx, { accountId, itemId: firstId, listingId: listing.id });
     }
   }
