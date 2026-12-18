@@ -83,7 +83,7 @@ struct ItemEditView: View {
                 if let note = model.shopNote {
                     Banner("Listora only", message: note, tone: .neutral, identifier: "itemEdit.shopNote")
                 }
-                if let photos = model.photos, !photos.photos.isEmpty {
+                if let photos = model.photos {
                     ItemPhotosSection(model: photos)
                 }
                 // The title and description first: on a saved item they are what she comes to change.
