@@ -309,6 +309,30 @@ mark "Item info added"), a while after they show as added and **over what the fo
    changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry
    to try again." (`form_not_kept`).
 
+**What a post that ends so keeps.** `form_not_kept` is the script's own answer, so the run has
+no stopped step and no page evidence. On 2026-12-18 five posts on a seller's device ended so
+("Depop kept changing the category", three fills each, 37 to 41 seconds), and the record held
+neither the category Listora picked nor what Depop's Category box showed instead, so it could
+not say whether Depop had put its own category back, another pick had reset it, or the box only
+worded Listora's category differently. The script now notes what it saw at each read-back that
+found a field changed (`FormSeen` in `pages/listing-form.ts`), and the run keeps it on its last
+step ([activity.md](activity.md)); `admin activity` shows it under that step (`saw {...}`):
+
+- `category`: the category Listora picked, department first, as the form names it;
+- `looks`, one for each such read-back: the fill it followed (`fill`, 1 to 3), the fields that
+  fill filled in order (`filled`: the last is the pick just before the look; none when the form
+  changed while it was only left alone), in a fill made again the Category box's words right
+  after each of its picks (`boxAfter`), the fields the form did not show as filled (`changed`),
+  and the Category box then: its words (`box`), whether a category is set (`set`, its clear
+  button), its menu (`menu`: `No option` before anything was searched in it, else its groups),
+  the options the menu marks as picked (`picked`), and Depop's mark "Item info added"
+  (`itemInfoAdded`).
+
+These are Depop's own labels and the state of its form: none of the listing's text, price,
+photos, or code. Only reads were added, on a form that already failed its read-back: a post
+whose form is kept runs exactly as before, and the seller's words and the operation are the
+same.
+
 **Why the photos are first, and every field is read back.** From 2026-10-27 the description
 went first and the photos last, with 1.5 seconds for Depop's fill, on the reading that its fill
 took only fields still empty, and only the picks were looked at again. The form does not keep

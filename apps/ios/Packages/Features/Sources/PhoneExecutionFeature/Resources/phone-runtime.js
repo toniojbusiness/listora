@@ -10064,12 +10064,36 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	*/
 	var FieldsNotKeptError = class extends PageChangedError {
 		fields;
-		constructor(filled, fields) {
+		/** What the script saw at each look that found a field changed (`FormSeen`). */
+		seen;
+		constructor(filled, fields, seen) {
 			super(`Depop's ${FORM$3} no longer shows ${fields.map((field) => shownAs(filled, field)).join(", ")}.`);
 			this.name = "FieldsNotKeptError";
 			this.fields = fields;
+			this.seen = seen;
 		}
 	};
+	/** The Category box's words, as the read-back reads them. */
+	async function categoryBox(page) {
+		return (await page.value(combo("group").input))?.trim() ?? "";
+	}
+	/** Depop's labels are short; one that is not is cut, so a look stays small. */
+	const LABEL_MAX = 80;
+	/** The form at a read-back that found `changed` (`FormLook`). Only reads. */
+	async function lookAt(page, fill, filled, boxAfter, changed) {
+		const menu = (await page.texts(CATEGORY_MENU_ENTRIES)).map((entry) => entry.replace(/\s+/g, " ").trim());
+		return {
+			fill,
+			filled: [...filled],
+			boxAfter: [...boxAfter],
+			changed: [...changed],
+			box: (await categoryBox(page)).slice(0, LABEL_MAX),
+			set: await page.exists(LISTING_FORM$2.clearCategory),
+			menu: menu.length === 1 && menu[0] === NO_OPTION ? NO_OPTION : `${String(await page.count(CATEGORY_GROUPS))} group(s)`,
+			picked: (await page.texts(CATEGORY_PICKED)).slice(0, 5).map((option) => option.trim().slice(0, LABEL_MAX)),
+			itemInfoAdded: await page.exists(LISTING_FORM$2.itemInfoAdded)
+		};
+	}
 	/** A field with the value Listora filled, for a stopped run's reason (`the category "Jeans"`). */
 	function shownAs(filled, field) {
 		const { payload } = filled;
@@ -10097,24 +10121,31 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* Depop doesn't fill itself, needs one). A fill that stopped at a part of the form it didn't
 	* find is filled again only when a field it had just filled is changed too: then Depop's own
 	* fill cut it short (its category took the size list from under a pick). Otherwise the form is
-	* not as Listora knows it, and the failure stands, as does the last fill's.
+	* not as Listora knows it, and the failure stands, as does the last fill's. A form never kept
+	* ends with what each read-back that found a field changed saw (`FormSeen`).
 	*/
 	async function keepFilled(page, filled, fields, settleMs) {
 		let missing = fields;
 		let seenKept = false;
+		const looks = [];
 		for (let fills = 0;;) {
+			const done = [];
+			const boxAfter = [];
 			if (missing.length > 0) {
-				if (fills === 3) throw new FieldsNotKeptError(filled, missing);
+				if (fills === 3) throw new FieldsNotKeptError(filled, missing, {
+					category: [...filled.payload.category ?? []],
+					looks
+				});
 				if (fills > 0) await lookAgain$2(page, settleMs);
 				fills += 1;
 				seenKept = false;
-				const done = [];
 				try {
-					await fillFields(page, filled, missing, done);
+					await fillFields(page, filled, missing, done, fills > 1 ? boxAfter : null);
 				} catch (thrown) {
 					if (!(thrown instanceof PageChangedError) || fills === 3) throw thrown;
 					missing = await notKept(page, filled);
 					if (!done.some((field) => missing.includes(field))) throw thrown;
+					looks.push(await lookAt(page, fills, done, boxAfter, missing));
 					continue;
 				}
 			} else {
@@ -10123,48 +10154,57 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				await lookAgain$2(page, settleMs);
 			}
 			missing = await notKept(page, filled);
+			if (missing.length > 0) looks.push(await lookAt(page, fills, done, boxAfter, missing));
 		}
 	}
 	/**
 	* Fills these fields, in the form's order, noting each one in `done` as it is filled; a new
-	* category takes its size and details with it.
+	* category takes its size and details with it. With `boxAfter`, the Category box's words are
+	* read right after each field and noted there (`FormLook`).
 	*/
-	async function fillFields(page, filled, fields, done) {
+	async function fillFields(page, filled, fields, done, boxAfter) {
 		const { payload } = filled;
 		const has = (field) => fields.includes(field);
+		const filledIn = async (field) => {
+			done.push(field);
+			if (boxAfter !== null) boxAfter.push({
+				field,
+				box: (await categoryBox(page)).slice(0, LABEL_MAX)
+			});
+		};
 		if (has("description")) {
 			await page.fill(LISTING_FORM$2.description, filled.text);
-			done.push("description");
+			await filledIn("description");
 		}
 		if (has("category")) {
 			if (payload.category === null) throw new Error("a listing without a category passed validation");
 			await pickCategory$2(page, payload.category);
-			done.push("category");
+			await filledIn("category");
 		}
 		if (payload.size !== null && (has("category") || has("size"))) {
 			await pickSize$2(page, payload.size);
-			done.push("size");
+			await filledIn("size");
 		}
 		if (has("brand")) {
 			filled.brand = await pickBrand$2(page, payload.brand, filled.fresh);
-			done.push("brand");
+			await filledIn("brand");
 		}
 		if (has("condition")) {
 			if (payload.condition === null) throw new Error("a listing without a condition passed validation");
 			await pick$1(page, "condition", payload.condition.label, `condition "${payload.condition.label}"`);
-			done.push("condition");
+			await filledIn("condition");
 		}
 		if (has("category") || has("details")) {
 			for (const detail of payload.details ?? []) await pickAll(page, detail.field, detail.values);
-			done.push("details");
+			await filledIn("details");
 		}
 		if (has("price")) {
 			await fillPrice$3(page, payload.price.amountCents);
-			done.push("price");
+			await filledIn("price");
 		}
 		if (has("boost")) {
 			await noBoost(page);
-			done.push("boost");
+			await filledIn("boost");
 		}
 	}
 	/** Turns "Boost your listing" off when Depop drew it on. */
@@ -10367,6 +10407,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	/** The category picker's groups and their headers ("Men > Tops"), in the same order. */
 	const CATEGORY_GROUPS = "ul#group-menu > div";
 	const CATEGORY_GROUP_HEADERS = "ul#group-menu > div > div:first-child p";
+	/** Everything the category menu holds: its groups, or its one line `NO_OPTION`. */
+	const CATEGORY_MENU_ENTRIES = "ul#group-menu > *";
+	/** What the category menu says before anything was searched in its box. */
+	const NO_OPTION = "No option";
+	/** The options the category menu marks as picked. */
+	const CATEGORY_PICKED = "ul#group-menu [role=\"option\"][aria-selected=\"true\"]";
 	/** Listora's department names as the category picker heads its groups. */
 	const FORM_DEPARTMENTS = {
 		Menswear: "Men",
@@ -12179,12 +12225,13 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 		* Depop changed fields Listora filled each time Listora filled them again, so the form was
 		* never posted: a failure with a Retry, in plain words, never a listing.
 		*/
-		function notKept(fields) {
+		function notKept(fields, seen) {
 			return {
 				type: "rejected",
 				code: "form_not_kept",
 				message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? "it" : "them"} in, so this listing is not on Depop.`,
-				fixHint: "Tap Retry to try again."
+				fixHint: "Tap Retry to try again.",
+				seen
 			};
 		}
 		/**
@@ -12232,7 +12279,10 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 					await expectSubmit(page, "post");
 					return filled;
 				} catch (thrown) {
-					if (thrown instanceof FieldsNotKeptError) return { notKept: thrown.fields };
+					if (thrown instanceof FieldsNotKeptError) return {
+						notKept: thrown.fields,
+						seen: thrown.seen
+					};
 					throw thrown;
 				}
 			};
@@ -12251,7 +12301,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				mutates: false,
 				timeScale: 4
 			}, fill);
-			if ("notKept" in filled) return notKept(filled.notKept);
+			if ("notKept" in filled) return notKept(filled.notKept, filled.seen);
 			const form = filled;
 			let outcome = await step("post", {
 				mutates: true,
@@ -12268,11 +12318,11 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 						await expectSubmit(page, "post");
 						return null;
 					} catch (thrown) {
-						if (thrown instanceof FieldsNotKeptError) return thrown.fields;
+						if (thrown instanceof FieldsNotKeptError) return thrown;
 						throw thrown;
 					}
 				});
-				if (changed !== null) return notKept(changed);
+				if (changed !== null) return notKept(changed.fields, changed.seen);
 				outcome = await step("post again", {
 					mutates: true,
 					timeScale: 2

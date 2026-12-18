@@ -35,6 +35,7 @@ import {
   submitListing,
   type FilledField,
   type FillWaits,
+  type FormSeen,
   type MarkedField,
   type Submitted,
 } from './pages/listing-form.ts';
@@ -189,12 +190,14 @@ export function createDepopScripts(
    * Depop changed fields Listora filled each time Listora filled them again, so the form was
    * never posted: a failure with a Retry, in plain words, never a listing.
    */
-  function notKept(fields: readonly FilledField[]): WriteResult {
+  function notKept(fields: readonly FilledField[], seen: FormSeen): WriteResult {
     return {
       type: 'rejected',
       code: 'form_not_kept',
       message: `Depop kept changing ${fieldWords(fields)} after Listora filled ${fields.length === 1 ? 'it' : 'them'} in, so this listing is not on Depop.`,
       fixHint: 'Tap Retry to try again.',
+      // For the failed run's record: Depop's own labels and its Category box, nothing of hers.
+      seen,
     };
   }
 
@@ -253,7 +256,9 @@ export function createDepopScripts(
         await expectSubmit(page, 'post');
         return filled;
       } catch (thrown) {
-        if (thrown instanceof FieldsNotKeptError) return { notKept: thrown.fields };
+        if (thrown instanceof FieldsNotKeptError) {
+          return { notKept: thrown.fields, seen: thrown.seen };
+        }
         throw thrown;
       }
     };
@@ -272,7 +277,7 @@ export function createDepopScripts(
     // Depop never showed the photos as added: a fresh form, the photos once more, before the
     // listing goes to the seller.
     filled ??= await step('add the photos again', { mutates: false, timeScale: 4 }, fill);
-    if ('notKept' in filled) return notKept(filled.notKept);
+    if ('notKept' in filled) return notKept(filled.notKept, filled.seen);
     const form = filled;
     let outcome = await step('post', { mutates: true, timeScale: 2 }, (page) =>
       submitListing(page, 'post'),
@@ -288,12 +293,12 @@ export function createDepopScripts(
             await expectSubmit(page, 'post');
             return null;
           } catch (thrown) {
-            if (thrown instanceof FieldsNotKeptError) return thrown.fields;
+            if (thrown instanceof FieldsNotKeptError) return thrown;
             throw thrown;
           }
         },
       );
-      if (changed !== null) return notKept(changed);
+      if (changed !== null) return notKept(changed.fields, changed.seen);
       outcome = await step('post again', { mutates: true, timeScale: 2 }, (page) =>
         submitListing(page, 'post'),
       );

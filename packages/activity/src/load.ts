@@ -961,9 +961,15 @@ export function runSteps(value: JsonArray | null): ActivityStep[] {
   if (value === null) return [];
   return value.flatMap((step) => {
     if (typeof step !== 'object' || step === null || Array.isArray(step)) return [];
-    const { name, ms } = step;
+    const { name, ms, seen } = step;
     if (typeof name !== 'string') return [];
-    return [{ name, durationMs: typeof ms === 'number' ? ms : null }];
+    return [
+      {
+        name,
+        durationMs: typeof ms === 'number' ? ms : null,
+        ...(typeof seen === 'object' && seen !== null && !Array.isArray(seen) ? { seen } : {}),
+      },
+    ];
   });
 }
 

@@ -30,12 +30,28 @@ import { assertNever } from '@listora/shared';
 
 import type { StepRunner } from '../runner/types.ts';
 
+/** JSON, as a script's notes hold it. */
+export type SeenValue =
+  string | number | boolean | null | SeenValue[] | { [name: string]: SeenValue };
+
+/**
+ * What a script saw on the page when it gave up on a change, in its own shape: the
+ * marketplace's own labels and the state of its page, never the seller's text, a price, or a
+ * name. It is kept with the run (`automation_run.steps`, on the run's last step) for an
+ * operator's read (`activity`, docs/features/activity.md), and goes nowhere else: not into the
+ * operation's outcome, and not to the seller.
+ */
+export type ScriptSeen = Record<string, SeenValue>;
+
 /** What a write script reports when it ran to its end. */
 export type WriteResult =
   /** The marketplace took the change; the engine still reads it back to verify. */
   | { type: 'applied'; externalListingId?: string; revision?: number }
-  /** The marketplace refused it (a validation message on its form): retrying cannot help. */
-  | { type: 'rejected'; code: string; message: string; fixHint?: string }
+  /**
+   * The marketplace refused it (a validation message on its form): retrying cannot help. `seen`
+   * is what the script saw when it gave up, for the run's record (`ScriptSeen`).
+   */
+  | { type: 'rejected'; code: string; message: string; fixHint?: string; seen?: ScriptSeen }
   /**
    * The marketplace can't take the change yet, and nothing was sent: Vinted refuses to hide or
    * delete a listing while it reviews it (`code` `in_review`). The step is tried again later,

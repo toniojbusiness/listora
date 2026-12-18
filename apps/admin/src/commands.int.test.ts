@@ -453,6 +453,73 @@ describe('activity and sale detection (real Postgres)', () => {
     expect(timeline).toContain('Saw 1 sold order in the Listora app. Nothing was changed.');
   });
 
+  it('shows what a script saw of a form it gave up on, with the failed run', async () => {
+    // A Depop post that ended as "Depop kept changing the category": the run keeps the category
+    // Listora picked and what Depop's Category box showed at each look, on its last step.
+    const account = await insertAccount(db, 'Charlie Thrift');
+    const connection = await db
+      .insertInto('marketplace_connection')
+      .values({
+        account_id: account,
+        marketplace: 'depop',
+        mode: 'automation',
+        status: 'connected',
+        token_ciphertext: Buffer.from('sealed'),
+        runs_on: 'phone',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const seen = {
+      category: ['Women', 'Bottoms', 'Jeans'],
+      looks: [
+        {
+          fill: 1,
+          filled: ['description', 'category', 'size'],
+          boxAfter: [],
+          changed: ['category'],
+          box: 'Trousers',
+          set: true,
+          menu: 'No option',
+          picked: [],
+          itemInfoAdded: true,
+        },
+      ],
+    };
+    await db
+      .insertInto('automation_run')
+      .values({
+        account_id: account,
+        connection_id: connection.id,
+        marketplace: 'depop',
+        purpose: 'operation',
+        script: 'create',
+        host: 'phone',
+        started_at: new Date('2026-10-24T11:00:00Z'),
+        finished_at: new Date('2026-10-24T11:00:38Z'),
+        outcome: 'succeeded',
+        steps: jsonb([
+          { name: 'get the photos', ms: 12 },
+          { name: 'fill in the listing', ms: 38_000, seen },
+        ]),
+      })
+      .execute();
+
+    const timeline = await run(['activity', '--account', account, '--marketplace', 'depop']);
+    expect(timeline).toContain(
+      '    - get the photos (12 ms)\n    - fill in the listing (38.0 s)\n      saw {',
+    );
+    const saw = /^ {6}saw (\{.*\})$/m.exec(timeline)?.[1];
+    expect(JSON.parse(saw ?? 'null')).toEqual(seen);
+    output = '';
+    const json = JSON.parse(
+      await run(['activity', '--account', account, '--marketplace', 'depop', '--json']),
+    ) as { kind: string; steps: unknown }[];
+    expect(json.find((entry) => entry.kind === 'browser_session')?.steps).toEqual([
+      { name: 'get the photos', durationMs: 12 },
+      { name: 'fill in the listing', durationMs: 38_000, seen },
+    ]);
+  });
+
   it("lists every connection's reads and when each last worked, with the last error", async () => {
     const connectionId = await mercari();
     await db
