@@ -1,9 +1,12 @@
 // Items and codes (web screen 3), in real browsers against the local stack's real API: the
 // inventory as a photo wall and a list, a search by code, the order by client, a listing's
 // status in the server's own words, a title and a price changed, and two tabs changing one
-// item, where the second is told to reload instead of writing over the first.
+// item, where the second is told to reload instead of writing over the first; and an item's
+// photos: one made the cover and one removed, which the server then holds.
+import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
+import { typeRemove } from './support/removal.ts';
 import { askForTheCode } from './support/sign-in.ts';
 import {
   requireStack,
@@ -106,6 +109,35 @@ async function titlesShown(items: Locator): Promise<string[]> {
     }),
   );
   return placed.toSorted((a, b) => a.y - b.y || a.x - b.x).map((entry) => entry.title);
+}
+
+/** The item's photos as the server holds them: each one's role, the cover first. */
+async function photoRoles(request: APIRequestContext, itemId: string): Promise<string[]> {
+  const token = process.env['LISTORA_E2E_WEB_ACCESS_TOKEN'];
+  if (token === undefined) throw new Error('The stack gave no web seller: run `npm run e2e:web`.');
+  const answer = await request.get(`${STACK_API_URL}/v1/items/${itemId}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(answer.ok(), await answer.text()).toBe(true);
+  const { photos } = (await answer.json()) as { photos: { role: string }[] };
+  return photos.map((photo) => photo.role);
+}
+
+/** What an accessibility scan of the page finds (WCAG 2.2 A and AA, and best practices). */
+async function scan(page: Page): Promise<string[]> {
+  // A color easing in is read mid-way as a poor contrast: let it come to rest.
+  await page.evaluate(async () => {
+    const moving = document
+      .getAnimations()
+      .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+    await Promise.allSettled(moving.map((animation) => animation.finished));
+  });
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
+    .analyze();
+  return results.violations.map(
+    (violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(' | ')}`,
+  );
 }
 
 test.beforeEach(() => {
@@ -270,7 +302,7 @@ test('a title and a price are changed at the desk, and stay changed', async ({ p
   ).toBeVisible();
   await expect(page.getByRole('main')).toContainText(coat.clientCode ?? 'a code');
 
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit item' });
   // The keyboard starts in the first field.
   await expect(dialog.getByLabel('Title')).toBeFocused();
@@ -302,7 +334,7 @@ test('a title and a price are changed at the desk, and stay changed', async ({ p
 
   // Text that is no amount is not saved as "no price".
   await card.getByRole('link').click();
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await dialog.getByLabel('List price').fill('fifty');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog.getByText('Type an amount, such as 12.50.')).toBeVisible();
@@ -329,7 +361,7 @@ test('two tabs change one item: the second is told to reload, and writes over no
   await signIn(other, request, `/items/${coat.id}`);
   for (const tab of [page, other]) {
     await expect(tab.getByRole('heading', { level: 1, name: title })).toBeVisible();
-    await tab.getByRole('button', { name: 'Edit' }).click();
+    await tab.getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(tab.getByRole('dialog', { name: 'Edit item' })).toBeVisible();
   }
 
@@ -380,6 +412,89 @@ test('two tabs change one item: the second is told to reload, and writes over no
     other.getByRole('heading', { level: 1, name: `Invented Coat, first tab ${brand}` }),
   ).toBeVisible();
   await expect(other.getByRole('main')).toContainText('$61.00');
+
+  expect(problems).toEqual([]);
+});
+
+test('a photo is made the cover and one is removed at the desk, and the server holds the same', async ({
+  page,
+  request,
+}, testInfo) => {
+  const brand = ownBrand();
+  const { coat, skirt } = await seedClientItems(request, brand);
+  const problems = await watch(page);
+  expect(await photoRoles(request, coat.id)).toEqual(['front', 'back']);
+
+  await signIn(page, request, `/items/${coat.id}`);
+  await expect(page.getByRole('img', { name: 'Photo 1 of 2, front' })).toBeVisible();
+
+  // Opening Edit photos and closing it changes nothing.
+  await page.getByRole('button', { name: 'Edit photos' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit photos' });
+  const rows = dialog.getByRole('list', { name: 'Photos' }).getByRole('listitem');
+  await expect(rows).toHaveCount(2);
+  await expect(dialog).toContainText(
+    'The first is the cover. Moving or removing a photo is saved at once.',
+  );
+  await expect(rows.nth(0)).toContainText('Cover');
+  await expect(rows.nth(0).getByRole('button')).toHaveText(['Move later', 'Remove photo']);
+  await expect(rows.nth(1).getByRole('button')).toHaveText([
+    'Make cover',
+    'Move earlier',
+    'Remove photo',
+  ]);
+  expect(await scan(page)).toEqual([]);
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: testInfo.outputPath('edit-photos.png') });
+  }
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await photoRoles(request, coat.id)).toEqual(['front', 'back']);
+
+  // The back is made the cover: saved at once, on the server and on the page behind.
+  await page.getByRole('button', { name: 'Edit photos' }).click();
+  await rows.nth(1).getByRole('button', { name: 'Make cover' }).click();
+  await expect(rows.nth(1).getByRole('button', { name: 'Make cover' })).toBeVisible();
+  await expect.poll(() => photoRoles(request, coat.id)).toEqual(['back', 'front']);
+  await expect(page.getByRole('img', { name: 'Photo 1 of 2, back' })).toBeAttached();
+
+  // Removing asks first: keeping the photo changes nothing, and only the typed word removes it.
+  await rows.nth(1).getByRole('button', { name: 'Remove photo' }).click();
+  const ask = page.getByRole('alertdialog', { name: 'Remove this photo?' });
+  await expect(ask).toContainText('A listing that is already on a shop keeps the photos it has');
+  await expect(ask.getByRole('button', { name: 'Remove photo' })).toBeDisabled();
+  await ask.getByRole('button', { name: 'Keep the photo' }).click();
+  await expect(ask).toBeHidden();
+  expect(await photoRoles(request, coat.id)).toEqual(['back', 'front']);
+
+  await rows.nth(1).getByRole('button', { name: 'Remove photo' }).click();
+  await typeRemove(ask);
+  await ask.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(ask).toBeHidden();
+  await expect(rows).toHaveCount(1);
+  await expect(dialog).toContainText("The item's only photo, so it stays.");
+  await expect(rows.nth(0).getByRole('button')).toHaveCount(0);
+  await expect.poll(() => photoRoles(request, coat.id)).toEqual(['back']);
+
+  // In the dark, in a window as narrow as a phone: nothing is cut off or scrolls sideways.
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await scan(page)).toEqual([]);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    ),
+  ).toBe(false);
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: testInfo.outputPath('edit-photos-dark-phone.png') });
+  }
+
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('img', { name: 'Photo 1 of 1, back' })).toBeVisible();
+  // A reload reads the same from the server, and the other item kept both of its photos.
+  await page.reload();
+  await expect(page.getByRole('img', { name: 'Photo 1 of 1, back' })).toBeVisible();
+  expect(await photoRoles(request, skirt.id)).toEqual(['front', 'back']);
 
   expect(problems).toEqual([]);
 });

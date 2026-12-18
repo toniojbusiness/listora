@@ -230,6 +230,11 @@
   align-items: center;
 }
 
+/* The only photo has nothing under its name: the name stands level with the photo's middle. */
+.items-photo-edit-name:last-child {
+  grid-row: span 2;
+}
+
 .items-photo-edit-actions {
   display: flex;
   flex-wrap: wrap;
