@@ -64,7 +64,9 @@ const TREE = hex('1');
 const BEFORE = hex('b');
 /** The head of the pull request merged as SHA. */
 const PULL_HEAD = hex('c');
-const proofName = (tree: string, base: string): string => `Server checks (tree ${tree} on ${base})`;
+/** The name of CI's job that sums the server checks up, and what its notice says. */
+const PROOF_CHECK = 'Server checks (Linux)';
+const notice = (tree: string, base: string): string => `tree ${tree} on ${base}`;
 
 /** A check run as the fake GitHub holds it. `from` is the poll it first shows at (default 0). */
 interface Check {
@@ -74,6 +76,8 @@ interface Check {
   conclusion?: string | null;
   app?: string;
   from?: number;
+  /** The notices on the check, as its annotations. */
+  notices?: string[];
 }
 interface Pull {
   merged_at: string | null;
@@ -90,6 +94,13 @@ interface World {
   checks?: Check[];
 }
 const passed = (commit: string, name: string, from = 0): Check => ({ commit, name, from });
+/** CI's `server` job on a commit, passed, saying it ran on `tree` changed from `base`. */
+const proof = (commit: string, tree: string, base: string, from = 0): Check => ({
+  commit,
+  name: PROOF_CHECK,
+  from,
+  notices: [notice(tree, base)],
+});
 const checksOf = (commit: string, conclusion = 'success', from = 0): Check[] =>
   SERVER_CHECKS.map((name) => ({ commit, name, conclusion, from }));
 const mainsChecks = (conclusion = 'success', from = 0): Check[] => checksOf(SHA, conclusion, from);
@@ -130,11 +141,13 @@ function runGate(world: World, { sha = SHA, at = 0 } = {}) {
         ...deployment,
       })),
       pulls: world.pulls ?? {},
-      checks: (world.checks ?? []).map((check) => ({
+      checks: (world.checks ?? []).map((check, index) => ({
+        id: index + 1,
         status: 'completed',
         conclusion: 'success',
         app: 'github-actions',
         from: 0,
+        notices: [],
         ...check,
       })),
     }),
@@ -197,7 +210,11 @@ case "$path" in
     commit=\${path#repos/o/r/commits/}; commit=\${commit%/check-runs}
     answer=$(world --arg commit "$commit" '{check_runs: ([.checks[]
       | select(.commit == $commit and .name == $name and .from <= $poll)] | sort_by(.from) | .[-1:]
-      | map({name, status, conclusion, app: {slug: .app}}))}') ;;
+      | map({id, name, status, conclusion, app: {slug: .app}}))}') ;;
+  repos/o/r/check-runs/*/annotations)
+    id=\${path#repos/o/r/check-runs/}
+    answer=$(world --argjson id "\${id%/annotations}" '[.checks[] | select(.id == $id) | .notices[]
+      | {annotation_level: "notice", title: "Server checks passed", message: .}]') ;;
   *) echo "fake gh: no answer for $path" >&2; exit 2 ;;
 esac
 jq --raw-output "$jq" <<<"$answer"`,
@@ -214,6 +231,7 @@ jq --raw-output "$jq" <<<"$answer"`,
     GH_TOKEN: 'not-a-token',
     SHA: sha,
     SERVER_CHECKS: gate?.env?.['SERVER_CHECKS'] ?? '',
+    PROOF_CHECK: gate?.env?.['PROOF_CHECK'] ?? '',
     ENVIRONMENT: gate?.env?.['ENVIRONMENT'] ?? '',
   });
   return {
@@ -233,12 +251,13 @@ const pullsOfSha = { [SHA]: [merged()] };
 describe('the release gate', { timeout: 30_000 }, () => {
   it('reads GitHub with the names CI gives its server checks', () => {
     expect(SERVER_CHECKS).toEqual(['changes', 'backend', 'image'].map((job) => ci.jobs[job]?.name));
-    // The proof's name in the gate is the `server` job's name in CI, word for word.
-    const name = ci.jobs['server']?.name
-      ?.replace('${{ needs.changes.outputs.tree }}', '$tree')
-      .replace('${{ needs.changes.outputs.base }}', '$base');
-    expect(name).toBe(proofName('$tree', '$base'));
-    expect(gate.run).toContain(`proof="${proofName('$tree', '$base')}"`);
+    // The proof is the `server` job of CI, by its name, and its notice, word for word.
+    expect(gate.env?.['PROOF_CHECK']).toBe(ci.jobs['server']?.name);
+    expect(gate.env?.['PROOF_CHECK']).toBe(PROOF_CHECK);
+    expect(gate.run).toContain(`proof="${notice('$tree', '$base')}"`);
+    expect(ci.jobs['server']?.steps?.[0]?.run).toContain(
+      `echo "::notice title=Server checks passed::${notice('$TREE', '$BASE')}"`,
+    );
   });
 
   it("releases at once on the pull request's proof for the same tree on the same commit", () => {
@@ -252,7 +271,7 @@ describe('the release gate', { timeout: 30_000 }, () => {
           status: 'in_progress',
           conclusion: null,
         })),
-        passed(PULL_HEAD, proofName(TREE, BEFORE)),
+        proof(PULL_HEAD, TREE, BEFORE),
       ],
     });
     expect(result.summary).toContain("so main's run is not waited for");
@@ -263,10 +282,9 @@ describe('the release gate', { timeout: 30_000 }, () => {
     // The pull request's head is another commit than the one on main (a squash merge), and the
     // proof names neither: only the tree and the commit it changes.
     expect(PULL_HEAD).not.toBe(SHA);
-    const proof = proofName(TREE, BEFORE);
-    expect(proof).not.toContain(SHA);
-    expect(proof).not.toContain(PULL_HEAD);
-    const result = runGate({ pulls: pullsOfSha, checks: [passed(PULL_HEAD, proof)] });
+    expect(notice(TREE, BEFORE)).not.toContain(SHA);
+    expect(notice(TREE, BEFORE)).not.toContain(PULL_HEAD);
+    const result = runGate({ pulls: pullsOfSha, checks: [proof(PULL_HEAD, TREE, BEFORE)] });
     expect(result).toMatchObject({ status: 0, released: SHA, poll: 0 });
   });
 
@@ -275,7 +293,7 @@ describe('the release gate', { timeout: 30_000 }, () => {
       pulls: pullsOfSha,
       checks: [
         // Tested before another merge: other files, on the commit main was at then.
-        passed(PULL_HEAD, proofName(hex('2'), hex('d'))),
+        proof(PULL_HEAD, hex('2'), hex('d')),
         ...mainsChecks('success', 1),
       ],
     });
@@ -284,12 +302,25 @@ describe('the release gate', { timeout: 30_000 }, () => {
   });
 
   it.each([
-    ['the same tree on another commit', proofName(TREE, hex('d'))],
-    ['another tree on the same commit', proofName(hex('2'), BEFORE)],
-  ])("does not take %s for this commit's proof", (_, name) => {
+    ['the same tree on another commit', [notice(TREE, hex('d'))]],
+    ['another tree on the same commit', [notice(hex('2'), BEFORE)]],
+    ['a passed check that says nothing of what it ran on', []],
+    ['a notice that only holds the tree and the commit', [`x ${notice(TREE, BEFORE)} y`]],
+  ])("does not take %s for this commit's proof", (_, notices) => {
     const result = runGate({
       pulls: pullsOfSha,
-      checks: [passed(PULL_HEAD, name), ...mainsChecks('failure', 1)],
+      checks: [{ commit: PULL_HEAD, name: PROOF_CHECK, notices }, ...mainsChecks('failure', 1)],
+    });
+    expect(result).toMatchObject({ status: 1, released: '', poll: 1 });
+  });
+
+  it('does not take the notice from another check of the pull request', () => {
+    const result = runGate({
+      pulls: pullsOfSha,
+      checks: [
+        { commit: PULL_HEAD, name: 'Backend unit tests (Linux)', notices: [notice(TREE, BEFORE)] },
+        ...mainsChecks('failure', 1),
+      ],
     });
     expect(result).toMatchObject({ status: 1, released: '', poll: 1 });
   });
@@ -300,30 +331,26 @@ describe('the release gate', { timeout: 30_000 }, () => {
     ['is still running', { status: 'in_progress', conclusion: null }],
     ['comes from another app', { app: 'someone-elses-app' }],
   ])('never releases on a proof that %s', (_, check) => {
-    const proof = { commit: PULL_HEAD, name: proofName(TREE, BEFORE), ...check };
+    const unproven = { ...proof(PULL_HEAD, TREE, BEFORE), ...check };
     // main's own run then fails: nothing is released.
-    const failed = runGate({ pulls: pullsOfSha, checks: [proof, ...mainsChecks('failure', 1)] });
+    const failed = runGate({ pulls: pullsOfSha, checks: [unproven, ...mainsChecks('failure', 1)] });
     expect(failed).toMatchObject({ status: 1, released: '', poll: 1 });
     // And it is main's own run that releases it when that passes.
-    const ok = runGate({ pulls: pullsOfSha, checks: [proof, ...mainsChecks('success', 1)] });
+    const ok = runGate({ pulls: pullsOfSha, checks: [unproven, ...mainsChecks('success', 1)] });
     expect(ok.summary).toContain("in main's own run");
     expect(ok).toMatchObject({ status: 0, released: SHA, poll: 1 });
   });
 
   it('releases a change that failed and then passed on a re-run only by the newest result', () => {
-    const name = proofName(TREE, BEFORE);
+    const failed = { ...proof(PULL_HEAD, TREE, BEFORE), conclusion: 'failure', notices: [] };
     const rerunPassed = runGate({
       pulls: pullsOfSha,
-      checks: [{ commit: PULL_HEAD, name, conclusion: 'failure' }, passed(PULL_HEAD, name, 1)],
+      checks: [failed, proof(PULL_HEAD, TREE, BEFORE, 1)],
     });
     expect(rerunPassed).toMatchObject({ status: 0, released: SHA, poll: 1 });
     const rerunFailed = runGate({
       pulls: pullsOfSha,
-      checks: [
-        passed(PULL_HEAD, name, -1),
-        { commit: PULL_HEAD, name, conclusion: 'failure' },
-        ...mainsChecks('failure', 1),
-      ],
+      checks: [proof(PULL_HEAD, TREE, BEFORE, -1), failed, ...mainsChecks('failure', 1)],
     });
     expect(rerunFailed).toMatchObject({ status: 1, released: '' });
   });
@@ -333,7 +360,7 @@ describe('the release gate', { timeout: 30_000 }, () => {
     const result = runGate({
       pulls: pullsOfSha,
       checks: [
-        passed(PULL_HEAD, proofName(TREE, BEFORE)),
+        proof(PULL_HEAD, TREE, BEFORE),
         { commit: SHA, name: first, conclusion: 'failure' },
         ...rest.map((name) => passed(SHA, name)),
       ],
@@ -344,7 +371,6 @@ describe('the release gate', { timeout: 30_000 }, () => {
   });
 
   it('takes a proof only from the pull request merged as this very commit', () => {
-    const proof = proofName(TREE, BEFORE);
     for (const pulls of [
       // No pull request: a direct push.
       [],
@@ -355,7 +381,7 @@ describe('the release gate', { timeout: 30_000 }, () => {
     ]) {
       const result = runGate({
         pulls: { [SHA]: pulls },
-        checks: [passed(PULL_HEAD, proof), ...mainsChecks('failure', 1)],
+        checks: [proof(PULL_HEAD, TREE, BEFORE), ...mainsChecks('failure', 1)],
       });
       expect(result).toMatchObject({ status: 1, released: '', poll: 1 });
       expect(result.calls).not.toContain(`commits/${PULL_HEAD}/check-runs`);
@@ -498,7 +524,7 @@ describe('releases under frequent merges', { timeout: 60_000 }, () => {
         pushes.map((push) => [push.sha, [merged(head(push.sha), push.sha)]]),
       ),
       checks: pushes.map((push) =>
-        passed(head(push.sha), proofName(treeOf(push.sha), parentOf(push.sha, history))),
+        proof(head(push.sha), treeOf(push.sha), parentOf(push.sha, history)),
       ),
     }));
     // A at once; C (B was replaced while it waited) the moment A's deploy ended.
@@ -700,13 +726,16 @@ describe("CI's name for what it tested", () => {
     expect(ok.status).toBe(0);
   });
 
-  it('puts both in the name of the one job that sums up the server checks', () => {
+  it('hands both to the one job that sums up the server checks, whose name never changes', () => {
     expect(changes?.outputs).toMatchObject({
       tree: '${{ steps.content.outputs.tree }}',
       base: '${{ steps.content.outputs.base }}',
     });
     expect(server.needs).toEqual(['changes', 'backend', 'image']);
     expect(server.if).toBe('${{ !cancelled() && !github.event.pull_request.draft }}');
+    // A fixed name: a run cancelled before it is named leaves no check that nothing replaces.
+    expect(server.name).toBe(PROOF_CHECK);
+    expect(server.name).not.toContain('${{');
   });
 
   it('tests that one commit in every job: no checkout names another', () => {
@@ -736,14 +765,21 @@ describe("CI's name for what it tested", () => {
       TREE: '${{ needs.changes.outputs.tree }}',
       BASE: '${{ needs.changes.outputs.base }}',
     });
-    expect(sumUp({}).status).toBe(0);
+    // The notice is the proof's other half: written when all passed, and only then.
+    const said = `::notice title=Server checks passed::${notice(TREE, BEFORE)}`;
+    const ok = sumUp({});
+    expect(ok.status).toBe(0);
+    expect(ok.stdout.split('\n')).toContain(said);
+    const unproven = (env: Record<string, string>) => {
+      const result = sumUp(env);
+      expect(result.status).toBe(1);
+      expect(result.stdout).not.toContain('::notice');
+    };
     for (const job of ['CHANGES', 'BACKEND', 'IMAGE']) {
-      for (const result of ['failure', 'cancelled', 'skipped', '']) {
-        expect(sumUp({ [job]: result }).status).toBe(1);
-      }
+      for (const result of ['failure', 'cancelled', 'skipped', '']) unproven({ [job]: result });
     }
     // A run that could not say what it tested proves nothing.
-    expect(sumUp({ TREE: '' }).status).toBe(1);
-    expect(sumUp({ BASE: '' }).status).toBe(1);
+    unproven({ TREE: '' });
+    unproven({ BASE: '' });
   });
 });

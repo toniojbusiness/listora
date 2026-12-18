@@ -55,12 +55,13 @@ jobs:
       # The checks passed for the commit when either is true:
       # - every one of SERVER_CHECKS passed in main's own CI run for it;
       # - none of them has failed there, and the pull request merged as this commit carries the
-      #   proof, passed: CI's `server` job, whose name holds the tree its run tested and the
-      #   commit that tree changes (.github/workflows/ci.yml). Its run tested GitHub's merge of
-      #   the branch into main, so when main had not moved between that run and the merge, the
-      #   name is this commit's tree on this commit's parent: the same files, changed from the
-      #   same commit, already passed the same checks, and main's run would only repeat them.
-      #   When main had moved, the names differ and main's run is waited for.
+      #   proof: CI's `server` job (PROOF_CHECK), passed, whose notice says the tree its run
+      #   tested and the commit that tree changes (.github/workflows/ci.yml). Its run tested
+      #   GitHub's merge of the branch into main, so when main had not moved between that run
+      #   and the merge, the notice says this commit's tree on this commit's parent: the same
+      #   files, changed from the same commit, already passed the same checks, and main's run
+      #   would only repeat them. When main had moved, it says another, and main's run is
+      #   waited for.
       # The match is on the tree, which is the files themselves: no commit name, branch name, or
       # pull request number can stand in for it.
       - name: Wait for the server checks, then pick the commit
@@ -73,6 +74,8 @@ jobs:
             Detect changed areas
             Backend check (Linux)
             Application image build and smoke test (Linux)
+          # The name of CI's `server` job.
+          PROOF_CHECK: Server checks (Linux)
           # The GitHub environment of the deploy job, whose deployments say what is live.
           ENVIRONMENT: personal
         run: |
@@ -106,12 +109,22 @@ jobs:
           fi
 
           # What is being released: the commit's tree, and the commit it changes (its first
-          # parent), and the name CI's `server` job has for them.
+          # parent), as the notice of CI's `server` job says them.
           content=$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$SHA" \
             --jq '"\(.tree.sha) \(.parents[0].sha)"')
           tree=${content% *}
           base=${content#* }
-          proof="Server checks (tree $tree on $base)"
+          proof="tree $tree on $base"
+          # Whether a commit's newest `server` check passed with exactly that notice.
+          proven() { # <commit>
+            local check
+            check=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$1/check-runs" \
+              -f check_name="$PROOF_CHECK" -f filter=latest \
+              --jq '[.check_runs[] | select(.app.slug == "github-actions")][0] | select(.status == "completed" and .conclusion == "success") | .id')
+            [ -n "$check" ] || return 1
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/check-runs/$check/annotations" \
+              --jq "[.[] | select(.annotation_level == \"notice\" and .message == \"$proof\")] | length")" = 1 ]
+          }
           # The head of the pull request merged as this commit (none for a direct push).
           pull_heads=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/pulls" \
             --jq ".[] | select(.merged_at != null and .merge_commit_sha == \"$SHA\") | .head.sha")
@@ -134,8 +147,8 @@ jobs:
               break
             fi
             for pull_head in $pull_heads; do
-              if [ "$(check_state "$pull_head" "$proof")" = 'completed success' ]; then
-                say "Releasing $SHA: '$proof' passed on the pull request (its head $pull_head), the same files changed from the same commit, so main's run is not waited for."
+              if proven "$pull_head"; then
+                say "Releasing $SHA: $PROOF_CHECK passed on the pull request (its head $pull_head) for $proof, the same files changed from the same commit, so main's run is not waited for."
                 break 2
               fi
             done
