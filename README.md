@@ -178,22 +178,22 @@ docs/                   Architecture overview, roadmap, one doc per feature (doc
 ready for review starts it) and on every push to `main`. Branch pushes without a pull request
 do not run CI, so one commit never runs twice. Its jobs:
 
-| Job                                               | Runner              | When it does real work                                             |
-| ------------------------------------------------- | ------------------- | ------------------------------------------------------------------ |
-| `Detect changed areas`                            | Linux               | Always; decides whether the iOS, web, and image jobs do real work  |
-| `Backend lint (Linux)`                            | Linux               | Always                                                             |
-| `Backend static checks (Linux)`                   | Linux               | Always                                                             |
-| `Backend unit tests (Linux)`                      | Linux               | Always                                                             |
-| `Backend integration tests (Linux, shard N of 4)` | Linux, four of them | Always                                                             |
-| `Backend check (Linux)`                           | Linux               | Always; passes when every backend job passed                       |
-| `Server checks (tree <tree> on <commit>)`         | Linux               | Always; passes when every server check passed, and names its files |
-| `Web app (Linux)`                                 | Linux               | Every push to `main`; a pull request only when a web input changed |
-| `Application image build and smoke test (Linux)`  | Linux               | Only when an image input changed; otherwise a passing no-op        |
-| `iOS lint (Linux)`                                | Linux               | Only when an iOS input changed; otherwise skipped                  |
-| `iOS / Build (macOS)`                             | macOS               | Only when an iOS input changed, after the lint passed              |
-| `iOS / Unit and package tests (macOS)`            | macOS               | Only when an iOS input changed, after the build                    |
-| `iOS checks`                                      | Linux               | Always; passes when every iOS job the change needed passed         |
-| `Prune superseded caches (Linux)`                 | Linux               | Pushes to `main` only                                              |
+| Job                                               | Runner             | When it does real work                                             |
+| ------------------------------------------------- | ------------------ | ------------------------------------------------------------------ |
+| `Detect changed areas`                            | Linux              | Always; decides whether the iOS, web, and image jobs do real work  |
+| `Backend lint (Linux)`                            | Linux              | Always                                                             |
+| `Backend static checks (Linux)`                   | Linux              | Always                                                             |
+| `Backend unit tests (Linux)`                      | Linux              | Always                                                             |
+| `Backend integration tests (Linux, shard N of 4)` | Linux, four jobs   | Always                                                             |
+| `Backend check (Linux)`                           | Linux              | Always; passes when every backend job passed                       |
+| `Server checks (tree <tree> on <commit>)`         | Linux              | Always; passes when every server check passed, and names its files |
+| `Web app (Linux)`                                 | Linux              | Every push to `main`; a pull request only when a web input changed |
+| `Application image build and smoke test (Linux)`  | Linux              | Only when an image input changed; otherwise a passing no-op        |
+| `iOS lint (Linux)`                                | Linux              | Only when an iOS input changed; otherwise skipped                  |
+| `iOS / Build (macOS)`                             | macOS              | Only when an iOS input changed, after the lint passed              |
+| `iOS / Unit and package tests (macOS)`            | macOS              | Only when an iOS input changed, after the build                    |
+| `iOS checks`                                      | Linux              | Always; passes when every iOS job the change needed passed         |
+| `Prune superseded caches (Linux)`                 | Linux              | Pushes to `main` only                                              |
 
 The iOS UI tests are not in this list: `.github/workflows/ios-nightly.yml` runs them once a
 night (the installed app rule below).
