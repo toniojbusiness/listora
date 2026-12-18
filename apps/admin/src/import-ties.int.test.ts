@@ -261,6 +261,13 @@ describe('import-ties (real Postgres)', () => {
     expect(
       counts(depop?.pairs, 'same price + in an import within 24 hours of her confirming'),
     ).toEqual([1, 1, 0, 1]);
+    // The question asks about the skirt by its words. Left over: the boots' listing, in other
+    // words, against the two held listings no made listing names (the jacket's, the boots').
+    expect([depop?.left.made, depop?.left.held]).toEqual([1, 2]);
+    expect(counts(depop?.left.ties, 'same price')).toEqual([1, 0, 0, 1]);
+    expect(counts(depop?.left.ties, 'same size')).toEqual([1, 0, 0, 1]);
+    expect(counts(depop?.left.ties, 'half the words: any of the three')).toEqual([0, 1, 0, 0]);
+    expect(counts(depop?.left.pairs, 'same price + same size')).toEqual([1, 0, 0, 1]);
   });
 
   it('prints kinds, counts, and times only, and no word, code, or price of a listing', async () => {
@@ -270,6 +277,8 @@ describe('import-ties (real Postgres)', () => {
     expect(text).toContain('Listings Listora holds with no id on the shop: 3');
     expect(text).toContain('Listings of items imports made since then: 2');
     expect(text).toMatch(/same price \+ same size\s+2\s+0\s+0\s+2/);
+    expect(text).toContain('1 of them, and 2 held listings none of them names.');
+    expect(text).toMatch(/same price \+ same size\s+1\s+0\s+0\s+1/);
     for (const word of NEVER_PRINTED) {
       expect(text).not.toContain(word);
       expect(json).not.toContain(word);
