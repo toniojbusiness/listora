@@ -550,7 +550,8 @@ function fieldText(value: string | null): string {
 /**
  * The fields the form no longer shows as Listora filled them (ones Depop's own fill emptied or
  * took over), in the form's order: the description to the letter, each pick by what its picker
- * shows, the price as an amount, and "Boost your listing" off.
+ * shows (the category in Depop's own words for it, `namesCategory`), the price as an amount,
+ * and "Boost your listing" off.
  */
 async function notKept(page: PageDriver, filled: Filled): Promise<FilledField[]> {
   const { payload } = filled;
@@ -559,8 +560,9 @@ async function notKept(page: PageDriver, filled: Filled): Promise<FilledField[]>
   if (fieldText(await page.value(LISTING_FORM.description)) !== fieldText(filled.text)) {
     missing.push('description');
   }
-  const type = payload.category?.[2];
-  if (type !== undefined && (await shown('group')) !== type) missing.push('category');
+  if (payload.category !== null && !namesCategory(await shown('group'), payload.category)) {
+    missing.push('category');
+  }
   if (payload.size !== null && (await shown('variants')) !== payload.size) missing.push('size');
   // Without a brand of Listora's, one Depop filled in from the photos of a new listing is its
   // own suggestion, as a seller filling the form by hand gets it, and stays.
@@ -817,6 +819,37 @@ async function pickCategory(page: PageDriver, path: readonly string[]): Promise<
     return;
   }
   throw changed(FORM, `has no category group "${group}"`);
+}
+
+/**
+ * Whether the Category box's words name this category (department, category, product type, as
+ * the form names them). Depop words a picked category as its product type, after its
+ * department since at least 2026-12-18: on its own form a pick of Jeans in the group "Women >
+ * Bottoms" read "Women > Jeans" from the moment after the click, through every later pick. On
+ * 2026-10-27 (the 18 recorded forms) the same box read the product type alone ("Jeans"), which
+ * is what the read-back compared it with: from the change on it called every picked category
+ * changed, so every post ended as "Depop kept changing the category" (a seller's 22 stopped
+ * posts of 2026-12-16 and -17, and her 5 of 2026-12-18), with the form holding Listora's
+ * category the whole time.
+ *
+ * So the words name the category when they end with its product type and what stands before
+ * it, if anything, is its own department, its own category, or both in that order. Another
+ * department's product type of the same name ("Men > Jeans", one Depop's own fill may set) is
+ * another category.
+ */
+export function namesCategory(words: string, path: readonly string[]): boolean {
+  const [department, category, type] = path;
+  if (department === undefined || category === undefined || type === undefined) return false;
+  const parts = words.split('>').map((part) => part.replace(/\s+/g, ' ').trim());
+  if (parts.at(-1) !== type) return false;
+  const own = [FORM_DEPARTMENTS[department] ?? department, category];
+  let from = 0;
+  for (const part of parts.slice(0, -1)) {
+    const at = own.indexOf(part, from);
+    if (at < 0) return false;
+    from = at + 1;
+  }
+  return true;
 }
 
 /** The category picker's groups and their headers ("Men > Tops"), in the same order. */

@@ -576,6 +576,13 @@ function formScript(
       $(name + '-toggle-button').addEventListener('click', () => {
         render();
         setOpen(name, !isOpen(name));
+        // Depop's category menu forgets its search once another picker is opened: it reads
+        // "No option" from then on, with the category still set (2026-12-18).
+        if (name !== 'group' && field('category').value !== '') {
+          const none = document.createElement('p');
+          none.textContent = 'No option';
+          $('group-menu').replaceChildren(none);
+        }
       });
     };
     const clearButton = (name, onClear) => {
@@ -659,7 +666,9 @@ function formScript(
         setTimeout(() => { landItemInfo(1); }, 0);
       }
       field('category').value = entry ? entry.path.join(' > ') : '';
-      $('group-input').value = entry ? entry.path[2] : '';
+      // A picked category reads as its product type after its department ("Women > Jeans"), as
+      // Depop's form words it since at least 2026-12-18; until 2026-10-27 it read "Jeans".
+      $('group-input').value = entry ? entry.path[0] + ' > ' + entry.path[2] : '';
       $('group-clear').replaceChildren(...(entry ? [clearButton('group', () => { setCategory(null); })] : []));
       setOpen('group', false);
       pickSize('');
