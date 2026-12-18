@@ -456,10 +456,11 @@ describe('activity and sale detection (real Postgres)', () => {
   it('shows what a script saw of a form it gave up on, with the failed run', async () => {
     // A Depop post that ended as "Depop kept changing the category": the run keeps the category
     // Listora picked and what Depop's Category box showed at each look, on its last step.
+    const account = await insertAccount(db, 'Charlie Thrift');
     const connection = await db
       .insertInto('marketplace_connection')
       .values({
-        account_id: alpha,
+        account_id: account,
         marketplace: 'depop',
         mode: 'automation',
         status: 'connected',
@@ -487,7 +488,7 @@ describe('activity and sale detection (real Postgres)', () => {
     await db
       .insertInto('automation_run')
       .values({
-        account_id: alpha,
+        account_id: account,
         connection_id: connection.id,
         marketplace: 'depop',
         purpose: 'operation',
@@ -503,7 +504,7 @@ describe('activity and sale detection (real Postgres)', () => {
       })
       .execute();
 
-    const timeline = await run(['activity', '--account', alpha, '--marketplace', 'depop']);
+    const timeline = await run(['activity', '--account', account, '--marketplace', 'depop']);
     expect(timeline).toContain(
       '    - get the photos (12 ms)\n    - fill in the listing (38.0 s)\n      saw {',
     );
@@ -511,7 +512,7 @@ describe('activity and sale detection (real Postgres)', () => {
     expect(JSON.parse(saw ?? 'null')).toEqual(seen);
     output = '';
     const json = JSON.parse(
-      await run(['activity', '--account', alpha, '--marketplace', 'depop', '--json']),
+      await run(['activity', '--account', account, '--marketplace', 'depop', '--json']),
     ) as { kind: string; steps: unknown }[];
     expect(json.find((entry) => entry.kind === 'browser_session')?.steps).toEqual([
       { name: 'get the photos', durationMs: 12 },
