@@ -1,6 +1,6 @@
 // Edit on a paid statement's payout, drawn in the whole app over an API that lives in the
 // test: the day and the note are corrected by themselves, and the payout stays paid.
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
 
 import { dismissToasts } from '../../design/index.ts';
@@ -63,8 +63,13 @@ test("a paid statement's day and note are corrected by themselves, and the payou
   await user.click(form.getByRole('button', { name: 'Save' }));
   expect(await form.findByText('The day you paid must not be after today.')).toBeDefined();
   await user.click(form.getByRole('button', { name: 'Save' }));
+  // The answer closes the form and the page shows the corrected day: both come with it, so
+  // both are waited for.
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Edit payout' })).toBeNull();
+  });
   expect(await payout.findByText(/Paid Dec 3/)).toBeDefined();
-  expect(screen.queryByRole('dialog', { name: 'Edit payout' })).toBeNull();
+  expect(await screen.findByText('Payout changed')).toBeDefined();
   expect(payout.getByText('Paid in person')).toBeDefined();
 
   // The note emptied: sent empty, which removes it; the day is right and is not sent again.
@@ -73,8 +78,12 @@ test("a paid statement's day and note are corrected by themselves, and the payou
   expect(form.getByLabelText('Paid on')).toHaveProperty('value', '2026-12-03');
   await user.clear(form.getByLabelText('Note (optional)'));
   await user.click(form.getByRole('button', { name: 'Save' }));
-  await screen.findByText('Payout changed');
-  expect(payout.queryByText('Paid in person')).toBeNull();
+  // The answer closes the form and takes the note off the page. (The message of the change
+  // before may still be on the page beside this one's, so the message is not what is waited for.)
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { name: 'Edit payout' })).toBeNull();
+    expect(payout.queryByText('Paid in person')).toBeNull();
+  });
 
   // The statement is still paid for what was paid, and no request carried a typed word.
   expect(payout.getByText('$36.00')).toBeDefined();
