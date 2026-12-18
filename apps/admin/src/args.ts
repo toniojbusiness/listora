@@ -132,6 +132,11 @@ Imports (docs/features/imports.md, "Measuring doubles"):
                        for the items imports made new on each shop since T, how many carry a
                        code and how close each one's nearest item on another shop is, by photos,
                        title, and text; a read, counts only
+  import-ties --account ID --since T [--marketplace M]
+                       what ties the items imports made since T to the listings Listora holds
+                       with no id on the shop (a listing she posted by hand): how many find
+                       exactly one held listing, none, and more than one, by words, code, price,
+                       size, photos, and time, alone and two together; a read, counts only
 
 Options:
   --day YYYY-MM-DD    a UTC day (for client-sales-from: a day on the seller's calendar)
@@ -288,6 +293,15 @@ export type Command =
       readonly name: 'import-copy-status';
       readonly runId: string;
       readonly accountId: string;
+      readonly json: boolean;
+    }
+  | {
+      readonly name: 'import-ties';
+      readonly accountId: string;
+      /** Items imports made from this moment on. */
+      readonly since: Date;
+      /** The shop to measure; every shop when undefined. */
+      readonly marketplace: Marketplace | undefined;
       readonly json: boolean;
     }
   | {
@@ -714,6 +728,23 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
       }
       return {
         name: 'import-doubles',
+        accountId: account,
+        since,
+        marketplace: optionalMarketplace(values),
+        json: values.json === true,
+      };
+    }
+    case 'import-ties': {
+      expectArgs('import-ties', action === undefined ? rest : [action, ...rest], 0);
+      allowOnly('import-ties', values, ['account', 'since', 'marketplace', 'json']);
+      const account = optionalAccount(values);
+      if (account === undefined) throw new UsageError('--account is required: the account id');
+      const since = optionalTime(values, 'since');
+      if (since === undefined) {
+        throw new UsageError('--since is required: the moment the imports to measure began');
+      }
+      return {
+        name: 'import-ties',
         accountId: account,
         since,
         marketplace: optionalMarketplace(values),
