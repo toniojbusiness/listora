@@ -504,9 +504,22 @@ ended. Only when both have a sale that stands does each sale stay on its own ite
 answer is refused in words. "It's a different item" leaves both, and is never asked again. Nothing
 runs by itself and nothing on a shop changes.
 
+**A copy she reworded on the shop.** Measured on one seller's shop (2026-12-18, `import-ties`):
+of 16 second copies, 15 had nearly the words of exactly one held listing and none of two; one
+had other words and another price on the shop, and one held listing was left over. So when no
+code and no words tie a second copy to a held listing, it is still asked about a held listing
+in one case (`leftOver` in `double-pairs.ts`): that held listing is the only one of the shop
+that no listing with its id on the shop has the words of (the very words, or nearly), the
+copy came into Listora between a day before she confirmed posting it by hand and a week
+after, and the two texts share at least half their words. With two held listings left over nobody is asked:
+half the words ties nothing by itself, since a seller's listings often share that much. This
+only ever asks. What settles a new shop listing with no question stays the very words of
+exactly one held listing.
+
 Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop",
 "her sequence: a shop listing that shows the code its held listing went up under", "asks her
-about a second copy that was already made of a held listing")
+about a second copy that was already made of a held listing", "asks about a second copy she
+reworded on the shop only when one held listing is left over")
 and, through the phone runtime on the fake Depop,
 `apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
 without its id on the shop"), both with her items and clients compared whole.
