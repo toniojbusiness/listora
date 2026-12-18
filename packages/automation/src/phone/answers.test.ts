@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ScriptCall } from '../adapter/script-call.ts';
-import { readPhoneAnswer } from './answers.ts';
+import { readPhoneAnswer, SEEN_MAX_LENGTH } from './answers.ts';
 import { stoppedCheckKind } from './runtime.ts';
 import { SUPPORTED_PHONE_RUNTIME_VERSIONS } from './work.ts';
 
@@ -392,5 +392,51 @@ describe('the server reads Vinted listing answers', () => {
       type: 'ran',
       result: { ok: true, value: waiting },
     });
+  });
+});
+
+describe('the server reads what a script saw when it gave up, for the run only', () => {
+  const create = {
+    script: 'create',
+    op: {
+      operationId: 'op-1',
+      kind: 'create',
+      idempotencyKey: 'key-1',
+      attempt: 1,
+      desired: { status: 'active' },
+      listing: { listingId: 'listing-1', externalListingId: null, externalSku: 'TO1', externalUrl: null },
+      payload: null,
+    },
+  } as const;
+  const refused = {
+    type: 'rejected',
+    code: 'form_not_kept',
+    message: 'Depop kept changing the category after Listora filled it in.',
+    fixHint: 'Tap Retry to try again.',
+  };
+  const seen = {
+    category: ['Women', 'Bottoms', 'Jeans'],
+    looks: [{ fill: 1, changed: ['category'], box: 'Trousers', set: true, menu: 'No option' }],
+  };
+
+  it('keeps the notes of a refused change', () => {
+    expect(readPhoneAnswer(create, ran({ ...refused, seen }))).toMatchObject({
+      type: 'ran',
+      result: { ok: true, value: { ...refused, seen } },
+    });
+  });
+
+  it('reads the refusal all the same when the notes are too long or not notes', () => {
+    for (const notes of [{ box: 'x'.repeat(SEEN_MAX_LENGTH) }, 'Trousers', ['Trousers'], 7]) {
+      const answer = readPhoneAnswer(create, ran({ ...refused, seen: notes }));
+      expect(answer).toMatchObject({ type: 'ran', result: { ok: true, value: refused } });
+      expect(answer).toHaveProperty('result.value.seen', undefined);
+    }
+  });
+
+  it('keeps no notes with a change the marketplace took', () => {
+    const answer = readPhoneAnswer(create, ran({ type: 'applied', seen }));
+    expect(answer).toMatchObject({ type: 'ran', result: { ok: true, value: { type: 'applied' } } });
+    expect(answer).not.toHaveProperty('result.value.seen');
   });
 });
