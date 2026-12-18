@@ -204,7 +204,9 @@ So on a pull request the iOS jobs run only when app source changed (`apps/ios/**
 hand-written part of the `ListoraAPI` Swift package), and then only the build and the unit and
 package tests. The Swift files `npm run contract:generate` writes, and the OpenAPI spec they come
 from, do not count as app source: a server change that adds a field to the contract regenerates
-them, and before this rule that alone started the whole iOS run. The three UI test shards have
+them, and before this rule that alone started the whole iOS run. Neither does the phone runtime
+`npm run phone:bundle` writes into the app (Phone runtime, below): on 2026-12-17 two server
+changes each waited 20 to 28 minutes for the macOS build and tests because they rebuilt it. The three UI test shards have
 left the pull request: `iOS nightly` (`.github/workflows/ios-nightly.yml`) runs the build, the
 unit and package tests, and the UI shards once a night on `main` and when started by hand, so
 every iOS test still runs every night and none was removed or loosened. Start it by hand on the
@@ -219,8 +221,8 @@ that the app's source no longer compiles against, is found the next night instea
 pull request (the generated Swift itself is still compiled and tested on Linux by every
 pull request, in `npm run contract:check`). When the app can ship again, undo it in `ci.yml`:
 count `packages/api-contract/**` and `packages/e2e/**` as iOS inputs again in the `changes` job,
-and pass `ui: true` where it calls `ios-tests.yml`. The pull request that added this rule shows
-each line it changed.
+take the phone runtime's exclusion out of its `ios_app` filter, and pass `ui: true` where it
+calls `ios-tests.yml`. The pull requests that added this rule show each line they changed.
 
 The backend check is `npm run check` split into jobs that run side by side, so its result takes
 about the longest of them instead of all of them in a row (about 18 minutes in one job before,
@@ -265,10 +267,14 @@ there stops the deploy, whatever the pull request showed
 (`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). The web app's lint, type
 check, and format check are part of the static job. On a pull request it runs only when the
 change touches a web input (the `web` filter in the `changes` job): `apps/web/**`,
-`packages/api-contract/**` (the contract its pages call), `packages/e2e/**` (the local stack its
-browser tests start), `package.json`, `package-lock.json`, or `.github/workflows/ci.yml`.
+`package.json`, `package-lock.json`, or `.github/workflows/ci.yml`.
 Otherwise it is skipped, so a server change does not wait about 25 minutes for the browsers.
-Every push to `main` runs it whatever changed, because a change to the API can break the pages
+The server the pages call is not a web input, and since December 2026 neither are the API
+contract (`packages/api-contract/**`) and the local stack the browser tests start
+(`packages/e2e/**`): the static job compiles the pages against the contract's regenerated types
+on every pull request, and a server change that breaks a page at run time is found the same way
+whichever server package it is in.
+Every push to `main` runs the web job whatever changed, because a change to the API can break the pages
 that call it: `main` shows that within the half hour.
 
 **Cache rule.** The repository's Actions caches share 10 GB, past which GitHub evicts the least
@@ -337,13 +343,15 @@ every test competed for the runner's three cores with the simulator, the app, an
 Pass `IOS_UI_CAPTURE=screenRecording` for a video of each test.
 
 **Phone runtime.** The bundled phone runtime
-(`apps/ios/Packages/Features/Sources/PhoneExecutionFeature/Resources/phone-runtime.js`, which
-`packages/automation/src/phone` builds; the backend check tests that code through the runtime)
-is app source like any other file in `apps/ios`: a change to it runs the build and the unit and
-package tests, which include the phone execution package tests (`PhoneExecutionFeatureTests`)
-and the app's `PhoneMarketplacePageIntegrationTests`. `PhoneExecutionUITests`, the third set of
-tests that reads the bundle, runs with the other UI tests in the nightly. (Before the installed
-app rule, a change to this file alone ran those three sets in a job of their own.)
+(`apps/ios/Packages/Features/Sources/PhoneExecutionFeature/Resources/phone-runtime.js`) lies in
+`apps/ios` but is not app source: `npm run phone:bundle` writes it from
+`packages/automation/src/phone`, and the backend check tests that code through the runtime and
+fails while the file is stale. So under the installed app rule a change to this file starts no
+macOS job on a pull request, alone or beside server code; a change to any other file of
+`apps/ios` still does. The three sets of app tests that read the bundle (the phone execution
+package tests `PhoneExecutionFeatureTests`, the app's `PhoneMarketplacePageIntegrationTests`,
+and `PhoneExecutionUITests`) run in the nightly, and with the build and unit jobs of any pull
+request that changes app source.
 
 **Tested tree rule.** A push to `main` whose tree is exactly the head of the pull request it
 merged (the pull request was up to date with `main`), and whose `iOS checks` passed on that head,
@@ -354,7 +362,7 @@ A merge of a pull request that was behind `main` gets a tree no run has tested, 
 iOS job its change needs. Pushes to `main` were about a third of all macOS minutes (October 2026).
 
 The build and unit jobs run only when the change touches app source or a file the build and the
-unit tests read: `apps/ios/**` except Markdown, `packages/api-contract/swift/**` except the
+unit tests read: `apps/ios/**` except Markdown and the phone runtime, `packages/api-contract/swift/**` except the
 generated files in `Sources/ListoraAPI/Generated/` (so the `ListoraAPI` package's manifest, pins,
 generator configuration, and tests), `packages/shared/fixtures/listing-urls.json` (the listing
 URL fixtures the iOS parser is tested against), `Makefile`, `scripts/ios-*`,
@@ -393,15 +401,16 @@ again: that repeats every job, the web and macOS ones included.
 
 Which jobs do real work, by change:
 
-| Change on a pull request                  | Real work                                           |
-| ----------------------------------------- | --------------------------------------------------- |
-| iOS only (`apps/ios/**`)                  | changes, backend, iOS lint, build, and unit tests   |
-| Backend only (`apps/api/src/**`)          | changes, backend                                    |
-| Backend with a change to the API contract | changes, backend, web, image (the bundled contract) |
-| Web only (`apps/web/**`)                  | changes, backend, web                               |
-| Infra (`infra/**`, `Dockerfile`)          | changes, backend, image                             |
-| Docs only                                 | changes, backend                                    |
-| Draft pull request                        | nothing until ready for review                      |
+| Change on a pull request                  | Real work                                         |
+| ----------------------------------------- | ------------------------------------------------- |
+| iOS only (`apps/ios/**`)                  | changes, backend, iOS lint, build, and unit tests |
+| Backend only (`apps/api/src/**`)          | changes, backend                                  |
+| Backend with a change to the API contract | changes, backend, image (the bundled contract)    |
+| Backend that rebuilds the phone runtime   | changes, backend                                  |
+| Web only (`apps/web/**`)                  | changes, backend, web                             |
+| Infra (`infra/**`, `Dockerfile`)          | changes, backend, image                           |
+| Docs only                                 | changes, backend                                  |
+| Draft pull request                        | nothing until ready for review                    |
 
 A backend-only pull request has its result in about 6 minutes (the slowest integration shard;
 about 10 with two shards, December 2026), all of it on Linux runners, which seldom queue. A push
