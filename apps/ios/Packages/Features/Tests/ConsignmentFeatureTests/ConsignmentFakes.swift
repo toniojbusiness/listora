@@ -141,6 +141,7 @@ final class FakeConsignmentService: ConsignmentService, @unchecked Sendable {
         case statement(String, month: String, timeZone: String)
         case pay(String, month: String, StatementPaymentRequest, key: String)
         case undo(String, month: String)
+        case correctPayout(String, month: String, paidOn: String?, note: String?)
         case payday(String, timeZone: String)
         case takeHome(String, timeZone: String)
         case supplies(String)
@@ -263,6 +264,24 @@ final class FakeConsignmentService: ConsignmentService, @unchecked Sendable {
         )
         currentStatement = paid
         return paid
+    }
+
+    func correctPayout(
+        clientID: String,
+        month: String,
+        paidOn: String?,
+        note: String?,
+        timeZone _: String,
+    ) async throws(APIFailure) -> ClientStatement {
+        try record(.correctPayout(clientID, month: month, paidOn: paidOn, note: note), as: "correctPayout")
+        var statement = currentStatement
+        if var payout = statement.payout {
+            payout.paidOn = paidOn ?? payout.paidOn
+            payout.note = note.map { $0.isEmpty ? nil : $0 } ?? payout.note
+            statement.payout = payout
+        }
+        currentStatement = statement
+        return statement
     }
 
     func undoPayout(clientID: String, month: String) async throws(APIFailure) {
