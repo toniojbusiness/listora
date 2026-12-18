@@ -41,7 +41,7 @@ export type SeenValue =
  * operator's read (`activity`, docs/features/activity.md), and goes nowhere else: not into the
  * operation's outcome, and not to the seller.
  */
-export type ScriptSeen = { [name: string]: SeenValue };
+export type ScriptSeen = Record<string, SeenValue>;
 
 /** What a write script reports when it ran to its end. */
 export type WriteResult =

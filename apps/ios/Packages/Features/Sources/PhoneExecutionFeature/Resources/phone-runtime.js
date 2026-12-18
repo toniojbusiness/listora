@@ -10121,15 +10121,16 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* Depop doesn't fill itself, needs one). A fill that stopped at a part of the form it didn't
 	* find is filled again only when a field it had just filled is changed too: then Depop's own
 	* fill cut it short (its category took the size list from under a pick). Otherwise the form is
-	* not as Listora knows it, and the failure stands, as does the last fill's.
+	* not as Listora knows it, and the failure stands, as does the last fill's. A form never kept
+	* ends with what each read-back that found a field changed saw (`FormSeen`).
 	*/
 	async function keepFilled(page, filled, fields, settleMs) {
 		let missing = fields;
 		let seenKept = false;
 		const looks = [];
-		let done = [];
-		let boxAfter = [];
 		for (let fills = 0;;) {
+			const done = [];
+			const boxAfter = [];
 			if (missing.length > 0) {
 				if (fills === 3) throw new FieldsNotKeptError(filled, missing, {
 					category: [...filled.payload.category ?? []],
@@ -10138,8 +10139,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 				if (fills > 0) await lookAgain$2(page, settleMs);
 				fills += 1;
 				seenKept = false;
-				done = [];
-				boxAfter = [];
 				try {
 					await fillFields(page, filled, missing, done, fills > 1 ? boxAfter : null);
 				} catch (thrown) {
@@ -10152,8 +10151,6 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 			} else {
 				if (seenKept || !filled.fresh) return;
 				seenKept = true;
-				done = [];
-				boxAfter = [];
 				await lookAgain$2(page, settleMs);
 			}
 			missing = await notKept(page, filled);

@@ -301,7 +301,10 @@ export class FieldsNotKeptError extends PageChangedError {
  * `form_not_kept` is the script's own answer, so the run keeps no page evidence for it; on a
  * seller's five posts of 2026-12-18 the record held neither the category Listora picked nor
  * what the box showed instead.
+ *
+ * A type, not an interface: it travels as a script's notes (`ScriptSeen`, any JSON object).
  */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 export type FormSeen = {
   /** The category Listora picked, department first, as the form names it. */
   category: string[];
@@ -309,7 +312,8 @@ export type FormSeen = {
   looks: FormLook[];
 };
 
-/** The form at one read-back that found a field changed. */
+/** The form at one read-back that found a field changed (a type, as `FormSeen` is). */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 export type FormLook = {
   /** The fill this look followed: 1 to `FILLS`. */
   fill: number;
@@ -413,7 +417,8 @@ async function photosAdded(page: PageDriver, count: number, waitMs: number): Pro
  * Depop doesn't fill itself, needs one). A fill that stopped at a part of the form it didn't
  * find is filled again only when a field it had just filled is changed too: then Depop's own
  * fill cut it short (its category took the size list from under a pick). Otherwise the form is
- * not as Listora knows it, and the failure stands, as does the last fill's.
+ * not as Listora knows it, and the failure stands, as does the last fill's. A form never kept
+ * ends with what each read-back that found a field changed saw (`FormSeen`).
  */
 async function keepFilled(
   page: PageDriver,
@@ -425,9 +430,10 @@ async function keepFilled(
   let seenKept = false;
   // What each look that found a field changed saw (`FormSeen`): only for a form never kept.
   const looks: FormLook[] = [];
-  let done: FilledField[] = [];
-  let boxAfter: { field: FilledField; box: string }[] = [];
   for (let fills = 0; ;) {
+    // What was filled since the look before, and the box after each pick of a fill made again.
+    const done: FilledField[] = [];
+    const boxAfter: { field: FilledField; box: string }[] = [];
     if (missing.length > 0) {
       if (fills === FILLS) {
         throw new FieldsNotKeptError(filled, missing, {
@@ -439,8 +445,6 @@ async function keepFilled(
       if (fills > 0) await lookAgain(page, settleMs);
       fills += 1;
       seenKept = false;
-      done = [];
-      boxAfter = [];
       try {
         // The first fill is every post's: only a fill made again notes the box after each pick.
         await fillFields(page, filled, missing, done, fills > 1 ? boxAfter : null);
@@ -454,8 +458,6 @@ async function keepFilled(
     } else {
       if (seenKept || !filled.fresh) return;
       seenKept = true;
-      done = [];
-      boxAfter = [];
       await lookAgain(page, settleMs);
     }
     missing = await notKept(page, filled);
