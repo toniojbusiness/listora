@@ -24342,10 +24342,19 @@ extension Components {
             public var saleId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/SaleSplit/lines`.
             public var lines: [Components.Schemas.ConsignmentLine]
-            /// The payout the seller typed for the order, when they did.
+            /// The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
+            /// the payout the fees she corrected come to.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayout`.
             public var sitePayout: Components.Schemas.Money?
+            /// True when `sitePayout` is what the buyer paid less the fees the seller corrected
+            /// (`correctSale`), not a payout she typed: the app then says so, and does not call it a
+            /// payout she typed. Absent otherwise.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayoutFromCorrection`.
+            public var sitePayoutFromCorrection: Swift.Bool?
             /// True while a line is from estimated fees; the app asks for the payout the site showed.
             ///
             /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayoutNeeded`.
@@ -24361,19 +24370,22 @@ extension Components {
             /// - Parameters:
             ///   - saleId:
             ///   - lines:
-            ///   - sitePayout: The payout the seller typed for the order, when they did.
+            ///   - sitePayout: The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
+            ///   - sitePayoutFromCorrection: True when `sitePayout` is what the buyer paid less the fees the seller corrected
             ///   - sitePayoutNeeded: True while a line is from estimated fees; the app asks for the payout the site showed.
             ///   - sitePayoutAllowed: Whether `setSaleSitePayout` is open now: the sale stands, has a client's item, its fees
             public init(
                 saleId: Components.Schemas.Id,
                 lines: [Components.Schemas.ConsignmentLine],
                 sitePayout: Components.Schemas.Money? = nil,
+                sitePayoutFromCorrection: Swift.Bool? = nil,
                 sitePayoutNeeded: Swift.Bool,
                 sitePayoutAllowed: Swift.Bool
             ) {
                 self.saleId = saleId
                 self.lines = lines
                 self.sitePayout = sitePayout
+                self.sitePayoutFromCorrection = sitePayoutFromCorrection
                 self.sitePayoutNeeded = sitePayoutNeeded
                 self.sitePayoutAllowed = sitePayoutAllowed
             }
@@ -24381,6 +24393,7 @@ extension Components {
                 case saleId
                 case lines
                 case sitePayout
+                case sitePayoutFromCorrection
                 case sitePayoutNeeded
                 case sitePayoutAllowed
             }

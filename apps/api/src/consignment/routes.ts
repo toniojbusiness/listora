@@ -12,7 +12,7 @@ import {
   deletePaidStatement,
   deleteSitePayout,
   deleteTerms,
-  findSitePayout,
+  findKeptSitePayout,
   insertTerms,
   linesThrough,
   loadMonthLines,
@@ -38,6 +38,7 @@ import {
   termsOn,
   termsTimeline,
   type ConsignmentLine,
+  type KeptSitePayout,
   type NewTerms,
   type PaidLine,
   type PaidStatement,
@@ -495,7 +496,7 @@ function checkedPayoutCorrection(
 
 /** One sale's lines with the payout typed for it and the statements its paid lines are on. */
 interface LoadedSaleSplit extends SaleLines {
-  sitePayoutCents: number | undefined;
+  sitePayout: KeptSitePayout | undefined;
   statements: Map<string, PaidStatement>;
 }
 
@@ -506,15 +507,15 @@ async function loadSaleSplit(
   saleId: string,
   timeZone: string,
 ): Promise<LoadedSaleSplit> {
-  const [lines, sitePayoutCents, statements] = await Promise.all([
+  const [lines, sitePayout, statements] = await Promise.all([
     loadSaleLines(db, tenant.accountId, timeZone, saleId),
-    findSitePayout(db, tenant.accountId, saleId),
+    findKeptSitePayout(db, tenant.accountId, saleId),
     loadPaidStatements(db, tenant.accountId),
   ]);
   if (lines.rows.length === 0) throw notFound('Sale');
   return {
     ...lines,
-    sitePayoutCents,
+    sitePayout,
     statements: new Map(statements.map((statement) => [statement.id, statement])),
   };
 }
@@ -545,7 +546,13 @@ function saleSplitView(saleId: string, split: LoadedSaleSplit): SaleSplit {
     saleId,
     // What sold, then what came back.
     lines: [...paid, ...open].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'sale' ? -1 : 1)),
-    ...(split.sitePayoutCents === undefined ? {} : { sitePayout: usd(split.sitePayoutCents) }),
+    ...(split.sitePayout === undefined
+      ? {}
+      : {
+          sitePayout: usd(split.sitePayout.payoutCents),
+          // Said only when it is so, so a sale whose payout she typed reads as it always did.
+          ...(split.sitePayout.fromCorrectedFees ? { sitePayoutFromCorrection: true } : {}),
+        }),
     sitePayoutNeeded: split.open.some((line) => line.basis === 'estimated'),
     sitePayoutAllowed: sitePayoutRefusal(split) === null,
   };
