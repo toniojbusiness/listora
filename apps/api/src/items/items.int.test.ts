@@ -871,7 +871,7 @@ describe('items (real Postgres)', () => {
       });
       expect(response.status).toBe(409);
       expect(response.error.message).toBe(
-        "This item sold, so Listora keeps it with its sale and can't delete it. To put it out of sight, tap Archive: that hides it in Listora and changes nothing on your shops.",
+        "This item sold, so Listora keeps it with its sale and can't delete it. It stays with your sold items, and nothing changes on your shops.",
       );
       expect((await api.call('getItem', { token, params: { itemId: created.id } })).status).toBe(
         200,

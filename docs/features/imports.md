@@ -546,7 +546,7 @@ and what it shows is recorded (`imports/reconcile.ts`).
 - **A sale Listora already has explains a sold read**, and nothing more happens: a sale of the
   item that stands (it sold on another marketplace), or a sale recorded of this very listing
   since a read last confirmed it for sale (an order canceled or returned since, whose listing
-  the marketplace kept as sold; that sale's own "Relist it?" asks the seller).
+  the marketplace kept as sold; that sale's own "Put it back for sale?" asks the seller).
 - **A listing that reads sold with no such sale** is marked
   (`marketplace_listing.sold_unrecorded_at`), and a sale check is asked for at once, so a sale
   the marketplace has a record of (a buyer bought it between the sync's sale check and its read

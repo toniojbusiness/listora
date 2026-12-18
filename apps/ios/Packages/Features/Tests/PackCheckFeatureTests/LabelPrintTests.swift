@@ -97,7 +97,7 @@ struct LabelPrintModelTests {
         )
         await model.print()
         guard case let .failed(message) = model.stage else { Issue.record("not failed: \(model.stage)"); return }
-        #expect(message.contains("only on the iPhone or iPad you linked Depop on"))
+        #expect(message.contains("only on the iPad or iPhone you linked Depop on"))
         #expect(printer.jobs.isEmpty)
         #expect(await service.labelPrints.isEmpty)
         #expect(model.labelPage?.absoluteString == "https://www.depop.com/sellinghub/sold-items/")

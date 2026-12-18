@@ -79,7 +79,7 @@ struct BulkActionSheet: View {
                 case .delete:
                     note("Deletes these items from Listora for good. If one is still listed on a shop, "
                         + "Listora asks whether to end those listings first or leave them up. An item that has "
-                        + "sold is kept: hide it in Listora instead.")
+                        + "sold is kept with its sale.")
                 }
             }
             .padding(Spacing.md)

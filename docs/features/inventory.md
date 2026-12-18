@@ -157,7 +157,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   refused for its size can be fixed and listed again. A `draft` item (from another device, or an
   earlier install, so not a draft on this iPhone) offers Review item, which opens the review
   flow. A sold item shows its sale (profit, ROI, the
-  delist run), and after a canceled or returned sale, "Relist it?" ([sales.md](sales.md)). Relist
+  delist run), and after a canceled or returned sale, "Put it back for sale?" ([sales.md](sales.md)). Relist
   is offered only while the item is not sold or archived.
 - **List flow**: List opens the marketplace choice, with the row's marketplace selected. eBay is
   offered when the account's eBay connection is usable (its API, or a linked eBay session,
@@ -177,7 +177,7 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
 - **Assisted listings**: a listing waiting on the seller ("Your turn: list it on Poshmark") has
   "Open task", which opens its task; Retry after a dismissed task makes a new one.
 - **Changes**: Change price, End listing (sold elsewhere, or no longer available), Relist, and
-  Check status each queue one operation. Retry re-queues the failed operation
+  Check the listing each queue one operation. Retry re-queues the failed operation
   (`retryOperation`). Change price warns, without refusing, when the new price is below the
   item's floor on that marketplace (`getItemPricing`), as the price screen does. End listing
   asks first, with the word typed and the reason as its two buttons

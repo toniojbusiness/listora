@@ -89,7 +89,7 @@ Move when it takes codes away. The last two asked nothing before.
 ## What does not ask for the word, and why
 
 - **A step she just made and can make again with one tap**: Undo on a return and on a sent
-  client update, Take out of a bin, Don't relist, Don't import, Skip on the cost step. Nothing is
+  client update, Take out of a bin, Don't put back for sale, Don't import, Skip on the cost step. Nothing is
   lost that the same tap does not bring back.
 - **Photos not kept yet**: closing the item camera with photos taken (it keeps its own "Discard
   photos?" question) and removing the last photo in the camera, which is the shutter's undo.

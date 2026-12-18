@@ -39,7 +39,7 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
             case .revise: "Edit listing"
             case .end: "End listing"
             case .relist: "Relist"
-            case .check: "Check status"
+            case .check: "Check the listing"
             case .retry: "Retry"
             case .tryNow: "Try now"
             case .openTask: "Open task"

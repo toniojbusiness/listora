@@ -98,8 +98,8 @@ struct SoldSection: View {
     }
 }
 
-/// "Sold 23 s ago · 1 of 3 delisted", counting each second while the delists run, then
-/// "Delisted everywhere in 41 s".
+/// "Sold 23 s ago · 1 of 3 other listings ended", counting each second while the delists run,
+/// then "Ended on all your other shops in 41 s".
 private struct DelistTiming: View {
     let run: Components.Schemas.DelistRun
 

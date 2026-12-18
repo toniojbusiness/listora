@@ -3,7 +3,7 @@ import DesignSystem
 import ListoraAPI
 import SwiftUI
 
-/// "Relist it?" after a cancel or return: the item's listings, each relistable one a choice.
+/// "Put it back for sale?" after a cancel or return: the item's listings, each relistable one a choice.
 struct RelistSection: View {
     let sale: Sale
     let model: SaleDetailModel
@@ -151,8 +151,8 @@ struct DelistSection: View {
     }
 }
 
-/// "Sold 23 s ago · 1 of 3 delisted", counting each second while the delists run, then
-/// "Delisted everywhere in 41 s".
+/// "Sold 23 s ago · 1 of 3 other listings ended", counting each second while the delists run,
+/// then "Ended on all your other shops in 41 s".
 struct DelistTimingLine: View {
     let run: Components.Schemas.DelistRun
     let identifier: String

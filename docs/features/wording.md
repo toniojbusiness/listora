@@ -51,9 +51,36 @@ Nothing changes on Poshmark."
 A message that tells her where to tap uses the name she sees in the app, capital letter and
 all, and only right after a word that points at it ("tap Retry", "open Marketplaces", "turn
 off Read only for Depop in Link accounts"). `APP_NAMES` in
-`packages/shared/src/seller-words.ts` lists them. Some of those names are themselves words
-this page rules out (Retry, Relist, Marketplaces, Archive, Reconnect): they are built into the
-app and change with it, not with the server.
+`packages/shared/src/seller-words.ts` lists them, and only names of buttons and screens the app
+really has belong there. Some of those names are themselves words this page rules out (Retry,
+Relist, Marketplaces, Reconnect): they are built into the app and change with it, not with the
+server.
+
+### Names to change at the next install
+
+The same server speaks to the app a seller has today and to the next one she installs, so a
+name the server points at changes in the app and on the server in one release, on the day of
+the install. Until then the app keeps these names and the server keeps saying them:
+
+| In the app now                                                                       | The plain name                           | Where the server points at it                                                                                                                                    |
+| ------------------------------------------------------------------------------------ | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Retry (a shop's row on an item, a batch item, a bulk result), Retry check            | Try again, Check again                   | "Tap Retry." under a listing and on its badge, after a sale's listings are ended, on a batch item, in what a shop's page answered (`operations`, `marketplaces`) |
+| Relist (a shop's row on an item, bulk action), Relist all                            | Put back for sale, Put all back for sale | "tap Relist to put it back for sale" (`apps/api/src/listings/actions.ts`)                                                                                        |
+| Sync now, Syncing                                                                    | Check my shops now, Checking             | "Tap Sync now" on Today's card for sales not checked and in an import question's refusal                                                                         |
+| Marketplaces (the screen, its row in Settings, "Settings > Marketplaces")            | Shops                                    | "Open Marketplaces and link it again" and the like, wherever a shop needs linking (`connections`, `marketplaces`, `today`, the API's routes)                     |
+| Connect eBay, Reconnect eBay (Marketplaces)                                          | Link eBay, Link eBay again               | "tap Connect eBay to try again" after a sign-in that did not finish (`packages/connections/src/authorizations.ts`)                                               |
+| Relink (Link accounts)                                                               | Link again                               | "Tap Relink and sign in again" (`packages/connections`, Vinted's site in `packages/automation`)                                                                  |
+| "... Link the shop again in Link accounts, then try again." (the app's own sentence) | "... then tap Try again."                | built into the app's `phone-runtime.js` from `packages/automation` (`npm run phone:bundle`), with the Retry rename                                               |
+
+On the server the change is `APP_NAMES` and every sentence that says the old name. A search
+for the name finds them, and once a name that is itself a ruled-out word is out of `APP_NAMES`
+the test lists each sentence that still says it. In the app the change is the labels and the
+tests that tap them by name. The app's other sentences that say these names change with them:
+"Taking longer than usual. Tap Retry.", "Relisting on Depop started.", Help's "tap Relink next
+to it", "Sync now isn't ready on Listora yet.", "Marketplaces unavailable".
+
+One name is already settled: the sale screen asks "Put it back for sale?" and each choice there
+says "Put back for sale", because no sentence of the server points at that screen's buttons.
 
 ## The test
 
