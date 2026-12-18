@@ -821,8 +821,11 @@ of her confirming the task. Then for two ties together (words, price, size, numb
 photos, and time, one of each kind). Before the counts it says what there is to compare at
 all: how many held listings have a text of their own, a price, a size, photo fingerprints,
 and her confirmation, how many of the imported ones have a text kept, and when an import last
-read them. A rule that asks her may use a tie that finds one for most and several for a few; a
-rule that settles by itself needs one that never finds several.
+read them. Last it measures what the question the import asks today leaves over: the
+imported ones whose words are not (even nearly) those of any held listing's own text, against
+the held listings none of the imported ones names, by the same ties alone and two together. A
+rule that asks her may use a tie that finds one for most and several for a few; a rule that
+settles by itself needs one that never finds several.
 
 ## Questions
 

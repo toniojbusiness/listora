@@ -211,6 +211,12 @@ export interface ShopTies {
   ties: TieCounts[];
   pairs: TieCounts[];
   /**
+   * What the import's question leaves over today: the made listings whose words are not (even
+   * nearly) those of any held listing's own text, set against the held listings no made
+   * listing's words are those of, by the same ties.
+   */
+  left: { made: number; held: number; ties: TieCounts[]; pairs: TieCounts[] };
+  /**
    * The minutes between her confirming and the listing appearing in an import, for each made
    * listing's nearest held listing: the least, the middle one, and the most.
    */
@@ -223,17 +229,36 @@ export interface ImportTies {
   shops: ShopTies[];
 }
 
+/** As the import's own rule: a held listing of another item that was there before it. */
+function comparable(listing: MadeListing, row: HeldListing): boolean {
+  return (
+    row.itemId !== listing.itemId && row.itemCreatedAt.getTime() <= listing.itemCreatedAt.getTime()
+  );
+}
+
+function tieCounts(made: readonly MadeListing[], held: readonly HeldListing[]): TieCounts[] {
+  return TIES.map((entry) => count(entry.name, entry.tie, made, held));
+}
+
+function pairCounts(made: readonly MadeListing[], held: readonly HeldListing[]): TieCounts[] {
+  const tie = (name: string): Tie =>
+    TIES.find((entry) => entry.name === name)?.tie ?? (() => false);
+  const pairs: TieCounts[] = [];
+  for (const [index, first] of PAIRED.entries()) {
+    for (const second of PAIRED.slice(index + 1)) {
+      if (first.kind === second.kind) continue;
+      const [a, b] = [tie(first.name), tie(second.name)];
+      pairs.push(count(`${first.name} + ${second.name}`, (m, h) => a(m, h) && b(m, h), made, held));
+    }
+  }
+  return pairs;
+}
+
 function count(name: string, tie: Tie, made: readonly MadeListing[], held: readonly HeldListing[]) {
   const counts: TieCounts = { name, one: 0, none: 0, more: 0, heldNamed: 0 };
   const named = new Set<string>();
   for (const listing of made) {
-    // As the import's own rule: the held listings of other items that were there before it.
-    const found = held.filter(
-      (row) =>
-        row.itemId !== listing.itemId &&
-        row.itemCreatedAt.getTime() <= listing.itemCreatedAt.getTime() &&
-        tie(listing, row),
-    );
+    const found = held.filter((row) => comparable(listing, row) && tie(listing, row));
     const items = new Set(found.map((row) => row.itemId));
     if (items.size === 0) counts.none += 1;
     else if (items.size > 1) counts.more += 1;
@@ -410,18 +435,13 @@ export async function importTies(
             };
           });
         if (held.length === 0 && made.length === 0) continue;
-        const tie = (name: string): Tie =>
-          TIES.find((entry) => entry.name === name)?.tie ?? (() => false);
-        const pairs: TieCounts[] = [];
-        for (const [index, first] of PAIRED.entries()) {
-          for (const second of PAIRED.slice(index + 1)) {
-            if (first.kind === second.kind) continue;
-            const [a, b] = [tie(first.name), tie(second.name)];
-            pairs.push(
-              count(`${first.name} + ${second.name}`, (m, h) => a(m, h) && b(m, h), made, held),
-            );
-          }
-        }
+        // What the import's question asks by today: a held listing whose own text is the
+        // listing's words, or nearly. What that leaves over is measured again by itself.
+        const asked = (listing: MadeListing, row: HeldListing): boolean =>
+          comparable(listing, row) &&
+          (sameWords(row.texts[0], listing.text) || nearlySameWords(row.texts[0], listing.text));
+        const madeLeft = made.filter((listing) => !held.some((row) => asked(listing, row)));
+        const heldLeft = held.filter((row) => !made.some((listing) => asked(listing, row)));
         const gaps = made
           .flatMap((listing) => {
             const minutes = held.flatMap((row) =>
@@ -459,8 +479,14 @@ export async function importTies(
             lastReadFrom: at(reads[0]),
             lastReadTo: at(reads.at(-1)),
           },
-          ties: TIES.map((entry) => count(entry.name, entry.tie, made, held)),
-          pairs,
+          ties: tieCounts(made, held),
+          pairs: pairCounts(made, held),
+          left: {
+            made: madeLeft.length,
+            held: heldLeft.length,
+            ties: tieCounts(madeLeft, heldLeft),
+            pairs: pairCounts(madeLeft, heldLeft),
+          },
           minutes:
             gaps.length === 0
               ? null
@@ -532,6 +558,17 @@ function reportText(report: ImportTies): string {
       '',
       'Two ties together:',
       tieTable(shop.pairs),
+      '',
+      `Left over by the question the import asks today (a held listing whose own text is the listing's words, or nearly): ${formatCount(shop.left.made)} of them, and ${formatCount(shop.left.held)} held listings none of them names.`,
+      ...(shop.left.made === 0 || shop.left.held === 0
+        ? []
+        : [
+            'Those against those, by each tie:',
+            tieTable(shop.left.ties),
+            '',
+            'And by two ties together:',
+            tieTable(shop.left.pairs),
+          ]),
     );
   }
   return `${lines.join('\n')}\n`;
