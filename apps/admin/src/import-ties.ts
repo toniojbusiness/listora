@@ -17,13 +17,12 @@ import { MARKETPLACES, type Db, type JsonObject, type Marketplace } from '@listo
 import {
   ALIKE_PHOTO_BITS,
   closestPhotos,
+  halfTheWords,
   listingClientCode,
   NEAR_PHOTO_BITS,
   nearlySameWords,
   SAME_PHOTO_BITS,
-  SAME_TITLE,
   sameWords,
-  titleSimilarity,
   titleWords,
 } from '@listora/imports';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
@@ -69,8 +68,6 @@ interface MadeListing {
   sold: boolean;
 }
 
-/** Fewest telling words either text needs before half of them shared says anything. */
-const MIN_WORDS_FOR_HALF = 3;
 /** One photograph cropped two ways can be further apart than the match's widest bar. */
 const FAR_PHOTO_BITS = 24;
 
@@ -81,14 +78,6 @@ const spaced = (text: string | null): string =>
 function veryText(held: string | null, shown: string | null): boolean {
   const text = spaced(held);
   return text !== '' && text === spaced(shown);
-}
-
-/** At least half of the shorter text's telling words are in the other. */
-function halfTheWords(held: string | null, shown: string | null): boolean {
-  const a = titleWords(held);
-  const b = titleWords(shown);
-  if (a.size < MIN_WORDS_FOR_HALF || b.size < MIN_WORDS_FOR_HALF) return false;
-  return titleSimilarity(a, b) >= SAME_TITLE;
 }
 
 const sized = (size: string | null): string =>

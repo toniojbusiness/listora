@@ -5,7 +5,7 @@
  * shop's listing to the one Listora holds when no code does. Pure.
  */
 import { listingClientCode } from './client-code.ts';
-import { NEARLY_SAME_TITLE, titleSimilarity, titleWords } from './match.ts';
+import { NEARLY_SAME_TITLE, SAME_TITLE, titleSimilarity, titleWords } from './match.ts';
 
 /**
  * Whether a shop listing's text is the text Listora holds for a listing: the same words once
@@ -38,4 +38,20 @@ export function nearlySameWords(held: string | null, shown: string | null | unde
   const b = titleWords(shown ?? null);
   if (a.size < MIN_WORDS_FOR_NEAR || b.size < MIN_WORDS_FOR_NEAR) return false;
   return titleSimilarity(a, b) >= NEARLY_SAME_TITLE;
+}
+
+/** The fewest telling words two texts need each before half of them shared says anything. */
+const MIN_WORDS_FOR_HALF = 3;
+
+/**
+ * Whether at least half of the shorter text's telling words are in the other (the match's bar
+ * for a title next to a photo, `SAME_TITLE`). A seller's listings share half their words often,
+ * so this ties nothing by itself: it only keeps a question from being asked about two texts
+ * with nothing in common.
+ */
+export function halfTheWords(held: string | null, shown: string | null | undefined): boolean {
+  const a = titleWords(held);
+  const b = titleWords(shown ?? null);
+  if (a.size < MIN_WORDS_FOR_HALF || b.size < MIN_WORDS_FOR_HALF) return false;
+  return titleSimilarity(a, b) >= SAME_TITLE;
 }

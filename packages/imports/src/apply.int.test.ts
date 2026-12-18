@@ -45,6 +45,7 @@ import { applyListingImport, type ImportApplyDependencies } from './apply.ts';
 import { HttpImportPhotoFetcher } from './photos.ts';
 import { answerImportQuestion } from './resolve.ts';
 import { importWords } from './summary.ts';
+import { halfTheWords, nearlySameWords, sameWords } from './words.ts';
 
 const logger = createLogger({ service: 'imports-test', level: 'silent' });
 
@@ -1380,6 +1381,136 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       expect(tasks).toEqual([
         { kind: 'delist_manually', listing_id: onPoshmark.id, operation_id: null, status: 'open' },
       ]);
+    });
+
+    it('asks about a second copy she reworded on the shop only when one held listing is left over: the one no shop listing has the words of, confirmed by her around when the copy came in', async () => {
+      const SKIRT = 'Pleated wool skirt in forest green, with a side zip and a satin lining.';
+      const REWORDED =
+        'Forest green pleated wool skirt, side zip, lovely for autumn walks and crisp mornings';
+      const CARDIGAN = 'Chunky cable knit cardigan in oatmeal, horn toggles, deep patch pockets.';
+      // Half the skirt's words, not nearly all of them: no tie by itself.
+      expect(halfTheWords(SKIRT, REWORDED)).toBe(true);
+      expect(nearlySameWords(SKIRT, REWORDED) || sameWords(SKIRT, REWORDED)).toBe(false);
+      expect(halfTheWords(CARDIGAN, REWORDED)).toBe(false);
+
+      const client = await tw();
+      const depop = await link('depop');
+      const confirmed = async (heldId: string, at: string) =>
+        db
+          .updateTable('marketplace_listing')
+          .set({ user_confirmed_at: new Date(at) })
+          .where('id', '=', heldId)
+          .execute();
+      // Three listings she posted by hand, each confirmed a quarter of an hour later.
+      const jacket = await hers(client.id, 'TW021', WORDS, '2026-12-17T17:15:00Z');
+      // (The skirt is an item she has had for a week.)
+      const skirt = await hers(client.id, 'TW022', SKIRT, '2026-12-10T09:00:00Z');
+      const cardigan = await hers(client.id, 'TW023', CARDIGAN, '2026-12-17T17:17:00Z');
+      for (const first of [jacket, skirt, cardigan]) {
+        await confirmed(first.heldId, '2026-12-17T17:30:00Z');
+      }
+      /** A second copy an import made of a shop listing, which came into Listora then. */
+      const copyOf = async (shopId: string, words: string, cameIn: string) => {
+        const copy = await createInventoryItem(db, accountId, {
+          title: 'Invented copy',
+          status: 'listed',
+          ownership: 'own',
+          created_at: new Date(cameIn),
+        });
+        await db
+          .insertInto('audit_log')
+          .values({
+            account_id: accountId,
+            item_id: copy.id,
+            actor_kind: 'marketplace',
+            action: 'item.imported',
+            changes: jsonb({ marketplace: 'depop' }),
+          })
+          .execute();
+        await db
+          .insertInto('marketplace_listing')
+          .values({
+            account_id: accountId,
+            item_id: copy.id,
+            marketplace: 'depop',
+            connection_id: depop,
+            status: 'active',
+            external_listing_id: shopId,
+            title: null,
+            description: words,
+            price_cents: 2600,
+            listed_at: new Date(cameIn),
+          })
+          .execute();
+        return copy.id;
+      };
+      const read = async (shopId: string, words: string) => {
+        const importId = await imported('depop', [{ ...shown(shopId, words), fromList: true }]);
+        return (await settled(importId)).entries[0];
+      };
+      const pairs = () =>
+        db
+          .selectFrom('import_double')
+          .select(['item_id', 'candidate_item_id', 'reason'])
+          .where('account_id', '=', accountId)
+          .orderBy('created_at')
+          .execute();
+
+      // The jacket's copy has its words, so the jacket's held listing is named. The skirt's
+      // copy was reworded. Two held listings are left over (the skirt's and the cardigan's):
+      // half the words says nothing between two, so nobody is asked.
+      const jacketCopy = await copyOf('d-jacket', WORDS, '2026-12-17T17:55:00Z');
+      const skirtCopy = await copyOf('d-skirt', REWORDED, '2026-12-17T17:56:00Z');
+      expect((await read('d-skirt', REWORDED))?.outcome).toBe('already_listed');
+      expect(await pairs()).toEqual([]);
+
+      // The cardigan's copy comes in with its words: only the skirt's held listing is left
+      // over now, and the reworded copy is asked about it. The others are asked by their words.
+      const cardiganCopy = await copyOf('d-cardigan', CARDIGAN, '2026-12-17T17:57:00Z');
+      expect(await read('d-skirt', REWORDED)).toMatchObject({
+        outcome: 'needs_you',
+        double_item_id: skirtCopy,
+        candidates: [{ itemId: skirt.itemId, reason: 'near' }],
+      });
+      expect(await read('d-jacket', WORDS)).toMatchObject({
+        outcome: 'needs_you',
+        double_item_id: jacketCopy,
+        candidates: [{ itemId: jacket.itemId, reason: 'title' }],
+      });
+      expect(await read('d-cardigan', CARDIGAN)).toMatchObject({
+        outcome: 'needs_you',
+        double_item_id: cardiganCopy,
+        candidates: [{ itemId: cardigan.itemId, reason: 'title' }],
+      });
+
+      // A listing with half the skirt's words that Listora had two days before she confirmed
+      // posting the skirt is not the skirt she posted: it is never asked about.
+      const older = await copyOf(
+        'd-older',
+        'Pleated wool skirt in forest green tartan, a vintage find',
+        '2026-12-15T12:00:00Z',
+      );
+      expect(
+        (await read('d-older', 'Pleated wool skirt in forest green tartan, a vintage find'))
+          ?.outcome,
+      ).toBe('already_listed');
+      expect((await pairs()).filter((pair) => pair.item_id === older)).toEqual([]);
+      // Nor is one that comes into Listora weeks after she confirmed.
+      const later = await copyOf(
+        'd-later',
+        'Pleated wool skirt in forest green corduroy trim, brand new',
+        '2026-12-30T12:00:00Z',
+      );
+      expect(
+        (await read('d-later', 'Pleated wool skirt in forest green corduroy trim, brand new'))
+          ?.outcome,
+      ).toBe('already_listed');
+      expect((await pairs()).filter((pair) => pair.item_id === later)).toEqual([]);
+      // Asked, and nothing else: three open pairs, three items of hers and five copies as before.
+      expect(await pairs()).toHaveLength(3);
+      const mine = (await everyItem()).filter((row) => row.account_id === accountId);
+      expect(mine).toHaveLength(8);
+      expect(mine.filter((row) => row.status === 'archived')).toEqual([]);
     });
   });
 

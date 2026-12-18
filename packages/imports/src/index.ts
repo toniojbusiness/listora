@@ -63,4 +63,4 @@ export {
   sortImportedItems,
 } from './sort-existing.ts';
 export type { ImportedItemSortCounts, ImportedItemSortDependencies } from './sort-existing.ts';
-export { nearlySameWords, sameWords } from './words.ts';
+export { halfTheWords, nearlySameWords, sameWords } from './words.ts';
