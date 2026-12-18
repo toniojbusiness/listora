@@ -24,6 +24,8 @@ final class ItemEditModel: Identifiable {
     private(set) var phase: Phase = .loading
     private(set) var item: Item?
     private(set) var form: ReviewForm?
+    /// The item's photos: their order and removing one, each saved at once (``ItemPhotosModel``).
+    private(set) var photos: ItemPhotosModel?
     /// The detail whose in-place editor is open, with its text so far.
     var editing: ReviewFlowModel.FieldDraft?
     /// The list price and the cost as their fields hold them, in cents; nil is none.
@@ -41,10 +43,12 @@ final class ItemEditModel: Identifiable {
     private(set) var failure: String?
 
     private let service: any ReviewService
+    private let photoService: any ItemPhotoEditing
 
-    init(itemID: String, service: any ReviewService) {
+    init(itemID: String, service: any ReviewService, photos photoService: any ItemPhotoEditing = NoItemPhotos()) {
         self.itemID = itemID
         self.service = service
+        self.photoService = photoService
     }
 
     func load() async {
@@ -213,5 +217,9 @@ final class ItemEditModel: Identifiable {
         purchaseSource = loaded.details.purchaseSource ?? ""
         floorCents = loaded.details.floorPrice.map { Int($0.amountCents) }
         purchaseDate = loaded.details.purchaseDate.flatMap(ReviewFlowModel.date(fromDay:))
+        // Made once: the photos keep the changes already made to them if the item is read again.
+        if photos == nil {
+            photos = ItemPhotosModel(itemID: loaded.id, photos: loaded.photos, service: photoService)
+        }
     }
 }

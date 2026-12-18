@@ -76,6 +76,7 @@ The app:
 | Unpack this order; remove its package photo           | Pack check                       | Nothing; both asked nothing before                      |
 | Delete draft (menu, and a swipe on its row)           | Add Item                         | Nothing; the swipe asked nothing before                 |
 | Remove photo (a draft's, a batch's)                   | Add Item                         | Nothing                                                 |
+| Remove photo (a saved item's)                         | Edit item                        | Nothing; a listing keeps the photos it has there        |
 | Delete batch; discard a batch's new photos            | Add Item                         | Nothing                                                 |
 | Delete a backup file                                  | Backup                           | Nothing                                                 |
 | Remove the profile photo                              | Edit profile                     | Nothing; asked nothing before                           |

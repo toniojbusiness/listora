@@ -5,7 +5,8 @@ import SwiftUI
 /// Edit, for an item that is already saved: its title and description, its details, condition,
 /// and flaws, its measurements, its list price, its cost, and where it was bought, each changed
 /// in place as on the review. Save sends what changed; Cancel leaves the item as it was. While
-/// the item is for sale on a shop, the screen says that the change is Listora's only.
+/// the item is for sale on a shop, the screen says that the change is Listora's only. Its photos
+/// are moved and removed at once (``ItemPhotosSection``), so after one the way out reads Done.
 struct ItemEditView: View {
     @State private var model: ItemEditModel
     /// Runs when the sheet closes: true once a change was saved.
@@ -24,8 +25,9 @@ struct ItemEditView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { onFinished(false) }
-                            .disabled(model.isSaving)
+                        // A photo change is already saved: with nothing else to save, this is Done.
+                        Button(photosChanged && !model.hasChanges ? "Done" : "Cancel") { onFinished(photosChanged) }
+                            .disabled(model.isSaving || model.photos?.isWorking == true)
                             .accessibilityIdentifier("itemEdit.cancel")
                     }
                     ToolbarItem(placement: .confirmationAction) {
@@ -43,7 +45,13 @@ struct ItemEditView: View {
                 }
         }
         .task { await model.load() }
-        .interactiveDismissDisabled(model.isSaving || model.hasChanges)
+        // After a photo change the sheet closes by its button, so the item's screen reads it again.
+        .interactiveDismissDisabled(model.isSaving || model.hasChanges || photosChanged)
+    }
+
+    /// A change to the photos reached the server while the sheet was open.
+    private var photosChanged: Bool {
+        model.photos?.changed == true
     }
 
     @ViewBuilder
@@ -74,6 +82,9 @@ struct ItemEditView: View {
                 }
                 if let note = model.shopNote {
                     Banner("Listora only", message: note, tone: .neutral, identifier: "itemEdit.shopNote")
+                }
+                if let photos = model.photos, !photos.photos.isEmpty {
+                    ItemPhotosSection(model: photos)
                 }
                 // The title and description first: on a saved item they are what she comes to change.
                 let sections = form.sections
