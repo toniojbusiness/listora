@@ -20,6 +20,8 @@ public struct InventoryView<Header: View>: View {
     @State private var bulk: BulkSheet?
     @State private var posting: ClientPostingModel?
     @AppStorage(InventoryLayout.storageKey) private var layout = InventoryLayout.standard
+    /// Whether the items have scrolled up under the quick filters and the bar.
+    @State private var itemsUnderBar = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(
@@ -36,12 +38,7 @@ public struct InventoryView<Header: View>: View {
     public var body: some View {
         NavigationStack(path: $path) {
             content
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if model.phase != .signedOut {
-                        QuickFilters(model: model, attention: environment.attention)
-                            .background(Palette.background)
-                    }
-                }
+                .quickFilters(model, attention: environment.attention, itemsUnderBar: itemsUnderBar && showsList)
                 .background(Palette.background)
                 .navigationTitle(model.isSelecting ? selectionTitle : "Inventory")
                 .navigationBarTitleDisplayMode(model.isSelecting ? .inline : .large)
@@ -164,6 +161,13 @@ public struct InventoryView<Header: View>: View {
             }
         }
         .refreshable { await model.load() }
+        // While the large title folds away the items only follow it up; past that they slide
+        // under the quick filters and the bar.
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > 1
+        } action: { _, under in
+            itemsUnderBar = under
+        }
         // Every loaded page's photos are fetched at once (about 50 KB each), so scrolling finds
         // them on disk instead of starting each download as its item comes into view.
         .task(id: model.items.count) {

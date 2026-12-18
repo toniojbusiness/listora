@@ -13,6 +13,29 @@ struct BulkSheet: Identifiable {
     }
 }
 
+extension View {
+    /// Pins the quick filters under the search field, on the screen's own background, so the
+    /// items scroll out of sight beneath them. The background reaches up under the bar only once
+    /// items are under it (`itemsUnderBar`): there it keeps them from showing through the bar.
+    /// At rest it stays within the filters, because reaching up it painted over the large title,
+    /// which the system draws under it: on an iPad a blank band stood where "Inventory" should.
+    func quickFilters(
+        _ model: InventoryListModel,
+        attention: InventoryAttention,
+        itemsUnderBar: Bool,
+    ) -> some View {
+        safeAreaInset(edge: .top, spacing: 0) {
+            if model.phase != .signedOut {
+                QuickFilters(model: model, attention: attention)
+                    .background(
+                        Palette.background,
+                        ignoresSafeAreaEdges: itemsUnderBar ? [.top, .horizontal] : .horizontal,
+                    )
+            }
+        }
+    }
+}
+
 /// The list's order, then one tap to the items that need the seller, the drafts, what's not
 /// listed yet, listed, sold, or archived. "Needs you" carries how many items need the seller.
 struct QuickFilters: View {
