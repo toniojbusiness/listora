@@ -77,8 +77,9 @@ the answer's own words. A listing that follows the rules comes back exactly as w
 
 - **Which drafts.** The Depop draft, under either layout. The Poshmark draft too once the seller
   has a layout of their own, since it is then the same listing; under Listora's default it stays
-  the fashion copy the model wrote, as the apps tell the seller ("Listora's default shapes your
-  Depop drafts only"). eBay's and Mercari's copy and the item's own are not touched.
+  the fashion copy the model wrote, as the default's summary tells the seller ("Used on Depop
+  only."; an older build of the app also says it in its own words, "Listora's default shapes
+  your Depop drafts only"). eBay's and Mercari's copy and the item's own are not touched.
 - **How long.** 809 is Depop's 1,000 less the 71 the scripts keep for the code line and the 120
   five measurement lines take (`DEPOP_COPY_LENGTH`), so a listing with its hashtags, every
   measurement, and the longest code line fits Depop as it stands. Lengths are UTF-16 units, as
@@ -252,9 +253,11 @@ marketplace's own search in the browser, on its sold listings where it has them
 
 Settings > Selling > Listing layout ("How Listora writes your listings on Depop, Poshmark, and
 Vinted") shows Listora's layouts under "Start from", the one in use checked, above an editor
-filled with the account's layout. The screen says where a layout is used: one of the seller's
-own on Depop, Poshmark, and Vinted, Listora's default on the Depop drafts only; each layout's
-summary ends with the same ("Used on Depop only.", "Used on Depop, Poshmark, and Vinted.").
+filled with the account's layout. The screen says in its own words only what holds for any
+layout of the seller's own: it is used on Depop, Poshmark, and Vinted, so a listing reads the
+same on each of them. Where each of Listora's layouts is used is the server's to say, at the end
+of the layout's summary ("Used on Depop only.", "Used on Depop, Poshmark, and Vinted."), so the
+screen stays true when the server uses one on another shop.
 Tapping a layout fills the editor with its instructions; nothing is saved until Save, so the
 seller reads them first and can make them theirs. Once the text is no layout's, word for word,
 the screen says "Your own words". Save keeps the text on the server (it is off until something
@@ -311,13 +314,15 @@ back to the default.
 - How closely the model keeps a layout on the other two sites, and how alive its writing is,
   are only seen with the real provider; the fake AI answers from fixtures.
 - Listora's default shapes the Depop draft only. Making it Poshmark's layout too would give a
-  seller on the default the same listing on both sites; the apps' Settings screen says "Depop
-  drafts only" in its own words, so that is a change for an app release.
+  seller on the default the same listing on both sites. An older build of the app says "Depop
+  drafts only" in its own words; the screen now leaves it to the default's summary, so the
+  server can make the change, with the summary's last sentence, once no seller runs such a
+  build.
 - Under the default, the model often writes the title line into the Depop draft's title and
   leaves it out of the copy; the repair puts it back. A seller's own layout may have no title
   line, so there nothing is added.
-- The measurements land at the end of the details list, after the color and any feature line,
-  because the app decides where its lines go (`MeasurementCopy`).
+- The app decides where the measurement lines go (`MeasurementCopy`): right under the size line
+  of the details list; an older build of the app writes them at the list's end.
 - The scripts add their code line to every listing they post, the seller's own stock included
   (its system code): it is how a post whose answer was lost is found again rather than posted
   twice ([depop-automation.md](depop-automation.md#finding-a-listing-again)).

@@ -36,6 +36,7 @@ import {
 import { ExternalLink, safeExternalUrl } from '../../frame/ExternalLink.tsx';
 import { ItemEditDialog } from './ItemEditDialog.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
+import { measurementTitle, measurementValue, orderedMeasurements } from './measurements.ts';
 import {
   RETURNED_REASON,
   activitySource,
@@ -201,6 +202,12 @@ function Details({ item }: { readonly item: Item }) {
             </Fact>
             {details.brand === undefined ? null : <Fact label="Brand">{details.brand}</Fact>}
             <Fact label="Size">{details.sizeLabel ?? 'Not set'}</Fact>
+            {/* The measurements belong with the size: a buyer reads them as the size. */}
+            {orderedMeasurements(details.measurements, details.category).map((measurement) => (
+              <Fact key={measurement.name} label={measurementTitle(measurement.name)}>
+                {measurementValue(measurement)}
+              </Fact>
+            ))}
             {details.condition === undefined ? null : (
               <Fact label="Condition">{conditionLabel(details.condition)}</Fact>
             )}
