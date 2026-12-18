@@ -148,7 +148,7 @@ struct BackupScreen: View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionHeader(
                 "Kept on this device",
-                subtitle: "Full backups, newest first. They open here even with no connection.",
+                subtitle: "Full backups, newest first. They open here even when you are offline.",
             )
             if model.copies.isEmpty {
                 Text("No full backup yet.")

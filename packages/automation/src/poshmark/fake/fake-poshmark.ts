@@ -1212,8 +1212,15 @@ const PRICE_DIALOG = `<div class="modal listing-price-suggestion-modal" style="d
 </div>`;
 
 /** Runs the listing editor in the page, as Poshmark's own scripts do. */
-/** How long after the rest of an edit page's form its price section is drawn. */
-const EDIT_PRICE_DRAWN_MS = 2_000;
+/**
+ * How long after the rest of an edit page's form its price section is drawn: long enough that
+ * a script which does not wait for it finds none, and well inside the step limit of the
+ * adapters under test (`CONFORMANCE_STEP_TIMEOUT_MS`, conformance-driver.ts, whose test holds
+ * the two apart). At two seconds, half a second short of that limit, a busy CI runner used up
+ * the rest: the phone's price step timed out, so the price change read `transient`, and the
+ * stale-read check after it found no older state to show (three failed runs on 2026-12-17).
+ */
+export const EDIT_PRICE_DRAWN_MS = 1_000;
 
 const EDITOR_SCRIPT = `(() => {
   const data = JSON.parse(document.getElementById('editor-data').textContent);

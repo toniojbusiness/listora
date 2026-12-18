@@ -107,7 +107,7 @@ public struct SalesView<Settings: View>: View {
                 EmptyStateView(
                     systemImage: "dollarsign.circle",
                     title: "No sales yet",
-                    message: "When an item sells, Listora delists it everywhere else and shows the sale and "
+                    message: "When an item sells, Listora ends its listings on your other shops and shows the sale and "
                         + "its profit here. Sold somewhere Listora doesn't see? Open the item and tap Mark as sold.",
                     action: onOpenInventory.map { .init("Go to Inventory", systemImage: "hanger", handler: $0) },
                 )
@@ -155,7 +155,7 @@ public struct SalesView<Settings: View>: View {
                 NavigationLink(value: ReportsRoute()) {
                     ListRow(
                         "Reports and exports",
-                        subtitle: "Your year by month and marketplace, and CSV files for taxes",
+                        subtitle: "Your year by month and shop, and CSV files for taxes",
                         systemImage: "doc.text",
                     )
                     .cardStyle(.flat)

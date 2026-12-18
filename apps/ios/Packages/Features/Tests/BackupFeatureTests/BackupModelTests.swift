@@ -31,7 +31,7 @@ struct BackupModelTests: BackupModelSuite {
         let model = model()
         service.fail(with: .networkUnavailable)
         await model.makeSmall()
-        #expect(model.small == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.small == .failed(message: "Can't reach Listora. Check that you are online."))
         service.fail(with: nil)
         await model.makeSmall()
         #expect(model.small.isReady)

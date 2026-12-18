@@ -71,7 +71,7 @@ struct SignInModelTests {
 
         #expect(model.stage == .enterEmail)
         #expect(model.problem?.kind == .offline)
-        #expect(model.problem?.message == "Can't reach Listora. Check your connection, then try again.")
+        #expect(model.problem?.message == "Can't reach Listora. Check that you are online, then try again.")
         #expect(!model.isWorking)
     }
 

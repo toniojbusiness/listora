@@ -25,7 +25,7 @@ public struct LinkAccountsView: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Loading your marketplaces")
+                .accessibilityLabel("Loading your shops")
             case let .failed(error) where model.links.isEmpty:
                 loadFailure(error)
             case .loading, .loaded, .failed:
@@ -67,8 +67,8 @@ public struct LinkAccountsView: View {
                     }
                 } footer: {
                     Text(
-                        "You sign in on each marketplace's own page. Listora keeps the sign-in "
-                            + "session to list and update your items, never your password.",
+                        "You sign in on each shop's own page. Listora stays signed in "
+                            + "to list and update your items, and never keeps your password.",
                     )
                 }
                 .listRowBackground(Palette.surface.color)
@@ -113,7 +113,7 @@ private struct LinkAccountRow: View {
     let link: MarketplaceLink
     let installationID: String
     let progress: LinkAccountsModel.LinkProgress?
-    /// "Last synced 5 minutes ago".
+    /// "Last checked 5 minutes ago".
     let lastSynced: String?
     let onLink: () -> Void
     let onCheckAgain: () -> Void
@@ -292,8 +292,8 @@ private struct LinkAccountRow: View {
             Button("Keep read only", role: .cancel) { confirmingWritable = false }
         } message: {
             Text(
-                "Listora can then list, update, and delist items on this \(link.name) account, "
-                    + "including the delists after a sale elsewhere.",
+                "Listora can then list, update, and end listings on this \(link.name) shop, "
+                    + "including ending them after a sale elsewhere.",
             )
         }
     }

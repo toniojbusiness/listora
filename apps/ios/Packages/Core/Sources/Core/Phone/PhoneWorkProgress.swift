@@ -61,11 +61,11 @@ public struct PhoneWorkProgress: Equatable, Sendable {
     /// "Working on your iPhone, about 40 seconds left. Keep Listora open until it's done."
     public func timeLeftText(at now: Date) -> String {
         let keepOpen = "Keep Listora open until it's done."
-        guard let seconds = secondsLeft(at: now) else { return "Working on your iPhone. \(keepOpen)" }
+        guard let seconds = secondsLeft(at: now) else { return "Listora is working in the app. \(keepOpen)" }
         let left = seconds < 60
             ? "about \(seconds) second\(seconds == 1 ? "" : "s") left"
             : "about \(Int((Double(seconds) / 60).rounded(.up))) min left"
-        return "Working on your iPhone, \(left). \(keepOpen)"
+        return "Listora is working in the app, \(left). \(keepOpen)"
     }
 }
 

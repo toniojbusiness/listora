@@ -55,7 +55,7 @@ public final class LinkAccountsModel {
     private let sessions: (any MarketplaceSessionStore)?
     private let signInLinks: (any SignInLinkHandoff)?
     private weak var phoneWork: (any PhoneWorkTrigger)?
-    /// Each marketplace's last sync, for its "Last synced" (docs/features/sync.md).
+    /// Each marketplace's last sync, for its "Last checked" (docs/features/sync.md).
     public weak var sync: (any MarketplaceSync)?
     private let makeIdempotencyKey: @Sendable () -> String
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -117,7 +117,7 @@ public final class LinkAccountsModel {
         }
     }
 
-    /// "Last synced 5 minutes ago": when a read of the marketplace last got through; `nil` before
+    /// "Last checked 5 minutes ago": when a read of the marketplace last got through; `nil` before
     /// the first, or while nothing is linked there.
     public func lastSynced(_ link: MarketplaceLink) -> String? {
         guard let date = sync?.lastSyncedAt(link.marketplace) else { return nil }
@@ -125,7 +125,7 @@ public final class LinkAccountsModel {
         formatter.unitsStyle = .full
         let now = now()
         let ago = now.timeIntervalSince(date) < 60 ? "just now" : formatter.localizedString(for: date, relativeTo: now)
-        return "Last synced \(ago)"
+        return "Last checked \(ago)"
     }
 
     /// Reads every marketplace's status again (the phone just ran work for one), leaving alone

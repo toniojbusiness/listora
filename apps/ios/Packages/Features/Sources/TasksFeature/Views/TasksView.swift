@@ -60,7 +60,7 @@ public struct TasksView: View {
             EmptyStateView(
                 systemImage: "person.crop.circle.badge.questionmark",
                 title: "Sign in to see your tasks",
-                message: "Marketplace steps that need you show up here once you're signed in.",
+                message: "Steps on your shops that need you show up here once you're signed in.",
                 action: .init("Sign in", systemImage: "person.crop.circle", handler: environment.onSignIn),
             )
         case let .failed(message) where inbox.tasks.isEmpty:
@@ -77,7 +77,7 @@ public struct TasksView: View {
                     systemImage: "checkmark.circle",
                     tone: .success,
                     title: "You're all caught up",
-                    message: "Marketplace steps that need you, like finishing a Poshmark listing, show up here.",
+                    message: "Steps on your shops that need you, like finishing a Poshmark listing, show up here.",
                     action: .init("Check again", systemImage: "arrow.clockwise") { Task { await inbox.load() } },
                 )
                 .accessibilityIdentifier("tasks.empty")
@@ -100,7 +100,7 @@ public struct TasksView: View {
                 Section {
                     ForEach(inbox.others, id: \.id, content: row)
                 } header: {
-                    SectionHeader("To do", subtitle: "Finish each one here or in the marketplace's app.")
+                    SectionHeader("To do", subtitle: "Finish each one here or in the shop's app.")
                 }
             }
         }

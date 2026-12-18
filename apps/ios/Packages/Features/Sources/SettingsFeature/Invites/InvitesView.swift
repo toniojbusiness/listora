@@ -13,7 +13,7 @@ struct InvitesView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
-                    Text("Each person you invite gets their own Listora: their own items, linked marketplaces, "
+                    Text("Each person you invite gets their own Listora: their own items, linked shops, "
                         + "sales, and settings. They can't see yours, and you can't see theirs.")
                         .font(Typography.subheadline)
                         .foregroundStyle(Palette.textSecondary)

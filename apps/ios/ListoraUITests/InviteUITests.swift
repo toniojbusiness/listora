@@ -76,7 +76,7 @@ final class InviteUITests: XCTestCase {
         XCTAssertTrue(verification.waitForExistence(timeout: 10))
         XCTAssertTrue(verification.label.contains("Amazon Web Services"), verification.label)
         XCTAssertFalse(app.textFields["signIn.code"].exists, "no sign-in code before the address is verified")
-        keepScreenshot("Verify your email first")
+        keepScreenshot("Confirm your email first")
 
         app.buttons["invite.continue"].tap()
         XCTAssertTrue(app.textFields["signIn.code"].waitForExistence(timeout: 10))

@@ -72,7 +72,7 @@ struct PickupClockModelTests {
     func `a first load that fails says why, and a later one that fails keeps the lists`() async throws {
         let failing = model(FakePickupsService())
         await failing.load()
-        #expect(failing.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(failing.phase == .failed(message: "Can't reach Listora. Check that you are online."))
 
         let service = try FakePickupsService(clocks: [.success(busyClock())])
         let model = model(service)
@@ -158,7 +158,7 @@ struct PickupClockModelTests {
         let coat = try #require(model.giveBack.first)
 
         await model.returnItem(coat)
-        #expect(model.returns.failureMessage == "Can't reach Listora. Check your connection.")
+        #expect(model.returns.failureMessage == "Can't reach Listora. Check that you are online.")
         #expect(model.returns.last == nil)
         await model.returnItem(coat)
         #expect(model.returns.failureMessage == "JR001 sold, so there is nothing to give back.")
@@ -206,7 +206,7 @@ struct PickupClockModelTests {
         try await model.returnItem(#require(model.giveBack.first))
         await model.undoLastReturn()
         #expect(model.returns.last != nil)
-        #expect(model.returns.failureMessage == "Can't reach Listora. Check your connection.")
+        #expect(model.returns.failureMessage == "Can't reach Listora. Check that you are online.")
         model.returns.dismiss()
         #expect(model.returns.last == nil)
     }

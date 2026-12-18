@@ -57,7 +57,7 @@ struct SavedCopyTests {
     @Test
     func `what needs the internet says so in plain words`() {
         let ending = "needs the internet. Try again once you're back online."
-        #expect(NeedsInternet.posting == "Posting to a marketplace \(ending)")
+        #expect(NeedsInternet.posting == "Posting to a shop \(ending)")
         #expect(NeedsInternet.markingPaid == "Marking a statement paid \(ending)")
         #expect(NeedsInternet.saving == "Saving a change \(ending)")
         #expect(NeedsInternet.message(for: "Moving items") == "Moving items \(ending)")

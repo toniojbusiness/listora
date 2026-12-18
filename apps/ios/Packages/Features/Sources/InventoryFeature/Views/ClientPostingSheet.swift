@@ -60,7 +60,7 @@ struct ClientPostingSheet: View {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 SectionHeader(
                     "Where to post",
-                    subtitle: "Pick one marketplace. Every item of \(model.client.label) that is ready and not there "
+                    subtitle: "Pick one shop. Every item of \(model.client.label) that is ready and not there "
                         + "yet goes up, one after another, each with its own title, description, and price. "
                         + "No other client's items are touched.",
                 )

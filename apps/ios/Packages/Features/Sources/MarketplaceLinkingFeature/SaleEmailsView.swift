@@ -59,7 +59,7 @@ struct SaleEmailsSection: View {
         } footer: {
             Text(
                 "Listora reads only the Poshmark, Mercari, and Depop sold emails sent to this address, "
-                    + "checks they really come from the marketplace, and keeps only what sold.",
+                    + "checks they really come from the shop, and keeps only what sold.",
             )
         }
         .listRowBackground(Palette.surface.color)
@@ -188,9 +188,9 @@ public struct AskBeforeDelistToggle: View {
                     set: { ask in Task { await model.setAskBeforeDelist(ask) } },
                 )) {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
-                        Text("Ask before delisting")
+                        Text("Ask before ending listings")
                         Text("When a sale email arrives, Listora makes a task for you to confirm before it "
-                            + "delists the item elsewhere.")
+                            + "ends the item's other listings.")
                             .font(Typography.caption)
                             .foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +201,7 @@ public struct AskBeforeDelistToggle: View {
                 .accessibilityIdentifier("saleEmails.askBeforeDelist")
             } else if model.problem == nil {
                 SkeletonBlock(height: 16)
-                    .accessibilityLabel("Loading the delisting setting")
+                    .accessibilityLabel("Loading the setting")
             }
             if let problem = model.problem {
                 VStack(alignment: .leading, spacing: Spacing.xs) {

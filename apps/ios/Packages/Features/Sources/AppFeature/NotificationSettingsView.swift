@@ -22,7 +22,7 @@ struct NotificationSettingsView: View {
                     VStack(alignment: .leading, spacing: Spacing.sm) {
                         Banner(
                             "Notifications are off",
-                            message: "Turn them on in iOS Settings to hear about sales, delists, and tasks.",
+                            message: "Turn them on in iOS Settings to hear about sales, listings to end, and tasks.",
                             tone: .actionNeeded,
                             identifier: "notifications.off",
                         )
@@ -58,7 +58,7 @@ struct NotificationSettingsView: View {
             } header: {
                 SectionHeader("After a sale")
             } footer: {
-                Text("Otherwise Listora delists a sold item everywhere else at once.")
+                Text("Otherwise Listora ends a sold item's other listings at once.")
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
             }

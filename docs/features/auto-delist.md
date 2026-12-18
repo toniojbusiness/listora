@@ -125,8 +125,8 @@ there:
 the last delist confirmed, one sample per sale, [observability.md](observability.md)), the SLA
 job's log line `delist run completed` (`delistedInMs`, and each listing's `doneInMs`), and in the
 app: the sale screen's "Other shops" card and the item's Sold section count up from the
-sale ("Sold 23 s ago · 1 of 3 delisted"), then say how long it took ("Delisted everywhere in
-41 s"), and the sale screen shows each delist the iPhone works on, step by step ("Deactivating",
+sale ("Sold 23 s ago · 1 of 3 other listings ended"), then say how long it took ("Ended on all
+your other shops in 41 s"), and the sale screen shows each delist the iPhone works on, step by step ("Deactivating",
 "Step 2 of 2", about how long it has left).
 
 ## SLA re-alerts

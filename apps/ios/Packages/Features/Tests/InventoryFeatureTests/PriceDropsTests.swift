@@ -147,7 +147,7 @@ struct PriceDropsTests {
         #expect(PriceDropWords.plan(PriceDropFixtures.drop(listing: "2", state: .atFloor), now: now)
             == "At its lowest price, $40.00")
         #expect(PriceDropWords.plan(PriceDropFixtures.drop(listing: "3", state: .lastFailed), now: now)
-            == "Paused: its last price change failed. Retry it on the item.")
+            == "Paused: its last price change didn't go through. Open the item and tap Retry.")
         #expect(PriceDropWords.days(1) == "1 day")
     }
 
@@ -199,7 +199,7 @@ struct PriceDropsTests {
         await service.fail(with: .networkUnavailable)
         await model.setEnabled(true, for: rule)
         #expect(model.rules.first?.enabled == false)
-        #expect(model.changeError == "Couldn't turn on this rule. Can't reach Listora. Check your connection.")
+        #expect(model.changeError == "Couldn't turn on this rule. Can't reach Listora. Check that you are online.")
     }
 
     @Test
@@ -208,7 +208,7 @@ struct PriceDropsTests {
         await service.fail(with: .networkUnavailable)
         let model = PriceDropsModel(service: service)
         await model.load()
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
 
         await service.fail(with: nil)
         await service.set(.init(rules: [PriceDropFixtures.rule(id: "r1")], planned: []))
@@ -278,7 +278,7 @@ struct PriceDropsTests {
 
         await service.fail(with: .networkUnavailable)
         #expect(await editor.delete() == false)
-        #expect(editor.saveError == "Can't reach Listora. Check your connection.")
+        #expect(editor.saveError == "Can't reach Listora. Check that you are online.")
         await service.fail(with: nil)
         #expect(await editor.delete())
         #expect(await service.deleted == ["r1"])

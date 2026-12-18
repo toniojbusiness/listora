@@ -268,7 +268,7 @@ final class BatchModel {
         {
             // Still not done after the deadline: say so, and let the seller ask again.
             tone = .actionNeeded
-            status = "Taking longer than usual - Retry"
+            status = "Taking longer than usual. Tap Retry."
             detail = "Listora is still working on this item. Ask again if it doesn't finish."
             action = .resubmit(draftID: draftID)
         }

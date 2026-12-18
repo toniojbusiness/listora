@@ -218,7 +218,7 @@ public struct SettingsView: View {
                     NavigationLink(value: SettingsDestination.notifications) {
                         ListRow(
                             "Notifications",
-                            subtitle: "The morning summary, and asking before delisting",
+                            subtitle: "The morning summary, and asking before ending listings",
                             systemImage: "bell",
                         )
                     }
@@ -228,7 +228,7 @@ public struct SettingsView: View {
                     NavigationLink(value: SettingsDestination.saleEmails) {
                         ListRow(
                             "Sale emails",
-                            subtitle: saleEmailsSummary?.text ?? "Catch sales from your marketplaces' emails",
+                            subtitle: saleEmailsSummary?.text ?? "Catch sales from your shops' emails",
                             systemImage: "envelope",
                         )
                     }
