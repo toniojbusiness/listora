@@ -9,8 +9,9 @@
  * Listora's SKU line, hashtags; Depop listings have no title), the category (searched for, and
  * picked in its group, headed by department and category), size (from the product type's size
  * list), brand (typed into Depop's brand search and picked from its suggestions; without an
- * exact suggestion the listing is posted without a brand, since the form takes only brands from
- * its own list), condition, colours and material, the price in dollars and cents, and Boost off.
+ * exact suggestion, and without one of Depop's own from the photos, Depop's "Other", since the
+ * form takes only brands from its own list and asks for one), condition, colours and material,
+ * the price in dollars and cents, and Boost off.
  * Every field is then read back, and one Depop emptied or changed is filled again, until the
  * form shows them all on two looks in a row (docs/features/depop-automation.md, "Filling the
  * form"). Shipping is left as the seller set it up on Depop: the form starts with the seller's
@@ -146,8 +147,9 @@ export interface Filled {
   /** The whole listing text: the copy, the SKU line, the hashtags, exactly as Listora holds them. */
   text: string;
   /**
-   * The brand the form shows for Listora's (`''`: Depop's list has none for it, so none), or
-   * `null` while it isn't picked.
+   * The brand the form shows for Listora's: its own, Depop's from the photos put back, or
+   * Depop's "Other" (`NO_BRAND`); `''` when the box is left as it is (Depop's own from the
+   * photos, or nothing Depop's list offers); `null` while it isn't picked.
    */
   brand: string | null;
   /** A new listing: Depop fills its form from the photos, and a brand of Depop's own may stay. */
@@ -932,15 +934,24 @@ async function pickSize(page: PageDriver, size: string): Promise<void> {
 }
 
 /**
- * Picks the brand; the brand the form then shows for Listora's (`''` for none). The form takes
- * only brands from Depop's list: without Listora's among them the listing goes without one, or,
- * on a new listing (`fresh`), with the one Depop filled in from the photos, which also stays
- * when Listora has no brand at all, as it does for a seller filling the form by hand.
+ * What Depop's brand list calls no brand (its web API's `unbranded`, which Listora's reads of a
+ * listing already take as none). The form asks for a brand: on Depop's own sell form on
+ * 2026-12-19 a Post with an empty brand box was answered by marking that box, twice, and
+ * nothing was posted.
+ */
+export const NO_BRAND = 'Other';
+
+/**
+ * Picks the brand; the brand the form then shows for Listora's (`''` when it shows Depop's own
+ * from the photos, or none). The form takes only brands from Depop's list and asks for one: so
+ * Listora's own where the list has it; else, on a new listing (`fresh`), the one Depop filled
+ * in from the photos, which also stays when Listora has no brand at all, as it does for a
+ * seller filling the form by hand; and where the box would stay empty, Depop's own `NO_BRAND`.
  */
 async function pickBrand(page: PageDriver, brand: string | null, fresh: boolean): Promise<string> {
   const box = combo('brand');
   const held = await page.exists(LISTING_FORM.clearBrand);
-  if (brand === null && fresh) {
+  if (brand === null && fresh && held) {
     await expectElement(page, box.input, FORM, 'brand search');
     return '';
   }
@@ -948,14 +959,19 @@ async function pickBrand(page: PageDriver, brand: string | null, fresh: boolean)
   // The brand the form holds is cleared, so the listing's own is the one kept.
   if (held) await page.click(LISTING_FORM.clearBrand);
   await expectElement(page, box.input, FORM, 'brand search');
-  if (brand === null) return '';
-  const picked = await searchBrand(page, brand);
+  const picked = brand === null ? '' : await searchBrand(page, brand);
+  if (picked !== '') return picked;
   // Depop's list has none for Listora's: its own from the photos goes back in.
-  return picked === '' && depops !== '' ? searchBrand(page, depops) : picked;
+  const own = depops === '' ? '' : await searchBrand(page, depops);
+  return own === '' ? searchBrand(page, NO_BRAND, 'exact') : own;
 }
 
-/** Searches Depop's brand list and picks the exact brand, or leaves the brand empty (`''`). */
-async function searchBrand(page: PageDriver, brand: string): Promise<string> {
+/**
+ * Searches Depop's brand list and picks the exact brand, or leaves the brand empty (`''`).
+ * `exact`: never a brand listed under a longer name (for `NO_BRAND`, whose name other brands
+ * start with).
+ */
+async function searchBrand(page: PageDriver, brand: string, match?: 'exact'): Promise<string> {
   const box = combo('brand');
   await page.type(box.input, brand);
   await awaitOptions(page, box.anyOption, 'brand suggestions');
@@ -963,7 +979,10 @@ async function searchBrand(page: PageDriver, brand: string): Promise<string> {
   const own = brand.toLowerCase();
   // The brand itself, ignoring case; else the one brand Depop lists under its longer name
   // ("PSD Underwear" for PSD).
-  const longer = suggestions.filter((suggestion) => suggestion.toLowerCase().startsWith(`${own} `));
+  const longer =
+    match === 'exact'
+      ? []
+      : suggestions.filter((suggestion) => suggestion.toLowerCase().startsWith(`${own} `));
   const picked =
     suggestions.find((suggestion) => suggestion.toLowerCase() === own) ??
     (longer.length === 1 ? longer[0] : undefined);
