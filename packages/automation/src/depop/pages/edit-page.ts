@@ -12,17 +12,20 @@ import { absolute, awaitElement, changed, lookAgain, type DepopSite } from './co
 import { LISTING_FORM } from './listing-form.ts';
 
 /**
- * Read on the owner's session (2026-10-26): the seller's own product page has "Delete listing",
- * which opens a dialog ("Are you sure you want to delete this listing? You will lose all the
- * likes.") with Cancel and its own "Delete listing".
+ * Read on the owner's session (2026-10-26, and again on 2026-12-19): the seller's own product
+ * page (now at `/products/<slug>/manage/`) has "Delete listing", which opens a dialog (a Close
+ * button, the heading "Delete listing", "Are you sure you want to delete this listing? You will
+ * lose all the likes.") with Cancel and its own "Delete listing".
  */
 export const EDIT_PAGE = {
   delete: 'button:text-is("Delete listing")',
-  dialog: 'aside[role="dialog"]',
   confirm: 'aside[role="dialog"] button:text-is("Delete listing")',
 } as const;
 
-/** How long Depop gets to show its dialog and to close it once the listing is deleted. */
+/**
+ * How long Depop gets to show its dialog, and to be done with it once its Delete listing is
+ * clicked (2026-12-19: busy for half a second, and gone a second later).
+ */
 const DIALOG_MS = 20_000;
 
 export type EditorOpened = 'editing' | 'not_editable';
@@ -57,8 +60,19 @@ export async function expectDelete(page: PageDriver): Promise<void> {
 }
 
 /**
- * Deletes the listing the product page shows: Delete listing, then the dialog's own Delete
- * listing. The operation's check reads the product afterwards.
+ * Asks Depop to delete the listing the product page shows: Delete listing, then the dialog's
+ * own Delete listing, once. It then waits until that button is gone (the dialog closed, or
+ * Depop left the listing), `DIALOG_MS` at most, and clicks nothing else.
+ *
+ * Whether the listing is deleted is not known from the dialog, either way; the script reads the
+ * listing next (`end`, `removeListing` in scripts.ts). On Depop's own form on 2026-12-19:
+ *
+ * - a delete Depop made left the listing for the seller's shop page, which showed a dialog of
+ *   its own ("Protect your account", the seller's to answer). The wait was for no dialog at all
+ *   on the page, so it never ended, and a listing that was deleted was reported as "kept its
+ *   Delete listing dialog open";
+ * - a click 31 seconds after the listing was posted deleted nothing: the dialog stayed, and the
+ *   listing was still for sale 19 hours later.
  */
 export async function deleteListing(page: PageDriver): Promise<void> {
   await page.click(EDIT_PAGE.delete);
@@ -66,9 +80,7 @@ export async function deleteListing(page: PageDriver): Promise<void> {
     throw changed('product page', 'shows no Delete listing dialog');
   }
   await page.click(EDIT_PAGE.confirm);
-  if (!(await within(page, async () => !(await page.exists(EDIT_PAGE.dialog))))) {
-    throw changed('product page', 'kept its Delete listing dialog open');
-  }
+  await within(page, async () => !(await page.exists(EDIT_PAGE.confirm)));
 }
 
 async function within(page: PageDriver, done: () => Promise<boolean>): Promise<boolean> {

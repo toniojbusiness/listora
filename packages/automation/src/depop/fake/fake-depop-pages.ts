@@ -324,17 +324,30 @@ ${badge}
   return appPage(`${firstLine(description)} | Depop`, view.viewer, main, {
     head: `<script type="application/ld+json" data-testid="meta__jsonLd">${scriptJson(structured)}</script>`,
     rows,
-    ...(own && product.status === 'ONSALE' ? { script: sellerControls(product.slug) } : {}),
+    ...(own && product.status === 'ONSALE'
+      ? { script: sellerControls(product.slug, product.seller) }
+      : {}),
   });
 }
 
-/** The seller's own Edit listing and Delete listing, and Delete listing's dialog. */
-function sellerControls(slug: string): string {
+/** A dialog's Close button, as Depop draws it: a button around a picture named "Close". */
+const CLOSE_BUTTON =
+  '<button type="button" data-action="close"><svg aria-label="Close" width="24" height="24"><title>Close</title></svg></button>';
+
+/**
+ * The seller's own Edit listing and Delete listing, and Delete listing's dialog, as Depop's own
+ * showed it on 2026-12-19: a Close button, the heading "Delete listing", its question, Cancel,
+ * and its own Delete listing, which goes busy while Depop deletes. Depop then leaves the
+ * listing for the seller's shop page (`shopPage`); a delete Depop does not make (2026-12-19: a
+ * click 31 seconds after the post deleted nothing) leaves the dialog as it was.
+ */
+function sellerControls(slug: string, seller: string): string {
   const controls = `<a href="/products/edit/${escape(slug)}/">Edit listing</a> <button type="button">Delete listing</button>`;
   const dialog =
-    '<p>Are you sure you want to delete this listing? You will lose all the likes.</p>' +
-    '<button type="button" data-action="cancel">Cancel</button>' +
-    `<form method="post" action="/products/edit/${escape(slug)}/delete"><button type="submit">Delete listing</button></form>`;
+    `<div>${CLOSE_BUTTON}<span><h1>Delete listing</h1></span></div>` +
+    '<div><p>Are you sure you want to delete this listing? You will lose all the likes.</p>' +
+    '<div><button type="button" data-action="cancel"><span>Cancel</span></button>' +
+    '<button type="button" data-action="confirm"><span>Delete listing</span></button></div></div>';
   return `setTimeout(() => {
   const controls = document.getElementById('seller-controls');
   controls.innerHTML = ${scriptJson(controls)};
@@ -344,10 +357,46 @@ function sellerControls(slug: string): string {
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.innerHTML = ${scriptJson(dialog)};
-    dialog.querySelector('[data-action="cancel"]').addEventListener('click', () => { dialog.remove(); });
+    for (const action of ['cancel', 'close']) {
+      dialog.querySelector('[data-action="' + action + '"]').addEventListener('click', () => { dialog.remove(); });
+    }
+    const confirm = dialog.querySelector('[data-action="confirm"]');
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true;
+      confirm.setAttribute('aria-busy', 'true');
+      const answer = await fetch(${scriptJson(`/products/edit/${slug}/delete`)}, { method: 'POST' }).catch(() => null);
+      confirm.disabled = false;
+      confirm.removeAttribute('aria-busy');
+      if (answer && answer.ok) window.location.assign(${scriptJson(`/${seller}/`)});
+    });
     document.body.append(dialog);
   });
 }, ${String(DRAW_MS)});`;
+}
+
+/**
+ * A seller's shop page (`/<username>/`), where Depop goes after a delete. The seller's own shows
+ * a dialog of Depop's about their account (2026-12-19: "Protect your account", with Close,
+ * Enable it now, and Remind me later), which Listora never answers: the fake notes any answer.
+ */
+export function shopPage(shop: string, viewer: string): string {
+  const dialog =
+    shop === viewer
+      ? `<aside role="dialog" aria-modal="true"><div>${CLOSE_BUTTON}</div>` +
+        '<h2>Protect your account</h2>' +
+        '<p>Get sent a verification code when you log in so only you can access your account</p>' +
+        '<button type="button" data-action="enable"><span>Enable it now</span></button>' +
+        '<button type="button" data-action="later"><span>Remind me later</span></button></aside>'
+      : '';
+  const script = `for (const button of document.querySelectorAll('aside[role="dialog"] button')) {
+  button.addEventListener('click', () => {
+    void fetch('/account/protect/', { method: 'POST', body: button.dataset.action });
+    button.closest('aside').remove();
+  });
+}`;
+  return appPage(`${shop} | Depop`, viewer, `<main><h1>@${escape(shop)}</h1>${dialog}</main>`, {
+    script,
+  });
 }
 
 /** The page a deleted product answers with, status 410 (seen on Depop, 2026-10-27). */

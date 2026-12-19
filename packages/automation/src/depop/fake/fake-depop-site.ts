@@ -89,6 +89,7 @@ import {
   plainPage,
   priceAmount,
   productPage,
+  shopPage,
   soldItemsPage,
   verifyPage,
   type FakeDepopMarksOnPost,
@@ -310,6 +311,7 @@ export class FakeDepopSite {
   #sequence = 0;
   /** How many times the sell form was saved as a draft. */
   #drafts = 0;
+  #accountDialogAnswers = 0;
   #purchases = 0;
   #url = '';
 
@@ -391,6 +393,14 @@ export class FakeDepopSite {
   /** How many times a seller's session saved the sell form as a draft. */
   drafts(): number {
     return this.#drafts;
+  }
+
+  /**
+   * How many times a button of the dialog on a seller's own shop page ("Protect your account")
+   * was clicked: Listora never answers a dialog that is the seller's to answer.
+   */
+  accountDialogAnswers(): number {
+    return this.#accountDialogAnswers;
   }
 
   /** The products whose text carries Listora's line for this SKU (deleted ones included). */
@@ -656,7 +666,17 @@ export class FakeDepopSite {
       return;
     }
     if (route === null) {
-      send(notFound());
+      // A seller's shop page, where Depop goes after a delete, and an answer to the dialog the
+      // seller's own shop page shows about their account.
+      const shop = SHOP_PATH.exec(url.pathname)?.[1];
+      if (method === 'GET' && shop !== undefined) {
+        send({ status: 200, body: shopPage(shop, session.seller) });
+      } else if (method === 'POST' && url.pathname === '/account/protect/') {
+        this.#accountDialogAnswers += 1;
+        send(json(200, {}));
+      } else {
+        send(notFound());
+      }
       return;
     }
     const fault = this.#takeFault(route.action);
@@ -841,9 +861,11 @@ export class FakeDepopSite {
           return redirect(`/products/${stored.current.slug}/`);
         });
       case 'delete':
+        // The dialog's own Delete listing asks for it from the page, which then leaves the
+        // listing for the seller's shop page.
         return this.#owned(route.slug, session, (stored) => {
           if (onSale(stored)) this.#change(stored, { status: 'DELETED' });
-          return redirect(`/products/${stored.current.slug}/`);
+          return json(200, { slug: stored.current.slug });
         });
       case 'read': {
         const stored = this.#products.get(route.slug ?? '');
@@ -1142,6 +1164,9 @@ export class FakeDepopSite {
 }
 
 // Routing -------------------------------------------------------------------------------------
+
+/** A seller's shop page: their username alone (`/tonio_shop/`). */
+const SHOP_PATH = /^\/([a-z0-9._]{1,60})\/$/;
 
 function matchRoute(method: string, path: string): Route | null {
   const get = method === 'GET';
