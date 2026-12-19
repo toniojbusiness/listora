@@ -298,8 +298,8 @@ mark "Item info added"), a while after they show as added and **over what the fo
    for a common name such as "Other", and picked in its group), the size, the brand, the
    condition, the item details, and the price, and turns Boost off. An open picker's options
    are waited for 10 seconds (`OPTIONS_MS`), not the step's whole time.
-4. It reads every field back: the description to the letter, each pick by what its picker shows,
-   the price as an amount, Boost off. A field Depop emptied or changed since is filled again
+4. It reads every field back: the description to the letter, each pick by what its picker shows
+   (the category in Depop's own words for it, below), the price as an amount, Boost off. A field Depop emptied or changed since is filled again
    after 1.5 seconds (`SETTLE_MS`, so Depop's fill is done), at most twice (`FILLS`), and the
    form counts as filled once two looks 1.5 seconds apart both show everything. A fill that
    stops at a part it didn't find is tried again only when a field it had just filled changed
@@ -333,18 +333,44 @@ photos, or code. Only reads were added, on a form that already failed its read-b
 whose form is kept runs exactly as before, and the seller's words and the operation are the
 same.
 
+**The Category box's words.** Depop words a picked category in its Category box as the product
+type after its department: on Depop's own sell form on 2026-12-18 (the product owner's test
+shop, Listora's phone runtime and scripts, nothing posted), a pick of Jeans in the group "Women >
+Bottoms" read "Jeans" for a tenth of a second and then "Women > Jeans", and kept reading so
+through every later pick (size, condition, colour, material, price) and for ten seconds after;
+the size picker came for that category and kept its size. On 2026-10-27 (the 18 recorded forms)
+the same box read the product type alone ("Jeans"), and the read-back compared it with that. So
+from Depop's change on, the read-back called every picked category changed, cleared it and
+picked it again, and gave up after its fills:
+
+- 2026-12-16 and -17, a seller's account: all 22 Depop posts stopped at "fill in the listing"
+  with "Depop's listing form no longer shows the category", after the picks had been put back
+  once, and became her tasks, while the same items' Poshmark listings went up.
+- 2026-12-18, the same account, with the fill of 2026-12-17: 5 posts (2 items, 3 Retries) ended
+  as "Depop kept changing the category after Listora filled it in" (`form_not_kept`), three
+  fills each, 37 to 41 seconds, with every other field read back as filled.
+
+The form held Listora's category the whole time. The read-back now takes the box's words for
+the category when they end with its product type and what stands before it, if anything, is
+its own department, its own category, or both in that order (`namesCategory`): "Women > Jeans"
+and "Jeans" for women's jeans, never "Men > Jeans", which is another category (one Depop's own
+fill could set). A category box worded any other way still fails the read-back with a Retry
+and is never posted, and the failed run keeps the box's words (above). The category menu
+holds its searched groups until another picker is opened, and "No option" from then on, with
+the category still set: that, and not a category Depop's fill had set, is the "No option" menu
+on the 22 stopped posts.
+
 **Why the photos are first, and every field is read back.** From 2026-10-27 the description
 went first and the photos last, with 1.5 seconds for Depop's fill, on the reading that its fill
 took only fields still empty, and only the picks were looked at again. The form does not keep
 what it is given that way:
 
-- 2026-12-16 and -17, a seller's account: all 22 Depop posts stopped at "fill in the listing"
-  with "Depop's listing form no longer shows the category", after the picks had been put back
-  once, and became her tasks, while the same items' Poshmark listings went up. On every one the
-  page had Depop's mark "Item info added", a category set (its clear button and that
-  category's own pickers), and a category menu holding only "No option", which on Depop's form
-  is the menu before anything was typed into its box: the category was one Depop's fill had set
-  after Listora's.
+- 2026-12-16 and -17, a seller's account: on every one of her 22 stopped posts the page had
+  Depop's mark "Item info added" a moment after the photos, so its fill does run on a seller's
+  device, over a form Listora had already filled. (Those stops were first read as that fill
+  putting its own category over Listora's; their cause was the Category box's words, above.
+  What Depop's fill changes on a form Listora filled has not been watched on Depop's own form:
+  the look of 2026-12-18 could not add pictures from its browser.)
 - 2026-10-27, the recorded real forms (`recordings/form-*.json`, no photos): on 8 of 18 the
   description, filled first as the form was drawn, was empty from the moment after and stayed
   so, and the script called the form filled. The form loses what it is given before it is
@@ -537,10 +563,21 @@ paid (the receipts' totals to the cent) and with its sold listing, and whether i
 listings marked as sold have no receipt and were left out. Her data stays off the repository:
 the tests use invented receipts in the fake's real shape.
 
-Still to verify: a run on the iPhone itself (the web API's reads from the app's web view); and
-the fill order of 2026-12-17 (photos first, the read-back, the second try) on Depop's own form:
-it is proved on the fake Depop, through the phone runtime, and its read-back on the 18 recorded
-real forms, and no listing has been posted with it on Depop yet.
+**The sell form's fill, looked at on Depop's own form** (2026-12-18, the product owner's test
+shop, a second Chrome with Listora's own profile, a background tab, the phone runtime and the
+scripts a seller's device runs, an invented women's jeans listing, never posted or saved): the
+form took no pictures from that browser (two files in its photo input, no preview and no
+message after 30 seconds), so it was filled without them: every field went in, the Category box
+read "Women > Jeans" (above), and the read-back of that day called the category changed three
+times. With the read-back that takes Depop's words, the same look fills the form once and
+ends at a complete form with its Post button (see the pull request of that fix for its run).
+
+Still to verify: a run on the iPhone itself (the web API's reads from the app's web view); and,
+on Depop's own form, everything after the fill with the order of 2026-12-17 (photos first, the
+read-back, the second try): Depop's own fill from the photos over a filled form, the Post, and
+the read-back of the new listing. They are proved on the fake Depop, through the phone runtime,
+and the read-back on the 18 recorded real forms; no listing has been posted with it on Depop
+yet, on any device.
 
 When the live site differs, the step stops before it sends anything and the user does it, so a
 change can never cause a false success. The run logs what the page has instead

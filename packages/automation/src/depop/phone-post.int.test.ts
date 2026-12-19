@@ -2,9 +2,9 @@
  * A new Depop listing posted by the phone runtime (the code the iPhone and iPad app runs, in
  * headless Chromium standing in for its web view) on the fake Depop site, whose sell form does
  * what Depop's did on a seller's account: its own fill from the photos lands after they show
- * as added and over what the form holds. On 2026-12-16 and -17 all 22 of her Depop posts
- * stopped there ("Depop's listing form no longer shows the category"), and on 2026-11-07 it
- * emptied a description Listora had filled ("Description: This field is required"). The form is
+ * as added and over what the form holds (on 2026-12-16 and -17 its mark was on every one of
+ * her 22 stopped Depop posts), and on 2026-11-07 a description Listora had filled was empty at
+ * Post ("Description: This field is required"). The form is
  * now filled after Depop's fill and read back before Post; a field Depop still empties at Post
  * is filled again and posted once more in the same run; and a post that cannot go through is a
  * failure with a Retry, in plain words, with nothing left on Depop. No traffic goes to Depop.
@@ -224,8 +224,7 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
   });
 
   it("posts what Listora filled when Depop's fill lands over it again, the seller's words to the letter", async () => {
-    // Her 22 stopped posts: Depop's category over Listora's again after Listora had put its
-    // picks back once ("Depop's listing form no longer shows the category").
+    // Depop's own category over Listora's again, after Listora had put its picks back once.
     const ref = newRef();
     site.inject({ action: 'form', fault: { type: 'photo_fill', again: 1 } });
     const outcome = await adapter.execute(create(ref), ctx());

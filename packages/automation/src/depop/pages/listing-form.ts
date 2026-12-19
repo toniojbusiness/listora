@@ -185,10 +185,12 @@ export const FILLS = 3;
  * filled. `photos` are uploaded in the order given; `null` leaves the listing's photos as they
  * are (an edit).
  *
- * The photos come first. Depop fills the form from them itself, a while after they show as
- * added and over what the form holds: with the photos last, its fill put its own category over
- * Listora's on every one of a seller's 22 posts (2026-12-16 and -17, "no longer shows the
- * category"). And the form loses what it is given before it is ready: on 8 of 18 recorded real
+ * The photos come first. Depop fills the form from them itself (its mark "Item info added": a
+ * category, a brand, a condition, a colour), a while after they show as added and over what
+ * the form holds; on every one of a seller's 22 stopped posts (2026-12-16 and -17) the mark was
+ * there a moment after the photos, which then went last. (Those posts stopped at "no longer
+ * shows the category" for another reason, the Category box's words: `namesCategory`.) And the
+ * form loses what it is given before it is ready: on 8 of 18 recorded real
  * forms the description, filled first as the form was drawn, was empty the moment after
  * (2026-10-27), which Depop refuses at Post ("Description: This field is required",
  * 2026-11-07). So Listora fills the form after Depop's fill, reads every field back, and fills
@@ -889,9 +891,9 @@ const OPTIONS_MS = 10_000;
 /**
  * Waits for an open picker's options, and throws `PageChangedError` naming them when they
  * don't come in `OPTIONS_MS`. Never the step's whole time (108 of its 120 seconds): a picker
- * Depop's own fill redrew under Listora's pick shows none, which fits the one stopped post
- * whose fill ran 148.8 seconds where the others took 22 to 32 (2026-12-16). The fill is made
- * again instead (`keepFilled`).
+ * the form redrew under Listora's pick shows none, which may be what the one stopped post
+ * whose fill ran 148.8 seconds met, where the others took 22 to 32 (2026-12-16). The fill is
+ * made again instead (`keepFilled`).
  */
 async function awaitOptions(page: PageDriver, selector: string, what: string): Promise<void> {
   if (!(await appears(page, selector, OPTIONS_MS, LOOK_EVERY_MS))) {

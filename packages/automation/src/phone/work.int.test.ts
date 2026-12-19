@@ -492,7 +492,7 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     expect(steps[1]?.seen?.looks[0]).toMatchObject({
       fill: 1,
       changed: ['category'],
-      box: 'T-shirts',
+      box: 'Women > T-shirts',
       set: true,
       menu: 'No option',
       itemInfoAdded: true,
