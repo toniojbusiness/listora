@@ -416,14 +416,15 @@ export interface FakeDepopMarksOnPost {
 }
 
 /**
- * Depop's own fill from the photos ("Item info added"), as a seller's posts showed it
- * (2026-12-16 and -17, 22 of 22: a category set by Depop after Listora's, its menu never
- * searched; and the description emptied on 2026-11-07): it lands `afterMs` after the photos
- * show as added, `landings` times in all, `everyMs` apart. Each landing puts Depop's own
- * category, brand, condition, and colour over what the form holds (`picks`), empties the
- * description (`description`), or both. `again`: how many more times it lands, at once, when
- * the seller picks another category than the one it set (the stopped posts: once, after
- * Listora had put its own picks back).
+ * Depop's own fill from the photos ("Item info added": its mark was on every one of a seller's
+ * 22 stopped posts of 2026-12-16 and -17, and a description was empty at Post on 2026-11-07):
+ * it lands `afterMs` after the photos show as added, `landings` times in all, `everyMs` apart.
+ * Each landing puts Depop's own category, brand, condition, and colour over what the form
+ * holds (`picks`), empties the description (`description`), both, or nothing at all (no
+ * suggestion for these photos: on Depop's own form on 2026-12-19 it set a colour and no brand).
+ * `again`: how many more times it lands, at once, when the seller picks another category than
+ * the one it set. What its fill does to a form Listora filled has not been watched on Depop's
+ * own form; this is the hardest it could be.
  */
 export interface FakeDepopPhotoFill {
   afterMs: number;
@@ -828,6 +829,9 @@ function formScript(
       if (field('category').value === '') missing.push($('group-input'));
       const entry = leaf();
       if (entry && entry.sizes.length > 0 && field('size').value === '') missing.push($('variants-input'));
+      // Depop's form asks for a brand: on 2026-12-19 a Post of a form with an empty brand box
+      // was answered by marking that box, twice, and nothing was posted. Its list has "Other".
+      if (field('brand').value === '') missing.push($('brand-input'));
       if (field('condition').value === '') missing.push($('condition-input'));
       if (field('price').value.trim() === '') missing.push($('priceAmount__input'));
       const photos = $('upload-input__input');

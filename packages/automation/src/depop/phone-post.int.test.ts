@@ -17,6 +17,10 @@
  * with the form holding Listora's category the whole time. The fake words the box as the real
  * form does, and the read-back takes those words.
  *
+ * Depop's form also asks for a brand: on its own sell form on 2026-12-19 a Post with an empty
+ * brand box was answered by marking that box, twice, and nothing was posted. Where the box would
+ * stay empty Listora picks Depop's own "Other", its list's name for no brand.
+ *
  * A post that ends as "Depop kept changing ..." also keeps what its script saw, for the run's
  * record: on 2026-12-18 five of her posts ended so, and the record held neither the category
  * Listora picked nor what Depop's Category box showed instead.
@@ -426,6 +430,46 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
       if (run.type !== 'ran') throw new Error(`the call ${run.type}`);
       for (const step of recordedSteps(run.result)) expect(step).not.toHaveProperty('seen');
     }
+  });
+
+  it('posts a listing without a brand under Depop\'s own "Other": its form asks for a brand at Post', async () => {
+    // Depop's own sell form, 2026-12-19: a made-up listing without a brand, for whose pictures
+    // Depop suggested none, was refused at Post twice with its brand box marked, and Listora
+    // said "Depop emptied the brand Listora filled in". Nothing was posted.
+    const ref = newRef();
+    site.inject({ action: 'form', fault: { type: 'photo_fill', takes: [] } });
+    const outcome = await adapter.execute(create(ref), ctx());
+
+    // One Post, taken: no field marked, nothing filled again.
+    expect(outcome).toMatchObject({
+      type: 'confirmed',
+      excerpt: { steps: ['get the photos', 'fill in the listing', 'post', 'look for the listing'] },
+    });
+    expect(site.productsWithSku(ref.externalSku ?? '')).toMatchObject([
+      { ...MEANT, description: text(ref), brand: 'Other' },
+    ]);
+  });
+
+  it('posts a listing whose brand Depop\'s list lacks under "Other" when Depop suggests none, her words unchanged', async () => {
+    const ref = newRef();
+    const unlisted = { ...JEANS, item: { ...JEANS.item, brand: 'Quiet Harbor Denim' } };
+    site.inject({ action: 'form', fault: { type: 'photo_fill', takes: [] } });
+
+    expect(await adapter.execute(create(ref, unlisted), ctx())).toMatchObject({
+      type: 'confirmed',
+    });
+    expect(site.productsWithSku(ref.externalSku ?? '')).toMatchObject([
+      { ...MEANT, description: text(ref), brand: 'Other' },
+    ]);
+  });
+
+  it("keeps the brand Depop's fill suggests from the photos when Listora has none, as before", async () => {
+    const ref = newRef();
+
+    expect(await adapter.execute(create(ref), ctx())).toMatchObject({ type: 'confirmed' });
+    expect(site.productsWithSku(ref.externalSku ?? '')).toMatchObject([
+      { ...MEANT, description: text(ref), brand: 'Nike' },
+    ]);
   });
 
   it('changes nothing else: every other listing on the shop and the request itself are as they were', async () => {
