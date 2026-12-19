@@ -247,9 +247,13 @@ The mappings are tables in the repository, checked against the taxonomy by `mapp
 
 - **Brand**: the script types the brand into Depop's brand search and picks the suggestion that
   matches exactly, ignoring case, or else the one brand Depop lists under a longer name (`PSD`
-  is `PSD Underwear`). The form takes only brands from Depop's list. When none matches, Listora
-  types no brand, and the brand Depop suggests from the photos, if any, stays, as it does for a
-  seller filling the form by hand.
+  is `PSD Underwear`). The form takes only brands from Depop's list, and asks for one: a Post
+  with an empty brand box is answered by marking that box, and nothing is posted (Depop's own
+  sell form, 2026-12-19). So when none matches, or Listora has no brand, the brand Depop
+  suggests from the photos, if any, stays, as it does for a seller filling the form by hand;
+  and where the box would stay empty, Listora picks Depop's own "Other", its brand list's name
+  for no brand (its web API's `unbranded`, which Listora's reads already take as none). The
+  listing's text is never touched: a brand the seller wrote there stays in her words.
 - **Shipping**: left as the seller set it up on Depop. The form starts with the seller's own
   shipping choice and Depop's package size for the category. A seller who has set none up gets
   Depop's own message asking for one, which Listora shows as a rejection the user can fix.
@@ -382,9 +386,10 @@ Filled after the photos, the description goes in seconds after the form is drawn
 read-back finds a field the form lost whenever it lost it (on the edit form too, where the
 description still goes first).
 
-The brand follows the same rule as before: Listora's own where Depop's list has it; where it
-doesn't, or Listora has none, the brand Depop filled in from the photos stays, as it does for a
-seller filling the form by hand.
+The brand: Listora's own where Depop's list has it; where it doesn't, or Listora has none, the
+brand Depop filled in from the photos stays, as it does for a seller filling the form by hand;
+and with neither, Depop's "Other", since the form refuses a Post without a brand (above,
+"Brand").
 
 **Depop's answer to Post.** Depop opens its Done page (or the product), shows a message (a
 refusal in Depop's words), or marks fields as needing a fix and stays on the form. A mark only
@@ -569,15 +574,27 @@ scripts a seller's device runs, an invented women's jeans listing, never posted 
 form took no pictures from that browser (two files in its photo input, no preview and no
 message after 30 seconds), so it was filled without them: every field went in, the Category box
 read "Women > Jeans" (above), and the read-back of that day called the category changed three
-times. With the read-back that takes Depop's words, the same look fills the form once and
-ends at a complete form with its Post button (see the pull request of that fix for its run).
+times. With the read-back that takes Depop's words (2026-12-19, the same look, which this time
+got its two pictures added), the form was filled once: Depop had set the colour from the
+pictures and nothing else, its mark "Item info added" never came, the read-back passed at the
+first fill, no field was marked, and the look ended at a complete form with its Post button.
+
+**A test listing on Depop's own form** (2026-12-19, the product owner's test shop and his yes
+for one made-up listing, posted and deleted at once; Listora's Depop adapter over the phone
+runtime, with the server's limits and pacing, as a seller's device runs a post): the form was
+filled and kept at the first fill, and the run tapped Post. Depop marked the brand box (the
+made-up listing had no brand, and Depop had suggested none) and stayed on the form; the same
+run filled again and tapped Post once more, and Depop marked it again. Nothing was posted (the
+shop's listings for sale did not hold it), and Listora said "Depop emptied the brand Listora
+filled in", which was wrong: it had filled none. Hence Depop's "Other" where the box would stay
+empty ("Brand", above).
 
 Still to verify: a run on the iPhone itself (the web API's reads from the app's web view); and,
-on Depop's own form, everything after the fill with the order of 2026-12-17 (photos first, the
-read-back, the second try): Depop's own fill from the photos over a filled form, the Post, and
-the read-back of the new listing. They are proved on the fake Depop, through the phone runtime,
-and the read-back on the 18 recorded real forms; no listing has been posted with it on Depop
-yet, on any device.
+on Depop's own form, with the order of 2026-12-17 (photos first, the read-back, the second
+try): Depop's own fill putting a category or a brand of its own over a filled form, a Post
+Depop takes (with "Other" for a listing without a brand), and the read-back of the new listing.
+They are proved on the fake Depop, through the phone runtime, and the read-back on the 18
+recorded real forms; no listing has been posted with it on Depop yet, on any device.
 
 When the live site differs, the step stops before it sends anything and the user does it, so a
 change can never cause a false success. The run logs what the page has instead
