@@ -9994,10 +9994,12 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	* filled. `photos` are uploaded in the order given; `null` leaves the listing's photos as they
 	* are (an edit).
 	*
-	* The photos come first. Depop fills the form from them itself, a while after they show as
-	* added and over what the form holds: with the photos last, its fill put its own category over
-	* Listora's on every one of a seller's 22 posts (2026-12-16 and -17, "no longer shows the
-	* category"). And the form loses what it is given before it is ready: on 8 of 18 recorded real
+	* The photos come first. Depop fills the form from them itself (its mark "Item info added": a
+	* category, a brand, a condition, a colour), a while after they show as added and over what
+	* the form holds; on every one of a seller's 22 stopped posts (2026-12-16 and -17) the mark was
+	* there a moment after the photos, which then went last. (Those posts stopped at "no longer
+	* shows the category" for another reason, the Category box's words: `namesCategory`.) And the
+	* form loses what it is given before it is ready: on 8 of 18 recorded real
 	* forms the description, filled first as the form was drawn, was empty the moment after
 	* (2026-10-27), which Depop refuses at Post ("Description: This field is required",
 	* 2026-11-07). So Listora fills the form after Depop's fill, reads every field back, and fills
@@ -10222,15 +10224,15 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	/**
 	* The fields the form no longer shows as Listora filled them (ones Depop's own fill emptied or
 	* took over), in the form's order: the description to the letter, each pick by what its picker
-	* shows, the price as an amount, and "Boost your listing" off.
+	* shows (the category in Depop's own words for it, `namesCategory`), the price as an amount,
+	* and "Boost your listing" off.
 	*/
 	async function notKept(page, filled) {
 		const { payload } = filled;
 		const shown = async (name) => (await page.value(combo(name).input))?.trim() ?? "";
 		const missing = [];
 		if (fieldText(await page.value(LISTING_FORM$2.description)) !== fieldText(filled.text)) missing.push("description");
-		const type = payload.category?.[2];
-		if (type !== void 0 && await shown("group") !== type) missing.push("category");
+		if (payload.category !== null && !namesCategory(await shown("group"), payload.category)) missing.push("category");
 		if (payload.size !== null && await shown("variants") !== payload.size) missing.push("size");
 		if (filled.brand === null || (payload.brand !== null || !filled.fresh) && await shown("brand") !== filled.brand) missing.push("brand");
 		if (payload.condition !== null && await shown("condition") !== payload.condition.label) missing.push("condition");
@@ -10404,6 +10406,36 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		}
 		throw changed$4(FORM$3, `has no category group "${group}"`);
 	}
+	/**
+	* Whether the Category box's words name this category (department, category, product type, as
+	* the form names them). Depop words a picked category as its product type, after its
+	* department since at least 2026-12-18: on its own form a pick of Jeans in the group "Women >
+	* Bottoms" read "Women > Jeans" from the moment after the click, through every later pick. On
+	* 2026-10-27 (the 18 recorded forms) the same box read the product type alone ("Jeans"), which
+	* is what the read-back compared it with: from the change on it called every picked category
+	* changed, so every post ended as "Depop kept changing the category" (a seller's 22 stopped
+	* posts of 2026-12-16 and -17, and her 5 of 2026-12-18), with the form holding Listora's
+	* category the whole time.
+	*
+	* So the words name the category when they end with its product type and what stands before
+	* it, if anything, is its own department, its own category, or both in that order. Another
+	* department's product type of the same name ("Men > Jeans", one Depop's own fill may set) is
+	* another category.
+	*/
+	function namesCategory(words, path) {
+		const [department, category, type] = path;
+		if (department === void 0 || category === void 0 || type === void 0) return false;
+		const parts = words.split(">").map((part) => part.replace(/\s+/g, " ").trim());
+		if (parts.at(-1) !== type) return false;
+		const own = [FORM_DEPARTMENTS[department] ?? department, category];
+		let from = 0;
+		for (const part of parts.slice(0, -1)) {
+			const at = own.indexOf(part, from);
+			if (at < 0) return false;
+			from = at + 1;
+		}
+		return true;
+	}
 	/** The category picker's groups and their headers ("Men > Tops"), in the same order. */
 	const CATEGORY_GROUPS = "ul#group-menu > div";
 	const CATEGORY_GROUP_HEADERS = "ul#group-menu > div > div:first-child p";
@@ -10433,9 +10465,9 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 	/**
 	* Waits for an open picker's options, and throws `PageChangedError` naming them when they
 	* don't come in `OPTIONS_MS`. Never the step's whole time (108 of its 120 seconds): a picker
-	* Depop's own fill redrew under Listora's pick shows none, which fits the one stopped post
-	* whose fill ran 148.8 seconds where the others took 22 to 32 (2026-12-16). The fill is made
-	* again instead (`keepFilled`).
+	* the form redrew under Listora's pick shows none, which may be what the one stopped post
+	* whose fill ran 148.8 seconds met, where the others took 22 to 32 (2026-12-16). The fill is
+	* made again instead (`keepFilled`).
 	*/
 	async function awaitOptions(page, selector, what) {
 		if (!await appears$3(page, selector, OPTIONS_MS, LOOK_EVERY_MS$4)) throw changed$4(FORM$3, `has no ${what} (${selector})`);

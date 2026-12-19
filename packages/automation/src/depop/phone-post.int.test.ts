@@ -2,12 +2,20 @@
  * A new Depop listing posted by the phone runtime (the code the iPhone and iPad app runs, in
  * headless Chromium standing in for its web view) on the fake Depop site, whose sell form does
  * what Depop's did on a seller's account: its own fill from the photos lands after they show
- * as added and over what the form holds. On 2026-12-16 and -17 all 22 of her Depop posts
- * stopped there ("Depop's listing form no longer shows the category"), and on 2026-11-07 it
- * emptied a description Listora had filled ("Description: This field is required"). The form is
+ * as added and over what the form holds (on 2026-12-16 and -17 its mark was on every one of
+ * her 22 stopped Depop posts), and on 2026-11-07 a description Listora had filled was empty at
+ * Post ("Description: This field is required"). The form is
  * now filled after Depop's fill and read back before Post; a field Depop still empties at Post
  * is filled again and posted once more in the same run; and a post that cannot go through is a
  * failure with a Retry, in plain words, with nothing left on Depop. No traffic goes to Depop.
+ *
+ * Depop also changed how its form words a picked category: on its own sell form on 2026-12-18
+ * a pick of Jeans in the group "Women > Bottoms" read "Women > Jeans" in the Category box, where
+ * the recorded forms of 2026-10-27 read "Jeans". The read-back compared the box with "Jeans"
+ * alone, so it called every picked category changed and every post ended as "Depop kept
+ * changing the category" (her 5 posts of 2026-12-18, and the 22 stopped ones before them),
+ * with the form holding Listora's category the whole time. The fake words the box as the real
+ * form does, and the read-back takes those words.
  *
  * A post that ends as "Depop kept changing ..." also keeps what its script saw, for the run's
  * record: on 2026-12-18 five of her posts ended so, and the record held neither the category
@@ -28,13 +36,21 @@ import { isRetryableFailure } from '@listora/operations';
 import { runSteps as recordedSteps } from '../adapter/runner-sessions.ts';
 import type { AutomationSessions, SessionRequest, SessionRun } from '../adapter/sessions.ts';
 import { readPhoneAnswer } from '../phone/answers.ts';
+import { BridgeBackend } from '../phone/backend.ts';
 import { phoneSessions } from '../phone/conformance-support.ts';
-import { automationProfile } from '../profiles.ts';
+import { PlaywrightPhoneHost } from '../phone/test-host.ts';
+import { automationProfile, standInProfile } from '../profiles.ts';
+import { loadChromium } from '../runner/playwright.ts';
+import { ScriptSession } from '../runner/script-session.ts';
+import type { PageDriver } from '../runner/types.ts';
+import { Pacing } from '../safety/pacing.ts';
 import { QUICK_PACING, silentLogger, stubPhotos } from '../test-support.ts';
 import { createDepopAutomationAdapter } from './adapter.ts';
 import { DEPOP_STEP_TIMEOUT_MS } from './fake/conformance-driver.ts';
 import { FakeDepopSite } from './fake/fake-depop-site.ts';
+import { expectSubmit, fillListing, openSellForm } from './pages/listing-form.ts';
 import type { DepopAutomationPayload } from './payload.ts';
+import { depopSite } from './site.ts';
 
 const connection = { id: 'connection-depop', mode: 'automation', status: 'connected' } as const;
 const ctx = (): AdapterContext => ({ signal: new AbortController().signal, connection });
@@ -131,9 +147,84 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
     await site.close();
   });
 
+  it("fills the form once when the Category box words Listora's pick as Depop's own form did on 2026-12-18, and is ready to post", async () => {
+    // The sell form filled through the phone's page backend, with every action noted: the look
+    // at Depop's own form on 2026-12-18 showed the box read "Women > Jeans" after the pick of
+    // Jeans, and the read-back cleared and picked it again three times.
+    const browser = await (await loadChromium()).launch({ headless: true });
+    try {
+      const context = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        storageState: { cookies: [{ ...site.issueSession() }], origins: [] },
+      });
+      const profile = {
+        ...standInProfile(automationProfile('depop'), site.url),
+        pacing: QUICK_PACING,
+      };
+      const session = new ScriptSession(
+        new BridgeBackend(new PlaywrightPhoneHost(await context.newPage())),
+        {
+          profile,
+          pacing: new Pacing(profile.pacing),
+          logger: silentLogger,
+          stepTimeoutMs: DEPOP_STEP_TIMEOUT_MS,
+          close: () => Promise.resolve([]),
+        },
+      );
+      const payload = adapter.buildPayload(JEANS.item, JEANS.variant);
+      const signal = AbortSignal.timeout(120_000);
+      const actions: string[] = [];
+      /** The page, with each click and each field filled noted by its selector. */
+      const noted = (page: PageDriver): PageDriver =>
+        new Proxy(page, {
+          get(target, name) {
+            const member: unknown = Reflect.get(target, name, target);
+            if (typeof member !== 'function') return member;
+            return (...values: unknown[]): unknown => {
+              if (name === 'click' || name === 'fill') {
+                actions.push(`${name} ${String(values[0])}`);
+              }
+              return Reflect.apply(member, target, values);
+            };
+          },
+        });
+      const run = await session.run(
+        'fill the sell form',
+        (step) =>
+          step('fill in the listing', { mutates: false, timeScale: 4 }, async (page) => {
+            await openSellForm(page, depopSite(site.url));
+            const photos = await Promise.all(
+              payload.photos.map((photo) => stubPhotos.fetch(photo.url, signal)),
+            );
+            await fillListing(noted(page), payload, 'TO900', photos);
+            await expectSubmit(page, 'post');
+            return {
+              category: await page.value('input[id="group-input"]'),
+              size: await page.value('input[id="variants-input"]'),
+            };
+          }),
+        signal,
+      );
+
+      // The exact words Depop's own form showed, kept: the form is ready to post.
+      expect(run).toMatchObject({
+        ok: true,
+        mutated: false,
+        value: { category: 'Women > Jeans', size: 'M' },
+      });
+      // One pick of the category and one of the size, and every field filled once.
+      expect(
+        actions.filter((action) => /^click ul#group-menu .*"Jeans"\)$/.test(action)),
+      ).toHaveLength(1);
+      expect(actions.filter((action) => action.includes('variants-menu'))).toHaveLength(1);
+      expect(actions.filter((action) => action === 'fill textarea#description')).toHaveLength(1);
+    } finally {
+      await browser.close();
+    }
+  });
+
   it("posts what Listora filled when Depop's fill lands over it again, the seller's words to the letter", async () => {
-    // Her 22 stopped posts: Depop's category over Listora's again after Listora had put its
-    // picks back once ("Depop's listing form no longer shows the category").
+    // Depop's own category over Listora's again, after Listora had put its picks back once.
     const ref = newRef();
     site.inject({ action: 'form', fault: { type: 'photo_fill', again: 1 } });
     const outcome = await adapter.execute(create(ref), ctx());
@@ -275,8 +366,9 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
     // box each time (its own category, set, its menu never searched), with the picks made
     // just before and the box right after each pick of a fill made again. The fake's fill
     // also puts its own condition back, which the second look names.
-    const box = { box: 'T-shirts', set: true, menu: 'No option', picked: [], itemInfoAdded: true };
-    const after = (fields: string[]) => fields.map((field) => ({ field, box: 'T-shirts' }));
+    const own = 'Women > T-shirts';
+    const box = { box: own, set: true, menu: 'No option', picked: [], itemInfoAdded: true };
+    const after = (fields: string[]) => fields.map((field) => ({ field, box: own }));
     expect(steps[1]).toEqual({
       name: 'fill in the listing',
       ms: expect.any(Number) as unknown,
