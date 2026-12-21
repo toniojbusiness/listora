@@ -13,6 +13,8 @@ struct FailedPostDetailsView: View {
     @Bindable var model: FailedPostDetailsModel
     /// Closes the details: Not now, or once the listing is sent again.
     let onClose: @MainActor () -> Void
+    /// Runs once the listing is sent again, before the details close: it is no longer one to check.
+    var onSent: (@MainActor () -> Void)?
 
     @State private var editingItem = false
     @State private var correcting: ListingFlowModel?
@@ -129,6 +131,7 @@ struct FailedPostDetailsView: View {
                     if await model.tryAgainNow() {
                         // Sent, not yet confirmed: a light tap, not a success.
                         Haptics.play(.tap)
+                        onSent?()
                         onClose()
                     }
                 }

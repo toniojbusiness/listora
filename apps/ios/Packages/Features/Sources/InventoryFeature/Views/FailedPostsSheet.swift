@@ -14,6 +14,8 @@ struct FailedPostsSheet: View {
     /// One details model per listing, kept while the sheet is open.
     @State private var models: [String: FailedPostDetailsModel]
     @State private var path: [String] = []
+    /// The listings sent again from here: no longer on the list.
+    @State private var sent: Set<String> = []
 
     init(environment: InventoryEnvironment, posts: [FailedPost], onClose: @escaping @MainActor () -> Void) {
         self.environment = environment
@@ -41,10 +43,18 @@ struct FailedPostsSheet: View {
             }
             .navigationDestination(for: String.self) { listingID in
                 if let post = posts.first(where: { $0.listingId == listingID }) {
-                    // Sent again, or left for later: back to the others.
-                    FailedPostDetailsView(environment: environment, model: model(for: post)) {
-                        path.removeAll()
-                    }
+                    // Sent again, or left for later: back to the others, or closed after the last.
+                    FailedPostDetailsView(
+                        environment: environment,
+                        model: model(for: post),
+                        onClose: {
+                            path.removeAll()
+                            if remaining.isEmpty {
+                                onClose()
+                            }
+                        },
+                        onSent: { sent.insert(post.listingId) },
+                    )
                 }
             }
         }
@@ -54,12 +64,12 @@ struct FailedPostsSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.sm) {
                 SectionHeader(
-                    Self.title(for: posts),
+                    Self.title(for: remaining),
                     subtitle: "Open each one to check what the shop was given.",
                 )
-                ForEach(posts, id: \.listingId) { post in
+                ForEach(remaining, id: \.listingId) { post in
                     NavigationLink(value: post.listingId) {
-                        FailedPostRow(post: post, showsShop: !Self.oneShop(posts))
+                        FailedPostRow(post: post, showsShop: !Self.oneShop(remaining))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("failedPosts.row.\(post.listingId)")
@@ -78,6 +88,11 @@ struct FailedPostsSheet: View {
                     .accessibilityIdentifier("failedPosts.notNow")
             }
         }
+    }
+
+    /// The failed listings still to check: all but the ones sent again from here.
+    private var remaining: [FailedPost] {
+        posts.filter { !sent.contains($0.listingId) }
     }
 
     private func model(for post: FailedPost) -> FailedPostDetailsModel {
