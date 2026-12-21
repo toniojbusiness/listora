@@ -137,6 +137,12 @@ Imports (docs/features/imports.md, "Measuring doubles"):
                        with no id on the shop (a listing she posted by hand): how many find
                        exactly one held listing, none, and more than one, by words, code, price,
                        size, photos, and time, alone and two together; a read, counts only
+  import-posts --account ID [--marketplace M]
+                       what the tie of a post that did not go up would ask: the items whose own
+                       post to a shop failed or waits for her by hand and that have no listing
+                       there, the listings of items imports made that came in within a week
+                       after, and for how many she would be asked, with how many items offered;
+                       a read, counts only
 
 Options:
   --day YYYY-MM-DD    a UTC day (for client-sales-from: a day on the seller's calendar)
@@ -300,6 +306,13 @@ export type Command =
       readonly accountId: string;
       /** Items imports made from this moment on. */
       readonly since: Date;
+      /** The shop to measure; every shop when undefined. */
+      readonly marketplace: Marketplace | undefined;
+      readonly json: boolean;
+    }
+  | {
+      readonly name: 'import-posts';
+      readonly accountId: string;
       /** The shop to measure; every shop when undefined. */
       readonly marketplace: Marketplace | undefined;
       readonly json: boolean;
@@ -730,6 +743,18 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
         name: 'import-doubles',
         accountId: account,
         since,
+        marketplace: optionalMarketplace(values),
+        json: values.json === true,
+      };
+    }
+    case 'import-posts': {
+      expectArgs('import-posts', action === undefined ? rest : [action, ...rest], 0);
+      allowOnly('import-posts', values, ['account', 'marketplace', 'json']);
+      const account = optionalAccount(values);
+      if (account === undefined) throw new UsageError('--account is required: the account id');
+      return {
+        name: 'import-posts',
+        accountId: account,
         marketplace: optionalMarketplace(values),
         json: values.json === true,
       };

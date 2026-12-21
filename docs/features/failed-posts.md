@@ -102,22 +102,6 @@ A try that may have reached the shop (its answer was lost, or the script stopped
 as before: the retry reads the shop first and sends what was queued, because a copy may be
 there to compare with. `canChange` is then false, the fields have no editor, and `note` says why.
 
-## The app installed before this
-
-The app on the seller's iPad shows the failure's sentence under the shop and a Retry. It was
-built before `listFailedPosts` and never calls it, and every answer it does get is the one it
-got before (`installed-app.int.test.ts`, held to answers recorded on main 19b410cd; the one
-added key, in the retry's history entry, is named there).
-
-Two things reach it through the server:
-
-- its Retry now sends what she corrected on the item's Edit screen, under the rule above;
-- where a failure's sentence names a field that screen changes (the size, brand, condition,
-  colours, material, photos), the row's sentence ends with where: "To change the brand, tap Edit
-  on the item's screen." (`whereToCheck`, `failed-posts/words.ts`). The stored sentence is not
-  rewritten; the listing's own text has no screen in that build after a failed listing, so
-  nothing is said of it.
-
 ## The website
 
 The website lists nothing itself (listing, ending, and repricing stay in the app), so it has
@@ -138,15 +122,31 @@ details there (`apps/web/src/features/items/FailedListingDialog.tsx`) are the sa
   Listora app, so the try is taken there the next time it is open. **Not now** closes and asks
   nothing of the server.
 
+## The app installed before this
+
+The app on the seller's iPad shows the failure's sentence under the shop and a Retry. It was
+built before `listFailedPosts` and never calls it, and every answer it does get is the one it
+got before (`installed-app.int.test.ts`, held to answers recorded on main 19b410cd; the one
+added key, in the retry's history entry, is named there).
+
+Two things reach it through the server:
+
+- its Retry now sends what she corrected on the item's Edit screen, under the rule above;
+- where a failure's sentence names a field that screen changes (the size, brand, condition,
+  colours, material, photos), the row's sentence ends with where: "To change the brand, tap Edit
+  on the item's screen." (`whereToCheck`, `failed-posts/words.ts`). The stored sentence is not
+  rewritten; the listing's own text has no screen in that build after a failed listing, so
+  nothing is said of it.
+
 ## Tests
 
 - `packages/automation/src/listing-form/*.test.ts`: each shop's form, and what each kind of
   record says of its fields.
+- `apps/web/src/features/items/FailedListings.test.tsx`: the website's details, what opens by
+  itself, Try again, and that only reads are made until she changes something or tries again.
 - `apps/api/src/failed-posts/failed-posts.int.test.ts`: on the fake Depop, with the real scripts
   on the seller's device: a failure that names a field, one that names none, one the shop kept
   changing, several at once, a correction followed by Try again that goes through, and one
   closed without a change, which stays as it was with its Retry.
 - `apps/api/src/failed-posts/installed-app.int.test.ts`: the installed app's answers.
 - `packages/operations/src/history.int.test.ts`: when a listing may be on the shop.
-- `apps/web/src/features/items/FailedListings.test.tsx`: the website's details, what opens by
-  itself, Try again, and that only reads are made until she changes something or tries again.

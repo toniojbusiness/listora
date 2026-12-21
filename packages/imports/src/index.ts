@@ -3,7 +3,7 @@ export type { ImportApplyDependencies, ImportApplyPayload } from './apply.ts';
 export { listingClientCode } from './client-code.ts';
 export type { ListingClientCode, ListingText } from './client-code.ts';
 export { sellerTimeZone } from './clients.ts';
-export { importedItem, sizeSystem, titleFrom } from './details.ts';
+export { importedItem, lastShownText, sizeSystem, titleFrom } from './details.ts';
 export {
   doublePairs,
   findImportDoubles,
@@ -63,4 +63,8 @@ export {
   sortImportedItems,
 } from './sort-existing.ts';
 export type { ImportedItemSortCounts, ImportedItemSortDependencies } from './sort-existing.ts';
+export { afterPostNotUp } from './double-pairs.ts';
+export type { AfterPostNotUp } from './double-pairs.ts';
+export { AFTER_POST_MS, postsItMayBe, postsNotUp } from './posts-not-up.ts';
+export type { PostNotUp } from './posts-not-up.ts';
 export { halfTheWords, nearlySameWords, sameWords } from './words.ts';

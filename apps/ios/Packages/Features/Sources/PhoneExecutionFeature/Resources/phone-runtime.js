@@ -10546,16 +10546,19 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 
 // src/depop/pages/edit-page.ts
 /**
-	* Read on the owner's session (2026-10-26): the seller's own product page has "Delete listing",
-	* which opens a dialog ("Are you sure you want to delete this listing? You will lose all the
-	* likes.") with Cancel and its own "Delete listing".
+	* Read on the owner's session (2026-10-26, and again on 2026-12-19): the seller's own product
+	* page (now at `/products/<slug>/manage/`) has "Delete listing", which opens a dialog (a Close
+	* button, the heading "Delete listing", "Are you sure you want to delete this listing? You will
+	* lose all the likes.") with Cancel and its own "Delete listing".
 	*/
 	const EDIT_PAGE$1 = {
 		delete: "button:text-is(\"Delete listing\")",
-		dialog: "aside[role=\"dialog\"]",
 		confirm: "aside[role=\"dialog\"] button:text-is(\"Delete listing\")"
 	};
-	/** How long Depop gets to show its dialog and to close it once the listing is deleted. */
+	/**
+	* How long Depop gets to show its dialog, and to be done with it once its Delete listing is
+	* clicked (2026-12-19: busy for half a second, and gone a second later).
+	*/
 	const DIALOG_MS = 2e4;
 	/** How long the edit page may take to draw its form (Depop's forms are drawn after load). */
 	const FORM_MS = 2e4;
@@ -10577,14 +10580,25 @@ Set the \`cycles\` parameter to \`"ref"\` to resolve cyclical schemas with defs.
 		await awaitElement$2(page, EDIT_PAGE$1.delete, "product page", "Delete listing button");
 	}
 	/**
-	* Deletes the listing the product page shows: Delete listing, then the dialog's own Delete
-	* listing. The operation's check reads the product afterwards.
+	* Asks Depop to delete the listing the product page shows: Delete listing, then the dialog's
+	* own Delete listing, once. It then waits until that button is gone (the dialog closed, or
+	* Depop left the listing), `DIALOG_MS` at most, and clicks nothing else.
+	*
+	* Whether the listing is deleted is not known from the dialog, either way; the script reads the
+	* listing next (`end`, `removeListing` in scripts.ts). On Depop's own form on 2026-12-19:
+	*
+	* - a delete Depop made left the listing for the seller's shop page, which showed a dialog of
+	*   its own ("Protect your account", the seller's to answer). The wait was for no dialog at all
+	*   on the page, so it never ended, and a listing that was deleted was reported as "kept its
+	*   Delete listing dialog open";
+	* - a click 31 seconds after the listing was posted deleted nothing: the dialog stayed, and the
+	*   listing was still for sale 19 hours later.
 	*/
 	async function deleteListing(page) {
 		await page.click(EDIT_PAGE$1.delete);
 		if (!await within(page, () => page.exists(EDIT_PAGE$1.confirm))) throw changed$4("product page", "shows no Delete listing dialog");
 		await page.click(EDIT_PAGE$1.confirm);
-		if (!await within(page, async () => !await page.exists(EDIT_PAGE$1.dialog))) throw changed$4("product page", "kept its Delete listing dialog open");
+		await within(page, async () => !await page.exists(EDIT_PAGE$1.confirm));
 	}
 	async function within(page, done) {
 		const end = Date.now() + DIALOG_MS;
@@ -12404,6 +12418,38 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 			}
 		}
 		/**
+		* Whether Depop no longer shows the listing for sale after its delete was asked for: read
+		* until it does not, `COPY_READS` times at most (its page can lag a moment behind). Only a
+		* read says a delete was made: Depop's dialog closing does not, and neither does it staying
+		* (pages/edit-page.ts).
+		*/
+		async function goneAfterDelete(page, slug) {
+			for (let read = 1;; read += 1) {
+				const shown = await readProduct(page, site, slug);
+				if (!(shown.state.found && shown.state.status === "active")) return true;
+				if (read >= 4) return false;
+				await new Promise((resolve) => setTimeout(resolve, COPY_READ_GAP_MS));
+			}
+		}
+		/**
+		* Depop still shows the listing for sale after Listora asked it to delete it: nothing more
+		* was clicked. The first attempt tries again on its own, and a later one fails with a Retry,
+		* in plain words; the listing is never called ended.
+		*/
+		function stillForSale(op) {
+			if (op.attempt <= 1) return {
+				type: "not_yet",
+				code: "still_listed",
+				message: "Depop did not end this listing when Listora asked: it is still for sale on Depop. Listora tries again shortly."
+			};
+			return {
+				type: "rejected",
+				code: "still_listed",
+				message: "Depop did not end this listing when Listora asked: it is still for sale on Depop.",
+				fixHint: "Tap Retry to try again."
+			};
+		}
+		/**
 		* Deletes one of the seller's listings by its slug (Delete listing on its product page, as an
 		* end does), then reads it back: one Depop still shows on sale stops the run.
 		*/
@@ -12418,9 +12464,11 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				mutates: true,
 				timeScale: 2
 			}, (page) => deleteListing(page));
-			await step("check the old listing is gone", { mutates: false }, async (page) => {
-				const read = await readProduct(page, site, slug);
-				if (read.state.found && read.state.status === "active") throw changed$4("product page", "still shows the old listing on sale after deleting it");
+			await step("check the old listing is gone", {
+				mutates: false,
+				timeScale: 2
+			}, async (page) => {
+				if (!await goneAfterDelete(page, slug)) throw changed$4("product page", "still shows the old listing on sale after deleting it");
 			});
 		}
 		/** Opens the editor of a listing on sale; a result instead when it can't be edited. */
@@ -12483,13 +12531,14 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				if (!shown.state.found) return shown.state.authoritative ? { type: "applied" } : notListed();
 				if (shown.state.status !== "active") return { type: "applied" };
 				await step("find Delete listing", { mutates: false }, (page) => expectDelete(page));
-				return step("delete", {
+				await step("delete", {
 					mutates: true,
 					timeScale: 2
-				}, async (page) => {
-					await deleteListing(page);
-					return { type: "applied" };
-				});
+				}, (page) => deleteListing(page));
+				return await step("check the listing is gone", {
+					mutates: false,
+					timeScale: 2
+				}, (page) => goneAfterDelete(page, slug)) ? { type: "applied" } : stillForSale(op);
 			},
 			relist: async (op, step) => {
 				const slug = op.listing.externalListingId;

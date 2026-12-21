@@ -31,6 +31,8 @@ waits to be sorted by hand ([Client codes](#client-codes)).
 | `packages/imports/src/doubles.ts`, `double-pairs.ts`             | Second copies: the one look, the question, and the seller's answer     |
 | `apps/admin/src/import-doubles.ts`                               | Measuring whether imports made second items of one garment, in counts  |
 | `apps/admin/src/import-ties.ts`                                  | Measuring what ties an imported item to a listing held with no shop id |
+| `packages/imports/src/posts-not-up.ts`                           | The posts to a shop that did not go up, and the items a listing may be |
+| `apps/admin/src/import-posts.ts`                                 | Measuring what the tie of a post that did not go up would ask          |
 | `apps/api/src/imports/`                                          | The import endpoints                                                   |
 | `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                                |
 | `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen              |
@@ -504,6 +506,13 @@ ended. Only when both have a sale that stands does each sale stay on its own ite
 answer is refused in words. "It's a different item" leaves both, and is never asked again. Nothing
 runs by itself and nothing on a shop changes.
 
+**What the question says under her item.** The record Listora holds without an id is no
+listing of its own on the shop: the question's listing may be that very listing. So under an
+item whose listing there is such a record, both questions (a new shop listing, and a second
+copy) say that she posted the item there herself, that this may be that listing, and to tap
+the item if it is (`held` in `question-words.ts`); never that the item already has a listing
+there, which would tell her to answer "It's a different item" or "Don't import".
+
 **A copy she reworded on the shop.** Measured on one seller's shop (2026-12-18, `import-ties`):
 of 16 second copies, 15 had nearly the words of exactly one held listing and none of two; one
 had other words and another price on the shop, and one held listing was left over. So when no
@@ -516,10 +525,20 @@ half the words ties nothing by itself, since a seller's listings often share tha
 only ever asks. What settles a new shop listing with no question stays the very words of
 exactly one held listing.
 
+**One copy only.** A held listing is one listing on the shop, so the left-over held listing is
+asked about for one copy: of the shop's listings that the rule above would ask about it, the
+one that came into Listora nearest her confirming. Measured on the same shop (2026-12-21,
+`import-ties`): a garment she listed on the shop two and a half days later shared half the
+words and came in within the week, and was asked about the same held listing as the copy
+that had come in within the hour. A later one is asked only once she has said the nearer one
+is a different item; two that came in equally near are not asked. A question that was already
+open stays until she answers it: nothing is closed or rewritten.
+
 Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop",
 "her sequence: a shop listing that shows the code its held listing went up under", "asks her
 about a second copy that was already made of a held listing", "asks about a second copy she
-reworded on the shop only when one held listing is left over")
+reworded on the shop only when one held listing is left over", "a held listing that is left
+over is asked about for one copy only")
 and, through the phone runtime on the fake Depop,
 `apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
 without its id on the shop"), both with her items and clients compared whole.
@@ -840,6 +859,39 @@ the held listings none of the imported ones names, by the same ties alone and tw
 rule that asks her may use a tie that finds one for most and several for a few; a rule that
 settles by itself needs one that never finds several.
 
+### Measuring posts that did not go up
+
+When Listora's own post of an item to a shop fails, or goes to her to post by hand and she
+never confirms it, the item keeps a **draft record** on that shop and has no listing there. If
+she then posts the garment on the shop herself, nothing ties the shop's listing to the item:
+Listora wrote no code and holds no words of it, and the draft record counts as a listing of
+the item's own, so the shop's listing can only come in as a new item. Measured on one seller's
+shop (2026-12-21, `import-doubles`): two listings that came in a day and a half after two
+posts had failed had under half the title of every item on her other shops and no photo
+within 12 bits, as close as her unrelated garments are to each other, so no bar of the match
+can be lowered to catch them.
+
+What ties them is the post itself (`posts-not-up.ts`). A **post that did not go up** is an
+item she still has whose record on the shop is a draft with no id on the shop, none waiting
+for a read-back, of no shop that was unlinked, and the newest thing asked of that record is a
+post that failed or waits for her (a post under way, one she canceled, and a record that got
+its listing some other way are none). A listing **may be** such an item when it came into
+Listora after she asked for the post and within a week of its last try (the post's own
+history says when; the record's last change once that history is no longer kept), the item
+was there before the listing's own, and she has not said the listing is a different item.
+
+`npm run admin -- import-posts --account <account-id> [--marketplace <shop>]` (in AWS,
+`scripts/admin-remote.sh <env> -- import-posts ...`; `apps/admin/src/import-posts.ts`) counts
+what asking by that tie would do, before any rule asks: per shop, the items with such a post
+(failed, or gone to her by hand), when they were asked for and last tried, the listings of
+items imports made, how many of those came in after one of the posts, how many of them a code
+or words tie to a [held listing](#a-listing-listora-holds-without-its-id) instead, how many
+she already answered, for how many she would be asked (and for how many of those a question
+is open already), how many items the question would offer, and how many of the items no
+listing came in after. It asks the same code a rule would (`afterPostNotUp` in
+`double-pairs.ts`), reads only, in a read-only transaction, and prints kinds, counts, and
+times: never a title, text, price, code, size, or name. Nothing asks by this tie yet.
+
 ## Questions
 
 `listListingImportQuestions` lists an import's open questions: the listing (its title, price,
@@ -989,6 +1041,13 @@ marketplace is configured.
   counted by each tie and by two together (one held listing, none, several), leaving out an
   item an import made before, one she made, and another account's, and printing no word, code,
   or price of any listing.
+- Measuring posts that did not go up (`apps/admin/src/import-posts.int.test.ts`): on Postgres
+  an account with two such posts (one failed, one gone to her by hand) and six items an import
+  made of the shop's listings, counted as the two she would be asked about with two items
+  offered each, leaving out a post under way, one she canceled, an item she no longer has, a
+  record that got its listing some other way, a listing that came in before the posts or more
+  than a week after, one tied to a held listing by its words, one she already answered, and
+  another account's; it prints no word or price of any listing and writes nothing.
 - Through the API (`apps/api/src/imports/client-codes.int.test.ts`): what a made client's page
   says, the mark that it needs its details, and its statements around the first of the month
   in the seller's time zone, next to a client the seller added.
