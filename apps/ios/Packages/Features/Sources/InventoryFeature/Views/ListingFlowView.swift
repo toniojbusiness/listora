@@ -86,7 +86,7 @@ struct ListingFlowView: View {
                     )
                     .transition(.rise)
                 }
-                if let current = model.current, current.isAssisted {
+                if let current = model.current, current.isAssisted, model.correcting == nil {
                     Banner(
                         "You post this one in the \(current.name) app",
                         message: "Listora puts it in a task in the Tasks tab, with the photos in order and a link to "
@@ -96,33 +96,40 @@ struct ListingFlowView: View {
                         identifier: "listing.assistedNote",
                     )
                 }
-                ListoraTextField(
-                    "Title",
-                    hint: model.titleLimit.map { "\(model.titleCount) of \($0) characters" },
-                    error: model.titleLimit.flatMap { limit in
-                        model.titleCount > limit ? "\(model.titleCount) of \(limit) characters: shorten it" : nil
-                    },
-                ) {
-                    TextField("Title", text: $model.title, axis: .vertical)
-                        .accessibilityIdentifier("listing.title")
-                }
-                ListoraTextField("Description") {
-                    TextField("Description", text: $model.description, axis: .vertical)
-                        .lineLimit(4 ... 12)
-                        .accessibilityIdentifier("listing.description")
-                }
-                PriceField(
-                    "Price",
-                    minorUnits: $model.priceCents,
-                    hint: "What buyers pay on \(model.current?.name ?? "the shop").",
-                )
-                if let categories = model.categories {
-                    CategoryRow(
-                        marketplace: model.current?.name ?? "the shop",
-                        category: model.category,
-                        categories: categories,
-                        onChoose: model.chooseCategory,
+                if model.correcting != nil, model.current == nil {
+                    // A correction opens on the listing's own text, once it is read.
+                    ForEach(0 ..< 3, id: \.self) { _ in
+                        SkeletonRow().cardStyle(.flat)
+                    }
+                } else {
+                    ListoraTextField(
+                        "Title",
+                        hint: model.titleLimit.map { "\(model.titleCount) of \($0) characters" },
+                        error: model.titleLimit.flatMap { limit in
+                            model.titleCount > limit ? "\(model.titleCount) of \(limit) characters: shorten it" : nil
+                        },
+                    ) {
+                        TextField("Title", text: $model.title, axis: .vertical)
+                            .accessibilityIdentifier("listing.title")
+                    }
+                    ListoraTextField("Description") {
+                        TextField("Description", text: $model.description, axis: .vertical)
+                            .lineLimit(4 ... 12)
+                            .accessibilityIdentifier("listing.description")
+                    }
+                    PriceField(
+                        "Price",
+                        minorUnits: $model.priceCents,
+                        hint: "What buyers pay on \(model.current?.name ?? "the shop").",
                     )
+                    if let categories = model.categories {
+                        CategoryRow(
+                            marketplace: model.current?.name ?? "the shop",
+                            category: model.category,
+                            categories: categories,
+                            onChoose: model.chooseCategory,
+                        )
+                    }
                 }
             }
             .padding(Spacing.md)
@@ -132,7 +139,7 @@ struct ListingFlowView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .bottomActionBar {
-            Button(model.sendTitle, systemImage: model.current?.isAssisted == true ? "checklist" : "paperplane.fill") {
+            Button(model.sendTitle, systemImage: sendImage) {
                 Task {
                     if await model.publish() {
                         // Sent, not yet confirmed: a light tap, not a success.
@@ -143,23 +150,36 @@ struct ListingFlowView: View {
             }
             .buttonStyle(.listoraPrimary)
             .loading(model.isPublishing)
-            .disabled(model.isPublishing)
+            // A correction waits for the listing's own text before it can be saved over it.
+            .disabled(model.isPublishing || (model.correcting != nil && model.current == nil))
             .accessibilityIdentifier("listing.publish")
         }
         .navigationTitle(reviewTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                // Once one marketplace is sent, the rest follow in turn.
-                Button("Back") { model.back() }
-                    .disabled(model.isPublishing || model.position > 0)
+                // Once one marketplace is sent, the rest follow in turn. A correction has no
+                // chooser to go back to.
+                if model.correcting == nil {
+                    Button("Back") { model.back() }
+                        .disabled(model.isPublishing || model.position > 0)
+                }
             }
         }
     }
 
+    /// A paper plane for a listing Listora sends, a checklist for a task, a tick for a correction.
+    private var sendImage: String {
+        if model.correcting != nil {
+            return "checkmark"
+        }
+        return model.current?.isAssisted == true ? "checklist" : "paperplane.fill"
+    }
+
     /// "eBay listing", or "Poshmark listing (2 of 2)" when several are reviewed in turn.
     private var reviewTitle: String {
-        let name = model.current?.name ?? "Listing"
+        // A correction's listing is still being read.
+        guard let name = model.current?.name else { return "Listing" }
         guard model.queue.count > 1 else { return "\(name) listing" }
         return "\(name) listing (\(model.position + 1) of \(model.queue.count))"
     }

@@ -100,6 +100,65 @@ enum Fixtures {
         )
     }
 
+    /// One field of a shop's form in a failed listing's details.
+    static func failedField(
+        _ key: Schemas.KnownFailedPostFieldKey,
+        _ label: String,
+        value: String? = nil,
+        state: Schemas.KnownFailedPostFieldState = .kept,
+        reason: String? = nil,
+        editor: Schemas.KnownFailedPostEditor? = nil,
+        alsoChanges: String? = nil,
+    ) -> Schemas.FailedPostField {
+        .init(
+            key: .init(value1: key, value2: key.rawValue),
+            label: label,
+            value: value,
+            state: .init(value1: state, value2: state.rawValue),
+            reason: reason,
+            editor: editor.map { .init(value1: $0, value2: $0.rawValue) },
+            alsoChanges: alsoChanges,
+        )
+    }
+
+    /// A listing that did not go through: `number` tells one from the next (its ids and code).
+    static func failedPost(
+        _ number: Int = 1,
+        on known: Schemas.KnownMarketplace = .depop,
+        failedAt: Date = date,
+        tryAgain: Schemas.KnownFailedPostTryAgain? = .retry,
+        canChange: Bool = true,
+        fields: [Schemas.FailedPostField]? = nil,
+    ) -> Schemas.FailedPost {
+        let shop = known == .depop ? "Depop" : known == .poshmark ? "Poshmark" : known.rawValue
+        return .init(
+            id: "0199f0b4-0000-7000-8000-00000000d\(String(format: "%03d", number))",
+            listingId: "0199f0b4-0000-7000-8000-00000000c\(String(format: "%03d", number))",
+            marketplace: marketplace(known),
+            shopName: shop,
+            item: .init(id: itemID, sku: "CL-\(number)", title: "Straight leg jeans"),
+            failedAt: failedAt,
+            title: "Couldn't list it on \(shop)",
+            message: "\(shop) didn't take the listing: it marked the brand as needing a fix, without saying why.",
+            note: canChange ? nil : "Listora isn't sure whether an earlier try reached \(shop).",
+            canChange: canChange,
+            tryAgain: tryAgain.map { .init(value1: $0, value2: $0.rawValue) },
+            fields: fields ?? [
+                failedField(
+                    .brand,
+                    "Brand",
+                    value: "Levis",
+                    state: .refused,
+                    reason: "\(shop) marked it as needing a fix, without saying why.",
+                    editor: .item,
+                ),
+                failedField(.photos, "Photos", value: "2 photos", editor: .photos),
+                failedField(.description, "Description", value: "Straight leg jeans.", editor: .listing),
+                failedField(.price, "Price", value: "$24.00", editor: .listing),
+            ],
+        )
+    }
+
     static func item(listings: [Schemas.Listing] = [], acceptedAnalysis: Bool = false) -> Schemas.Item {
         .init(
             id: itemID,

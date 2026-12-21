@@ -19,6 +19,8 @@ struct ItemDetailView: View {
     @State private var reviewing = false
     @State private var showsActivity = false
     @State private var listEverywhere: BulkActionModel?
+    /// The details of a listing of this item that did not go through.
+    @State private var failedDetails: FailedPostDetailsModel?
     @State private var printingSticker: StickerRequest?
     @State private var choosingBin: BinRequest?
     /// A sold item's place in the pulling stage, kept while its screen shows.
@@ -124,6 +126,16 @@ struct ItemDetailView: View {
                 item: $listEverywhere,
                 onDismiss: { Task { await model.refresh() } },
                 content: { bulk in BulkActionSheet(model: bulk, kind: .list) { listEverywhere = nil } },
+            )
+            .sheet(
+                item: $failedDetails,
+                onDismiss: { Task { await model.refresh() } },
+                content: { details in
+                    NavigationStack {
+                        FailedPostDetailsView(environment: environment, model: details) { failedDetails = nil }
+                    }
+                    .presentationSizing(.page)
+                },
             )
             .sheet(isPresented: $editingSize) {
                 SizeEditorView(current: model.item?.details.sizeLabel) { size in
@@ -323,6 +335,9 @@ extension ItemDetailView {
             Task { await model.tryNow(operationID: operationID, marketplace: row.id) }
         case let .openTask(operationID):
             openTask = OpenTask(operationID: operationID)
+        case .checkDetails:
+            guard let listing = row.listing else { return }
+            failedDetails = environment.makeFailedPostDetails(listingID: listing.id)
         }
     }
 

@@ -31,6 +31,9 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
         case tryNow(operationID: String)
         /// Open the task the assisted operation waits on, in the task inbox.
         case openTask(operationID: String)
+        /// Open the details of a listing that did not go through, to check what the shop was
+        /// given (docs/features/failed-posts.md).
+        case checkDetails
 
         var title: String {
             switch self {
@@ -43,6 +46,7 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
             case .retry: "Retry"
             case .tryNow: "Try now"
             case .openTask: "Open task"
+            case .checkDetails: "Check details"
             }
         }
 
@@ -58,6 +62,7 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
             case .retry: "retry"
             case .tryNow: "tryNow"
             case .openTask: "openTask"
+            case .checkDetails: "checkDetails"
             }
         }
     }
@@ -235,6 +240,13 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
         }
         if available.contains(.verify) {
             actions.append(.check)
+        }
+        // A listing or a put back for sale that failed has details to check, right after what
+        // sends it again: its Retry, or the List or Relist of one Listora's own check refused.
+        if let operation = listing.latestOperation, operation.status.value1 == .failed,
+           operation.kind.value1 == .create || operation.kind.value1 == .relist
+        {
+            actions.insert(.checkDetails, at: min(1, actions.count))
         }
         return actions
     }

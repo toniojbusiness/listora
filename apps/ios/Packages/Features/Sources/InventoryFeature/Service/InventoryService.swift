@@ -91,6 +91,9 @@ protocol InventoryService: Sendable {
     func retry(operationID: String, idempotencyKey: String) async throws(APIFailure) -> Operation
     /// Runs a waiting operation's next attempt now (`tryOperationNow`).
     func tryNow(operationID: String, idempotencyKey: String) async throws(APIFailure) -> Operation
+    /// The listings that did not go through, newest first, each with its shop's form
+    /// (`listFailedPosts`): every one, or only an item's or a listing's. Reading changes nothing.
+    func failedPosts(itemID: String?, listingID: String?) async throws(APIFailure) -> [FailedPost]
 }
 
 /// A listing action the server queues as an operation.
