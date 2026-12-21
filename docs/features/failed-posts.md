@@ -118,6 +118,31 @@ Two things reach it through the server:
   rewritten; the listing's own text has no screen in that build after a failed listing, so
   nothing is said of it.
 
+## The app
+
+The app (iPhone and iPad; it reaches the seller with the next cable install) reads
+`listFailedPosts` every 15 seconds while it is open (`FailedPostsModel`, followed from
+`RootView`).
+
+- **By itself.** What had already failed when the app was opened is not news and opens
+  nothing. A listing that fails after that opens its details once; several that fail at once
+  open one short list ("2 could not be listed on Depop") whose rows each open their own details.
+  Never one sheet per failure, and never over another sheet: while anything else is up over the
+  app (`PresentedOverApp`), the failures wait for the next look.
+- **At any later time.** A shop's card on the item's screen has "Check details" right after
+  what sends the listing again (its Retry, or its List or Relist).
+- **The details** (`FailedPostDetailsView`). The item, the failure's sentence, then the shop's
+  form as the server orders it: the refused fields first, each on a tinted card with why; a field
+  the shop kept says "Fine"; one she changed since says "Changed, not sent yet". A field with an
+  editor has a "Change ..." button that opens the screen that already changes it: Edit item for
+  the item's own fields and its photos, and the List flow's own review of that one listing for
+  its title, description, price, and category (`ListingFlowModel(correcting:)`, which saves the
+  draft and sends nothing). After either closes, the details are read again.
+- **Try again** sends the listing through `tryAgain` (`retryOperation`, or the listing's
+  `publish` or `relist`) and closes the details; the item's screen shows its progress. A refusal
+  ("Depop needs one of its sizes...") shows above the fields. **Not now** closes the details
+  and does nothing else: the listing keeps its Retry.
+
 ## Tests
 
 - `packages/automation/src/listing-form/*.test.ts`: each shop's form, and what each kind of
@@ -128,3 +153,6 @@ Two things reach it through the server:
   closed without a change, which stays as it was with its Retry.
 - `apps/api/src/failed-posts/installed-app.int.test.ts`: the installed app's answers.
 - `packages/operations/src/history.int.test.ts`: when a listing may be on the shop.
+- `apps/ios/Packages/Features/Tests/InventoryFeatureTests/FailedPostsTests.swift` and
+  `FailedPostDetailsTests.swift`: what opens by itself and when, the details, Try again, the
+  listing's review as its editor, and that only reading happens until she changes something.
