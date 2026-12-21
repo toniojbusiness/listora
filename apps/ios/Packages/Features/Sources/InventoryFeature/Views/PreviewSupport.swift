@@ -91,6 +91,10 @@ private struct EmptyInventoryService: InventoryService {
     func tryNow(operationID _: String, idempotencyKey _: String) async throws(APIFailure) -> Operation {
         throw .networkUnavailable
     }
+
+    func failedPosts(itemID _: String?, listingID _: String?) async throws(APIFailure) -> [FailedPost] {
+        []
+    }
 }
 
 extension InventoryEnvironment {

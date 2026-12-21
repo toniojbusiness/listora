@@ -129,6 +129,9 @@ public final class InventoryEnvironment {
     private var requestedItem: String?
     /// How many items need the seller, for the Inventory tab's badge.
     public let attention: InventoryAttention
+    /// The listings that did not go through, read while the app is open, and what opens of
+    /// them by itself (docs/features/failed-posts.md).
+    public let failedPosts: FailedPostsModel
 
     /// `phoneWork` runs at once the listing changes queued for this phone.
     public convenience init(
@@ -171,6 +174,7 @@ public final class InventoryEnvironment {
         self.saleScreens = saleScreens
         self.taskDestination = taskDestination
         attention = InventoryAttention(service: service, isSignedIn: isSignedIn)
+        failedPosts = FailedPostsModel(service: service, isSignedIn: isSignedIn)
     }
 
     /// Settings > Listing refresh, for Settings' navigation stack; nil without a refresh service,
@@ -204,6 +208,15 @@ public final class InventoryEnvironment {
     }
 
     /// The item screen, for another tab's navigation stack (a Today card opens it).
+    /// What opens when listings fail while the app is open: one listing's details, or the
+    /// short list of several (``FailedPostsModel/Presentation``).
+    public func failedPostsScreen(
+        _ presentation: FailedPostsModel.Presentation,
+        onClose: @escaping @MainActor () -> Void,
+    ) -> some View {
+        FailedPostsSheet(environment: self, posts: presentation.posts, onClose: onClose)
+    }
+
     public func itemDetail(itemID: String) -> some View {
         ItemDetailView(environment: self, itemID: itemID)
     }
@@ -278,6 +291,17 @@ public final class InventoryEnvironment {
     /// The List flow, with `marketplace` (the row the seller tapped List on) selected.
     func makeListingFlow(item: Item, marketplace: String? = nil) -> ListingFlowModel {
         ListingFlowModel(item: item, service: service, listingCopy: listingCopy, marketplace: marketplace)
+    }
+
+    /// The review of one marketplace's listing alone, saved and not sent: for correcting a
+    /// listing that did not go through (docs/features/failed-posts.md).
+    func makeListingCorrection(item: Item, marketplace: String) -> ListingFlowModel {
+        ListingFlowModel(item: item, service: service, listingCopy: listingCopy, correcting: marketplace)
+    }
+
+    /// The details of a listing that did not go through, read when they open.
+    func makeFailedPostDetails(listingID: String) -> FailedPostDetailsModel {
+        FailedPostDetailsModel(listingID: listingID, service: service)
     }
 }
 

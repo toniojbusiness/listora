@@ -77,6 +77,7 @@ public struct RootView: View {
             if !signedIn {
                 showsSettings = false
                 dependencies.stickerScanning.opening = nil
+                dependencies.inventory.failedPosts.signedOut()
                 settingsPath = []
                 shell = ShellSelection()
                 dependencies.settings.profile.signedOut()
@@ -145,6 +146,13 @@ public struct RootView: View {
         .sheet(item: Bindable(dependencies.stickerScanning).opening) { opening in
             dependencies.stickerScanScreen(opening).presentationSizing(.page)
         }
+        // A listing that did not go through opens its details by itself, over whichever tab is
+        // showing; several at once open one short list (docs/features/failed-posts.md).
+        .sheet(item: Bindable(dependencies.inventory.failedPosts).presentation) { presentation in
+            dependencies.inventory
+                .failedPostsScreen(presentation) { dependencies.inventory.failedPosts.presentation = nil }
+                .presentationSizing(.page)
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 Task { await dependencies.marketplaces.refreshAttention() }
@@ -174,6 +182,11 @@ public struct RootView: View {
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             await dependencies.tasks.inbox.follow()
+        }
+        // A listing that fails while the app is open is noticed within seconds.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
+            await dependencies.inventory.failedPosts.follow()
         }
         // The consignment features load what the shell shows of them (the sidebar's clients)
         // when the app opens, and again when it comes back.

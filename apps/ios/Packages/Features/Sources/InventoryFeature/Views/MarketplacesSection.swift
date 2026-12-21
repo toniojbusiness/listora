@@ -212,6 +212,7 @@ extension MarketplaceRowState.Action {
         case .retry: "arrow.clockwise"
         case .tryNow: "play.fill"
         case .openTask: "checklist"
+        case .checkDetails: "list.bullet.rectangle"
         }
     }
 }

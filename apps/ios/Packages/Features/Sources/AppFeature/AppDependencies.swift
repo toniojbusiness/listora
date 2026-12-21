@@ -316,5 +316,7 @@ extension AppDependencies {
         inventory.editScreen = { itemID, onFinished in AnyView(review.editor(forItem: itemID, onFinished: onFinished)) }
         review.clientItemSheet = { item in inventory.clientItemSheet?(item) }
         inventory.phoneProgress = phone.runner
+        // A failed listing's details open only while nothing else is up over the app.
+        inventory.failedPosts.canPresent = { !PresentedOverApp.isAnything }
     }
 }

@@ -30,6 +30,7 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     private var _categories: Schemas.MarketplaceCategories?
     private var _onPerform: (@Sendable (ListingRequest) -> Void)?
     private var _changes: [Schemas.ItemChangeWaitResult] = []
+    private var _failedPosts: [Schemas.FailedPost] = []
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -299,5 +300,16 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     func tryNow(operationID: String, idempotencyKey _: String) async throws(APIFailure) -> Schemas.Operation {
         try record("tryNow:\(operationID)")
         return Fixtures.operation(status: .retrying, label: "Delisting...", tone: .inProgress)
+    }
+
+    /// The listings that did not go through, as the server lists them now (newest first).
+    var failedPostList: [Schemas.FailedPost] {
+        get { locked { _failedPosts } }
+        set { locked { _failedPosts = newValue } }
+    }
+
+    func failedPosts(itemID _: String?, listingID: String?) async throws(APIFailure) -> [Schemas.FailedPost] {
+        try record("failedPosts:\(listingID ?? "all")")
+        return locked { _failedPosts.filter { listingID == nil || $0.listingId == listingID } }
     }
 }
