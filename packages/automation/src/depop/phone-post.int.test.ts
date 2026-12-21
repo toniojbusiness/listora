@@ -412,8 +412,9 @@ describe("a new Depop listing on the phone runtime, with Depop's own fill from t
         ],
       },
     });
-    // Labels and the form's state only: none of the listing's text, price, or code.
-    const kept = JSON.stringify(steps);
+    // Labels and the form's state only: none of the listing's text, price, or code. The steps'
+    // times are left out of the look: a time in milliseconds can hold the price's digits.
+    const kept = JSON.stringify(steps.map((step) => ({ ...(step as object), ms: null })));
     for (const hers of ['dark wash', 'Inseam', 'SKU', ref.externalSku ?? '', '45', '#denim']) {
       expect(kept).not.toContain(hers);
     }

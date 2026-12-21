@@ -341,6 +341,43 @@ export function createDepopScripts(
   }
 
   /**
+   * Whether Depop no longer shows the listing for sale after its delete was asked for: read
+   * until it does not, `COPY_READS` times at most (its page can lag a moment behind). Only a
+   * read says a delete was made: Depop's dialog closing does not, and neither does it staying
+   * (pages/edit-page.ts).
+   */
+  async function goneAfterDelete(page: PageDriver, slug: string): Promise<boolean> {
+    for (let read = 1; ; read += 1) {
+      const shown = await readProduct(page, site, slug);
+      if (!(shown.state.found && shown.state.status === 'active')) return true;
+      if (read >= COPY_READS) return false;
+      await new Promise((resolve) => setTimeout(resolve, COPY_READ_GAP_MS));
+    }
+  }
+
+  /**
+   * Depop still shows the listing for sale after Listora asked it to delete it: nothing more
+   * was clicked. The first attempt tries again on its own, and a later one fails with a Retry,
+   * in plain words; the listing is never called ended.
+   */
+  function stillForSale(op: OperationRequest<DepopAutomationPayload>): WriteResult {
+    if (op.attempt <= 1) {
+      return {
+        type: 'not_yet',
+        code: 'still_listed',
+        message:
+          'Depop did not end this listing when Listora asked: it is still for sale on Depop. Listora tries again shortly.',
+      };
+    }
+    return {
+      type: 'rejected',
+      code: 'still_listed',
+      message: 'Depop did not end this listing when Listora asked: it is still for sale on Depop.',
+      fixHint: 'Tap Retry to try again.',
+    };
+  }
+
+  /**
    * Deletes one of the seller's listings by its slug (Delete listing on its product page, as an
    * end does), then reads it back: one Depop still shows on sale stops the run.
    */
@@ -354,9 +391,8 @@ export function createDepopScripts(
     await step('delete the old listing', { mutates: true, timeScale: 2 }, (page) =>
       deleteListing(page),
     );
-    await step('check the old listing is gone', { mutates: false }, async (page) => {
-      const read = await readProduct(page, site, slug);
-      if (read.state.found && read.state.status === 'active') {
+    await step('check the old listing is gone', { mutates: false, timeScale: 2 }, async (page) => {
+      if (!(await goneAfterDelete(page, slug))) {
         throw changed('product page', 'still shows the old listing on sale after deleting it');
       }
     });
@@ -434,10 +470,14 @@ export function createDepopScripts(
       if (shown.state.status !== 'active') return { type: 'applied' };
       // The seller's own product page has Delete listing, which asks to confirm in a dialog.
       await step('find Delete listing', { mutates: false }, (page) => expectDelete(page));
-      return step('delete', { mutates: true, timeScale: 2 }, async (page) => {
-        await deleteListing(page);
-        return { type: 'applied' };
-      });
+      await step('delete', { mutates: true, timeScale: 2 }, (page) => deleteListing(page));
+      // Only a read says the listing is gone: the dialog does not (pages/edit-page.ts).
+      const gone = await step(
+        'check the listing is gone',
+        { mutates: false, timeScale: 2 },
+        (page) => goneAfterDelete(page, slug),
+      );
+      return gone ? { type: 'applied' } : stillForSale(op);
     },
     relist: async (op, step) => {
       const slug = op.listing.externalListingId;
