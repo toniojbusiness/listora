@@ -57,6 +57,8 @@ export function FailedListings() {
   const [shown, setShown] = useState<readonly FailedPost[]>([]);
   const [waiting, setWaiting] = useState<readonly FailedPost[]>([]);
   const [picked, setPicked] = useState<string | undefined>(undefined);
+  /** Whether what is open is the short list of several, or one listing's details alone. */
+  const [listed, setListed] = useState(false);
 
   const posts = looked.data;
   useEffect(() => {
@@ -75,6 +77,7 @@ export function FailedListings() {
     if (shown.length > 0 || waiting.length === 0) return;
     setShown(waiting);
     setWaiting([]);
+    setListed(waiting.length > 1);
     setPicked(waiting.length === 1 ? waiting[0]?.listingId : undefined);
   }, [shown, waiting]);
 
@@ -84,7 +87,8 @@ export function FailedListings() {
     setPicked(undefined);
   };
   const one = shown.find((post) => post.listingId === picked);
-  const several = shown.length > 1;
+  // A list stays a list while one of its listings is open, however many are left on it.
+  const several = listed;
   return (
     <>
       <Dialog
@@ -134,6 +138,10 @@ export function FailedListings() {
                   }
                 : close
             }
+            // Sent again: it leaves the list, which closes after the last.
+            onSent={() => {
+              setShown((current) => current.filter((post) => post.listingId !== one.listingId));
+            }}
           />
         </Suspense>
       )}

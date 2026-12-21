@@ -99,6 +99,7 @@ export function FailedListingDialog({
   post: known,
   open,
   onClose,
+  onSent,
 }: {
   readonly listingId: string;
   /** The failed listing when it is already read; it is read again while the dialog is open. */
@@ -106,6 +107,8 @@ export function FailedListingDialog({
   readonly open: boolean;
   /** Closes the details: Not now, or once the listing is sent again. */
   readonly onClose: () => void;
+  /** Runs once the listing is sent again, before the details close: no longer one to check. */
+  readonly onSent?: (() => void) | undefined;
 }) {
   const api = useApi();
   const queryClient = useQueryClient();
@@ -141,6 +144,7 @@ export function FailedListingDialog({
       tryKey.current = undefined;
       void queryClient.invalidateQueries({ queryKey: ['items'] });
       toast(`Trying again on ${failed.shopName}. Its item shows how it is going.`);
+      onSent?.();
       onClose();
     },
     onError: (problem) => {

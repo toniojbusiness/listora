@@ -353,11 +353,20 @@ test('several that fail at once open one short list, and each row opens its own 
   // Not now, from one's details: back to the others.
   await user.click(within(details).getByRole('button', { name: 'Not now' }));
   const back = await screen.findByRole('dialog', { name: '2 could not be listed on Depop' });
-  await user.click(within(back).getByRole('button', { name: 'Not now' }));
+  expect(shop.sent).toEqual([]);
+
+  // Tried again from its details: it leaves the list, and the other is still there to check.
+  await user.click(nth(within(back).getAllByRole('button', { name: /^CL-/ }), 1));
+  const again = await screen.findByRole('dialog', { name: 'Depop listing' });
+  await user.click(within(again).getByRole('button', { name: 'Try again' }));
+  const left = await screen.findByRole('dialog', { name: '1 could not be listed on Depop' });
+  expect(within(left).getAllByRole('button', { name: /^CL-/ })).toHaveLength(1);
+  expect(left.textContent).toContain('CL-2');
+  expect(shop.sent).toEqual(['POST /v1/operations/operation-3/retry']);
+  await user.click(within(left).getByRole('button', { name: 'Not now' }));
   await waitFor(() => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
-  expect(shop.sent).toEqual([]);
 });
 
 test('a look the server answers wrongly, or not at all, shows nothing and breaks nothing', async () => {
