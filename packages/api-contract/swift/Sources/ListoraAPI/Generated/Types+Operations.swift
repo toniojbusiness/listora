@@ -9592,7 +9592,9 @@ public enum Operations {
     ///
     /// Only for `draft` listings; it changes nothing on the marketplace. A live listing is
     /// changed with `reviseListing` or `changeListingPrice` (`409 invalid_state_transition`
-    /// otherwise).
+    /// otherwise). A draft whose listing failed stays changeable while every try is known to
+    /// have left nothing on the shop (`FailedPost.canChange`), and the next try sends the
+    /// change; one that may have reached the shop is refused like a live listing.
     ///
     ///
     /// - Remark: HTTP `PUT /v1/listings/{listingId}/variant`.
@@ -11038,6 +11040,205 @@ public enum Operations {
             }
         }
     }
+    /// The listings that did not go through, each with its form as the shop got it
+    ///
+    /// Each listing whose newest change is a listing or a put back for sale that failed, on an
+    /// item that can still be listed, newest first. Each one carries the sentence the seller
+    /// already reads, how trying again sends it (`tryAgain`), and the shop's own form: every
+    /// field Listora fills there, in the form's order with the refused ones first, its value as
+    /// the next try sends it, and whether the shop kept it, refused it, or it is not known
+    /// (docs/features/failed-posts.md). Reading changes nothing. Filters combine with AND.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/failed-posts`.
+    /// - Remark: Generated from `#/paths//v1/failed-posts/get(listFailedPosts)`.
+    public enum ListFailedPosts {
+        public static let id: Swift.String = "listFailedPosts"
+        public struct Input: Sendable, Hashable {
+            /// - Remark: Generated from `#/paths/v1/failed-posts/GET/query`.
+            public struct Query: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/failed-posts/GET/query/itemId`.
+                public var itemId: Components.Schemas.Id?
+                /// - Remark: Generated from `#/paths/v1/failed-posts/GET/query/listingId`.
+                public var listingId: Components.Schemas.Id?
+                /// Opaque cursor from a previous page's `nextCursor`. Omit for the first page.
+                ///
+                /// - Remark: Generated from `#/paths/v1/failed-posts/GET/query/cursor`.
+                public var cursor: Components.Parameters.Cursor?
+                /// Page size.
+                ///
+                /// - Remark: Generated from `#/paths/v1/failed-posts/GET/query/limit`.
+                public var limit: Components.Parameters.Limit?
+                /// Creates a new `Query`.
+                ///
+                /// - Parameters:
+                ///   - itemId:
+                ///   - listingId:
+                ///   - cursor: Opaque cursor from a previous page's `nextCursor`. Omit for the first page.
+                ///   - limit: Page size.
+                public init(
+                    itemId: Components.Schemas.Id? = nil,
+                    listingId: Components.Schemas.Id? = nil,
+                    cursor: Components.Parameters.Cursor? = nil,
+                    limit: Components.Parameters.Limit? = nil
+                ) {
+                    self.itemId = itemId
+                    self.listingId = listingId
+                    self.cursor = cursor
+                    self.limit = limit
+                }
+            }
+            public var query: Operations.ListFailedPosts.Input.Query
+            /// - Remark: Generated from `#/paths/v1/failed-posts/GET/header`.
+            public struct Headers: Sendable, Hashable {
+                public var accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListFailedPosts.AcceptableContentType>]
+                /// Creates a new `Headers`.
+                ///
+                /// - Parameters:
+                ///   - accept:
+                public init(accept: [OpenAPIRuntime.AcceptHeaderContentType<Operations.ListFailedPosts.AcceptableContentType>] = .defaultValues()) {
+                    self.accept = accept
+                }
+            }
+            public var headers: Operations.ListFailedPosts.Input.Headers
+            /// Creates a new `Input`.
+            ///
+            /// - Parameters:
+            ///   - query:
+            ///   - headers:
+            public init(
+                query: Operations.ListFailedPosts.Input.Query = .init(),
+                headers: Operations.ListFailedPosts.Input.Headers = .init()
+            ) {
+                self.query = query
+                self.headers = headers
+            }
+        }
+        @frozen public enum Output: Sendable, Hashable {
+            public struct Ok: Sendable, Hashable {
+                /// - Remark: Generated from `#/paths/v1/failed-posts/GET/responses/200/content`.
+                @frozen public enum Body: Sendable, Hashable {
+                    /// - Remark: Generated from `#/paths/v1/failed-posts/GET/responses/200/content/application\/json`.
+                    case json(Components.Schemas.FailedPostPage)
+                    /// The associated value of the enum case if `self` is `.json`.
+                    ///
+                    /// - Throws: An error if `self` is not `.json`.
+                    /// - SeeAlso: `.json`.
+                    public var json: Components.Schemas.FailedPostPage {
+                        get throws {
+                            switch self {
+                            case let .json(body):
+                                return body
+                            }
+                        }
+                    }
+                }
+                /// Received HTTP response body
+                public var body: Operations.ListFailedPosts.Output.Ok.Body
+                /// Creates a new `Ok`.
+                ///
+                /// - Parameters:
+                ///   - body: Received HTTP response body
+                public init(body: Operations.ListFailedPosts.Output.Ok.Body) {
+                    self.body = body
+                }
+            }
+            /// A page of listings that did not go through.
+            ///
+            /// - Remark: Generated from `#/paths//v1/failed-posts/get(listFailedPosts)/responses/200`.
+            ///
+            /// HTTP response code: `200 ok`.
+            case ok(Operations.ListFailedPosts.Output.Ok)
+            /// The associated value of the enum case if `self` is `.ok`.
+            ///
+            /// - Throws: An error if `self` is not `.ok`.
+            /// - SeeAlso: `.ok`.
+            public var ok: Operations.ListFailedPosts.Output.Ok {
+                get throws {
+                    switch self {
+                    case let .ok(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "ok",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Malformed request, for example an invalid cursor (`invalid_request`).
+            ///
+            /// - Remark: Generated from `#/paths//v1/failed-posts/get(listFailedPosts)/responses/400`.
+            ///
+            /// HTTP response code: `400 badRequest`.
+            case badRequest(Components.Responses.BadRequest)
+            /// The associated value of the enum case if `self` is `.badRequest`.
+            ///
+            /// - Throws: An error if `self` is not `.badRequest`.
+            /// - SeeAlso: `.badRequest`.
+            public var badRequest: Components.Responses.BadRequest {
+                get throws {
+                    switch self {
+                    case let .badRequest(response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "badRequest",
+                            response: self
+                        )
+                    }
+                }
+            }
+            /// Any error. See `KnownErrorCode` for the codes and their HTTP statuses.
+            ///
+            /// - Remark: Generated from `#/paths//v1/failed-posts/get(listFailedPosts)/responses/default`.
+            ///
+            /// HTTP response code: `default`.
+            case `default`(statusCode: Swift.Int, Components.Responses.DefaultError)
+            /// The associated value of the enum case if `self` is `.`default``.
+            ///
+            /// - Throws: An error if `self` is not `.`default``.
+            /// - SeeAlso: `.`default``.
+            public var `default`: Components.Responses.DefaultError {
+                get throws {
+                    switch self {
+                    case let .`default`(_, response):
+                        return response
+                    default:
+                        try throwUnexpectedResponseStatus(
+                            expectedStatus: "default",
+                            response: self
+                        )
+                    }
+                }
+            }
+        }
+        @frozen public enum AcceptableContentType: AcceptableProtocol {
+            case json
+            case other(Swift.String)
+            public init?(rawValue: Swift.String) {
+                switch rawValue.lowercased() {
+                case "application/json":
+                    self = .json
+                default:
+                    self = .other(rawValue)
+                }
+            }
+            public var rawValue: Swift.String {
+                switch self {
+                case let .other(string):
+                    return string
+                case .json:
+                    return "application/json"
+                }
+            }
+            public static var allCases: [Self] {
+                [
+                    .json
+                ]
+            }
+        }
+    }
     /// List marketplace operations
     ///
     /// Newest first. Filters combine with AND.
@@ -11633,6 +11834,10 @@ public enum Operations {
     /// Only for `failed` operations. Queues the same operation again with a fresh set of
     /// attempts; its history keeps the failure. Its first step reads the listing back before
     /// sending anything, because an earlier attempt may have been applied.
+    /// A failed listing or put back for sale whose every try is known to have left nothing on
+    /// the shop is sent as the item and the listing are now, so a correction the seller saved
+    /// after the failure is what the shop gets; `422 validation_failed` when the shop's rules
+    /// refuse it as it is now. Any other retry sends what the operation was queued with.
     /// `409 invalid_state_transition` when the operation has not failed, or when a newer
     /// operation on the listing exists (retrying would undo it).
     ///

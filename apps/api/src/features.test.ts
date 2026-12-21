@@ -45,6 +45,7 @@ describe('API feature discovery', () => {
       'consignment',
       'description-style',
       'expenses',
+      'failed-posts',
       'hauls',
       'imports',
       'invites',

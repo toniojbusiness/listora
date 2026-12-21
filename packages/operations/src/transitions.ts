@@ -58,8 +58,13 @@ export type OperationChange =
   | { to: 'needs_user_action' }
   | { to: 'succeeded'; proof: SuccessProof; attempts?: number }
   | { to: 'failed'; error: OperationError; attempts?: number }
-  /** The user retries a failed operation: a fresh set of attempts, starting now. */
-  | { to: 'queued' }
+  /**
+   * The user retries a failed operation: a fresh set of attempts, starting now. With `resend`,
+   * the retry sends this content, and its read-back must show this state, instead of what the
+   * operation was queued with (a failed listing that left nothing on the marketplace goes
+   * again as the seller has it now, commands.ts); its history says so.
+   */
+  | { to: 'queued'; resend?: { content: JsonObject; desired: JsonObject } }
   | { to: 'canceled' };
 
 /** Delists after a sale run ahead of routine changes on other listings. */
@@ -280,6 +285,9 @@ interface ColumnUpdate {
     success_evidence?: SuccessProof['evidence'] | null;
     error_code?: string | null;
     error_message?: string | null;
+    /** Only a retry that sends the listing as it is now replaces these. */
+    content?: RawBuilder<JsonObject>;
+    desired?: RawBuilder<JsonObject>;
   };
   eventErrorCode: string | null;
   detail: Record<string, unknown>;
@@ -351,9 +359,17 @@ function columnsFor(op: OperationRow, change: OperationChange): ColumnUpdate {
       };
     case 'queued':
       return {
-        columns: { status: 'queued', attempts: 0, next_attempt_at: sql<Date>`now()`, ...cleared },
+        columns: {
+          status: 'queued',
+          attempts: 0,
+          next_attempt_at: sql<Date>`now()`,
+          ...cleared,
+          ...(change.resend === undefined
+            ? {}
+            : { content: jsonb(change.resend.content), desired: jsonb(change.resend.desired) }),
+        },
         eventErrorCode: null,
-        detail: {},
+        detail: change.resend === undefined ? {} : { content: 'current' },
       };
     case 'canceled':
       return {

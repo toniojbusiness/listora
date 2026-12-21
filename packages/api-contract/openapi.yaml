@@ -219,6 +219,8 @@ paths:
     $ref: './paths/listings.yaml#/~1v1~1listings~1{listingId}~1relist'
   /v1/listings/{listingId}/verify:
     $ref: './paths/listings.yaml#/~1v1~1listings~1{listingId}~1verify'
+  /v1/failed-posts:
+    $ref: './paths/listings.yaml#/~1v1~1failed-posts'
   /v1/operations:
     $ref: './paths/operations.yaml#/~1v1~1operations'
   /v1/operations/{operationId}:
@@ -959,6 +961,32 @@ components:
       $ref: './components/schemas/listings.yaml#/MarketplaceCategory'
     MarketplaceCategories:
       $ref: './components/schemas/listings.yaml#/MarketplaceCategories'
+    FailedPostFieldKey:
+      $ref: './components/schemas/listings.yaml#/FailedPostFieldKey'
+    KnownFailedPostFieldKey:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostFieldKey'
+    FailedPostFieldState:
+      $ref: './components/schemas/listings.yaml#/FailedPostFieldState'
+    KnownFailedPostFieldState:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostFieldState'
+    FailedPostEditor:
+      $ref: './components/schemas/listings.yaml#/FailedPostEditor'
+    KnownFailedPostEditor:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostEditor'
+    FailedPostTryAgain:
+      $ref: './components/schemas/listings.yaml#/FailedPostTryAgain'
+    KnownFailedPostTryAgain:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostTryAgain'
+    FailedPostPhoto:
+      $ref: './components/schemas/listings.yaml#/FailedPostPhoto'
+    FailedPostField:
+      $ref: './components/schemas/listings.yaml#/FailedPostField'
+    FailedPostItem:
+      $ref: './components/schemas/listings.yaml#/FailedPostItem'
+    FailedPost:
+      $ref: './components/schemas/listings.yaml#/FailedPost'
+    FailedPostPage:
+      $ref: './components/schemas/listings.yaml#/FailedPostPage'
     # ---------------------------------------------------------------- operations
     OperationKind:
       $ref: './components/schemas/operations.yaml#/OperationKind'

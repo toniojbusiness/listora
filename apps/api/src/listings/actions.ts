@@ -54,11 +54,11 @@ import {
   answerSoldUnrecorded,
   findListing,
   hasLiveListingOn,
-  hasSentOperations,
   insertDraftListing,
   itemListingRows,
   listListingRows,
   lockListing,
+  mayBeOnShop,
   soldUnrecordedListings,
   updateVariant,
   updateVariantPrice,
@@ -231,7 +231,8 @@ export function registerListingActionRoutes(
     inTransaction(db, async (trx) => {
       const row = await lockListing(trx, tenant, params.listingId);
       if (!row) throw notFound('Listing');
-      if (row.status !== 'draft' || (await hasSentOperations(trx, tenant, row.id))) {
+      // A draft whose listing failed stays hers to change while nothing of it is on the shop.
+      if (row.status !== 'draft' || (await mayBeOnShop(trx, tenant, row.id))) {
         throw new ApiError(
           'invalid_state_transition',
           'This listing is already on the shop. To change it, change its price or update it.',
@@ -463,6 +464,33 @@ export async function relistListing(
 }
 
 /**
+ * The listing's content as its item and its own text are now, for a retry that sends a failed
+ * listing or relist again once nothing of it is on the shop (`RetryOptions.currentContent`,
+ * docs/features/failed-posts.md): what a publish of the listing would send this moment, checked
+ * as a publish is, so a correction that breaks the shop's rules is refused before it is queued.
+ * `null` for a listing Listora never wrote, whose retry keeps what it was queued with.
+ */
+export async function currentListingContent(
+  db: DbExecutor,
+  tenant: Tenant,
+  listingId: string,
+  verb: 'listed' | 'put back for sale',
+  deps: Pick<ListingActionDependencies, 'storage' | 'connections'>,
+): Promise<ListingContent | null> {
+  const row = await findListing(db, tenant, listingId);
+  if (!row) return null;
+  const variant = variantView(row);
+  if (variant === undefined) return null;
+  const item = await findItem(db, tenant, row.item_id);
+  if (!item) return null;
+  // Sent as the item is now, so an item that sold or was given back since is not sent at all.
+  assertListable(item, verb);
+  const content = await listingContent(db, tenant, item, variant, deps.storage);
+  assertValidContent(row, content, deps);
+  return content;
+}
+
+/**
  * Refuses a listing on `marketplace` for an item from a read-only account, and any listing on a
  * read-only marketplace (docs/features/read-only.md): Listora never crosses such an item to the
  * account's other marketplaces, nor lists anything on a read-only one.
@@ -616,7 +644,7 @@ function connectionRef(row: ListingRow): ConnectionRef | null {
 function assertValidContent(
   row: ListingRow,
   content: ListingContent,
-  deps: ListingActionDependencies,
+  deps: Pick<ListingActionDependencies, 'connections'>,
 ): void {
   const adapter = deps.connections.adapters.get(row.marketplace);
   if (adapter === undefined) return;
