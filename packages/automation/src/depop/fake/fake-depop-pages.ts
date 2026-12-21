@@ -340,14 +340,19 @@ const CLOSE_BUTTON =
  * and its own Delete listing, which goes busy while Depop deletes. Depop then leaves the
  * listing for the seller's shop page (`shopPage`); a delete Depop does not make (2026-12-19: a
  * click 31 seconds after the post deleted nothing) leaves the dialog as it was.
+ *
+ * Depop wraps each button's label in a span. The fake does not: the phone runtime's selectors
+ * read an element's whole text (phone/dom.ts), which is how the real dialog was clicked, while
+ * the browser runner's (Playwright's `:text-is`) take only the smallest element with the text,
+ * so a label in a span would be found on the phone and not by the runner.
  */
 function sellerControls(slug: string, seller: string): string {
   const controls = `<a href="/products/edit/${escape(slug)}/">Edit listing</a> <button type="button">Delete listing</button>`;
   const dialog =
     `<div>${CLOSE_BUTTON}<span><h1>Delete listing</h1></span></div>` +
     '<div><p>Are you sure you want to delete this listing? You will lose all the likes.</p>' +
-    '<div><button type="button" data-action="cancel"><span>Cancel</span></button>' +
-    '<button type="button" data-action="confirm"><span>Delete listing</span></button></div></div>';
+    '<div><button type="button" data-action="cancel">Cancel</button>' +
+    '<button type="button" data-action="confirm">Delete listing</button></div></div>';
   return `setTimeout(() => {
   const controls = document.getElementById('seller-controls');
   controls.innerHTML = ${scriptJson(controls)};
