@@ -118,6 +118,26 @@ Two things reach it through the server:
   rewritten; the listing's own text has no screen in that build after a failed listing, so
   nothing is said of it.
 
+## The website
+
+The website lists nothing itself (listing, ending, and repricing stay in the app), so it has
+the item's Edit and Edit photos and no screen for a listing's own text. A failed listing's
+details there (`apps/web/src/features/items/FailedListingDialog.tsx`) are the same read:
+
+- **From the item's page.** A shop's card whose newest change is a listing that failed has
+  "Check details".
+- **By itself.** The inventory and an item's page look for failed listings every 30 seconds
+  while their tab is showing (`FailedListings`; four times as long after a look that failed).
+  What had already failed when the page was opened is not news; one that fails after that
+  opens its details, and several open one short list. A wrong or missing answer shows nothing.
+- **The details.** The fields as the server orders them. The item's brand, size, and condition
+  open Edit item; the photos open Edit photos; the listing's own text, and the item's colors and
+  material, say "You can change it in the Listora app."
+- **Try again** sends `tryAgain` (the retry, or the listing's publish or relist) with one
+  `Idempotency-Key` for the try, says so in a toast, and closes. Depop and Poshmark run in the
+  Listora app, so the try is taken there the next time it is open. **Not now** closes and asks
+  nothing of the server.
+
 ## Tests
 
 - `packages/automation/src/listing-form/*.test.ts`: each shop's form, and what each kind of
@@ -128,3 +148,5 @@ Two things reach it through the server:
   closed without a change, which stays as it was with its Retry.
 - `apps/api/src/failed-posts/installed-app.int.test.ts`: the installed app's answers.
 - `packages/operations/src/history.int.test.ts`: when a listing may be on the shop.
+- `apps/web/src/features/items/FailedListings.test.tsx`: the website's details, what opens by
+  itself, Try again, and that only reads are made until she changes something or tries again.

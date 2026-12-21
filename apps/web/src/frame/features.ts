@@ -1,14 +1,7 @@
 import { createContext, use } from 'react';
 import type { RouteObject } from 'react-router';
 
-import type {
-  ClientSection,
-  EveryoneSection,
-  FramePart,
-  NavRow,
-  SaleSection,
-  WebFeature,
-} from './feature.ts';
+import type { ClientSection, EveryoneSection, NavRow, SaleSection, WebFeature } from './feature.ts';
 
 /** Every feature's contribution, checked and put in order. */
 export interface FeatureSet {
@@ -23,7 +16,6 @@ export interface FeatureSet {
   readonly saleSections: readonly SaleSection[];
   /** The Everyone page's sections, top to bottom. */
   readonly everyoneSections: readonly EveryoneSection[];
-  readonly frameParts: readonly FramePart[];
 }
 
 /** A feature folder is wrong in a way that would break another feature or the frame. */
@@ -95,7 +87,6 @@ export function collectFeatures(modules: Readonly<Record<string, FeatureModule>>
     for (const section of feature.everyoneSections ?? []) {
       claim('Everyone section', section.id, feature.name);
     }
-    for (const part of feature.frameParts ?? []) claim('frame part', part.id, feature.name);
     features.push(feature);
   }
 
@@ -106,7 +97,6 @@ export function collectFeatures(modules: Readonly<Record<string, FeatureModule>>
     clientSections: byOrder(features.flatMap((feature) => feature.clientSections ?? [])),
     saleSections: byOrder(features.flatMap((feature) => feature.saleSections ?? [])),
     everyoneSections: byOrder(features.flatMap((feature) => feature.everyoneSections ?? [])),
-    frameParts: features.flatMap((feature) => feature.frameParts ?? []),
   };
 }
 

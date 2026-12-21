@@ -43,6 +43,7 @@ import {
   unfiltered,
   type InventoryQuery,
 } from './query.ts';
+import { FailedListings } from './FailedListings.tsx';
 import {
   MARKETPLACE_IDS,
   SHOW_FILTERS,
@@ -405,6 +406,7 @@ export function InventoryPage() {
           </div>
         )}
       </Stack>
+      <FailedListings />
     </Page>
   );
 }

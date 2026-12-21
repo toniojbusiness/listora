@@ -31,7 +31,26 @@ export async function readFailedPosts(
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     }),
   );
-  return answer.data;
+  // An answer that is not the contract's shape is no failed listing, never a broken page.
+  const data: unknown = (answer as { data?: unknown }).data;
+  return Array.isArray(data) ? data.filter(isFailedPost) : [];
+}
+
+function isFailedPost(value: unknown): value is FailedPost {
+  if (typeof value !== 'object' || value === null) return false;
+  const post = value as Partial<Record<keyof FailedPost, unknown>>;
+  const item = post.item as { sku?: unknown } | undefined | null;
+  return (
+    typeof post.id === 'string' &&
+    typeof post.listingId === 'string' &&
+    typeof post.failedAt === 'string' &&
+    typeof post.shopName === 'string' &&
+    typeof post.message === 'string' &&
+    typeof item === 'object' &&
+    item !== null &&
+    typeof item.sku === 'string' &&
+    Array.isArray(post.fields)
+  );
 }
 
 /** One failure of one listing: a later try that fails again is another one. */

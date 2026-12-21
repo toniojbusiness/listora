@@ -4,8 +4,8 @@
 // details. Never one dialog per failure. What had already failed when the website was opened
 // is not news: it stays on its item's page, with "Check details".
 //
-// The frame draws this over every screen, so it stays quiet: a read that fails shows nothing
-// and is asked again at the next look.
+// The inventory and an item's page draw this, the screens where a listing's state shows. It
+// stays quiet: a read that fails shows nothing, and the next look waits longer.
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
@@ -47,8 +47,9 @@ export function FailedListings() {
   const looked = useQuery({
     queryKey: [...FAILED_POSTS_KEY, 'all'],
     queryFn: async ({ signal }) => readFailedPosts(api, { signal }),
-    refetchInterval: FAILED_POSTS_EVERY_MS,
-    // Quiet: the next look asks again.
+    // A look that failed is not asked again at once: the next one waits four times as long.
+    refetchInterval: (query) =>
+      query.state.status === 'error' ? FAILED_POSTS_EVERY_MS * 4 : FAILED_POSTS_EVERY_MS,
     retry: false,
   });
   const known = useRef<Set<string> | undefined>(undefined);

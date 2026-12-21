@@ -61,17 +61,6 @@ export interface EveryoneSection {
   readonly Component: ComponentType;
 }
 
-/**
- * Something a feature draws over every screen of the signed-in frame, whichever one is showing:
- * a dialog that opens by itself when what it watches happens (a listing that did not go
- * through). It draws nothing until then, and it must stay quiet when its own read fails.
- */
-export interface FramePart {
-  /** Unique among every feature's frame parts. */
-  readonly id: string;
-  readonly Component: ComponentType;
-}
-
 export interface WebFeature {
   /** The folder's name. */
   readonly name: string;
@@ -85,5 +74,4 @@ export interface WebFeature {
   readonly clientSections?: readonly ClientSection[];
   readonly saleSections?: readonly SaleSection[];
   readonly everyoneSections?: readonly EveryoneSection[];
-  readonly frameParts?: readonly FramePart[];
 }

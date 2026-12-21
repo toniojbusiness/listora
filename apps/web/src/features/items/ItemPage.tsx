@@ -1,7 +1,8 @@
 // An item's page: its photos, where it stands, each marketplace listing's status in the
 // server's own words, its cost and profit as the server sends them, its details (which Edit
 // changes), and everything that happened to it. Listing, ending, and repricing stay in the app:
-// this page changes the item's details and nothing on a marketplace.
+// this page changes the item's details. The one thing it sends to a marketplace is a listing
+// that did not go through, again, from that listing's details (docs/features/failed-posts.md).
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -36,6 +37,7 @@ import {
 import { ExternalLink, safeExternalUrl } from '../../frame/ExternalLink.tsx';
 import { didNotGoThrough } from './failed-listings.ts';
 import { FailedListingDialog } from './FailedListingDialog.tsx';
+import { FailedListings } from './FailedListings.tsx';
 import { ItemEditDialog } from './ItemEditDialog.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
 import { ItemPhotosDialog } from './ItemPhotosDialog.tsx';
@@ -466,6 +468,7 @@ export function ItemPage() {
         </Stack>
       </div>
       <Activity itemId={shown.id} />
+      <FailedListings />
       {checking.listingId === '' ? null : (
         <FailedListingDialog
           key={checking.listingId}

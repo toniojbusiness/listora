@@ -46,7 +46,7 @@ export function appRoutes(features: FeatureSet): RouteObject[] {
       // Every screen inside the frame can read the features (`useFeatures`).
       element: (
         <FeaturesContext value={features}>
-          <Shell nav={features.nav} parts={features.frameParts} />
+          <Shell nav={features.nav} />
         </FeaturesContext>
       ),
       errorElement: <RouteProblem />,
