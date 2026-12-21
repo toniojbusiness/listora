@@ -1,0 +1,883 @@
+{
+  "publishListing": {
+    "listing": {
+      "id": "<id 1>",
+      "itemId": "<id 2>",
+      "marketplace": "depop",
+      "mode": "automation",
+      "status": "draft",
+      "statusDisplay": {
+        "tone": "in_progress",
+        "label": "Listing it..."
+      },
+      "externalSku": "IF-000001",
+      "variant": {
+        "title": "High waisted straight leg jeans",
+        "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+        "price": {
+          "amountCents": 2400,
+          "currency": "USD"
+        },
+        "hashtags": [
+          "vintage"
+        ]
+      },
+      "latestOperation": {
+        "id": "<id 3>",
+        "listingId": "<id 1>",
+        "itemId": "<id 2>",
+        "marketplace": "depop",
+        "kind": "create",
+        "status": "queued",
+        "statusDisplay": {
+          "tone": "in_progress",
+          "label": "Listing it..."
+        },
+        "attempt": 0,
+        "maxAttempts": 7,
+        "nextAttemptAt": "<time>",
+        "origin": {
+          "type": "user"
+        },
+        "createdAt": "<time>",
+        "updatedAt": "<time>"
+      },
+      "availableActions": [],
+      "createdAt": "<time>",
+      "updatedAt": "<time>"
+    },
+    "operation": {
+      "id": "<id 3>",
+      "listingId": "<id 1>",
+      "itemId": "<id 2>",
+      "marketplace": "depop",
+      "kind": "create",
+      "status": "queued",
+      "statusDisplay": {
+        "tone": "in_progress",
+        "label": "Listing it..."
+      },
+      "attempt": 0,
+      "maxAttempts": 7,
+      "nextAttemptAt": "<time>",
+      "origin": {
+        "type": "user"
+      },
+      "createdAt": "<time>",
+      "updatedAt": "<time>"
+    }
+  },
+  "whileFailed": {
+    "getItem": {
+      "id": "<id 2>",
+      "sku": "IF-000001",
+      "status": "draft",
+      "version": 1,
+      "details": {
+        "title": "High waisted straight leg jeans",
+        "description": "Straight leg jeans in a medium wash.",
+        "brand": "Northfield",
+        "department": "women",
+        "category": "clothing/bottoms/jeans",
+        "sizeLabel": "28",
+        "sizeSystem": "us",
+        "condition": "pre_owned_good",
+        "colors": [
+          "blue"
+        ],
+        "materials": [
+          "cotton"
+        ],
+        "listPrice": {
+          "amountCents": 2400,
+          "currency": "USD"
+        },
+        "quantity": 1
+      },
+      "fieldProvenance": {
+        "brand": "user",
+        "title": "user",
+        "colors": "user",
+        "category": "user",
+        "condition": "user",
+        "listPrice": "user",
+        "materials": "user",
+        "sizeLabel": "user",
+        "department": "user",
+        "sizeSystem": "user",
+        "description": "user"
+      },
+      "ownership": "unsorted",
+      "photos": [
+        {
+          "id": "<id 4>",
+          "itemId": "<id 2>",
+          "position": 0,
+          "role": "front",
+          "status": "ready",
+          "width": 640,
+          "height": 480,
+          "sha256": "<token>",
+          "ocrLines": [],
+          "barcodes": [],
+          "createdAt": "<time>",
+          "urls": {
+            "thumbnail": "http://localhost:80/storage/public/<token>/thumbnail.jpg",
+            "listing": "http://localhost:80/storage/public/<token>/listing.jpg"
+          }
+        }
+      ],
+      "listings": [
+        {
+          "id": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "mode": "automation",
+          "status": "draft",
+          "statusDisplay": {
+            "tone": "failed",
+            "label": "Couldn't list it. Tap Retry.",
+            "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+          },
+          "externalSku": "IF-000001",
+          "variant": {
+            "title": "High waisted straight leg jeans",
+            "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+            "price": {
+              "amountCents": 2400,
+              "currency": "USD"
+            },
+            "hashtags": [
+              "vintage"
+            ]
+          },
+          "latestOperation": {
+            "id": "<id 3>",
+            "listingId": "<id 1>",
+            "itemId": "<id 2>",
+            "marketplace": "depop",
+            "kind": "create",
+            "status": "failed",
+            "statusDisplay": {
+              "tone": "failed",
+              "label": "Couldn't list it. Tap Retry.",
+              "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+            },
+            "attempt": 1,
+            "maxAttempts": 7,
+            "origin": {
+              "type": "user"
+            },
+            "error": {
+              "code": "form_not_kept",
+              "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+              "retryable": true
+            },
+            "createdAt": "<time>",
+            "updatedAt": "<time>",
+            "completedAt": "<time>"
+          },
+          "availableActions": [],
+          "createdAt": "<time>",
+          "updatedAt": "<time>"
+        }
+      ],
+      "createdAt": "<time>",
+      "updatedAt": "<time>"
+    },
+    "listItemListings": {
+      "data": [
+        {
+          "id": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "mode": "automation",
+          "status": "draft",
+          "statusDisplay": {
+            "tone": "failed",
+            "label": "Couldn't list it. Tap Retry.",
+            "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+          },
+          "externalSku": "IF-000001",
+          "variant": {
+            "title": "High waisted straight leg jeans",
+            "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+            "price": {
+              "amountCents": 2400,
+              "currency": "USD"
+            },
+            "hashtags": [
+              "vintage"
+            ]
+          },
+          "latestOperation": {
+            "id": "<id 3>",
+            "listingId": "<id 1>",
+            "itemId": "<id 2>",
+            "marketplace": "depop",
+            "kind": "create",
+            "status": "failed",
+            "statusDisplay": {
+              "tone": "failed",
+              "label": "Couldn't list it. Tap Retry.",
+              "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+            },
+            "attempt": 1,
+            "maxAttempts": 7,
+            "origin": {
+              "type": "user"
+            },
+            "error": {
+              "code": "form_not_kept",
+              "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+              "retryable": true
+            },
+            "createdAt": "<time>",
+            "updatedAt": "<time>",
+            "completedAt": "<time>"
+          },
+          "availableActions": [],
+          "createdAt": "<time>",
+          "updatedAt": "<time>"
+        }
+      ]
+    },
+    "getListing": {
+      "id": "<id 1>",
+      "itemId": "<id 2>",
+      "marketplace": "depop",
+      "mode": "automation",
+      "status": "draft",
+      "statusDisplay": {
+        "tone": "failed",
+        "label": "Couldn't list it. Tap Retry.",
+        "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+      },
+      "externalSku": "IF-000001",
+      "variant": {
+        "title": "High waisted straight leg jeans",
+        "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+        "price": {
+          "amountCents": 2400,
+          "currency": "USD"
+        },
+        "hashtags": [
+          "vintage"
+        ]
+      },
+      "latestOperation": {
+        "id": "<id 3>",
+        "listingId": "<id 1>",
+        "itemId": "<id 2>",
+        "marketplace": "depop",
+        "kind": "create",
+        "status": "failed",
+        "statusDisplay": {
+          "tone": "failed",
+          "label": "Couldn't list it. Tap Retry.",
+          "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+        },
+        "attempt": 1,
+        "maxAttempts": 7,
+        "origin": {
+          "type": "user"
+        },
+        "error": {
+          "code": "form_not_kept",
+          "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+          "retryable": true
+        },
+        "createdAt": "<time>",
+        "updatedAt": "<time>",
+        "completedAt": "<time>"
+      },
+      "availableActions": [],
+      "createdAt": "<time>",
+      "updatedAt": "<time>"
+    },
+    "listListings": {
+      "data": [
+        {
+          "id": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "mode": "automation",
+          "status": "draft",
+          "statusDisplay": {
+            "tone": "failed",
+            "label": "Couldn't list it. Tap Retry.",
+            "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+          },
+          "externalSku": "IF-000001",
+          "variant": {
+            "title": "High waisted straight leg jeans",
+            "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+            "price": {
+              "amountCents": 2400,
+              "currency": "USD"
+            },
+            "hashtags": [
+              "vintage"
+            ]
+          },
+          "latestOperation": {
+            "id": "<id 3>",
+            "listingId": "<id 1>",
+            "itemId": "<id 2>",
+            "marketplace": "depop",
+            "kind": "create",
+            "status": "failed",
+            "statusDisplay": {
+              "tone": "failed",
+              "label": "Couldn't list it. Tap Retry.",
+              "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+            },
+            "attempt": 1,
+            "maxAttempts": 7,
+            "origin": {
+              "type": "user"
+            },
+            "error": {
+              "code": "form_not_kept",
+              "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+              "retryable": true
+            },
+            "createdAt": "<time>",
+            "updatedAt": "<time>",
+            "completedAt": "<time>"
+          },
+          "availableActions": [],
+          "createdAt": "<time>",
+          "updatedAt": "<time>"
+        }
+      ]
+    },
+    "listOperations": {
+      "data": [
+        {
+          "id": "<id 3>",
+          "listingId": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "kind": "create",
+          "status": "failed",
+          "statusDisplay": {
+            "tone": "failed",
+            "label": "Couldn't list it. Tap Retry.",
+            "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+          },
+          "attempt": 1,
+          "maxAttempts": 7,
+          "origin": {
+            "type": "user"
+          },
+          "error": {
+            "code": "form_not_kept",
+            "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+            "retryable": true
+          },
+          "createdAt": "<time>",
+          "updatedAt": "<time>",
+          "completedAt": "<time>"
+        }
+      ]
+    },
+    "getOperation": {
+      "id": "<id 3>",
+      "listingId": "<id 1>",
+      "itemId": "<id 2>",
+      "marketplace": "depop",
+      "kind": "create",
+      "status": "failed",
+      "statusDisplay": {
+        "tone": "failed",
+        "label": "Couldn't list it. Tap Retry.",
+        "detail": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+      },
+      "attempt": 1,
+      "maxAttempts": 7,
+      "origin": {
+        "type": "user"
+      },
+      "error": {
+        "code": "form_not_kept",
+        "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+        "retryable": true
+      },
+      "createdAt": "<time>",
+      "updatedAt": "<time>",
+      "completedAt": "<time>"
+    },
+    "listOperationEvents": {
+      "data": [
+        {
+          "id": "<id 5>",
+          "operationId": "<id 3>",
+          "sequence": 1,
+          "toStatus": "queued",
+          "attempt": 0,
+          "message": "Queued.",
+          "detail": {
+            "kind": "create",
+            "origin": "user"
+          },
+          "occurredAt": "<time>"
+        },
+        {
+          "id": "<id 6>",
+          "operationId": "<id 3>",
+          "sequence": 2,
+          "fromStatus": "queued",
+          "toStatus": "running",
+          "attempt": 1,
+          "message": "Working on it with Depop.",
+          "detail": {
+            "host": "phone",
+            "mode": "automation",
+            "step": "send",
+            "precheck": false
+          },
+          "occurredAt": "<time>"
+        },
+        {
+          "id": "<id 7>",
+          "operationId": "<id 3>",
+          "sequence": 3,
+          "fromStatus": "running",
+          "toStatus": "failed",
+          "attempt": 1,
+          "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+          "error": {
+            "code": "form_not_kept",
+            "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+            "retryable": true
+          },
+          "detail": {
+            "step": "send",
+            "error": {
+              "code": "form_not_kept",
+              "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+            },
+            "excerpt": {
+              "steps": [
+                "get the photos",
+                "fill in the listing"
+              ],
+              "result": "rejected",
+              "script": "create",
+              "mutated": false
+            },
+            "outcome": {
+              "code": "form_not_kept",
+              "type": "rejected"
+            }
+          },
+          "occurredAt": "<time>"
+        }
+      ]
+    }
+  },
+  "retryOperation": {
+    "id": "<id 3>",
+    "listingId": "<id 1>",
+    "itemId": "<id 2>",
+    "marketplace": "depop",
+    "kind": "create",
+    "status": "queued",
+    "statusDisplay": {
+      "tone": "in_progress",
+      "label": "Listing it..."
+    },
+    "attempt": 0,
+    "maxAttempts": 7,
+    "nextAttemptAt": "<time>",
+    "origin": {
+      "type": "user"
+    },
+    "createdAt": "<time>",
+    "updatedAt": "<time>"
+  },
+  "afterRetry": {
+    "getItem": {
+      "id": "<id 2>",
+      "sku": "IF-000001",
+      "status": "draft",
+      "version": 1,
+      "details": {
+        "title": "High waisted straight leg jeans",
+        "description": "Straight leg jeans in a medium wash.",
+        "brand": "Northfield",
+        "department": "women",
+        "category": "clothing/bottoms/jeans",
+        "sizeLabel": "28",
+        "sizeSystem": "us",
+        "condition": "pre_owned_good",
+        "colors": [
+          "blue"
+        ],
+        "materials": [
+          "cotton"
+        ],
+        "listPrice": {
+          "amountCents": 2400,
+          "currency": "USD"
+        },
+        "quantity": 1
+      },
+      "fieldProvenance": {
+        "brand": "user",
+        "title": "user",
+        "colors": "user",
+        "category": "user",
+        "condition": "user",
+        "listPrice": "user",
+        "materials": "user",
+        "sizeLabel": "user",
+        "department": "user",
+        "sizeSystem": "user",
+        "description": "user"
+      },
+      "ownership": "unsorted",
+      "photos": [
+        {
+          "id": "<id 4>",
+          "itemId": "<id 2>",
+          "position": 0,
+          "role": "front",
+          "status": "ready",
+          "width": 640,
+          "height": 480,
+          "sha256": "<token>",
+          "ocrLines": [],
+          "barcodes": [],
+          "createdAt": "<time>",
+          "urls": {
+            "thumbnail": "http://localhost:80/storage/public/<token>/thumbnail.jpg",
+            "listing": "http://localhost:80/storage/public/<token>/listing.jpg"
+          }
+        }
+      ],
+      "listings": [
+        {
+          "id": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "mode": "automation",
+          "status": "draft",
+          "statusDisplay": {
+            "tone": "in_progress",
+            "label": "Listing it..."
+          },
+          "externalSku": "IF-000001",
+          "variant": {
+            "title": "High waisted straight leg jeans",
+            "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+            "price": {
+              "amountCents": 2400,
+              "currency": "USD"
+            },
+            "hashtags": [
+              "vintage"
+            ]
+          },
+          "latestOperation": {
+            "id": "<id 3>",
+            "listingId": "<id 1>",
+            "itemId": "<id 2>",
+            "marketplace": "depop",
+            "kind": "create",
+            "status": "queued",
+            "statusDisplay": {
+              "tone": "in_progress",
+              "label": "Listing it..."
+            },
+            "attempt": 0,
+            "maxAttempts": 7,
+            "nextAttemptAt": "<time>",
+            "origin": {
+              "type": "user"
+            },
+            "createdAt": "<time>",
+            "updatedAt": "<time>"
+          },
+          "availableActions": [],
+          "createdAt": "<time>",
+          "updatedAt": "<time>"
+        }
+      ],
+      "createdAt": "<time>",
+      "updatedAt": "<time>"
+    },
+    "listItemListings": {
+      "data": [
+        {
+          "id": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "mode": "automation",
+          "status": "draft",
+          "statusDisplay": {
+            "tone": "in_progress",
+            "label": "Listing it..."
+          },
+          "externalSku": "IF-000001",
+          "variant": {
+            "title": "High waisted straight leg jeans",
+            "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+            "price": {
+              "amountCents": 2400,
+              "currency": "USD"
+            },
+            "hashtags": [
+              "vintage"
+            ]
+          },
+          "latestOperation": {
+            "id": "<id 3>",
+            "listingId": "<id 1>",
+            "itemId": "<id 2>",
+            "marketplace": "depop",
+            "kind": "create",
+            "status": "queued",
+            "statusDisplay": {
+              "tone": "in_progress",
+              "label": "Listing it..."
+            },
+            "attempt": 0,
+            "maxAttempts": 7,
+            "nextAttemptAt": "<time>",
+            "origin": {
+              "type": "user"
+            },
+            "createdAt": "<time>",
+            "updatedAt": "<time>"
+          },
+          "availableActions": [],
+          "createdAt": "<time>",
+          "updatedAt": "<time>"
+        }
+      ]
+    },
+    "getListing": {
+      "id": "<id 1>",
+      "itemId": "<id 2>",
+      "marketplace": "depop",
+      "mode": "automation",
+      "status": "draft",
+      "statusDisplay": {
+        "tone": "in_progress",
+        "label": "Listing it..."
+      },
+      "externalSku": "IF-000001",
+      "variant": {
+        "title": "High waisted straight leg jeans",
+        "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+        "price": {
+          "amountCents": 2400,
+          "currency": "USD"
+        },
+        "hashtags": [
+          "vintage"
+        ]
+      },
+      "latestOperation": {
+        "id": "<id 3>",
+        "listingId": "<id 1>",
+        "itemId": "<id 2>",
+        "marketplace": "depop",
+        "kind": "create",
+        "status": "queued",
+        "statusDisplay": {
+          "tone": "in_progress",
+          "label": "Listing it..."
+        },
+        "attempt": 0,
+        "maxAttempts": 7,
+        "nextAttemptAt": "<time>",
+        "origin": {
+          "type": "user"
+        },
+        "createdAt": "<time>",
+        "updatedAt": "<time>"
+      },
+      "availableActions": [],
+      "createdAt": "<time>",
+      "updatedAt": "<time>"
+    },
+    "listListings": {
+      "data": [
+        {
+          "id": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "mode": "automation",
+          "status": "draft",
+          "statusDisplay": {
+            "tone": "in_progress",
+            "label": "Listing it..."
+          },
+          "externalSku": "IF-000001",
+          "variant": {
+            "title": "High waisted straight leg jeans",
+            "description": "Straight leg jeans in a medium wash. Worn a handful of times.",
+            "price": {
+              "amountCents": 2400,
+              "currency": "USD"
+            },
+            "hashtags": [
+              "vintage"
+            ]
+          },
+          "latestOperation": {
+            "id": "<id 3>",
+            "listingId": "<id 1>",
+            "itemId": "<id 2>",
+            "marketplace": "depop",
+            "kind": "create",
+            "status": "queued",
+            "statusDisplay": {
+              "tone": "in_progress",
+              "label": "Listing it..."
+            },
+            "attempt": 0,
+            "maxAttempts": 7,
+            "nextAttemptAt": "<time>",
+            "origin": {
+              "type": "user"
+            },
+            "createdAt": "<time>",
+            "updatedAt": "<time>"
+          },
+          "availableActions": [],
+          "createdAt": "<time>",
+          "updatedAt": "<time>"
+        }
+      ]
+    },
+    "listOperations": {
+      "data": [
+        {
+          "id": "<id 3>",
+          "listingId": "<id 1>",
+          "itemId": "<id 2>",
+          "marketplace": "depop",
+          "kind": "create",
+          "status": "queued",
+          "statusDisplay": {
+            "tone": "in_progress",
+            "label": "Listing it..."
+          },
+          "attempt": 0,
+          "maxAttempts": 7,
+          "nextAttemptAt": "<time>",
+          "origin": {
+            "type": "user"
+          },
+          "createdAt": "<time>",
+          "updatedAt": "<time>"
+        }
+      ]
+    },
+    "getOperation": {
+      "id": "<id 3>",
+      "listingId": "<id 1>",
+      "itemId": "<id 2>",
+      "marketplace": "depop",
+      "kind": "create",
+      "status": "queued",
+      "statusDisplay": {
+        "tone": "in_progress",
+        "label": "Listing it..."
+      },
+      "attempt": 0,
+      "maxAttempts": 7,
+      "nextAttemptAt": "<time>",
+      "origin": {
+        "type": "user"
+      },
+      "createdAt": "<time>",
+      "updatedAt": "<time>"
+    },
+    "listOperationEvents": {
+      "data": [
+        {
+          "id": "<id 5>",
+          "operationId": "<id 3>",
+          "sequence": 1,
+          "toStatus": "queued",
+          "attempt": 0,
+          "message": "Queued.",
+          "detail": {
+            "kind": "create",
+            "origin": "user"
+          },
+          "occurredAt": "<time>"
+        },
+        {
+          "id": "<id 6>",
+          "operationId": "<id 3>",
+          "sequence": 2,
+          "fromStatus": "queued",
+          "toStatus": "running",
+          "attempt": 1,
+          "message": "Working on it with Depop.",
+          "detail": {
+            "host": "phone",
+            "mode": "automation",
+            "step": "send",
+            "precheck": false
+          },
+          "occurredAt": "<time>"
+        },
+        {
+          "id": "<id 7>",
+          "operationId": "<id 3>",
+          "sequence": 3,
+          "fromStatus": "running",
+          "toStatus": "failed",
+          "attempt": 1,
+          "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+          "error": {
+            "code": "form_not_kept",
+            "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again.",
+            "retryable": true
+          },
+          "detail": {
+            "step": "send",
+            "error": {
+              "code": "form_not_kept",
+              "message": "Depop kept changing the category after Listora filled it in, so this listing is not on Depop. Tap Retry to try again."
+            },
+            "excerpt": {
+              "steps": [
+                "get the photos",
+                "fill in the listing"
+              ],
+              "result": "rejected",
+              "script": "create",
+              "mutated": false
+            },
+            "outcome": {
+              "code": "form_not_kept",
+              "type": "rejected"
+            }
+          },
+          "occurredAt": "<time>"
+        },
+        {
+          "id": "<id 8>",
+          "operationId": "<id 3>",
+          "sequence": 4,
+          "fromStatus": "failed",
+          "toStatus": "queued",
+          "attempt": 0,
+          "message": "You asked Listora to try again.",
+          "detail": {
+            "action": "retry"
+          },
+          "occurredAt": "<time>"
+        }
+      ]
+    }
+  }
+}

@@ -26,6 +26,7 @@ const SOURCE_ROOTS = ['apps/api/src', 'apps/worker/src', 'packages'];
 const WORDING_FILES = [
   'apps/api/src/client-updates/message.ts',
   'apps/api/src/clients/views.ts',
+  'apps/api/src/failed-posts/words.ts',
   'apps/api/src/imports/views.ts',
   'apps/api/src/item-words.ts',
   'apps/api/src/listings/views.ts',

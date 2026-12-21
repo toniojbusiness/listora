@@ -108,6 +108,8 @@ const SENTENCES: readonly { pattern: RegExp; hers: boolean; reason: (name: strin
 
 /** "<shop> didn't take the listing: Brand: This field is required; Size: Pick a size". */
 const EXPLAINED = /didn't take the listing: (.+)$/s;
+/** The hint the scripts give with it (depop/scripts.ts). */
+const EXPLAINED_HINT = /\s*Fix it, then publish again\.$/;
 
 interface SentenceRefusals {
   /** The fields the sentence names, each with why. */
@@ -125,7 +127,8 @@ function refusedBySentence(record: Pick<FormRecord, 'name' | 'errorMessage'>): S
     for (const key of namedIn(list)) refused.set(key, reason(record.name));
     return { refused, hers };
   }
-  const explained = EXPLAINED.exec(message)?.[1];
+  // Without the hint the engine joins on after the shop's words, which end in no full stop.
+  const explained = EXPLAINED.exec(message)?.[1]?.replace(EXPLAINED_HINT, '');
   if (explained === undefined) return { refused, hers: false };
   for (const part of explained.split(/;\s*/)) {
     const colon = part.indexOf(':');
