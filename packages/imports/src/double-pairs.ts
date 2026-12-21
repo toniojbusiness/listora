@@ -101,21 +101,37 @@ export async function pairWithHeldListing(
   const second = await importMadeItem(trx, accountId, listing.item_id);
   if (second === undefined) return;
   const held = await heldListingsBefore(trx, accountId, marketplace, second);
-  // A held listing its code or its words name; else the one held listing that is left over,
-  // when it is the only one (`leftOver`).
-  const { rows, reason } = heldByCodeOrWords(held, second, text) ?? {
-    rows: await leftOver(trx, accountId, marketplace, listing, text, held),
-    reason: 'near' as const,
-  };
-  const firsts = [...new Set(rows.map((row) => row.id))].slice(0, MAX_CANDIDATES);
-  for (const [position, firstId] of firsts.entries()) {
+  // A held listing its code or its words name. Else the one held listing that is left over,
+  // when it is the only one (`leftOver`), and the items whose own post to the shop did not go
+  // up shortly before it came in (`postsFor`).
+  const tied = heldByCodeOrWords(held, second, text);
+  const candidates: { itemId: string; reason: ImportDoubleReason }[] =
+    tied !== null
+      ? tied.rows.map((row) => ({ itemId: row.id, reason: tied.reason }))
+      : [
+          ...(await leftOver(trx, accountId, marketplace, listing, text, held)).map((row) => ({
+            itemId: row.id,
+            reason: 'near' as const,
+          })),
+          ...(await postsFor(trx, accountId, marketplace, listing, second)).map((post) => ({
+            itemId: post.itemId,
+            reason: 'post' as const,
+          })),
+        ];
+  const firsts = candidates
+    .filter(
+      (candidate, index) =>
+        candidates.findIndex((other) => other.itemId === candidate.itemId) === index,
+    )
+    .slice(0, MAX_CANDIDATES);
+  for (const [position, first] of firsts.entries()) {
     await trx
       .insertInto('import_double')
       .values({
         account_id: accountId,
         item_id: second.id,
-        candidate_item_id: firstId,
-        reason,
+        candidate_item_id: first.itemId,
+        reason: first.reason,
         position,
       })
       .onConflict((conflict) =>
@@ -129,7 +145,7 @@ export async function pairWithHeldListing(
  * The item when it can be a second copy: still in Listora, and made by an import. One the
  * seller made herself is a garment of its own, whatever code she gave it: a code she typed may
  * be one a held listing of another item still stores, and that says nothing of the two
- * garments.
+ * garments. Nor is one she was asked about when it came in and said is an item of its own.
  */
 async function importMadeItem(executor: DbExecutor, accountId: string, itemId: string) {
   const second = await executor
@@ -148,7 +164,16 @@ async function importMadeItem(executor: DbExecutor, accountId: string, itemId: s
     .execute();
   if (!made.some((line) => line.action === 'item.imported')) return undefined;
   if (made.some((line) => line.action === 'item.created')) return undefined;
-  return second;
+  // She was asked when it came in, and said it is an item of its own: never asked again.
+  const own = await executor
+    .selectFrom('listing_import_entry')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', second.id)
+    .where('new_item', '=', true)
+    .limit(1)
+    .executeTakeFirst();
+  return own === undefined ? second : undefined;
 }
 
 /** A listing Listora holds on a shop without its id there; `id` is its item's. */
@@ -385,13 +410,34 @@ export async function afterPostNotUp(
   if (second === undefined) return { is: 'no_second_copy' };
   const held = await heldListingsBefore(executor, accountId, marketplace, second);
   if (heldByCodeOrWords(held, second, text) !== null) return { is: 'tied_to_held' };
+  return {
+    is: 'posts',
+    mayBe: await postsFor(executor, accountId, marketplace, listing, second, posts),
+  };
+}
+
+/**
+ * The posts that did not go up whose garment the second copy `second` may be, the nearest in
+ * time first (`postsItMayBe`): by when its listing came into Listora, its code, and what she
+ * answered about it before.
+ */
+async function postsFor(
+  executor: DbExecutor,
+  accountId: string,
+  marketplace: Marketplace,
+  listing: { id: string },
+  second: { id: string; client_code: string | null; created_at: Date },
+  known?: readonly PostNotUp[],
+): Promise<PostNotUp[]> {
+  const posts = known ?? (await postsNotUp(executor, accountId, marketplace));
+  if (posts.length === 0) return [];
   const read = await executor
     .selectFrom('marketplace_listing')
     .select(['listed_at', 'created_at'])
     .where('account_id', '=', accountId)
     .where('id', '=', listing.id)
     .executeTakeFirst();
-  if (read === undefined) return { is: 'no_second_copy' };
+  if (read === undefined) return [];
   const saidDifferent = await executor
     .selectFrom('import_double')
     .select('candidate_item_id')
@@ -399,16 +445,14 @@ export async function afterPostNotUp(
     .where('item_id', '=', second.id)
     .where('answer', '=', 'different')
     .execute();
-  return {
-    is: 'posts',
-    mayBe: postsItMayBe(
-      posts ?? (await postsNotUp(executor, accountId, marketplace)),
-      {
-        itemId: second.id,
-        itemCreatedAt: second.created_at,
-        cameIn: read.listed_at ?? read.created_at,
-      },
-      new Set(saidDifferent.map((pair) => pair.candidate_item_id)),
-    ),
-  };
+  return postsItMayBe(
+    posts,
+    {
+      itemId: second.id,
+      itemCreatedAt: second.created_at,
+      clientCode: second.client_code,
+      cameIn: read.listed_at ?? read.created_at,
+    },
+    new Set(saidDifferent.map((pair) => pair.candidate_item_id)),
+  );
 }

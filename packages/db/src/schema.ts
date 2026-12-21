@@ -1317,7 +1317,7 @@ export interface ListingImportEntryTable {
 }
 
 /** What points from a second copy to the item it may be (match.ts in @listora/imports). */
-export type ImportDoubleReason = 'sku' | 'photo_and_title' | 'photo' | 'title' | 'near';
+export type ImportDoubleReason = 'sku' | 'photo_and_title' | 'photo' | 'title' | 'near' | 'post';
 
 /**
  * A pair of items that may be one garment (docs/features/imports.md, "Second copies"): the

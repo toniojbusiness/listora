@@ -7,6 +7,7 @@ export {
   enqueueOperation,
   retryOperation,
   tryOperationNow,
+  withdrawOperation,
 } from './commands.ts';
 export type { EnqueueResult, NewOperation, OperationTarget } from './commands.ts';
 export { validateDesiredState } from './desired.ts';
