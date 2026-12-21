@@ -43,7 +43,7 @@ describe('what a question says under each item', () => {
 
   it('never says that an answer ends, hides, or takes a listing down', () => {
     const reasons = ['sku', 'photo_and_title', 'photo', 'title', 'near'] as const;
-    const standings = ['free', 'unseen', 'listed_there', 'sold'] as const;
+    const standings = ['free', 'unseen', 'listed_there', 'held', 'sold'] as const;
     for (const reason of reasons) {
       for (const standing of standings) {
         for (const soldListing of [false, true]) {
@@ -60,6 +60,20 @@ describe('what a question says under each item', () => {
         }
       }
     }
+  });
+
+  it('says for an item she posted there herself, whose listing Listora holds without its id on the shop, that this may be that listing and that choosing the item makes no second one', () => {
+    const held = candidateWhy({
+      ...asked,
+      marketplace: 'depop',
+      reason: 'title',
+      standing: 'held',
+    });
+    expect(held).toBe(
+      'The title is the same or nearly. You posted this item on Depop yourself, and this may be that listing. Tap it if it is: no second listing is made. Nothing changes on Depop.',
+    );
+    // Never the words for an item with a listing of its own: they tell her not to choose it.
+    expect(held).not.toMatch(/Don't import|already has/);
   });
 
   it('says that the item is still listed there, or that its listing left the shop', () => {
@@ -116,7 +130,7 @@ describe('what a question says under each item', () => {
 
   it('never says "iPhone", and fits what the contract takes, for every marketplace', () => {
     const reasons = ['sku', 'photo_and_title', 'photo', 'title'] as const;
-    const standings = ['free', 'unseen', 'listed_there', 'sold'] as const;
+    const standings = ['free', 'unseen', 'listed_there', 'held', 'sold'] as const;
     for (const marketplace of IMPORT_MARKETPLACES) {
       for (const reason of reasons) {
         for (const standing of standings) {
@@ -198,10 +212,23 @@ describe('what a question about a second copy says under the item she had first'
     );
   });
 
+  it('never says to keep them apart when the listing the item has there is one Listora holds without its id on the shop: the second copy may be that very listing', () => {
+    for (const reason of ['sku', 'title', 'near'] as const) {
+      const why = doubleWhy({ ...double, marketplace: 'depop', reason, standing: 'held' });
+      expect(why).toMatch(
+        /\. You posted this item on Depop yourself, and this may be that listing\. Tap it if it is, and Listora makes the two one item\. Nothing changes on Depop\.$/,
+      );
+      expect(why).not.toMatch(/different item|of its own/);
+    }
+    expect(doubleWhy({ ...double, marketplace: 'depop', standing: 'held' })).toBe(
+      'The title and a photo are close. You posted this item on Depop yourself, and this may be that listing. Tap it if it is, and Listora makes the two one item. Nothing changes on Depop.',
+    );
+  });
+
   it('fits the contract for every marketplace, reason, and standing, and never says iPhone', () => {
     for (const marketplace of IMPORT_MARKETPLACES) {
       for (const reason of ['sku', 'photo_and_title', 'photo', 'title', 'near'] as const) {
-        for (const standing of ['free', 'unseen', 'listed_there', 'sold'] as const) {
+        for (const standing of ['free', 'unseen', 'listed_there', 'held', 'sold'] as const) {
           for (const soldListing of [false, true]) {
             for (const readOnly of [false, true]) {
               for (const review of [false, true]) {

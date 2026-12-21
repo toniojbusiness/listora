@@ -43,6 +43,7 @@ import { LocalDiskStorage } from '@listora/storage';
 
 import { applyListingImport, type ImportApplyDependencies } from './apply.ts';
 import { HttpImportPhotoFetcher } from './photos.ts';
+import { questionFacts, questionWords } from './question-words.ts';
 import { answerImportQuestion } from './resolve.ts';
 import { importWords } from './summary.ts';
 import { halfTheWords, nearlySameWords, sameWords } from './words.ts';
@@ -1173,6 +1174,17 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
       return (await settled(importId)).entries[0];
     };
 
+    /** The server's sentence under an item of a question, as the app shows it. */
+    const wordsUnder = async (
+      entry: Parameters<typeof questionWords>[0] & { import_id: string },
+      candidate: Parameters<typeof questionWords>[1],
+    ) =>
+      questionWords(
+        entry,
+        candidate,
+        await questionFacts(db, { accountId, importId: entry.import_id }, [candidate.itemId]),
+      );
+
     const pairs = () =>
       db
         .selectFrom('import_double')
@@ -1237,6 +1249,15 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
         [`${twinA.itemId} title`, `${twinB.itemId} title`].sort(),
       ]);
       expect(outcome.get('d-skirt')).toEqual(['needs_you', null, [`${skirt.itemId} title`]]);
+      // Under the item, the question says that this may be the listing she posted herself,
+      // never that the item has a listing for sale there already: choosing it is the answer.
+      const skirtQuestion = entries.find((entry) => entry.external_listing_id === 'd-skirt');
+      expect(skirtQuestion).toBeDefined();
+      if (skirtQuestion !== undefined) {
+        expect(await wordsUnder(skirtQuestion, { itemId: skirt.itemId, reason: 'title' })).toBe(
+          'The title is the same or nearly. You posted this item on Depop yourself, and this may be that listing. Tap it if it is: no second listing is made. Nothing changes on Depop.',
+        );
+      }
       // No second item was made, and the items she made are the rows they were.
       expect(await everyItem()).toEqual(before);
       // Only the jacket's held listing took a shop id.
@@ -1355,6 +1376,15 @@ describe('settling an import (real Postgres, a local image CDN)', () => {
         double_item_id: copy.id,
         candidates: [{ itemId: first.itemId, reason: 'title' }],
       });
+      // Under her item, the question says to tap it if this is the listing she posted herself:
+      // the record Listora holds without a shop id is no listing of its own to keep apart.
+      if (asked !== undefined) {
+        const why = await wordsUnder(asked, { itemId: first.itemId, reason: 'title' });
+        expect(why).toBe(
+          'The title is the same or nearly. You posted this item on Depop yourself, and this may be that listing. Tap it if it is, and Listora makes the two one item. Nothing changes on Depop.',
+        );
+        expect(why).not.toMatch(/different item/);
+      }
       // Asked, and nothing else: her item, the copy, the sale, and every listing are as they were.
       expect(await firstRow()).toEqual(before);
       expect(
