@@ -255,14 +255,13 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
       .orderBy('created_at')
       .orderBy('id')
       .execute();
-    expect(events.slice(-2)).toEqual([
-      expect.objectContaining({
-        from_status: 'failed',
-        to_status: 'queued',
-        detail: expect.objectContaining({ action: 'withdraw', reason: 'posted_by_seller' }),
-      }),
-      expect.objectContaining({ from_status: 'queued', to_status: 'canceled' }),
+    expect(
+      events.slice(-2).map((event) => [event.from_status, event.to_status, event.detail['action']]),
+    ).toEqual([
+      ['failed', 'queued', 'withdraw'],
+      ['queued', 'canceled', 'withdraw'],
     ]);
+    expect(events.at(-1)?.detail['reason']).toBe('posted_by_seller');
     expect((await tasksOf(failed.id)).map((task) => task.status)).toEqual(['dismissed']);
     await expect(retryOperation(harness.db, target(failed))).rejects.toThrow(/canceled/);
     expect(await harness.listing(listing.id)).toMatchObject({ status: 'active' });

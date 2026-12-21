@@ -543,6 +543,44 @@ and, through the phone runtime on the fake Depop,
 `apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
 without its id on the shop"), both with her items and clients compared whole.
 
+### A post that did not go up
+
+When Listora's own post of an item to a shop fails, or goes to her to post by hand and she
+never confirms it, the item has a draft record on that shop and no listing there
+([Measuring posts that did not go up](#measuring-posts-that-did-not-go-up)). A seller who
+then posts the garment on the shop herself would have it twice: nothing in the shop's listing
+names the item, and the draft record counts as a listing of the item's own. So the post itself
+is the tie (`posts-not-up.ts`), and it only ever asks:
+
+- **At its first read**, a listing that would become a new item, and that came into Listora
+  after she asked for such a post and within a week of its last try, becomes the import's
+  question instead (`decide` in `apply.ts`), with the items of those posts under it: the
+  three nearest in time at most. No second item is made.
+- **A second copy that already came in** is asked about the same way where its listing is
+  next read (`pairWithHeldListing` in `double-pairs.ts`), as a pair with the reason `post`,
+  when no code and no words tie it to a held listing.
+
+An item is never offered when its record on the shop got its listing some other way (she
+linked it, a retry went up), when a post of it is under way or she canceled it, when it and
+the listing carry two different codes, when it was made after the listing's own item, or
+when she already said the listing is a different item than it. A listing she said is an item
+of its own is never asked about again, by this or by the words of a held listing
+(`importMadeItem`, and the held check in `decide`, which a "different item" answer now passes).
+
+Under each item the question says that Listora's post of it did not go up and to tap it if
+she posted it herself and this is it (`not_up` in `question-words.ts`). **"It is that item"**
+makes the shop's listing the item's listing (`withdrawPostNotUp`): the post is withdrawn for
+good (`withdrawOperation` in @listora/operations: it can never be retried, and a task that
+waited for her is closed), the draft record is closed, and for a second copy the copy is
+archived as ever ([Second copies](#second-copies)). Nothing is posted, ended, or changed on a
+shop. **"It's a different item"** leaves the post and its record as they were. Nothing is
+joined, hidden, or changed without her answer.
+
+Tests: `apply.int.test.ts` ("a post that did not go up: the listing she then posted
+herself"), with her item, its record, its post and its task compared whole before her tap;
+`posts-not-up.test.ts`; `question-words.test.ts`; `packages/operations/src/assisted.int.test.ts`
+("withdraws a step that waits for the user, or that failed, for good").
+
 Tests: `apply.int.test.ts` ("takes the title, text, and code line she changed on the shop",
 "keeps the code Listora holds in Poshmark's own SKU field") and, through the phone runtime on
 the fake Depop and Poshmark, `apps/worker/src/one-garment-shops.int.test.ts` ("takes a code
@@ -784,8 +822,8 @@ itself: the seller is asked, with the import's own question, and only her answer
   is not built), and one she has touched.
 
 The installed app needs no update: the question, its fields, and its answers are the import's
-own. A near match goes out with the contract's reason `photo_and_title`, and the server's words
-say what it is.
+own. A near match, and a pair asked about by a post that did not go up, go out with the
+contract's reason `photo_and_title`, and the server's words say what it is.
 
 ### Measuring doubles
 
@@ -890,7 +928,8 @@ she already answered, for how many she would be asked (and for how many of those
 is open already), how many items the question would offer, and how many of the items no
 listing came in after. It asks the same code a rule would (`afterPostNotUp` in
 `double-pairs.ts`), reads only, in a read-only transaction, and prints kinds, counts, and
-times: never a title, text, price, code, size, or name. Nothing asks by this tie yet.
+times: never a title, text, price, code, size, or name. The rule that asks by this tie is
+[A post that did not go up](#a-post-that-did-not-go-up).
 
 ## Questions
 
@@ -1120,6 +1159,11 @@ Migration `20261216215318_import_doubles` ([Second copies](#second-copies)):
   either item.
 - `import_double_pass`: an account owed the one look for second copies, and what the look
   found, in counts.
+
+Migration `20261221210500_import_double_post_reason`
+([A post that did not go up](#a-post-that-did-not-go-up)): `import_double.reason` may also be
+`post`. Only the list of reasons grows; no row is read or changed.
+
 - `listing_import_entry.double_item_id`: the second copy a question is about (null for every
   other entry, and again once she has answered). A second copy she deletes takes its open
   questions with it.

@@ -74,7 +74,11 @@ Every marketplace write is a `marketplace_operation` row whose state machine the
    scheduled refresh gets three ([listing-refresh.md](listing-refresh.md)), so
    one a marketplace won't confirm waits for its next interval. Retry (`retryOperation`) gives a
    failed operation a fresh set of attempts; it
-   is refused once a newer operation exists on the listing, since it would undo that one. Try
+   is refused once a newer operation exists on the listing, since it would undo that one.
+   Withdrawing (`withdrawOperation`) ends a failed or waiting operation for good, so it can
+   never be retried: only when the seller says a listing she posted herself is the item's
+   ([imports.md](imports.md#a-post-that-did-not-go-up)); a failed one is queued and canceled in
+   one step, since a failed operation can only be queued, and no attempt runs in between. Try
    now (`tryOperationNow`, also the admin's `operation-try-now`) runs a waiting operation's next
    attempt at once: only a `retrying` or `verifying` one, which keeps its status, attempts, and
    error, and whose attempt runs exactly as it would have later (a retry reads the listing back
