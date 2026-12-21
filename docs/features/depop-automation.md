@@ -60,6 +60,19 @@ switch needs no data migration ([depop.md](depop.md), "SKUs are listing ids").
   API. A deleted product's page answers 410 Gone, a definitive absence, so the read-back confirms
   the end (and clears the listing's id, so a later relist posts a new listing). A listing that
   is already sold or deleted is not touched.
+- **An end is made only when a read says so.** The script clicks Delete listing on the seller's
+  own product page (now at `/products/<slug>/manage/`), then the dialog's own Delete listing,
+  once, and nothing else; it then reads the listing (up to 4 reads, 3 seconds apart) and calls
+  it ended only when Depop no longer shows it for sale. Depop's dialog says nothing either way
+  (its own sell pages, 2026-12-19): after a delete Depop leaves the listing for the seller's
+  shop page, which can show a dialog of its own ("Protect your account", with Close, Enable it
+  now, and Remind me later: the seller's to answer, and Listora never clicks in it), and Listora,
+  which waited for no dialog at all on the page, reported a listing that was deleted as "Depop's
+  product page kept its Delete listing dialog open"; and a click 31 seconds after a listing was
+  posted deleted nothing, with the dialog left as it was. A listing Depop still shows for sale
+  after the click is said to be so: "Depop did not end this listing when Listora asked: it is
+  still for sale on Depop." The first attempt tries again on its own; a later one fails with a
+  Retry (`still_listed`). A refresh's old listing is deleted and read the same way.
 - A sold or deleted listing cannot be edited. Listora refuses those steps and tells the user to
   relist the item as a new listing.
 - `listListings` reports each listing exactly as a read by its slug would, with its revision.
@@ -589,12 +602,19 @@ shop's listings for sale did not hold it), and Listora said "Depop emptied the b
 filled in", which was wrong: it had filled none. Hence Depop's "Other" where the box would stay
 empty ("Brand", above).
 
-Still to verify: a run on the iPhone itself (the web API's reads from the app's web view); and,
-on Depop's own form, with the order of 2026-12-17 (photos first, the read-back, the second
-try): Depop's own fill putting a category or a brand of its own over a filled form, a Post
-Depop takes (with "Other" for a listing without a brand), and the read-back of the new listing.
-They are proved on the fake Depop, through the phone runtime, and the read-back on the 18
-recorded real forms; no listing has been posted with it on Depop yet, on any device.
+With "Other" (the same day): the first form did not show the pictures as added in 30 seconds
+and the script's own second form did; the form was filled once, with "Other" picked from
+Depop's brand search; **Depop took the Post** (one Post); the listing was found by its code
+line and read back for sale at its price, with its text to the letter, its category, size,
+condition, colour, both pictures, and no brand. Its delete, 31 seconds later, deleted nothing
+and ended as "kept its Delete listing dialog open"; the listing was deleted the next day with
+one click on the same dialog, and read as gone from the shop ("An end is made only when a read
+says so", above).
+
+Still to verify: a run on the iPhone itself (the web API's reads from the app's web view); on
+Depop's own form, Depop's own fill putting a category or a brand of its own over a filled form;
+why Depop made no delete 31 seconds after a post; and the end with its read on Depop's own
+pages.
 
 When the live site differs, the step stops before it sends anything and the user does it, so a
 change can never cause a false success. The run logs what the page has instead
