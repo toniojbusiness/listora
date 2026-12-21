@@ -15,8 +15,13 @@ import { importedListingColumns } from './details.ts';
 import { carriesAnotherCode, type MatchReason } from './match.ts';
 import { listedListing } from './read-entry.ts';
 
-/** Where an item a question names stands on the question's marketplace. */
-export type QuestionStanding = 'free' | 'unseen' | 'listed_there' | 'sold';
+/**
+ * Where an item a question names stands on the question's marketplace. `held`: the listing it
+ * has there is one Listora holds without its id on the shop (she posted it herself and
+ * confirmed it), so the question's listing may be that very listing, and choosing the item
+ * makes the two one (`recogniseHeldListing`, `joinSecondCopy`).
+ */
+export type QuestionStanding = 'free' | 'unseen' | 'listed_there' | 'held' | 'sold';
 
 export interface CandidateFacts {
   reason: MatchReason;
@@ -76,6 +81,7 @@ export function candidateWhy(facts: CandidateFacts): string {
         return `${marked} This item is sold in Listora too. Tap it if this is the same garment.`;
       // It got a listing there since she was asked: this one is an earlier listing of it.
       case 'listed_there':
+      case 'held':
       case 'unseen':
         return `${marked} This item has a newer ${name} listing. If this is an older listing of the same garment, tap Don't import.`;
       case 'free':
@@ -94,6 +100,13 @@ export function candidateWhy(facts: CandidateFacts): string {
         : `${points}. This item already sold. Tap it if it's the same garment. The listing stays for sale: a task asks whether to end it.`;
     case 'listed_there':
       return `${points}. But this item already has a ${name} listing for sale. If this is a second listing of it, tap Don't import.`;
+    // The listing it has there has no id on the shop: this one may be it, and choosing the
+    // item gives that record the shop's id.
+    case 'held':
+      return other === undefined
+        ? `${points}. You posted this item on ${name} yourself, and this may be that listing. Tap it if it is: no second listing is made. Nothing changes on ${name}.`
+        : // Two codes: said short, so the words fit.
+          `${points}. You posted this item on ${name} yourself. Tap it only if this is that listing.`;
     case 'unseen':
       return `${points}. Listora is still checking whether this item's earlier ${name} listing is gone. Answer this a little later.`;
     case 'free':
@@ -144,6 +157,10 @@ export function doubleWhy(facts: DoubleFacts): string {
     case 'listed_there':
     case 'unseen':
       return `${points}. But this item has a ${name} listing of its own, so tap It's a different item.`;
+    // The listing it has there has no id on the shop, so it is no listing of its own: the
+    // second copy was made of that very listing when the shop was read.
+    case 'held':
+      return `${points}. You posted this item on ${name} yourself, and this may be that listing. Tap it if it is, and Listora makes the two one item. Nothing changes on ${name}.`;
     case 'free':
       return `${points}. Listora has this ${name} listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on ${name}.`;
   }
@@ -269,7 +286,14 @@ export async function questionFacts(
       .execute(),
     db
       .selectFrom('marketplace_listing')
-      .select(['id', 'item_id'])
+      .select([
+        'id',
+        'item_id',
+        'status',
+        'external_listing_id',
+        'pending_external_listing_id',
+        'shop_unlinked_at',
+      ])
       .where('account_id', '=', question.accountId)
       .where('item_id', 'in', [...itemIds])
       .where('marketplace', '=', read.marketplace)
@@ -293,6 +317,19 @@ export async function questionFacts(
           connectionId: read.connection_id,
         });
   const liveOf = new Map(live.map((listing) => [listing.item_id, listing.id]));
+  // A listing Listora holds without its id on the shop (`heldWithoutShopId` in apply.ts): its
+  // item has no listing there that the question's listing could be a second one of.
+  const held = new Set(
+    live
+      .filter(
+        (listing) =>
+          (listing.status === 'active' || listing.status === 'unknown') &&
+          listing.external_listing_id === null &&
+          listing.pending_external_listing_id === null &&
+          listing.shop_unlinked_at === null,
+      )
+      .map((listing) => listing.id),
+  );
   const fromReadOnly = new Set(readOnlyOf.map((row) => row.item_id));
   const soldElsewhere = await db
     .selectFrom('listing_import_entry as entry')
@@ -327,9 +364,11 @@ export async function questionFacts(
           ? 'sold'
           : listingId === undefined
             ? 'free'
-            : absent.has(listingId)
-              ? 'unseen'
-              : 'listed_there';
+            : held.has(listingId)
+              ? 'held'
+              : absent.has(listingId)
+                ? 'unseen'
+                : 'listed_there';
         const listingCodes = [
           ...new Set(
             (item.listingTexts ?? []).flatMap((text) => {

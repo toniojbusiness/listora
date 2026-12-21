@@ -506,6 +506,13 @@ ended. Only when both have a sale that stands does each sale stay on its own ite
 answer is refused in words. "It's a different item" leaves both, and is never asked again. Nothing
 runs by itself and nothing on a shop changes.
 
+**What the question says under her item.** The record Listora holds without an id is no
+listing of its own on the shop: the question's listing may be that very listing. So under an
+item whose listing there is such a record, both questions (a new shop listing, and a second
+copy) say that she posted the item there herself, that this may be that listing, and to tap
+the item if it is (`held` in `question-words.ts`); never that the item already has a listing
+there, which would tell her to answer "It's a different item" or "Don't import".
+
 **A copy she reworded on the shop.** Measured on one seller's shop (2026-12-18, `import-ties`):
 of 16 second copies, 15 had nearly the words of exactly one held listing and none of two; one
 had other words and another price on the shop, and one held listing was left over. So when no
