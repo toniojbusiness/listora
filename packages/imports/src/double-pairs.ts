@@ -6,6 +6,7 @@ import type { DbExecutor, DbTransaction, ImportDoubleReason, Marketplace } from 
 
 import { lastShownText } from './details.ts';
 import { MAX_CANDIDATES } from './match.ts';
+import { postsItMayBe, postsNotUp, type PostNotUp } from './posts-not-up.ts';
 import { halfTheWords, nearlySameWords, sameWords } from './words.ts';
 
 export interface DoubleCandidate {
@@ -97,27 +98,79 @@ export async function pairWithHeldListing(
   listing: { id: string; item_id: string },
   text: string | null = null,
 ): Promise<void> {
-  const second = await trx
+  const second = await importMadeItem(trx, accountId, listing.item_id);
+  if (second === undefined) return;
+  const held = await heldListingsBefore(trx, accountId, marketplace, second);
+  // A held listing its code or its words name; else the one held listing that is left over,
+  // when it is the only one (`leftOver`).
+  const { rows, reason } = heldByCodeOrWords(held, second, text) ?? {
+    rows: await leftOver(trx, accountId, marketplace, listing, text, held),
+    reason: 'near' as const,
+  };
+  const firsts = [...new Set(rows.map((row) => row.id))].slice(0, MAX_CANDIDATES);
+  for (const [position, firstId] of firsts.entries()) {
+    await trx
+      .insertInto('import_double')
+      .values({
+        account_id: accountId,
+        item_id: second.id,
+        candidate_item_id: firstId,
+        reason,
+        position,
+      })
+      .onConflict((conflict) =>
+        conflict.columns(['account_id', 'item_id', 'candidate_item_id']).doNothing(),
+      )
+      .execute();
+  }
+}
+
+/**
+ * The item when it can be a second copy: still in Listora, and made by an import. One the
+ * seller made herself is a garment of its own, whatever code she gave it: a code she typed may
+ * be one a held listing of another item still stores, and that says nothing of the two
+ * garments.
+ */
+async function importMadeItem(executor: DbExecutor, accountId: string, itemId: string) {
+  const second = await executor
     .selectFrom('inventory_item')
     .select(['id', 'client_id', 'client_code', 'status', 'created_at'])
     .where('account_id', '=', accountId)
-    .where('id', '=', listing.item_id)
+    .where('id', '=', itemId)
     .executeTakeFirst();
-  if (second === undefined || second.status === 'archived') return;
-  // Only an item an import made can be a second copy. One the seller made herself is a
-  // garment of its own, whatever code she gave it: a code she typed may be one a held listing
-  // of another item still stores, and that says nothing of the two garments.
-  const made = await trx
+  if (second === undefined || second.status === 'archived') return undefined;
+  const made = await executor
     .selectFrom('audit_log')
     .select('action')
     .where('account_id', '=', accountId)
     .where('item_id', '=', second.id)
     .where('action', 'in', ['item.created', 'item.imported'])
     .execute();
-  if (!made.some((line) => line.action === 'item.imported')) return;
-  if (made.some((line) => line.action === 'item.created')) return;
-  // The listings Listora holds on this shop without their id, of other items made before it.
-  const held = await trx
+  if (!made.some((line) => line.action === 'item.imported')) return undefined;
+  if (made.some((line) => line.action === 'item.created')) return undefined;
+  return second;
+}
+
+/** A listing Listora holds on a shop without its id there; `id` is its item's. */
+export interface HeldListing {
+  id: string;
+  client_id: string | null;
+  external_sku: string | null;
+  description: string | null;
+  user_confirmed_at: Date | null;
+}
+
+/**
+ * The listings Listora holds on the shop without their id, of other items than `second` that
+ * were made before it and are still in Listora.
+ */
+export async function heldListingsBefore(
+  executor: DbExecutor,
+  accountId: string,
+  marketplace: Marketplace,
+  second: { id: string; created_at: Date },
+): Promise<HeldListing[]> {
+  return executor
     .selectFrom('marketplace_listing as held')
     .innerJoin('inventory_item as first', (join) =>
       join.onRef('first.account_id', '=', 'held.account_id').onRef('first.id', '=', 'held.item_id'),
@@ -140,41 +193,30 @@ export async function pairWithHeldListing(
     .where('first.created_at', '<=', second.created_at)
     .orderBy('first.id')
     .execute();
-  // One that stores the second copy's code, for an item of the same client; else one that
-  // holds the very words of the second copy's listing; else one that holds nearly those words.
+}
+
+/**
+ * The held listings a second copy is tied to by its code or its words, and how: one that
+ * stores the second copy's code, for an item of the same client; else one that holds the very
+ * words of the second copy's listing; else one that holds nearly those words. `null` when
+ * neither a code nor words tie it to any.
+ */
+export function heldByCodeOrWords<Held extends HeldListing>(
+  held: readonly Held[],
+  second: { client_id: string | null; client_code: string | null },
+  text: string | null,
+): { rows: Held[]; reason: 'sku' | 'title' | 'near' } | null {
   const byCode = held.filter(
     (row) =>
       second.client_code !== null &&
       row.external_sku === second.client_code &&
       row.client_id === second.client_id,
   );
+  if (byCode.length > 0) return { rows: byCode, reason: 'sku' };
   const bySame = held.filter((row) => sameWords(row.description, text));
+  if (bySame.length > 0) return { rows: bySame, reason: 'title' };
   const byNear = held.filter((row) => nearlySameWords(row.description, text));
-  // Else the one held listing that is left over, when it is the only one (`leftOver`).
-  const [rows, reason] =
-    byCode.length > 0
-      ? ([byCode, 'sku'] as const)
-      : bySame.length > 0
-        ? ([bySame, 'title'] as const)
-        : byNear.length > 0
-          ? ([byNear, 'near'] as const)
-          : ([await leftOver(trx, accountId, marketplace, listing, text, held), 'near'] as const);
-  const firsts = [...new Set(rows.map((row) => row.id))].slice(0, MAX_CANDIDATES);
-  for (const [position, firstId] of firsts.entries()) {
-    await trx
-      .insertInto('import_double')
-      .values({
-        account_id: accountId,
-        item_id: second.id,
-        candidate_item_id: firstId,
-        reason,
-        position,
-      })
-      .onConflict((conflict) =>
-        conflict.columns(['account_id', 'item_id', 'candidate_item_id']).doNothing(),
-      )
-      .execute();
-  }
+  return byNear.length > 0 ? { rows: byNear, reason: 'near' } : null;
 }
 
 /**
@@ -201,15 +243,7 @@ const AFTER_CONFIRMING_MS = 7 * 24 * 60 * 60 * 1000;
  * listings do, and was asked about the same held listing as the copy that came in within
  * the hour.
  */
-async function leftOver<
-  Held extends {
-    id: string;
-    client_id: string | null;
-    external_sku: string | null;
-    description: string | null;
-    user_confirmed_at: Date | null;
-  },
->(
+async function leftOver<Held extends HeldListing>(
   trx: DbTransaction,
   accountId: string,
   marketplace: Marketplace,
@@ -322,4 +356,59 @@ async function cameInNearer(
           row.client_id === item.client_id,
       ),
   );
+}
+
+/**
+ * What a listing with its id on the shop is to the posts that did not go up
+ * (posts-not-up.ts): no second copy at all; one that a code or words tie to a held listing,
+ * which is asked about by that; or one that may be the garment of those posts, the nearest in
+ * time first and none when no post fits.
+ */
+export type AfterPostNotUp =
+  { is: 'no_second_copy' } | { is: 'tied_to_held' } | { is: 'posts'; mayBe: PostNotUp[] };
+
+/**
+ * The posts that did not go up whose garment a second copy may be: its listing came into
+ * Listora after she asked for the post and within a week of its last try, and she has not said
+ * it is a different item. `text` is the listing's text as the shop shows it; `posts` the
+ * shop's posts that did not go up when the caller has them.
+ */
+export async function afterPostNotUp(
+  executor: DbExecutor,
+  accountId: string,
+  marketplace: Marketplace,
+  listing: { id: string; item_id: string },
+  text: string | null,
+  posts?: readonly PostNotUp[],
+): Promise<AfterPostNotUp> {
+  const second = await importMadeItem(executor, accountId, listing.item_id);
+  if (second === undefined) return { is: 'no_second_copy' };
+  const held = await heldListingsBefore(executor, accountId, marketplace, second);
+  if (heldByCodeOrWords(held, second, text) !== null) return { is: 'tied_to_held' };
+  const read = await executor
+    .selectFrom('marketplace_listing')
+    .select(['listed_at', 'created_at'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', listing.id)
+    .executeTakeFirst();
+  if (read === undefined) return { is: 'no_second_copy' };
+  const saidDifferent = await executor
+    .selectFrom('import_double')
+    .select('candidate_item_id')
+    .where('account_id', '=', accountId)
+    .where('item_id', '=', second.id)
+    .where('answer', '=', 'different')
+    .execute();
+  return {
+    is: 'posts',
+    mayBe: postsItMayBe(
+      posts ?? (await postsNotUp(executor, accountId, marketplace)),
+      {
+        itemId: second.id,
+        itemCreatedAt: second.created_at,
+        cameIn: read.listed_at ?? read.created_at,
+      },
+      new Set(saidDifferent.map((pair) => pair.candidate_item_id)),
+    ),
+  };
 }
