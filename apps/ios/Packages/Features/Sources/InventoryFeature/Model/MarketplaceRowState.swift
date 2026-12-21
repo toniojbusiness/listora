@@ -206,6 +206,16 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
     /// The server's actions, in the order the row shows them, plus Try now for a change waiting
     /// to try again, Retry for a failed change, and Open task for a step waiting on the user.
     private static func actions(of listing: Listing, waiting: Operation?) -> [Action] {
+        var actions = changes(of: listing, waiting: waiting)
+        // A listing or a put back for sale that failed has details to check, right after what
+        // sends it again: its Retry, or the List or Relist of one Listora's own check refused.
+        if didNotGoThrough(listing) {
+            actions.insert(.checkDetails, at: min(1, actions.count))
+        }
+        return actions
+    }
+
+    private static func changes(of listing: Listing, waiting: Operation?) -> [Action] {
         var actions: [Action] = []
         if let waiting {
             actions.append(.tryNow(operationID: waiting.id))
@@ -241,14 +251,13 @@ struct MarketplaceRowState: Identifiable, Equatable, Sendable {
         if available.contains(.verify) {
             actions.append(.check)
         }
-        // A listing or a put back for sale that failed has details to check, right after what
-        // sends it again: its Retry, or the List or Relist of one Listora's own check refused.
-        if let operation = listing.latestOperation, operation.status.value1 == .failed,
-           operation.kind.value1 == .create || operation.kind.value1 == .relist
-        {
-            actions.insert(.checkDetails, at: min(1, actions.count))
-        }
         return actions
+    }
+
+    /// Whether the listing's newest change is a listing or a put back for sale that failed.
+    private static func didNotGoThrough(_ listing: Listing) -> Bool {
+        guard let operation = listing.latestOperation, operation.status.value1 == .failed else { return false }
+        return operation.kind.value1 == .create || operation.kind.value1 == .relist
     }
 
     private static func tone(of tone: Components.Schemas.StatusTone) -> Tone {

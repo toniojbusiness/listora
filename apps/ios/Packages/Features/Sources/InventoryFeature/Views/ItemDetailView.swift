@@ -19,7 +19,6 @@ struct ItemDetailView: View {
     @State private var reviewing = false
     @State private var showsActivity = false
     @State private var listEverywhere: BulkActionModel?
-    /// The details of a listing of this item that did not go through.
     @State private var failedDetails: FailedPostDetailsModel?
     @State private var printingSticker: StickerRequest?
     @State private var choosingBin: BinRequest?
@@ -127,16 +126,7 @@ struct ItemDetailView: View {
                 onDismiss: { Task { await model.refresh() } },
                 content: { bulk in BulkActionSheet(model: bulk, kind: .list) { listEverywhere = nil } },
             )
-            .sheet(
-                item: $failedDetails,
-                onDismiss: { Task { await model.refresh() } },
-                content: { details in
-                    NavigationStack {
-                        FailedPostDetailsView(environment: environment, model: details) { failedDetails = nil }
-                    }
-                    .presentationSizing(.page)
-                },
-            )
+            .failedPostDetailsSheet($failedDetails, environment: environment) { Task { await model.refresh() } }
             .sheet(isPresented: $editingSize) {
                 SizeEditorView(current: model.item?.details.sizeLabel) { size in
                     await model.saveSize(size)
@@ -310,6 +300,9 @@ extension ItemDetailView {
         if case .openTask = action {
             return start(action, on: row)
         }
+        if case .checkDetails = action, let listing = row.listing {
+            return whenOnline { failedDetails = environment.makeFailedPostDetails(listingID: listing.id) }
+        }
         whenOnline { start(action, on: row) }
     }
 
@@ -320,8 +313,9 @@ extension ItemDetailView {
             listingFlow = environment.makeListingFlow(item: item, marketplace: row.id)
         case .changePrice, .revise:
             openChange(action, of: row)
-        case .end:
-            // The End button confirms on its card first, then calls `end(_:reason:)`.
+        case .end, .checkDetails:
+            // The End button confirms on its card first, then calls `end(_:reason:)`; a failed
+            // listing's details open from `perform`.
             break
         case .relist, .check:
             guard let listing = row.listing else { return }
@@ -335,9 +329,6 @@ extension ItemDetailView {
             Task { await model.tryNow(operationID: operationID, marketplace: row.id) }
         case let .openTask(operationID):
             openTask = OpenTask(operationID: operationID)
-        case .checkDetails:
-            guard let listing = row.listing else { return }
-            failedDetails = environment.makeFailedPostDetails(listingID: listing.id)
         }
     }
 

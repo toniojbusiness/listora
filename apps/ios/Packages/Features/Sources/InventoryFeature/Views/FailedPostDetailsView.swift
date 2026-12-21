@@ -116,28 +116,32 @@ struct FailedPostDetailsView: View {
             .frame(maxWidth: .infinity)
             .motion(value: model.problem)
         }
-        .bottomActionBar {
-            if model.tryAgain != nil {
-                Button("Try again", systemImage: "arrow.clockwise") {
-                    Task {
-                        if await model.tryAgainNow() {
-                            // Sent, not yet confirmed: a light tap, not a success.
-                            Haptics.play(.tap)
-                            onClose()
-                        }
+        .bottomActionBar { actions }
+        .interactiveDismissDisabled(model.isTrying)
+    }
+
+    /// Try again (the listing's own retry) and Not now, which closes the details and nothing else.
+    @ViewBuilder
+    private var actions: some View {
+        if model.tryAgain != nil {
+            Button("Try again", systemImage: "arrow.clockwise") {
+                Task {
+                    if await model.tryAgainNow() {
+                        // Sent, not yet confirmed: a light tap, not a success.
+                        Haptics.play(.tap)
+                        onClose()
                     }
                 }
-                .buttonStyle(.listoraPrimary)
-                .loading(model.isTrying)
-                .disabled(model.isTrying)
-                .accessibilityIdentifier("failedPost.tryAgain")
             }
-            Button("Not now", action: onClose)
-                .buttonStyle(.listoraSecondary)
-                .disabled(model.isTrying)
-                .accessibilityIdentifier("failedPost.notNow")
+            .buttonStyle(.listoraPrimary)
+            .loading(model.isTrying)
+            .disabled(model.isTrying)
+            .accessibilityIdentifier("failedPost.tryAgain")
         }
-        .interactiveDismissDisabled(model.isTrying)
+        Button("Not now", action: onClose)
+            .buttonStyle(.listoraSecondary)
+            .disabled(model.isTrying)
+            .accessibilityIdentifier("failedPost.notNow")
     }
 
     /// Whether this app has the screen that changes such a field.
@@ -299,5 +303,22 @@ private struct FailedPostFieldCard: View {
             }
         }
         .accessibilityLabel(field.value ?? "Photos")
+    }
+}
+
+extension View {
+    /// The details of a listing that did not go through, as a sheet over a screen that has the
+    /// listing (the item's): open while `model` is set; `onDismiss` runs once it closes.
+    func failedPostDetailsSheet(
+        _ model: Binding<FailedPostDetailsModel?>,
+        environment: InventoryEnvironment,
+        onDismiss: @escaping @MainActor () -> Void,
+    ) -> some View {
+        sheet(item: model, onDismiss: onDismiss) { details in
+            NavigationStack {
+                FailedPostDetailsView(environment: environment, model: details) { model.wrappedValue = nil }
+            }
+            .presentationSizing(.page)
+        }
     }
 }

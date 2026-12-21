@@ -246,43 +246,6 @@ final class ListingFlowModel {
 
     // MARK: Private
 
-    private func choice(for marketplace: KnownMarketplace, connection: Connection?) -> Choice {
-        let id = marketplace.rawValue
-        let name = Formatting.marketplaceName(id)
-        let assisted = MarketplaceRowState.isAssisted(marketplace: marketplace, connection: connection)
-        if let listing = item.listings.first(where: { $0.marketplace.value1 == marketplace }),
-           listing.status.value1 != .draft
-        {
-            return Choice(
-                id: id,
-                name: name,
-                detail: "Already on \(name). Change it from the item screen.",
-                isAvailable: false,
-                isAssisted: assisted,
-            )
-        }
-        if !MarketplaceRowState.canList(marketplace: marketplace, connection: connection) {
-            return Choice(
-                id: id,
-                name: name,
-                detail: "Connect \(name) in Settings > Marketplaces first",
-                isAvailable: false,
-                isAssisted: assisted,
-            )
-        }
-        return Choice(
-            id: id,
-            name: name,
-            detail: assisted
-                ? "By hand: Listora makes a task with everything to copy, and you post it in the \(name) app."
-                : connection?.mode.value1 == .automation
-                ? "Listora posts it for you in your linked \(name) account"
-                : "Listora posts it for you through \(name)",
-            isAvailable: true,
-            isAssisted: assisted,
-        )
-    }
-
     private func variant() -> ListingVariant {
         ListingVariant(
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -337,5 +300,45 @@ final class ListingFlowModel {
         title = copy.title
         description = copy.description
         priceCents = copy.priceCents
+    }
+}
+
+extension ListingFlowModel {
+    /// One marketplace in the picker: whether the item can be listed there, and how.
+    private func choice(for marketplace: KnownMarketplace, connection: Connection?) -> Choice {
+        let id = marketplace.rawValue
+        let name = Formatting.marketplaceName(id)
+        let assisted = MarketplaceRowState.isAssisted(marketplace: marketplace, connection: connection)
+        if let listing = item.listings.first(where: { $0.marketplace.value1 == marketplace }),
+           listing.status.value1 != .draft
+        {
+            return Choice(
+                id: id,
+                name: name,
+                detail: "Already on \(name). Change it from the item screen.",
+                isAvailable: false,
+                isAssisted: assisted,
+            )
+        }
+        if !MarketplaceRowState.canList(marketplace: marketplace, connection: connection) {
+            return Choice(
+                id: id,
+                name: name,
+                detail: "Connect \(name) in Settings > Marketplaces first",
+                isAvailable: false,
+                isAssisted: assisted,
+            )
+        }
+        return Choice(
+            id: id,
+            name: name,
+            detail: assisted
+                ? "By hand: Listora makes a task with everything to copy, and you post it in the \(name) app."
+                : connection?.mode.value1 == .automation
+                ? "Listora posts it for you in your linked \(name) account"
+                : "Listora posts it for you through \(name)",
+            isAvailable: true,
+            isAssisted: assisted,
+        )
     }
 }
