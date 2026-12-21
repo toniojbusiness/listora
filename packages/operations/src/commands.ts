@@ -310,20 +310,21 @@ export async function retryOperation(
       .executeTakeFirst();
     if (newer !== undefined) throw new SupersededOperationError(op.id);
     const current = await currentContentFor(trx, op, options);
-    if (current === null) {
-      return transitionOperation(trx, op, { to: 'queued' }, { action: 'retry' });
-    }
-    await trx
-      .updateTable('marketplace_operation')
-      .set({
-        content: jsonb(listingContentToJson(current.content)),
-        desired: jsonb(desiredStateToJson(current.desired)),
-      })
-      .where('account_id', '=', op.account_id)
-      .where('id', '=', op.id)
-      .execute();
-    // Its history says the retry sends the listing as it is now, not as it was first queued.
-    return transitionOperation(trx, op, { to: 'queued' }, { action: 'retry', content: 'current' });
+    return transitionOperation(
+      trx,
+      op,
+      current === null
+        ? { to: 'queued' }
+        : {
+            to: 'queued',
+            // The listing as it is now, not as it was first queued; its history says so.
+            resend: {
+              content: listingContentToJson(current.content),
+              desired: desiredStateToJson(current.desired),
+            },
+          },
+      { action: 'retry' },
+    );
   });
 }
 
