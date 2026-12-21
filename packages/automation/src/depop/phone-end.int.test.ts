@@ -26,7 +26,6 @@ import { phoneSessions } from '../phone/conformance-support.ts';
 import { automationProfile } from '../profiles.ts';
 import { QUICK_PACING, silentLogger, stubPhotos } from '../test-support.ts';
 import { createDepopAutomationAdapter } from './adapter.ts';
-import { DEPOP_STEP_TIMEOUT_MS } from './fake/conformance-driver.ts';
 import { FakeDepopSite } from './fake/fake-depop-site.ts';
 import type { DepopAutomationPayload } from './payload.ts';
 
@@ -34,7 +33,12 @@ const connection = { id: 'connection-depop', mode: 'automation', status: 'connec
 const ctx = (): AdapterContext => ({ signal: new AbortController().signal, connection });
 
 const site = await FakeDepopSite.start();
-const sessions = phoneSessions(site, 'depop', site.url, DEPOP_STEP_TIMEOUT_MS);
+/**
+ * A step's time as the server gives it to a device (`AUTOMATION_STEP_TIMEOUT_MS`): the delete
+ * waits as long as it does on Depop, 20 seconds when Depop leaves its dialog as it was.
+ */
+const STEP_TIMEOUT_MS = 30_000;
+const sessions = phoneSessions(site, 'depop', site.url, STEP_TIMEOUT_MS);
 const adapter = createDepopAutomationAdapter({
   siteUrl: site.url,
   profile: { ...automationProfile('depop'), pacing: QUICK_PACING },
@@ -124,7 +128,8 @@ describe('ending a Depop listing on the phone runtime, with the dialogs Depop sh
     // Retry, once Depop makes the delete: ended, and read as gone.
     expect(await adapter.execute(end(ref, 3), ctx())).toMatchObject({ type: 'confirmed' });
     expect(status(ref)).toBe('DELETED');
-  });
+    // Two attempts at the waits a device makes: 20 seconds for the dialog, then four reads.
+  }, 120_000);
 
   it('changes nothing else on the shop: every other listing is as it was', async () => {
     const hers = [
