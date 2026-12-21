@@ -16,7 +16,7 @@ import {
   type MarketplaceListingTable,
   type MarketplaceOperationTable,
 } from '@listora/db';
-import { listingIsReadOnly, REFUSED_CONTENT_ERROR } from '@listora/operations';
+import { listingIsReadOnly, mayBeOnMarketplace, REFUSED_CONTENT_ERROR } from '@listora/operations';
 import { listingSoldUnrecorded } from '@listora/sales';
 import { sql, type NotNull, type Selectable } from 'kysely';
 
@@ -261,29 +261,29 @@ export async function latestOperations(
 }
 
 /**
- * Whether the listing has an operation that may have reached the marketplace: canceled ones and
- * ones Listora refused before sending (`REFUSED_CONTENT_ERROR`) don't count.
+ * Whether the listing may be on its marketplace from a change Listora made or is making:
+ * canceled ones don't count, nor do failed ones that left nothing there for certain (one Listora
+ * refused before sending, `REFUSED_CONTENT_ERROR`, and one whose every send says the marketplace
+ * took nothing, `mayBeOnMarketplace`). A change still under way counts: it may reach it yet.
  */
-export async function hasSentOperations(
+export async function mayBeOnShop(
   db: DbExecutor,
   tenant: Tenant,
   listingId: string,
 ): Promise<boolean> {
-  const row = await db
+  const operations = await db
     .selectFrom('marketplace_operation')
-    .select('id')
+    .select(['id', 'account_id', 'status', 'error_code'])
     .where('account_id', '=', tenant.accountId)
     .where('listing_id', '=', listingId)
     .where('status', '<>', 'canceled')
-    .where((eb) =>
-      eb.or([
-        eb('status', '<>', 'failed'),
-        eb('error_code', 'is distinct from', REFUSED_CONTENT_ERROR),
-      ]),
-    )
-    .limit(1)
-    .executeTakeFirst();
-  return row !== undefined;
+    .execute();
+  for (const operation of operations) {
+    if (operation.status !== 'failed') return true;
+    if (operation.error_code === REFUSED_CONTENT_ERROR) continue;
+    if (await mayBeOnMarketplace(db, operation)) return true;
+  }
+  return false;
 }
 
 /**

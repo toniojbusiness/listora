@@ -5548,6 +5548,534 @@ extension Components {
                 case choices
             }
         }
+        /// A `KnownFailedPostFieldKey`, or a field added after this client was built. Clients show a
+        /// field they do not know by its `label` and `value`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostFieldKey`.
+        public struct FailedPostFieldKey: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldKey/value1`.
+            public var value1: Components.Schemas.KnownFailedPostFieldKey?
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldKey/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostFieldKey`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostFieldKey? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// A field of a shop's listing form. `detail` is one of a form's smaller pickers (Depop's body
+        /// fit, length, style), which its `label` names.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostFieldKey`.
+        @frozen public enum KnownFailedPostFieldKey: String, Codable, Hashable, Sendable, CaseIterable {
+            case photos = "photos"
+            case title = "title"
+            case description = "description"
+            case category = "category"
+            case size = "size"
+            case brand = "brand"
+            case condition = "condition"
+            case colors = "colors"
+            case material = "material"
+            case detail = "detail"
+            case originalPrice = "original_price"
+            case price = "price"
+        }
+        /// A `KnownFailedPostFieldState`, or a state added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostFieldState`.
+        public struct FailedPostFieldState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldState/value1`.
+            public var value1: Components.Schemas.KnownFailedPostFieldState?
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldState/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostFieldState`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostFieldState? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// What the failed try's record says of the field: `kept` (the shop's form showed it as
+        /// Listora filled it), `refused` (the shop marked it, emptied it, or kept changing it, or
+        /// Listora's own check refused it before anything was sent; `reason` says which), `unknown`
+        /// (nothing is recorded), or `changed` (the seller changed it since, so the next try sends a
+        /// value no try has sent yet). A client shows a state it does not know as `unknown`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostFieldState`.
+        @frozen public enum KnownFailedPostFieldState: String, Codable, Hashable, Sendable, CaseIterable {
+            case kept = "kept"
+            case refused = "refused"
+            case unknown = "unknown"
+            case changed = "changed"
+        }
+        /// A `KnownFailedPostEditor`, or an editor added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostEditor`.
+        public struct FailedPostEditor: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostEditor/value1`.
+            public var value1: Components.Schemas.KnownFailedPostEditor?
+            /// - Remark: Generated from `#/components/schemas/FailedPostEditor/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostEditor`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostEditor? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// The screen the seller already has that changes the field: `item` (the item's own details,
+        /// which every shop's listing of it follows), `listing` (this listing's own title,
+        /// description, price, and category for its shop), or `photos` (the item's photos). A client
+        /// that has no such screen, or does not know the value, shows the field without a way to
+        /// change it.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostEditor`.
+        @frozen public enum KnownFailedPostEditor: String, Codable, Hashable, Sendable, CaseIterable {
+            case item = "item"
+            case listing = "listing"
+            case photos = "photos"
+        }
+        /// A `KnownFailedPostTryAgain`, or a way added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostTryAgain`.
+        public struct FailedPostTryAgain: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostTryAgain/value1`.
+            public var value1: Components.Schemas.KnownFailedPostTryAgain?
+            /// - Remark: Generated from `#/components/schemas/FailedPostTryAgain/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostTryAgain`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostTryAgain? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// How trying again sends the listing: `retry` (`retryOperation` with the failed post's `id`),
+        /// `publish` (`publishListing`, for a listing Listora's own check refused), or `relist`
+        /// (`relistListing`, the same for a put back for sale). A client that does not know the
+        /// value offers no try.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostTryAgain`.
+        @frozen public enum KnownFailedPostTryAgain: String, Codable, Hashable, Sendable, CaseIterable {
+            case retry = "retry"
+            case publish = "publish"
+            case relist = "relist"
+        }
+        /// - Remark: Generated from `#/components/schemas/FailedPostPhoto`.
+        public struct FailedPostPhoto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostPhoto/id`.
+            public var id: Components.Schemas.Id
+            /// The listing image the shop gets.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostPhoto/url`.
+            public var url: Swift.String
+            /// Creates a new `FailedPostPhoto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - url: The listing image the shop gets.
+            public init(
+                id: Components.Schemas.Id,
+                url: Swift.String
+            ) {
+                self.id = id
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case url
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FailedPostField`.
+        public struct FailedPostField: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/key`.
+            public var key: Components.Schemas.FailedPostFieldKey
+            /// The field as the shop's form names it ("Category", "Colours").
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/label`.
+            public var label: Swift.String
+            /// What the next try puts in the field, as the form shows it ("Women > Jeans", "$24.00");
+            /// absent when Listora fills nothing there.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/value`.
+            public var value: Swift.String?
+            /// The photos in posting order, the cover first; only on the `photos` field.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/photos`.
+            public var photos: [Components.Schemas.FailedPostPhoto]?
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/state`.
+            public var state: Components.Schemas.FailedPostFieldState
+            /// Why it was refused, in one plain sentence; only with `refused`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/reason`.
+            public var reason: Swift.String?
+            /// Absent when the field cannot be changed now: the next try reads the shop first and
+            /// sends the listing as it was (`FailedPost.note` says so).
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/editor`.
+            public var editor: Components.Schemas.FailedPostEditor?
+            /// Said before the seller changes a field that is the item's own while the item has a
+            /// listing on another shop: what the change means there.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/alsoChanges`.
+            public var alsoChanges: Swift.String?
+            /// Creates a new `FailedPostField`.
+            ///
+            /// - Parameters:
+            ///   - key:
+            ///   - label: The field as the shop's form names it ("Category", "Colours").
+            ///   - value: What the next try puts in the field, as the form shows it ("Women > Jeans", "$24.00");
+            ///   - photos: The photos in posting order, the cover first; only on the `photos` field.
+            ///   - state:
+            ///   - reason: Why it was refused, in one plain sentence; only with `refused`.
+            ///   - editor: Absent when the field cannot be changed now: the next try reads the shop first and
+            ///   - alsoChanges: Said before the seller changes a field that is the item's own while the item has a
+            public init(
+                key: Components.Schemas.FailedPostFieldKey,
+                label: Swift.String,
+                value: Swift.String? = nil,
+                photos: [Components.Schemas.FailedPostPhoto]? = nil,
+                state: Components.Schemas.FailedPostFieldState,
+                reason: Swift.String? = nil,
+                editor: Components.Schemas.FailedPostEditor? = nil,
+                alsoChanges: Swift.String? = nil
+            ) {
+                self.key = key
+                self.label = label
+                self.value = value
+                self.photos = photos
+                self.state = state
+                self.reason = reason
+                self.editor = editor
+                self.alsoChanges = alsoChanges
+            }
+            public enum CodingKeys: String, CodingKey {
+                case key
+                case label
+                case value
+                case photos
+                case state
+                case reason
+                case editor
+                case alsoChanges
+            }
+        }
+        /// The item a listing that did not go through is of.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostItem`.
+        public struct FailedPostItem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/id`.
+            public var id: Components.Schemas.Id
+            /// The code the seller knows the item by.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/sku`.
+            public var sku: Components.Schemas.Sku
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/title`.
+            public var title: Swift.String?
+            /// The item's cover photo, small; absent until a photo is processed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/thumbnailUrl`.
+            public var thumbnailUrl: Swift.String?
+            /// Creates a new `FailedPostItem`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - sku: The code the seller knows the item by.
+            ///   - title:
+            ///   - thumbnailUrl: The item's cover photo, small; absent until a photo is processed.
+            public init(
+                id: Components.Schemas.Id,
+                sku: Components.Schemas.Sku,
+                title: Swift.String? = nil,
+                thumbnailUrl: Swift.String? = nil
+            ) {
+                self.id = id
+                self.sku = sku
+                self.title = title
+                self.thumbnailUrl = thumbnailUrl
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case sku
+                case title
+                case thumbnailUrl
+            }
+        }
+        /// A listing whose newest change, a listing or a put back for sale, failed. `id` is that
+        /// change's operation id; a later try that fails again keeps the id and moves `failedAt`, so
+        /// `id` with `failedAt` tells one failure from the next.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPost`.
+        public struct FailedPost: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPost/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/FailedPost/listingId`.
+            public var listingId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/FailedPost/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// The shop's own name ("Depop").
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/shopName`.
+            public var shopName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FailedPost/item`.
+            public var item: Components.Schemas.FailedPostItem
+            /// - Remark: Generated from `#/components/schemas/FailedPost/failedAt`.
+            public var failedAt: Components.Schemas.Timestamp
+            /// What happened, in a few words ("Couldn't list it on Depop").
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/title`.
+            public var title: Swift.String
+            /// The failure's sentence, the one the listing's row shows.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/message`.
+            public var message: Swift.String
+            /// Present when the fields cannot be changed now, saying why and what trying again does.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/note`.
+            public var note: Swift.String?
+            /// Whether a change the seller saves now is what the next try sends. False when an
+            /// earlier try may have reached the shop: the next try then reads the shop first and
+            /// sends the listing as it was.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/canChange`.
+            public var canChange: Swift.Bool
+            /// Absent when it cannot be tried again (its shop is read only).
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/tryAgain`.
+            public var tryAgain: Components.Schemas.FailedPostTryAgain?
+            /// - Remark: Generated from `#/components/schemas/FailedPost/fields`.
+            public var fields: [Components.Schemas.FailedPostField]
+            /// Creates a new `FailedPost`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - listingId:
+            ///   - marketplace:
+            ///   - shopName: The shop's own name ("Depop").
+            ///   - item:
+            ///   - failedAt:
+            ///   - title: What happened, in a few words ("Couldn't list it on Depop").
+            ///   - message: The failure's sentence, the one the listing's row shows.
+            ///   - note: Present when the fields cannot be changed now, saying why and what trying again does.
+            ///   - canChange: Whether a change the seller saves now is what the next try sends. False when an
+            ///   - tryAgain: Absent when it cannot be tried again (its shop is read only).
+            ///   - fields:
+            public init(
+                id: Components.Schemas.Id,
+                listingId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                shopName: Swift.String,
+                item: Components.Schemas.FailedPostItem,
+                failedAt: Components.Schemas.Timestamp,
+                title: Swift.String,
+                message: Swift.String,
+                note: Swift.String? = nil,
+                canChange: Swift.Bool,
+                tryAgain: Components.Schemas.FailedPostTryAgain? = nil,
+                fields: [Components.Schemas.FailedPostField]
+            ) {
+                self.id = id
+                self.listingId = listingId
+                self.marketplace = marketplace
+                self.shopName = shopName
+                self.item = item
+                self.failedAt = failedAt
+                self.title = title
+                self.message = message
+                self.note = note
+                self.canChange = canChange
+                self.tryAgain = tryAgain
+                self.fields = fields
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case listingId
+                case marketplace
+                case shopName
+                case item
+                case failedAt
+                case title
+                case message
+                case note
+                case canChange
+                case tryAgain
+                case fields
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FailedPostPage`.
+        public struct FailedPostPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostPage/data`.
+            public var data: [Components.Schemas.FailedPost]
+            /// Present when there are more results.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `FailedPostPage`.
+            ///
+            /// - Parameters:
+            ///   - data:
+            ///   - nextCursor: Present when there are more results.
+            public init(
+                data: [Components.Schemas.FailedPost],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.data = data
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+                case nextCursor
+            }
+        }
         /// A `KnownOperationKind`, or a kind added after this client was built. Clients describe
         /// an unknown kind generically using the operation's `statusDisplay`.
         ///

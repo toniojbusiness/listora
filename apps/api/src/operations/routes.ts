@@ -13,8 +13,10 @@ import {
 import type { OperationStatus } from '@listora/db';
 import type { FastifyInstance } from 'fastify';
 
-import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
+import { contractRoute } from '../contract/routes.ts';
 import { ApiError, notFound } from '../errors.ts';
+import type { ApiRouteContext } from '../features.ts';
+import { currentListingContent } from '../listings/actions.ts';
 import { decodeCursor, DEFAULT_PAGE_SIZE, encodeCursor } from '../pagination.ts';
 import type { Tenant } from '../tenancy.ts';
 import { findOperation, listEventRows, listOperationRows } from './repository.ts';
@@ -25,9 +27,10 @@ import { eventView, operationView } from './views.ts';
  * `getOperation`, `listOperationEvents`, and the Retry, Try now, and Cancel actions, which go
  * through the operation engine's own commands so its rules (fresh attempts that read back first;
  * only a waiting attempt moved to now; never cancel what may have been sent) hold for every
- * client.
+ * client. The engine asks the API for a failed listing's content as it is now, which only the
+ * API can build (the item, its photos' addresses, the listing's own text).
  */
-export function registerOperationRoutes(app: FastifyInstance, deps: RouteDependencies): void {
+export function registerOperationRoutes(app: FastifyInstance, deps: ApiRouteContext): void {
   contractRoute(app, deps, 'listOperations', async ({ tenant, db, query }) => {
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const rows = await listOperationRows(db, tenant, {
@@ -75,7 +78,19 @@ export function registerOperationRoutes(app: FastifyInstance, deps: RouteDepende
 
   contractRoute(app, deps, 'retryOperation', async ({ tenant, db, params }) => {
     const operation = await engineCommand(() =>
-      retryOperation(db, target(tenant, params.operationId)),
+      retryOperation(db, target(tenant, params.operationId), {
+        // A failed listing that left nothing on the shop goes again as the item and the listing
+        // are now, so what she corrected after the failure is what the shop gets
+        // (docs/features/failed-posts.md).
+        currentContent: (trx, failed) =>
+          currentListingContent(
+            trx,
+            tenant,
+            failed.listing_id,
+            failed.kind === 'relist' ? 'put back for sale' : 'listed',
+            deps,
+          ),
+      }),
     );
     const row = await findOperation(db, tenant, operation.id);
     if (!row) throw notFound('Change');

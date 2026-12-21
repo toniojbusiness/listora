@@ -15,6 +15,7 @@ import {
   type PhoneWait,
 } from '@listora/operations';
 
+import { failureSentence } from '../failed-posts/words.ts';
 import type { OperationRow } from '../listings/repository.ts';
 
 /** Attempts the worker gives an operation (its policy keeps the count whatever its delays). */
@@ -59,7 +60,15 @@ export function operationView(
   /** Its step waits for the seller's iPhone, or the phone runs it now (phone-execution.md). */
   phoneWait?: PhoneWait | null,
 ): Operation {
-  const error = operationError(op.status, op.kind, op.error_code, op.error_message);
+  // The failure's sentence as the listing's row shows it (failed-posts/words.ts).
+  const message = failureSentence({
+    marketplace: listing.marketplace,
+    kind: op.kind,
+    status: op.status,
+    errorCode: op.error_code,
+    errorMessage: op.error_message,
+  });
+  const error = operationError(op.status, op.kind, op.error_code, message);
   const verification = operationVerification(op);
   const settled = (SETTLED_STATUSES as readonly string[]).includes(op.status);
   return {
@@ -75,7 +84,7 @@ export function operationView(
         kind: op.kind,
         status: op.status,
         attempts: op.attempts,
-        errorMessage: op.error_message,
+        errorMessage: message,
         errorCode: op.error_code,
         successEvidence: op.success_evidence,
         phoneWait: phoneWait ?? null,

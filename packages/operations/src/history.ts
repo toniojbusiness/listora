@@ -42,6 +42,30 @@ export async function mayHaveSentBefore(
   executor: DbExecutor,
   op: Pick<OperationRow, 'account_id' | 'id'>,
 ): Promise<boolean> {
+  return anySendMayHaveChanged(executor, op, (detail) => changedNothing(detail, false));
+}
+
+/**
+ * Whether the listing may be on the marketplace from an earlier send of the operation, for a
+ * retry that would send the listing as the seller has it now (`retryOperation`). It is
+ * `mayHaveSentBefore`, except that a send whose script itself answered "not yet" changed nothing
+ * either: the marketplace took nothing and the script saw it (Depop marked the form at Post and
+ * stayed on it, `form_not_ready`). The step that follows such a send still reads the listing
+ * back first (`mayHaveSentBefore`): a look that costs little. What is sent after it is another
+ * matter, since the listing as it was first queued may be the very thing the seller corrected.
+ */
+export async function mayBeOnMarketplace(
+  executor: DbExecutor,
+  op: Pick<OperationRow, 'account_id' | 'id'>,
+): Promise<boolean> {
+  return anySendMayHaveChanged(executor, op, (detail) => changedNothing(detail, true));
+}
+
+async function anySendMayHaveChanged(
+  executor: DbExecutor,
+  op: Pick<OperationRow, 'account_id' | 'id'>,
+  changedNothing: (detail: JsonObject) => boolean,
+): Promise<boolean> {
   const events = await executor
     .selectFrom('operation_event')
     .select(['from_status', 'to_status', 'detail'])
@@ -65,15 +89,18 @@ export async function mayHaveSentBefore(
   return sending;
 }
 
-/** Whether a send step's recorded result shows it changed nothing on the marketplace. */
-function changedNothing(detail: JsonObject): boolean {
+/**
+ * Whether a send step's recorded result shows it changed nothing on the marketplace. With
+ * `trustNotYet`, a script's own "not yet" (`excerpt.result`) counts as that too.
+ */
+function changedNothing(detail: JsonObject, trustNotYet: boolean): boolean {
   if (detail['step'] !== 'send') return false;
   // A send to several listings (an end of a pending and a verified id) records each one's.
   const targets = detail['targets'];
   if (Array.isArray(targets)) {
     return targets.every((target) => {
       const each = objectOf(target);
-      return each !== undefined && changedNothing(each);
+      return each !== undefined && changedNothing(each, trustNotYet);
     });
   }
   if (detail['sent'] === false) return true;
@@ -86,9 +113,11 @@ function changedNothing(detail: JsonObject): boolean {
   if (type === 'rejected') return true;
   if (type !== 'transient') return false;
   const code = outcome['code'];
+  const excerpt = objectOf(detail['excerpt']);
   return (
     (typeof code === 'string' && NEVER_OPENED_CODES.includes(code)) ||
-    objectOf(detail['excerpt'])?.['mutated'] === false
+    excerpt?.['mutated'] === false ||
+    (trustNotYet && excerpt?.['result'] === 'not_yet')
   );
 }
 
