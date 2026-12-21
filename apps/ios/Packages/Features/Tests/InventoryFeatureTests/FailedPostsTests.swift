@@ -10,6 +10,12 @@ import Testing
 @MainActor
 @Suite("Failed listings")
 struct FailedPostsTests {
+    /// Another sheet over the app, up until it is closed.
+    @MainActor
+    private final class OtherSheet {
+        var isUp = true
+    }
+
     private func following(_ service: FakeInventoryService) -> FailedPostsModel {
         FailedPostsModel(service: service, isSignedIn: { true })
     }
@@ -64,8 +70,8 @@ struct FailedPostsTests {
     func `waits while another sheet is up, and never stacks a second one over the first`() async {
         let service = FakeInventoryService()
         let model = following(service)
-        var somethingIsUp = true
-        model.canPresent = { !somethingIsUp }
+        let other = OtherSheet()
+        model.canPresent = { !other.isUp }
         await model.check()
         service.failedPostList = [Fixtures.failedPost(1)]
         await model.check()
@@ -73,7 +79,7 @@ struct FailedPostsTests {
 
         // Another fails meanwhile; once the other sheet is closed, both open as one list.
         service.failedPostList = [Fixtures.failedPost(2), Fixtures.failedPost(1)]
-        somethingIsUp = false
+        other.isUp = false
         await model.check()
         #expect(model.presentation?.posts.map(\.item.sku) == ["CL-1", "CL-2"])
 
@@ -91,14 +97,14 @@ struct FailedPostsTests {
     func `drops a waiting failure that was tried again meanwhile, and keeps what it knows when a read fails`() async {
         let service = FakeInventoryService()
         let model = following(service)
-        var somethingIsUp = true
-        model.canPresent = { !somethingIsUp }
+        let other = OtherSheet()
+        model.canPresent = { !other.isUp }
         await model.check()
         service.failedPostList = [Fixtures.failedPost(1)]
         await model.check()
         // She tapped Retry on the item's screen: it is no longer a failed listing.
         service.failedPostList = []
-        somethingIsUp = false
+        other.isUp = false
         await model.check()
         #expect(model.presentation == nil)
 

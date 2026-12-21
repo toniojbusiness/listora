@@ -206,7 +206,7 @@ struct FailedPostItemHeader: View {
 
 /// One field of the shop's form: its name, what the shop gets, what the failed try's record
 /// says of it, and the way to change it when it is hers.
-private struct FailedPostFieldCard: View {
+struct FailedPostFieldCard: View {
     let field: FailedPostField
     let shopName: String
     let index: Int

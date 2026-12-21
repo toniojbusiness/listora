@@ -100,7 +100,7 @@ struct FailedPostsSheet: View {
 }
 
 /// One failed listing in the short list: its item, and the failure's sentence.
-private struct FailedPostRow: View {
+struct FailedPostRow: View {
     let post: FailedPost
     let showsShop: Bool
 
