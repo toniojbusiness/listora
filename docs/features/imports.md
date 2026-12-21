@@ -516,10 +516,20 @@ half the words ties nothing by itself, since a seller's listings often share tha
 only ever asks. What settles a new shop listing with no question stays the very words of
 exactly one held listing.
 
+**One copy only.** A held listing is one listing on the shop, so the left-over held listing is
+asked about for one copy: of the shop's listings that the rule above would ask about it, the
+one that came into Listora nearest her confirming. Measured on the same shop (2026-12-21,
+`import-ties`): a garment she listed on the shop two and a half days later shared half the
+words and came in within the week, and was asked about the same held listing as the copy
+that had come in within the hour. A later one is asked only once she has said the nearer one
+is a different item; two that came in equally near are not asked. A question that was already
+open stays until she answers it: nothing is closed or rewritten.
+
 Tests: `apply.int.test.ts` ("recognises a listing Listora holds without its id on the shop",
 "her sequence: a shop listing that shows the code its held listing went up under", "asks her
 about a second copy that was already made of a held listing", "asks about a second copy she
-reworded on the shop only when one held listing is left over")
+reworded on the shop only when one held listing is left over", "a held listing that is left
+over is asked about for one copy only")
 and, through the phone runtime on the fake Depop,
 `apps/worker/src/one-garment-shops.int.test.ts` ("recognises a Depop listing Listora holds
 without its id on the shop"), both with her items and clients compared whole.
