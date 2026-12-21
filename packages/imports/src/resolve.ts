@@ -46,6 +46,7 @@ import {
   settle,
 } from './apply.ts';
 import { answerDoubleQuestion } from './doubles.ts';
+import { withdrawPostNotUp } from './posts-not-up.ts';
 import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import { listedListing } from './read-entry.ts';
 
@@ -201,13 +202,18 @@ export async function answerImportQuestion(
             await settle(trx, entry, 'already_listed', { itemId: item.id, listingId: live.id });
             return;
           }
-          if (await listingNotShown(trx, entry, live.id)) {
-            throw new AnswerRefusedError(
-              'listed_there',
-              `Listora is still checking whether that item's earlier ${name} listing is gone. Tap Sync now in a few minutes, then answer again.`,
-            );
+          // The record it has there is of a post that did not go up (posts-not-up.ts): it
+          // has no listing there, and she says this is the one she posted herself. The post is
+          // withdrawn and its record closed, and this listing becomes the item's below.
+          if (!(await withdrawPostNotUp(trx, entry.account_id, entry.marketplace, item.id))) {
+            if (await listingNotShown(trx, entry, live.id)) {
+              throw new AnswerRefusedError(
+                'listed_there',
+                `Listora is still checking whether that item's earlier ${name} listing is gone. Tap Sync now in a few minutes, then answer again.`,
+              );
+            }
+            throw listedThere;
           }
-          throw listedThere;
         }
         const listingId = await insertListing(trx, entry, listing, item.id, 'seller');
         if (listingId === null) throw listedThere;

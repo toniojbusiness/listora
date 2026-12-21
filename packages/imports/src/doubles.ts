@@ -71,6 +71,7 @@ import { AnswerRefusedError, type ImportAnswer } from './answers.ts';
 import { lockAccount, recount } from './apply.ts';
 import { listingClientCode } from './client-code.ts';
 import { openDoubleCandidates, type DoubleCandidate } from './double-pairs.ts';
+import { withdrawPostNotUp } from './posts-not-up.ts';
 import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import { candidateCode, matchListing, type MatchCandidate } from './match.ts';
 
@@ -972,6 +973,11 @@ async function joinSecondCopy(
         ),
       )
       .execute();
+  }
+  // Or the first item's record there is of a post that did not go up (posts-not-up.ts): the
+  // post is withdrawn and its record closed, for the same reason.
+  for (const marketplace of new Set(live.map((listing) => listing.marketplace))) {
+    await withdrawPostNotUp(trx, accountId, marketplace, firstId);
   }
   if (live.length > 0) {
     // An item has one live listing per marketplace.

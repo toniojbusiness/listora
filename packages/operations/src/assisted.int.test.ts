@@ -20,7 +20,12 @@ import {
 } from '@listora/marketplaces';
 import { contentWith, sampleListingContent } from '@listora/marketplaces/testing';
 
-import { confirmOperationByUser, dismissOperationByUser, retryOperation } from './commands.ts';
+import {
+  confirmOperationByUser,
+  dismissOperationByUser,
+  retryOperation,
+  withdrawOperation,
+} from './commands.ts';
 import { describeListingStatus } from './status-display.ts';
 import {
   createEngineHarness,
@@ -215,6 +220,52 @@ describe('assisted operations and connection-aware capabilities (real Postgres)'
     });
     const tasks = await tasksOf(op.id);
     expect(tasks.map((task) => task.status).sort()).toEqual(['dismissed', 'open']);
+    expect(poshmark.reads).toBe(0);
+  });
+
+  it('withdraws a step that waits for the user, or that failed, for good: no task stays open, nothing runs, and Retry is refused', async () => {
+    const poshmark = new TemptingPoshmark();
+    await startWith({ poshmark });
+    const target = (op: OperationRow) => ({ accountId: harness.accountId, operationId: op.id });
+    const withdraw = (op: OperationRow) =>
+      withdrawOperation(harness.db, { ...target(op), reason: 'posted_by_seller' });
+    const listing = await activePoshmarkListing();
+
+    // One that waits for her.
+    const waiting = await harness.enqueue(listing, 'end', { status: 'ended' });
+    await harness.waitForStatus(waiting.id, SETTLED);
+    await withdraw(waiting);
+    expect(await harness.operation(waiting.id)).toMatchObject({ status: 'canceled' });
+    expect(await tasksOf(waiting.id)).toEqual([expect.objectContaining({ status: 'dismissed' })]);
+
+    // One that failed: she dismissed its task.
+    const failed = await harness.enqueue(listing, 'end', { status: 'ended' });
+    await harness.waitForStatus(failed.id, SETTLED);
+    await dismissOperationByUser(harness.db, target(failed));
+    await withdraw(failed);
+    expect(await harness.operation(failed.id)).toMatchObject({
+      status: 'canceled',
+      next_attempt_at: null,
+    });
+    // It was queued and canceled in one step: no attempt ran, and no new task was opened.
+    const events = await harness.db
+      .selectFrom('operation_event')
+      .select(['from_status', 'to_status', 'detail'])
+      .where('operation_id', '=', failed.id)
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute();
+    expect(events.slice(-2)).toEqual([
+      expect.objectContaining({
+        from_status: 'failed',
+        to_status: 'queued',
+        detail: expect.objectContaining({ action: 'withdraw', reason: 'posted_by_seller' }),
+      }),
+      expect.objectContaining({ from_status: 'queued', to_status: 'canceled' }),
+    ]);
+    expect((await tasksOf(failed.id)).map((task) => task.status)).toEqual(['dismissed']);
+    await expect(retryOperation(harness.db, target(failed))).rejects.toThrow(/canceled/);
+    expect(await harness.listing(listing.id)).toMatchObject({ status: 'active' });
     expect(poshmark.reads).toBe(0);
   });
 

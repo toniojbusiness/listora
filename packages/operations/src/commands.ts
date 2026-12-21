@@ -337,6 +337,30 @@ export async function cancelOperation(
   });
 }
 
+/**
+ * Withdraws an operation that did not go through and is no longer wanted, so that it can
+ * never be retried: a post that failed, or waits for the user, when the seller posted the
+ * garment herself and the shop's own listing became the item's (posts-not-up.ts in
+ * @listora/imports). A failed operation can only be queued (state-machine.ts), so it is queued
+ * and canceled in one step: no attempt runs in between, and its job goes with it. Refused,
+ * like a cancel, while a step is running or being verified.
+ */
+export async function withdrawOperation(
+  executor: DbExecutor,
+  target: OperationTarget & { reason: string },
+): Promise<OperationRow> {
+  return inTransaction(executor, async (trx) => {
+    const op = await lockOperation(trx, target);
+    const detail = { action: 'withdraw', reason: target.reason };
+    const waiting =
+      op.status === 'failed' ? await transitionOperation(trx, op, { to: 'queued' }, detail) : op;
+    const canceled = await transitionOperation(trx, waiting, { to: 'canceled' }, detail);
+    await removeOperationJob(trx, op.id);
+    await dismissOpenTasks(trx, op);
+    return canceled;
+  });
+}
+
 /** Edits and refreshes: what they change no longer matters once the listing is delisted. */
 const EDIT_KINDS = ['revise', 'price', 'refresh'] as const satisfies readonly OperationKind[];
 /** Publishes: they put a listing on the marketplace. */
