@@ -36,7 +36,7 @@ import {
   OperationNotFoundError,
   SupersededOperationError,
 } from './errors.ts';
-import { wasSentThroughApi } from './history.ts';
+import { mayBeOnMarketplace, wasSentThroughApi } from './history.ts';
 import { syncItemListedStatus } from './item-status.ts';
 import { removeOperationJob, scheduleOperationJob } from './jobs.ts';
 import { createdAfter } from './ordering.ts';
@@ -224,16 +224,7 @@ function operationIntent(input: NewOperation): {
     if (content === undefined) {
       throw new InvalidOperationError(`A ${kind} operation needs the listing content`);
     }
-    let parsed: ListingContent;
-    try {
-      parsed = parseListingContent(content);
-    } catch (error) {
-      throw new InvalidOperationError(error instanceof Error ? error.message : String(error));
-    }
-    return {
-      desired: validateDesiredState(kind, desiredStateForContent(kind, parsed)),
-      content: parsed,
-    };
+    return contentIntent(kind, content);
   }
   const desired: unknown = 'desired' in input ? input.desired : undefined;
   if (kind === 'refresh' && content !== undefined) {
@@ -253,9 +244,40 @@ function operationIntent(input: NewOperation): {
   return { desired: validateDesiredState(kind, desired), content: null };
 }
 
+/** What a create, revise, or relist sends and what its read-back must show, from its content. */
+function contentIntent(
+  kind: ContentKind,
+  content: unknown,
+): { desired: DesiredListingState; content: ListingContent } {
+  let parsed: ListingContent;
+  try {
+    parsed = parseListingContent(content);
+  } catch (error) {
+    throw new InvalidOperationError(error instanceof Error ? error.message : String(error));
+  }
+  return {
+    desired: validateDesiredState(kind, desiredStateForContent(kind, parsed)),
+    content: parsed,
+  };
+}
+
 export interface OperationTarget {
   accountId: string;
   operationId: string;
+}
+
+/** The kinds that put a listing on a marketplace: what a seller knows as listing an item. */
+const POST_KINDS: readonly OperationKind[] = ['create', 'relist'];
+
+export interface RetryOptions {
+  /**
+   * The listing content as the item and the listing are now, built by the caller that holds
+   * them (the API). Asked for only when the operation is a failed listing or relist whose every
+   * send is known to have left nothing on the marketplace (`mayBeOnMarketplace`), so a
+   * correction the seller saved after the failure is what the retry sends. `null` keeps what
+   * the operation was queued with, as does leaving this out.
+   */
+  currentContent?: (trx: DbTransaction, op: OperationRow) => Promise<ListingContent | null>;
 }
 
 /**
@@ -267,6 +289,7 @@ export interface OperationTarget {
 export async function retryOperation(
   executor: DbExecutor,
   target: OperationTarget,
+  options: RetryOptions = {},
 ): Promise<OperationRow> {
   return inTransaction(executor, async (trx) => {
     const op = await lockOperation(trx, target);
@@ -286,8 +309,41 @@ export async function retryOperation(
       .limit(1)
       .executeTakeFirst();
     if (newer !== undefined) throw new SupersededOperationError(op.id);
-    return transitionOperation(trx, op, { to: 'queued' }, { action: 'retry' });
+    const current = await currentContentFor(trx, op, options);
+    return transitionOperation(
+      trx,
+      op,
+      current === null
+        ? { to: 'queued' }
+        : {
+            to: 'queued',
+            // The listing as it is now, not as it was first queued; its history says so.
+            resend: {
+              content: listingContentToJson(current.content),
+              desired: desiredStateToJson(current.desired),
+            },
+          },
+      { action: 'retry' },
+    );
   });
+}
+
+/**
+ * What a retry sends instead of the content the operation was queued with, or `null` to keep
+ * that: only a failed listing or relist that is on no marketplace for certain takes the listing
+ * as it is now (`RetryOptions.currentContent`). Any other retry may meet a copy an earlier send
+ * left there, which its read-back must compare with what was sent.
+ */
+async function currentContentFor(
+  trx: DbTransaction,
+  op: OperationRow,
+  options: RetryOptions,
+): Promise<{ desired: DesiredListingState; content: ListingContent } | null> {
+  if (options.currentContent === undefined) return null;
+  if (!POST_KINDS.includes(op.kind) || !isContentKind(op.kind)) return null;
+  if (await mayBeOnMarketplace(trx, op)) return null;
+  const content = await options.currentContent(trx, op);
+  return content === null ? null : contentIntent(op.kind, content);
 }
 
 /**

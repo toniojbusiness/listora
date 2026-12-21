@@ -9,7 +9,8 @@ export {
   tryOperationNow,
   withdrawOperation,
 } from './commands.ts';
-export type { EnqueueResult, NewOperation, OperationTarget } from './commands.ts';
+export type { EnqueueResult, NewOperation, OperationTarget, RetryOptions } from './commands.ts';
+export { mayBeOnMarketplace, operationsMaybeOnMarketplace } from './history.ts';
 export { validateDesiredState } from './desired.ts';
 export {
   ConcurrentOperationChangeError,

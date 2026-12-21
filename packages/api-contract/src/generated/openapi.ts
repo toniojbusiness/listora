@@ -1017,7 +1017,9 @@ export interface paths {
          * Replace a draft listing's variant
          * @description Only for `draft` listings; it changes nothing on the marketplace. A live listing is
          *     changed with `reviseListing` or `changeListingPrice` (`409 invalid_state_transition`
-         *     otherwise).
+         *     otherwise). A draft whose listing failed stays changeable while every try is known to
+         *     have left nothing on the shop (`FailedPost.canChange`), and the next try sends the
+         *     change; one that may have reached the shop is refused like a live listing.
          */
         put: operations["replaceListingDraft"];
         post?: never;
@@ -1166,6 +1168,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/failed-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The listings that did not go through, each with its form as the shop got it
+         * @description Each listing whose newest change is a listing or a put back for sale that failed, on an
+         *     item that can still be listed, newest first. Each one carries the sentence the seller
+         *     already reads, how trying again sends it (`tryAgain`), and the shop's own form: every
+         *     field Listora fills there, in the form's order with the refused ones first, its value as
+         *     the next try sends it, and whether the shop kept it, refused it, or it is not known
+         *     (docs/features/failed-posts.md). Reading changes nothing. Filters combine with AND.
+         */
+        get: operations["listFailedPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/operations": {
         parameters: {
             query?: never;
@@ -1243,6 +1270,10 @@ export interface paths {
          * @description Only for `failed` operations. Queues the same operation again with a fresh set of
          *     attempts; its history keeps the failure. Its first step reads the listing back before
          *     sending anything, because an earlier attempt may have been applied.
+         *     A failed listing or put back for sale whose every try is known to have left nothing on
+         *     the shop is sent as the item and the listing are now, so a correction the seller saved
+         *     after the failure is what the shop gets; `422 validation_failed` when the shop's rules
+         *     refuse it as it is now. Any other retry sends what the operation was queued with.
          *     `409 invalid_state_transition` when the operation has not failed, or when a newer
          *     operation on the listing exists (retrying would undo it).
          */
@@ -5850,6 +5881,128 @@ export interface components {
             suggested?: components["schemas"]["MarketplaceCategory"];
             likely: components["schemas"]["MarketplaceCategory"][];
             choices: components["schemas"]["MarketplaceCategory"][];
+        };
+        /**
+         * @description A `KnownFailedPostFieldKey`, or a field added after this client was built. Clients show a
+         *     field they do not know by its `label` and `value`.
+         */
+        FailedPostFieldKey: components["schemas"]["KnownFailedPostFieldKey"];
+        /**
+         * @description A field of a shop's listing form. `detail` is one of a form's smaller pickers (Depop's body
+         *     fit, length, style), which its `label` names.
+         * @enum {string}
+         */
+        KnownFailedPostFieldKey: "photos" | "title" | "description" | "category" | "size" | "brand" | "condition" | "colors" | "material" | "detail" | "original_price" | "price";
+        /** @description A `KnownFailedPostFieldState`, or a state added after this client was built. */
+        FailedPostFieldState: components["schemas"]["KnownFailedPostFieldState"];
+        /**
+         * @description What the failed try's record says of the field: `kept` (the shop's form showed it as
+         *     Listora filled it), `refused` (the shop marked it, emptied it, or kept changing it, or
+         *     Listora's own check refused it before anything was sent; `reason` says which), `unknown`
+         *     (nothing is recorded), or `changed` (the seller changed it since, so the next try sends a
+         *     value no try has sent yet). A client shows a state it does not know as `unknown`.
+         * @enum {string}
+         */
+        KnownFailedPostFieldState: "kept" | "refused" | "unknown" | "changed";
+        /** @description A `KnownFailedPostEditor`, or an editor added after this client was built. */
+        FailedPostEditor: components["schemas"]["KnownFailedPostEditor"];
+        /**
+         * @description The screen the seller already has that changes the field: `item` (the item's own details,
+         *     which every shop's listing of it follows), `listing` (this listing's own title,
+         *     description, price, and category for its shop), or `photos` (the item's photos). A client
+         *     that has no such screen, or does not know the value, shows the field without a way to
+         *     change it.
+         * @enum {string}
+         */
+        KnownFailedPostEditor: "item" | "listing" | "photos";
+        /** @description A `KnownFailedPostTryAgain`, or a way added after this client was built. */
+        FailedPostTryAgain: components["schemas"]["KnownFailedPostTryAgain"];
+        /**
+         * @description How trying again sends the listing: `retry` (`retryOperation` with the failed post's `id`),
+         *     `publish` (`publishListing`, for a listing Listora's own check refused), or `relist`
+         *     (`relistListing`, the same for a put back for sale). A client that does not know the
+         *     value offers no try.
+         * @enum {string}
+         */
+        KnownFailedPostTryAgain: "retry" | "publish" | "relist";
+        FailedPostPhoto: {
+            id: components["schemas"]["Id"];
+            /**
+             * Format: uri
+             * @description The listing image the shop gets.
+             */
+            url: string;
+        };
+        FailedPostField: {
+            key: components["schemas"]["FailedPostFieldKey"];
+            /** @description The field as the shop's form names it ("Category", "Colours"). */
+            label: string;
+            /**
+             * @description What the next try puts in the field, as the form shows it ("Women > Jeans", "$24.00");
+             *     absent when Listora fills nothing there.
+             */
+            value?: string;
+            /** @description The photos in posting order, the cover first; only on the `photos` field. */
+            photos?: components["schemas"]["FailedPostPhoto"][];
+            state: components["schemas"]["FailedPostFieldState"];
+            /** @description Why it was refused, in one plain sentence; only with `refused`. */
+            reason?: string;
+            /**
+             * @description Absent when the field cannot be changed now: the next try reads the shop first and
+             *     sends the listing as it was (`FailedPost.note` says so).
+             */
+            editor?: components["schemas"]["FailedPostEditor"];
+            /**
+             * @description Said before the seller changes a field that is the item's own while the item has a
+             *     listing on another shop: what the change means there.
+             */
+            alsoChanges?: string;
+        };
+        /** @description The item a listing that did not go through is of. */
+        FailedPostItem: {
+            id: components["schemas"]["Id"];
+            /** @description The code the seller knows the item by. */
+            sku: components["schemas"]["Sku"];
+            title?: string;
+            /**
+             * Format: uri
+             * @description The item's cover photo, small; absent until a photo is processed.
+             */
+            thumbnailUrl?: string;
+        };
+        /**
+         * @description A listing whose newest change, a listing or a put back for sale, failed. `id` is that
+         *     change's operation id; a later try that fails again keeps the id and moves `failedAt`, so
+         *     `id` with `failedAt` tells one failure from the next.
+         */
+        FailedPost: {
+            id: components["schemas"]["Id"];
+            listingId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            /** @description The shop's own name ("Depop"). */
+            shopName: string;
+            item: components["schemas"]["FailedPostItem"];
+            failedAt: components["schemas"]["Timestamp"];
+            /** @description What happened, in a few words ("Couldn't list it on Depop"). */
+            title: string;
+            /** @description The failure's sentence, the one the listing's row shows. */
+            message: string;
+            /** @description Present when the fields cannot be changed now, saying why and what trying again does. */
+            note?: string;
+            /**
+             * @description Whether a change the seller saves now is what the next try sends. False when an
+             *     earlier try may have reached the shop: the next try then reads the shop first and
+             *     sends the listing as it was.
+             */
+            canChange: boolean;
+            /** @description Absent when it cannot be tried again (its shop is read only). */
+            tryAgain?: components["schemas"]["FailedPostTryAgain"];
+            fields: components["schemas"]["FailedPostField"][];
+        };
+        FailedPostPage: {
+            data: components["schemas"]["FailedPost"][];
+            /** @description Present when there are more results. */
+            nextCursor?: string;
         };
         /**
          * @description A `KnownOperationKind`, or a kind added after this client was built. Clients describe
@@ -11504,6 +11657,19 @@ export type ListingPage = components['schemas']['ListingPage'];
 export type ListingOperationAccepted = components['schemas']['ListingOperationAccepted'];
 export type MarketplaceCategory = components['schemas']['MarketplaceCategory'];
 export type MarketplaceCategories = components['schemas']['MarketplaceCategories'];
+export type FailedPostFieldKey = components['schemas']['FailedPostFieldKey'];
+export type KnownFailedPostFieldKey = components['schemas']['KnownFailedPostFieldKey'];
+export type FailedPostFieldState = components['schemas']['FailedPostFieldState'];
+export type KnownFailedPostFieldState = components['schemas']['KnownFailedPostFieldState'];
+export type FailedPostEditor = components['schemas']['FailedPostEditor'];
+export type KnownFailedPostEditor = components['schemas']['KnownFailedPostEditor'];
+export type FailedPostTryAgain = components['schemas']['FailedPostTryAgain'];
+export type KnownFailedPostTryAgain = components['schemas']['KnownFailedPostTryAgain'];
+export type FailedPostPhoto = components['schemas']['FailedPostPhoto'];
+export type FailedPostField = components['schemas']['FailedPostField'];
+export type FailedPostItem = components['schemas']['FailedPostItem'];
+export type FailedPost = components['schemas']['FailedPost'];
+export type FailedPostPage = components['schemas']['FailedPostPage'];
 export type OperationKind = components['schemas']['OperationKind'];
 export type KnownOperationKind = components['schemas']['KnownOperationKind'];
 export type OperationStatus = components['schemas']['OperationStatus'];
@@ -13734,6 +13900,35 @@ export interface operations {
             202: components["responses"]["ListingOperationAccepted"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listFailedPosts: {
+        parameters: {
+            query?: {
+                itemId?: components["schemas"]["Id"];
+                listingId?: components["schemas"]["Id"];
+                /** @description Opaque cursor from a previous page's `nextCursor`. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of listings that did not go through. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedPostPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             default: components["responses"]["DefaultError"];
         };
     };
@@ -18567,6 +18762,10 @@ export const prefillAnswerFieldValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const knownListingStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingStatus"]> = ["draft", "queued", "publishing", "active", "ending", "ended", "sold", "error", "unknown", "needs_user_action"];
 export const knownListingActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingAction"]> = ["publish", "revise", "change_price", "end", "relist", "verify"];
 export const listingEndReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ListingEndReason"]> = ["sold_elsewhere", "not_available", "other"];
+export const knownFailedPostFieldKeyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostFieldKey"]> = ["photos", "title", "description", "category", "size", "brand", "condition", "colors", "material", "detail", "original_price", "price"];
+export const knownFailedPostFieldStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostFieldState"]> = ["kept", "refused", "unknown", "changed"];
+export const knownFailedPostEditorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostEditor"]> = ["item", "listing", "photos"];
+export const knownFailedPostTryAgainValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostTryAgain"]> = ["retry", "publish", "relist"];
 export const knownOperationKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownOperationKind"]> = ["create", "revise", "price", "end", "relist", "mark_sold", "verify", "refresh"];
 export const knownOperationStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownOperationStatus"]> = ["queued", "running", "retrying", "verifying", "succeeded", "failed", "needs_user_action", "canceled"];
 export const knownOperationOriginTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownOperationOriginType"]> = ["user", "auto_delist", "reprice_rule", "auto_refresh"];

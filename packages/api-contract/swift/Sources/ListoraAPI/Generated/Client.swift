@@ -6152,7 +6152,9 @@ public struct Client: APIProtocol {
     ///
     /// Only for `draft` listings; it changes nothing on the marketplace. A live listing is
     /// changed with `reviseListing` or `changeListingPrice` (`409 invalid_state_transition`
-    /// otherwise).
+    /// otherwise). A draft whose listing failed stays changeable while every try is known to
+    /// have left nothing on the shop (`FailedPost.canChange`), and the next try sends the
+    /// change; one that may have reached the shop is refused like a live listing.
     ///
     ///
     /// - Remark: HTTP `PUT /v1/listings/{listingId}/variant`.
@@ -7192,6 +7194,141 @@ public struct Client: APIProtocol {
             }
         )
     }
+    /// The listings that did not go through, each with its form as the shop got it
+    ///
+    /// Each listing whose newest change is a listing or a put back for sale that failed, on an
+    /// item that can still be listed, newest first. Each one carries the sentence the seller
+    /// already reads, how trying again sends it (`tryAgain`), and the shop's own form: every
+    /// field Listora fills there, in the form's order with the refused ones first, its value as
+    /// the next try sends it, and whether the shop kept it, refused it, or it is not known
+    /// (docs/features/failed-posts.md). Reading changes nothing. Filters combine with AND.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/failed-posts`.
+    /// - Remark: Generated from `#/paths//v1/failed-posts/get(listFailedPosts)`.
+    public func listFailedPosts(_ input: Operations.ListFailedPosts.Input) async throws -> Operations.ListFailedPosts.Output {
+        try await client.send(
+            input: input,
+            forOperation: Operations.ListFailedPosts.id,
+            serializer: { input in
+                let path = try converter.renderedPath(
+                    template: "/v1/failed-posts",
+                    parameters: []
+                )
+                var request: HTTPTypes.HTTPRequest = .init(
+                    soar_path: path,
+                    method: .get
+                )
+                suppressMutabilityWarning(&request)
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "itemId",
+                    value: input.query.itemId
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "listingId",
+                    value: input.query.listingId
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "cursor",
+                    value: input.query.cursor
+                )
+                try converter.setQueryItemAsURI(
+                    in: &request,
+                    style: .form,
+                    explode: true,
+                    name: "limit",
+                    value: input.query.limit
+                )
+                converter.setAcceptHeader(
+                    in: &request.headerFields,
+                    contentTypes: input.headers.accept
+                )
+                return (request, nil)
+            },
+            deserializer: { response, responseBody in
+                switch response.status.code {
+                case 200:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Operations.ListFailedPosts.Output.Ok.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.FailedPostPage.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .ok(.init(body: body))
+                case 400:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.BadRequest.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .badRequest(.init(body: body))
+                default:
+                    let contentType = converter.extractContentTypeIfPresent(in: response.headerFields)
+                    let body: Components.Responses.DefaultError.Body
+                    let chosenContentType = try converter.bestContentType(
+                        received: contentType,
+                        options: [
+                            "application/json"
+                        ]
+                    )
+                    switch chosenContentType {
+                    case "application/json":
+                        body = try await converter.getResponseBodyAsJSON(
+                            Components.Schemas.ErrorResponse.self,
+                            from: responseBody,
+                            transforming: { value in
+                                .json(value)
+                            }
+                        )
+                    default:
+                        preconditionFailure("bestContentType chose an invalid content type.")
+                    }
+                    return .`default`(
+                        statusCode: response.status.code,
+                        .init(body: body)
+                    )
+                }
+            }
+        )
+    }
     /// List marketplace operations
     ///
     /// Newest first. Filters combine with AND.
@@ -7573,6 +7710,10 @@ public struct Client: APIProtocol {
     /// Only for `failed` operations. Queues the same operation again with a fresh set of
     /// attempts; its history keeps the failure. Its first step reads the listing back before
     /// sending anything, because an earlier attempt may have been applied.
+    /// A failed listing or put back for sale whose every try is known to have left nothing on
+    /// the shop is sent as the item and the listing are now, so a correction the seller saved
+    /// after the failure is what the shop gets; `422 validation_failed` when the shop's rules
+    /// refuse it as it is now. Any other retry sends what the operation was queued with.
     /// `409 invalid_state_transition` when the operation has not failed, or when a newer
     /// operation on the listing exists (retrying would undo it).
     ///

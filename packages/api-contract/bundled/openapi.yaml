@@ -1610,7 +1610,9 @@ paths:
       description: |
         Only for `draft` listings; it changes nothing on the marketplace. A live listing is
         changed with `reviseListing` or `changeListingPrice` (`409 invalid_state_transition`
-        otherwise).
+        otherwise). A draft whose listing failed stays changeable while every try is known to
+        have left nothing on the shop (`FailedPost.canChange`), and the next try sends the
+        change; one that may have reached the shop is refused like a live listing.
       requestBody:
         required: true
         content:
@@ -1788,6 +1790,41 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/DefaultError'
+  /v1/failed-posts:
+    get:
+      tags:
+        - listings
+      operationId: listFailedPosts
+      summary: The listings that did not go through, each with its form as the shop got it
+      description: |
+        Each listing whose newest change is a listing or a put back for sale that failed, on an
+        item that can still be listed, newest first. Each one carries the sentence the seller
+        already reads, how trying again sends it (`tryAgain`), and the shop's own form: every
+        field Listora fills there, in the form's order with the refused ones first, its value as
+        the next try sends it, and whether the shop kept it, refused it, or it is not known
+        (docs/features/failed-posts.md). Reading changes nothing. Filters combine with AND.
+      parameters:
+        - name: itemId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - name: listingId
+          in: query
+          schema:
+            $ref: '#/components/schemas/Id'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of listings that did not go through.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FailedPostPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /v1/operations:
     get:
       tags:
@@ -1881,6 +1918,10 @@ paths:
         Only for `failed` operations. Queues the same operation again with a fresh set of
         attempts; its history keeps the failure. Its first step reads the listing back before
         sending anything, because an earlier attempt may have been applied.
+        A failed listing or put back for sale whose every try is known to have left nothing on
+        the shop is sent as the item and the listing are now, so a correction the seller saved
+        after the failure is what the shop gets; `422 validation_failed` when the shop's rules
+        refuse it as it is now. Any other retry sends what the operation was queued with.
         `409 invalid_state_transition` when the operation has not failed, or when a newer
         operation on the listing exists (retrying would undo it).
       parameters:
@@ -9391,6 +9432,230 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/MarketplaceCategory'
+    FailedPostFieldKey:
+      description: |
+        A `KnownFailedPostFieldKey`, or a field added after this client was built. Clients show a
+        field they do not know by its `label` and `value`.
+      anyOf:
+        - $ref: '#/components/schemas/KnownFailedPostFieldKey'
+        - type: string
+          maxLength: 64
+    KnownFailedPostFieldKey:
+      type: string
+      description: |
+        A field of a shop's listing form. `detail` is one of a form's smaller pickers (Depop's body
+        fit, length, style), which its `label` names.
+      enum:
+        - photos
+        - title
+        - description
+        - category
+        - size
+        - brand
+        - condition
+        - colors
+        - material
+        - detail
+        - original_price
+        - price
+    FailedPostFieldState:
+      description: A `KnownFailedPostFieldState`, or a state added after this client was built.
+      anyOf:
+        - $ref: '#/components/schemas/KnownFailedPostFieldState'
+        - type: string
+          maxLength: 64
+    KnownFailedPostFieldState:
+      type: string
+      description: |
+        What the failed try's record says of the field: `kept` (the shop's form showed it as
+        Listora filled it), `refused` (the shop marked it, emptied it, or kept changing it, or
+        Listora's own check refused it before anything was sent; `reason` says which), `unknown`
+        (nothing is recorded), or `changed` (the seller changed it since, so the next try sends a
+        value no try has sent yet). A client shows a state it does not know as `unknown`.
+      enum:
+        - kept
+        - refused
+        - unknown
+        - changed
+    FailedPostEditor:
+      description: A `KnownFailedPostEditor`, or an editor added after this client was built.
+      anyOf:
+        - $ref: '#/components/schemas/KnownFailedPostEditor'
+        - type: string
+          maxLength: 64
+    KnownFailedPostEditor:
+      type: string
+      description: |
+        The screen the seller already has that changes the field: `item` (the item's own details,
+        which every shop's listing of it follows), `listing` (this listing's own title,
+        description, price, and category for its shop), or `photos` (the item's photos). A client
+        that has no such screen, or does not know the value, shows the field without a way to
+        change it.
+      enum:
+        - item
+        - listing
+        - photos
+    FailedPostTryAgain:
+      description: A `KnownFailedPostTryAgain`, or a way added after this client was built.
+      anyOf:
+        - $ref: '#/components/schemas/KnownFailedPostTryAgain'
+        - type: string
+          maxLength: 64
+    KnownFailedPostTryAgain:
+      type: string
+      description: |
+        How trying again sends the listing: `retry` (`retryOperation` with the failed post's `id`),
+        `publish` (`publishListing`, for a listing Listora's own check refused), or `relist`
+        (`relistListing`, the same for a put back for sale). A client that does not know the
+        value offers no try.
+      enum:
+        - retry
+        - publish
+        - relist
+    FailedPostPhoto:
+      type: object
+      required:
+        - id
+        - url
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        url:
+          type: string
+          format: uri
+          description: The listing image the shop gets.
+    FailedPostField:
+      type: object
+      required:
+        - key
+        - label
+        - state
+      properties:
+        key:
+          $ref: '#/components/schemas/FailedPostFieldKey'
+        label:
+          type: string
+          maxLength: 64
+          description: The field as the shop's form names it ("Category", "Colours").
+        value:
+          type: string
+          maxLength: 8000
+          description: |
+            What the next try puts in the field, as the form shows it ("Women > Jeans", "$24.00");
+            absent when Listora fills nothing there.
+        photos:
+          type: array
+          description: The photos in posting order, the cover first; only on the `photos` field.
+          items:
+            $ref: '#/components/schemas/FailedPostPhoto'
+          maxItems: 64
+        state:
+          $ref: '#/components/schemas/FailedPostFieldState'
+        reason:
+          type: string
+          maxLength: 600
+          description: Why it was refused, in one plain sentence; only with `refused`.
+        editor:
+          $ref: '#/components/schemas/FailedPostEditor'
+          description: |
+            Absent when the field cannot be changed now: the next try reads the shop first and
+            sends the listing as it was (`FailedPost.note` says so).
+        alsoChanges:
+          type: string
+          maxLength: 300
+          description: |
+            Said before the seller changes a field that is the item's own while the item has a
+            listing on another shop: what the change means there.
+    FailedPostItem:
+      type: object
+      description: The item a listing that did not go through is of.
+      required:
+        - id
+        - sku
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        sku:
+          $ref: '#/components/schemas/Sku'
+          description: The code the seller knows the item by.
+        title:
+          type: string
+          maxLength: 200
+        thumbnailUrl:
+          type: string
+          format: uri
+          description: The item's cover photo, small; absent until a photo is processed.
+    FailedPost:
+      type: object
+      description: |
+        A listing whose newest change, a listing or a put back for sale, failed. `id` is that
+        change's operation id; a later try that fails again keeps the id and moves `failedAt`, so
+        `id` with `failedAt` tells one failure from the next.
+      required:
+        - id
+        - listingId
+        - marketplace
+        - shopName
+        - item
+        - failedAt
+        - title
+        - message
+        - canChange
+        - fields
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        listingId:
+          $ref: '#/components/schemas/Id'
+        marketplace:
+          $ref: '#/components/schemas/Marketplace'
+        shopName:
+          type: string
+          maxLength: 64
+          description: The shop's own name ("Depop").
+        item:
+          $ref: '#/components/schemas/FailedPostItem'
+        failedAt:
+          $ref: '#/components/schemas/Timestamp'
+        title:
+          type: string
+          maxLength: 200
+          description: What happened, in a few words ("Couldn't list it on Depop").
+        message:
+          type: string
+          maxLength: 2000
+          description: The failure's sentence, the one the listing's row shows.
+        note:
+          type: string
+          maxLength: 600
+          description: |
+            Present when the fields cannot be changed now, saying why and what trying again does.
+        canChange:
+          type: boolean
+          description: |
+            Whether a change the seller saves now is what the next try sends. False when an
+            earlier try may have reached the shop: the next try then reads the shop first and
+            sends the listing as it was.
+        tryAgain:
+          $ref: '#/components/schemas/FailedPostTryAgain'
+          description: Absent when it cannot be tried again (its shop is read only).
+        fields:
+          type: array
+          items:
+            $ref: '#/components/schemas/FailedPostField'
+          maxItems: 40
+    FailedPostPage:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/FailedPost'
+        nextCursor:
+          type: string
+          description: Present when there are more results.
     OperationKind:
       description: |
         A `KnownOperationKind`, or a kind added after this client was built. Clients describe

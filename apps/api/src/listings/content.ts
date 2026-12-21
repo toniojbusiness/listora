@@ -14,7 +14,7 @@ import {
 } from '@listora/marketplaces';
 
 import { detailsFromRow } from '../items/details.ts';
-import { photoFromRow, type PublicUrls } from '../photos/mapping.ts';
+import { photoFromRow, type PhotoRow, type PublicUrls } from '../photos/mapping.ts';
 import { listPhotoRows } from '../photos/repository.ts';
 import type { Tenant } from '../tenancy.ts';
 
@@ -32,8 +32,17 @@ export async function itemSnapshot(
   item: InventoryItem,
   urls: PublicUrls,
 ): Promise<ItemSnapshot> {
+  return itemSnapshotOf(item, await listPhotoRows(db, tenant, item.id), urls);
+}
+
+/** `itemSnapshot` from the item's photos already read, in display order. */
+export function itemSnapshotOf(
+  item: InventoryItem,
+  rows: readonly PhotoRow[],
+  urls: PublicUrls,
+): ItemSnapshot {
   const details = detailsFromRow(item);
-  const photos: ListingPhoto[] = (await listPhotoRows(db, tenant, item.id)).flatMap((row) => {
+  const photos: ListingPhoto[] = rows.flatMap((row) => {
     const photo = photoFromRow(row, urls);
     return photo.urls === undefined
       ? []
@@ -75,8 +84,13 @@ export async function listingContent(
   variant: ListingVariant,
   urls: PublicUrls,
 ): Promise<ListingContent> {
+  return listingContentOf(await itemSnapshot(db, tenant, item, urls), variant);
+}
+
+/** `listingContent` from the item's snapshot already built. */
+export function listingContentOf(item: ItemSnapshot, variant: ListingVariant): ListingContent {
   return {
-    item: await itemSnapshot(db, tenant, item, urls),
+    item,
     variant: {
       title: variant.title,
       description: variant.description,

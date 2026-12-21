@@ -23,6 +23,7 @@ import {
 } from '@listora/operations';
 import { assertNever } from '@listora/shared';
 
+import { failureSentence } from '../failed-posts/words.ts';
 import { listingRefreshView } from '../listing-refresh/views.ts';
 import { operationView } from '../operations/views.ts';
 import type { Tenant } from '../tenancy.ts';
@@ -119,7 +120,14 @@ export function listingStatusDisplay(
         kind: operation.kind,
         status: operation.status,
         attempts: operation.attempts,
-        errorMessage: operation.error_message,
+        // With where to check a field the failure names, when the item's own screen changes it.
+        errorMessage: failureSentence({
+          marketplace: row.marketplace,
+          kind: operation.kind,
+          status: operation.status,
+          errorCode: operation.error_code,
+          errorMessage: operation.error_message,
+        }),
         errorCode: operation.error_code,
         successEvidence: operation.success_evidence,
         phoneWait: phoneWait ?? null,
