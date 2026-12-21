@@ -88,7 +88,7 @@ export async function openJoinReview(
  * so the import asks the seller with its existing question, and only her answer joins them. A
  * pair she already answered is never opened again. Nothing else is written. When none of
  * those ties it to a held listing, it is asked about the one held listing that is left over,
- * if there is exactly one (`leftOver`).
+ * if there is exactly one and no other copy came in nearer her confirming it (`leftOver`).
  */
 export async function pairWithHeldListing(
   trx: DbTransaction,
@@ -192,11 +192,23 @@ const AFTER_CONFIRMING_MS = 7 * 24 * 60 * 60 * 1000;
  * words (the very words, or nearly), so the shop's listing of it is still to be found. Only
  * when it is the only such one, this listing came into Listora between a day before she
  * confirmed posting it by hand and a week after (a listing Listora had long before, or one
- * that comes weeks later, is not it), and the two texts share at least half their words. With two left over, or none, nobody is asked: half
- * the words ties nothing by itself.
+ * that comes weeks later, is not it), and the two texts share at least half their words. With
+ * two left over, or none, nobody is asked: half the words ties nothing by itself.
+ *
+ * A held listing is one listing on the shop, so it is asked about for one copy only: the one
+ * that came in nearest her confirming (`cameInNearer`). On the same shop, 2026-12-21: a
+ * garment listed on the shop two and a half days later shared half the words, as a seller's
+ * listings do, and was asked about the same held listing as the copy that came in within
+ * the hour.
  */
 async function leftOver<
-  Held extends { id: string; description: string | null; user_confirmed_at: Date | null },
+  Held extends {
+    id: string;
+    client_id: string | null;
+    external_sku: string | null;
+    description: string | null;
+    user_confirmed_at: Date | null;
+  },
 >(
   trx: DbTransaction,
   accountId: string,
@@ -206,20 +218,23 @@ async function leftOver<
   held: readonly Held[],
 ): Promise<Held[]> {
   if (held.length === 0 || text === null) return [];
-  const onShop = await trx
-    .selectFrom('marketplace_listing')
-    .select(['id', 'item_id', 'description', 'remote_snapshot', 'listed_at', 'created_at'])
-    .where('account_id', '=', accountId)
-    .where('marketplace', '=', marketplace)
-    .where('external_listing_id', 'is not', null)
-    .execute();
-  const texts = onShop.map((row) => ({
+  const onShop = (
+    await trx
+      .selectFrom('marketplace_listing')
+      .select(['id', 'item_id', 'description', 'remote_snapshot', 'listed_at', 'created_at'])
+      .where('account_id', '=', accountId)
+      .where('marketplace', '=', marketplace)
+      .where('external_listing_id', 'is not', null)
+      .execute()
+  ).map((row) => ({
+    id: row.id,
     itemId: row.item_id,
     text: lastShownText(marketplace, row.remote_snapshot)?.description ?? row.description,
+    cameIn: row.listed_at ?? row.created_at,
   }));
   const unnamed = held.filter(
     (row) =>
-      !texts.some(
+      !onShop.some(
         (other) =>
           other.itemId !== row.id &&
           (sameWords(row.description, other.text) || nearlySameWords(row.description, other.text)),
@@ -227,10 +242,84 @@ async function leftOver<
   );
   const [only] = unnamed;
   if (only === undefined || new Set(unnamed.map((row) => row.id)).size > 1) return [];
+  const confirmedAt = only.user_confirmed_at?.getTime();
+  if (confirmedAt === undefined) return [];
+  /** How far from her confirming a listing came into Listora; `null` outside of the window. */
+  const apart = (cameIn: Date): number | null => {
+    const sinceConfirmed = cameIn.getTime() - confirmedAt;
+    return sinceConfirmed < -BEFORE_CONFIRMING_MS || sinceConfirmed > AFTER_CONFIRMING_MS
+      ? null
+      : Math.abs(sinceConfirmed);
+  };
   const read = onShop.find((row) => row.id === listing.id);
-  const cameIn = read === undefined ? null : (read.listed_at ?? read.created_at);
-  if (cameIn === null || only.user_confirmed_at === null) return [];
-  const sinceConfirmed = cameIn.getTime() - only.user_confirmed_at.getTime();
-  if (sinceConfirmed < -BEFORE_CONFIRMING_MS || sinceConfirmed > AFTER_CONFIRMING_MS) return [];
-  return halfTheWords(only.description, text) ? [only] : [];
+  const mine = read === undefined ? null : apart(read.cameIn);
+  if (mine === null || !halfTheWords(only.description, text)) return [];
+  // The shop's other listings that the same would be asked of, and that came in as near her
+  // confirming or nearer: no words tie them to a held listing either.
+  const asNear = onShop.filter((row) => {
+    if (row.id === listing.id || row.itemId === only.id) return false;
+    const theirs = apart(row.cameIn);
+    return (
+      theirs !== null &&
+      theirs <= mine &&
+      halfTheWords(only.description, row.text) &&
+      !held.some(
+        (other) =>
+          sameWords(other.description, row.text) || nearlySameWords(other.description, row.text),
+      )
+    );
+  });
+  return (await cameInNearer(trx, accountId, only.id, held, asNear)) ? [] : [only];
+}
+
+/**
+ * Whether one of `listings` is a second copy that the left-over held listing of `firstId` is
+ * asked about before this one: its item is in Listora, an import made it, no held listing
+ * stores its code, and she has not said it is a different item than `firstId`. Each of them
+ * came in as near her confirming as the listing in hand, or nearer; with two equally near
+ * neither is asked, as with two held listings left over.
+ */
+async function cameInNearer(
+  trx: DbTransaction,
+  accountId: string,
+  firstId: string,
+  held: readonly { client_id: string | null; external_sku: string | null }[],
+  listings: readonly { itemId: string }[],
+): Promise<boolean> {
+  const itemIds = [...new Set(listings.map((row) => row.itemId))];
+  if (itemIds.length === 0) return false;
+  const items = await trx
+    .selectFrom('inventory_item')
+    .select(['id', 'client_id', 'client_code'])
+    .where('account_id', '=', accountId)
+    .where('id', 'in', itemIds)
+    .where('status', '<>', 'archived')
+    .execute();
+  const made = await trx
+    .selectFrom('audit_log')
+    .select(['item_id', 'action'])
+    .where('account_id', '=', accountId)
+    .where('item_id', 'in', itemIds)
+    .where('action', 'in', ['item.created', 'item.imported'])
+    .execute();
+  const saidDifferent = await trx
+    .selectFrom('import_double')
+    .select('item_id')
+    .where('account_id', '=', accountId)
+    .where('item_id', 'in', itemIds)
+    .where('candidate_item_id', '=', firstId)
+    .where('answer', '=', 'different')
+    .execute();
+  return items.some(
+    (item) =>
+      made.some((line) => line.item_id === item.id && line.action === 'item.imported') &&
+      !made.some((line) => line.item_id === item.id && line.action === 'item.created') &&
+      !saidDifferent.some((pair) => pair.item_id === item.id) &&
+      !held.some(
+        (row) =>
+          item.client_code !== null &&
+          row.external_sku === item.client_code &&
+          row.client_id === item.client_id,
+      ),
+  );
 }
