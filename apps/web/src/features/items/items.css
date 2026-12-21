@@ -321,3 +321,91 @@
   background: var(--dangerSoft);
   color: var(--danger);
 }
+
+/* A listing that did not go through: its shop's form, field by field. */
+.items-failed-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacingSm);
+}
+
+.items-failed-fields,
+.items-failed-list,
+.items-failed-photos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.items-failed-fields,
+.items-failed-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingSm);
+}
+
+.items-failed-field p,
+.items-failed-field h3,
+.items-failed-item p {
+  margin: 0;
+}
+
+.items-failed-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingXs);
+  padding: var(--spacingMd);
+  border: 1px solid var(--separator);
+  border-radius: var(--radiusMedium);
+  background: var(--surface);
+}
+
+.items-failed-field[data-refused='true'] {
+  border-color: var(--danger);
+  background: var(--dangerSoft);
+}
+
+.items-failed-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacingSm);
+  flex-wrap: wrap;
+}
+
+.items-failed-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.items-failed-reason {
+  color: var(--danger);
+}
+
+.items-failed-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+}
+
+.items-failed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacingSm);
+  width: 100%;
+  padding: var(--spacingSm);
+  border: 1px solid var(--danger);
+  border-radius: var(--radiusMedium);
+  background: var(--dangerSoft);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.items-failed-row-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}

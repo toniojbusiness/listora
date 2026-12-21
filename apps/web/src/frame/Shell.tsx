@@ -14,7 +14,7 @@ import {
   Wordmark,
   clientColorNamed,
 } from '../design/index.ts';
-import type { Client, NavRow } from './feature.ts';
+import type { Client, FramePart, NavRow } from './feature.ts';
 import { EmptyState, ErrorState, OfflineBanner } from './states.tsx';
 
 /** The query every part of the app reads the clients through, so one answer serves them all. */
@@ -124,7 +124,14 @@ function ClientRows() {
  * The signed-in frame: the side list, as the iPad's sidebar (the wordmark, the areas, the
  * clients by number with their colors, then who is signed in), and the current screen beside it.
  */
-export function Shell({ nav }: { readonly nav: readonly NavRow[] }) {
+export function Shell({
+  nav,
+  parts = [],
+}: {
+  readonly nav: readonly NavRow[];
+  /** What features draw over every screen (`FramePart`): dialogs that open by themselves. */
+  readonly parts?: readonly FramePart[];
+}) {
   const session = useSession();
   const state = useSessionState();
   return (
@@ -171,6 +178,9 @@ export function Shell({ nav }: { readonly nav: readonly NavRow[] }) {
     >
       <OfflineBanner />
       <Outlet />
+      {parts.map(({ id, Component }) => (
+        <Component key={id} />
+      ))}
     </AppFrame>
   );
 }
