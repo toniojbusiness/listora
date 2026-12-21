@@ -20,7 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
-import { jsonb } from '@listora/db';
+import { jsonb, type JsonObject } from '@listora/db';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -170,7 +170,7 @@ describe('a listing that did not go through, for the installed app (real Postgre
    * one send, on the phone, that the script ended with `code` and `message`.
    */
   async function failed(operationId: string, code: string, message: string): Promise<void> {
-    const event = (from: 'queued' | 'running', to: 'running' | 'failed', detail: object) =>
+    const event = (from: 'queued' | 'running', to: 'running' | 'failed', detail: JsonObject) =>
       api.db
         .insertInto('operation_event')
         .values({

@@ -1,6 +1,6 @@
-import { sql } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 
-import type { DbExecutor, JsonObject, JsonValue } from '@listora/db';
+import type { DbExecutor, JsonObject, JsonValue, OperationEventTable } from '@listora/db';
 
 import type { OperationRow } from './transitions.ts';
 
@@ -61,6 +61,40 @@ export async function mayBeOnMarketplace(
   return anySendMayHaveChanged(executor, op, (detail) => changedNothing(detail, true));
 }
 
+/**
+ * `mayBeOnMarketplace` for several operations of one account in one read: the ids of those that
+ * may be there (a list of failed listings asks it of a whole page).
+ */
+export async function operationsMaybeOnMarketplace(
+  executor: DbExecutor,
+  accountId: string,
+  operationIds: readonly string[],
+): Promise<Set<string>> {
+  const maybe = new Set<string>();
+  if (operationIds.length === 0) return maybe;
+  const events = await executor
+    .selectFrom('operation_event')
+    .select(['operation_id', 'from_status', 'to_status', 'detail'])
+    .where('account_id', '=', accountId)
+    .where('operation_id', 'in', operationIds)
+    .orderBy('created_at')
+    .orderBy('id')
+    .execute();
+  const byOperation = new Map<string, SendEvent[]>();
+  for (const event of events) {
+    const own = byOperation.get(event.operation_id) ?? [];
+    own.push(event);
+    byOperation.set(event.operation_id, own);
+  }
+  for (const [operationId, own] of byOperation) {
+    if (sendMayHaveChanged(own, (detail) => changedNothing(detail, true))) maybe.add(operationId);
+  }
+  return maybe;
+}
+
+/** What a step's history entry says of a send: the statuses it moved between, and its record. */
+type SendEvent = Pick<Selectable<OperationEventTable>, 'from_status' | 'to_status' | 'detail'>;
+
 async function anySendMayHaveChanged(
   executor: DbExecutor,
   op: Pick<OperationRow, 'account_id' | 'id'>,
@@ -74,6 +108,14 @@ async function anySendMayHaveChanged(
     .orderBy('created_at')
     .orderBy('id')
     .execute();
+  return sendMayHaveChanged(events, changedNothing);
+}
+
+/** Whether any send in an operation's history, oldest first, may have changed the listing. */
+function sendMayHaveChanged(
+  events: readonly SendEvent[],
+  changedNothing: (detail: JsonObject) => boolean,
+): boolean {
   // A send under way: its step started (`running`) and has not recorded its result yet.
   let sending = false;
   for (const event of events) {

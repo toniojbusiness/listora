@@ -49,16 +49,21 @@ export async function failedPostRows(
     .where('op.kind', 'in', ['create', 'relist'])
     .where('item.status', 'in', [...LISTABLE_ITEM_STATUSES] as InventoryItem['status'][])
     .where('item.returned_on', 'is', null)
-    .where(({ not, exists, selectFrom }) =>
-      not(
-        exists(
-          selectFrom('marketplace_operation as newer')
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('marketplace_operation as newer')
             .select('newer.id')
             .whereRef('newer.account_id', '=', 'op.account_id')
             .whereRef('newer.listing_id', '=', 'op.listing_id')
             .where('newer.status', '<>', 'canceled')
-            .where(({ eb, refTuple }) =>
-              eb(refTuple('newer.created_at', 'newer.id'), '>', refTuple('op.created_at', 'op.id')),
+            .where((newer) =>
+              newer(
+                newer.refTuple('newer.created_at', 'newer.id'),
+                '>',
+                newer.refTuple('op.created_at', 'op.id'),
+              ),
             ),
         ),
       ),

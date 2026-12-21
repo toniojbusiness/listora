@@ -13,10 +13,9 @@ import {
 } from '@listora/automation';
 import type { DbExecutor, InventoryItem } from '@listora/db';
 import { MARKETPLACE_NAMES, parseListingContent, type ListingContent } from '@listora/marketplaces';
-import { isRetryableFailure, mayBeOnMarketplace } from '@listora/operations';
+import { isRetryableFailure, operationsMaybeOnMarketplace } from '@listora/operations';
 
-import { coverPhotoRows } from '../items/repository.ts';
-import { listingContent } from '../listings/content.ts';
+import { itemSnapshotOf, listingContentOf } from '../listings/content.ts';
 import {
   itemListingRows,
   listingRowsByIds,
@@ -25,6 +24,7 @@ import {
 } from '../listings/repository.ts';
 import { availableActions, variantView, type ListingViewContext } from '../listings/views.ts';
 import { photoFromRow, type PhotoRow, type PublicUrls } from '../photos/mapping.ts';
+import { photoRowsByItem } from '../photos/repository.ts';
 import type { Tenant } from '../tenancy.ts';
 import { itemsById, refusedByCheck, seenByScript } from './repository.ts';
 import {
@@ -59,31 +59,32 @@ export async function failedPostViews(
     ).map((row) => [row.id, row]),
   );
   const itemIds = [...new Set([...listings.values()].map((row) => row.item_id))];
+  // Each read is of the whole page at once, so a page costs the same however long it is.
   const items = await itemsById(db, tenant, itemIds);
-  const covers = await coverPhotoRows(db, tenant, itemIds);
+  const photos = await photoRowsByItem(db, tenant, itemIds);
   const siblings = await itemListingRows(db, tenant, itemIds);
   const issues = await refusedByCheck(db, tenant, operationIds);
   const seen = await seenByScript(db, tenant, operationIds);
+  const maybeOnShop = await operationsMaybeOnMarketplace(db, tenant.accountId, operationIds);
 
-  const views: FailedPost[] = [];
-  for (const operation of operations) {
+  return operations.flatMap((operation) => {
     const row = listings.get(operation.listing_id);
     const item = row === undefined ? undefined : items.get(row.item_id);
     // Deleted between the two reads: no longer a listing to show.
-    if (row === undefined || item === undefined) continue;
-    views.push(
-      await failedPostView(db, tenant, context, {
+    if (row === undefined || item === undefined) return [];
+    return [
+      failedPostView(context, {
         operation,
         row,
         item,
-        cover: covers.get(item.id),
+        photos: photos.get(item.id) ?? [],
         others: otherListings(row, siblings.get(item.id) ?? []),
         issues: issues.get(operation.id) ?? [],
         seen: seen.get(operation.id) ?? null,
+        maybeOnShop: maybeOnShop.has(operation.id),
       }),
-    );
-  }
-  return views;
+    ];
+  });
 }
 
 /** The item's listings on other shops that a change to the item bears on. */
@@ -96,20 +97,21 @@ function otherListings(row: ListingRow, siblings: readonly ListingRow[]): OtherL
   });
 }
 
-async function failedPostView(
-  db: DbExecutor,
-  tenant: Tenant,
+function failedPostView(
   context: FailedPostViewContext,
   input: {
     operation: OperationRow;
     row: ListingRow;
     item: InventoryItem;
-    cover: PhotoRow | undefined;
+    /** The item's photos, in display order. */
+    photos: readonly PhotoRow[];
     others: OtherListing[];
     issues: Parameters<typeof formVerdicts>[1]['issues'];
     seen: Parameters<typeof formVerdicts>[1]['seen'];
+    /** An earlier try may have left the listing on the shop (`mayBeOnMarketplace`). */
+    maybeOnShop: boolean;
   },
-): Promise<FailedPost> {
+): FailedPost {
   const { operation, row, item } = input;
   const name = MARKETPLACE_NAMES[row.marketplace];
   const reference = row.external_sku ?? row.id;
@@ -117,8 +119,7 @@ async function failedPostView(
   const retryable = isRetryableFailure(operation.error_code, operation.kind);
   // A listing Listora's own check refused is sent anew, as it is then; a retry sends it as it
   // is now only while every earlier try is known to have left nothing on the shop.
-  const canChange =
-    variant !== undefined && !(retryable && (await mayBeOnMarketplace(db, operation)));
+  const canChange = variant !== undefined && !(retryable && input.maybeOnShop);
 
   const sent = sentContent(operation);
   const sentFields = sent === null ? null : listingFormFields(row.marketplace, sent, reference);
@@ -132,19 +133,18 @@ async function failedPostView(
           issues: input.issues,
           seen: input.seen,
         });
-  const current =
-    canChange && variant !== undefined
-      ? listingFormFields(
-          row.marketplace,
-          await listingContent(db, tenant, item, variant, context.storage),
-          reference,
-        )
-      : null;
+  const current = canChange
+    ? listingFormFields(
+        row.marketplace,
+        listingContentOf(itemSnapshotOf(item, input.photos, context.storage), variant),
+        reference,
+      )
+    : null;
 
+  // The cover is the item's first photo.
+  const [cover] = input.photos;
   const thumbnail =
-    input.cover === undefined
-      ? undefined
-      : photoFromRow(input.cover, context.storage).urls?.thumbnail;
+    cover === undefined ? undefined : photoFromRow(cover, context.storage).urls?.thumbnail;
   const tryAgain = tryAgainWay(operation, row, retryable, context);
   return {
     id: operation.id,

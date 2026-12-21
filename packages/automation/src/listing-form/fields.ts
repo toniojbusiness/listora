@@ -12,6 +12,7 @@
  */
 import type { Marketplace } from '@listora/db';
 import { photosInOrder, type ListingContent } from '@listora/marketplaces';
+import { assertNever } from '@listora/shared';
 
 import {
   buildDepopAutomationPayload,
@@ -65,9 +66,13 @@ export function listingFormFields(
       return depopFields(content, reference);
     case 'poshmark':
       return poshmarkFields(content);
-    default:
+    case 'ebay':
+    case 'mercari':
+    case 'vinted':
       // The fields every shop's form takes, as Listora holds them.
       return plainFields(content);
+    default:
+      return assertNever(marketplace, 'marketplace');
   }
 }
 

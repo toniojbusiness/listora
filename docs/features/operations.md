@@ -74,7 +74,11 @@ Every marketplace write is a `marketplace_operation` row whose state machine the
    scheduled refresh gets three ([listing-refresh.md](listing-refresh.md)), so
    one a marketplace won't confirm waits for its next interval. Retry (`retryOperation`) gives a
    failed operation a fresh set of attempts; it
-   is refused once a newer operation exists on the listing, since it would undo that one. Try
+   is refused once a newer operation exists on the listing, since it would undo that one. A
+   failed listing or put back for sale that left nothing on the shop goes again as the item and
+   the listing are now, so what the seller corrected is what is sent
+   ([failed-posts.md](failed-posts.md#what-try-again-sends)); any other retry sends what the
+   operation was queued with. Try
    now (`tryOperationNow`, also the admin's `operation-try-now`) runs a waiting operation's next
    attempt at once: only a `retrying` or `verifying` one, which keeps its status, attempts, and
    error, and whose attempt runs exactly as it would have later (a retry reads the listing back
