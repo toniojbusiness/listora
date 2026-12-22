@@ -123,6 +123,10 @@ public final class InventoryEnvironment {
     /// Clients feature's count), and the page's items are read again; without it they are read
     /// when the page appears.
     public var clientItemsRevision: (@MainActor () -> Int)?
+    /// Whether something is changing her items without the list's doing: a check of her shops,
+    /// an import, a change this device is making on a shop. When it ends, the list reads the
+    /// rows on screen again. Without it the list reads them when it appears.
+    public var isChangingItems: (@MainActor () -> Bool)?
     /// A filter for the list to apply when it next appears (the Today card for drafts).
     private var requestedFilter: InventoryFilter?
     /// An item to open, with List everywhere, when the list next appears (List it now).

@@ -26,7 +26,10 @@ extension View {
     ) -> some View {
         safeAreaInset(edge: .top, spacing: 0) {
             if model.phase != .signedOut {
-                QuickFilters(model: model, attention: attention)
+                VStack(alignment: .leading, spacing: 0) {
+                    QuickFilters(model: model, attention: attention)
+                    LoadedCount(model: model)
+                }
                     .background(
                         Palette.background,
                         ignoresSafeAreaEdges: itemsUnderBar ? [.top, .horizontal] : .horizontal,

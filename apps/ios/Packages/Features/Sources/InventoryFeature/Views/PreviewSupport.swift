@@ -5,7 +5,7 @@ import ListoraAPI
 
 /// An inventory with nothing in it, for SwiftUI previews.
 private struct EmptyInventoryService: InventoryService {
-    func items(_: InventoryQuery, cursor _: String?) async throws(APIFailure) -> ItemPage {
+    func items(_: InventoryQuery, page _: ItemPageRequest) async throws(APIFailure) -> ItemPage {
         ItemPage(items: [], nextCursor: nil)
     }
 
