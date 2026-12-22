@@ -25,6 +25,27 @@ struct ActivityPage: Equatable, Sendable {
 struct ItemPage: Equatable, Sendable {
     var items: [ItemSummary]
     var nextCursor: String?
+    /// How many items the filters and the search leave in all; only in an answer that was asked
+    /// for it (``ItemPageRequest/includesTotal``).
+    var total: Int?
+}
+
+/// Which part of the inventory list a read asks for (`listItems`' `cursor`, `until`, `limit`,
+/// and `includeTotal`).
+struct ItemPageRequest: Hashable, Sendable {
+    /// How many items one read asks for.
+    static let pageSize = 50
+    /// The most one read can ask for (`listItems`' `limit`).
+    static let largestPage = 100
+
+    /// The place to go on from, an earlier answer's `nextCursor`; nil for the top of the list.
+    var cursor: String?
+    /// The place to stop at, an earlier answer's `nextCursor`: with ``cursor``, the items
+    /// between the two as they are now. Nil stops only at ``limit``.
+    var until: String?
+    var limit = ItemPageRequest.pageSize
+    /// Whether the answer says how many items there are in all.
+    var includesTotal = false
 }
 
 /// The inventory list's filters and order, as the API applies them.
@@ -48,7 +69,7 @@ struct InventoryQuery: Equatable, Sendable {
 /// fake. Every marketplace change goes through the server's operation engine: these calls only
 /// queue it, and the screens show its progress from the server.
 protocol InventoryService: Sendable {
-    func items(_ query: InventoryQuery, cursor: String?) async throws(APIFailure) -> ItemPage
+    func items(_ query: InventoryQuery, page: ItemPageRequest) async throws(APIFailure) -> ItemPage
     func item(id: String) async throws(APIFailure) -> Item
     /// The item that owns this system code (`getItemBySku`), which a scanned sticker names.
     func item(sku: String) async throws(APIFailure) -> Item
@@ -96,6 +117,14 @@ protocol InventoryService: Sendable {
     func failedPosts(itemID: String?, listingID: String?) async throws(APIFailure) -> [FailedPost]
 }
 
+extension InventoryService {
+    /// The page after `cursor` (the first without one), for a reader that goes through the
+    /// list from its top.
+    func items(_ query: InventoryQuery, cursor: String?) async throws(APIFailure) -> ItemPage {
+        try await items(query, page: ItemPageRequest(cursor: cursor))
+    }
+}
+
 /// A listing action the server queues as an operation.
 enum ListingRequest: Equatable, Sendable {
     case publish(listingID: String)
@@ -115,7 +144,7 @@ struct APIInventoryService: InventoryService {
     /// that run on it (docs/features/phone-execution.md).
     var queued: @MainActor @Sendable () -> Void = {}
 
-    func items(_ query: InventoryQuery, cursor: String?) async throws(APIFailure) -> ItemPage {
+    func items(_ query: InventoryQuery, page: ItemPageRequest) async throws(APIFailure) -> ItemPage {
         let search = query.search.trimmingCharacters(in: .whitespacesAndNewlines)
         let output = try await call {
             try await client.listItems(query: .init(
@@ -127,14 +156,17 @@ struct APIInventoryService: InventoryService {
                 ownership: query.owner?.ownership,
                 clientId: query.owner?.clientID,
                 sort: query.sort,
-                cursor: cursor,
-                limit: 50,
+                cursor: page.cursor,
+                until: page.until,
+                limit: Int32(page.limit),
+                // Left out unless asked for, so the address of a plain page stays what it was.
+                includeTotal: page.includesTotal ? true : nil,
             ))
         }
         switch output {
         case let .ok(response):
-            let page = try body { try response.body.json }
-            return ItemPage(items: page.data, nextCursor: page.nextCursor)
+            let answer = try body { try response.body.json }
+            return ItemPage(items: answer.data, nextCursor: answer.nextCursor, total: answer.total.map(Int.init))
         case let .badRequest(response): throw APIFailure(statusCode: 400, response: response)
         case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
         }

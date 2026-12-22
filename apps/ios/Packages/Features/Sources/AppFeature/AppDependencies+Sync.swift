@@ -1,5 +1,7 @@
 import APIClient
 import Core
+import ImportFeature
+import InventoryFeature
 import MarketplaceLinkingFeature
 import PhoneExecutionFeature
 import SalesFeature
@@ -31,5 +33,19 @@ extension AppDependencies {
         screens.sales.syncButton = button
         linkAccounts.sync = sync
         return sync
+    }
+
+    /// The Inventory list reads the rows on screen again when what changes her items without
+    /// its doing ends: a check of her shops, an import, or this device's own work on a shop
+    /// (`InventoryEnvironment.isChangingItems`).
+    static func followChanges(
+        of inventory: InventoryEnvironment,
+        _ sync: SyncModel,
+        _ imports: ImportsModel,
+        _ phone: PhoneExecutionEnvironment,
+    ) {
+        inventory.isChangingItems = { [runner = phone.runner] in
+            sync.isSyncing || imports.isRunning || !runner.progress.isEmpty
+        }
     }
 }
