@@ -48,13 +48,15 @@ async function thumbnail(variant: number): Promise<Uint8Array> {
 
 /**
  * Seeds `count` items into the account of the user signed in as `email`, and answers their
- * SKUs in the list's order. The account must exist (the user signed in once).
+ * SKUs in the list's order. The account must exist (the user signed in once). With a `brand`
+ * every item is of that brand, so a test that shares its account finds its own by searching.
  */
 export async function seedLongInventory(
   db: Db,
   storageDir: string,
   email: string,
   count: number,
+  brand?: string,
 ): Promise<LongInventory> {
   const member = await db
     .selectFrom('app_user')
@@ -73,7 +75,7 @@ export async function seedLongInventory(
         await createInventoryItem(trx, accountId, {
           status: listed ? 'listed' : 'ready',
           title: `${['Wool coat', 'Denim jacket', 'Linen dress', 'Silk scarf', 'Leather boots'][number % 5] ?? 'Item'} ${String(number)}`,
-          brand: ['Invented Brand', 'Made Up Label', 'Nobody & Co'][number % 3] ?? null,
+          brand: brand ?? ['Invented Brand', 'Made Up Label', 'Nobody & Co'][number % 3] ?? null,
           size_label: ['XS', 'S', 'M', 'L', 'XL'][number % 5] ?? null,
           list_price_cents: 1500 + (number % 40) * 100,
           ownership: 'own',

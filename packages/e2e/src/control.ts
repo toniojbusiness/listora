@@ -11,10 +11,11 @@
  * - `POST /items` `{ details?, owner?, seller? }`: a ready-to-list item with processed photos
  *   (`createReadyItem`), answering `{ id, sku }`; with an `owner` that is a client (`{ ownership:
  *   "client", clientId, pickupId? }`), also the `clientCode` it took.
- * - `POST /items/many` `{ email, count }`: a long inventory for the account signed in as `email`
- *   (a test's fresh account): `count` invented items written straight into the database, each
- *   with a photo whose thumbnail is in the stack's storage (`seedLongInventory`), answering
- *   `{ skus }`, the items' SKUs in the Inventory list's order.
+ * - `POST /items/many` `{ email, count, brand? }`: a long inventory for the account signed in as
+ *   `email` (a test's fresh account): `count` invented items written straight into the
+ *   database, each with a photo whose thumbnail is in the stack's storage
+ *   (`seedLongInventory`), answering `{ skus }`, the items' SKUs in the Inventory list's order.
+ *   With a `brand`, every one is of that brand, for a test to search by.
  * - `POST /clients` `{ pickedUpOn?, seller? }`: the stack's two invented clients, Jane Roe (JR)
  *   and Sam Poe (SP), each with a pickup on that day (today when left out), answering `[{ id,
  *   number, name, codeLetters, pickupId, pickedUpOn }]` (`seedClients`). Asked again, it answers
@@ -230,13 +231,20 @@ async function handle(request: IncomingMessage, deps: ControlDependencies): Prom
       const body = await readJson(request);
       const email = field(body, 'email');
       const count = field(body, 'count');
+      const brand = field(body, 'brand');
       if (typeof email !== 'string' || typeof count !== 'number' || !Number.isInteger(count)) {
         return refused('a long inventory needs an email and a count');
       }
       if (count < 1 || count > LONG_LIST_LIMIT) {
         return refused(`count must be from 1 to ${String(LONG_LIST_LIMIT)}`);
       }
-      return { status: 201, body: await seedLongInventory(deps.db, deps.storageDir, email, count) };
+      if (brand !== undefined && typeof brand !== 'string') {
+        return refused('brand must be a word');
+      }
+      return {
+        status: 201,
+        body: await seedLongInventory(deps.db, deps.storageDir, email, count, brand),
+      };
     }
     case 'POST /clients': {
       const body = await readJson(request);

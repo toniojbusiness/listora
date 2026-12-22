@@ -90,6 +90,16 @@ describe('the long inventory seed (local e2e stack)', () => {
     }
   }, 60_000);
 
+  it('gives every item a brand when asked, so a shared account finds them by searching', async () => {
+    const seeded = await seed({ email: stack.email, count: 7, brand: 'Zestlonglist' });
+    expect(seeded.status).toBe(201);
+    const { skus } = (await seeded.json()) as { skus: string[] };
+    const found = await items('q=Zestlonglist&includeTotal=true');
+    expect(found.total).toBe(7);
+    expect(found.data.map((item) => item.sku)).toEqual(skus);
+    expect((await seed({ email: stack.email, count: 1, brand: 7 })).status).toBe(422);
+  });
+
   it('refuses a count it cannot seed, and an account that does not exist', async () => {
     expect((await seed({ email: stack.email, count: 0 })).status).toBe(422);
     expect((await seed({ email: stack.email, count: 2001 })).status).toBe(422);
