@@ -141,14 +141,16 @@ struct ClientInventorySection: View {
             PhotoCardWall(
                 model.items.map(WallItem.init),
                 heightRatio: { 1 / $0.aspectRatio + 0.5 },
-                card: { entry in link(to: entry.item) { card(entry) } },
+                card: { entry in link(to: entry.item, stickerOn: .onPhoto) { card(entry) } },
             )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("clientPage.wall")
         case .list:
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(model.items, id: \.id) { item in
-                    link(to: item) { ClientItemRow(item: item, scope: scope) }
+                    link(to: item, stickerOn: .inRow) {
+                        ClientItemRow(item: item, scope: scope, hasStickerSlot: environment.offersStickerSaving)
+                    }
                 }
             }
             .accessibilityElement(children: .contain)
@@ -170,6 +172,11 @@ struct ClientInventorySection: View {
             clientColor: item.clientColor,
         ) {
             PhotoView(url: item.coverPhoto?.urls?.thumbnail, cornerRadius: 0)
+                .overlay(alignment: .topTrailing) {
+                    if environment.offersStickerSaving {
+                        SaveStickerSlot().padding(Spacing.xxs)
+                    }
+                }
         } tags: {
             ForEach(ItemCardTags.tags(
                 for: item,
@@ -181,11 +188,17 @@ struct ClientInventorySection: View {
         }
     }
 
-    /// A card or row that opens the item, and loads the next page when the last one appears.
-    private func link(to item: ItemSummary, @ViewBuilder label: () -> some View) -> some View {
+    /// A card or row that opens the item, with its "Save sticker" button over it, and loads the
+    /// next page when the last one appears.
+    private func link(
+        to item: ItemSummary,
+        stickerOn place: SaveStickerButton.Place,
+        @ViewBuilder label: () -> some View,
+    ) -> some View {
         Button { open(item) } label: { label() }
             .buttonStyle(.plain)
             .accessibilityIdentifier("clientInventory.item.\(item.sku)")
+            .saveStickerButton(for: item, in: environment, place: place)
             .task {
                 if item.id == model.items.last?.id {
                     await model.loadMore()
@@ -267,6 +280,8 @@ struct PostAllButton: View {
 struct ClientItemRow: View {
     let item: ItemSummary
     let scope: ClientScope
+    /// Leaves room at the row's end for the item's "Save sticker" button (``SaveStickerSlot``).
+    var hasStickerSlot = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -331,6 +346,7 @@ struct ClientItemRow: View {
             Spacer(minLength: Spacing.sm)
             codeTag
             price
+            stickerSlot
         }
     }
 
@@ -350,6 +366,14 @@ struct ClientItemRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            stickerSlot
+        }
+    }
+
+    @ViewBuilder
+    private var stickerSlot: some View {
+        if hasStickerSlot {
+            SaveStickerSlot()
         }
     }
 

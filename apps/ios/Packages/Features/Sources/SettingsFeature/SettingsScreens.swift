@@ -16,6 +16,8 @@ public struct SettingsScreens {
     public var packCheck: (@MainActor () -> AnyView)?
     /// Storage bins: where items are kept, and each bin's sticker.
     public var storageBins: (@MainActor () -> AnyView)?
+    /// Stickers: the label size, and the folder saved stickers go to.
+    public var stickers: (@MainActor () -> AnyView)?
     /// Settings > Business: the consignment features' screens, each registered by the app.
     public var business: BusinessScreens
 
@@ -32,6 +34,7 @@ public struct SettingsScreens {
         case .saleEmails: saleEmails?()
         case .packCheck: packCheck?()
         case .storageBins: storageBins?()
+        case .stickers: stickers?()
         case .business, .profile, .descriptionStyle, .people, .help, .legal, .diagnostics, .deleteAccount: nil
         }
     }
@@ -46,6 +49,7 @@ public struct SettingsScreens {
         saleEmails: (@MainActor () -> AnyView)? = nil,
         packCheck: (@MainActor () -> AnyView)? = nil,
         storageBins: (@MainActor () -> AnyView)? = nil,
+        stickers: (@MainActor () -> AnyView)? = nil,
         business: BusinessScreens = BusinessScreens(),
     ) {
         self.linkAccounts = linkAccounts
@@ -57,6 +61,7 @@ public struct SettingsScreens {
         self.saleEmails = saleEmails
         self.packCheck = packCheck
         self.storageBins = storageBins
+        self.stickers = stickers
         self.business = business
     }
 }
@@ -74,6 +79,7 @@ public enum SettingsDestination: Hashable, Sendable {
     case saleEmails
     case packCheck
     case storageBins
+    case stickers
     case business(BusinessDestination)
     case descriptionStyle
     case people

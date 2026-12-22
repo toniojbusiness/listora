@@ -12,6 +12,8 @@ struct InventoryRow: View {
     /// Select mode, and whether the item is chosen.
     var isSelecting = false
     var isSelected = false
+    /// Leaves room under the chevron for the item's "Save sticker" button (``SaveStickerSlot``).
+    var hasStickerSlot = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -72,11 +74,16 @@ struct InventoryRow: View {
                     }
                 }
                 if !isSelecting {
-                    Image(systemName: "chevron.right")
-                        .font(Typography.smallEmphasis)
-                        .foregroundStyle(Palette.textSecondary)
-                        .padding(.top, Spacing.xxs)
-                        .accessibilityHidden(true)
+                    VStack(alignment: .trailing, spacing: Spacing.xxs) {
+                        Image(systemName: "chevron.right")
+                            .font(Typography.smallEmphasis)
+                            .foregroundStyle(Palette.textSecondary)
+                            .padding(.top, Spacing.xxs)
+                            .accessibilityHidden(true)
+                        if hasStickerSlot {
+                            SaveStickerSlot()
+                        }
+                    }
                 }
             }
         }
@@ -102,6 +109,8 @@ struct InventoryGridCell: View {
     /// Select mode, and whether the item is chosen.
     var isSelecting = false
     var isSelected = false
+    /// Leaves the photo's top corner for the item's "Save sticker" button (``SaveStickerSlot``).
+    var hasStickerSlot = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -176,6 +185,8 @@ struct InventoryGridCell: View {
             .overlay(alignment: .topTrailing) {
                 if isSelecting {
                     SelectionMark(isSelected: isSelected).padding(Spacing.xs)
+                } else if hasStickerSlot {
+                    SaveStickerSlot().padding(Spacing.xxs)
                 }
             }
             .overlay(alignment: .bottomLeading) {

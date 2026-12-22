@@ -207,6 +207,7 @@ public struct InventoryView<Header: View>: View {
                             item: item,
                             isSelecting: model.isSelecting,
                             isSelected: model.selection.contains(item.id),
+                            hasStickerSlot: environment.offersStickerSaving,
                         ) }
                     }
                     if model.isLoadingMore {
@@ -220,6 +221,7 @@ public struct InventoryView<Header: View>: View {
                             item: item,
                             isSelecting: model.isSelecting,
                             isSelected: model.selection.contains(item.id),
+                            hasStickerSlot: environment.offersStickerSaving,
                         ) }
                     }
                     if model.isLoadingMore {
@@ -288,6 +290,7 @@ extension InventoryView {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("inventory.row.\(item.sku)")
+        .saveStickerButton(for: item, in: environment, place: layout == .grid ? .onPhoto : .inRow)
         .task {
             if item.id == model.items.last?.id {
                 await model.loadMore()

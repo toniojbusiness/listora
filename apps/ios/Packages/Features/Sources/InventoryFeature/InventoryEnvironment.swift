@@ -86,6 +86,9 @@ public final class InventoryEnvironment {
     /// Prints the item's sticker (Pack check's, docs/features/pack-check.md); without it, the
     /// item screen offers no "Print sticker".
     public var stickerScreen: (@MainActor (StickerRequest) -> AnyView)?
+    /// Saves an item's sticker as a file from a list (``StickerSaving``); without it, the lists
+    /// offer no "Save sticker".
+    public var stickerSaving: StickerSaving?
     /// Putting the item in a storage bin (docs/features/storage-bins.md): scan the bin's sticker or
     /// pick one; its second argument hears the bin once Listora has it. Without it, the item
     /// screen only shows the bin.
