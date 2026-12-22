@@ -208,7 +208,10 @@ public final class StickerSaveModel {
 
     /// Opens Files at the folder a sticker was saved in.
     func show(_ saved: StickerFiles.Saved) {
-        show(folder: saved.url.deletingLastPathComponent(), named: "\(StickerFilePlace.rootFolder)/\(saved.place.folder)")
+        show(
+            folder: saved.url.deletingLastPathComponent(),
+            named: "\(StickerFilePlace.rootFolder)/\(saved.place.folder)",
+        )
     }
 
     /// Opens Files at "Listora Stickers" (Settings' "Show in Files").
@@ -225,7 +228,10 @@ public final class StickerSaveModel {
     private func show(folder: URL, named name: String) {
         Task {
             // Files' own link to a folder: the folder's path under another scheme.
-            let link = URL(string: folder.absoluteString.replacingOccurrences(of: "file://", with: "shareddocuments://"))
+            let link = URL(string: folder.absoluteString.replacingOccurrences(
+                of: "file://",
+                with: "shareddocuments://",
+            ))
             if let link, await openURL(link) {
                 return
             }
@@ -245,7 +251,10 @@ public final class StickerSaveModel {
     }
 
     /// Where UI tests save stickers (`LISTORA_SCRIPTED_PRINTING`), in place of a picked folder.
-    static let scriptedFolder = URL.temporaryDirectory.appending(path: "Scripted sticker folder", directoryHint: .isDirectory)
+    static let scriptedFolder = URL.temporaryDirectory.appending(
+        path: "Scripted sticker folder",
+        directoryHint: .isDirectory,
+    )
 }
 
 extension StickerFormat {

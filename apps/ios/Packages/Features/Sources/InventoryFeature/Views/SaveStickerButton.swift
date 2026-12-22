@@ -60,13 +60,18 @@ struct SaveStickerButton: View {
 
 /// The place on an item's row or card that its "Save sticker" button takes: an empty square the
 /// size of the button's tap target, so the row leaves room for it. The button itself is laid over
-/// the row from outside (``SwiftUI/View/saveStickerButton(for:in:place:)``).
+/// the row from outside (``SwiftUI/View/saveStickerButton(for:in:place:)``), which also says
+/// whether there is a button at all: without one the slot takes no room.
 struct SaveStickerSlot: View {
+    @Environment(\.offersStickerSaving) private var isOffered
+
     var body: some View {
-        Color.clear
-            .frame(width: Layout.minimumTapTarget, height: Layout.minimumTapTarget)
-            .anchorPreference(key: SaveStickerSlotKey.self, value: .bounds) { $0 }
-            .accessibilityHidden(true)
+        if isOffered {
+            Color.clear
+                .frame(width: Layout.minimumTapTarget, height: Layout.minimumTapTarget)
+                .anchorPreference(key: SaveStickerSlotKey.self, value: .bounds) { $0 }
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -78,24 +83,30 @@ private struct SaveStickerSlotKey: PreferenceKey {
     }
 }
 
+extension EnvironmentValues {
+    /// Whether the rows under this view leave room for a "Save sticker" button.
+    @Entry fileprivate var offersStickerSaving = false
+}
+
 extension View {
     /// Lays the item's "Save sticker" button over this row or card, in the row's
-    /// ``SaveStickerSlot``. A row without a slot (while choosing items, or where saving stickers
-    /// was not handed over) gets no button.
+    /// ``SaveStickerSlot``. A row that shows no slot (while choosing items) gets no button, and
+    /// where saving stickers was not handed over no row has one.
     func saveStickerButton(
         for item: ItemSummary,
         in environment: InventoryEnvironment,
         place: SaveStickerButton.Place,
     ) -> some View {
-        overlayPreferenceValue(SaveStickerSlotKey.self) { slot in
-            if let slot {
-                GeometryReader { proxy in
-                    let frame = proxy[slot]
-                    SaveStickerButton(item: item, environment: environment, place: place)
-                        .position(x: frame.midX, y: frame.midY)
+        self.environment(\.offersStickerSaving, environment.offersStickerSaving)
+            .overlayPreferenceValue(SaveStickerSlotKey.self) { slot in
+                if let slot {
+                    GeometryReader { proxy in
+                        let frame = proxy[slot]
+                        SaveStickerButton(item: item, environment: environment, place: place)
+                            .position(x: frame.midX, y: frame.midY)
+                    }
                 }
             }
-        }
     }
 }
 

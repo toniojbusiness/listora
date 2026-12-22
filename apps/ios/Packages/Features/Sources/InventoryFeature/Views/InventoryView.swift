@@ -207,7 +207,6 @@ public struct InventoryView<Header: View>: View {
                             item: item,
                             isSelecting: model.isSelecting,
                             isSelected: model.selection.contains(item.id),
-                            hasStickerSlot: environment.offersStickerSaving,
                         ) }
                     }
                     if model.isLoadingMore {
@@ -221,7 +220,6 @@ public struct InventoryView<Header: View>: View {
                             item: item,
                             isSelecting: model.isSelecting,
                             isSelected: model.selection.contains(item.id),
-                            hasStickerSlot: environment.offersStickerSaving,
                         ) }
                     }
                     if model.isLoadingMore {

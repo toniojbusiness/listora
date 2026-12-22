@@ -32,10 +32,19 @@ public struct SettingsScreens {
         case .priceDrops: priceDrops?()
         case .notifications: notifications?()
         case .saleEmails: saleEmails?()
+        case .packCheck, .storageBins, .stickers: packingScreen(for: destination)
+        case .business, .profile, .descriptionStyle, .people, .help, .legal, .diagnostics, .deleteAccount: nil
+        }
+    }
+
+    /// Pack check's screens: the setting, the bins, and the stickers.
+    @MainActor
+    private func packingScreen(for destination: SettingsDestination) -> AnyView? {
+        switch destination {
         case .packCheck: packCheck?()
         case .storageBins: storageBins?()
         case .stickers: stickers?()
-        case .business, .profile, .descriptionStyle, .people, .help, .legal, .diagnostics, .deleteAccount: nil
+        default: nil
         }
     }
 

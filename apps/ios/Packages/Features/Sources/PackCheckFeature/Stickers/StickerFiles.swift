@@ -103,13 +103,14 @@ enum StickerFiles {
     private static func write(_ data: Data, to url: URL) throws {
         var coordinationError: NSError?
         var writeError: (any Error)?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { target in
-            do {
-                try data.write(to: target, options: .atomic)
-            } catch {
-                writeError = error
+        NSFileCoordinator()
+            .coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { target in
+                do {
+                    try data.write(to: target, options: .atomic)
+                } catch {
+                    writeError = error
+                }
             }
-        }
         if let error = coordinationError ?? writeError {
             throw error
         }

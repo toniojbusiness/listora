@@ -66,6 +66,8 @@ final class StickerSaveUITests: XCTestCase {
         try require(save.waitForExistence(timeout: 5))
         app.buttons["inventory.layout"].tap()
 
+        try saveFromTheClientsPage(seed, path: "Listora Stickers/\(letters)/\(number).pdf")
+
         // Settings > Stickers shows where they go.
         try openStickerSettings()
         let folder = app.descendants(matching: .any)["stickers.folder"].firstMatch
@@ -77,6 +79,42 @@ final class StickerSaveUITests: XCTestCase {
         // Nothing of the item changed on the server.
         let after = try await stack.stickerItem(sku: seed.coded.sku)
         XCTAssertEqual(after, before)
+    }
+
+    /// A client's page (a wide window's sidebar): the same button on each photo card and on each
+    /// row of the plain list, saving to the same file.
+    private func saveFromTheClientsPage(_ seed: StickerSeed, path: String) throws {
+        guard isPad else { return }
+        app.otherElements["sidebar"].buttons["Client \(seed.clientNumber)"].tap()
+        try require(
+            app.staticTexts["clientPage.heading"].waitForExistence(timeout: 10),
+            "the client's page did not open",
+        )
+        let save = app.buttons["inventory.saveSticker.\(seed.coded.sku)"]
+        try require(scroll(to: save), "the client's card has no Save sticker button")
+        keepScreenshot("Save sticker - client wall")
+        save.tap()
+        let note = app.staticTexts["toast.message"]
+        try require(note.waitForExistence(timeout: 20), "nothing said the sticker was saved from the client's page")
+        XCTAssertEqual(note.label, "Saved to \(path)")
+        XCTAssertFalse(app.buttons["item.printSticker"].exists, "the tap opened the item")
+        try require(note.waitForNonExistence(timeout: 15), "the note stayed")
+
+        app.buttons["clientInventory.layout"].tap()
+        try require(app.otherElements["clientPage.list"].waitForExistence(timeout: 10), "no plain list")
+        try require(scroll(to: save), "the client's row has no Save sticker button")
+        keepScreenshot("Save sticker - client list")
+        app.buttons["clientInventory.layout"].tap()
+        app.areaButton("Inventory").tap()
+    }
+
+    /// Scrolls the page up until the element is built and can be tapped.
+    private func scroll(to element: XCUIElement) -> Bool {
+        let page = app.scrollViews.firstMatch
+        for _ in 0 ..< 12 where !(element.exists && element.isHittable) {
+            page.swipeUp(velocity: .slow)
+        }
+        return element.exists && element.isHittable
     }
 
     private var isPad: Bool {
@@ -132,6 +170,8 @@ final class StickerSaveUITests: XCTestCase {
 private struct StickerSeed {
     let coded: SeededItem
     let codedTitle: String
+    /// The client's number, as the sidebar names them ("Client 1").
+    let clientNumber: Int
     let own: SeededItem
 }
 
@@ -155,6 +195,7 @@ private struct StickerItem: Decodable, Equatable {
 /// What the control endpoint's `POST /clients` answers for each client.
 private struct StickerClient: Decodable {
     let id: String
+    let number: Int
     let pickupId: String
 }
 
@@ -173,7 +214,7 @@ extension E2EStack {
             "details": ["title": "Vintage Band Tee"],
             "owner": ["ownership": "own"],
         ]))
-        return StickerSeed(coded: coded, codedTitle: title, own: own)
+        return StickerSeed(coded: coded, codedTitle: title, clientNumber: client.number, own: own)
     }
 
     /// The item as the API has it (`getItemBySku`).

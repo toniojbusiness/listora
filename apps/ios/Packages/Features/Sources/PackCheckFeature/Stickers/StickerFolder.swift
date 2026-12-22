@@ -47,7 +47,11 @@ final class BookmarkedStickerFolder: StickerFolder, @unchecked Sendable {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        let bookmark = try url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+        let bookmark = try url.bookmarkData(
+            options: .minimalBookmark,
+            includingResourceValuesForKeys: nil,
+            relativeTo: nil,
+        )
         defaults.set(bookmark, forKey: Self.bookmarkKey)
         defaults.set(Self.shownName(of: url), forKey: Self.nameKey)
     }
@@ -77,7 +81,11 @@ final class BookmarkedStickerFolder: StickerFolder, @unchecked Sendable {
         }
         // A bookmark the system calls stale still opened the folder (it moved); keep a fresh one.
         if isStale,
-           let fresh = try? url.bookmarkData(options: .minimalBookmark, includingResourceValuesForKeys: nil, relativeTo: nil)
+           let fresh = try? url.bookmarkData(
+               options: .minimalBookmark,
+               includingResourceValuesForKeys: nil,
+               relativeTo: nil,
+           )
         {
             defaults.set(fresh, forKey: Self.bookmarkKey)
             defaults.set(Self.shownName(of: url), forKey: Self.nameKey)

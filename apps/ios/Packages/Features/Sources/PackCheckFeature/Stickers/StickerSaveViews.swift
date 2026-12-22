@@ -21,7 +21,11 @@ struct StickerSaveHost: ViewModifier {
             .onDisappear { model.hosts.removeAll { $0 == id } }
             .alert(
                 title(of: model.alert),
-                isPresented: Binding(get: { isActive && model.alert != nil }, set: { if !$0 { model.alert = nil } }),
+                isPresented: Binding(get: { isActive && model.alert != nil }, set: {
+                    if !$0 {
+                        model.alert = nil
+                    }
+                }),
                 presenting: model.alert,
                 actions: actions(for:),
                 message: { Text(message(of: $0)) },
@@ -29,7 +33,11 @@ struct StickerSaveHost: ViewModifier {
             .fileImporter(
                 isPresented: Binding(
                     get: { isActive && model.isPickingFolder },
-                    set: { if !$0 { model.isPickingFolder = false } },
+                    set: {
+                        if !$0 {
+                            model.isPickingFolder = false
+                        }
+                    },
                 ),
                 allowedContentTypes: [.folder],
                 allowsMultipleSelection: false,
@@ -42,7 +50,11 @@ struct StickerSaveHost: ViewModifier {
                 onCancellation: { model.cancelWaiting() },
             )
             .fileExporter(
-                isPresented: Binding(get: { isActive && model.export != nil }, set: { if !$0 { model.export = nil } }),
+                isPresented: Binding(get: { isActive && model.export != nil }, set: {
+                    if !$0 {
+                        model.export = nil
+                    }
+                }),
                 document: model.export.map { StickerDocument(pdf: $0.pdf) },
                 contentType: .pdf,
                 defaultFilename: model.export?.fileName,
@@ -57,7 +69,8 @@ struct StickerSaveHost: ViewModifier {
     private func title(of alert: StickerSaveModel.Alert?) -> String {
         switch alert {
         case .chooseFolder, nil: "Where should Listora save stickers?"
-        case let .folderLost(_, reason): reason == nil ? "Listora can't open your sticker folder" : "Listora couldn't save there"
+        case .folderLost(_, reason: nil): "Listora can't open your sticker folder"
+        case .folderLost: "Listora couldn't save there"
         case .folderRefused: "Listora can't use that folder"
         case let .savedBeside(saved): "Saved as \(saved.fileName)"
         case .notSaved: "Sticker not saved"
@@ -185,9 +198,13 @@ struct StickerSettingsView: View {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     SectionHeader(
                         "Saved stickers",
-                        subtitle: "Save sticker, on an item in Inventory or on a client's page, saves its sticker as a PDF "
-                            + "named by the number of its code: JR008 is saved as \(StickerFilePlace.rootFolder)/JR/8.pdf.",
+                        subtitle: "Save sticker, on an item in Inventory or on a client's page, saves its sticker "
+                            + "as a PDF named by the number of its code, in a folder for each client.",
                     )
+                    Text("JR008 is saved as \(StickerFilePlace(clientCode: "JR008", sku: "").path()).")
+                        .font(Typography.footnote)
+                        .foregroundStyle(Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let folderName = model.folderName {
                         Label {
                             Text("\(StickerFilePlace.rootFolder), in \(folderName)")
@@ -199,14 +216,15 @@ struct StickerSettingsView: View {
                         }
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("stickers.folder")
-                        Button("Show in Files", systemImage: "arrow.up.forward.app") { model.showFolder() }
-                            .buttonStyle(.listora(.secondary, size: .compact))
-                            .accessibilityIdentifier("stickers.showFolder")
-                        Button("Change the folder", systemImage: "folder.badge.gearshape") { model.pickFolder() }
-                            .buttonStyle(.listora(.tertiary, size: .compact))
-                            .accessibilityIdentifier("stickers.changeFolder")
+                        // Side by side where both fit; one under the other in a narrow window or
+                        // at a large text size.
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: Spacing.sm) { folderButtons }
+                            VStack(alignment: .leading, spacing: Spacing.sm) { folderButtons }
+                        }
                     } else {
-                        Text("No folder chosen yet. Listora asks for one the first time you save a sticker, or choose it now.")
+                        Text("No folder chosen yet. Listora asks for one the first time you save a sticker, "
+                            + "or choose it now.")
                             .font(Typography.body)
                             .foregroundStyle(Palette.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -228,5 +246,17 @@ struct StickerSettingsView: View {
         // Settings is a sheet over the app: its own host shows the picker from here.
         .modifier(StickerSaveHost(model: model))
         .toast($model.toast)
+    }
+
+    @ViewBuilder
+    private var folderButtons: some View {
+        Button("Show in Files", systemImage: "arrow.up.forward.app") { model.showFolder() }
+            .buttonStyle(.listora(.secondary, size: .compact))
+            .fixedSize()
+            .accessibilityIdentifier("stickers.showFolder")
+        Button("Change the folder", systemImage: "folder.badge.gearshape") { model.pickFolder() }
+            .buttonStyle(.listora(.secondary, size: .compact))
+            .fixedSize()
+            .accessibilityIdentifier("stickers.changeFolder")
     }
 }
