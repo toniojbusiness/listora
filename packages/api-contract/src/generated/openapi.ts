@@ -160,7 +160,9 @@ export interface paths {
          *     to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
          *     owner's page: in the pages' orders it keeps what is still for sale above what sold
          *     (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
-         *     for an owner's page where it was issued for every owner's items, it is `400`.
+         *     for an owner's page where it was issued for every owner's items, it is `400`. `until`
+         *     ends the answer at a place the list answered with before, and `includeTotal` adds how
+         *     many items there are in all.
          */
         get: operations["listItems"];
         put?: never;
@@ -5028,6 +5030,13 @@ export interface components {
             data: components["schemas"]["ItemSummary"][];
             /** @description Present when there are more results. */
             nextCursor?: string;
+            /**
+             * Format: int32
+             * @description How many items the request's filters and search leave in all, whatever the page
+             *     (`cursor`, `until`, and `limit` do not change it). Only in an answer asked for with
+             *     `includeTotal`.
+             */
+            total?: number;
         };
         /** @enum {string} */
         PhotoRole: "front" | "back" | "tag" | "flaw" | "detail";
@@ -12425,8 +12434,22 @@ export interface operations {
                 sort?: components["schemas"]["ItemSort"];
                 /** @description Opaque cursor from a previous page's `nextCursor`. Omit for the first page. */
                 cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Only items up to and including the place this cursor names: a `nextCursor` this list
+                 *     answered with before. With `cursor` it asks for the items between the two as they
+                 *     are now, so a client can read again a page it already shows, where it stands,
+                 *     without reading the list from the top. When more items are there now than `limit`,
+                 *     the answer has a `nextCursor` to go on from, with the same `until`. Like `cursor`,
+                 *     it belongs to the list it was issued for.
+                 */
+                until?: string;
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
+                /**
+                 * @description `true`: the answer also says how many items the filters leave in all (`total`).
+                 *     Without it the answer has no `total`, as before this parameter existed.
+                 */
+                includeTotal?: boolean;
             };
             header?: never;
             path?: never;

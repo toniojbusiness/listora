@@ -1206,7 +1206,9 @@ public enum Operations {
     /// to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
     /// owner's page: in the pages' orders it keeps what is still for sale above what sold
     /// (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
-    /// for an owner's page where it was issued for every owner's items, it is `400`.
+    /// for an owner's page where it was issued for every owner's items, it is `400`. `until`
+    /// ends the answer at a place the list answered with before, and `includeTotal` adds how
+    /// many items there are in all.
     ///
     ///
     /// - Remark: HTTP `GET /v1/items`.
@@ -1267,10 +1269,26 @@ public enum Operations {
                 ///
                 /// - Remark: Generated from `#/paths/v1/items/GET/query/cursor`.
                 public var cursor: Components.Parameters.Cursor?
+                /// Only items up to and including the place this cursor names: a `nextCursor` this list
+                /// answered with before. With `cursor` it asks for the items between the two as they
+                /// are now, so a client can read again a page it already shows, where it stands,
+                /// without reading the list from the top. When more items are there now than `limit`,
+                /// the answer has a `nextCursor` to go on from, with the same `until`. Like `cursor`,
+                /// it belongs to the list it was issued for.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/items/GET/query/until`.
+                public var until: Swift.String?
                 /// Page size.
                 ///
                 /// - Remark: Generated from `#/paths/v1/items/GET/query/limit`.
                 public var limit: Components.Parameters.Limit?
+                /// `true`: the answer also says how many items the filters leave in all (`total`).
+                /// Without it the answer has no `total`, as before this parameter existed.
+                ///
+                ///
+                /// - Remark: Generated from `#/paths/v1/items/GET/query/includeTotal`.
+                public var includeTotal: Swift.Bool?
                 /// Creates a new `Query`.
                 ///
                 /// - Parameters:
@@ -1284,7 +1302,9 @@ public enum Operations {
                 ///   - pickupId: Only the items that came in this pickup.
                 ///   - sort: The order; `added_newest` when omitted.
                 ///   - cursor: Opaque cursor from a previous page's `nextCursor`. Omit for the first page.
+                ///   - until: Only items up to and including the place this cursor names: a `nextCursor` this list
                 ///   - limit: Page size.
+                ///   - includeTotal: `true`: the answer also says how many items the filters leave in all (`total`).
                 public init(
                     status: [Components.Schemas.KnownItemStatus]? = nil,
                     q: Swift.String? = nil,
@@ -1296,7 +1316,9 @@ public enum Operations {
                     pickupId: Components.Schemas.Id? = nil,
                     sort: Components.Schemas.ItemSort? = nil,
                     cursor: Components.Parameters.Cursor? = nil,
-                    limit: Components.Parameters.Limit? = nil
+                    until: Swift.String? = nil,
+                    limit: Components.Parameters.Limit? = nil,
+                    includeTotal: Swift.Bool? = nil
                 ) {
                     self.status = status
                     self.q = q
@@ -1308,7 +1330,9 @@ public enum Operations {
                     self.pickupId = pickupId
                     self.sort = sort
                     self.cursor = cursor
+                    self.until = until
                     self.limit = limit
+                    self.includeTotal = includeTotal
                 }
             }
             public var query: Operations.ListItems.Input.Query

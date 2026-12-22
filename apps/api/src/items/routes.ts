@@ -46,6 +46,7 @@ import {
 } from './details.ts';
 import {
   analysisBelongsToItem,
+  countItems,
   coverPhotoRows,
   deleteItem,
   findItem,
@@ -78,7 +79,9 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const sort = query.sort ?? DEFAULT_ITEM_SORT;
     const order = itemListOrder(sort, query);
-    const rows = await listItemRows(db, tenant, {
+    const cursorOf = (cursor: string | undefined) =>
+      cursor === undefined ? undefined : decodeSortCursor(cursor, order.name, order.terms);
+    const filter = {
       statuses: query.status,
       search: query.q,
       marketplace: query.marketplace,
@@ -87,13 +90,19 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       clientId: query.clientId,
       pickupId: query.pickupId,
       attention: query.attention,
-      sort,
-      after:
-        query.cursor === undefined
-          ? undefined
-          : decodeSortCursor(query.cursor, order.name, order.terms),
-      limit,
-    });
+    };
+    // The count is one more statement, only for a request that asks for it: every other
+    // answer is what it was before `includeTotal` existed.
+    const [rows, total] = await Promise.all([
+      listItemRows(db, tenant, {
+        ...filter,
+        sort,
+        after: cursorOf(query.cursor),
+        until: cursorOf(query.until),
+        limit,
+      }),
+      query.includeTotal === true ? countItems(db, tenant, filter) : undefined,
+    ]);
     const page = rows.slice(0, limit);
     const ids = page.map((row) => row.id);
     const [covers, listingRows, owners, sales] = await Promise.all([
@@ -130,6 +139,7 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
         ...(rows.length > limit && last
           ? { nextCursor: encodeSortCursor(order.name, last.sort_key) }
           : {}),
+        ...(total === undefined ? {} : { total }),
       },
     };
   });
