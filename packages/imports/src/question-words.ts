@@ -13,15 +13,18 @@ import { sql, type Selectable } from 'kysely';
 import { listingClientCode, type ListingText } from './client-code.ts';
 import { importedListingColumns } from './details.ts';
 import { carriesAnotherCode, type MatchReason } from './match.ts';
+import { postsNotUp } from './posts-not-up.ts';
 import { listedListing } from './read-entry.ts';
 
 /**
  * Where an item a question names stands on the question's marketplace. `held`: the listing it
  * has there is one Listora holds without its id on the shop (she posted it herself and
  * confirmed it), so the question's listing may be that very listing, and choosing the item
- * makes the two one (`recogniseHeldListing`, `joinSecondCopy`).
+ * makes the two one (`recogniseHeldListing`, `joinSecondCopy`). `not_up`: the record it has
+ * there is of a post that did not go up (posts-not-up.ts), so it has no listing there, and
+ * the question's listing may be the one she then posted herself.
  */
-export type QuestionStanding = 'free' | 'unseen' | 'listed_there' | 'held' | 'sold';
+export type QuestionStanding = 'free' | 'unseen' | 'listed_there' | 'held' | 'not_up' | 'sold';
 
 export interface CandidateFacts {
   reason: MatchReason;
@@ -54,7 +57,18 @@ const POINTS: Readonly<Record<MatchReason, string>> = {
   photo: 'A photo looks the same',
   title: 'The title is the same or nearly',
   near: 'The title and a photo are close',
+  post: "It came in after its post didn't go up",
 };
+
+/**
+ * What points to an item whose own post to the shop did not go up, with that said: the post
+ * itself when that is the reason, else the reason and the post.
+ */
+function afterPost(reason: MatchReason, name: string): string {
+  return reason === 'post'
+    ? `This ${name} listing came in after Listora's post of this item did not go up`
+    : `${POINTS[reason]}, and Listora's post of this item to ${name} did not go up`;
+}
 
 /** The longest sentence the contract takes (`ListingImportCandidate.why`). */
 export const WHY_MAX_LENGTH = 200;
@@ -82,6 +96,7 @@ export function candidateWhy(facts: CandidateFacts): string {
       // It got a listing there since she was asked: this one is an earlier listing of it.
       case 'listed_there':
       case 'held':
+      case 'not_up':
       case 'unseen':
         return `${marked} This item has a newer ${name} listing. If this is an older listing of the same garment, tap Don't import.`;
       case 'free':
@@ -107,6 +122,12 @@ export function candidateWhy(facts: CandidateFacts): string {
         ? `${points}. You posted this item on ${name} yourself, and this may be that listing. Tap it if it is: no second listing is made. Nothing changes on ${name}.`
         : // Two codes: said short, so the words fit.
           `${points}. You posted this item on ${name} yourself. Tap it only if this is that listing.`;
+    // The record it has there is of a post that did not go up: it has no listing there, and
+    // this may be the one she then posted herself. Choosing the item closes that record.
+    case 'not_up':
+      return other === undefined
+        ? `${afterPost(facts.reason, name)}. Tap it if you posted it yourself and this is it: no second item is made. Nothing changes on ${name}.`
+        : `${points}. Its ${name} post did not go up. Tap it only if this is that garment.`;
     case 'unseen':
       return `${points}. Listora is still checking whether this item's earlier ${name} listing is gone. Answer this a little later.`;
     case 'free':
@@ -161,6 +182,10 @@ export function doubleWhy(facts: DoubleFacts): string {
     // second copy was made of that very listing when the shop was read.
     case 'held':
       return `${points}. You posted this item on ${name} yourself, and this may be that listing. Tap it if it is, and Listora makes the two one item. Nothing changes on ${name}.`;
+    // The record it has there is of a post that did not go up, so it is no listing of its
+    // own either: the second copy may be the listing she then posted herself.
+    case 'not_up':
+      return `${afterPost(facts.reason, name)}. Tap it if you posted it yourself and this is it: they become one item. Nothing changes on ${name}.`;
     case 'free':
       return `${points}. Listora has this ${name} listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on ${name}.`;
   }
@@ -317,6 +342,12 @@ export async function questionFacts(
           connectionId: read.connection_id,
         });
   const liveOf = new Map(live.map((listing) => [listing.item_id, listing.id]));
+  // The record of a post that did not go up: its item has no listing there.
+  const notUp = new Set(
+    live.some((listing) => listing.status === 'draft')
+      ? (await postsNotUp(db, question.accountId, read.marketplace)).map((post) => post.listingId)
+      : [],
+  );
   // A listing Listora holds without its id on the shop (`heldWithoutShopId` in apply.ts): its
   // item has no listing there that the question's listing could be a second one of.
   const held = new Set(
@@ -366,9 +397,11 @@ export async function questionFacts(
             ? 'free'
             : held.has(listingId)
               ? 'held'
-              : absent.has(listingId)
-                ? 'unseen'
-                : 'listed_there';
+              : notUp.has(listingId)
+                ? 'not_up'
+                : absent.has(listingId)
+                  ? 'unseen'
+                  : 'listed_there';
         const listingCodes = [
           ...new Set(
             (item.listingTexts ?? []).flatMap((text) => {

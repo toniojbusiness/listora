@@ -13,7 +13,10 @@
  * for the post and within a week of its last try. This module finds those posts and, for a
  * listing, the items it may be: only ever to ask her, with the import's own question.
  */
-import type { DbExecutor, ItemStatus, Marketplace } from '@listora/db';
+import { sql } from 'kysely';
+
+import type { DbExecutor, DbTransaction, ItemStatus, Marketplace } from '@listora/db';
+import { withdrawOperation } from '@listora/operations';
 
 /** How long after a post's last try the shop's own listing of the garment may come in. */
 export const AFTER_POST_MS = 7 * 24 * 60 * 60 * 1000;
@@ -24,8 +27,11 @@ export interface PostNotUp {
   itemStatus: ItemStatus;
   /** When the item came to be: a second copy is one made after it. */
   itemCreatedAt: Date;
-  /** The draft record the post left on the shop. */
+  /** The code the seller set on the item: a listing that carries another is another garment. */
+  itemClientCode: string | null;
+  /** The draft record the post left on the shop, and the post. */
   listingId: string;
+  operationId: string;
   /**
    * `failed`: Listora's own post failed. `by_hand`: it went to her to post by hand, and she
    * has not confirmed it, or dismissed the task.
@@ -65,6 +71,8 @@ export async function postsNotUp(
       'item.id as item_id',
       'item.status as item_status',
       'item.created_at as item_created_at',
+      'item.client_code as item_client_code',
+      'post.id as operation_id',
       'post.status',
       'post.error_code',
       'post.created_at',
@@ -113,7 +121,9 @@ export async function postsNotUp(
     itemId: row.item_id,
     itemStatus: row.item_status,
     itemCreatedAt: row.item_created_at,
+    itemClientCode: row.item_client_code,
     listingId: row.listing_id,
+    operationId: row.operation_id,
     how:
       row.status === 'needs_user_action' || row.error_code === 'dismissed_by_user'
         ? 'by_hand'
@@ -127,18 +137,26 @@ export async function postsNotUp(
  * The posts whose garment a shop listing may be, the nearest in time first: the listing came
  * into Listora after she asked for the post and within a week of its last try, the item is
  * another one than the listing's own (`itemId`; `null` for a listing that is no item yet) and
- * was there before it, and she has not said the listing is a different item than it.
+ * was there before it, the two carry no two different codes (`clientCode`: the listing's, or
+ * its item's), and she has not said the listing is a different item than it.
  */
 export function postsItMayBe(
   posts: readonly PostNotUp[],
-  listing: { itemId: string | null; itemCreatedAt: Date | null; cameIn: Date },
+  listing: {
+    itemId: string | null;
+    itemCreatedAt: Date | null;
+    clientCode?: string | null;
+    cameIn: Date;
+  },
   saidDifferent: ReadonlySet<string> = new Set(),
 ): PostNotUp[] {
   const cameIn = listing.cameIn.getTime();
+  const code = listing.clientCode ?? null;
   return posts
     .filter(
       (post) =>
         post.itemId !== listing.itemId &&
+        (code === null || post.itemClientCode === null || post.itemClientCode === code) &&
         (listing.itemCreatedAt === null ||
           post.itemCreatedAt.getTime() <= listing.itemCreatedAt.getTime()) &&
         cameIn >= post.startedAt.getTime() &&
@@ -150,4 +168,37 @@ export function postsItMayBe(
         Math.abs(cameIn - a.lastAt.getTime()) - Math.abs(cameIn - b.lastAt.getTime()) ||
         a.itemId.localeCompare(b.itemId),
     );
+}
+
+/**
+ * The seller says a listing of the shop is this item: the record its post that did not go up
+ * left there gives way. The post is withdrawn, so it can never be retried and no task waits
+ * for it, and the record is closed; the shop's own listing takes its place (the caller's).
+ * Only Listora's record changes: nothing is ended, edited, or posted on the shop. Returns
+ * whether the item had such a record. Throws the operation's own refusal while a step of the
+ * post is running.
+ */
+export async function withdrawPostNotUp(
+  trx: DbTransaction,
+  accountId: string,
+  marketplace: Marketplace,
+  itemId: string,
+): Promise<boolean> {
+  const post = (await postsNotUp(trx, accountId, marketplace)).find(
+    (found) => found.itemId === itemId,
+  );
+  if (post === undefined) return false;
+  await withdrawOperation(trx, {
+    accountId,
+    operationId: post.operationId,
+    reason: 'posted_by_seller',
+  });
+  await trx
+    .updateTable('marketplace_listing')
+    .set({ status: 'ended', ended_at: sql<Date>`now()` })
+    .where('account_id', '=', accountId)
+    .where('id', '=', post.listingId)
+    .where('status', '=', 'draft')
+    .execute();
+  return true;
 }

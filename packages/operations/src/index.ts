@@ -7,6 +7,7 @@ export {
   enqueueOperation,
   retryOperation,
   tryOperationNow,
+  withdrawOperation,
 } from './commands.ts';
 export type { EnqueueResult, NewOperation, OperationTarget, RetryOptions } from './commands.ts';
 export { mayBeOnMarketplace, operationsMaybeOnMarketplace } from './history.ts';

@@ -70,6 +70,7 @@ import {
 } from './details.ts';
 import { openDoubleCandidates, openJoinReview, pairWithHeldListing } from './double-pairs.ts';
 import { codeHolders, matchListing, MAX_CANDIDATES, type MatchCandidate } from './match.ts';
+import { postsItMayBe, postsNotUp } from './posts-not-up.ts';
 import { nearlySameWords, sameWords } from './words.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
@@ -186,8 +187,9 @@ async function decide(
   // A listing Listora holds without its id on the shop (heldWithoutShopId): the read listing
   // that carries its code line, or the code of its item, is that listing. Exactly one such
   // listing takes the shop's id and is settled as the listing Listora already has; several are
-  // the seller's to tell apart. Never a second item, and nothing of the item changes.
-  if (existing === undefined && listing.fromList !== true) {
+  // the seller's to tell apart. Never a second item, and nothing of the item changes. Not
+  // when she already said it is an item of its own: that answer stands.
+  if (existing === undefined && listing.fromList !== true && !current.new_item) {
     const columns = importedListingColumns(entry.marketplace, listing);
     const held = await heldWithoutShopId(trx, entry, {
       line: listing.details.sku,
@@ -366,6 +368,26 @@ async function decide(
       await settle(trx, entry, 'needs_you', { candidates: result.candidates });
       return 'settled';
     case 'new': {
+      // Listora's own post of an item to this shop did not go up shortly before this listing
+      // came in: it may be that garment, posted by her since (posts-not-up.ts). Never a new
+      // item by itself then, which would be the garment a second time: she says. Not when she
+      // already said it is an item of its own, or its code is another item's.
+      if (!current.new_item && !ownItem) {
+        const posts = postsItMayBe(await postsNotUp(trx, entry.account_id, entry.marketplace), {
+          itemId: null,
+          itemCreatedAt: null,
+          clientCode: code?.code ?? null,
+          cameIn: entry.created_at,
+        });
+        if (posts.length > 0) {
+          await settle(trx, entry, 'needs_you', {
+            candidates: posts
+              .slice(0, MAX_CANDIDATES)
+              .map((post) => ({ itemId: post.itemId, reason: 'post' })),
+          });
+          return 'settled';
+        }
+      }
       if (photos === null && listing.details.photoUrls.length > 0) return 'needs_photos';
       if (listing.details.photoUrls.length > 0 && (photos ?? []).length === 0) {
         await settle(trx, entry, 'failed', {

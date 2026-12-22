@@ -61,7 +61,11 @@ export interface MatchListing {
   photoHashes: readonly string[];
 }
 
-export type MatchReason = 'sku' | 'photo_and_title' | 'title' | 'photo' | 'near';
+/**
+ * What points to an item. `post` is never the match's: the listing came in after Listora's
+ * own post of the item to that shop did not go up (posts-not-up.ts).
+ */
+export type MatchReason = 'sku' | 'photo_and_title' | 'title' | 'photo' | 'near' | 'post';
 
 export type MatchResult =
   | { type: 'match'; itemId: string; match: 'sku' | 'code' | 'title_photos' }

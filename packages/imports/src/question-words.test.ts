@@ -42,8 +42,8 @@ describe('what a question says under each item', () => {
   });
 
   it('never says that an answer ends, hides, or takes a listing down', () => {
-    const reasons = ['sku', 'photo_and_title', 'photo', 'title', 'near'] as const;
-    const standings = ['free', 'unseen', 'listed_there', 'held', 'sold'] as const;
+    const reasons = ['sku', 'photo_and_title', 'photo', 'title', 'near', 'post'] as const;
+    const standings = ['free', 'unseen', 'listed_there', 'held', 'not_up', 'sold'] as const;
     for (const reason of reasons) {
       for (const standing of standings) {
         for (const soldListing of [false, true]) {
@@ -74,6 +74,25 @@ describe('what a question says under each item', () => {
     );
     // Never the words for an item with a listing of its own: they tell her not to choose it.
     expect(held).not.toMatch(/Don't import|already has/);
+  });
+
+  it('says for an item whose own post there did not go up that this may be the listing she posted herself, never that the item is listed there', () => {
+    const notUp = { ...asked, marketplace: 'depop', standing: 'not_up' } as const;
+    expect(candidateWhy({ ...notUp, reason: 'post' })).toBe(
+      "This Depop listing came in after Listora's post of this item did not go up. Tap it if you posted it yourself and this is it: no second item is made. Nothing changes on Depop.",
+    );
+    // Asked for another reason: that reason, and the post.
+    expect(candidateWhy(notUp)).toBe(
+      "This listing has this item's code, and Listora's post of this item to Depop did not go up. Tap it if you posted it yourself and this is it: no second item is made. Nothing changes on Depop.",
+    );
+    expect(candidateWhy({ ...notUp, otherCode: { listing: 'TW034', item: 'TW033' } })).toBe(
+      "It looks the same, but this item's listing says TW033 and this one TW034. Its Depop post did not go up. Tap it only if this is that garment.",
+    );
+    expect(candidateWhy({ ...notUp, reason: 'post' })).not.toMatch(/Don't import|already has/);
+    // The reason alone, where the item stands otherwise.
+    expect(candidateWhy({ ...asked, marketplace: 'depop', reason: 'post' })).toBe(
+      "It came in after its post didn't go up. Tap it if this is the same garment. Nothing changes on Depop.",
+    );
   });
 
   it('says that the item is still listed there, or that its listing left the shop', () => {
@@ -130,7 +149,7 @@ describe('what a question says under each item', () => {
 
   it('never says "iPhone", and fits what the contract takes, for every marketplace', () => {
     const reasons = ['sku', 'photo_and_title', 'photo', 'title'] as const;
-    const standings = ['free', 'unseen', 'listed_there', 'held', 'sold'] as const;
+    const standings = ['free', 'unseen', 'listed_there', 'held', 'not_up', 'sold'] as const;
     for (const marketplace of IMPORT_MARKETPLACES) {
       for (const reason of reasons) {
         for (const standing of standings) {
@@ -225,10 +244,25 @@ describe('what a question about a second copy says under the item she had first'
     );
   });
 
+  it('says for an item whose own post there did not go up that the second copy may be the listing she posted herself', () => {
+    const why = doubleWhy({ ...double, marketplace: 'depop', reason: 'post', standing: 'not_up' });
+    expect(why).toBe(
+      "This Depop listing came in after Listora's post of this item did not go up. Tap it if you posted it yourself and this is it: they become one item. Nothing changes on Depop.",
+    );
+    expect(why).not.toMatch(/different item|of its own/);
+  });
+
   it('fits the contract for every marketplace, reason, and standing, and never says iPhone', () => {
     for (const marketplace of IMPORT_MARKETPLACES) {
-      for (const reason of ['sku', 'photo_and_title', 'photo', 'title', 'near'] as const) {
-        for (const standing of ['free', 'unseen', 'listed_there', 'held', 'sold'] as const) {
+      for (const reason of ['sku', 'photo_and_title', 'photo', 'title', 'near', 'post'] as const) {
+        for (const standing of [
+          'free',
+          'unseen',
+          'listed_there',
+          'held',
+          'not_up',
+          'sold',
+        ] as const) {
           for (const soldListing of [false, true]) {
             for (const readOnly of [false, true]) {
               for (const review of [false, true]) {

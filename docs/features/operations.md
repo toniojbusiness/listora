@@ -78,7 +78,11 @@ Every marketplace write is a `marketplace_operation` row whose state machine the
    failed listing or put back for sale that left nothing on the shop goes again as the item and
    the listing are now, so what the seller corrected is what is sent
    ([failed-posts.md](failed-posts.md#what-try-again-sends)); any other retry sends what the
-   operation was queued with. Try
+   operation was queued with.
+   Withdrawing (`withdrawOperation`) ends a failed or waiting operation for good, so it can
+   never be retried: only when the seller says a listing she posted herself is the item's
+   ([imports.md](imports.md#a-post-that-did-not-go-up)); a failed one is queued and canceled in
+   one step, since a failed operation can only be queued, and no attempt runs in between. Try
    now (`tryOperationNow`, also the admin's `operation-try-now`) runs a waiting operation's next
    attempt at once: only a `retrying` or `verifying` one, which keeps its status, attempts, and
    error, and whose attempt runs exactly as it would have later (a retry reads the listing back
