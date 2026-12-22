@@ -102,6 +102,26 @@ A try that may have reached the shop (its answer was lost, or the script stopped
 as before: the retry reads the shop first and sends what was queued, because a copy may be
 there to compare with. `canChange` is then false, the fields have no editor, and `note` says why.
 
+## The website
+
+The website lists nothing itself (listing, ending, and repricing stay in the app), so it has
+the item's Edit and Edit photos and no screen for a listing's own text. A failed listing's
+details there (`apps/web/src/features/items/FailedListingDialog.tsx`) are the same read:
+
+- **From the item's page.** A shop's card whose newest change is a listing that failed has
+  "Check details".
+- **By itself.** The inventory and an item's page look for failed listings every 30 seconds
+  while their tab is showing (`FailedListings`; four times as long after a look that failed).
+  What had already failed when the page was opened is not news; one that fails after that
+  opens its details, and several open one short list. A wrong or missing answer shows nothing.
+- **The details.** The fields as the server orders them. The item's brand, size, and condition
+  open Edit item; the photos open Edit photos; the listing's own text, and the item's colors and
+  material, say "You can change it in the Listora app."
+- **Try again** sends `tryAgain` (the retry, or the listing's publish or relist) with one
+  `Idempotency-Key` for the try, says so in a toast, and closes. Depop and Poshmark run in the
+  Listora app, so the try is taken there the next time it is open. **Not now** closes and asks
+  nothing of the server.
+
 ## The app installed before this
 
 The app on the seller's iPad shows the failure's sentence under the shop and a Retry. It was
@@ -147,6 +167,8 @@ The app (iPhone and iPad; it reaches the seller with the next cable install) rea
 
 - `packages/automation/src/listing-form/*.test.ts`: each shop's form, and what each kind of
   record says of its fields.
+- `apps/web/src/features/items/FailedListings.test.tsx`: the website's details, what opens by
+  itself, Try again, and that only reads are made until she changes something or tries again.
 - `apps/api/src/failed-posts/failed-posts.int.test.ts`: on the fake Depop, with the real scripts
   on the seller's device: a failure that names a field, one that names none, one the shop kept
   changing, several at once, a correction followed by Try again that goes through, and one
