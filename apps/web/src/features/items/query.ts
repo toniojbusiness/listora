@@ -137,22 +137,54 @@ type ListItemsQuery = NonNullable<operations['listItems']['parameters']['query']
 
 /** How many items one answer holds. */
 export const PAGE_SIZE = 48;
+/** The most one answer can hold (`listItems`' `limit`). */
+export const LARGEST_PAGE = 100;
 
-/** What `listItems` is asked for. The server filters and sorts, so it covers every item. */
-export function listItemsQuery(query: InventoryQuery, cursor: string | undefined): ListItemsQuery {
+/** Which items `listItems` is asked for, and in which order: everything but the page. */
+function itemsAsked(query: InventoryQuery): ListItemsQuery {
   const statuses = SHOW_FILTERS.find((filter) => filter.value === query.show)?.statuses ?? [];
   const search = query.search.trim();
   const { owner } = query;
   return {
     sort: query.sort,
-    limit: PAGE_SIZE,
     ...(search === '' ? {} : { q: search }),
     ...(statuses.length === 0 ? {} : { status: [...statuses] }),
     ...(query.show === 'needs_you' ? { attention: true } : {}),
     ...(owner === null ? {} : { ownership: owner.kind === 'clients' ? 'client' : owner.kind }),
     ...(owner?.kind === 'client' ? { clientId: owner.clientId } : {}),
     ...(query.marketplace === null ? {} : { marketplace: query.marketplace }),
-    ...(cursor === undefined ? {} : { cursor }),
+  };
+}
+
+/**
+ * What `listItems` is asked for a page. The server filters and sorts, so it covers every item.
+ * The first page (no `cursor`) also asks how many items there are in all.
+ */
+export function listItemsQuery(query: InventoryQuery, cursor: string | undefined): ListItemsQuery {
+  return {
+    ...itemsAsked(query),
+    limit: PAGE_SIZE,
+    ...(cursor === undefined ? { includeTotal: true } : { cursor }),
+  };
+}
+
+/**
+ * A part of the list read again where it stands: the items between the place it was read
+ * after (`cursor`; none for the top of the list) and the place it ended at (`until`; none when
+ * the list ended in it), as they are now. As many as one answer can hold, so a part that grew
+ * by a few items is still one read. `total` asks how many items there are in all as well.
+ */
+export function listItemsPartQuery(
+  query: InventoryQuery,
+  part: { readonly cursor: string | undefined; readonly until: string | undefined },
+  total: boolean,
+): ListItemsQuery {
+  return {
+    ...itemsAsked(query),
+    limit: LARGEST_PAGE,
+    ...(part.cursor === undefined ? {} : { cursor: part.cursor }),
+    ...(part.until === undefined ? {} : { until: part.until }),
+    ...(total ? { includeTotal: true } : {}),
   };
 }
 
