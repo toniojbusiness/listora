@@ -258,6 +258,20 @@ list that long (`apps/api/src/items/list-long.int.test.ts`):
 
 Reading the list, with or without them, changes nothing.
 
+**On the website** (`apps/web/src/features/items/inventory-list.ts`, `InventoryPage.tsx`): the
+inventory loads the next 48 items by itself when the end of the loaded ones comes near the
+window (a browser that cannot tell gets a "Show more items" button), and says above the items
+how many are loaded and how many there are for the search and the filters in effect ("96 of 456
+items", then "456 items"). The loaded items are kept for half an hour while she is on another
+page, and how far down she was goes with the history entry she left from, so Back from an item
+shows the same items at the same place, with the same search, filters, and order, which are in
+the address. Whenever the list is asked again (she comes back to it or to the browser tab, or
+an item was changed on the website), only the top of the list, with the total, and the parts on
+screen are read, each between the two places it was first read between, and put back where
+they stand; a part she is not looking at is read when she scrolls to it and stops. Nothing she
+has loaded is dropped, and the page never starts over from its first items.
+`InventoryLongList.test.tsx` holds it, against an API that pages its list as the server does.
+
 ## The API behind it
 
 - **Listing actions** (`apps/api/src/listings/actions.ts`): `createListing` makes a `draft` with
