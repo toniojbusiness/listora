@@ -350,6 +350,9 @@ an import makes one like any new item), so every item has a sticker. It prints f
   in its packing session.
 - **With the order's label** ([Printing the label](#printing-the-label)).
 
+It is also saved as a file from a list, without printing
+([Saving a sticker as a file](#saving-a-sticker-as-a-file)).
+
 Bins print their own stickers on the same sheet (`LISTORA-BIN:<code>`), and the to-ship cards and
 the packing session say where each item is kept, "Find it: bin B-12"
 ([storage-bins.md](storage-bins.md)).
@@ -364,6 +367,50 @@ Every reader takes both (`StickerScan` in `Core`, `stickerSku` in `@listora/pack
 sticker already on a bag keeps scanning. The packing table's scanner hands the server the older
 form whichever it read, so a server from before the link reads a new sticker; and the server
 reads the link as it is, so an app from before the link packs with a new sticker.
+
+## Saving a sticker as a file
+
+Asked for by the seller (2026-12-22): she keeps each item's sticker as a PDF named by the number
+of its code, and before this the only way to a file was the print sheet's own share button, with
+the name typed by hand each time.
+
+**Save sticker** is a button on every item's card and row in Inventory and on a client's page,
+without opening the item ("Print sticker" stays on the item's screen). One tap:
+
+1. reads the item (`getItem`; a list's row has no bin, which the sticker prints). It only reads:
+   no item, code, or listing changes;
+2. makes the PDF with `StickerSheet.pdf`, the one place a sticker is made, in the label size she
+   chose (the Print sticker screen, or Settings > Stickers). The file is the bytes that call
+   gave, so it holds what "Print sticker" prints: the same QR code, the whole client code, the
+   same layout. Two PDFs of one sticker differ only in the second each was made at and the id
+   the system gives each PDF;
+3. writes it into her sticker folder and says where: "Saved to Listora Stickers/JR/8.pdf", with
+   Show, which opens Files at that folder.
+
+**The file's place** (`StickerFilePlace`, in `Core`): one folder named "Listora Stickers"; in it a
+folder per client, named by the letters of the client's codes; in that the code's number without
+its leading zeros. `JR008` is `Listora Stickers/JR/8.pdf`, `JR010` is `.../JR/10.pdf`, `TW025` is
+`.../TW/25.pdf`, so the same number of two clients never meets. An item with no client code (her
+own stock) is `Listora Stickers/My stock/<its own Listora code>.pdf`. Only the file's name is
+short: the sticker in it prints the whole code.
+
+**Never over another item's file.** Saving an item again replaces that item's own file. A file
+of the same name that is not this item's sticker is left as it is, and this one is saved beside
+it as `8 (2).pdf`, which an alert says. Whose a file is comes from the file itself: the system
+code in the QR code on its first page (`StickerFiles.itemCode`), so it holds for a file Listora
+saved before a reinstall or on another device.
+
+**The folder.** iPadOS lets an app write into Files only where the seller pointed: the first
+save asks "Where should Listora save stickers?", she picks a folder once in the system's folder
+picker, and Listora keeps the permission as a bookmark in its settings (`BookmarkedStickerFolder`)
+and saves there from then on with no question. "Listora Stickers" is made inside the folder she
+picked (a picked folder already of that name is used as it is). Settings > Stickers shows the
+folder, opens it in Files, and changes it. When the folder cannot be opened later (moved,
+deleted, permission lost) or refuses the file, an alert says so and offers the two ways on:
+"Save 8.pdf yourself", the system's save menu with the name filled in, and "Choose the folder
+again", after which the sticker is saved there. Nothing fails silently.
+
+The PDF is made and the file written off the main thread (`StickerSaver`).
 
 ## Scan a sticker
 
@@ -481,7 +528,8 @@ each purchase's one parcel and its label (`FakeDepopSite.sell(slug, soldAt, { tr
 buyerFirstName, labelFile }, { status })`, `sellBundle(lines, soldAt, shipping)`); with
 `labelFile` the parcel names its label's file (`label_url`), which the fake's web API serves as a
 4 × 6 in PDF to the seller's session. UI tests set `LISTORA_SCRIPTED_PRINTING=1`: the label is a
-test PDF and every print "prints" at once, with no print sheet. The local stack's control
+test PDF and every print "prints" at once, with no print sheet, and the sticker folder is one
+in the app's temporary files, handed over with no folder picker. The local stack's control
 endpoint seeds two orders to pack (`POST /pack/orders`), each call with labels of its own in the
 double-print fixtures' shape (`packLabels`), so a label one UI test packs is never already used
 in the next test or in a retry; the tests scan the seeded numbers. The app's scanner reads
@@ -555,6 +603,15 @@ server tests are in `@listora/pack-check/testing`.
   already pulled, Put it back, a code no item has, each row's button, the accessibility scan,
   and a phone's width in the dark); the web pass looks at the screen with the others
   (`e2e/pass/world.ts`).
+- Saving a sticker as a file: `StickerFilePlaceTests` in `Core` (the name and folder of every
+  kind of code); `StickerSaveTests` in `PackCheckFeatureTests` (the file is byte for byte the
+  maker's PDF, in each label size; the folders; an item's own file replaced and another's never;
+  the first save's question; a folder that cannot be opened or refuses the file; Show; made off
+  the main thread) and `BookmarkedStickerFolderTests` (the bookmark across launches, a deleted
+  folder); `StickerSavingTests` in `InventoryFeatureTests` (the sticker a row saves is the one
+  the item's screen prints, and saving only reads the item); and `StickerSaveUITests` (the
+  button on a card and a row against the local stack, the note, Settings > Stickers, and the
+  item on the server the same before and after).
 - Label printing on the server: `pack-check.int.test.ts` (the label's file and the order's page,
   prints counted, a new label starting over, a stale or closed order refused, tenancy),
   `label-reads/parsers.test.ts` (which parcel fields name the file, only on Depop's site), and

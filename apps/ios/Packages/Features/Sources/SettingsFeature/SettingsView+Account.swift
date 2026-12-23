@@ -60,6 +60,6 @@ extension SettingsView {
     /// Selling has a row to show.
     var showsSellingSection: Bool {
         screens.notifications != nil || screens.saleEmails != nil || screens.packCheck != nil
-            || screens.storageBins != nil || descriptionStyle != nil
+            || screens.storageBins != nil || screens.stickers != nil || descriptionStyle != nil
     }
 }

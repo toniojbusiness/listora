@@ -147,8 +147,13 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         set { locked { _categories = newValue } }
     }
 
+    /// Fails only when ``failingCall`` is `"item"`: a failure scripted for another call passes it by.
     func item(id: String) async throws(APIFailure) -> Schemas.Item {
-        locked { _calls.append("item") }
+        if failingCall == "item" {
+            try record("item")
+        } else {
+            locked { _calls.append("item") }
+        }
         return locked { _itemsByID[id] ?? _item }
     }
 

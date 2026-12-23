@@ -170,6 +170,7 @@ struct ClientInventorySection: View {
             clientColor: item.clientColor,
         ) {
             PhotoView(url: item.coverPhoto?.urls?.thumbnail, cornerRadius: 0)
+                .overlay(alignment: .bottomTrailing) { SaveStickerSlot().padding(Spacing.xxs) }
         } tags: {
             ForEach(ItemCardTags.tags(
                 for: item,
@@ -186,6 +187,7 @@ struct ClientInventorySection: View {
         Button { open(item) } label: { label() }
             .buttonStyle(.plain)
             .accessibilityIdentifier("clientInventory.item.\(item.sku)")
+            .saveStickerButton(for: item, in: environment, place: layout == .wall ? .onPhoto : .inRow)
             .task {
                 if item.id == model.items.last?.id {
                     await model.loadMore()
@@ -331,6 +333,7 @@ struct ClientItemRow: View {
             Spacer(minLength: Spacing.sm)
             codeTag
             price
+            SaveStickerSlot()
         }
     }
 
@@ -350,6 +353,7 @@ struct ClientItemRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            SaveStickerSlot()
         }
     }
 
