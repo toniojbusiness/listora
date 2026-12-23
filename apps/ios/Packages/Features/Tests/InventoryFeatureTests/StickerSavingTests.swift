@@ -95,7 +95,9 @@ struct StickerSavingTests {
 
         let bar = SelectionBar(list, in: environment) { _ in }
         #expect(bar.chosen == 2)
-        try #require(bar.saveStickers)()
+        // Called on its own line: called on `#require`'s result, Swift 6.2.4's type checker crashes.
+        let saveStickers = try #require(bar.saveStickers)
+        saveStickers()
         #expect(handed.map(\.id) == [first.id, second.id])
         // Nothing was read to hand them over; each read is one read of its item.
         let callsBefore = service.calls
