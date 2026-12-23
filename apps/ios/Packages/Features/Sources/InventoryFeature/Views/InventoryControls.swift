@@ -30,10 +30,10 @@ extension View {
                     QuickFilters(model: model, attention: attention)
                     LoadedCount(model: model)
                 }
-                    .background(
-                        Palette.background,
-                        ignoresSafeAreaEdges: itemsUnderBar ? [.top, .horizontal] : .horizontal,
-                    )
+                .background(
+                    Palette.background,
+                    ignoresSafeAreaEdges: itemsUnderBar ? [.top, .horizontal] : .horizontal,
+                )
             }
         }
     }

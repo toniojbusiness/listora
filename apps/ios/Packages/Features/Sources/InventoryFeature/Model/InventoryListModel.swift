@@ -46,6 +46,8 @@ final class InventoryListModel {
 
     /// Every item loaded so far, in the list's order.
     private(set) var items: [ItemSummary] = []
+    /// Whether the list goes on past what is loaded.
+    private(set) var hasMore = false
     /// How many items the filters and the search leave in all, as the server last said; nil
     /// until it has (a copy saved before it did has none).
     private(set) var total: Int?
@@ -60,22 +62,18 @@ final class InventoryListModel {
     /// The chosen items' ids.
     private(set) var selection: Set<String> = []
 
-    /// The list as it was read, in its order: one part to each page, which a later read of
-    /// the same stretch replaces.
-    private var parts: [Part] = []
-    /// The query `parts` were read for; nil until a first page has loaded.
-    private var loadedQuery: InventoryQuery?
+    /// The list as it was read. The screen follows ``items`` and ``hasMore``, which change
+    /// only when what they show does (``publish()``).
+    @ObservationIgnored private var list = ItemListParts()
+    /// The query `list` was read for; nil until a first page has loaded.
+    @ObservationIgnored private var loadedQuery: InventoryQuery?
     /// Counts up each time something may have changed on the server. A part read before that
     /// is read again once it is on screen.
-    private var revision = 0
-    /// Counts the reads, so that of two parts holding one item the later read is known.
-    private var reads = 0
+    @ObservationIgnored private var revision = 0
     /// Counts up when the list is replaced; a read started before that is dropped.
-    private var epoch = 0
+    @ObservationIgnored private var epoch = 0
     /// The rows on screen, by item id.
-    private var onScreen: Set<String> = []
-    /// Where each loaded item is: its part, and its place in ``items``.
-    private var places: [String: Place] = [:]
+    @ObservationIgnored private var onScreen: Set<String> = []
     private let service: any InventoryService
     private let isSignedIn: @MainActor () -> Bool
     private let defaults: UserDefaults
@@ -112,10 +110,6 @@ final class InventoryListModel {
         !query.search.isEmpty || query.marketplace != nil || query.brand != nil || query.owner != nil
     }
 
-    var hasMore: Bool {
-        parts.last?.until != nil
-    }
-
     /// "120 of 456 items" while there are more to scroll to, "456 items" once they are all
     /// loaded; nil with nothing to count, or while the server has not said how many there are.
     var countLabel: String? {
@@ -134,7 +128,7 @@ final class InventoryListModel {
             phase = .signedOut
             return
         }
-        if loadedQuery == query, !parts.isEmpty {
+        if loadedQuery == query, !list.isEmpty {
             await refresh()
         } else {
             await loadFirst()
@@ -146,9 +140,9 @@ final class InventoryListModel {
     /// of the list for what is new and how many there are. Every other part is read again
     /// when she scrolls to it.
     func refresh() async {
-        guard loadedQuery == query, !parts.isEmpty else { return }
+        guard loadedQuery == query, !list.isEmpty else { return }
         revision += 1
-        let showing = Set(onScreen.compactMap { places[$0]?.part }).union([0])
+        let showing = Set(onScreen.compactMap { list.places[$0]?.part }).union([0])
         await withTaskGroup(of: Void.self) { group in
             for index in showing.sorted() {
                 group.addTask { await self.readAgain(part: index) }
@@ -160,7 +154,7 @@ final class InventoryListModel {
     /// was read, and the next page is read when the row is among the last loaded.
     func rowAppeared(_ itemID: String) async {
         onScreen.insert(itemID)
-        if let place = places[itemID], parts[place.part].revision < revision {
+        if let place = list.places[itemID], list.parts[place.part].revision < revision {
             await readAgain(part: place.part)
         }
         if isNearEnd(itemID) {
@@ -241,43 +235,16 @@ final class InventoryListModel {
 
 /// Reading the list: its first page, the next one, and a part again.
 extension InventoryListModel {
-    /// A stretch of the list as one read answered it.
-    private struct Part {
-        /// The place it starts after, the cursor it was read with; nil at the top of the list.
-        let after: String?
-        /// The place it ends at, the `nextCursor` of its read; nil when the list ended in it.
-        var until: String?
-        var items: [ItemSummary]
-        /// The model's ``revision`` when it was read.
-        var revision: Int
-        /// Its turn among the reads: of two parts with one item, the later read is right.
-        var read: Int
-        /// When the server answered it.
-        var readAt: Date
-        var isReading = false
-    }
-
-    /// Where a loaded item is.
-    private struct Place {
-        var part: Int
-        var row: Int
-    }
-
     /// How many pages a part is read in at most, when it grew past one since it was read.
     private static let maxReadsOfAPart = 10
 
     private func clear() {
         epoch += 1
-        parts = []
+        list.removeAll()
         loadedQuery = nil
         total = nil
         savedCopy = nil
-        rebuild()
-    }
-
-    private func nextRead() -> Int {
-        reads += 1
-        return reads
+        publish()
     }
 
     /// The first page for the current query, in place of everything loaded.
@@ -291,20 +258,12 @@ extension InventoryListModel {
                 try await service.items(query, page: ItemPageRequest(includesTotal: true))
             }
             guard query == self.query else { return }
-            let page = read.value
             epoch += 1
             savedCopy = SavedCopy(savedAt: read.savedAt)
-            parts = [Part(
-                after: nil,
-                until: page.nextCursor,
-                items: Self.unique(page.items),
-                revision: revision,
-                read: nextRead(),
-                readAt: read.savedAt ?? now(),
-            )]
+            list.start(with: read.value, revision: revision, at: read.savedAt ?? now())
             loadedQuery = query
-            total = page.total
-            rebuild()
+            total = read.value.total
+            publish()
             phase = .loaded
         } catch {
             guard query == self.query else { return }
@@ -315,20 +274,13 @@ extension InventoryListModel {
     /// The page after the last part; false when there is none, or it could not be read (the
     /// rows already shown stay, and scrolling to the end again tries once more).
     private func readNextPart() async -> Bool {
-        guard let query = loadedQuery, query == self.query, let cursor = parts.last?.until else { return false }
+        guard let query = loadedQuery, query == self.query, let cursor = list.nextCursor else { return false }
         let epoch = epoch
         guard let read = try? await OfflineRead.saved({ try await service.items(query, cursor: cursor) }),
-              epoch == self.epoch, parts.last?.until == cursor
+              epoch == self.epoch, list.nextCursor == cursor
         else { return false }
-        parts.append(Part(
-            after: cursor,
-            until: read.value.nextCursor,
-            items: Self.unique(read.value.items),
-            revision: revision,
-            read: nextRead(),
-            readAt: read.savedAt ?? now(),
-        ))
-        rebuild()
+        list.append(read.value, after: cursor, revision: revision, at: read.savedAt ?? now())
+        publish()
         return true
     }
 
@@ -336,13 +288,14 @@ extension InventoryListModel {
     /// place: an item added there is in it, one deleted or moved away is not. A failed read
     /// keeps the rows; the part is tried again the next time it comes on screen.
     private func readAgain(part index: Int) async {
-        guard let query = loadedQuery, parts.indices.contains(index), !parts[index].isReading else { return }
+        guard let query = loadedQuery, list.parts.indices.contains(index), !list.parts[index].isReading
+        else { return }
         let (epoch, revision) = (epoch, revision)
-        let part = parts[index]
-        parts[index].isReading = true
+        let part = list.parts[index]
+        list.setReading(true, part: index)
         defer {
             if epoch == self.epoch {
-                parts[index].isReading = false
+                list.setReading(false, part: index)
             }
         }
         // The most a read can ask for: a part that grew by a few items is still one read.
@@ -353,14 +306,14 @@ extension InventoryListModel {
             includesTotal: index == 0,
         )
         var rows: [ItemSummary] = []
-        var total: Int?
+        var counted: Int?
         var until = part.until
         do {
             for _ in 0 ..< Self.maxReadsOfAPart {
                 let page = try await service.items(query, page: request)
                 guard epoch == self.epoch else { return }
                 rows += page.items
-                total = total ?? page.total
+                counted = counted ?? page.total
                 guard let next = page.nextCursor else { break }
                 if part.until == nil {
                     // The list ended in this part and goes on past it now: the rest loads as
@@ -375,16 +328,12 @@ extension InventoryListModel {
             readFailed(error, part: index)
             return
         }
-        parts[index].items = Self.unique(rows)
-        parts[index].until = until
-        parts[index].revision = revision
-        parts[index].read = nextRead()
-        parts[index].readAt = now()
+        list.replace(index, with: rows, until: until, revision: revision, at: now())
         if index == 0 {
             savedCopy = nil
-            self.total = total ?? self.total
+            total = counted ?? total
         }
-        rebuild()
+        publish()
     }
 
     /// A part could not be read again. Signed out, the list says so. With no connection the
@@ -394,45 +343,28 @@ extension InventoryListModel {
             clear()
             phase = .signedOut
         } else if index == 0, error == .networkUnavailable, savedCopy == nil {
-            savedCopy = SavedCopy(savedAt: parts.map(\.readAt).min())
+            savedCopy = SavedCopy(savedAt: list.oldestRead)
         }
     }
 
-    /// ``items`` and where each one is, from ``parts``. An item read into two parts moved
-    /// between the two reads: it is where the later read has it.
-    private func rebuild() {
-        var partOf: [String: Int] = [:]
-        for (index, part) in parts.enumerated() {
-            for item in part.items where partOf[item.id].map({ parts[$0].read < part.read }) ?? true {
-                partOf[item.id] = index
-            }
+    /// Shows what was read: the screen is told only of what changed.
+    private func publish() {
+        if items != list.items {
+            items = list.items
         }
-        var flat: [ItemSummary] = []
-        var places: [String: Place] = [:]
-        for (index, part) in parts.enumerated() {
-            for item in part.items where partOf[item.id] == index {
-                places[item.id] = Place(part: index, row: flat.count)
-                flat.append(item)
-            }
+        if hasMore != (list.nextCursor != nil) {
+            hasMore.toggle()
         }
-        self.places = places
-        if flat != items {
-            items = flat
+        remember(brandsOf: list.items)
+        // An item that is gone is no longer chosen.
+        if !selection.allSatisfy({ list.places[$0] != nil }) {
+            selection = selection.filter { list.places[$0] != nil }
         }
-        remember(brandsOf: flat)
-        selection.formIntersection(places.keys)
-        onScreen.formIntersection(places.keys)
-    }
-
-    /// The items of one answer, each once: one that moved while a part was read in several
-    /// pages can be in two of them.
-    private static func unique(_ items: [ItemSummary]) -> [ItemSummary] {
-        var seen: Set<String> = []
-        return items.filter { seen.insert($0.id).inserted }
+        onScreen.formIntersection(list.places.keys)
     }
 
     private func isNearEnd(_ itemID: String) -> Bool {
-        guard let row = places[itemID]?.row else { return false }
+        guard let row = list.places[itemID]?.row else { return false }
         return row >= items.count - Self.loadAheadRows
     }
 

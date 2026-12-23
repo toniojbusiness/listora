@@ -26,7 +26,6 @@ public struct InventoryView<Header: View>: View {
     /// Whether the items have scrolled up under the quick filters and the bar.
     @State private var itemsUnderBar = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.scenePhase) private var scenePhase
 
     public init(
         environment: InventoryEnvironment,
@@ -114,18 +113,7 @@ public struct InventoryView<Header: View>: View {
                     await model.load()
                     await environment.attention.refresh()
                 }
-                // Back from the background, where anything may have changed meanwhile.
-                .onChange(of: scenePhase) { _, phase in
-                    if phase == .active {
-                        Task { await model.refresh() }
-                    }
-                }
-                // A check of her shops, an import, or a change this device was making ended.
-                .onChange(of: environment.isChangingItems?() ?? false) { _, changing in
-                    if !changing {
-                        Task { await model.refresh() }
-                    }
-                }
+                .readsAgain(model, after: environment.isChangingItems)
         }
     }
 
