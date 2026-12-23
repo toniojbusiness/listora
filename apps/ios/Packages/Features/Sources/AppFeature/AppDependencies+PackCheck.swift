@@ -114,7 +114,10 @@ extension PackCheckEnvironment {
     /// a scan named.
     func attach(to inventory: InventoryEnvironment) {
         inventory.stickerScreen = { [self] request in AnyView(stickerScreen(request)) }
-        inventory.stickerSaving = StickerSaving { [stickerSaving] source in await stickerSaving.save(source) }
+        inventory.stickerSaving = StickerSaving(
+            save: { [stickerSaving] source in await stickerSaving.save(source) },
+            saveAll: { [stickerSaving] sources in stickerSaving.saveAll(sources) },
+        )
         inventory.isPackCheckOn = { [settings] in settings.isEnabled }
         inventory.binPicker = { [self] request, onDone in AnyView(binPicker(request, onDone: onDone)) }
         inventory.pulling = { [self] sku in

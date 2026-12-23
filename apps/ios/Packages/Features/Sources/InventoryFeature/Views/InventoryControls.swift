@@ -78,6 +78,9 @@ struct QuickFilters: View {
 /// The actions for the chosen items, in the tab bar's place.
 struct SelectionBar: View {
     let chosen: Int
+    /// Saves the chosen items' stickers as files (docs/features/pack-check.md, "Saving many
+    /// stickers"); nil where that was not handed over, and the bar then has no such button.
+    var saveStickers: (@MainActor () -> Void)?
     let open: (BulkActionKind) -> Void
 
     var body: some View {
@@ -105,27 +108,53 @@ struct SelectionBar: View {
         button(.changePrice)
         button(.end)
         button(.relist)
+        if let saveStickers {
+            button(
+                "Stickers",
+                systemImage: "square.and.arrow.down",
+                label: "Save stickers",
+                identifier: "inventory.bulk.stickers",
+                action: saveStickers,
+            )
+        }
         button(.delete)
     }
 
     private func button(_ kind: BulkActionKind) -> some View {
-        Button { open(kind) } label: {
+        button(
+            kind.buttonTitle,
+            systemImage: kind.systemImage,
+            label: kind.accessibilityLabel,
+            identifier: "inventory.bulk.\(kind.rawValue)",
+            isDanger: kind == .delete,
+        ) { open(kind) }
+    }
+
+    private func button(
+        _ title: String,
+        systemImage: String,
+        label: String,
+        identifier: String,
+        isDanger: Bool = false,
+        action: @escaping @MainActor () -> Void,
+    ) -> some View {
+        Button(action: action) {
             VStack(spacing: Spacing.xxs) {
-                Image(systemName: kind.systemImage)
+                Image(systemName: systemImage)
                     .font(Typography.headline)
-                Text(kind.buttonTitle)
+                Text(title)
                     .font(Typography.smallEmphasis)
                     .lineLimit(1)
             }
-            .foregroundStyle(kind == .delete ? Palette.danger : Palette.brand)
+            .foregroundStyle(isDanger ? Palette.danger : Palette.brand)
             .frame(maxWidth: .infinity, minHeight: Layout.minimumTapTarget)
             .contentShape(Rectangle())
             .opacity(chosen == 0 ? 0.45 : 1)
         }
         .buttonStyle(.plain)
         .disabled(chosen == 0)
-        .accessibilityLabel(kind.accessibilityLabel)
-        .accessibilityIdentifier("inventory.bulk.\(kind.rawValue)")
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
 }
 

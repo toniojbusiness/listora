@@ -72,7 +72,47 @@ struct StickerSavingTests {
     func `the lists offer Save sticker only once it was handed over`() {
         let environment = environment
         #expect(!environment.offersStickerSaving)
-        environment.stickerSaving = StickerSaving { _ in }
+        environment.stickerSaving = StickerSaving(save: { _ in }, saveAll: { _ in })
         #expect(environment.offersStickerSaving)
+    }
+
+    @Test
+    func `the selection bar's Save stickers hands over the chosen items, to be read and never written`() async throws {
+        var first = storedItem()
+        first.id = "0199f0b4-0000-7000-8000-0000000000d1"
+        var second = storedItem()
+        second.id = "0199f0b4-0000-7000-8000-0000000000d2"
+        second.clientCode = "JR009"
+        service.itemsByID = [first.id: first, second.id: second]
+        service.pages = [ItemPage(items: [Schemas.ItemSummary(first), Schemas.ItemSummary(second)], nextCursor: nil)]
+        let environment = environment
+        var handed: [StickerSource] = []
+        environment.stickerSaving = StickerSaving(save: { _ in }, saveAll: { handed = $0 })
+        let list = environment.makeListModel()
+        await list.load()
+        list.startSelecting()
+        list.toggleAll()
+
+        let bar = SelectionBar(list, in: environment) { _ in }
+        #expect(bar.chosen == 2)
+        // Called on its own line: called on `#require`'s result, Swift 6.2.4's type checker crashes.
+        let saveStickers = try #require(bar.saveStickers)
+        saveStickers()
+        #expect(handed.map(\.id) == [first.id, second.id])
+        // Nothing was read to hand them over; each read is one read of its item.
+        let callsBefore = service.calls
+        let stickers = try await [handed[0].read(), handed[1].read()]
+        #expect(stickers.map(\.clientCode) == ["JR008", "JR009"])
+        #expect(Array(service.calls.dropFirst(callsBefore.count)) == ["item", "item"])
+        #expect(service.replaced.isEmpty)
+        #expect(service.deleted.isEmpty)
+        #expect(service.requests.isEmpty)
+    }
+
+    @Test
+    func `without the hand-over the selection bar has no Save stickers`() {
+        let environment = environment
+        let bar = SelectionBar(environment.makeListModel(), in: environment) { _ in }
+        #expect(bar.saveStickers == nil)
     }
 }

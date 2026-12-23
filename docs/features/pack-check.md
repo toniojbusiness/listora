@@ -412,6 +412,31 @@ again", after which the sticker is saved there. Nothing fails silently.
 
 The PDF is made and the file written off the main thread (`StickerSaver`).
 
+## Saving many stickers
+
+With items chosen in Inventory (Select), the selection bar has **Stickers** ("Save stickers").
+One action saves them all (`StickerBulkSaveModel`). She chooses once per action:
+
+- **A file for each sticker** (the default): each goes to its place by the rule above, so a
+  client's are in the client's folder.
+- **One PDF to print**: all of them in one file, in her label size, in code order, client by
+  client (`StickerFilePlace.inCodeOrder`: the clients by their letters, each client's by number,
+  her own stock last). On a roll it is a page for each sticker; on the letter sheet it fills
+  pages of 30. It is saved in "Listora Stickers" itself, named for what it holds and the day,
+  `42 stickers - JR, TW - 2026-12-22.pdf` (`StickerBatchSummary.fileName`), and never over a
+  file already there (a second one that day is `... (2).pdf`).
+
+While it runs there is one line of progress ("Saving 12 of 42 stickers") and Stop, which keeps
+what is saved and starts no other. At the end there is one summary: "Saved 42 stickers: 30 in
+JR, 12 in TW.", then each sticker that was saved beside another item's file of the same name,
+and each that was not saved with why (the item could not be read, in the server's words), with
+Try again for those alone. A folder that cannot be opened stops the run with the one alert of a
+single save, not a failure for every sticker; choosing the folder again saves the rest.
+
+Four items are read at once, and every PDF is made and every file written off the main thread.
+The QR codes are drawn with one shared drawing context (making one for each code was most of a
+sticker's cost), which draws the same pixels. Each item is read (`getItem`) and never written.
+
 ## Scan a sticker
 
 "Scan a sticker" is at the top of Today and of Inventory (beside its search). The camera, which
@@ -612,6 +637,14 @@ server tests are in `@listora/pack-check/testing`.
   the item's screen prints, and saving only reads the item); and `StickerSaveUITests` (the
   button on a card and a row against the local stack, the note, Settings > Stickers, and the
   item on the server the same before and after).
+- Saving many stickers: `StickerBatchTests` in `Core` (code order, the sentence, a combined
+  PDF's name); `StickerBulkSaveTests` (every sticker in its client's folder and the sentence, a
+  sticker that could not be read and Try again, another item's file kept, the first save's
+  question, a folder that cannot be opened, Stop, 300 stickers off the main thread with the time
+  it takes, and the shared drawing context) and `StickerOnePDFTests` (code order, a page each on
+  a roll and pages of 30 on the sheet, its name, a second one that day, items that could not be
+  read, a folder that cannot take it) in `PackCheckFeatureTests`; and `StickerSavingTests` (the
+  selection bar hands over the chosen items, read and never written).
 - Label printing on the server: `pack-check.int.test.ts` (the label's file and the order's page,
   prints counted, a new label starting over, a stale or closed order refused, tenancy),
   `label-reads/parsers.test.ts` (which parcel fields name the file, only on Depop's site), and
