@@ -160,6 +160,23 @@ test('signing in, the side list, and opening a screen, by keyboard', async ({
   expect(problems).toEqual([]);
 });
 
+/** How many controls the page shows now. */
+async function controlsShown(page: Page): Promise<number> {
+  return page.evaluate(
+    () =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((element) => {
+        if (element.getClientRects().length === 0) return false;
+        return (
+          getComputedStyle(element).visibility !== 'hidden' && element.closest('[inert]') === null
+        );
+      }).length,
+  );
+}
+
 /**
  * The controls of the page a keyboard should reach, by index, and which of them it has been
  * on. A group of radio buttons is one stop (the arrow keys move inside it), so the group counts
@@ -188,8 +205,12 @@ async function unreached(page: Page, browserName: string): Promise<string[]> {
     () =>
       (window as unknown as { passKeyboard: { controls: unknown[] } }).passKeyboard.controls.length,
   );
-  for (let presses = 0; presses < count + 3; presses += 1) {
+  // Once round the page. A page that loads more as the keyboard moves down it (the inventory)
+  // has more to go round by then: the way round is as long as the page has become.
+  let round = count + 3;
+  for (let presses = 0; presses < round; presses += 1) {
     await page.keyboard.press(nextKey(browserName));
+    if (presses === round - 1) round = Math.max(round, (await controlsShown(page)) + 3);
   }
   return page.evaluate(() => {
     const { controls, reached } = (

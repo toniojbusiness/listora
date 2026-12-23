@@ -42,6 +42,13 @@
   justify-content: center;
 }
 
+/* "120 of 456 items": quiet, above the items. */
+.items-count {
+  margin: 0;
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
+}
+
 /* A quiet line: what an item on no marketplace says, how Listora works with a marketplace. */
 .items-note {
   margin: 0;

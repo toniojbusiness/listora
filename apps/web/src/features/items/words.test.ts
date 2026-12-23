@@ -5,6 +5,7 @@ import {
   activityTone,
   binLabel,
   conditionLabel,
+  countLabel,
   dayInWords,
   humanize,
   isSold,
@@ -76,6 +77,17 @@ test('an item needs her when a listing failed or waits for her, the failure firs
   expect(needsYou({ listings: [listing('action_needed'), listing('failed')] })?.tone).toBe(
     'failed',
   );
+});
+
+test('how many items are loaded, and how many there are in all', () => {
+  expect(countLabel(48, 456, true)).toBe('48 of 456 items');
+  expect(countLabel(456, 456, false)).toBe('456 items');
+  expect(countLabel(1, 1, false)).toBe('1 item');
+  // Nothing to count; and more to load while the server has not said how many there are.
+  expect(countLabel(0, 0, false)).toBeNull();
+  expect(countLabel(48, undefined, true)).toBeNull();
+  // A total read before the rows under it were is never less than what is loaded.
+  expect(countLabel(96, 90, true)).toBe('96 of 96 items');
 });
 
 test('whose an item is, and what an item without a title is called', () => {

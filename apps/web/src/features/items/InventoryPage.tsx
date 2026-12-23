@@ -1,13 +1,12 @@
 // The inventory: every item as a photo wall or a list, with a search, the quick filters, whose
 // items, which marketplace, and the order. The server searches, filters, and sorts, so each
 // covers every item and not only the ones loaded. Each listing's status is the server's own
-// words, in full.
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
-import { useSearchParams } from 'react-router';
+// words, in full. More items load as she scrolls, the page says how many are loaded and how
+// many there are, and opening an item and coming back leaves her where she was
+// (inventory-list.ts).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import { NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router';
 
-import { unwrap } from '../../api/problem.ts';
-import { useApi } from '../../app-context.tsx';
 import {
   BrightTag,
   Button,
@@ -32,11 +31,10 @@ import {
   clientColorNamed,
 } from '../../design/index.ts';
 import { useClients } from '../../frame/Shell.tsx';
+import { useInventoryList } from './inventory-list.ts';
 import {
   MAX_SEARCH_LENGTH,
   isFiltered,
-  itemsQueryKey,
-  listItemsQuery,
   ownerOf,
   ownerValue,
   paramsOf,
@@ -57,6 +55,7 @@ import {
   MARKETPLACE_IDS,
   SHOW_FILTERS,
   SORTS,
+  countLabel,
   isSold,
   itemTitle,
   marketplaceName,
@@ -270,8 +269,83 @@ function Nothing({
   );
 }
 
+/** How far under the window's edge the end of the list is when the next page is asked for. */
+const LOAD_AHEAD = '1200px';
+
+/**
+ * The end of the loaded items. Coming near it loads the next page, so there is no button to
+ * press; a browser that cannot tell when it comes near gets the button.
+ */
+function MoreItems({
+  loaded,
+  loading,
+  onReach,
+}: {
+  /** How many items are loaded: each page loaded looks again at where the end is. */
+  readonly loaded: number;
+  readonly loading: boolean;
+  readonly onReach: () => void;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  const watches = typeof IntersectionObserver !== 'undefined';
+  useEffect(() => {
+    const element = end.current;
+    if (element === null || !watches) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onReach();
+      },
+      { rootMargin: `0px 0px ${LOAD_AHEAD} 0px` },
+    );
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [watches, onReach, loaded]);
+  return (
+    <div className="items-more" ref={end}>
+      {watches ? (
+        <p className="items-note" role="status">
+          Loading more items
+        </p>
+      ) : (
+        <Button loading={loading} onClick={onReach}>
+          Show more items
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Where she was in the inventory, by the history entry she left it from. */
+const places = new Map<string, number>();
+
+/**
+ * Keeps her place: how far down she is goes with the history entry, and coming back to that
+ * entry (Back from an item) scrolls there again, once the items it had are drawn.
+ */
+function useKeptPlace(drawn: boolean): void {
+  const { key } = useLocation();
+  const cameBack = useNavigationType() === NavigationType.Pop;
+  const restored = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!cameBack || !drawn || restored.current === key) return;
+    restored.current = key;
+    const place = places.get(key);
+    if (place !== undefined) window.scrollTo(0, place);
+  }, [key, cameBack, drawn]);
+  useEffect(() => {
+    const keep = (): void => {
+      places.set(key, window.scrollY);
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', keep);
+    };
+  }, [key]);
+}
+
 export function InventoryPage() {
-  const api = useApi();
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => queryOf(params), [params]);
   const format = useMemo(() => stickerFormatOf(params), [params]);
@@ -310,31 +384,11 @@ export function InventoryPage() {
     };
   }, [typed, query, format, setParams]);
 
-  const items = useInfiniteQuery({
-    queryKey: itemsQueryKey(query),
-    initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam, signal }) =>
-      unwrap(
-        await api.GET('/v1/items', {
-          params: { query: listItemsQuery(query, pageParam) },
-          signal,
-        }),
-      ),
-    getNextPageParam: (last) => last.nextCursor,
-    // The items shown stay while the next search or order is read.
-    placeholderData: keepPreviousData,
-  });
-
-  const shown = useMemo(() => {
-    // An item added meanwhile can push one onto the next page too: each is shown once.
-    const byId = new Map<string, ItemSummary>();
-    for (const page of items.data?.pages ?? []) {
-      for (const item of page.data) {
-        if (!byId.has(item.id)) byId.set(item.id, item);
-      }
-    }
-    return [...byId.values()];
-  }, [items.data]);
+  const results = useRef<HTMLDivElement>(null);
+  const items = useInventoryList(query, results);
+  const { shown } = items;
+  useKeptPlace(shown.length > 0);
+  const count = countLabel(shown.length, items.total, items.hasMore);
 
   const clear = (): void => {
     setTyped('');
@@ -465,17 +519,13 @@ export function InventoryPage() {
             label="Loading your items"
             shape={query.layout === 'wall' ? 'wall' : 'rows'}
           />
-        ) : items.isError && shown.length === 0 ? (
-          <ErrorState
-            problem={items.error}
-            onRetry={() => {
-              void items.refetch();
-            }}
-          />
+        ) : items.error !== null && shown.length === 0 ? (
+          <ErrorState problem={items.error} onRetry={items.retry} />
         ) : shown.length === 0 ? (
           <Nothing query={query} onClear={clear} />
         ) : (
-          <div className="items-results" aria-busy={items.isPlaceholderData}>
+          <div className="items-results" aria-busy={items.isStale} ref={results}>
+            {count === null ? null : <p className="items-count">{count}</p>}
             {choosing ? (
               <>
                 <div className="items-choosing" role="group" aria-label="Chosen items">
@@ -522,17 +572,12 @@ export function InventoryPage() {
             ) : (
               <Rows items={shown} format={format} />
             )}
-            {items.hasNextPage ? (
-              <div className="items-more">
-                <Button
-                  loading={items.isFetchingNextPage}
-                  onClick={() => {
-                    void items.fetchNextPage();
-                  }}
-                >
-                  Show more items
-                </Button>
-              </div>
+            {items.hasMore ? (
+              <MoreItems
+                loaded={shown.length}
+                loading={items.isLoadingMore}
+                onReach={items.loadMore}
+              />
             ) : null}
           </div>
         )}
