@@ -54,8 +54,8 @@ enum StickerFormat: String, CaseIterable, Identifiable, Sendable {
 /// a bin's QR code (`LISTORA-BIN:<code>`), code, and where it is.
 enum StickerSheet {
     /// Avery 5160's layout: 3 columns of 10, from the sheet's top left corner.
-    private static let sheetOrigin = CGPoint(x: 13.5, y: 36)
-    private static let sheetPitch = CGSize(width: 198, height: 72)
+    static let sheetOrigin = CGPoint(x: 13.5, y: 36)
+    static let sheetPitch = CGSize(width: 198, height: 72)
 
     static func pdf(_ stickers: [StickerRequest], format: StickerFormat) -> Data {
         let bounds = CGRect(origin: .zero, size: format.pageSize)
