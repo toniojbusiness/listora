@@ -90,7 +90,8 @@ final class StickerSaveUITests: XCTestCase {
             app.staticTexts["clientPage.heading"].waitForExistence(timeout: 10),
             "the client's page did not open",
         )
-        let save = app.buttons["inventory.saveSticker.\(seed.coded.sku)"]
+        // The page's own button: the Inventory tab keeps its screen under the page, out of reach.
+        let save = app.otherElements["clientInventory"].buttons["inventory.saveSticker.\(seed.coded.sku)"]
         try require(scroll(to: save), "the client's card has no Save sticker button")
         keepScreenshot("Save sticker - client wall")
         save.tap()
