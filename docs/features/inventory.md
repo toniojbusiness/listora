@@ -276,7 +276,7 @@ place it ended at.
 - **Her place.** Opening an item and coming back, changing tabs, and coming back from the
   background replace nothing: the same rows are there, at the same place, under the same
   search, filters, and order. Only another search, filter, or order starts the list from its
-  first page.
+  first page, and that list is shown from its top, wherever she had scrolled to in the last one.
 - **Changes show in place.** Each time the list appears, on pull to refresh, when the app comes
   back to the front, and when what changes her items without the list's doing ends (a check of
   her shops, an import, a change this device was making on a shop:
