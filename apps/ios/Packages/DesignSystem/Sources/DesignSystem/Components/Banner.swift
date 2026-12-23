@@ -87,19 +87,40 @@ public struct Banner: View {
     }
 }
 
-/// A short confirmation that appears over the bottom of the screen and goes away on its own.
+/// A short confirmation that appears over the bottom of the screen and goes away on its own. With
+/// an `action` it has one button beside its words ("Show") and stays twice as long.
 public struct Toast: Equatable, Identifiable, Sendable {
+    /// The toast's one button.
+    public struct Action: Sendable {
+        public let title: String
+        public let identifier: String?
+        let handler: @MainActor @Sendable () -> Void
+
+        public init(_ title: String, identifier: String? = nil, handler: @escaping @MainActor @Sendable () -> Void) {
+            self.title = title
+            self.identifier = identifier
+            self.handler = handler
+        }
+    }
+
     public let id = UUID()
     public let message: String
     public let tone: StatusTone
+    public let action: Action?
 
-    public init(_ message: String, tone: StatusTone = .success) {
+    public init(_ message: String, tone: StatusTone = .success, action: Action? = nil) {
         self.message = message
         self.tone = tone
+        self.action = action
     }
 
     public static func == (lhs: Toast, rhs: Toast) -> Bool {
         lhs.id == rhs.id
+    }
+
+    /// How long it stays: long enough to read, and with a button long enough to reach it.
+    var duration: Duration {
+        .seconds(action == nil ? 3 : 6)
     }
 }
 
@@ -111,13 +132,13 @@ struct ToastModifier: ViewModifier {
         content
             .overlay(alignment: .bottom) {
                 if let toast {
-                    ToastView(toast: toast)
+                    ToastView(toast: toast) { self.toast = nil }
                         .padding(.horizontal, Spacing.md)
                         .padding(.bottom, Spacing.md)
                         .transition(.rise)
                         .task(id: toast.id) {
                             UIAccessibility.post(notification: .announcement, argument: toast.message)
-                            try? await Task.sleep(for: .seconds(3))
+                            try? await Task.sleep(for: toast.duration)
                             if self.toast?.id == toast.id {
                                 self.toast = nil
                             }
@@ -131,6 +152,7 @@ struct ToastModifier: ViewModifier {
 
 private struct ToastView: View {
     let toast: Toast
+    let dismiss: @MainActor () -> Void
 
     var body: some View {
         HStack(spacing: Spacing.xs) {
@@ -140,14 +162,29 @@ private struct ToastView: View {
             Text(toast.message)
                 .font(Typography.emphasis)
                 .foregroundStyle(Palette.textPrimary)
+                .accessibilityIdentifier("toast.message")
+            if let action = toast.action {
+                Button(action.title) {
+                    action.handler()
+                    dismiss()
+                }
+                .font(Typography.emphasis)
+                .foregroundStyle(Palette.brand)
+                .padding(.leading, Spacing.xs)
+                .frame(minWidth: Layout.minimumTapTarget, minHeight: Layout.minimumTapTarget)
+                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(action.identifier ?? "toast.action")
+            }
         }
         .padding(.horizontal, Spacing.md)
-        .padding(.vertical, Spacing.sm)
+        .padding(.vertical, toast.action == nil ? Spacing.sm : 0)
         .frame(minHeight: Layout.minimumTapTarget)
         .background(Palette.surface, in: Capsule())
         .overlay(Capsule().strokeBorder(Palette.separator, lineWidth: 1))
         .elevation(.high)
-        .accessibilityElement(children: .combine)
+        // With a button the words and the button are two things to VoiceOver and to a test.
+        .accessibilityElement(children: toast.action == nil ? .combine : .contain)
         .accessibilityIdentifier("toast")
     }
 }

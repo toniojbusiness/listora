@@ -5,10 +5,9 @@ import SwiftUI
 
 /// The seller's items and their status on every marketplace, with search and filters, as a grid
 /// of large photos or as a list (``InventoryLayout``). More items load as she scrolls, and what
-/// is loaded stays: each time the screen appears, on pull to refresh, when the app comes back
-/// to the front, and when a check of her shops or an import ends, the rows on screen and the
-/// top of the list are read again in place, so a new or changed item shows and her place is
-/// kept (``InventoryListModel``).
+/// is loaded stays: each time the screen appears, on pull to refresh, back from the background,
+/// and when a check of her shops or an import ends, the rows on screen and the top of the list
+/// are read again in place, so a change shows and her place is kept (``InventoryListModel``).
 /// The quick filters stay under the search field, on the screen's own background, so the items
 /// scroll out of sight beneath them. `header` is the first thing in the list, under the quick
 /// filters, and scrolls away with it, so it never covers an item: the app's banners (a
@@ -293,6 +292,7 @@ extension InventoryView {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("inventory.row.\(item.sku)")
+        .saveStickerButton(for: item, in: environment, place: layout == .grid ? .onPhoto : .inRow)
         .onScreen(in: model, itemID: item.id)
     }
 }
