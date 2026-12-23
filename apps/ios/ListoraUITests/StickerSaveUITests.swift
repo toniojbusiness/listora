@@ -91,7 +91,26 @@ final class StickerSaveUITests: XCTestCase {
         let letters = String(code.prefix { $0.isLetter })
         launch(signedInTo: stack)
 
-        // Choose the two items; the bar offers Stickers beside its other changes.
+        try chooseBoth(seed)
+        try saveAFileEach(letters: letters)
+        try saveOnePDF(letters: letters)
+        app.buttons["inventory.selectDone"].tap()
+
+        // Nothing of the item changed on the server.
+        let after = try await stack.stickerItem(sku: seed.coded.sku)
+        XCTAssertEqual(after, before)
+    }
+
+    private var bulkStickers: XCUIElement {
+        app.buttons["inventory.bulk.stickers"]
+    }
+
+    private var bulkSummary: XCUIElement {
+        app.descendants(matching: .any)["stickers.bulk.summary"].firstMatch
+    }
+
+    /// Chooses the two seeded items; the bar then offers Stickers beside its other changes.
+    private func chooseBoth(_ seed: StickerSeed) throws {
         let select = app.buttons["inventory.select"]
         try require(select.waitForExistence(timeout: 20), "the inventory has no Select")
         select.tap()
@@ -100,13 +119,15 @@ final class StickerSaveUITests: XCTestCase {
             try require(row.waitForExistence(timeout: 10), "no card for \(sku)")
             row.tap()
         }
-        let stickers = app.buttons["inventory.bulk.stickers"]
-        try require(stickers.waitForExistence(timeout: 5), "the selection bar has no Save stickers")
-        XCTAssertEqual(stickers.label, "Save stickers")
+        try require(bulkStickers.waitForExistence(timeout: 5), "the selection bar has no Save stickers")
+        XCTAssertEqual(bulkStickers.label, "Save stickers")
         keepScreenshot("Save stickers - selection bar")
-        stickers.tap()
+    }
 
-        // The choice: a file for each sticker is chosen; the first save asks where, once.
+    /// A file for each sticker is the choice already made; the first save asks where, once; and
+    /// one summary says how many went where.
+    private func saveAFileEach(letters: String) throws {
+        bulkStickers.tap()
         let start = app.buttons["stickers.bulk.start"]
         try require(start.waitForExistence(timeout: 10), "the sheet did not open")
         XCTAssertEqual(start.label, "Save 2 stickers")
@@ -117,39 +138,34 @@ final class StickerSaveUITests: XCTestCase {
         try require(question.waitForExistence(timeout: 10), "the first save did not ask for a folder")
         question.buttons["Choose a folder"].tap()
 
-        // One summary: how many, and where.
-        let summary = app.descendants(matching: .any)["stickers.bulk.summary"].firstMatch
-        try require(summary.waitForExistence(timeout: 30), "no summary")
+        try require(bulkSummary.waitForExistence(timeout: 30), "no summary")
         try require(
-            summary.label.contains("Saved 2 stickers: 1 in \(letters), 1 in My stock."),
-            "the summary says: \(summary.label)",
+            bulkSummary.label.contains("Saved 2 stickers: 1 in \(letters), 1 in My stock."),
+            "the summary says: \(bulkSummary.label)",
         )
         XCTAssertFalse(app.descendants(matching: .any)["stickers.bulk.failures"].exists, "a sticker was not saved")
         keepScreenshot("Save stickers - summary")
         app.buttons["stickers.bulk.done"].tap()
+    }
 
-        // Again, as one PDF: the items are still chosen.
-        try require(stickers.waitForExistence(timeout: 10), "the selection ended with the sheet")
-        stickers.tap()
+    /// Again, as one PDF: the items are still chosen, and the folder is not asked for again.
+    private func saveOnePDF(letters: String) throws {
+        try require(bulkStickers.waitForExistence(timeout: 10), "the selection ended with the sheet")
+        bulkStickers.tap()
         let onePDF = app.buttons["stickers.bulk.kind.onePDF"]
-        try require(onePDF.waitForExistence(timeout: 10))
+        try require(onePDF.waitForExistence(timeout: 10), "no choice of one PDF")
         onePDF.tap()
         XCTAssertTrue(onePDF.isSelected)
-        start.tap()
-        try require(summary.waitForExistence(timeout: 30), "no summary of the one PDF")
+        app.buttons["stickers.bulk.start"].tap()
+        try require(bulkSummary.waitForExistence(timeout: 30), "no summary of the one PDF")
+        let name = "Listora Stickers/2 stickers - \(letters), My stock - "
         try require(
-            summary.label
-                .contains("Saved 2 stickers in one PDF: Listora Stickers/2 stickers - \(letters), My stock - "),
-            "the summary says: \(summary.label)",
+            bulkSummary.label.contains("Saved 2 stickers in one PDF: \(name)"),
+            "the summary says: \(bulkSummary.label)",
         )
-        XCTAssertFalse(question.exists, "the folder was asked for twice")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "the folder was asked for twice")
         keepScreenshot("Save stickers - one PDF")
         app.buttons["stickers.bulk.done"].tap()
-        app.buttons["inventory.selectDone"].tap()
-
-        // Nothing of the item changed on the server.
-        let after = try await stack.stickerItem(sku: seed.coded.sku)
-        XCTAssertEqual(after, before)
     }
 
     /// A client's page (a wide window's sidebar): the same button on each photo card and on each
