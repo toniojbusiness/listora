@@ -192,7 +192,7 @@ final class StickerBulkSaveModel: Identifiable {
             for _ in 0 ..< Self.parallel {
                 startNext()
             }
-            for await outcome in group {
+            while let outcome = await group.next() {
                 done += 1
                 switch outcome {
                 case let .saved(id, file):
@@ -218,8 +218,9 @@ final class StickerBulkSaveModel: Identifiable {
         }
     }
 
-    @concurrent
-    private static func saveFile(
+    /// One sticker from its item to its file. Not the main actor's: the read waits on the server,
+    /// and the PDF and the file are the saver's, off the main thread.
+    nonisolated private static func saveFile(
         of source: StickerSource,
         saver: StickerSaver,
         format: StickerFormat,
@@ -297,7 +298,7 @@ final class StickerBulkSaveModel: Identifiable {
             for _ in 0 ..< Self.parallel {
                 startNext()
             }
-            for await (index, result) in group {
+            while let (index, result) = await group.next() {
                 done += 1
                 switch result {
                 case let .success(sticker):
