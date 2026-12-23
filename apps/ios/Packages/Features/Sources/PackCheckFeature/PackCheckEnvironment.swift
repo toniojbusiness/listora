@@ -128,9 +128,10 @@ public final class PackCheckEnvironment {
     }
 
     /// What saving a sticker asks and shows, for the app's root: the first save's question, the
-    /// folder picker, and the save menu when the folder cannot be opened.
+    /// folder picker, the save menu when the folder cannot be opened, and the sheet that saves
+    /// many stickers at once.
     public func stickerSaveHost() -> some ViewModifier {
-        StickerSaveHost(model: stickerSaving)
+        StickerSaveHost(model: stickerSaving, presentsBulk: true)
     }
 
     /// "Saved to Listora Stickers/JR/8.pdf", for the app to lay over its screens, above the tab
