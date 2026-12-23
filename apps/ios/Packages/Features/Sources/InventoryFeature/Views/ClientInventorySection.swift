@@ -15,7 +15,8 @@ import SwiftUI
 /// The items come from the server each time the section appears, each time the page's items
 /// changed or the page was pulled down (`InventoryEnvironment.clientItemsRevision`), and when the
 /// item sheet closes, in the scope's order (everyone's by client and code, a client's by code),
-/// a page at a time as the wall is scrolled.
+/// a page at a time as the wall is scrolled. What is loaded stays loaded: a later read puts the
+/// rows on screen back in their place (``InventoryListModel``).
 struct ClientInventorySection: View {
     private let environment: InventoryEnvironment
     private let scope: ClientScope
@@ -182,17 +183,13 @@ struct ClientInventorySection: View {
         }
     }
 
-    /// A card or row that opens the item, and loads the next page when the last one appears.
+    /// A card or row that opens the item; the list hears when it is on screen.
     private func link(to item: ItemSummary, @ViewBuilder label: () -> some View) -> some View {
         Button { open(item) } label: { label() }
             .buttonStyle(.plain)
             .accessibilityIdentifier("clientInventory.item.\(item.sku)")
             .saveStickerButton(for: item, in: environment, place: layout == .wall ? .onPhoto : .inRow)
-            .task {
-                if item.id == model.items.last?.id {
-                    await model.loadMore()
-                }
-            }
+            .onScreen(in: model, itemID: item.id)
     }
 }
 

@@ -132,6 +132,7 @@ public struct AppDependencies {
         stickerScanning.attach(to: inventory, today)
         settings = SettingsModels(apiClient, accessTokens, signIn, phone, profileDirectory, launchOptions)
         sync = Self.makeSync(apiClient, accessTokens, phone, (today, sales), linkAccounts)
+        Self.followChanges(of: inventory, sync, settings.imports, phone)
         gettingStarted = GettingStartedModel(defaults: defaults, showsNow: launchOptions.showsGettingStarted)
         business = Self.makeBusiness(
             (apiClient, accessTokens), showSignIn, (inventory, sales), today, (defaults, launchOptions),
