@@ -200,13 +200,16 @@ struct InventoryLongListTests {
         let model = await loaded(130)
         await model.rowAppeared("i80")
         let before = service.pageRequests.count
+        #expect(model.listStarts == 1)
         model.query.search = "wool"
         await model.load()
         #expect(model.items.count == 50)
+        #expect(model.listStarts == 2, "a list that starts over is shown from its top")
         #expect(Array(service.pageRequests.dropFirst(before)) == [ItemPageRequest(includesTotal: true)])
         #expect(service.queries.last?.search == "wool")
-        // The same search again reads in place.
+        // The same search again reads in place, and stays where she is.
         await model.load()
+        #expect(model.listStarts == 2)
         #expect(service.pageRequests.last == ItemPageRequest(until: "50.0", limit: 100, includesTotal: true))
     }
 

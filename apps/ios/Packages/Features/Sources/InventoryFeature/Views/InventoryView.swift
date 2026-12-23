@@ -165,8 +165,8 @@ public struct InventoryView<Header: View>: View {
             }
         }
         .refreshable { await model.load() }
-        // While the large title folds away the items only follow it up; past that they slide
-        // under the quick filters and the bar.
+        .showsFromTop(whenStartingOver: model)
+        // While the large title folds away the items only follow it up; then they slide under the bar.
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top > 1
         } action: { _, under in

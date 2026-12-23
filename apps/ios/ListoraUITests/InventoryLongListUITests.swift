@@ -19,7 +19,10 @@ final class InventoryLongListUITests: XCTestCase {
 
         let count = app.staticTexts["inventory.count"]
         try require(count.waitForExistence(timeout: 20), "the list does not say how many items there are")
-        try require(waitForLabel(of: count, "50 of 160 items"), "the count reads \(count.label)")
+        // How many are loaded at first depends on how many rows the screen holds (the next page
+        // is read ahead of the end): fewer than all of them, of 160.
+        try require(waitForTotal(in: count, 160), "the count reads \(count.label)")
+        XCTAssertLessThan(loaded(in: count), 160, "everything was loaded at once: \(count.label)")
 
         // Item 70, past the first fifty: no button and no refresh, only scrolling.
         let far = row(skus[69])
@@ -39,13 +42,18 @@ final class InventoryLongListUITests: XCTestCase {
         // A filter stays on as well: the 53 that are ready to list.
         let ready = app.buttons["inventory.filter.ready"]
         ready.tap()
-        try require(waitForLabel(of: count, "50 of 53 items"), "the count reads \(count.label) under Ready to list")
+        try require(waitForTotal(in: count, 53), "the count reads \(count.label) under Ready to list")
+        // The new list is shown from its top, though she was far down the last one.
         let firstReady = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'inventory.row.'")).firstMatch
         try require(firstReady.waitForExistence(timeout: 10), "no ready item")
+        try require(
+            firstReady.wait(until: NSPredicate(format: "isHittable == true")),
+            "the filtered list did not start at its top: its first item is at \(firstReady.frame)",
+        )
         firstReady.tap()
         try require(app.goBack(from: "Item"), "the ready item did not open, or did not close")
         try require(ready.wait(until: NSPredicate(format: "isSelected == true")), "the filter was dropped")
-        try require(waitForLabel(of: count, "50 of 53 items"), "the count reads \(count.label) after coming back")
+        try require(waitForTotal(in: count, 53), "the count reads \(count.label) after coming back")
     }
 
     func testItemsAddedMeanwhileShowWithoutTheListStartingOverAlsoAfterTheBackground() async throws {
@@ -102,14 +110,19 @@ final class InventoryLongListUITests: XCTestCase {
         clock = Date()
         let last = row(skus[items - 1])
         var swipes = 0
+        let count = app.staticTexts["inventory.count"]
         while !last.exists, swipes < items {
             app.swipeUp(velocity: .fast)
             swipes += 1
+            if swipes.isMultiple(of: 10) {
+                // A build from before the count has none to read.
+                report("swipes", Double(swipes), note: count.exists ? count.label : "no count")
+            }
         }
         try require(last.exists, "the last item never came on screen after \(swipes) swipes")
         report("scroll_to_end_seconds", Date().timeIntervalSince(clock))
         report("scroll_to_end_swipes", Double(swipes))
-        report("count_label", 0, note: app.staticTexts["inventory.count"].label)
+        report("count_label", 0, note: count.exists ? count.label : "no count")
 
         // Open the last item and come back: how long until it is on screen again.
         try require(app.scroll(to: last, swipes: 5), "the last item cannot be tapped")
@@ -162,10 +175,6 @@ final class InventoryLongListUITests: XCTestCase {
             until: NSPredicate(format: "label ENDSWITH %@ OR label == %@", " of \(total) items", "\(total) items"),
             timeout: timeout,
         )
-    }
-
-    private func waitForLabel(of element: XCUIElement, _ label: String, timeout: TimeInterval = 20) -> Bool {
-        element.wait(until: NSPredicate(format: "label == %@", label), timeout: timeout)
     }
 
     /// Waits until `element` stands where `frame` is, to the point.
