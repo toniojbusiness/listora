@@ -106,3 +106,80 @@ test('a long inventory loads as she scrolls, says how many there are, and keeps 
 
   expect(problems).toEqual([]);
 });
+
+/**
+ * A measurement, not a check: run by hand with `LISTORA_MEASURE_LONG_LIST=600 npm run e2e:web --
+ * e2e/long-list.spec.ts --project chromium -g measures` (docs/features/performance.md, "The
+ * Inventory list"). It prints one `LONGLIST` line per number.
+ */
+test('measures a long inventory', async ({ page, request }, testInfo) => {
+  const wanted = Number(process.env['LISTORA_MEASURE_LONG_LIST'] ?? '0');
+  test.skip(wanted === 0, 'A measurement, run by hand with LISTORA_MEASURE_LONG_LIST=600');
+  test.skip(testInfo.project.name !== 'chromium', 'Measured in Chromium, which reports its memory');
+  test.setTimeout(600_000);
+  const report = (name: string, value: number | string): void => {
+    process.stdout.write(`LONGLIST ${name}=${String(value)}\n`);
+  };
+  const brand = ownBrand();
+  await seedMany(request, brand, wanted);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await signIn(page, request, `/items?q=${brand}`);
+  const items = page.getByRole('list', { name: 'Items' });
+  await expect(items.getByRole('link').first()).toBeVisible();
+
+  // The first items, on a reload of the signed-in page.
+  let clock = Date.now();
+  await page.reload();
+  await expect(items.getByRole('link').first()).toBeVisible();
+  report('first_items_ms', Date.now() - clock);
+
+  // Every item: scrolling to the end again and again, and pressing the button where there is one.
+  clock = Date.now();
+  let presses = 0;
+  const more = page.getByRole('button', { name: 'Show more items' });
+  for (let turn = 0; turn < 2000 && (await items.getByRole('link').count()) < wanted; turn += 1) {
+    await page.evaluate(() => {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+    });
+    if ((await more.count()) > 0 && (await more.isEnabled())) {
+      await more.click();
+      presses += 1;
+    }
+    await page.waitForTimeout(50);
+  }
+  await expect(items.getByRole('link')).toHaveCount(wanted);
+  report('all_loaded_ms', Date.now() - clock);
+  report('button_presses', presses);
+
+  const chrome = await page.context().newCDPSession(page);
+  await chrome.send('Performance.enable');
+  const measured = async (name: string): Promise<number> => {
+    const { metrics } = await chrome.send('Performance.getMetrics');
+    return metrics.find((metric) => metric.name === name)?.value ?? 0;
+  };
+  await chrome.send('HeapProfiler.collectGarbage');
+  report('js_heap_mb', ((await measured('JSHeapUsedSize')) / 1024 / 1024).toFixed(1));
+  report('dom_nodes', await measured('Nodes'));
+
+  // An item near the end is opened and closed with Back: where she is then, and what was read.
+  const far = items.getByRole('link').nth(wanted - 20);
+  await far.scrollIntoViewIfNeeded();
+  const title = (await far.textContent()) ?? '';
+  const place = await scrolledTo(page);
+  await far.click();
+  await expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible();
+  const reads: string[] = [];
+  page.on('request', (sent) => {
+    if (new URL(sent.url()).pathname === '/v1/items') reads.push(sent.url());
+  });
+  clock = Date.now();
+  await page.goBack();
+  await expect(items.getByRole('link').first()).toBeVisible();
+  report('back_first_items_ms', Date.now() - clock);
+  await page.waitForLoadState('networkidle');
+  report('back_all_read_ms', Date.now() - clock);
+  report('place_before_back', place);
+  report('place_after_back', await scrolledTo(page));
+  report('items_after_back', await items.getByRole('link').count());
+  report('list_reads_after_back', reads.length);
+});
