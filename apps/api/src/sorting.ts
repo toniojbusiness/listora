@@ -86,13 +86,15 @@ function isValueOf(type: SortTermType, value: unknown): boolean {
 }
 
 /**
- * Orders `query` by `terms`, continues after `after` when given, and selects the row's terms as
+ * Orders `query` by `terms`, continues after `after` when given, ends with the place `until`
+ * names when given (that row included, if it is still there), and selects the row's terms as
  * `sort_key` for the next page's cursor.
  */
 export function sortedRows<DB, TB extends keyof DB, O>(
   query: SelectQueryBuilder<DB, TB, O>,
   terms: readonly SortTerm[],
   after: SortCursor | undefined,
+  until?: SortCursor,
 ): SelectQueryBuilder<DB, TB, O & { sort_key: SortValue[] }> {
   let sorted = query
     .select(
@@ -102,6 +104,10 @@ export function sortedRows<DB, TB extends keyof DB, O>(
     )
     .$castTo<O & { sort_key: SortValue[] }>();
   if (after !== undefined) sorted = sorted.where(afterCondition(terms, after.values));
+  // Every term is non-null, so "not after" is exactly "at or before".
+  if (until !== undefined) {
+    sorted = sorted.where(sql<boolean>`not ${afterCondition(terms, until.values)}`);
+  }
   for (const term of terms) sorted = sorted.orderBy(term.value, term.direction);
   return sorted;
 }
