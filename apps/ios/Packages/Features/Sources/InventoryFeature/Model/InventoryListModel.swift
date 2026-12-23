@@ -48,6 +48,9 @@ final class InventoryListModel {
     private(set) var items: [ItemSummary] = []
     /// Whether the list goes on past what is loaded.
     private(set) var hasMore = false
+    /// Counts up each time the list starts over from a first page (the first load, another
+    /// search, filter, or order): the screen then shows it from its top.
+    private(set) var listStarts = 0
     /// How many items the filters and the search leave in all, as the server last said; nil
     /// until it has (a copy saved before it did has none).
     private(set) var total: Int?
@@ -264,6 +267,7 @@ extension InventoryListModel {
             loadedQuery = query
             total = read.value.total
             publish()
+            listStarts += 1
             phase = .loaded
         } catch {
             guard query == self.query else { return }

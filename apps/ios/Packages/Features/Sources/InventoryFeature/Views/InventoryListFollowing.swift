@@ -42,6 +42,25 @@ private struct ReadsAgain: ViewModifier {
     }
 }
 
+extension View {
+    /// Shows the scrolled list from its top each time it starts over from a first page (another
+    /// search, filter, or order), wherever she had scrolled to in the list before it.
+    func showsFromTop(whenStartingOver model: InventoryListModel) -> some View {
+        modifier(ShowsFromTop(model: model))
+    }
+}
+
+private struct ShowsFromTop: ViewModifier {
+    let model: InventoryListModel
+    @State private var position = ScrollPosition(edge: .top)
+
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
+            .onChange(of: model.listStarts) { position.scrollTo(edge: .top) }
+    }
+}
+
 /// How many items are loaded and how many there are in all for what she is looking at ("120 of
 /// 456 items"), under the quick filters, where it stays in sight while the items scroll.
 struct LoadedCount: View {
