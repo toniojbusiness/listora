@@ -183,16 +183,14 @@ final class StickerBulkSaveModel: Identifiable {
         let saver = saving.saver
         let format = saving.format
         var lost: (any Error)?
+        // A few at a time, as the list's other changes for many items run (`BulkActionModel`).
+        var queue = sources[...]
         await withTaskGroup(of: Outcome.self) { group in
-            var waiting = sources.makeIterator()
-            func startNext() {
-                guard !Task.isCancelled, lost == nil, let source = waiting.next() else { return }
-                group.addTask { await Self.saveFile(of: source, saver: saver, format: format) }
-            }
             for _ in 0 ..< Self.parallel {
-                startNext()
+                guard let next = queue.popFirst() else { break }
+                group.addTask { await Self.saveFile(of: next, saver: saver, format: format) }
             }
-            while let outcome = await group.next() {
+            for await outcome in group {
                 done += 1
                 switch outcome {
                 case let .saved(id, file):
@@ -205,7 +203,10 @@ final class StickerBulkSaveModel: Identifiable {
                 case .stopped:
                     break
                 }
-                startNext()
+                // After Stop, or once the folder is lost, no other sticker is started.
+                if !Task.isCancelled, lost == nil, let next = queue.popFirst() {
+                    group.addTask { await Self.saveFile(of: next, saver: saver, format: format) }
+                }
             }
         }
         task = nil
@@ -280,25 +281,28 @@ final class StickerBulkSaveModel: Identifiable {
         }
     }
 
+    /// One item's sticker, with its place among the chosen ones.
+    nonisolated private static func read(
+        _ source: StickerSource,
+        at index: Int,
+    ) async -> (Int, Result<StickerRequest, StickerSourceFailure>) {
+        do {
+            return try await (index, .success(source.read()))
+        } catch {
+            return (index, .failure(error))
+        }
+    }
+
     /// Reads the items a few at a time; the stickers come back in the order they were chosen.
     private func read(_ sources: [StickerSource]) async -> [StickerRequest] {
         var read: [Int: StickerRequest] = [:]
+        var queue = Array(sources.enumerated())[...]
         await withTaskGroup(of: (Int, Result<StickerRequest, StickerSourceFailure>).self) { group in
-            var waiting = sources.enumerated().makeIterator()
-            func startNext() {
-                guard !Task.isCancelled, let (index, source) = waiting.next() else { return }
-                group.addTask {
-                    do {
-                        return try await (index, .success(source.read()))
-                    } catch {
-                        return (index, .failure(error))
-                    }
-                }
-            }
             for _ in 0 ..< Self.parallel {
-                startNext()
+                guard let next = queue.popFirst() else { break }
+                group.addTask { await Self.read(next.element, at: next.offset) }
             }
-            while let (index, result) = await group.next() {
+            for await (index, result) in group {
                 done += 1
                 switch result {
                 case let .success(sticker):
@@ -310,7 +314,9 @@ final class StickerBulkSaveModel: Identifiable {
                         failures.append(Failure(id: source.id, name: source.name, reason: failure.message))
                     }
                 }
-                startNext()
+                if !Task.isCancelled, let next = queue.popFirst() {
+                    group.addTask { await Self.read(next.element, at: next.offset) }
+                }
             }
         }
         return read.sorted { $0.key < $1.key }.map(\.value)
