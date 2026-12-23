@@ -281,6 +281,52 @@ real marketplace page has been measured.
 
 - **Next pages.** Appending a page checked each new row against every row already shown; it now
   uses a set (2,000 comparisons instead of 100,000 at the 40th page).
+- **A long Inventory list (2026-12-22).** A seller with several hundred items lost her place
+  each time the list came back on screen, and asked that a list of 500 and more stay quick
+  ([inventory.md](inventory.md#a-long-list)). Measured on an invented account of 600 items, each
+  with a real 480 x 640 thumbnail of about 50 KB (`POST /items/many` on the local stack's
+  control endpoint, `packages/e2e/src/long-list.ts`), with
+  `InventoryLongListUITests/testMeasuresALongList` (skipped unless
+  `TEST_RUNNER_LISTORA_MEASURE_LONG_LIST=600`): the app starts with no photo cache, opens
+  Inventory, is swiped to the last item, opens it and comes back, and rests at the end while
+  the app's memory (its footprint, read from the Mac with `footprint`) is sampled every two
+  seconds. An iPad (A16) simulator, iOS 26.3, a Dev build, on a Mac that other builds were
+  using, so single numbers are noisy; main and the change were run in turn.
+
+  | 600 items, cold photo cache                           | Before (main)      | After                  |
+  | ----------------------------------------------------- | ------------------ | ---------------------- |
+  | First rows after Inventory is tapped                  | 1.65 s, 1.75 s     | 1.65 s, 2.07 s, 2.19 s |
+  | Swiped to the last item (79 swipes, the test's pace)  | 237 s, 238 s       | 238 s, 241 s, 250 s    |
+  | Back from the last item: it is on screen again        | never (place lost) | 2.4 s, 2.5 s, 2.6 s    |
+  | Memory with all 600 loaded, at rest and at its peak   | 154 to 168 MB      | 149 to 165 MB          |
+  | Main thread held by the photo prefetch, per page load | 10 ms at 50 rows,  | 0.2 ms at 50 rows,     |
+  |                                                       | 65 to 82 ms at 600 | 1.6 ms at 600          |
+
+  The two slower runs of the change started while the Mac's load average was 61 and 240; the
+  others, and both of main, under 45.
+
+  What the numbers showed, and what was changed:
+  - **Her place.** On main the last item was not on screen after Back: the list had started
+    over from its first 50. Now the list keeps what it loaded and reads the rows on screen
+    again in place.
+  - **The photo prefetch grew with the list.** Each time a page loaded, the list asked the
+    photo cache whether every loaded row's thumbnail was on disk, on the main thread, and
+    asking reads the disk: 10 ms with 50 rows and 65 to 82 ms with 600, on a Mac. Now
+    `RemoteImageLoader.prefetch` looks at a photo once (a set lookup for the rest) and asks the
+    disk off the caller's thread: 1.6 ms at 600 rows.
+  - **Reading ahead.** A row within 20 of the end of what is loaded starts the next page, so
+    the swipes above never waited at a page's end (the count read 150, 200, 300, ... 600 as
+    they went).
+
+  Checked and left as they are: the page of 50 (reading ahead kept up with the swipes, so a
+  larger page would only make each answer heavier); the thumbnail's size and the 48 MB of
+  decoded photos kept in memory (the footprint grows by about 25 MB from the first screen to
+  all 600 loaded); and the first rows, which take what they took. Swiping to the end takes
+  the same four minutes either way because the test swipes at its own pace, about three
+  seconds a swipe: it shows that nothing stalls, not how smooth a scroll is, which the
+  simulator cannot say. On an iPad the prefetch's times are longer than on this Mac; they were
+  not measured there.
+
 - **Uploads are already efficient.** Photos are prepared on the phone as upright JPEGs of at most
   2048 px at quality 0.85 with no metadata (about 0.8 MB for a 2048 x 1536 photo instead of
   3-5 MB from the camera) and uploaded by a background `URLSession` that the system schedules and
