@@ -550,3 +550,11 @@ ItemPage:
     nextCursor:
       type: string
       description: Present when there are more results.
+    total:
+      type: integer
+      format: int32
+      minimum: 0
+      description: |
+        How many items the request's filters and search leave in all, whatever the page
+        (`cursor`, `until`, and `limit` do not change it). Only in an answer asked for with
+        `includeTotal`.

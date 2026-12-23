@@ -57,6 +57,11 @@ directions. A cursor issued for another order, or one the server did not issue, 
 too. An owner's page is an order of its own (`<sort>+sold_last` in the cursor), so its cursor
 does not continue the same `sort` over every owner's items, nor the other way round.
 
+`listItems` also takes a cursor as `until`: the answer ends at that place, the row it names
+included when it is still there (`sortedRows`: "not after" it, which is exact since no term is
+null). With `cursor` and `until` a client reads again the rows between two places it was given
+before ([inventory.md](inventory.md#a-long-list)).
+
 No index was added. Per account the lists read the account's rows by their existing account
 indexes and sort them in memory: at 2,000 items and 482 sales, beside four other sellers of the
 same size, a sorted first page answered in 8 to 13 ms at the median and under 30 ms at p95, as

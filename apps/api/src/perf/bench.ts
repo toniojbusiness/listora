@@ -34,6 +34,8 @@ export interface BenchFixture {
   listedItemId: string;
   soldItemId: string;
   saleId: string;
+  /** Where page 4 starts (after page 3), and where it ends: `page5Cursor`. */
+  page4Cursor: string;
   page5Cursor: string;
   today: string;
 }
@@ -60,6 +62,21 @@ export const SCENARIOS: readonly Scenario[] = [
     name: 'Inventory, 100 per page',
     operationId: 'listItems',
     options: () => ({ query: { limit: 100 } }),
+  },
+  {
+    name: 'Inventory, first page with the total',
+    operationId: 'listItems',
+    options: () => ({ query: { includeTotal: 'true' } }),
+  },
+  {
+    name: 'Inventory, search with the total',
+    operationId: 'listItems',
+    options: () => ({ query: { q: 'fleece', includeTotal: 'true' } }),
+  },
+  {
+    name: 'Inventory, page 4 read again',
+    operationId: 'listItems',
+    options: (f) => ({ query: { cursor: f.page4Cursor, until: f.page5Cursor, limit: 100 } }),
   },
   {
     name: 'Inventory, search',
@@ -146,7 +163,9 @@ export async function fixtureFor(api: TestApi, token: string): Promise<BenchFixt
   const shipped = await api.call('listItems', { token, query: { status: ['shipped'], limit: 1 } });
   const sales = await api.call('listSales', { token, query: { limit: 1 } });
   let cursor: string | undefined;
+  let page4Cursor: string | undefined;
   for (let page = 0; page < 4; page += 1) {
+    page4Cursor = cursor;
     const result = await api.call('listItems', {
       token,
       ...(cursor === undefined ? {} : { query: { cursor } }),
@@ -156,7 +175,13 @@ export async function fixtureFor(api: TestApi, token: string): Promise<BenchFixt
   const listedItemId = listed.body.data[0]?.id;
   const soldItemId = shipped.body.data[0]?.id;
   const saleId = sales.body.data[0]?.id;
-  if (!listedItemId || !soldItemId || !saleId || cursor === undefined) {
+  if (
+    !listedItemId ||
+    !soldItemId ||
+    !saleId ||
+    cursor === undefined ||
+    page4Cursor === undefined
+  ) {
     throw new Error('the synthetic seller is missing a listed item, a sold item, or a sale');
   }
   return {
@@ -164,6 +189,7 @@ export async function fixtureFor(api: TestApi, token: string): Promise<BenchFixt
     listedItemId,
     soldItemId,
     saleId,
+    page4Cursor,
     page5Cursor: cursor,
     today: new Date().toISOString().slice(0, 10),
   };

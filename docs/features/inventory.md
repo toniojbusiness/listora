@@ -237,6 +237,27 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
 - An action is sent with one Idempotency-Key, and sent again with the same key when the answer
   was lost, so a dropped connection never queues a change twice. A refusal shows its message.
 
+## A long list
+
+A shop of several hundred items is read a page at a time, and `listItems` has two things for a
+list that long (`apps/api/src/items/list-long.int.test.ts`):
+
+- **How many there are.** With `includeTotal=true` the answer says how many items the filters
+  and the search leave in all (`total`), whatever the page, so a list can say "120 of 456". It is
+  one more statement (a count over the same filters), only for a request that asks: without the
+  parameter the answer is `data` and `nextCursor` and nothing more, as before it existed, so an
+  app installed earlier reads what it always read.
+- **A part read again, where it stands.** `until` takes a `nextCursor` the list answered with
+  before and ends the answer at that place; with `cursor` it asks for the items between two
+  such places as they are now. A list that already shows several pages can so read one of them
+  again (the one on screen, after a change) and put the answer in its place: an item added
+  there is in it, one deleted or moved out of it is not, and nothing else that is loaded is
+  read. A part that now holds more than `limit` answers with a `nextCursor` to go on from, with
+  the same `until`. The place is a value of the order, not a row, so it still ends the part when
+  its item is gone ([sorting.md](sorting.md#paging)).
+
+Reading the list, with or without them, changes nothing.
+
 ## The API behind it
 
 - **Listing actions** (`apps/api/src/listings/actions.ts`): `createListing` makes a `draft` with
