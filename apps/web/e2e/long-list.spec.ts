@@ -6,34 +6,54 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 import { askForTheCode } from './support/sign-in.ts';
-import { requireStack, STACK_CONTROL_URL, STACK_EMAIL, STACK_ORIGIN } from './support/sites.ts';
+import { requireStack, STACK_CONTROL_URL, STACK_ORIGIN } from './support/sites.ts';
 
-/** A word no other item has: the stack keeps what the other tests and browsers seeded. */
+const unique = (): string =>
+  `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+
+/** A word no other item has, to search by. */
 function ownBrand(): string {
-  return `Zest${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+  return `Zest${unique()}`;
 }
 
-/** Invented items of `brand`, written straight into the stack, each with a photo. */
-async function seedMany(request: APIRequestContext, brand: string, count: number): Promise<void> {
+/**
+ * A seller of this test's own: hundreds of items in the stack's shared seller's inventory would
+ * be in every other test's way.
+ */
+function ownSeller(): string {
+  return `e2e-long-${unique()}@listora.test`;
+}
+
+/** Invented items of `brand` for `seller`, written straight into the stack, each with a photo. */
+async function seedMany(
+  request: APIRequestContext,
+  seller: string,
+  brand: string,
+  count: number,
+): Promise<void> {
   const answer = await request.post(`${STACK_CONTROL_URL}/items/many`, {
-    data: { email: STACK_EMAIL, count, brand },
+    data: { email: seller, count, brand },
     timeout: 120_000,
   });
   expect(answer.ok(), await answer.text()).toBe(true);
 }
 
-/** Opens `path` signed out, and signs in through the screen with the code "from her email". */
-async function signIn(page: Page, request: APIRequestContext, path: string): Promise<void> {
-  await page.goto(`${STACK_ORIGIN}${path}`);
-  await page.getByLabel('Email').fill(STACK_EMAIL);
+/**
+ * Signs `seller` in through the screen with the code "from her email", on the inventory: a new
+ * seller's account is there from the page's first requests on, so items can be seeded after.
+ */
+async function signIn(page: Page, request: APIRequestContext, seller: string): Promise<void> {
+  await page.goto(`${STACK_ORIGIN}/items`);
+  await page.getByLabel('Email').fill(seller);
   await askForTheCode(page);
   const emailed = await request.get(`${STACK_CONTROL_URL}/dev/sign-in-code`, {
-    params: { email: STACK_EMAIL },
+    params: { email: seller },
   });
   const { code } = (await emailed.json()) as { code: string };
   await page.getByLabel('Code from the email').fill(code);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('navigation', { name: 'Listora' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No items yet' })).toBeVisible();
 }
 
 const scrolledTo = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
@@ -47,14 +67,16 @@ test('a long inventory loads as she scrolls, says how many there are, and keeps 
   request,
 }) => {
   test.setTimeout(300_000);
+  const seller = ownSeller();
   const brand = ownBrand();
-  await seedMany(request, brand, 150);
   const problems: string[] = [];
   page.on('pageerror', (error) => {
     problems.push(error.message);
   });
   await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn(page, request, `/items?q=${brand}&sort=price_low`);
+  await signIn(page, request, seller);
+  await seedMany(request, seller, brand, 150);
+  await page.goto(`${STACK_ORIGIN}/items?q=${brand}&sort=price_low`);
 
   const items = page.getByRole('list', { name: 'Items' });
   await expect(page.getByText('48 of 150 items', { exact: true })).toBeVisible();
@@ -97,7 +119,7 @@ test('a long inventory loads as she scrolls, says how many there are, and keeps 
   // shown, and nothing she had loaded is dropped.
   // Everything coming back asked for has been answered: what follows is the tab's doing.
   await page.waitForLoadState('networkidle');
-  await seedMany(request, brand, 3);
+  await seedMany(request, seller, brand, 3);
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
   });
@@ -120,10 +142,12 @@ test('measures a long inventory', async ({ page, request }, testInfo) => {
   const report = (name: string, value: number | string): void => {
     process.stdout.write(`LONGLIST ${name}=${String(value)}\n`);
   };
+  const seller = ownSeller();
   const brand = ownBrand();
-  await seedMany(request, brand, wanted);
   await page.setViewportSize({ width: 1280, height: 900 });
-  await signIn(page, request, `/items?q=${brand}`);
+  await signIn(page, request, seller);
+  await seedMany(request, seller, brand, wanted);
+  await page.goto(`${STACK_ORIGIN}/items?q=${brand}`);
   const items = page.getByRole('list', { name: 'Items' });
   await expect(items.getByRole('link').first()).toBeVisible();
 
