@@ -72,11 +72,15 @@ struct InventoryRow: View {
                     }
                 }
                 if !isSelecting {
-                    Image(systemName: "chevron.right")
-                        .font(Typography.smallEmphasis)
-                        .foregroundStyle(Palette.textSecondary)
-                        .padding(.top, Spacing.xxs)
-                        .accessibilityHidden(true)
+                    // The chevron, and under it the room the item's "Save sticker" button takes.
+                    VStack(alignment: .trailing, spacing: Spacing.xxs) {
+                        Image(systemName: "chevron.right")
+                            .font(Typography.smallEmphasis)
+                            .foregroundStyle(Palette.textSecondary)
+                            .padding(.top, Spacing.xxs)
+                            .accessibilityHidden(true)
+                        SaveStickerSlot()
+                    }
                 }
             }
         }
@@ -176,6 +180,13 @@ struct InventoryGridCell: View {
             .overlay(alignment: .topTrailing) {
                 if isSelecting {
                     SelectionMark(isSelected: isSelected).padding(Spacing.xs)
+                }
+            }
+            // The bottom corner: the top one is the status chip's, which is as wide as a narrow
+            // card's photo leaves room for.
+            .overlay(alignment: .bottomTrailing) {
+                if !isSelecting {
+                    SaveStickerSlot().padding(Spacing.xxs)
                 }
             }
             .overlay(alignment: .bottomLeading) {

@@ -70,7 +70,7 @@ struct RemoteImageTests {
         let jpeg = try Data(contentsOf: Self.writeJPEG(width: 400, height: 300))
         CountingPhotoServer.serve(jpeg, at: first)
         CountingPhotoServer.serve(jpeg, at: second)
-        let (loader, cache) = Self.cachingLoader()
+        let (loader, _) = Self.cachingLoader()
 
         loader.prefetch([first])
         try await Self.wait("the first photo was never fetched") { loader.isOnDisk(first) }
@@ -80,14 +80,18 @@ struct RemoteImageTests {
         #expect(CountingPhotoServer.requests(for: first) == 1)
         #expect(CountingPhotoServer.requests(for: second) == 1)
 
-        // A photo already looked at is not looked at again, not even on the disk: gone from
-        // the cache since, it is left to the view that shows it.
-        cache.removeAllCachedResponses()
-        try await Self.wait("the cache was not emptied") { !loader.isOnDisk(first) }
-        loader.prefetch([first, second])
-        try await Task.sleep(for: .milliseconds(200))
+        // A photo already looked at is not looked at again, whatever became of it: one the
+        // server could not serve then is left to the view that shows it.
+        let late = try #require(URL(string: "https://photos.listora.test/\(UUID().uuidString)/thumbnail.jpg"))
+        loader.prefetch([late])
+        try await Self.wait("the missing photo was never asked for") { CountingPhotoServer.requests(for: late) == 1 }
+        CountingPhotoServer.serve(jpeg, at: late)
+        loader.prefetch([first, second, late])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(CountingPhotoServer.requests(for: late) == 1)
         #expect(CountingPhotoServer.requests(for: first) == 1)
-        #expect(CountingPhotoServer.requests(for: second) == 1)
+        #expect(await loader.image(for: RemoteImageRequest(url: late, pixelWidth: 216, pixelHeight: 216)) != nil)
+        #expect(CountingPhotoServer.requests(for: late) == 2)
     }
 
     @Test

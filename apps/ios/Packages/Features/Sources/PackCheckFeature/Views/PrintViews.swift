@@ -9,7 +9,7 @@ import UIKit
 struct StickerPrintView: View {
     let stickers: [StickerRequest]
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("packCheck.stickerFormat") private var formatID = StickerFormat.roll225x125.rawValue
+    @AppStorage(StickerFormat.storageKey) private var formatID = StickerFormat.roll225x125.rawValue
     @State private var copies = 1
     @State private var printed = false
 
@@ -27,26 +27,7 @@ struct StickerPrintView: View {
                     }
                     VStack(alignment: .leading, spacing: Spacing.sm) {
                         SectionHeader("Label size")
-                        ForEach(StickerFormat.allCases) { option in
-                            Button { formatID = option.rawValue } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
-                                        Text(option.name).font(Typography.body)
-                                        Text(option.detail)
-                                            .font(Typography.footnote)
-                                            .foregroundStyle(Palette.textSecondary)
-                                    }
-                                    Spacer()
-                                    if option == format {
-                                        Image(systemName: "checkmark").foregroundStyle(Palette.brand.color)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(option == format ? .isSelected : [])
-                            .accessibilityIdentifier("sticker.format.\(option.rawValue)")
-                        }
+                        StickerFormatPicker(formatID: $formatID)
                         Stepper("Copies: \(copies)", value: $copies, in: 1 ... 30)
                             .font(Typography.body)
                             .accessibilityIdentifier("sticker.copies")

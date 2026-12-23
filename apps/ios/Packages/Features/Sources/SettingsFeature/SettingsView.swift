@@ -254,6 +254,16 @@ public struct SettingsView: View {
                     }
                     .accessibilityIdentifier("settings.storageBins")
                 }
+                if screens.stickers != nil {
+                    NavigationLink(value: SettingsDestination.stickers) {
+                        ListRow(
+                            "Stickers",
+                            subtitle: "The label size, and where saved stickers go",
+                            systemImage: "qrcode",
+                        )
+                    }
+                    .accessibilityIdentifier("settings.stickers")
+                }
                 descriptionStyleRow
             } header: {
                 SectionHeader("Selling")
@@ -335,7 +345,7 @@ extension SettingsView {
                 EditProfileView(model: profile)
             }
         case .linkAccounts, .marketplaces, .imports, .listingRefresh, .priceDrops, .notifications, .saleEmails,
-             .packCheck, .storageBins:
+             .packCheck, .storageBins, .stickers:
             screens.screen(for: destination)
         case let .business(business):
             screens.business.screen(for: business)

@@ -125,6 +125,7 @@ public struct RootView: View {
             ),
             badge: badgeCount(for:),
             onOpenSettings: { openSettings() },
+            overScreens: AnyView(dependencies.packCheck.stickerSavedNote()),
             screen: { tab in
                 screen(for: tab)
                     // What the marketplace sync is doing, where the seller syncs.
@@ -136,6 +137,8 @@ public struct RootView: View {
             },
         )
         .tint(Palette.brand.color)
+        // Save sticker, from a list: the first save's question and the folder picker.
+        .modifier(dependencies.packCheck.stickerSaveHost())
         // Deleting the account keeps its result on screen; closing Settings then shows the sign-in.
         // Settings holds whole screens (Money, Pickups, Backup, Client updates), so in a wide
         // window (an iPad's) it opens as a page, not the small form a sheet is by default there.
@@ -321,6 +324,7 @@ extension RootView {
                 saleEmails: { AnyView(SaleEmailsView(model: dependencies.settings.saleEmails)) },
                 packCheck: { AnyView(dependencies.packCheck.settingsScreen()) },
                 storageBins: { AnyView(dependencies.packCheck.binsScreen()) },
+                stickers: { AnyView(dependencies.packCheck.stickerSettingsScreen()) },
                 business: dependencies.business.screens,
             ),
             features: dependencies.features,
