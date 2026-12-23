@@ -437,6 +437,37 @@ Four items are read at once, and every PDF is made and every file written off th
 The QR codes are drawn with one shared drawing context (making one for each code was most of a
 sticker's cost), which draws the same pixels. Each item is read (`getItem`) and never written.
 
+## The website's sticker
+
+The website saves the same sticker: **Save sticker** on each item of the inventory (a row of the
+list, a card of the photo wall) hands the browser's Downloads a PDF under the app's file name
+(`8.pdf` for `JR008`), and with items ticked (Select) **Save stickers** hands it one zip with
+the app's folders (`Listora Stickers/JR/8.pdf`), or one PDF of them all in code order. A browser
+saves into its one Downloads folder, so the folders are in the zip and in the words the page
+says ("In the app it is Listora Stickers/JR/8.pdf"). The sticker size is chosen on the page and
+kept in its address (`stickers=sheet30`): the website keeps nothing between visits, and the
+app's own choice is kept on the iPad. Each item is read (`getItem`) and never written.
+
+**One label, two makers.** The app draws its sticker with the iPad's own drawing
+(`StickerSheet`), which works with no connection; a browser cannot run that, so the website has
+a maker of its own in `apps/web/src/features/items/stickers/` (the QR code, the PDF, and the
+file rule, with no new dependency). What keeps them one label:
+
+- `packages/shared/fixtures/stickers.json` is the single statement of the label: the label
+  sizes (and the letter sheet's rows), what the QR code holds, the words, the file names, and
+  the folder rule. The app's tests (`StickerFixtureTests` in `Core`, `WebStickerTests` in
+  `PackCheckFeatureTests`) and the website's (`stickers.test.ts`) each hold their maker to it.
+- The website's maker always gives the same bytes, and the PDFs it makes of the statement's
+  stickers are kept beside it (`fixtures/stickers/web-*.pdf`; the website's test fails when its
+  maker no longer makes them). `WebStickerTests` reads them with the app's own reader
+  (`StickerFiles.itemCode`, the one that says whose a saved file is): each scans to its item,
+  has the statement's words, and has its QR code and each word where the app's sticker has them.
+
+**What differs, and cannot be otherwise: the typeface.** The app prints in the iPad's system
+font, which cannot be shipped on the web; the website's PDF names the fonts every PDF reader
+has built in (Courier Bold for the code, Helvetica Bold for the bin, Helvetica for the title).
+Its QR code is drawn as squares, not as a picture.
+
 ## Scan a sticker
 
 "Scan a sticker" is at the top of Today and of Inventory (beside its search). The camera, which
@@ -645,6 +676,14 @@ server tests are in `@listora/pack-check/testing`.
   a roll and pages of 30 on the sheet, its name, a second one that day, items that could not be
   read, a folder that cannot take it) in `PackCheckFeatureTests`; and `StickerSavingTests` (the
   selection bar hands over the chosen items, read and never written).
+- The website's sticker: `apps/web/src/features/items/stickers/stickers.test.ts` (the maker
+  against the shared statement, the kept PDFs, a page each on a roll and 30 on the sheet, a long
+  title, the QR code's fixed patterns), `StickerSaving.test.tsx` (the button on a row and a
+  card, the file's name and bytes, the sticker size in the address, an item that cannot be
+  read, the zip's folders, one PDF, and that nothing is written), `apps/web/e2e/stickers.spec.ts`
+  (a row's sticker and a ticked item's zip against the local stack's real API in a browser, the
+  accessibility scan, and the item the same before and after); and in the app,
+  `StickerFixtureTests` and `WebStickerTests` (above).
 - Label printing on the server: `pack-check.int.test.ts` (the label's file and the order's page,
   prints counted, a new label starting over, a stale or closed order refused, tenancy),
   `label-reads/parsers.test.ts` (which parcel fields name the file, only on Depop's site), and
