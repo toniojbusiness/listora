@@ -66,7 +66,7 @@ afterEach(() => {
 });
 
 /** The one file saved so far, once there is one. */
-async function savedFile(): Promise<{ name: string; bytes: Uint8Array }> {
+async function savedFile(): Promise<{ name: string; bytes: Uint8Array<ArrayBuffer> }> {
   await waitFor(() => {
     expect(saved).toHaveLength(1);
   });
@@ -83,7 +83,7 @@ function writes(app: TestApp): string[] {
 }
 
 /** A zip's files, by their paths. */
-async function unzipped(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+async function unzipped(bytes: Uint8Array<ArrayBuffer>): Promise<Map<string, Uint8Array>> {
   const reader = new ZipReader(new BlobReader(new Blob([bytes])));
   const files = new Map<string, Uint8Array>();
   for (const entry of await reader.getEntries()) {
