@@ -100,7 +100,8 @@ final class OpenedLinks {
 
 /// How often a sticker's item was read, and what the read fails with.
 actor Reads {
-    private(set) var count = 0
+    /// How many reads were made. Not `count`: SwiftLint rewrites `count == 0` to `isEmpty`.
+    private(set) var made = 0
     let failure: StickerSourceFailure?
 
     init(failure: StickerSourceFailure? = nil) {
@@ -108,7 +109,7 @@ actor Reads {
     }
 
     func note() {
-        count += 1
+        made += 1
     }
 }
 
