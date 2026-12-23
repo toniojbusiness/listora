@@ -95,10 +95,11 @@ test('a long inventory loads as she scrolls, says how many there are, and keeps 
 
   // Three more arrive meanwhile (an import, the iPad): back on the tab they are counted and
   // shown, and nothing she had loaded is dropped.
+  // Everything coming back asked for has been answered: what follows is the tab's doing.
+  await page.waitForLoadState('networkidle');
   await seedMany(request, brand, 3);
   await page.evaluate(() => {
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
   });
   await expect(page.getByText('153 items', { exact: true })).toBeVisible();
   await expect(items.getByRole('link')).toHaveCount(153);
