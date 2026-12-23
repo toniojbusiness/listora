@@ -101,7 +101,8 @@ final class OpenedLinks {
 /// The reads of stickers' items: how many there were, how long each takes, and what they fail
 /// with.
 actor Reads {
-    private(set) var count = 0
+    /// How many reads were made. Not `count`: SwiftLint rewrites `count == 0` to `isEmpty`.
+    private(set) var made = 0
     private var failure: StickerSourceFailure?
     private let delay: Duration?
 
@@ -117,7 +118,7 @@ actor Reads {
 
     /// One read: counted, as slow as scripted, and failing when scripted to.
     func read() async throws(StickerSourceFailure) {
-        count += 1
+        made += 1
         if let delay {
             try? await Task.sleep(for: delay)
         }

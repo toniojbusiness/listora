@@ -23,14 +23,14 @@ struct StickerSaveFolderTests: StickerSaveFixture {
         #expect(model.folderName == nil)
         await model.save(source(tee, reads: reads))
         #expect(model.alert == .chooseFolder)
-        #expect(await reads.isEmpty)
+        #expect(await reads.made == 0)
         #expect(log.calls.isEmpty)
 
         // "Choose a folder", and the picker hands one over: the sticker that waited is saved.
         model.alert = nil
         await model.folderPicked(.success(chosen))
         #expect(model.folderName == chosen.lastPathComponent)
-        #expect(await reads.count == 1)
+        #expect(await reads.made == 1)
         #expect(StickerFiles.itemCode(in: file("Listora Stickers/JR/8.pdf")) == "AJ-000184")
         #expect(model.toast?.message == "Saved to Listora Stickers/JR/8.pdf")
 
