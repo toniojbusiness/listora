@@ -442,12 +442,14 @@ export function InventoryPage() {
               </option>
             ))}
           </SelectField>
-          <StickerSizeField
-            format={format}
-            onChange={(size) => {
-              show(query, size);
-            }}
-          />
+          <div className="items-sticker-size">
+            <StickerSizeField
+              format={format}
+              onChange={(size) => {
+                show(query, size);
+              }}
+            />
+          </div>
         </form>
         <ChoiceChips
           label="Show"

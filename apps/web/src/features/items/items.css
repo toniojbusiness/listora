@@ -15,8 +15,15 @@
   min-width: 0;
 }
 
+/* The sticker size's names are long ("Label roll, 2.25 × 1.25 in"): two columns show them whole. */
+.items-sticker-size {
+  grid-column: span 2;
+  min-width: 0;
+}
+
 @media (max-width: 40rem) {
-  .items-search {
+  .items-search,
+  .items-sticker-size {
     grid-column: 1 / -1;
   }
 }
