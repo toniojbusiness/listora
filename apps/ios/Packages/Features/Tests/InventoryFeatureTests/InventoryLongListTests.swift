@@ -265,6 +265,26 @@ struct InventoryLongListTests {
     }
 
     @Test
+    func `reading the list, however it is read, only reads: nothing she set up is changed`() async {
+        let model = await loaded(130)
+        await model.rowAppeared("i60")
+        change { $0.remove("i61") }
+        await model.load()
+        await model.refresh()
+        await model.rowAppeared("i120")
+        model.query.filter = .ready
+        await model.load()
+        await model.loadClients()
+        // Every call was a read of the list or of the clients: no item, code, client, price,
+        // text, or listing was written, deleted, or made.
+        #expect(service.calls.allSatisfy { $0.hasPrefix("items") || $0 == "clients" }, "\(service.calls)")
+        #expect(service.replaced.isEmpty)
+        #expect(service.deleted.isEmpty)
+        #expect(service.requests.isEmpty)
+        #expect(service.createdOn.isEmpty)
+    }
+
+    @Test
     func `a row that left the screen no longer has its part read again`() async {
         let model = await loaded(130)
         await model.rowAppeared("i60")

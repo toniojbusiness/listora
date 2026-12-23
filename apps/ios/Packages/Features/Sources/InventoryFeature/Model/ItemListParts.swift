@@ -1,4 +1,5 @@
 import Foundation
+import ListoraAPI
 
 /// The Inventory list as it was read: one part to each page, in the list's order, which a later
 /// read of the same stretch replaces (``InventoryListModel``). It keeps no state of the
