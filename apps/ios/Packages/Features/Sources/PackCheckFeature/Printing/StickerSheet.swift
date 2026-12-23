@@ -134,6 +134,11 @@ enum StickerSheet {
         return font.lineHeight
     }
 
+    /// The context every QR code is drawn with. Making one costs far more than drawing a code
+    /// with it, which several hundred stickers at once would pay each time; one context draws the
+    /// same pixels, and is safe to use from any thread.
+    private static let qrContext = CIContext()
+
     /// A sharp QR code of `text`, `side` points square.
     static func qrImage(_ text: String, side: CGFloat) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
@@ -143,7 +148,7 @@ enum StickerSheet {
         // Scaled by whole pixels at print resolution, so every module stays square and crisp.
         let scale = max(1, (side * 4 / output.extent.width).rounded(.down))
         let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        guard let image = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        guard let image = qrContext.createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: image)
     }
 }

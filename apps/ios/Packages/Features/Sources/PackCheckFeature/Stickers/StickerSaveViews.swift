@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 /// the one that appeared last shows them, since a screen under a sheet cannot.
 struct StickerSaveHost: ViewModifier {
     @Bindable var model: StickerSaveModel
+    /// The app's root also shows the sheet that saves many stickers; a host on a sheet does not.
+    var presentsBulk = false
     @State private var id = UUID()
 
     private var isActive: Bool {
@@ -19,6 +21,9 @@ struct StickerSaveHost: ViewModifier {
         content
             .onAppear { model.hosts.append(id) }
             .onDisappear { model.hosts.removeAll { $0 == id } }
+            .sheet(item: presentsBulk ? $model.bulk : .constant(nil)) { bulk in
+                StickerBulkSaveSheet(model: bulk, saving: model) { model.bulk = nil }
+            }
             .alert(
                 title(of: model.alert),
                 isPresented: Binding(get: { isActive && model.alert != nil }, set: {
@@ -30,40 +35,7 @@ struct StickerSaveHost: ViewModifier {
                 actions: actions(for:),
                 message: { Text(message(of: $0)) },
             )
-            .fileImporter(
-                isPresented: Binding(
-                    get: { isActive && model.isPickingFolder },
-                    set: {
-                        if !$0 {
-                            model.isPickingFolder = false
-                        }
-                    },
-                ),
-                allowedContentTypes: [.folder],
-                allowsMultipleSelection: false,
-                onCompletion: { result in
-                    let folder = result.flatMap { folders in
-                        folders.first.map(Result.success) ?? .failure(CocoaError(.userCancelled))
-                    }
-                    Task { await model.folderPicked(folder) }
-                },
-                onCancellation: { model.cancelWaiting() },
-            )
-            .fileExporter(
-                isPresented: Binding(get: { isActive && model.export != nil }, set: {
-                    if !$0 {
-                        model.export = nil
-                    }
-                }),
-                document: model.export.map { StickerDocument(pdf: $0.pdf) },
-                contentType: .pdf,
-                defaultFilename: model.export?.fileName,
-                onCompletion: { [export = model.export] result in
-                    if let export {
-                        model.exportFinished(result, of: export)
-                    }
-                },
-            )
+            .modifier(StickerPickers(model: model, isActive: isActive))
     }
 
     private func title(of alert: StickerSaveModel.Alert?) -> String {
@@ -116,6 +88,50 @@ struct StickerSaveHost: ViewModifier {
         case .notSaved:
             Button("OK", role: .cancel) {}
         }
+    }
+}
+
+/// The system's folder picker, and its save menu for a sticker saved by hand.
+private struct StickerPickers: ViewModifier {
+    @Bindable var model: StickerSaveModel
+    let isActive: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .fileImporter(
+                isPresented: Binding(
+                    get: { isActive && model.isPickingFolder },
+                    set: {
+                        if !$0 {
+                            model.isPickingFolder = false
+                        }
+                    },
+                ),
+                allowedContentTypes: [.folder],
+                allowsMultipleSelection: false,
+                onCompletion: { result in
+                    let folder = result.flatMap { folders in
+                        folders.first.map(Result.success) ?? .failure(CocoaError(.userCancelled))
+                    }
+                    Task { await model.folderPicked(folder) }
+                },
+                onCancellation: { model.cancelWaiting() },
+            )
+            .fileExporter(
+                isPresented: Binding(get: { isActive && model.export != nil }, set: {
+                    if !$0 {
+                        model.export = nil
+                    }
+                }),
+                document: model.export.map { StickerDocument(pdf: $0.pdf) },
+                contentType: .pdf,
+                defaultFilename: model.export?.fileName,
+                onCompletion: { [export = model.export] result in
+                    if let export {
+                        model.exportFinished(result, of: export)
+                    }
+                },
+            )
     }
 }
 

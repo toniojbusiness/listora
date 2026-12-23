@@ -53,7 +53,7 @@ public struct InventoryView<Header: View>: View {
                 .tabRailHidden(model.isSelecting)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if model.isSelecting {
-                        SelectionBar(chosen: model.selection.count) { kind in
+                        SelectionBar(model, in: environment) { kind in
                             bulk = BulkSheet(
                                 kind: kind,
                                 model: environment.makeBulkAction(items: model.selectedItems),

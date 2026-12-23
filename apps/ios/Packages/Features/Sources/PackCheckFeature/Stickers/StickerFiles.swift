@@ -59,6 +59,22 @@ enum StickerFiles {
         throw CocoaError(.fileWriteFileExists)
     }
 
+    /// Writes a file that is not one item's (many stickers in one PDF) into "Listora Stickers"
+    /// itself, never over a file already there: a second one of the same name is `name (2).pdf`.
+    static func save(_ pdf: Data, named name: String, in chosen: URL) throws -> URL {
+        let folder = root(in: chosen)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for copy in 1 ... mostCopies {
+            let fileName = copy > 1 ? "\(name) (\(copy)).pdf" : "\(name).pdf"
+            let url = folder.appending(path: fileName, directoryHint: .notDirectory)
+            if !FileManager.default.fileExists(atPath: url.path) {
+                try write(pdf, to: url)
+                return url
+            }
+        }
+        throw CocoaError(.fileWriteFileExists)
+    }
+
     /// The item whose sticker a PDF holds: the system code in the QR code on its first page, which
     /// is what makes a file one item's whatever it is called. Nil for a file that is not a
     /// Listora item sticker.

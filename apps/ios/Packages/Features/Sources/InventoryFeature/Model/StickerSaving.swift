@@ -11,9 +11,28 @@ public struct StickerSaving {
     /// Saves one item's sticker. It returns once the file is written, or once what stands in the
     /// way is on screen (the first save's question, a folder that cannot be opened).
     let save: @MainActor (StickerSource) async -> Void
+    /// Saves many items' stickers in one action: opens the sheet that asks how (a file each, or
+    /// one PDF to print), then saves them all and says how it went.
+    let saveAll: @MainActor ([StickerSource]) -> Void
 
-    public init(save: @escaping @MainActor (StickerSource) async -> Void) {
+    public init(
+        save: @escaping @MainActor (StickerSource) async -> Void,
+        saveAll: @escaping @MainActor ([StickerSource]) -> Void,
+    ) {
         self.save = save
+        self.saveAll = saveAll
+    }
+}
+
+extension SelectionBar {
+    /// The bar for the list's chosen items, with "Save stickers" where saving stickers was handed
+    /// over.
+    init(_ model: InventoryListModel, in environment: InventoryEnvironment, open: @escaping (BulkActionKind) -> Void) {
+        var saveStickers: (@MainActor () -> Void)?
+        if let saving = environment.stickerSaving {
+            saveStickers = { saving.saveAll(model.selectedItems.map { environment.stickerSource(for: $0) }) }
+        }
+        self.init(chosen: model.selection.count, saveStickers: saveStickers, open: open)
     }
 }
 

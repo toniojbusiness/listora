@@ -20,6 +20,19 @@ struct StickerSaver: Sendable {
     func write(_ pdf: Data, of sticker: StickerRequest) async throws -> StickerFiles.Saved {
         try folder.open { chosen in try StickerFiles.save(pdf, of: sticker, in: chosen) }
     }
+
+    /// Many stickers in one PDF, in the order given: on a roll a page each, on a letter sheet 30
+    /// to a page.
+    @concurrent
+    func pdf(of stickers: [StickerRequest], format: StickerFormat) async -> Data {
+        make(stickers, format)
+    }
+
+    /// Writes a PDF of many stickers into "Listora Stickers" itself, under `name`.
+    @concurrent
+    func write(_ pdf: Data, named name: String) async throws -> URL {
+        try folder.open { chosen in try StickerFiles.save(pdf, named: name, in: chosen) }
+    }
 }
 
 /// Saving an item's sticker as a file (docs/features/pack-check.md, "Saving a sticker as a
@@ -81,10 +94,12 @@ public final class StickerSaveModel {
     var toast: Toast?
     /// The hosts on screen, in the order they appeared; the last one shows the alerts and pickers.
     var hosts: [UUID] = []
-    /// The stickers that wait for a folder to be chosen.
-    private var waiting: [StickerSource] = []
+    /// Many stickers at once (the selection bar's "Save stickers"), while its sheet shows.
+    var bulk: StickerBulkSaveModel?
+    /// What goes on once a folder is chosen: the save that asked for it.
+    private var resume: (@MainActor () async -> Void)?
 
-    private let saver: StickerSaver
+    let saver: StickerSaver
     private let folder: any StickerFolder
     private let defaults: UserDefaults
     private let picker: FolderPicker
@@ -117,9 +132,8 @@ public final class StickerSaveModel {
     /// Saves one item's sticker. It returns once the file is written, or once what stands in the
     /// way is on screen (the first save's question, a folder that cannot be opened).
     public func save(_ source: StickerSource) async {
-        guard folder.name != nil else {
-            waiting = [source]
-            alert = .chooseFolder
+        guard hasFolder else {
+            askForFolder { [weak self] in await self?.save(source) }
             return
         }
         let sticker: StickerRequest
@@ -138,17 +152,43 @@ public final class StickerSaveModel {
                 toast = Toast("Saved to \(saved.path)", action: showAction(for: saved))
             }
         } catch {
-            waiting = [source]
             let export = Export(fileName: StickerFilePlace(sticker).fileName(), pdf: pdf)
-            if case StickerFolderProblem.notChosen = error {
-                folderName = nil
-                alert = .chooseFolder
-            } else if error is StickerFolderProblem {
-                alert = .folderLost(export, reason: nil)
-            } else {
-                alert = .folderLost(export, reason: error.localizedDescription)
-            }
+            folderFailed(error, export: export) { [weak self] in await self?.save(source) }
         }
+    }
+
+    /// Whether a folder was chosen (it may still be one that cannot be opened).
+    var hasFolder: Bool {
+        folder.name != nil
+    }
+
+    /// Asks where stickers should go, before the first save; `resume` goes on once there is a
+    /// folder.
+    func askForFolder(then resume: @escaping @MainActor () async -> Void) {
+        self.resume = resume
+        alert = .chooseFolder
+    }
+
+    /// The folder could not be opened or refused a file: says so, and offers the ways on. With
+    /// `export`, the file in hand can be saved by hand; `resume` goes on once the folder is chosen
+    /// again.
+    func folderFailed(_ error: any Error, export: Export?, then resume: @escaping @MainActor () async -> Void) {
+        self.resume = resume
+        if case StickerFolderProblem.notChosen = error {
+            folderName = nil
+            alert = .chooseFolder
+        } else if error is StickerFolderProblem {
+            alert = .folderLost(export, reason: nil)
+        } else {
+            alert = .folderLost(export, reason: error.localizedDescription)
+        }
+    }
+
+    /// Many stickers at once: opens the sheet that asks how (a file each, or one PDF) and saves
+    /// them all.
+    public func saveAll(_ sources: [StickerSource]) {
+        guard !sources.isEmpty else { return }
+        bulk = StickerBulkSaveModel(sources: sources, saving: self)
     }
 
     /// Opens the folder picker (the first save's "Choose a folder", "Choose the folder again", and
@@ -165,7 +205,7 @@ public final class StickerSaveModel {
     /// What the folder picker handed over; then the stickers that waited for it are saved.
     func folderPicked(_ result: Result<URL, any Error>) async {
         guard case let .success(url) = result else {
-            waiting = []
+            resume = nil
             return
         }
         do {
@@ -178,21 +218,19 @@ public final class StickerSaveModel {
             return
         }
         folderName = folder.name
-        let sources = waiting
-        waiting = []
-        for source in sources {
-            await save(source)
-        }
+        let resume = resume
+        self.resume = nil
+        await resume?()
     }
 
     /// The question or the picker was closed without a folder: nothing waits any more.
     func cancelWaiting() {
-        waiting = []
+        resume = nil
     }
 
     /// Saving by hand instead (the folder cannot be opened): the system's save menu.
     func saveByHand(_ export: Export) {
-        waiting = []
+        resume = nil
         self.export = export
     }
 
