@@ -15,8 +15,15 @@
   min-width: 0;
 }
 
+/* The sticker size's names are long ("Label roll, 2.25 × 1.25 in"): two columns show them whole. */
+.items-sticker-size {
+  grid-column: span 2;
+  min-width: 0;
+}
+
 @media (max-width: 40rem) {
-  .items-search {
+  .items-search,
+  .items-sticker-size {
     grid-column: 1 / -1;
   }
 }
@@ -415,4 +422,19 @@
   flex-direction: column;
   gap: var(--spacingXxs);
   min-width: 0;
+}
+
+/* Choosing several items: how many are ticked, and what to do with them, above the rows. */
+.items-choosing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingSm);
+  align-items: center;
+  margin-block-end: var(--spacingSm);
+}
+
+.items-choosing-count {
+  flex: 1 1 12rem;
+  margin: 0;
+  font: var(--typeHeadline);
 }
