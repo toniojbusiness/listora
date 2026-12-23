@@ -1,4 +1,6 @@
 import Core
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
 import Testing
 @testable import PackCheckFeature
@@ -169,6 +171,25 @@ struct StickerBulkSaveTests: StickerSaveFixture {
     }
 
     // MARK: Several hundred
+
+    @Test func `the one drawing context draws a QR code pixel for pixel as a context of its own did`() throws {
+        // What `StickerSheet.qrImage` did before it kept one context: a new one for each code.
+        let side: CGFloat = 78
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(tee.code.utf8)
+        filter.correctionLevel = "M"
+        let output = try #require(filter.outputImage)
+        let scale = max(1, (side * 4 / output.extent.width).rounded(.down))
+        let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        let before = try #require(CIContext().createCGImage(scaled, from: scaled.extent))
+
+        let now = try #require(StickerSheet.qrImage(tee.code, side: side)?.cgImage)
+        #expect(now.width == before.width)
+        #expect(now.height == before.height)
+        let pixels = try #require(now.dataProvider?.data as Data?)
+        #expect(pixels == before.dataProvider?.data as Data?)
+        #expect(!pixels.isEmpty)
+    }
 
     @Test func `three hundred stickers are saved off the main thread, and how long it takes is told`() async throws {
         let saving = model(TestStickerFolder(chosen))

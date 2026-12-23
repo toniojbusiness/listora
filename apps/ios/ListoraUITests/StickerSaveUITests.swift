@@ -81,6 +81,77 @@ final class StickerSaveUITests: XCTestCase {
         XCTAssertEqual(after, before)
     }
 
+    /// The selection bar's "Save stickers": the chosen items' stickers in one action, a file
+    /// each or one PDF, with one summary at the end.
+    func testSaveStickersForChosenItemsSavesAFileEachOrOnePDF() async throws {
+        let stack = try E2EStack.fromEnvironment()
+        let seed = try await stack.seedStickerItems()
+        let before = try await stack.stickerItem(sku: seed.coded.sku)
+        let code = try XCTUnwrap(before.clientCode, "the client's item has no code")
+        let letters = String(code.prefix { $0.isLetter })
+        launch(signedInTo: stack)
+
+        // Choose the two items; the bar offers Stickers beside its other changes.
+        let select = app.buttons["inventory.select"]
+        try require(select.waitForExistence(timeout: 20), "the inventory has no Select")
+        select.tap()
+        for sku in [seed.coded.sku, seed.own.sku] {
+            let row = app.buttons["inventory.row.\(sku)"]
+            try require(row.waitForExistence(timeout: 10), "no card for \(sku)")
+            row.tap()
+        }
+        let stickers = app.buttons["inventory.bulk.stickers"]
+        try require(stickers.waitForExistence(timeout: 5), "the selection bar has no Save stickers")
+        XCTAssertEqual(stickers.label, "Save stickers")
+        keepScreenshot("Save stickers - selection bar")
+        stickers.tap()
+
+        // The choice: a file for each sticker is chosen; the first save asks where, once.
+        let start = app.buttons["stickers.bulk.start"]
+        try require(start.waitForExistence(timeout: 10), "the sheet did not open")
+        XCTAssertEqual(start.label, "Save 2 stickers")
+        XCTAssertTrue(app.buttons["stickers.bulk.kind.files"].isSelected, "a file each is not the default")
+        keepScreenshot("Save stickers - choice")
+        start.tap()
+        let question = app.alerts["Where should Listora save stickers?"]
+        try require(question.waitForExistence(timeout: 10), "the first save did not ask for a folder")
+        question.buttons["Choose a folder"].tap()
+
+        // One summary: how many, and where.
+        let summary = app.descendants(matching: .any)["stickers.bulk.summary"].firstMatch
+        try require(summary.waitForExistence(timeout: 30), "no summary")
+        try require(
+            summary.label.contains("Saved 2 stickers: 1 in \(letters), 1 in My stock."),
+            "the summary says: \(summary.label)",
+        )
+        XCTAssertFalse(app.descendants(matching: .any)["stickers.bulk.failures"].exists, "a sticker was not saved")
+        keepScreenshot("Save stickers - summary")
+        app.buttons["stickers.bulk.done"].tap()
+
+        // Again, as one PDF: the items are still chosen.
+        try require(stickers.waitForExistence(timeout: 10), "the selection ended with the sheet")
+        stickers.tap()
+        let onePDF = app.buttons["stickers.bulk.kind.onePDF"]
+        try require(onePDF.waitForExistence(timeout: 10))
+        onePDF.tap()
+        XCTAssertTrue(onePDF.isSelected)
+        start.tap()
+        try require(summary.waitForExistence(timeout: 30), "no summary of the one PDF")
+        try require(
+            summary.label
+                .contains("Saved 2 stickers in one PDF: Listora Stickers/2 stickers - \(letters), My stock - "),
+            "the summary says: \(summary.label)",
+        )
+        XCTAssertFalse(question.exists, "the folder was asked for twice")
+        keepScreenshot("Save stickers - one PDF")
+        app.buttons["stickers.bulk.done"].tap()
+        app.buttons["inventory.selectDone"].tap()
+
+        // Nothing of the item changed on the server.
+        let after = try await stack.stickerItem(sku: seed.coded.sku)
+        XCTAssertEqual(after, before)
+    }
+
     /// A client's page (a wide window's sidebar): the same button on each photo card and on each
     /// row of the plain list, saving to the same file.
     private func saveFromTheClientsPage(_ seed: StickerSeed, path: String) throws {
