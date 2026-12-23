@@ -72,3 +72,37 @@ struct FakeItemList: Sendable {
         )
     }
 }
+
+/// The list a fake service pages through, and what each read of it asked for.
+final class FakeListReads: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _list: FakeItemList?
+    private var _requests: [ItemPageRequest] = []
+
+    var list: FakeItemList? {
+        get { lock.withLock { _list } }
+        set { lock.withLock { _list = newValue } }
+    }
+
+    var requests: [ItemPageRequest] {
+        lock.withLock { _requests }
+    }
+
+    func asked(_ request: ItemPageRequest) {
+        lock.withLock { _requests.append(request) }
+    }
+}
+
+extension FakeInventoryService {
+    /// The server's list, read by `cursor`, `until`, and `limit` as `listItems` reads it; while
+    /// it is set it answers in place of the scripted ``pages``.
+    var list: FakeItemList? {
+        get { listReads.list }
+        set { listReads.list = newValue }
+    }
+
+    /// The part of the list every read asked for, in order.
+    var pageRequests: [ItemPageRequest] {
+        listReads.requests
+    }
+}

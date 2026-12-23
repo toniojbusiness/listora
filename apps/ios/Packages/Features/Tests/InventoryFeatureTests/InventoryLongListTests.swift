@@ -231,7 +231,9 @@ struct InventoryLongListTests {
     @Test
     func `another failure keeps the rows and says nothing`() async {
         let model = await loaded(130)
-        service.failure = APIFailure(statusCode: 500, code: "internal", message: "Listora had a problem.", retryable: true)
+        service.failure = APIFailure(
+            statusCode: 500, code: "internal", message: "Listora had a problem.", retryable: true,
+        )
         await model.refresh()
         #expect(model.items.count == 130)
         #expect(model.phase == .loaded)
@@ -241,7 +243,9 @@ struct InventoryLongListTests {
     @Test
     func `signed out while the list is open, it empties and says so`() async {
         let model = await loaded(130)
-        service.failure = APIFailure(statusCode: 401, code: "unauthenticated", message: "Sign in again.", retryable: false)
+        service.failure = APIFailure(
+            statusCode: 401, code: "unauthenticated", message: "Sign in again.", retryable: false,
+        )
         await model.refresh()
         #expect(model.phase == .signedOut)
         #expect(model.items.isEmpty)
@@ -258,6 +262,26 @@ struct InventoryLongListTests {
         await model.refresh()
         #expect(model.selection == ["i4"])
         #expect(model.selectedItems.map(\.id) == ["i4"])
+    }
+
+    @Test
+    func `reading the list, however it is read, only reads: nothing she set up is changed`() async {
+        let model = await loaded(130)
+        await model.rowAppeared("i60")
+        change { $0.remove("i61") }
+        await model.load()
+        await model.refresh()
+        await model.rowAppeared("i120")
+        model.query.filter = .ready
+        await model.load()
+        await model.loadClients()
+        // Every call was a read of the list or of the clients: no item, code, client, price,
+        // text, or listing was written, deleted, or made.
+        #expect(service.calls.allSatisfy { $0.hasPrefix("items") || $0 == "clients" }, "\(service.calls)")
+        #expect(service.replaced.isEmpty)
+        #expect(service.deleted.isEmpty)
+        #expect(service.requests.isEmpty)
+        #expect(service.createdOn.isEmpty)
     }
 
     @Test

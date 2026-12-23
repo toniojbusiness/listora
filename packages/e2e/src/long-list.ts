@@ -32,6 +32,7 @@ async function thumbnail(variant: number): Promise<Uint8Array> {
     create: {
       ...THUMBNAIL,
       channels: 3,
+      background: { r: 128, g: 128, b: 128 },
       noise: { type: 'gaussian', mean: 128, sigma: 18 },
     },
   })

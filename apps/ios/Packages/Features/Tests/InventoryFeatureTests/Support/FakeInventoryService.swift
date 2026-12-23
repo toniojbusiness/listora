@@ -31,8 +31,8 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     private var _onPerform: (@Sendable (ListingRequest) -> Void)?
     private var _changes: [Schemas.ItemChangeWaitResult] = []
     private var _failedPosts: [Schemas.FailedPost] = []
-    private var _list: FakeItemList?
-    private var _pageRequests: [ItemPageRequest] = []
+    /// The list the fake pages through, when it has one (``list``), and what was asked of it.
+    let listReads = FakeListReads()
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -123,31 +123,15 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         }
     }
 
-    /// The server's list, read by `cursor`, `until`, and `limit` as `listItems` reads it; while
-    /// it is set it answers in place of the scripted ``pages``.
-    var list: FakeItemList? {
-        get { locked { _list } }
-        set { locked { _list = newValue } }
-    }
-
-    /// The part of the list every read asked for, in order.
-    var pageRequests: [ItemPageRequest] {
-        locked { _pageRequests }
-    }
-
     func items(_ query: InventoryQuery, page: ItemPageRequest) async throws(APIFailure) -> ItemPage {
         locked {
             _queries.append(query)
             _cursors.append(page.cursor)
-            _pageRequests.append(page)
         }
+        listReads.asked(page)
         try record("items\(page.cursor.map { ":\($0)" } ?? "")")
-        return locked {
-            if let list = _list {
-                return list.page(page)
-            }
-            return _pages.isEmpty ? ItemPage(items: [], nextCursor: nil) : _pages.removeFirst()
-        }
+        return listReads.list?.page(page)
+            ?? locked { _pages.isEmpty ? ItemPage(items: [], nextCursor: nil) : _pages.removeFirst() }
     }
 
     /// Items by id, for the calls about several items; any other id answers ``item``.

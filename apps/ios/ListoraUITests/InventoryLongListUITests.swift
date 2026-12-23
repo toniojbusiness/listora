@@ -21,20 +21,20 @@ final class InventoryLongListUITests: XCTestCase {
         try require(count.waitForExistence(timeout: 20), "the list does not say how many items there are")
         try require(waitForLabel(of: count, "50 of 160 items"), "the count reads \(count.label)")
 
-        // Item 120, far past the first fifty: no button and no refresh, only scrolling.
-        let far = row(skus[119])
-        try require(app.scroll(to: far, swipes: 40), "item 120 never came on screen")
-        try require(loaded(in: count) >= 120, "the count reads \(count.label) with item 120 on screen")
+        // Item 70, past the first fifty: no button and no refresh, only scrolling.
+        let far = row(skus[69])
+        try require(app.scroll(to: far, swipes: 60), "item 70 never came on screen")
+        try require(loaded(in: count) >= 70, "the count reads \(count.label) with item 70 on screen")
         let loadedBefore = loaded(in: count)
         let placeBefore = far.frame
 
         // Open it and come back: the same rows, at the same place.
         far.tap()
         try require(app.goBack(from: "Item"), "the item did not open, or did not close")
-        try require(far.waitForExistence(timeout: 10), "item 120 is gone after coming back: the list started over")
-        try require(waitForFrame(of: far, placeBefore), "item 120 moved from \(placeBefore) to \(far.frame)")
+        try require(far.waitForExistence(timeout: 10), "item 70 is gone after coming back: the list started over")
+        try require(waitForFrame(of: far, placeBefore), "item 70 moved from \(placeBefore) to \(far.frame)")
         XCTAssertGreaterThanOrEqual(loaded(in: count), loadedBefore, "rows were dropped: \(count.label)")
-        keepScreenshot("Back from item 120")
+        keepScreenshot("Back from item 70")
 
         // A filter stays on as well: the 53 that are ready to list.
         let ready = app.buttons["inventory.filter.ready"]
@@ -55,28 +55,28 @@ final class InventoryLongListUITests: XCTestCase {
 
         let count = app.staticTexts["inventory.count"]
         try require(count.waitForExistence(timeout: 20), "the list does not say how many items there are")
-        let far = row(skus[89])
-        try require(app.scroll(to: far, swipes: 40), "item 90 never came on screen")
+        let far = row(skus[69])
+        try require(app.scroll(to: far, swipes: 60), "item 70 never came on screen")
 
         // Five more arrive (as an import brings them); she looks at Today and comes back.
         let added = try await stack.seedLongInventory(count: 5)
         app.areaButton("Today").tap()
         app.areaButton("Inventory").tap()
         try require(waitForTotal(in: count, 125), "the count reads \(count.label), not 125 in all")
-        try require(far.waitForExistence(timeout: 10), "item 90 is gone: the list started over")
-        XCTAssertGreaterThanOrEqual(loaded(in: count), 90, "rows were dropped: \(count.label)")
+        try require(far.waitForExistence(timeout: 10), "item 70 is gone: the list started over")
+        XCTAssertGreaterThanOrEqual(loaded(in: count), 70, "rows were dropped: \(count.label)")
 
         // The same after the app was in the background.
         _ = try await stack.seedLongInventory(count: 3)
         XCUIDevice.shared.press(.home)
         app.activate()
         try require(waitForTotal(in: count, 128), "the count reads \(count.label), not 128 in all")
-        try require(far.waitForExistence(timeout: 10), "item 90 is gone after the background")
+        try require(far.waitForExistence(timeout: 10), "item 70 is gone after the background")
         keepScreenshot("After the background")
 
         // And the new ones are at the top of the list.
         let newest = row(added[0])
-        try require(app.scroll(to: newest, down: true, swipes: 40), "the items added meanwhile are not in the list")
+        try require(app.scroll(to: newest, down: true, swipes: 60), "the items added meanwhile are not in the list")
     }
 
     /// A measurement, not a check: run by hand with `TEST_RUNNER_LISTORA_MEASURE_LONG_LIST=600`

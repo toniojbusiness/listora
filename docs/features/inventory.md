@@ -25,8 +25,12 @@ calls are in `apps/api/src/listings` and `apps/api/src/operations`, on the opera
   (exact, ignoring case), and whose the items are (`InventoryOwner`: one client by number, every
   client's, the seller's own, or the ones not sorted yet; `listItems`' `ownership` and
   `clientId`, so the server filters). A client's code shows as a tag in the client's color
-  (`BrightTag`). The list reads the server every time it appears and on pull to refresh,
-  so an item saved in the review flow is there when the seller opens the tab. With no connection
+  (`BrightTag`). More items load by themselves as she scrolls, the list says how many are
+  loaded and how many there are ("120 of 456 items"), and what is loaded stays loaded: every
+  time the list appears, on pull to refresh, when the app comes back to the front, and when a
+  check of her shops or an import ends, it reads the top of the list and the rows on screen
+  again and puts them back in place, so an item saved in the review flow is there when the
+  seller opens the tab and her place in a long list is kept ([a long list](#a-long-list)). With no connection
   it shows the copy saved on the device and says when it was saved, Select and "Post all" are
   not offered, and an item's screen starts no change to a listing
   ([offline.md](offline.md)). With no items the
@@ -257,6 +261,38 @@ list that long (`apps/api/src/items/list-long.int.test.ts`):
   its item is gone ([sorting.md](sorting.md#paging)).
 
 Reading the list, with or without them, changes nothing.
+
+**In the app** (`InventoryListModel`, `ItemListParts`, `InventoryListFollowing.swift`): the list
+keeps what it read as parts, one to a page of 50, each with the place it was read after and the
+place it ended at.
+
+- **More as she scrolls.** A row that comes on screen within 20 rows of the end of what is
+  loaded starts the next page, and the one after while such a row is still on screen, so a fast
+  scroll does not stop at each page's end. There is no button.
+- **How many.** Under the quick filters, where it stays in sight: "120 of 456 items" while there
+  is more to scroll to, "456 items" once everything is loaded. The total is the server's, for
+  the search and the filters in effect, read with the first page and again with every later read
+  of the top of the list.
+- **Her place.** Opening an item and coming back, changing tabs, and coming back from the
+  background replace nothing: the same rows are there, at the same place, under the same
+  search, filters, and order. Only another search, filter, or order starts the list from its
+  first page.
+- **Changes show in place.** Each time the list appears, on pull to refresh, when the app comes
+  back to the front, and when what changes her items without the list's doing ends (a check of
+  her shops, an import, a change this device was making on a shop:
+  `InventoryEnvironment.isChangingItems`), the list reads again the parts with a row on screen
+  and the top of the list, each between its own two places (`until`), and puts the answers
+  where they stand. An item added there is in it, a changed one shows as it is now, a deleted
+  one is gone, and one that moved in the order is where the later read has it, once. Every
+  other part is read again when she scrolls to it. A chosen item that is gone is no longer
+  chosen. Nothing else that is loaded is read, and nothing is dropped.
+- **With no connection** the rows stay and the banner says when the oldest of them was read;
+  signed out, the list empties and says so.
+
+A client's page uses the same model for its items, so it keeps what it loaded as well.
+`InventoryLongListTests` holds the model against a list that pages as the server does, and
+`InventoryLongListUITests` the screen on a seeded account of 160 items (`POST /items/many` on
+the local stack's control endpoint, `packages/e2e/src/long-list.ts`).
 
 **On the website** (`apps/web/src/features/items/inventory-list.ts`, `InventoryPage.tsx`): the
 inventory loads the next 48 items by itself when the end of the loaded ones comes near the
