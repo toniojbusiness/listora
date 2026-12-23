@@ -105,7 +105,8 @@ export async function findItemBySku(
     .executeTakeFirst();
 }
 
-export interface ItemListFilter {
+/** Which of the account's items a list is of. */
+export interface ItemFilter {
   /**
    * Only items in one of these. An item given back to its client is in none of `draft`,
    * `ready`, and `listed`: it is not stock (`hasStatus`, ../pickups/stock.ts).
@@ -127,29 +128,24 @@ export interface ItemListFilter {
    * failed or waits for the seller (`needs_user_action`).
    */
   attention?: boolean | undefined;
+}
+
+/** One page of a list of items, in an order. */
+export interface ItemListFilter extends ItemFilter {
   sort: ItemSort;
   /** Return only items after this page's last one, in `sort` (keyset pagination). */
   after: SortCursor | undefined;
+  /** Return only items up to the place an earlier page ended at, in `sort`. */
+  until?: SortCursor | undefined;
   limit: number;
 }
 
 /** A listed item with its terms in the list's order, for the next page's cursor. */
 export type SortedItemRow = InventoryItem & { sort_key: SortValue[] };
 
-/**
- * In the list's order (`itemListOrder`: `sort`, or an owner's page in it), which ends with the
- * id: item ids are UUIDv7, so every order ties last on creation order. Returns up to `limit + 1` rows so the caller can tell whether another
- * page exists.
- */
-export async function listItemRows(
-  db: DbExecutor,
-  tenant: Tenant,
-  filter: ItemListFilter,
-): Promise<SortedItemRow[]> {
-  let query = db
-    .selectFrom('inventory_item')
-    .selectAll()
-    .where('account_id', '=', tenant.accountId);
+/** The account's items that `filter` leaves, with nothing selected yet. */
+function filteredItems(db: DbExecutor, tenant: Tenant, filter: ItemFilter) {
+  let query = db.selectFrom('inventory_item').where('account_id', '=', tenant.accountId);
   if (filter.statuses && filter.statuses.length > 0) {
     query = query.where(hasStatus(filter.statuses));
   }
@@ -208,9 +204,39 @@ export async function listItemRows(
       )`,
     );
   }
-  return sortedRows(query, itemListOrder(filter.sort, filter).terms, filter.after)
+  return query;
+}
+
+/**
+ * In the list's order (`itemListOrder`: `sort`, or an owner's page in it), which ends with the
+ * id: item ids are UUIDv7, so every order ties last on creation order. Returns up to `limit + 1` rows so the caller can tell whether another
+ * page exists.
+ */
+export async function listItemRows(
+  db: DbExecutor,
+  tenant: Tenant,
+  filter: ItemListFilter,
+): Promise<SortedItemRow[]> {
+  return sortedRows(
+    filteredItems(db, tenant, filter).selectAll(),
+    itemListOrder(filter.sort, filter).terms,
+    filter.after,
+    filter.until,
+  )
     .limit(filter.limit + 1)
     .execute();
+}
+
+/** How many items `filter` leaves in all, whatever the page. Reading it changes nothing. */
+export async function countItems(
+  db: DbExecutor,
+  tenant: Tenant,
+  filter: ItemFilter,
+): Promise<number> {
+  const row = await filteredItems(db, tenant, filter)
+    .select((eb) => eb.fn.countAll<string>().as('total'))
+    .executeTakeFirstOrThrow();
+  return Number(row.total);
 }
 
 /**

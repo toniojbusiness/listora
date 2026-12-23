@@ -1990,21 +1990,32 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemPage/nextCursor`.
             public var nextCursor: Swift.String?
+            /// How many items the request's filters and search leave in all, whatever the page
+            /// (`cursor`, `until`, and `limit` do not change it). Only in an answer asked for with
+            /// `includeTotal`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemPage/total`.
+            public var total: Swift.Int32?
             /// Creates a new `ItemPage`.
             ///
             /// - Parameters:
             ///   - data:
             ///   - nextCursor: Present when there are more results.
+            ///   - total: How many items the request's filters and search leave in all, whatever the page
             public init(
                 data: [Components.Schemas.ItemSummary],
-                nextCursor: Swift.String? = nil
+                nextCursor: Swift.String? = nil,
+                total: Swift.Int32? = nil
             ) {
                 self.data = data
                 self.nextCursor = nextCursor
+                self.total = total
             }
             public enum CodingKeys: String, CodingKey {
                 case data
                 case nextCursor
+                case total
             }
         }
         /// - Remark: Generated from `#/components/schemas/PhotoRole`.

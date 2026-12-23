@@ -102,7 +102,9 @@ public protocol APIProtocol: Sendable {
     /// to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
     /// owner's page: in the pages' orders it keeps what is still for sale above what sold
     /// (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
-    /// for an owner's page where it was issued for every owner's items, it is `400`.
+    /// for an owner's page where it was issued for every owner's items, it is `400`. `until`
+    /// ends the answer at a place the list answered with before, and `includeTotal` adds how
+    /// many items there are in all.
     ///
     ///
     /// - Remark: HTTP `GET /v1/items`.
@@ -2438,7 +2440,9 @@ extension APIProtocol {
     /// to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
     /// owner's page: in the pages' orders it keeps what is still for sale above what sold
     /// (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
-    /// for an owner's page where it was issued for every owner's items, it is `400`.
+    /// for an owner's page where it was issued for every owner's items, it is `400`. `until`
+    /// ends the answer at a place the list answered with before, and `includeTotal` adds how
+    /// many items there are in all.
     ///
     ///
     /// - Remark: HTTP `GET /v1/items`.
