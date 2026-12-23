@@ -11,6 +11,7 @@ import { useApi } from '../../app-context.tsx';
 import {
   BrightTag,
   Button,
+  CheckRow,
   ChoiceChips,
   CodeChip,
   EmptyState,
@@ -44,6 +45,14 @@ import {
   type InventoryQuery,
 } from './query.ts';
 import { FailedListings } from './FailedListings.tsx';
+import {
+  SaveStickerButton,
+  SaveStickersDialog,
+  StickerSizeField,
+  stickerFormatOf,
+  withStickerFormat,
+} from './StickerSaving.tsx';
+import type { StickerFormat } from './stickers/label.ts';
 import {
   MARKETPLACE_IDS,
   SHOW_FILTERS,
@@ -116,7 +125,13 @@ function ItemTags({ item }: { readonly item: ItemSummary }) {
   );
 }
 
-function Wall({ items }: { readonly items: readonly ItemSummary[] }) {
+interface ItemsProps {
+  readonly items: readonly ItemSummary[];
+  /** The size each item's "Save sticker" makes its sticker in. */
+  readonly format: StickerFormat;
+}
+
+function Wall({ items, format }: ItemsProps) {
   return (
     <PhotoWall
       label="Items"
@@ -139,6 +154,7 @@ function Wall({ items }: { readonly items: readonly ItemSummary[] }) {
             aspectRatio={photo === undefined ? undefined : photo.width / photo.height}
             clientColor={colorOf(item)}
             overlay={attention === null ? undefined : <StatusBadge status={attention} />}
+            action={<SaveStickerButton item={item} format={format} variant="outlined" />}
             tags={
               <>
                 <ItemTags item={item} />
@@ -154,7 +170,7 @@ function Wall({ items }: { readonly items: readonly ItemSummary[] }) {
   );
 }
 
-function Rows({ items }: { readonly items: readonly ItemSummary[] }) {
+function Rows({ items, format }: ItemsProps) {
   return (
     <List label="Items">
       {items.map((item) => {
@@ -172,9 +188,42 @@ function Rows({ items }: { readonly items: readonly ItemSummary[] }) {
               </span>
             }
             subtitle={<ListingLines item={item} />}
+            trailing={<SaveStickerButton item={item} format={format} />}
           />
         );
       })}
+    </List>
+  );
+}
+
+/** The items as rows to tick, for a change to several at once (Save stickers). */
+function TickRows({
+  items,
+  ticked,
+  onTick,
+}: {
+  readonly items: readonly ItemSummary[];
+  readonly ticked: ReadonlySet<string>;
+  readonly onTick: (itemId: string, ticked: boolean) => void;
+}) {
+  return (
+    <List label="Items to choose">
+      {items.map((item) => (
+        <CheckRow
+          key={item.id}
+          title={itemTitle(item.title)}
+          checked={ticked.has(item.id)}
+          onChange={(checked) => {
+            onTick(item.id, checked);
+          }}
+          leading={<Thumbnail src={item.coverPhoto?.urls?.thumbnail} />}
+          above={
+            <span className="items-row-tags">
+              <ItemTags item={item} />
+            </span>
+          }
+        />
+      ))}
     </List>
   );
 }
@@ -225,12 +274,21 @@ export function InventoryPage() {
   const api = useApi();
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => queryOf(params), [params]);
+  const format = useMemo(() => stickerFormatOf(params), [params]);
   const clients = useClients();
 
-  /** A new choice goes into the address, in place of the last one: Back leaves the inventory. */
-  const show = (next: InventoryQuery): void => {
-    setParams(paramsOf(next), { replace: true });
+  /**
+   * A new choice goes into the address, in place of the last one: Back leaves the inventory.
+   * The sticker size rides along, since it is no part of what the server is asked.
+   */
+  const show = (next: InventoryQuery, size: StickerFormat = format): void => {
+    setParams(withStickerFormat(paramsOf(next), size), { replace: true });
   };
+
+  // Choosing several items, for Save stickers: which are ticked, and whether its dialog is open.
+  const [choosing, setChoosing] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [savingStickers, setSavingStickers] = useState(false);
 
   // What is typed is asked of the server a moment after the last key, or at once on Enter.
   const [typed, setTyped] = useState(query.search);
@@ -243,12 +301,14 @@ export function InventoryPage() {
   useEffect(() => {
     if (typed.trim() === query.search) return undefined;
     const timer = window.setTimeout(() => {
-      setParams(paramsOf({ ...query, search: typed }), { replace: true });
+      setParams(withStickerFormat(paramsOf({ ...query, search: typed }), format), {
+        replace: true,
+      });
     }, SEARCH_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [typed, query, setParams]);
+  }, [typed, query, format, setParams]);
 
   const items = useInfiniteQuery({
     queryKey: itemsQueryKey(query),
@@ -281,19 +341,37 @@ export function InventoryPage() {
     show(unfiltered(query));
   };
   const other = query.layout === 'wall' ? 'list' : 'wall';
+  // Only what is shown can be ticked: a search or a filter since leaves no hidden item chosen.
+  const chosen = shown.filter((item) => ticked.has(item.id));
+  const stopChoosing = (): void => {
+    setChoosing(false);
+    setTicked(new Set());
+  };
 
   return (
     <Page
       title="Inventory"
       actions={
-        <IconButton
-          icon={other}
-          variant="outlined"
-          label={other === 'list' ? 'Show as list' : 'Show as photo wall'}
-          onClick={() => {
-            show({ ...query, layout: other });
-          }}
-        />
+        <>
+          {shown.length === 0 ? null : (
+            <Button
+              onClick={() => {
+                if (choosing) stopChoosing();
+                else setChoosing(true);
+              }}
+            >
+              {choosing ? 'Done' : 'Select'}
+            </Button>
+          )}
+          <IconButton
+            icon={other}
+            variant="outlined"
+            label={other === 'list' ? 'Show as list' : 'Show as photo wall'}
+            onClick={() => {
+              show({ ...query, layout: other });
+            }}
+          />
+        </>
       }
     >
       <Stack gap="md">
@@ -364,6 +442,12 @@ export function InventoryPage() {
               </option>
             ))}
           </SelectField>
+          <StickerSizeField
+            format={format}
+            onChange={(size) => {
+              show(query, size);
+            }}
+          />
         </form>
         <ChoiceChips
           label="Show"
@@ -390,7 +474,52 @@ export function InventoryPage() {
           <Nothing query={query} onClear={clear} />
         ) : (
           <div className="items-results" aria-busy={items.isPlaceholderData}>
-            {query.layout === 'wall' ? <Wall items={shown} /> : <Rows items={shown} />}
+            {choosing ? (
+              <>
+                <div className="items-choosing" role="group" aria-label="Chosen items">
+                  <p className="items-choosing-count" role="status">
+                    {chosen.length === 0
+                      ? 'Tick the items to choose them'
+                      : `${String(chosen.length)} chosen`}
+                  </p>
+                  <Button
+                    onClick={() => {
+                      setTicked(
+                        chosen.length === shown.length
+                          ? new Set()
+                          : new Set(shown.map((item) => item.id)),
+                      );
+                    }}
+                  >
+                    {chosen.length === shown.length ? 'Choose none' : 'Choose all shown'}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon="download"
+                    disabled={chosen.length === 0}
+                    onClick={() => {
+                      setSavingStickers(true);
+                    }}
+                  >
+                    Save stickers
+                  </Button>
+                </div>
+                <TickRows
+                  items={shown}
+                  ticked={ticked}
+                  onTick={(itemId, isTicked) => {
+                    const next = new Set(ticked);
+                    if (isTicked) next.add(itemId);
+                    else next.delete(itemId);
+                    setTicked(next);
+                  }}
+                />
+              </>
+            ) : query.layout === 'wall' ? (
+              <Wall items={shown} format={format} />
+            ) : (
+              <Rows items={shown} format={format} />
+            )}
             {items.hasNextPage ? (
               <div className="items-more">
                 <Button
@@ -406,6 +535,17 @@ export function InventoryPage() {
           </div>
         )}
       </Stack>
+      <SaveStickersDialog
+        open={savingStickers}
+        items={chosen}
+        format={format}
+        onFormat={(size) => {
+          show(query, size);
+        }}
+        onClose={() => {
+          setSavingStickers(false);
+        }}
+      />
       <FailedListings />
     </Page>
   );

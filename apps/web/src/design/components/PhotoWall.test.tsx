@@ -111,6 +111,31 @@ describe('PhotoWall', () => {
 });
 
 describe('PhotoCard', () => {
+  it('keeps a button of its own apart from its link, after the title', () => {
+    render(
+      <MemoryRouter>
+        <PhotoCard
+          title="Wool coat"
+          to="/items/i1"
+          aspectRatio={0.75}
+          action={<button type="button">Save sticker</button>}
+        />
+      </MemoryRouter>,
+    );
+    const card = screen.getByRole('article');
+    const link = within(card).getByRole('link', { name: 'Wool coat' });
+    const button = within(card).getByRole('button', { name: 'Save sticker' });
+    expect(link.contains(button)).toBe(false);
+    // The keyboard reaches the item first, then its button.
+    expect(link.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Its box has the photo's shape, so the button sits in the photo's corner.
+    expect(
+      card
+        .querySelector<HTMLElement>('.ds-photo-card-action')
+        ?.style.getPropertyValue('--ds-photo-ratio'),
+    ).toBe('0.75');
+  });
+
   it('is one link named by its title, with its tags in words', () => {
     render(
       <MemoryRouter>

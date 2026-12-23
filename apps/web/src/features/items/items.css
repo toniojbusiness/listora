@@ -409,3 +409,18 @@
   gap: var(--spacingXxs);
   min-width: 0;
 }
+
+/* Choosing several items: how many are ticked, and what to do with them, above the rows. */
+.items-choosing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingSm);
+  align-items: center;
+  margin-block-end: var(--spacingSm);
+}
+
+.items-choosing-count {
+  flex: 1 1 12rem;
+  margin: 0;
+  font: var(--typeHeadline);
+}

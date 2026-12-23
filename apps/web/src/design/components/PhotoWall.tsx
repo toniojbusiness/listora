@@ -21,6 +21,11 @@ export interface PhotoCardProps {
   readonly tags?: ReactNode;
   /** A mark laid over the photo's corner: a `StatusBadge` for an item that needs her. */
   readonly overlay?: ReactNode;
+  /**
+   * One button of the card's own, laid over the photo's bottom corner: an outlined `IconButton`
+   * ("Save sticker"). It keeps its own click: pressing it does not open the card.
+   */
+  readonly action?: ReactNode;
 }
 
 /**
@@ -36,6 +41,7 @@ export function PhotoCard({
   clientColor = null,
   tags,
   overlay,
+  action,
 }: PhotoCardProps) {
   const [failed, setFailed] = useState<string | undefined>(undefined);
   const shape = { '--ds-photo-ratio': String(clampAspectRatio(aspectRatio)) } as CSSProperties;
@@ -64,6 +70,13 @@ export function PhotoCard({
         </p>
         {tags === undefined ? null : <div className="ds-photo-card-tags">{tags}</div>}
       </div>
+      {action === undefined ? null : (
+        // The photo's own shape again, laid over it, so the button sits in the photo's corner
+        // while it comes after the title for the keyboard and a screen reader.
+        <div className="ds-photo-card-action" style={shape}>
+          {action}
+        </div>
+      )}
     </article>
   );
 }
