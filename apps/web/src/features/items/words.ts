@@ -139,6 +139,24 @@ export function needsYou(
   return null;
 }
 
+/**
+ * How many items are loaded and how many there are in all for what she is looking at: "120 of
+ * 456 items" while there are more to scroll to, "456 items" once they are all loaded. Null with
+ * nothing to count, or while the server has not said how many there are.
+ */
+export function countLabel(
+  loaded: number,
+  total: number | undefined,
+  more: boolean,
+): string | null {
+  if (loaded === 0) return null;
+  if (!more) return loaded === 1 ? '1 item' : `${String(loaded)} items`;
+  // A total read before the rows under it were is never less than what is loaded.
+  return total === undefined
+    ? null
+    : `${String(loaded)} of ${String(Math.max(total, loaded))} items`;
+}
+
 /** The item's title, or what an item without one is called. */
 export function itemTitle(title: string | undefined): string {
   return title === undefined || title.trim() === '' ? 'Untitled item' : title;

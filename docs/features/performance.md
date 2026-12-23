@@ -327,6 +327,26 @@ real marketplace page has been measured.
   simulator cannot say. On an iPad the prefetch's times are longer than on this Mac; they were
   not measured there.
 
+  **On the website**, the same 600 items in headless Chromium against the local stack
+  (`LISTORA_MEASURE_LONG_LIST=600 npm run e2e:web -- e2e/long-list.spec.ts --project chromium
+-g measures`), main and the change twice each:
+
+  | 600 items, 1280 x 900 window                        | Before (main)            | After                  |
+  | --------------------------------------------------- | ------------------------ | ---------------------- |
+  | First items after a reload                          | 164 ms, 175 ms           | 111 ms, 120 ms         |
+  | All 600 loaded, scrolling to the end over and over  | 3.3 s, 3.5 s             | 2.1 s, 2.3 s           |
+  | "Show more items" pressed on the way                | 12 times                 | never                  |
+  | JavaScript memory / elements on the page, all drawn | 17.4 MB / 32,920         | 17.4 MB / 32,923       |
+  | Back from an item near the end: the first items     | 215 ms, 233 ms           | 228 ms, 250 ms         |
+  | Back: where the window is                           | where it was             | where it was           |
+  | Back: reads of the list                             | 13 (every page, in turn) | 3 (the top, on screen) |
+
+  The page was quick at 600 before and is now: nothing there called for a change. What
+  changed is what she does (no button), what is read when she comes back (3 answers of at most
+  100 items instead of all 13 pages), and how long her place is kept (the loaded items stay
+  half an hour, not five minutes, and the place is put back by the page itself in every
+  browser, not left to the browser).
+
 - **Uploads are already efficient.** Photos are prepared on the phone as upright JPEGs of at most
   2048 px at quality 0.85 with no metadata (about 0.8 MB for a 2048 x 1536 photo instead of
   3-5 MB from the camera) and uploaded by a background `URLSession` that the system schedules and

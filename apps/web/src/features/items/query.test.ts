@@ -4,6 +4,7 @@ import {
   STANDARD_QUERY,
   isFiltered,
   itemsQueryKey,
+  listItemsPartQuery,
   listItemsQuery,
   ownerOf,
   ownerValue,
@@ -61,7 +62,12 @@ test('the address uses the words every web piece links by', () => {
 });
 
 test('what the API is asked: the search, the statuses, whose, where, and the order', () => {
-  expect(listItemsQuery(STANDARD_QUERY, undefined)).toEqual({ sort: 'added_newest', limit: 48 });
+  // The first page also asks how many items there are in all.
+  expect(listItemsQuery(STANDARD_QUERY, undefined)).toEqual({
+    sort: 'added_newest',
+    limit: 48,
+    includeTotal: true,
+  });
   expect(
     listItemsQuery(
       {
@@ -93,6 +99,30 @@ test('what the API is asked: the search, the statuses, whose, where, and the ord
   expect(
     listItemsQuery({ ...STANDARD_QUERY, owner: { kind: 'unsorted' } }, undefined),
   ).toMatchObject({ ownership: 'unsorted' });
+});
+
+test('a part of the list is read again between the two places it was read between', () => {
+  const sold = { ...STANDARD_QUERY, show: 'sold', sort: 'price_low' } as const;
+  // A part in the middle: after one place, up to another, as many as an answer can hold.
+  expect(listItemsPartQuery(sold, { cursor: 'after', until: 'end' }, false)).toEqual({
+    status: ['sold_pending_delist', 'sold', 'shipped'],
+    sort: 'price_low',
+    cursor: 'after',
+    until: 'end',
+    limit: 100,
+  });
+  // The top of the list, with the total; and the part the list ended in, which has no end.
+  expect(listItemsPartQuery(STANDARD_QUERY, { cursor: undefined, until: 'end' }, true)).toEqual({
+    sort: 'added_newest',
+    until: 'end',
+    limit: 100,
+    includeTotal: true,
+  });
+  expect(listItemsPartQuery(STANDARD_QUERY, { cursor: 'after', until: undefined }, false)).toEqual({
+    sort: 'added_newest',
+    cursor: 'after',
+    limit: 100,
+  });
 });
 
 test('the view is not part of what is asked, so switching it reads nothing again', () => {
