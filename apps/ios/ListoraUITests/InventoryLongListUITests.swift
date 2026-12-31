@@ -99,12 +99,17 @@ final class InventoryLongListUITests: XCTestCase {
         launch(signedInTo: stack)
         let count = app.staticTexts["inventory.count"]
         try require(count.waitForExistence(timeout: 20), "the list does not say how many items there are")
-        app.buttons["inventory.filter.ready"].tap()
+        let ready = app.buttons["inventory.filter.ready"]
+        if !ready.isHittable {
+            // A narrow screen shows the first filters only.
+            app.buttons["inventory.filter.needsYou"].swipeLeft()
+        }
+        ready.tap()
         try require(waitForTotal(in: count, 53), "the count reads \(count.label) under Ready to list")
         // Every third is ready to list, from the second newest on: the 35th of them.
-        let ready = skus[1 + 3 * 34]
-        let far = row(ready)
-        try require(app.scroll(to: far, swipes: 60), "\(ready) never came on screen")
+        let sku = skus[1 + 3 * 34]
+        let far = row(sku)
+        try require(app.scroll(to: far, swipes: 60), "\(sku) never came on screen")
         let place = settledFrame(of: far)
         keepScreenshot("Before the app was ended")
 
@@ -118,7 +123,7 @@ final class InventoryLongListUITests: XCTestCase {
         app.launch()
         app.areaButton("Inventory").tap()
         try require(far.waitForExistence(timeout: 20), "she is not where she was")
-        try require(waitForFrame(of: far, place), "\(ready) moved from \(place) to \(far.frame)")
+        try require(waitForFrame(of: far, place), "\(sku) moved from \(place) to \(far.frame)")
         XCTAssertTrue(app.buttons["inventory.filter.ready"].isSelected, "the filter was dropped")
         keepScreenshot("After the app started again")
 

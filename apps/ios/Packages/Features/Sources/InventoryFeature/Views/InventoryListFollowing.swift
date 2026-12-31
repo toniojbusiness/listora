@@ -1,6 +1,7 @@
 import DesignSystem
 import SwiftUI
 
+
 extension View {
     /// Tells the list while this row of `itemID` is on screen, so it loads the next page before
     /// she reaches the end and reads again a part that may have changed since it was read. The
@@ -82,10 +83,11 @@ private struct KeepsPlace: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
+            .onScrollGeometryChange(for: String.self) {
+                "off \($0.contentOffset.y) in \($0.contentInsets.top) \($0.contentInsets.bottom) cont \($0.containerSize.height) size \($0.contentSize.height)"
             .opacity(isPlaced || !model.scroll.isRestoring ? 1 : 0)
-            .onScrollGeometryChange(for: CGFloat.self) { geometry in
-                geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
-            } action: { _, height in
+            // The container's size is what shows between the bars: the insets are not in it.
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
                 visibleHeight = height
             }
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
@@ -105,6 +107,9 @@ private struct KeepsPlace: ViewModifier {
             }
             .onChange(of: model.scroll.request, initial: true) { _, request in
                 guard let request, request.number != answered else { return }
+                placeLog
+                    .notice(
+                        "ask \(request.number) \(String(describing: request.target), privacy: .public) gaps \(model.scroll.leadingGaps) vis \(visibleHeight) off \(offset.y)",
                 show(request.target)
             }
             .task(id: model.scroll.request?.number) {
@@ -132,6 +137,14 @@ private struct KeepsPlace: ViewModifier {
     private func settle(_ row: InventoryScroll.Row) async {
         var steady = 0
         var last: Double?
+        var wentByDistance = false
+        defer {
+            // Left where it is, as after a scroll of hers: held to a distance, the system moved
+            // it when the list was laid out again (back from the background).
+            if wentByDistance {
+                position = ScrollPosition(idType: String.self)
+            }
+        }
         for _ in 1 ... Self.mostAttempts {
             try? await Task.sleep(for: .milliseconds(30))
             guard !Task.isCancelled, !model.scroll.isScrolling, steady < Self.steadyLooks else { return }
@@ -145,6 +158,7 @@ private struct KeepsPlace: ViewModifier {
             if let top {
                 // The same row asked for again would not move: the rest of the way is a distance.
                 position.scrollTo(y: offset.y + top - row.span.top)
+                wentByDistance = true
             } else {
                 show(.row(row))
             }
