@@ -117,6 +117,7 @@ import {
 import { ownerAudit, ownerByCode } from './owner.ts';
 import type { ImportedPhoto } from './photos.ts';
 import { listedListing } from './read-entry.ts';
+import { rememberAnswer } from './same-item.ts';
 
 /** The photos a sold item keeps at most, cover first: enough to recognize it by. */
 export const SOLD_ITEM_PHOTOS = 4;
@@ -152,7 +153,7 @@ export function soldItemMaker(deps: SoldItemDependencies): SoldItemMaker<Prepare
       // "Don't import": the sale is left out.
       if (answered?.outcome === 'skipped') return null;
       if (answered?.outcome === 'merged' && answered.item_id !== null) {
-        const listingId = await joinSoldListing(trx, prepared, answered.item_id);
+        const listingId = await joinAnswered(trx, prepared, answered.item_id);
         await answeredWith(trx, answered, answered.item_id, listingId);
         return { itemId: answered.item_id, listingId, joined: true };
       }
@@ -251,7 +252,10 @@ async function settleSoldElsewhere(
     match: 'seller' | 'code',
   ): Promise<SoldElsewhereSettled> => {
     // A sale of the item explains the listing; without one, Today asks where it sold.
-    const listingId = await joinSoldListing(trx, prepared, holder.itemId, match, !holder.hasSale);
+    const listingId =
+      match === 'seller'
+        ? await joinAnswered(trx, prepared, holder.itemId, !holder.hasSale)
+        : await joinSoldListing(trx, prepared, holder.itemId, match, !holder.hasSale);
     if (answered !== undefined) await answeredWith(trx, answered, holder.itemId, listingId);
     return { type: 'joined', itemId: holder.itemId };
   };
@@ -824,6 +828,38 @@ async function joinSoldListing(
       }),
     })
     .execute();
+  return listingId;
+}
+
+/**
+ * The sold listing becomes a listing of the item she said it is, and her answer is kept with
+ * what the item was, so that she can look again and undo it (same-item.ts).
+ */
+async function joinAnswered(
+  trx: DbTransaction,
+  prepared: PreparedSoldItem,
+  itemId: string,
+  unexplained = false,
+): Promise<string | null> {
+  const { accountId } = prepared.source;
+  const item = await trx
+    .selectFrom('inventory_item')
+    .select('status')
+    .where('account_id', '=', accountId)
+    .where('id', '=', itemId)
+    .executeTakeFirstOrThrow();
+  const listingId = await joinSoldListing(trx, prepared, itemId, 'seller', unexplained);
+  const externalListingId = soldListingId(prepared);
+  if (listingId !== null && externalListingId !== null) {
+    await rememberAnswer(trx, {
+      accountId,
+      kind: 'sale',
+      itemId,
+      listingId,
+      shown: askedListing(prepared, externalListingId),
+      before: { itemStatus: item.status },
+    });
+  }
   return listingId;
 }
 

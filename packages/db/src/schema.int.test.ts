@@ -382,6 +382,8 @@ const COLUMNS = {
     'shipping_cost_cents',
     'sale_check_run_id',
     'corrected_figures',
+    'same_as_sale_id',
+    'set_aside_status',
   ],
   sale_item: [
     'id',
@@ -616,6 +618,7 @@ const COLUMNS = {
     'sold_elsewhere_read_at',
     'sold_elsewhere_found',
     'sold_elsewhere_attempts',
+    'sold_elsewhere_newest_at',
   ],
   sale_check_run: [
     'id',
@@ -734,6 +737,7 @@ const COLUMNS = {
     'updated_at',
     'sale_event_id',
     'double_item_id',
+    'same_item_answer_id',
   ],
   listing_refresh_setting: [
     'account_id',
@@ -1080,6 +1084,22 @@ const COLUMNS = {
     'updated_at',
     'review_owed_at',
     'reviewed_at',
+    'before',
+  ],
+  same_item_answer: [
+    'id',
+    'account_id',
+    'kind',
+    'item_id',
+    'listing_id',
+    'shown',
+    'before',
+    'answered_at',
+    'review_owed_at',
+    'reviewed_at',
+    'undone_at',
+    'created_at',
+    'updated_at',
   ],
   removal_confirmation: ['account_id', 'user_id', 'action', 'target', 'asked_at'],
   import_double_pass: [

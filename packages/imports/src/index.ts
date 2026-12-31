@@ -55,6 +55,12 @@ export {
 export type { ImportRefusal, ListingImportRow } from './start.ts';
 export { importFindings, importWords } from './summary.ts';
 export type { ImportWords } from './summary.ts';
+export {
+  addSeparatedPhotos,
+  isSeparatedPhotosPayload,
+  SEPARATED_PHOTOS_TASK,
+} from './same-item.ts';
+export type { SeparatedPhotosPayload } from './same-item.ts';
 export { createSoldItem, SOLD_ITEM_PHOTOS, soldItemMaker, soldItemPhotoMaker } from './sold.ts';
 export type { PreparedSoldItem, SoldItemDependencies } from './sold.ts';
 export {

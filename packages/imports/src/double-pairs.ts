@@ -2,6 +2,8 @@
  * The open pairs of a second copy (docs/features/imports.md, "Second copies"): the items the
  * seller is asked whether it is, as the import's question lists them.
  */
+import { sql } from 'kysely';
+
 import type { DbExecutor, DbTransaction, ImportDoubleReason, Marketplace } from '@listora/db';
 
 import { lastShownText } from './details.ts';
@@ -63,7 +65,7 @@ export async function openJoinReview(
     .where('listing.account_id', '=', accountId)
     .where('listing.id', '=', listingId)
     .where('pair.answer', '=', 'same')
-    .where('pair.review_owed_at', 'is not', null)
+    .where('pair.review_owed_at', '<=', sql<Date>`now()`)
     .where('pair.reviewed_at', 'is', null)
     .executeTakeFirst();
   return row === undefined

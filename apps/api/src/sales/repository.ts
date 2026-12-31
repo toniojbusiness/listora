@@ -74,7 +74,13 @@ export async function listSaleRows(
   tenant: Tenant,
   filter: SaleListFilter,
 ): Promise<SortedSaleRow[]> {
-  let query = db.selectFrom('sale').selectAll().where('account_id', '=', tenant.accountId);
+  let query = db
+    .selectFrom('sale')
+    .selectAll()
+    .where('account_id', '=', tenant.accountId)
+    // A shop's report of a sale she had entered by hand is that sale (docs/features/imports.md,
+    // "Two sold items, one garment"): hers is the one she sees.
+    .where('set_aside_status', 'is', null);
   if (filter.statuses !== undefined && filter.statuses.length > 0) {
     query = query.where('status', 'in', filter.statuses);
   }

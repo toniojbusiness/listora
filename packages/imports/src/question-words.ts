@@ -17,7 +17,7 @@ import { isReadOnlyMarketplace, listingIsReadOnly } from '@listora/operations';
 import { sql, type Selectable } from 'kysely';
 
 import { importedListingColumns } from './details.ts';
-import { carriesAnotherCode, type MatchReason } from './match.ts';
+import { candidateCode, carriesAnotherCode, type MatchReason } from './match.ts';
 import { postsNotUp } from './posts-not-up.ts';
 import { listedListing } from './read-entry.ts';
 
@@ -152,9 +152,27 @@ export interface DoubleFacts {
   readOnly: boolean;
   /**
    * She said before that the two are one garment, and is asked once more (doubles.ts, the one
-   * look at the pairs answered before answers were asked for one at a time).
+   * second look at every pair she joined).
    */
   review?: boolean;
+  /** For a sold listing: a buyer bought it there, so she did not mark it as sold by hand. */
+  bought?: boolean;
+  /** Both carry a code and the two differ: said, so she sees why Listora did not join them. */
+  otherCode?: { listing: string; item: string };
+  /** The item has a sale she entered by hand, which stays as it is whatever she answers. */
+  saleEntered?: boolean;
+}
+
+/**
+ * The words of a second look at an answer about a listing alone (same-item.ts): what she said,
+ * what yes keeps, what no gives back, and that neither touches the shop.
+ */
+export function answerReviewWhy(facts: { marketplace: Marketplace; soldListing: boolean }): string {
+  const name = MARKETPLACE_NAMES[facts.marketplace];
+  const back = facts.soldListing
+    ? 'it becomes a sold item of its own'
+    : 'it becomes an item of its own';
+  return `You said this ${name} listing is this item. Tap it to keep them as one item. Tap It's a different item, and ${back}. Nothing changes on ${name}.`;
 }
 
 /**
@@ -164,15 +182,26 @@ export interface DoubleFacts {
  */
 export function doubleWhy(facts: DoubleFacts): string {
   const name = MARKETPLACE_NAMES[facts.marketplace];
-  const points = POINTS[facts.reason];
+  const { otherCode } = facts;
+  const points =
+    otherCode === undefined
+      ? POINTS[facts.reason]
+      : `They look the same, but this item has ${otherCode.item} and the listing ${otherCode.listing}`;
   if (facts.review === true) {
     // Asked once more: what yes keeps, what no gives back, and that neither touches the shop.
     return `You said this ${name} listing is this item. Tap it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on ${name}.`;
   }
   if (facts.soldListing) {
-    const marked = `${points}. You marked this ${name} listing as sold.`;
+    const marked =
+      facts.bought === true
+        ? `${points}. This ${name} listing sold.`
+        : `${points}. You marked this ${name} listing as sold.`;
+    const stays =
+      facts.saleEntered === true
+        ? 'The sale you entered stays as it is.'
+        : 'Nothing changes on your shops.';
     return facts.standing === 'sold'
-      ? `${marked} This item sold too. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.`
+      ? `${marked} This item sold too. Tap it if they are one garment, and Listora counts the sale once. ${stays}`
       : `${marked} Tap it if they are one garment. Listora makes them one item and asks you where it sold.`;
   }
   switch (facts.standing) {
@@ -202,6 +231,8 @@ export interface QuestionFacts {
   marketplaceReadOnly: boolean;
   /** The second copies whose join she is asked about once more (`DoubleFacts.review`). */
   reviews?: ReadonlySet<string>;
+  /** The second copies of the import's questions: how each sold, and the code it goes by. */
+  copies?: ReadonlyMap<string, { bought: boolean; code: string | null }>;
   /**
    * The events (`sale_event_id`) of the import's questions about a listing sold with no order.
    * Absent: none.
@@ -215,6 +246,8 @@ export interface QuestionFacts {
       /** The code the seller set on it, and the codes its own listings carry. */
       clientCode: string | null;
       listingCodes: string[];
+      /** A sale she entered by hand is on it. */
+      saleEntered?: boolean;
     }
   >;
 }
@@ -227,17 +260,30 @@ export function questionWords(
   entry: Pick<
     Selectable<ListingImportEntryTable>,
     'marketplace' | 'listing' | 'sale_event_id' | 'double_item_id'
-  >,
+  > &
+    Partial<Pick<Selectable<ListingImportEntryTable>, 'same_item_answer_id'>>,
   candidate: { itemId: string; reason: MatchReason },
   facts: QuestionFacts,
 ): string {
   const item = facts.items.get(candidate.itemId);
+  const shownSold = (entry.listing as { status?: unknown }).status === 'sold';
+  if (entry.same_item_answer_id != null) {
+    return answerReviewWhy({ marketplace: entry.marketplace, soldListing: shownSold });
+  }
   // Both the listing's item and this one are in Listora: is it a second copy (doubles.ts)?
   if (entry.double_item_id !== null) {
+    const copy = facts.copies?.get(entry.double_item_id);
+    const itemCode = item === undefined ? null : candidateCode(item);
     return doubleWhy({
       reason: candidate.reason,
       marketplace: entry.marketplace,
-      soldListing: (entry.listing as { status?: unknown }).status === 'sold',
+      soldListing: shownSold,
+      ...(copy?.bought === true ? { bought: true } : {}),
+      ...(item?.saleEntered === true ? { saleEntered: true } : {}),
+      // Two sold items may carry two codes; a copy still for sale is never asked about then.
+      ...(shownSold && copy?.code != null && itemCode !== null && copy.code !== itemCode
+        ? { otherCode: { listing: copy.code, item: itemCode } }
+        : {}),
       standing: item?.standing ?? 'free',
       readOnly: facts.marketplaceReadOnly || item?.fromReadOnly === true,
       ...(facts.reviews?.has(entry.double_item_id) === true ? { review: true } : {}),
@@ -384,11 +430,27 @@ export async function questionFacts(
     .select('item_id')
     .distinct()
     .where('account_id', '=', question.accountId)
-    .where('review_owed_at', 'is not', null)
+    .where('review_owed_at', '<=', sql<Date>`now()`)
     .where('reviewed_at', 'is', null)
     .execute();
+  const entered = await db
+    .selectFrom('sale_item')
+    .innerJoin('sale', (join) =>
+      join
+        .onRef('sale.account_id', '=', 'sale_item.account_id')
+        .onRef('sale.id', '=', 'sale_item.sale_id'),
+    )
+    .select('sale_item.item_id')
+    .distinct()
+    .where('sale_item.account_id', '=', question.accountId)
+    .where('sale_item.item_id', 'in', [...itemIds])
+    .where('sale.detection_source', '=', 'manual')
+    .where('sale.status', 'not in', ['canceled', 'returned'])
+    .execute();
+  const saleEntered = new Set(entered.map((row) => row.item_id));
   return {
     marketplaceReadOnly,
+    copies: await questionCopies(db, question),
     reviews: new Set(reviews.map((pair) => pair.item_id)),
     soldElsewhere: new Set(soldElsewhere.map((event) => event.id)),
     items: new Map(
@@ -422,9 +484,67 @@ export async function questionFacts(
             fromReadOnly: fromReadOnly.has(item.id),
             clientCode: item.client_code,
             listingCodes,
+            saleEntered: saleEntered.has(item.id),
           },
         ];
       }),
     ),
   };
+}
+
+/** The second copies the import's questions are about: how each sold, and the code it goes by. */
+async function questionCopies(
+  db: DbExecutor,
+  question: { accountId: string; importId: string },
+): Promise<Map<string, { bought: boolean; code: string | null }>> {
+  const rows = await db
+    .selectFrom('listing_import_entry as entry')
+    .innerJoin('inventory_item as copy', (join) =>
+      join
+        .onRef('copy.account_id', '=', 'entry.account_id')
+        .onRef('copy.id', '=', 'entry.double_item_id'),
+    )
+    .select((eb) => [
+      'copy.id',
+      'copy.client_code',
+      eb
+        .selectFrom('marketplace_listing as written')
+        .select(
+          sql<ListingText[]>`coalesce(jsonb_agg(jsonb_build_object(
+            'title', written.title, 'description', written.description, 'sku', written.external_sku
+          )), '[]')`.as('texts'),
+        )
+        .whereRef('written.account_id', '=', 'copy.account_id')
+        .whereRef('written.item_id', '=', 'copy.id')
+        .as('listingTexts'),
+      eb
+        .exists(
+          eb
+            .selectFrom('sale_item')
+            .select('sale_item.id')
+            .whereRef('sale_item.account_id', '=', 'copy.account_id')
+            .whereRef('sale_item.item_id', '=', 'copy.id')
+            .whereRef('sale_item.listing_id', '=', 'entry.listing_id'),
+        )
+        .as('bought'),
+    ])
+    .where('entry.account_id', '=', question.accountId)
+    .where('entry.import_id', '=', question.importId)
+    .where('entry.outcome', '=', 'needs_you')
+    .execute();
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        bought: row.bought === true,
+        code: candidateCode({
+          clientCode: row.client_code,
+          listingCodes: (row.listingTexts ?? []).flatMap((text) => {
+            const code = listingClientCode(text);
+            return code === null ? [] : [code.code];
+          }),
+        }),
+      },
+    ]),
+  );
 }
