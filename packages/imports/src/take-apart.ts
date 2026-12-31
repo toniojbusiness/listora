@@ -523,7 +523,8 @@ export async function postWithdrawnWith(
     .where('record.marketplace', 'in', [...withdrawn.marketplaces])
     .executeTakeFirst();
   if (post === undefined) return null;
-  const failure = await trx
+  // What it was: the last time it failed, or went to her.
+  const last = await trx
     .selectFrom('operation_event')
     .select([
       'attempt',
@@ -532,7 +533,8 @@ export async function postWithdrawnWith(
     ])
     .where('account_id', '=', accountId)
     .where('operation_id', '=', post.id)
-    .where('to_status', '=', 'failed')
+    .where('to_status', '=', post.from_status)
+    .where('created_at', '<', at)
     .orderBy('created_at', 'desc')
     .orderBy('id', 'desc')
     .limit(1)
@@ -550,11 +552,11 @@ export async function postWithdrawnWith(
     listingId: post.listing_id,
     operationId: post.id,
     status: post.from_status === 'needs_user_action' ? 'needs_user_action' : 'failed',
-    attempts: failure?.attempt ?? 0,
+    attempts: last?.attempt ?? 0,
     error:
-      failure === undefined || failure.error_code === null || failure.message === null
+      last === undefined || last.error_code === null || last.message === null
         ? null
-        : { code: failure.error_code, message: failure.message },
+        : { code: last.error_code, message: last.message },
     taskIds: tasks.map((task) => task.id),
   };
 }

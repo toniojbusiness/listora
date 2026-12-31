@@ -22,6 +22,7 @@
   },
   "devDependencies": {
     "@listora/testing": "*",
-    "@listora/connections": "*"
+    "@listora/connections": "*",
+    "@listora/sales": "*"
   }
 }

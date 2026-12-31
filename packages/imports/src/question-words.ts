@@ -182,11 +182,7 @@ export function answerReviewWhy(facts: { marketplace: Marketplace; soldListing: 
  */
 export function doubleWhy(facts: DoubleFacts): string {
   const name = MARKETPLACE_NAMES[facts.marketplace];
-  const { otherCode } = facts;
-  const points =
-    otherCode === undefined
-      ? POINTS[facts.reason]
-      : `They look the same, but this item has ${otherCode.item} and the listing ${otherCode.listing}`;
+  const points = POINTS[facts.reason];
   if (facts.review === true) {
     // Asked once more: what yes keeps, what no gives back, and that neither touches the shop.
     return `You said this ${name} listing is this item. Tap it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on ${name}.`;
@@ -200,6 +196,15 @@ export function doubleWhy(facts: DoubleFacts): string {
       facts.saleEntered === true
         ? 'The sale you entered stays as it is.'
         : 'Nothing changes on your shops.';
+    // Two codes: said first, and short, so the words fit with what follows.
+    if (facts.otherCode !== undefined && facts.standing === 'sold') {
+      const { item, listing } = facts.otherCode;
+      const which =
+        facts.bought === true
+          ? `this sold ${name} listing`
+          : `the ${name} listing you marked as sold`;
+      return `They look the same, but this item has ${item} and ${which} ${listing}. Tap it if they are one garment, and Listora counts the sale once. ${stays}`;
+    }
     return facts.standing === 'sold'
       ? `${marked} This item sold too. Tap it if they are one garment, and Listora counts the sale once. ${stays}`
       : `${marked} Tap it if they are one garment. Listora makes them one item and asks you where it sold.`;

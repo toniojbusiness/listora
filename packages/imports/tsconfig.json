@@ -16,6 +16,7 @@
     { "path": "../analysis" },
     { "path": "../automation" },
     { "path": "../connections" },
+    { "path": "../sales" },
     { "path": "../testing" }
   ]
 }
