@@ -76,7 +76,7 @@ final class TodayUITests: XCTestCase {
     }
 
     /// Thirty orders at once: each is on the page with its own buttons, the last one is a few swipes
-    /// away, and the marketplace issue under them has Retry. Their buttons pass the audit.
+    /// away, and the marketplace issue above them has Retry. Their buttons pass the audit.
     func testThirtyOrdersAreOnOnePageWithTheirButtons() throws {
         let server = try StubAPIServer()
         try server.start()
@@ -93,6 +93,10 @@ final class TodayUITests: XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout: 10), "no orders")
         XCTAssertTrue(app.staticTexts["31 things need you"].exists)
         XCTAssertEqual(first.label, "Pack: Vintage denim jacket 1")
+        // The issue is above them, where thirty orders do not hide it.
+        let retry = app.buttons["today.issue.issue:\(StubAPIServer.issueOperationID).action"]
+        XCTAssertTrue(retry.isHittable, "no Retry on the issue")
+        XCTAssertEqual(retry.label, "Retry")
         keepScreenshot("Thirty orders")
         try app.performAccessibilityAudit(for: [.hitRegion, .elementDetection, .sufficientElementDescription])
 
@@ -101,13 +105,6 @@ final class TodayUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(last.isHittable, "the last order is out of reach")
-        let retry = app.buttons["today.issue.issue:\(StubAPIServer.issueOperationID).action"]
-        for _ in 0 ..< 3 where !retry.isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(retry.isHittable, "no Retry on the issue")
-        XCTAssertEqual(retry.label, "Retry")
-        keepScreenshot("Marketplace issue")
     }
 
     /// The morning summary setting saves the seller's time with this device's time zone.

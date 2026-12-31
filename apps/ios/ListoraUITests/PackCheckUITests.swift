@@ -52,6 +52,7 @@ final class PackCheckUITests: XCTestCase {
         let stack = try E2EStack.fromEnvironment()
         let orders = try await stack.seedPackOrders()
         let tee = try XCTUnwrap(orders.first)
+        let forSale = try await stack.seedReadyItem()
         let dress = try XCTUnwrap(orders.last)
         app.launchEnvironment = [
             "LISTORA_RESET_LOCAL_DATA": "1",
@@ -100,9 +101,14 @@ final class PackCheckUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["labelPrint.printed"].waitForExistence(timeout: 15))
         app.buttons["labelPrint.done"].tap()
 
-        // The item screen: Print sticker without scrolling, while Pack check is on.
+        seePrintSticker(on: forSale)
+    }
+
+    private func seePrintSticker(on forSale: SeededItem) {
+        // The screen of an item still for sale: Print sticker without scrolling, while Pack check is
+        // on. (A sold one leads with its order instead.)
         app.areaButton("Inventory").tap()
-        let row = app.buttons["inventory.row.\(tee.sku)"]
+        let row = app.buttons["inventory.row.\(forSale.sku)"]
         XCTAssertTrue(row.waitForExistence(timeout: 15))
         row.tap()
         let sticker = app.buttons["item.printSticker"]

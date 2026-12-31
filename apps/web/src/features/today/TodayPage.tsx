@@ -126,8 +126,9 @@ export function TodayPage() {
           })}
     >
       {needs === 0 ? <CaughtUp /> : null}
-      {orders === undefined ? null : <OpenOrders orders={orders} />}
+      {/* First: a listing still for sale can sell a second time while she packs. */}
       {issues === undefined ? null : <MarketplaceIssues issues={issues} />}
+      {orders === undefined ? null : <OpenOrders orders={orders} />}
       {cards.length === 0 ? null : (
         <ul className="today-cards" aria-label="What needs you">
           {cards.map((card) => (

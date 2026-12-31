@@ -181,10 +181,11 @@ public struct TodayView<Settings: View>: View {
                         .foregroundStyle(Palette.textSecondary)
                         .accessibilityIdentifier("today.count")
                 }
-                openOrders
                 if !model.issues.isEmpty {
+                    // First: a listing still for sale can sell a second time while she packs.
                     TodayIssuesSection(issues: model.issues, retrying: model.retrying, act: settle)
                 }
+                openOrders
                 if !model.cards.isEmpty {
                     DayString {
                         ForEach(model.cards) { card in

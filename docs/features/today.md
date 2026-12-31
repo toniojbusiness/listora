@@ -50,8 +50,8 @@ draw them first:
 ### Marketplace issues
 
 A listing Listora could not end after a sale is no part of packing. `getToday` answers them as
-`issues` (`runIssues` in `packages/today/src/issues.ts`), drawn in a section of their own under the
-orders: "Wool coat: Still for sale on Poshmark", with why, and one button.
+`issues` (`runIssues` in `packages/today/src/issues.ts`), drawn in a section of their own above the
+orders, since the item can sell a second time while she packs: "Wool coat: Still for sale on Poshmark", with why, and one button.
 
 - **Retry** where the end failed (`retryOperation`); **Open task** where she has to end it herself or
   is asked whether to ([shop-removal.md](shop-removal.md#still-for-sale-the-task)); else the item.
