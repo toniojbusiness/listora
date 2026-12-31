@@ -1,7 +1,6 @@
 import DesignSystem
 import SwiftUI
 
-
 extension View {
     /// Tells the list while this row of `itemID` is on screen, so it loads the next page before
     /// she reaches the end and reads again a part that may have changed since it was read. The
@@ -72,8 +71,8 @@ private struct KeepsPlace: ViewModifier {
     @State private var position = ScrollPosition(idType: String.self, edge: .top)
     /// The last request answered: coming back to the list asks for nothing again.
     @State private var answered = 0
-    /// How far the list is scrolled from its top, as `scrollTo(y:)` counts it; kept apart, so scrolling draws nothing
-    /// again.
+    /// How far the list is scrolled from its top, as `scrollTo(y:)` counts it; kept apart, so
+    /// scrolling draws nothing again.
     @State private var offset = Offset()
     /// How much of the list shows between the bars, in points.
     @State private var visibleHeight: CGFloat = 0
@@ -83,8 +82,6 @@ private struct KeepsPlace: ViewModifier {
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .onScrollGeometryChange(for: String.self) {
-                "off \($0.contentOffset.y) in \($0.contentInsets.top) \($0.contentInsets.bottom) cont \($0.containerSize.height) size \($0.contentSize.height)"
             .opacity(isPlaced || !model.scroll.isRestoring ? 1 : 0)
             // The container's size is what shows between the bars: the insets are not in it.
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
@@ -107,9 +104,6 @@ private struct KeepsPlace: ViewModifier {
             }
             .onChange(of: model.scroll.request, initial: true) { _, request in
                 guard let request, request.number != answered else { return }
-                placeLog
-                    .notice(
-                        "ask \(request.number) \(String(describing: request.target), privacy: .public) gaps \(model.scroll.leadingGaps) vis \(visibleHeight) off \(offset.y)",
                 show(request.target)
             }
             .task(id: model.scroll.request?.number) {
