@@ -39,6 +39,7 @@ import {
   VINTED_DRAFT_LENGTH,
 } from './marketplace-copy.ts';
 import { listingFactsOf, repairPoshmark, type ItemAnalysisOutput } from './output-schema.ts';
+import { pickByHash } from './prompt.ts';
 
 /** `ai_usage_event.purpose` of a listing's rewrite. */
 export const LISTING_REWRITE_PURPOSE = 'listing_rewrite';
@@ -69,13 +70,18 @@ export const LISTING_REWRITE_OUTPUT: OutputSchema<ListingRewriteAnswer> = {
   schema: listingRewriteSchema,
 };
 
-/** The stable instructions of every rewrite. */
+/**
+ * The stable instructions of every rewrite, settled on ten invented listings with the real
+ * provider (2026-12-31). The first wording had it answer the opening's words back ("Start with
+ * the fit: ..."), recite the item's fields, and make up how a clasp sounds: hence the rules that
+ * name those, and the item is sent without its size or a plain pattern (`itemOf`).
+ */
 export const LISTING_REWRITE_SYSTEM = `You rewrite the chatty part of a secondhand clothing listing so that it reads as the seller
 talking about this one item. The request is JSON:
 - "item": what is known about the item. "paragraphs": the paragraphs to rewrite, each with its
   "part" and its "text" as it stands (empty when the listing has none). "problems": what is
   wrong with them.
-- "opening": how the lead's first sentence starts. Do exactly that, in your own words.
+- "opening": what the lead's first sentence is about. Never write its words.
 - "maxCharacters": the most all your paragraphs may have together.
 - "layout", when present: the seller's own instructions for the listing. Follow its tone, and
   keep any set phrase it asks for word for word.
@@ -84,21 +90,53 @@ Answer with "paragraphs": one text for each paragraph asked for, in the same ord
 line, and nothing else.
 - The lead: two or three sentences. An opening with some life in it, then the fabric, the cut,
   and the details the current text names, in the words a buyer would search for ("keywords").
-- The styling: one or two sentences. What to wear this item with, naming the garments ("over a
-  white tank with a slip skirt"), and where to.
+- The styling: one or two sentences. What to wear this item with, naming the garments, and one
+  real place or moment that suits this item and not just any item.
 - Any other paragraph: the same things said, without its problems.
 
-Rules
-- Say only what "item" and the current text already say. You have not seen the item: never add
-  a detail, a fabric, a size, a number, an era, or a brand of your own.
-- Everything else is written elsewhere in the listing: never mention its condition, a flaw, a
-  measurement, a price, shipping, bundles, or offers. No hashtags, codes, links, or contact
-  details, and never "inspired by".
+True to the item
+- Say only what "item" and the current text already say. You have not seen or touched the item.
+  Never add a detail, a fabric, a size, a number, an era, or a brand.
+- Never say how it sounds, feels, wears in, ages, or how strong, soft, smooth, warm, or well made
+  it is, unless the current text says so. A detail is only named, never what it does: "so it
+  stays put", "keeps the chill out", and "catches the light" are made up too.
+- Keep a color or a print in the current text's own words: a "black polka dot skirt" is a black
+  skirt with dots, not black dots.
+- Everything else is written elsewhere in the listing: never mention its size, its condition, a
+  flaw, a measurement, a price, shipping, bundles, or offers. No hashtags, codes, links, or
+  contact details, and never "inspired by".
+
+How it sounds
 - Everyday words, contractions, a short sentence next to a long one, one small human touch.
-  Warm, never pushy.
+  Warm, never pushy. Full sentences, never a run of fields ("Tan, solid.").
 - No stock opener ("This is a", "Introducing", "Elevate your", "Add a touch of", "Such a
-  cute"), no filler ("a must-have", "wardrobe staple", "timeless piece", "perfect for any
-  occasion"), no brochure words ("boasts", "exudes", "showcases").`;
+  cute"), no filler ("a must-have", "wardrobe staple", "timeless piece", "go-to", "never goes
+  out of style", "perfect for any occasion"), no brochure words ("boasts", "exudes",
+  "showcases").
+
+Example (an invented item; never reuse its sentences)
+Text: "This is a lovely yellow gingham sundress with a square neckline, smocked back, and side
+pockets. Perfect for any occasion."
+Lead: "Yellow gingham, and yes, it has pockets. It's a sundress with a square neckline and a
+smocked back."
+Styling: "Wear it with white sneakers and a straw tote to the farmers market."`;
+
+/**
+ * What a rewritten lead can open with, so a shop's rewrites do not all start alike. They are the
+ * openings of `LISTING_OPENINGS` that words alone can answer: asked how a fabric feels or what
+ * shows across a room, a model that sees no photo makes it up.
+ */
+export const REWRITE_OPENINGS = [
+  'a short reaction to the piece, said out loud, in six words or fewer',
+  'the color or the print, before anything else',
+  'the day or the place the piece is made for',
+  'the one named detail that sets the piece apart',
+] as const;
+
+/** The opening of one photo set's rewrite: the same one whenever that set is analyzed. */
+export function rewriteOpening(photoSetHash: string): string {
+  return pickByHash(REWRITE_OPENINGS, photoSetHash);
+}
 
 /**
  * What came of the rewrite:
@@ -115,8 +153,6 @@ export interface ListingRewriteInput {
   readonly userId: string | null;
   readonly itemId: string | null;
   readonly photoSetHash: string;
-  /** How this item's lead starts (`listingOpening`). */
-  readonly opening: string;
   /** The seller's own layout, when the listing is written in one. */
   readonly ownLayout?: string;
   readonly signal?: AbortSignal;
@@ -210,7 +246,7 @@ export async function rewriteWeakListing(
         item: itemOf(facts),
         paragraphs: asked,
         problems: problemsOf(weak).map(({ text }) => text),
-        opening: input.opening,
+        opening: rewriteOpening(input.photoSetHash),
         maxCharacters,
         ...(ownLayout === undefined ? {} : { layout: ownLayout }),
       }),
@@ -311,16 +347,18 @@ function paragraphsAsked(
   return current.map((text) => ({ part: text === lead ? 'lead' : 'paragraph', text }));
 }
 
-/** The item as the rewrite is told of it: nothing of its condition, which is not the chat's. */
+/**
+ * The item as the rewrite is told of it: nothing of its condition or its size, which are not the
+ * chat's, and no pattern that is none ("solid"), which it would only recite.
+ */
 function itemOf(facts: ListingFacts) {
   const words = (id: string | null) => id?.replace(/_/g, ' ') ?? null;
   return {
     brand: facts.brand,
     name: facts.productName,
     type: words(facts.subcategory),
-    size: facts.sizeLabel,
     colors: facts.colors.map((color) => words(color)),
-    pattern: words(facts.pattern),
+    pattern: facts.pattern === 'solid' || facts.pattern === 'other' ? null : words(facts.pattern),
     materials: facts.materials.map((material) => words(material)),
     keywords: facts.keywords,
   };
@@ -346,8 +384,9 @@ function usableParagraphs(
     return /[\p{L}\p{N}]$/u.test(line) ? `${line}.` : line;
   });
   if (paragraphs.length !== count) return undefined;
+  // "550s" is the "550" it is made of.
   const numbers = (text: string) =>
-    [...text.matchAll(NUMBERED_WORD)].map(([word]) => word.toLowerCase());
+    [...text.matchAll(NUMBERED_WORD)].map(([word]) => word.toLowerCase().replace(/(?<=\d)s$/, ''));
   const seen = new Set(known.flatMap(numbers));
   const usable = paragraphs.every(
     (text) =>

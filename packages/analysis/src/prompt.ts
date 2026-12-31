@@ -190,9 +190,14 @@ export const LISTING_OPENINGS = [
 
 /** The opening of one photo set's listing: the same one whenever that set is analyzed. */
 export function listingOpening(photoSetHash: string): string {
+  return pickByHash(LISTING_OPENINGS, photoSetHash);
+}
+
+/** One of `choices` for a photo set: the same one every time. */
+export function pickByHash<T>(choices: readonly [T, ...T[]], photoSetHash: string): T {
   let hash = 0;
   for (const character of photoSetHash) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return LISTING_OPENINGS[hash % LISTING_OPENINGS.length] ?? LISTING_OPENINGS[0];
+  return choices[hash % choices.length] ?? choices[0];
 }
 
 /** One image of the request and what it shows. */

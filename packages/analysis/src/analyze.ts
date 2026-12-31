@@ -12,7 +12,7 @@ import { assertNever } from '@listora/shared';
 import type { AnalysisInput } from './input.ts';
 import { rewriteWeakListing, type RewriteOutcome } from './listing-rewrite.ts';
 import { decodeAnalysisAnswer, ITEM_ANALYSIS_OUTPUT } from './output-schema.ts';
-import { buildAnalysisRequest, listingOpening } from './prompt.ts';
+import { buildAnalysisRequest } from './prompt.ts';
 import { buildAnalysisResult } from './result.ts';
 
 /** `ai_usage_event.purpose` of every analysis call, both tiers. */
@@ -126,7 +126,6 @@ export async function analyzeItem(
               userId: input.userId,
               itemId: input.itemId,
               photoSetHash: input.photoSetHash,
-              opening: listingOpening(input.photoSetHash),
               ...(input.depopStyle === undefined ? {} : { ownLayout: input.depopStyle }),
               ...(options.signal === undefined ? {} : { signal: options.signal }),
             });

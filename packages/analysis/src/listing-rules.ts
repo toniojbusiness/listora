@@ -741,9 +741,9 @@ export function repairListing(
 
 // The checker
 
-/** How a lead that reads like a template opens. */
+/** How a lead that reads like a template opens, or like the request's `opening` said back. */
 const STOCK_OPENER =
-  /^(?:this (?:is|piece|item|listing|beautiful|stunning|gorgeous|lovely|stylish|classic|versatile|timeless)\b|introducing\b|elevate\b|add a touch\b|step (?:out|into)\b|make a statement\b|upgrade your\b|turn heads\b|look no further\b|whether you\b|get ready\b|discover\b|say hello to\b|meet your new\b|here(?:'s| is) a\b|up for (?:sale|grabs)\b|for sale\b|selling\b|such a cute\b|super cute\b)/i;
+  /^(?:this (?:is|piece|item|listing|beautiful|stunning|gorgeous|lovely|stylish|classic|versatile|timeless)\b|introducing\b|elevate\b|add a touch\b|step (?:out|into)\b|make a statement\b|upgrade your\b|turn heads\b|look no further\b|whether you\b|get ready\b|discover\b|say hello to\b|meet your new\b|here(?:'s| is) a\b|up for (?:sale|grabs)\b|for sale\b|selling\b|such a cute\b|super cute\b|start(?:ing)? with\b)/i;
 /** Phrases that fill a sentence and say nothing of the item. */
 const FILLER =
   /\b(?:boasts?|exudes?|showcas(?:es|ing)|perfect addition to (?:any|your)|must[- ]have|wardrobe (?:staple|essential)|timeless (?:piece|classic|style)|effortlessly (?:chic|stylish|cool)|sure to turn heads|turn heads|elevate your|to the next level|for any occasion|versatile (?:piece|addition)|don'?t miss out|a true gem|comfort and style|stylish and comfortable|whether you(?:'re| are))\b/i;

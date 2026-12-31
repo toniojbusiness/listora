@@ -94,7 +94,7 @@ describe('the details-list layout', () => {
 
   it('leaves the measurements and the code line to Listora', () => {
     expect(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE).toContain(
-      "Listora adds the seller's measurements to the end of this list itself",
+      "Listora adds the seller's measurements under the size itself",
     );
     expect(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE).toContain('Never write an item code or a SKU');
     expect(example.description).not.toMatch(/\bSKU\b|\d+(\.\d+)?\s*(?:"|in\b|inches|cm\b)/i);
@@ -109,7 +109,6 @@ describe('the details-list layout', () => {
     const sentences = (paragraph ?? '').split(/(?<=\.)\s+/).filter((text) => text !== '');
     expect(sentences.length).toBeGreaterThanOrEqual(2);
     expect(sentences.length).toBeLessThanOrEqual(3);
-    // The list ends the description, so the measurements Listora adds land at its end.
     expect(details.map((line) => line.split(':')[0])).toEqual([
       '• Brand',
       '• Size',

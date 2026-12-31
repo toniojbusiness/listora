@@ -125,9 +125,17 @@ was only scored.
   call that a guard refuses, that fails, or that takes too long leaves the first listing: it never
   fails an analysis. The job's log line says what came of it (`rewrite`: `not_needed`, `no_room`,
   `kept`, `not_better`, `failed`).
-- **The cost:** about $0.0002 for a listing that needs it, at the fake provider's token estimate and
-  the real prices (a unit test holds it under $0.0003), and nothing for one that does not. An item
+- **The cost:** about $0.00012 for a listing that needs it (measured, up to $0.00025), in 0.9 to
+  1.5 seconds, and nothing for one that does not. A unit test holds it under $0.0003. An item
   that is also identified harder can have one for each analysis.
+- **How it opens** (`rewriteOpening`): one of four openings that words alone can answer (a reaction,
+  the color, the day it is for, a named detail). Asked how a fabric feels, the model, which sees no
+  photo, made it up.
+- **Judged on ten invented weak listings** with the real provider (2026-12-31, 40 calls, $0.005 in
+  all). With the first wording about half had a defect a buyer would notice: the instruction said
+  back ("Start with the fit: ..."), a run of fields, a clasp's invented "satisfying click", black
+  dots for a black skirt with dots. The wording and the openings were changed for those; in the last
+  20 rewrites none came back and 18 were kept.
 - **Never what she has.** It runs inside an analysis, on that analysis's own answer.
 
 ## The details-list layout
@@ -158,7 +166,9 @@ The layout aims at 350 to 600 characters, which leaves room for five measurement
 code line inside Depop's limit (a unit test holds its example to that).
 
 A layout other than the default is saved as the seller's own style, word for word, so it is
-theirs to edit and a later change to Listora's layout does not rewrite it.
+theirs to edit and a later change to Listora's layout does not rewrite it. One they have not edited
+is still read as Listora's when its text changes (`FORMER_LAYOUT_TEXTS`), so Settings shows the
+layout as chosen and its corrections reach them; their row is not touched.
 
 ## On Poshmark and Vinted
 
@@ -351,11 +361,8 @@ back to the default.
   carries the hashtags a Vinted listing needs.
 - How closely the model keeps a layout on the other two sites, and how alive its writing is,
   are only seen with the real provider; the fake AI answers from fixtures.
-- The details-list layout's text still tells its reader that the measurements go to the end of the
-  list. They go under the size; the text is left as it is because a seller who picked it saved it
-  word for word, and Settings knows the layout in use by its words.
-- The rewrite has only been run with the fake AI: how often a real answer is weak, and how much
-  better a real rewrite reads, is in the job's log line (`rewrite`) once it is live.
+- A rewrite still says a small thing now and then that nobody told it (a boot's "sturdy sole"),
+  most of all for a copy that had no text to start from.
 - Under the default, the model often writes the title line into the Depop draft's title and
   leaves it out of the copy; the repair puts it back. A seller's own layout may have no title
   line, so there nothing is added.

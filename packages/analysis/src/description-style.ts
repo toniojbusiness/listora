@@ -97,8 +97,8 @@ export const DETAILS_LIST_DEPOP_DESCRIPTION_STYLE = `Write the description in th
    "• Size: …" (spelled out: Small, Medium, Large, One Size; numeric sizes as they are)
    "• Material: …" (as the tag gives it, with its percentages: "100% cotton")
    "• Condition: …" (the condition in a few words, then each flaw and where it is)
-   The list ends there. Listora adds the seller's measurements to the end of this list itself,
-   one line each, so never write or guess a measurement.
+   The list ends there. Listora adds the seller's measurements under the size itself, one line
+   each, so never write or guess a measurement.
 Hashtags: exactly 3, lowercase: the brand, the item type, and the style or era.
 Never write an item code or a SKU: Listora adds the item's code on its own line itself.
 Tone: clear and warm; never mention shipping, bundles, or offers. Aim for 350 to 600
@@ -115,6 +115,25 @@ A relaxed utility shirt in a soft olive green cotton. It has a point collar, a f
 • Condition: Preowned, with light fading along the collar
 
 Hashtags for it: madewell, utilityshirt, casual`;
+
+/**
+ * Texts Listora's layouts had before, each with the layout's text now. A seller who picked one
+ * has it saved word for word, and theirs is still Listora's while they have not edited it: it is
+ * read as the text now (`loadDescriptionStyle`), so Settings still shows the layout as chosen.
+ * Their row is not touched, and an edited text is theirs and never matches.
+ */
+const FORMER_LAYOUT_TEXTS: ReadonlyMap<string, string> = new Map([
+  [
+    // Until 2026-12-31: the measurements have gone under the size since 2026-12-18.
+    DETAILS_LIST_DEPOP_DESCRIPTION_STYLE.replace(
+      `Listora adds the seller's measurements under the size itself, one line
+   each, so never write or guess a measurement.`,
+      `Listora adds the seller's measurements to the end of this list itself,
+   one line each, so never write or guess a measurement.`,
+    ),
+    DETAILS_LIST_DEPOP_DESCRIPTION_STYLE,
+  ],
+]);
 
 /** A layout Listora offers in Settings as a starting point for the seller's own. */
 export interface DescriptionStyleLayout {
@@ -168,7 +187,8 @@ export async function loadDescriptionStyle(
     .select('depop')
     .where('account_id', '=', accountId)
     .executeTakeFirst();
-  return { depop: row?.depop ?? null };
+  if (row === undefined) return { depop: null };
+  return { depop: FORMER_LAYOUT_TEXTS.get(row.depop) ?? row.depop };
 }
 
 /**
