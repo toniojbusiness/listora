@@ -29,7 +29,8 @@ export type TodayIssue = Schemas['TodayIssue'];
 function orderTitle(order: TodayOrder): string {
   const [only] = order.items;
   if (order.items.length !== 1 || only?.sizeLabel === undefined) return orderName(order.items);
-  return `${orderItemName(only)} · ${only.sizeLabel}`;
+  // The size stays with the last word, so a line never starts with it.
+  return `${orderItemName(only)}\u00a0·\u00a0${only.sizeLabel}`;
 }
 
 function OrderRow({ order }: { readonly order: TodayOrder }) {

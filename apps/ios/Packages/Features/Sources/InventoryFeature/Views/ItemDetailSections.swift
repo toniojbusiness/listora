@@ -115,3 +115,21 @@ extension Components.Schemas.ItemCondition {
         }
     }
 }
+
+/// The item's screen while it loads: its photo, its title, and two sections, in outline.
+struct ItemLoadingView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                SkeletonBlock(height: 240, cornerRadius: Radius.large)
+                SkeletonBlock(width: 220, height: 22)
+                SkeletonRow().cardStyle()
+                SkeletonRow().cardStyle()
+            }
+            .padding(Spacing.md)
+        }
+        .scrollDisabled(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading item")
+    }
+}

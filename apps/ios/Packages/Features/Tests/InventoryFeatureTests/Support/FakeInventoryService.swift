@@ -306,10 +306,6 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         return Fixtures.operation(status: .queued, label: "Delisting...", tone: .inProgress)
     }
 
-    func take(_ step: OrderStep, saleID: String, idempotencyKey _: String) async throws(APIFailure) {
-        try record("take:\(step.rawValue):\(saleID)")
-    }
-
     func tryNow(operationID: String, idempotencyKey _: String) async throws(APIFailure) -> Schemas.Operation {
         try record("tryNow:\(operationID)")
         return Fixtures.operation(status: .retrying, label: "Delisting...", tone: .inProgress)
@@ -324,5 +320,11 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     func failedPosts(itemID _: String?, listingID: String?) async throws(APIFailure) -> [Schemas.FailedPost] {
         try record("failedPosts:\(listingID ?? "all")")
         return locked { _failedPosts.filter { listingID == nil || $0.listingId == listingID } }
+    }
+}
+
+extension FakeInventoryService {
+    func take(_ step: OrderStep, saleID: String, idempotencyKey _: String) async throws(APIFailure) {
+        try record("take:\(step.rawValue):\(saleID)")
     }
 }

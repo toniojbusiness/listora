@@ -116,11 +116,10 @@ struct SoldSection: View {
                         StatusBadge(order.statusDisplay.label, tone: StatusTone(order.statusDisplay.tone))
                             .accessibilityIdentifier("item.fulfillment")
                         if let shipBy = summary.shipBy, order.stage.value1 != .completed {
-                            Text(
-                                "Ship by \(shipBy.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))",
-                            )
-                            .font(Typography.subheadline)
-                            .foregroundStyle(Palette.textSecondary)
+                            let day = shipBy.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                            Text("Ship by \(day)")
+                                .font(Typography.subheadline)
+                                .foregroundStyle(Palette.textSecondary)
                         }
                     }
                     Label(findIt, systemImage: "archivebox")

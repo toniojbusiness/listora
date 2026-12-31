@@ -37,7 +37,7 @@ final class PullItemsUITests: XCTestCase {
         try packTheTeeWithItsLabelAlone(tee)
     }
 
-    /// A sold item opened by its sticker (Scan a sticker) is marked "Ready to pack" from its own
+    /// A sold item opened by its sticker (Scan a sticker) is marked as pulled from its own
     /// screen; Pull items then lists it under Pulled, where any pulled item, not only the last
     /// one, is put back; and a row opens the item's own screen.
     func testAStickerOpensASoldItemToMarkItReadyAndThePulledListPutsAnyItemBack() async throws {

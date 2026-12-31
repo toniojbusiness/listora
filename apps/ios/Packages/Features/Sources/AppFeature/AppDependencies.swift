@@ -128,8 +128,8 @@ public struct AppDependencies {
         addItem.comparisons = phone.comparisons
         marketplaces = Self.makeMarketplaces(apiClient, accessTokens, phone)
         linkAccounts = Self.makeLinkAccounts(apiClient, phone, configuration)
-        today = Self.makeToday(apiClient, accessTokens, (inventory, sales, tasks), (marketplaces, phone), showSignIn)
-        stickerScanning.attach(to: inventory, today)
+        today = Self.makeToday(apiClient, accessTokens, (inventory, sales), (marketplaces, phone), showSignIn)
+        stickerScanning.attach(to: inventory, today, tasks)
         settings = SettingsModels(apiClient, accessTokens, signIn, phone, profileDirectory, launchOptions)
         sync = Self.makeSync(apiClient, accessTokens, phone, (today, sales), linkAccounts)
         Self.followChanges(of: inventory, sync, settings.imports, phone)
@@ -199,11 +199,11 @@ public struct AppDependencies {
     private static func makeToday(
         _ apiClient: APIClient,
         _ accessTokens: AccessTokenStore,
-        _ screens: (inventory: InventoryEnvironment, sales: SalesEnvironment, tasks: TasksEnvironment),
+        _ screens: (inventory: InventoryEnvironment, sales: SalesEnvironment),
         _ shops: (marketplaces: MarketplacesModel, phone: PhoneExecutionEnvironment),
         _ showSignIn: @escaping @MainActor () -> Void,
     ) -> TodayEnvironment {
-        let today = TodayEnvironment(
+        TodayEnvironment(
             apiClient: apiClient,
             accessTokens: accessTokens,
             itemDestination: { itemID in AnyView(screens.inventory.itemDetail(itemID: itemID)) },
@@ -212,10 +212,6 @@ public struct AppDependencies {
             onSignIn: showSignIn,
             phoneWork: shops.phone.runner,
         )
-        today.taskDestination = { itemID, taskID, onFinished in
-            screens.tasks.taskScreen(itemID: itemID, taskID: taskID, onFinished: onFinished)
-        }
-        return today
     }
 
     /// The sales screens the item screen opens, from the sales feature.

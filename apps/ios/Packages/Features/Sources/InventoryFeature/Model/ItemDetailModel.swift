@@ -144,24 +144,6 @@ final class ItemDetailModel {
         }
     }
 
-    /// Packs the sold item's order, says it shipped, or takes either back, with one tap; Undo is
-    /// offered right after and stays on the screen.
-    func take(_ step: OrderStep) async {
-        guard busyMarketplace == nil, takingStep == nil, let saleID = item?.saleSummary?.saleId else { return }
-        takingStep = step
-        defer { takingStep = nil }
-        await run(marketplace: Self.order) { [service] key throws(APIFailure) in
-            try await service.take(step, saleID: saleID, idempotencyKey: key)
-        }
-        guard notice == nil else { return }
-        let name = item?.details.title ?? item?.clientCode ?? "This item"
-        toast = Toast(step.said(of: name), action: step.undo.map { undo in
-            Toast.Action("Undo", identifier: "item.undo") { [weak self] in
-                Task { await self?.take(undo) }
-            }
-        })
-    }
-
     /// The same change on several marketplaces at once (Relist all, End all): each is queued on
     /// its own, at the same time, and each listing's status then says how its change goes. One
     /// that can't reach Listora says so by its marketplace's name; the others still go.
@@ -330,6 +312,26 @@ final class ItemDetailModel {
         else { return timing.poll }
         let wait = retryAt.timeIntervalSinceNow
         return .milliseconds(Int(min(max(wait, timing.poll.seconds), timing.longestPoll.seconds) * 1000))
+    }
+}
+
+extension ItemDetailModel {
+    /// Packs the sold item's order, says it shipped, or takes either back, with one tap; Undo is
+    /// offered right after and stays on the screen.
+    func take(_ step: OrderStep) async {
+        guard busyMarketplace == nil, takingStep == nil, let saleID = item?.saleSummary?.saleId else { return }
+        takingStep = step
+        defer { takingStep = nil }
+        await run(marketplace: Self.order) { [service] key throws(APIFailure) in
+            try await service.take(step, saleID: saleID, idempotencyKey: key)
+        }
+        guard notice == nil else { return }
+        let name = item?.details.title ?? item?.clientCode ?? "This item"
+        toast = Toast(step.said(of: name), action: step.undo.map { undo in
+            Toast.Action("Undo", identifier: "item.undo") { [weak self] in
+                Task { await self?.take(undo) }
+            }
+        })
     }
 }
 

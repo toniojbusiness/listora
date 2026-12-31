@@ -166,6 +166,10 @@ final class PackCheckUITests: XCTestCase {
         XCTAssertTrue(app.buttons["sale.action.ship"].exists)
         keepScreenshot("Sale - packed")
 
+        try unpackFromTheSale()
+    }
+
+    private func unpackFromTheSale() throws {
         // Open package shows it in Pack check, on its package; unpacked, it is to pack again.
         app.buttons["sale.package.open"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["pack.packedBanner"].waitForExistence(timeout: 10))

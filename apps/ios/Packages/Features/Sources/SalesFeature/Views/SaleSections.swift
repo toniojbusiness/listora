@@ -258,7 +258,9 @@ struct MoneySection: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("sale.profit")
         } else {
-            Text("Add the item's cost to see the profit.")
+            Text(sale.cost == nil
+                ? "Add the item's cost to see the profit."
+                : "The profit shows here once the fees are known.")
                 .font(Typography.subheadline)
                 .foregroundStyle(Palette.textSecondary)
         }

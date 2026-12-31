@@ -165,7 +165,7 @@ struct ItemDetailView: View {
     private var content: some View {
         switch model.phase {
         case .loading where model.item == nil:
-            loading
+            ItemLoadingView()
         case let .failed(message) where model.item == nil:
             EmptyStateView(
                 systemImage: "exclamationmark.triangle",
@@ -179,21 +179,6 @@ struct ItemDetailView: View {
                 details(of: item)
             }
         }
-    }
-
-    private var loading: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.md) {
-                SkeletonBlock(height: 240, cornerRadius: Radius.large)
-                SkeletonBlock(width: 220, height: 22)
-                SkeletonRow().cardStyle()
-                SkeletonRow().cardStyle()
-            }
-            .padding(Spacing.md)
-        }
-        .scrollDisabled(true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading item")
     }
 
     private func details(of item: Item) -> some View {
@@ -283,31 +268,6 @@ struct ItemDetailView: View {
         if environment.stickerScreen != nil {
             ItemStickerSection(offers: $offersSticker) { printingSticker = StickerRequest(item) }
         }
-    }
-}
-
-/// A sold item's shops, folded away under one line: its listings, their actions, and its schedule.
-private struct FoldedShops<Content: View>: View {
-    @ViewBuilder let content: Content
-    @State private var isOpen = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.lg) {
-            Button { isOpen.toggle() } label: {
-                ListRow(
-                    isOpen ? "Hide shops and listings" : "Shops and listings",
-                    subtitle: "Where it was for sale, and what you can still change there",
-                    systemImage: isOpen ? "chevron.up" : "storefront",
-                )
-                .cardStyle(.flat)
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("item.shops.toggle")
-            if isOpen {
-                content
-            }
-        }
-        .motion(value: isOpen)
     }
 }
 

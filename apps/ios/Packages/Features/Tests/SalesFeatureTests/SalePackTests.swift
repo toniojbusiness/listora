@@ -46,16 +46,16 @@ struct SalePackTests {
     private let toShip: [Components.Schemas.KnownSaleAction] = [.markShipped, .cancel]
 
     @Test func `an order is packed with one tap first, whether Pack check is on or off, then shipped`() throws {
-        let off = SaleSteps(actions: toShip, order: [.pack, .ship], package: nil)
-        #expect(off.primary == .order(.pack))
-        #expect(off.others == [.order(.ship), .sale(.cancel)])
+        let without = SaleSteps(actions: toShip, order: [.pack, .ship], package: nil)
+        #expect(without.primary == .order(.pack))
+        #expect(without.others == [.order(.ship), .sale(.cancel)])
         // With Pack check on the scan is offered beside it, never needed.
         for package in try [.loaded(packOrder(packed: false)), .loading, .failed(message: "Offline")]
             as [SalePackModel.State]
         {
-            let on = SaleSteps(actions: toShip, order: [.pack, .ship], package: package)
-            #expect(on.primary == .order(.pack))
-            #expect(on.others == [.order(.ship), .scan, .sale(.cancel)])
+            let with = SaleSteps(actions: toShip, order: [.pack, .ship], package: package)
+            #expect(with.primary == .order(.pack))
+            #expect(with.others == [.order(.ship), .scan, .sale(.cancel)])
         }
     }
 

@@ -75,6 +75,46 @@ final class TodayUITests: XCTestCase {
         keepScreenshot("All caught up")
     }
 
+    /// Thirty orders at once: each is on the page with its own buttons, the last one is a few swipes
+    /// away, and the marketplace issue under them has Retry. Every screenful passes the audit.
+    func testThirtyOrdersAreOnOnePageWithTheirButtons() throws {
+        let server = try StubAPIServer()
+        try server.start()
+        self.server = server
+        server.setToday(.manyOrders)
+        app.launchEnvironment = [
+            "LISTORA_RESET_LOCAL_DATA": "1",
+            "LISTORA_DEV_API_BASE_URL": server.baseURL,
+            "LISTORA_DEV_ACCESS_TOKEN": "stub-token",
+        ]
+        app.launchQuietly()
+
+        let first = app.buttons["today.order.\(StubAPIServer.orderSaleID(1)).pack"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "no orders")
+        XCTAssertTrue(app.staticTexts["31 things need you"].exists)
+        XCTAssertEqual(first.label, "Pack: Vintage denim jacket 1")
+        keepScreenshot("Thirty orders")
+        try app.performAccessibilityAudit(for: [
+            .dynamicType,
+            .hitRegion,
+            .elementDetection,
+            .sufficientElementDescription,
+        ])
+
+        let last = app.buttons["today.order.\(StubAPIServer.orderSaleID(30)).pack"]
+        for _ in 0 ..< 14 where !last.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(last.isHittable, "the last order is out of reach")
+        let retry = app.buttons["today.issue.issue:\(StubAPIServer.issueOperationID).action"]
+        for _ in 0 ..< 3 where !retry.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(retry.isHittable, "no Retry on the issue")
+        XCTAssertEqual(retry.label, "Retry")
+        keepScreenshot("Marketplace issue")
+    }
+
     /// The morning summary setting saves the seller's time with this device's time zone.
     func testTheMorningSummarySettingSavesWithTheDeviceTimeZone() throws {
         let server = try StubAPIServer()

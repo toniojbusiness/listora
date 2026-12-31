@@ -77,7 +77,7 @@ test('an order shows only what packing needs, and one press each packs it, ships
   expect(screen.getByRole('heading', { name: 'To Pack (2)' })).toBeDefined();
   const [row] = within(toPack).getAllByRole('listitem') as [HTMLElement];
   expect(row.textContent).toBe(
-    'Denim jacket · MJR001 · Bin B-12Depop · Sold Dec 12 · $45.00To packPackAlready Shipped',
+    'Denim jacket\u00a0·\u00a0MJR001 · Bin B-12Depop · Sold Dec 12 · $45.00To packPackAlready Shipped',
   );
   expect(within(row).getByRole('link').getAttribute('href')).toBe('/sales/sale-1');
 

@@ -31,7 +31,8 @@ struct TodayOrderContent: Equatable, Identifiable {
         let isBundle = names.count > 1
         name = isBundle ? "\(first) + \(names.count - 1) more" : first
         let size = isBundle ? nil : order.items.first?.sizeLabel
-        title = size.map { "\(first) · \($0)" } ?? name
+        // The size stays with the last word, so a line never starts with it.
+        title = size.map { "\(first)\u{a0}·\u{a0}\($0)" } ?? name
         findIt = order.items.map { item in
             let code = item.clientCode ?? item.sku
             let place = item.location.map { "\(code) · Bin \($0.code)" } ?? code

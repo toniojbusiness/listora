@@ -221,7 +221,7 @@ struct SaleDetailView: View {
     private func stepButton(_ step: SaleStep, of sale: Sale) -> some View {
         switch step {
         case let .order(step):
-            Button(Self.title(of: step), systemImage: Self.systemImage(of: step)) {
+            Button(step.saleTitle, systemImage: step.saleImage) {
                 Task {
                     await model.take(step)
                     await package?.load()
@@ -235,23 +235,6 @@ struct SaleDetailView: View {
                 .accessibilityIdentifier("sale.action.scan")
         case let .sale(action):
             actionButton(action)
-        }
-    }
-
-    /// An undo says of what, since the two are on one screen in turn.
-    private static func title(of step: OrderStep) -> String {
-        switch step {
-        case .pack, .ship: step.title
-        case .undoPack: "Undo packed"
-        case .undoShip: "Undo shipped"
-        }
-    }
-
-    private static func systemImage(of step: OrderStep) -> String {
-        switch step {
-        case .pack: "shippingbox"
-        case .ship: "checkmark"
-        case .undoPack, .undoShip: "arrow.uturn.backward"
         }
     }
 
@@ -287,6 +270,25 @@ struct SaleDetailView: View {
         case .recordReturn:
             Button("Record return", systemImage: "arrow.uturn.backward") { confirming = .recordReturn }
                 .accessibilityIdentifier("sale.action.recordReturn")
+        }
+    }
+}
+
+extension OrderStep {
+    /// The step's button on the sale's screen, where an undo says of what.
+    fileprivate var saleTitle: String {
+        switch self {
+        case .pack, .ship: title
+        case .undoPack: "Undo packed"
+        case .undoShip: "Undo shipped"
+        }
+    }
+
+    fileprivate var saleImage: String {
+        switch self {
+        case .pack: "shippingbox"
+        case .ship: "checkmark"
+        case .undoPack, .undoShip: "arrow.uturn.backward"
         }
     }
 }

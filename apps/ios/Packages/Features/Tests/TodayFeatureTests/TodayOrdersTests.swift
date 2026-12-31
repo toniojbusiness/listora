@@ -74,7 +74,7 @@ struct TodayOrdersTests {
     func `a row shows what it is, where to find it, where and when it sold, and its steps`() throws {
         let sent = try decode(Components.Schemas.TodayOrder.self, order("sale-1"))
         let content = TodayOrderContent(sent, now: now, calendar: utc)
-        #expect(content.title == "Denim jacket · M")
+        #expect(content.title == "Denim jacket\u{a0}·\u{a0}M")
         #expect(content.findIt == ["JR044 · Bin B-12"])
         #expect(content.sold == "Depop · Sold Dec 8 · $45")
         #expect(content.status.label == "To pack")
