@@ -159,6 +159,14 @@ struct StickerBulkSaveSheet: View {
                     tone: isWhole ? .success : .actionNeeded,
                     identifier: "stickers.bulk.summary",
                 )
+                if model.isPrinted {
+                    Banner(
+                        "Sent to the printer",
+                        message: nil,
+                        tone: .success,
+                        identifier: "stickers.bulk.printed",
+                    )
+                }
                 if model.notReached > 0 {
                     note(
                         "\(StickerBatchSummary.stickers(model.notReached)) "
@@ -194,6 +202,12 @@ struct StickerBulkSaveSheet: View {
                 ) { model.start() }
                     .buttonStyle(.listoraSecondary)
                     .accessibilityIdentifier("stickers.bulk.retry")
+            }
+            if model.combined != nil {
+                Button("Print", systemImage: "printer") { Task { await model.printCombined() } }
+                    .buttonStyle(.listoraSecondary)
+                    .disabled(model.isPrinting || !Printer.isAvailable)
+                    .accessibilityIdentifier("stickers.bulk.print")
             }
             if model.combined != nil || !model.saved.isEmpty {
                 Button("Show in Files", systemImage: "arrow.up.forward.app") { saving.showFolder() }

@@ -70,15 +70,24 @@ export function itemsOf(parts: readonly ItemsPart[]): ItemSummary[] {
   return parts.flatMap((part) => part.data.filter((item) => holder.get(item.id) === part));
 }
 
+/** Every item's card or row in `results`, by the item's id, and where it is in the window. */
+export function* itemLinks(
+  results: HTMLElement,
+): Generator<{ readonly id: string; readonly box: DOMRect }> {
+  for (const link of results.querySelectorAll<HTMLAnchorElement>('a[href^="/items/"]')) {
+    yield {
+      id: decodeURIComponent(link.getAttribute('href')?.slice('/items/'.length) ?? ''),
+      box: (link.closest('[role="listitem"], li') ?? link).getBoundingClientRect(),
+    };
+  }
+}
+
 /** The ids of the items whose card or row is in the window now. */
 function itemsOnScreen(results: HTMLElement | null): Set<string> {
   const ids = new Set<string>();
   if (results === null) return ids;
-  for (const link of results.querySelectorAll<HTMLAnchorElement>('a[href^="/items/"]')) {
-    const box = (link.closest('[role="listitem"], li') ?? link).getBoundingClientRect();
-    if (box.height > 0 && box.bottom > 0 && box.top < window.innerHeight) {
-      ids.add(decodeURIComponent(link.getAttribute('href')?.slice('/items/'.length) ?? ''));
-    }
+  for (const { id, box } of itemLinks(results)) {
+    if (box.height > 0 && box.bottom > 0 && box.top < window.innerHeight) ids.add(id);
   }
   return ids;
 }

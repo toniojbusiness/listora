@@ -116,7 +116,7 @@ public struct AppDependencies {
             apiClient: apiClient, accessTokens: accessTokens, listingCopy: listingCopy,
             saleScreens: Self.saleScreens(sales),
             taskDestination: tasks.taskScreen(itemID:operationID:onFinished:),
-            onSignIn: showSignIn, phoneWork: phone.runner,
+            onSignIn: showSignIn, phoneWork: phone.runner, defaults: defaults,
         )
         Self.wire(inventory, review, phone, packCheck)
         features = Self.makeFeatures(apiClient, inventory, tasks)

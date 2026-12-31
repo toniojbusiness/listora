@@ -29,6 +29,8 @@ public final class PackCheckEnvironment {
     /// Saving an item's sticker as a file, from a list (docs/features/pack-check.md, "Saving a
     /// sticker as a file").
     public let stickerSaving: StickerSaveModel
+    /// The label size every sticker is made in, one for the account.
+    public let stickerSize: StickerSizeModel
     /// An item's own screen (Inventory's), by the item's id: what Pull items opens for the item a
     /// scan named or a row of its lists. Until the app sets it, they open nothing.
     public var itemScreen: (@MainActor (_ itemID: String) -> AnyView)?
@@ -60,6 +62,7 @@ public final class PackCheckEnvironment {
                 : SessionLabelFiles(sessions: sessions, allowsLocalHTTP: allowsLocalHTTP),
             printer: scriptedPrinting ? ScriptedPrinter() : AirPrinter(),
             defaults: defaults,
+            stickerSizes: APIStickerSizeService(client: apiClient.client),
             folderPicker: scriptedPrinting ? .scripted(StickerSaveModel.scriptedFolder) : .system,
         )
     }
@@ -74,6 +77,7 @@ public final class PackCheckEnvironment {
         labelFiles: any LabelFileSource = ScriptedLabelFiles(),
         printer: any LabelPrinter = ScriptedPrinter(),
         defaults: UserDefaults = .standard,
+        stickerSizes: any StickerSizeService = UnavailableStickerSizes(),
         folderPicker: StickerSaveModel.FolderPicker = .system,
     ) {
         self.service = service
@@ -86,9 +90,12 @@ public final class PackCheckEnvironment {
         self.printer = printer
         self.defaults = defaults
         settings = PackCheckSettingsModel(service: service, defaults: defaults, onEnabled: runPhoneWork)
+        let size = StickerSizeModel(service: stickerSizes, defaults: defaults)
+        stickerSize = size
         stickerSaving = StickerSaveModel(
             folder: BookmarkedStickerFolder(defaults: defaults),
-            defaults: defaults,
+            size: size,
+            printer: printer,
             picker: folderPicker,
         )
     }
@@ -119,7 +126,7 @@ public final class PackCheckEnvironment {
 
     /// Printing an item's sticker (the item screen, and after listing).
     public func stickerScreen(_ request: StickerRequest) -> some View {
-        StickerPrintView(stickers: [request])
+        StickerPrintView(stickers: [request], size: stickerSize)
     }
 
     /// Settings > Stickers: the label size, and the folder saved stickers go to.
@@ -192,6 +199,7 @@ public final class PackCheckEnvironment {
         PackCheckExplainer.resetLocalData(defaults: defaults)
         defaults.removeObject(forKey: StickerLookupModel.explainedKey)
         StickerSaveModel.resetLocalData(defaults: defaults)
+        StickerSizeModel.resetLocalData(defaults: defaults)
     }
 }
 

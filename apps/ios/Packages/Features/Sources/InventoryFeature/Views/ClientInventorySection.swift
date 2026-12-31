@@ -40,6 +40,9 @@ struct ClientInventorySection: View {
                     posting = environment.makeClientPosting(client: client)
                 }
             }
+            if environment.offersStickerSaving, !model.items.isEmpty {
+                SaveClientStickersButton(environment: environment, scope: scope)
+            }
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,9 +68,16 @@ struct ClientInventorySection: View {
         .accessibilityIdentifier("clientInventory")
     }
 
+    /// How many items there are ("50 of 120 items" while there are more to scroll to), and when
+    /// they were read, for a saved copy.
+    private var subtitle: String? {
+        let words = [model.countLabel, model.savedCopy?.lastUpdated()].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
-            SectionHeader("Items", subtitle: model.savedCopy?.lastUpdated())
+            SectionHeader("Items", subtitle: subtitle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !model.items.isEmpty {
                 Button {
@@ -368,10 +378,8 @@ struct ClientItemRow: View {
     }
 
     private var standing: String {
-        if item.isSold {
-            return "Sold"
-        }
-        return item.standingLabel
+        // "Sold Dec 7", as on the item's card.
+        item.isSold ? item.soldLabel() : item.standingLabel
     }
 }
 

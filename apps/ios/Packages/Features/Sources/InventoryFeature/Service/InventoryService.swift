@@ -123,6 +123,20 @@ extension InventoryService {
     func items(_ query: InventoryQuery, cursor: String?) async throws(APIFailure) -> ItemPage {
         try await items(query, page: ItemPageRequest(cursor: cursor))
     }
+
+    /// Every item of `query`, page after page, each once.
+    func everyItem(_ query: InventoryQuery) async throws(APIFailure) -> [ItemSummary] {
+        var read: [ItemSummary] = []
+        var seen: Set<String> = []
+        var cursor: String?
+        repeat {
+            let page = try await items(query, cursor: cursor)
+            read += page.items.filter { seen.insert($0.id).inserted }
+            // A cursor answered twice would never end; the server never does, so stop if it did.
+            cursor = page.nextCursor == cursor ? nil : page.nextCursor
+        } while cursor != nil
+        return read
+    }
 }
 
 /// A listing action the server queues as an operation.

@@ -116,3 +116,44 @@ extension InventoryEnvironment {
         stickerSaving != nil
     }
 }
+
+/// "Save stickers for what's for sale", on a client's page and on My own: every item there that is
+/// still for sale, however many pages of them there are, handed to Save stickers, which asks
+/// whether to save a file for each or one PDF. The items are read, never written.
+struct SaveClientStickersButton: View {
+    let environment: InventoryEnvironment
+    let scope: ClientScope
+    @State private var isReading = false
+    @State private var note: String?
+
+    var body: some View {
+        Button("Save stickers for what's for sale", systemImage: "square.and.arrow.down") {
+            guard !isReading else { return }
+            isReading = true
+            Task {
+                await open()
+                isReading = false
+            }
+        }
+        .buttonStyle(.listora(.secondary, size: .compact))
+        .disabled(isReading)
+        .accessibilityIdentifier("clientInventory.saveStickers")
+        if let note {
+            Text(note)
+                .font(Typography.footnote)
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("clientInventory.saveStickers.note")
+        }
+    }
+
+    private func open() async {
+        do {
+            let stickers = try await environment.stickersForSale(in: scope)
+            note = stickers.isEmpty ? "Nothing here is for sale now, so there are no stickers to save." : nil
+            environment.stickerSaving?.saveAll(stickers)
+        } catch {
+            note = "The items could not be read. \(error.message)"
+        }
+    }
+}

@@ -65,6 +65,8 @@ final class InventoryLongListUITests: XCTestCase {
         try require(count.waitForExistence(timeout: 20), "the list does not say how many items there are")
         let far = row(skus[69])
         try require(app.scroll(to: far, swipes: 60), "item 70 never came on screen")
+        let place = settledFrame(of: far)
+        keepScreenshot("Before more items arrive")
 
         // Five more arrive (as an import brings them); she looks at Today and comes back.
         let added = try await stack.seedLongInventory(count: 5)
@@ -73,6 +75,9 @@ final class InventoryLongListUITests: XCTestCase {
         try require(waitForTotal(in: count, 125), "the count reads \(count.label), not 125 in all")
         try require(far.waitForExistence(timeout: 10), "item 70 is gone: the list started over")
         XCTAssertGreaterThanOrEqual(loaded(in: count), 70, "rows were dropped: \(count.label)")
+        // Five new rows above her, and what she is looking at has not moved.
+        try require(waitForFrame(of: far, place), "item 70 moved from \(place) to \(far.frame)")
+        keepScreenshot("After five more arrived")
 
         // The same after the app was in the background.
         _ = try await stack.seedLongInventory(count: 3)
@@ -80,11 +85,54 @@ final class InventoryLongListUITests: XCTestCase {
         app.activate()
         try require(waitForTotal(in: count, 128), "the count reads \(count.label), not 128 in all")
         try require(far.waitForExistence(timeout: 10), "item 70 is gone after the background")
+        try require(waitForFrame(of: far, place), "item 70 moved from \(place) to \(far.frame) after the background")
         keepScreenshot("After the background")
 
         // And the new ones are at the top of the list.
         let newest = row(added[0])
         try require(app.scroll(to: newest, down: true, swipes: 60), "the items added meanwhile are not in the list")
+    }
+
+    func testHerFilterSearchAndPlaceComeBackAfterTheSystemEndedTheApp() async throws {
+        let stack = try await E2EStack.fromEnvironment().freshAccount()
+        let skus = try await stack.seedLongInventory(count: 160)
+        launch(signedInTo: stack)
+        let count = app.staticTexts["inventory.count"]
+        try require(count.waitForExistence(timeout: 20), "the list does not say how many items there are")
+        app.buttons["inventory.filter.ready"].tap()
+        try require(waitForTotal(in: count, 53), "the count reads \(count.label) under Ready to list")
+        // Every third is ready to list, from the second newest on: the 35th of them.
+        let ready = skus[1 + 3 * 34]
+        let far = row(ready)
+        try require(app.scroll(to: far, swipes: 60), "\(ready) never came on screen")
+        let place = settledFrame(of: far)
+        keepScreenshot("Before the app was ended")
+
+        // In the background the system ends it; the next start keeps what the device holds.
+        XCUIDevice.shared.press(.home)
+        _ = app.wait(for: .runningBackground, timeout: 10)
+        app.terminate()
+        // Three more came meanwhile, one of them ready to list, above where she was.
+        _ = try await stack.seedLongInventory(count: 3)
+        app.launchEnvironment["LISTORA_RESET_LOCAL_DATA"] = nil
+        app.launch()
+        app.areaButton("Inventory").tap()
+        try require(far.waitForExistence(timeout: 20), "she is not where she was")
+        try require(waitForFrame(of: far, place), "\(ready) moved from \(place) to \(far.frame)")
+        XCTAssertTrue(app.buttons["inventory.filter.ready"].isSelected, "the filter was dropped")
+        keepScreenshot("After the app started again")
+
+        // A search comes back as well.
+        app.searchFields.firstMatch.tap()
+        app.searchFields.firstMatch.typeText("coat")
+        _ = count.waitForExistence(timeout: 10)
+        try await Task.sleep(for: .seconds(1))
+        app.terminate()
+        app.launch()
+        app.areaButton("Inventory").tap()
+        let search = app.searchFields.firstMatch
+        try require(search.waitForExistence(timeout: 20), "no search field")
+        XCTAssertEqual(search.value as? String, "coat")
     }
 
     /// A measurement, not a check: run by hand with `TEST_RUNNER_LISTORA_MEASURE_LONG_LIST=600`
@@ -158,6 +206,20 @@ final class InventoryLongListUITests: XCTestCase {
         let inventory = app.areaButton("Inventory")
         XCTAssertTrue(inventory.waitForExistence(timeout: 15))
         inventory.tap()
+    }
+
+    /// Where `element` is once the list has stopped moving.
+    private func settledFrame(of element: XCUIElement) -> CGRect {
+        var last = element.frame
+        for _ in 0 ..< 25 {
+            usleep(200_000)
+            let now = element.frame
+            if now == last {
+                break
+            }
+            last = now
+        }
+        return last
     }
 
     private func row(_ sku: String) -> XCUIElement {

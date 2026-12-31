@@ -43,21 +43,68 @@ private struct ReadsAgain: ViewModifier {
 }
 
 extension View {
-    /// Shows the scrolled list from its top each time it starts over from a first page (another
-    /// search, filter, or order), wherever she had scrolled to in the list before it.
-    func showsFromTop(whenStartingOver model: InventoryListModel) -> some View {
-        modifier(ShowsFromTop(model: model))
+    /// Keeps the scrolled list where the list's model asks (``InventoryScroll``): at the top when
+    /// it starts over (another search, filter, or order), where she was when the app starts
+    /// again, and where it is when rows are added or removed above it.
+    func keepsPlace(in model: InventoryListModel) -> some View {
+        modifier(KeepsPlace(model: model))
+    }
+
+    /// Tells the list where this row of `itemID` is on screen.
+    func reportsPlace(in model: InventoryListModel, itemID: String) -> some View {
+        onGeometryChange(for: InventoryScroll.Span.self) { proxy in
+            let frame = proxy.frame(in: .scrollView(axis: .vertical))
+            return InventoryScroll.Span(top: frame.minY, height: frame.height)
+        } action: { span in
+            model.scroll.rowMoved(itemID, to: span)
+        }
     }
 }
 
-private struct ShowsFromTop: ViewModifier {
+private struct KeepsPlace: ViewModifier {
     let model: InventoryListModel
-    @State private var position = ScrollPosition(edge: .top)
+    @State private var position = ScrollPosition(idType: String.self, edge: .top)
+    /// How much of the list shows between the bars, in points.
+    @State private var visibleHeight: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
-            .onChange(of: model.listStarts) { position.scrollTo(edge: .top) }
+            .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
+            } action: { _, height in
+                visibleHeight = height
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top <= 1
+            } action: { _, isAtTop in
+                model.scroll.isAtTop = isAtTop
+            }
+            .onScrollPhaseChange { _, phase in
+                if phase == .idle {
+                    model.stoppedScrolling()
+                } else {
+                    model.scroll.startedScrolling()
+                }
+            }
+            .onChange(of: model.scroll.request, initial: true) { _, request in
+                show(request?.target)
+            }
+    }
+
+    private func show(_ target: InventoryScroll.Target?) {
+        switch target {
+        case nil: break
+        case .top: position.scrollTo(edge: .top)
+        case let .row(row): position.scrollTo(id: row.itemID, anchor: anchor(for: row.span))
+        }
+    }
+
+    /// The point of the row and of the screen that meet when the row stands where `span` says.
+    private func anchor(for span: InventoryScroll.Span) -> UnitPoint {
+        let room = visibleHeight - span.height
+        guard abs(room) > 1 else { return .top }
+        return UnitPoint(x: 0, y: span.top / room)
     }
 }
 

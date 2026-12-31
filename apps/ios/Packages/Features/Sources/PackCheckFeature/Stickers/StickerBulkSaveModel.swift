@@ -44,6 +44,8 @@ final class StickerBulkSaveModel: Identifiable {
         /// `Listora Stickers/42 stickers - JR, TW - 2026-12-22.pdf`.
         let path: String
         let url: URL
+        /// What was written, to print it from here.
+        let pdf: Data
     }
 
     /// The stickers asked for, in the order they were chosen.
@@ -61,6 +63,9 @@ final class StickerBulkSaveModel: Identifiable {
     private(set) var combined: Combined?
     /// The stickers the last run could not save, each with why.
     private(set) var failures: [Failure] = []
+    /// The one PDF went to the printer.
+    private(set) var isPrinted = false
+    private(set) var isPrinting = false
     /// She stopped the run before it was through.
     private(set) var wasStopped = false
 
@@ -144,6 +149,7 @@ final class StickerBulkSaveModel: Identifiable {
         done = 0
         inRun = sources.count
         failures = []
+        isPrinted = false
         wasStopped = false
         task = Task { [weak self] in
             switch self?.kind {
@@ -160,6 +166,14 @@ final class StickerBulkSaveModel: Identifiable {
         guard phase == .running else { return }
         wasStopped = true
         task?.cancel()
+    }
+
+    /// Prints the one PDF through the system's print sheet: the file just saved, as it is.
+    func printCombined() async {
+        guard let combined, !isPrinting else { return }
+        isPrinting = true
+        isPrinted = await saving.printer.print(combined.pdf, jobName: combined.url.lastPathComponent)
+        isPrinting = false
     }
 
     /// Waits for the run to end (tests).
@@ -271,6 +285,7 @@ final class StickerBulkSaveModel: Identifiable {
                 count: ordered.count,
                 path: "\(StickerFilePlace.rootFolder)/\(url.lastPathComponent)",
                 url: url,
+                pdf: pdf,
             )
             phase = .finished
         } catch {

@@ -42,7 +42,9 @@ struct OrderPrintActions: View {
                 .accessibilityIdentifier("pack.openLabel.\(key)")
             }
         }
-        .sheet(item: $printingStickers) { batch in StickerPrintView(stickers: batch.stickers) }
+        .sheet(item: $printingStickers) { batch in
+            StickerPrintView(stickers: batch.stickers, size: environment.stickerSize)
+        }
         .sheet(item: $printingLabel) { print in LabelPrintView(model: print) }
     }
 

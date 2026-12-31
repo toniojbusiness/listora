@@ -37,6 +37,19 @@ extension SelectionBar {
 }
 
 extension InventoryEnvironment {
+    /// The stickers of a client page's items that are still for sale (a draft, ready, or listed, and
+    /// not given back), every page of them, in the page's order: what sold or went back needs none.
+    func stickersForSale(in scope: ClientScope) async throws(APIFailure) -> [StickerSource] {
+        let query = InventoryQuery(owner: InventoryOwner(scope), sort: scope.itemSort)
+        let items: [ItemSummary]
+        do throws(APIFailure) {
+            items = try await OfflineRead.saved { [service] in try await service.everyItem(query) }.value
+        } catch {
+            throw error
+        }
+        return items.filter(\.isForSale).map { stickerSource(for: $0) }
+    }
+
     /// A list's item as a sticker to save. A list does not hold the item's bin, which the sticker
     /// prints, so the item is read when the sticker is made (from this device's saved copy with
     /// no connection, as the item's screen reads it): the sticker is then exactly the one the

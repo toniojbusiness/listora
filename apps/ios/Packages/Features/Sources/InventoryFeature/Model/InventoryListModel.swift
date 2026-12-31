@@ -35,6 +35,10 @@ final class InventoryListModel {
             if query.sort != oldValue.sort, scope == nil {
                 defaults.set(query.sort.rawValue, forKey: ItemSort.storageKey)
             }
+            if !InventoryPlace.isSameList(query, oldValue) {
+                kept = nil
+                keepPlace(atTop: true)
+            }
         }
     }
 
@@ -48,9 +52,8 @@ final class InventoryListModel {
     private(set) var items: [ItemSummary] = []
     /// Whether the list goes on past what is loaded.
     private(set) var hasMore = false
-    /// Counts up each time the list starts over from a first page (the first load, another
-    /// search, filter, or order): the screen then shows it from its top.
-    private(set) var listStarts = 0
+    /// Where the rows are on screen, so that what she is looking at stays put.
+    let scroll = InventoryScroll()
     /// How many items the filters and the search leave in all, as the server last said; nil
     /// until it has (a copy saved before it did has none).
     private(set) var total: Int?
@@ -61,9 +64,9 @@ final class InventoryListModel {
     /// Every brand seen in the list, for the brand filter.
     private(set) var brands: [String] = []
     /// Select mode: taps choose items for a change to all of them at once.
-    private(set) var isSelecting = false
+    var isSelecting = false
     /// The chosen items' ids.
-    private(set) var selection: Set<String> = []
+    var selection: Set<String> = []
 
     /// The list as it was read. The screen follows ``items`` and ``hasMore``, which change
     /// only when what they show does (``publish()``).
@@ -81,13 +84,22 @@ final class InventoryListModel {
     private let isSignedIn: @MainActor () -> Bool
     private let defaults: UserDefaults
     private let now: @MainActor () -> Date
+    /// Whether her search, filters, and place are kept for the next launch.
+    @ObservationIgnored private var keepsPlace = false
+    /// What was kept, until the list it is of has loaded.
+    @ObservationIgnored private var kept: InventoryPlace?
+    /// A list that waits to be shown until she stops scrolling (``InventoryScroll/Change/waits``).
+    @ObservationIgnored private var isWaitingToShow = false
 
-    /// `scope` holds the list to one scope's items, in that scope's order (a client's page).
+    /// `keepsPlace` starts the list with the search, the filters, and the place that were kept on
+    /// the device, and keeps them there from then on (the Inventory tab). `scope` holds the list to one scope's items,
+    /// in that scope's order (a client's page).
     init(
         service: any InventoryService,
         isSignedIn: @escaping @MainActor () -> Bool = { true },
         defaults: UserDefaults = .standard,
         scope: ClientScope? = nil,
+        keepsPlace: Bool = false,
         now: @escaping @MainActor () -> Date = { Date() },
     ) {
         self.service = service
@@ -99,27 +111,16 @@ final class InventoryListModel {
             query.owner = InventoryOwner(scope)
             query.sort = scope.itemSort
         } else {
-            query.sort = defaults.string(forKey: ItemSort.storageKey).flatMap(ItemSort.init(rawValue:)) ?? .standard
+            let sort = ItemSort.chosen(in: defaults)
+            query.sort = sort
+            if keepsPlace, let place = InventoryPlace.load(from: defaults) {
+                query = place.query
+                query.sort = sort
+                kept = place
+            }
         }
-    }
-
-    /// A filter or search narrows the list (the order is not a filter).
-    var isFiltered: Bool {
-        query != query.unfiltered
-    }
-
-    /// A search, marketplace, brand, or owner narrows the list (shown as chips with Clear).
-    var hasMenuFilters: Bool {
-        !query.search.isEmpty || query.marketplace != nil || query.brand != nil || query.owner != nil
-    }
-
-    /// "120 of 456 items" while there are more to scroll to, "456 items" once they are all
-    /// loaded; nil with nothing to count, or while the server has not said how many there are.
-    var countLabel: String? {
-        guard !items.isEmpty else { return nil }
-        guard hasMore else { return items.count == 1 ? "1 item" : "\(items.count) items" }
-        // A total read before the rows under it were is never less than what is loaded.
-        return total.map { "\(items.count) of \(max($0, items.count)) items" }
+        // Last: what was kept is not written over by reading it.
+        self.keepsPlace = keepsPlace && scope == nil
     }
 
     /// Reads the list for the current query. The first time, and after the query changed, that
@@ -167,6 +168,19 @@ final class InventoryListModel {
 
     func rowDisappeared(_ itemID: String) {
         onScreen.remove(itemID)
+        scroll.rowDisappeared(itemID)
+    }
+
+    /// She stopped scrolling: a list that waited is shown, and where she is now is kept.
+    func stoppedScrolling() {
+        scroll.stoppedScrolling()
+        if isWaitingToShow {
+            publish()
+        }
+        if let first = items.first?.id, onScreen.contains(first) {
+            scroll.closeGaps()
+        }
+        keepPlace()
     }
 
     /// The next page, and the one after while a row on screen is still among the last loaded
@@ -178,11 +192,6 @@ final class InventoryListModel {
         repeat {
             guard await readNextPart() else { return }
         } while onScreen.contains(where: isNearEnd)
-    }
-
-    /// Every filter and the search, keeping the order.
-    func clearFilters() {
-        query = query.unfiltered
     }
 
     /// Reads the clients the filter menu offers, each time the list appears. A failed read keeps
@@ -197,42 +206,13 @@ final class InventoryListModel {
         if let chosen = query.owner?.client, let current = read.first(where: { $0.id == chosen.id }),
            current != chosen
         {
+            // The same client's items: the list and her place in it stay.
+            let isLoaded = loadedQuery == query
             query.owner = .client(current)
+            if isLoaded {
+                loadedQuery = query
+            }
         }
-    }
-
-    /// The chosen items, in the list's order.
-    var selectedItems: [ItemSummary] {
-        items.filter { selection.contains($0.id) }
-    }
-
-    var allSelected: Bool {
-        !items.isEmpty && items.allSatisfy { selection.contains($0.id) }
-    }
-
-    /// Not from a saved copy: every change to the chosen items needs the server.
-    func startSelecting(with itemID: String? = nil) {
-        guard savedCopy == nil else { return }
-        isSelecting = true
-        selection = itemID.map { [$0] } ?? []
-    }
-
-    func stopSelecting() {
-        isSelecting = false
-        selection = []
-    }
-
-    func toggle(_ itemID: String) {
-        if selection.contains(itemID) {
-            selection.remove(itemID)
-        } else {
-            selection.insert(itemID)
-        }
-    }
-
-    /// Every item loaded so far, or none once they all are.
-    func toggleAll() {
-        selection = allSelected ? [] : Set(items.map(\.id))
     }
 }
 
@@ -253,6 +233,7 @@ extension InventoryListModel {
     /// The first page for the current query, in place of everything loaded.
     private func loadFirst() async {
         let query = query
+        let wanted = kept.flatMap { InventoryPlace.isSameList($0.query, query) ? $0.row : nil }
         if items.isEmpty {
             phase = .loading
         }
@@ -260,18 +241,36 @@ extension InventoryListModel {
             let read = try await OfflineRead.saved {
                 try await service.items(query, page: ItemPageRequest(includesTotal: true))
             }
+            var first = ItemListParts()
+            first.start(with: read.value, revision: revision, at: read.savedAt ?? now())
+            if let wanted {
+                await readDown(to: wanted, in: &first, for: query)
+            }
             guard query == self.query else { return }
             epoch += 1
             savedCopy = SavedCopy(savedAt: read.savedAt)
-            list.start(with: read.value, revision: revision, at: read.savedAt ?? now())
+            list = first
             loadedQuery = query
+            kept = nil
             total = read.value.total
+            scroll.start(at: wanted.flatMap { first.row(at: $0) })
             publish()
-            listStarts += 1
             phase = .loaded
+            keepPlace()
         } catch {
             guard query == self.query else { return }
             phase = error.isUnauthenticated ? .signedOut : .failed(message: error.message)
+        }
+    }
+
+    /// Reads on until the item she was at is there, or, when it is gone, a page past where it was.
+    /// A page that cannot be read ends it: she is then put as near as what was read allows.
+    private func readDown(to row: InventoryPlace.Row, in list: inout ItemListParts, for query: InventoryQuery) async {
+        while list.places[row.itemID] == nil, list.items.count < row.index + ItemPageRequest.largestPage,
+              query == self.query, let cursor = list.nextCursor,
+              let read = try? await OfflineRead.saved({ try await service.items(query, cursor: cursor) })
+        {
+            list.append(read.value, after: cursor, revision: revision, at: read.savedAt ?? now())
         }
     }
 
@@ -334,7 +333,10 @@ extension InventoryListModel {
         }
         list.replace(index, with: rows, until: until, revision: revision, at: now())
         if index == 0 {
-            savedCopy = nil
+            if savedCopy != nil {
+                scroll.willChangeAbove(items)
+                savedCopy = nil
+            }
             total = counted ?? total
         }
         publish()
@@ -347,13 +349,17 @@ extension InventoryListModel {
             clear()
             phase = .signedOut
         } else if index == 0, error == .networkUnavailable, savedCopy == nil {
+            scroll.willChangeAbove(items)
             savedCopy = SavedCopy(savedAt: list.oldestRead)
         }
     }
 
-    /// Shows what was read: the screen is told only of what changed.
+    /// Shows what was read: the screen is told only of what changed, and what she is looking at
+    /// stays where it is. A change above it waits while she scrolls.
     private func publish() {
         if items != list.items {
+            isWaitingToShow = scroll.willShow(list.items, insteadOf: items) == .waits
+            guard !isWaitingToShow else { return }
             items = list.items
         }
         if hasMore != (list.nextCursor != nil) {
@@ -367,19 +373,27 @@ extension InventoryListModel {
         onScreen.formIntersection(list.places.keys)
     }
 
+    /// Keeps the search, the filters, and where she is, for after the system ended the app.
+    private func keepPlace(atTop: Bool = false) {
+        guard keepsPlace else { return }
+        var place = InventoryPlace(query: query)
+        if !atTop, !scroll.isAtTop, let row = scroll.topRow(in: items, from: items),
+           let index = list.places[row.itemID]?.row
+        {
+            place.row = .init(itemID: row.itemID, index: index, top: row.span.top, height: row.span.height)
+        }
+        place.save(to: defaults)
+    }
+
     private func isNearEnd(_ itemID: String) -> Bool {
         guard let row = list.places[itemID]?.row else { return false }
         return row >= items.count - Self.loadAheadRows
     }
 
     private func remember(brandsOf items: [ItemSummary]) {
-        let seen = Set(brands.map { $0.lowercased() })
-        let new = items.compactMap(\.brand).filter { !$0.isEmpty && !seen.contains($0.lowercased()) }
-        guard !new.isEmpty else { return }
-        var unique: [String] = []
-        for brand in new where !unique.contains(where: { $0.lowercased() == brand.lowercased() }) {
-            unique.append(brand)
+        let read = Self.brands(brands, adding: items)
+        if read != brands {
+            brands = read
         }
-        brands = (brands + unique).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 }

@@ -61,6 +61,9 @@ public struct RootView: View {
         // The first-run guide follows the session from launch, so it shows after a sign-in only.
         .onChange(of: dependencies.signIn.isSignedIn, initial: true) { _, signedIn in
             dependencies.gettingStarted.signedInChanged(signedIn)
+            if !signedIn {
+                dependencies.inventory.signedOut()
+            }
         }
         .fullScreenCover(
             isPresented: Bindable(dependencies.gettingStarted).isPresented,
@@ -83,6 +86,7 @@ public struct RootView: View {
                 dependencies.settings.profile.signedOut()
                 dependencies.settings.invites.signedOut()
                 dependencies.sync.signedOut()
+                dependencies.packCheck.stickerSize.signedOut()
                 dependencies.business.signedOut()
             }
         }
@@ -161,6 +165,7 @@ public struct RootView: View {
                 Task { await dependencies.marketplaces.refreshAttention() }
                 Task { await dependencies.inventory.attention.refresh() }
                 Task { await dependencies.features.refresh() }
+                Task { await dependencies.packCheck.stickerSize.refresh() }
             } else if phase == .background {
                 PhoneBackgroundWork.schedule()
             }

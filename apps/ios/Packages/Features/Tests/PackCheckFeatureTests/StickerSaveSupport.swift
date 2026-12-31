@@ -164,9 +164,16 @@ extension StickerSaveFixture {
     func model(
         _ folder: any StickerFolder,
         picker: StickerSaveModel.FolderPicker = .system,
+        printer: any LabelPrinter = ScriptedPrinter(),
         opened: OpenedLinks = OpenedLinks(),
     ) -> StickerSaveModel {
-        StickerSaveModel(folder: folder, defaults: defaults, picker: picker, make: log.make) { link in
+        StickerSaveModel(
+            folder: folder,
+            size: StickerSizeModel(service: UnavailableStickerSizes(), defaults: defaults),
+            printer: printer,
+            picker: picker,
+            make: log.make,
+        ) { link in
             opened.links.append(link)
             return opened.opens
         }
