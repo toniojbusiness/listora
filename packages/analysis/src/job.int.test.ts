@@ -524,7 +524,7 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
     // even when its first writing is weak and is written once more.
     const first = answer();
     const [title = '', , ...facts] = first.variants.depop.description.split('\n\n');
-    const again = ['Okay, the fade on these. Blue denim, straight leg.', 'Wear them with a tee.'];
+    const newChat = ['Okay, the fade on these. Blue denim, straight leg.', 'Wear them with a tee.'];
     fixtures[hash] = {
       outputs: {
         ...analysisFixture({
@@ -537,7 +537,7 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
             },
           },
         }).outputs,
-        [LISTING_REWRITE_OUTPUT_NAME]: { paragraphs: again },
+        [LISTING_REWRITE_OUTPUT_NAME]: { paragraphs: newChat },
       },
     };
     const redo = await requestAnalysis(db, deps().jobs, {
@@ -552,12 +552,12 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
     expect(await runItemAnalysis(deps(), { accountId, analysisId: redo.row.id })).toBe('succeeded');
     const rewritten = analysisResultOf(await analysisRow(redo.row.id));
     expect(rewritten?.variants.find(({ marketplace }) => marketplace === 'depop')).toMatchObject({
-      description: [title, ...again, ...facts.slice(1)].join('\n\n'),
+      description: [title, ...newChat, ...facts.slice(1)].join('\n\n'),
       hashtags: ['levis', '501jeans', 'straightleg'],
     });
     expect(
       rewritten?.variants.find(({ marketplace }) => marketplace === 'poshmark')?.description,
-    ).toBe([...again, ...facts.slice(1), '#levis #501jeans #straightleg'].join('\n\n'));
+    ).toBe([...newChat, ...facts.slice(1), '#levis #501jeans #straightleg'].join('\n\n'));
     expect(provider.requests.map(({ output }) => output.name)).toEqual([
       'item_analysis',
       'listing_rewrite',

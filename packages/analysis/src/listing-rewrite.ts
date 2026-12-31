@@ -233,7 +233,6 @@ export async function rewriteWeakListing(
   ]);
   if (paragraphs === undefined) return { output, rewrite: 'not_better', costMicros };
 
-  let kept = false;
   const better = (draft: Draft): Listing => {
     // A seller's own layout is written for each site apart, so a rewrite of one site's paragraph
     // only takes the place of the same paragraph on another.
@@ -254,14 +253,18 @@ export async function rewriteWeakListing(
       description: ownLayout === undefined ? withoutKeywordsLine(rewritten, facts) : rewritten,
       hashtags: draft.listing.hashtags,
     });
-    if (!isBetter(candidate, draft, facts, ownLayout)) return draft.listing;
-    kept = true;
-    return candidate;
+    return isBetter(candidate, draft, facts, ownLayout) ? candidate : draft.listing;
   };
   const depop = better(drafts.depop);
   const poshmark = better(drafts.poshmark);
   const own = drafts.own === undefined ? undefined : better(drafts.own);
-  if (!kept) return { output, rewrite: 'not_better', costMicros };
+  if (
+    depop === drafts.depop.listing &&
+    poshmark === drafts.poshmark.listing &&
+    own === drafts.own?.listing
+  ) {
+    return { output, rewrite: 'not_better', costMicros };
+  }
   return {
     output: {
       ...output,
