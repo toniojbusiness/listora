@@ -1733,6 +1733,17 @@ export interface PackCheckSettingTable {
   updated_at: UpdatedAt;
 }
 
+/** The label sizes item stickers are made in; the ids are the iPad app's. */
+export type StickerFormat = 'roll225x125' | 'roll2125x1' | 'sheet30';
+
+/** The label size an account's stickers are made in, once chosen (docs/features/pack-check.md). */
+export interface StickerSettingTable {
+  account_id: string;
+  format: StickerFormat;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
 /** A sale's shipping label and buyer's first name, from its order page or the seller's scan. */
 export interface SaleLabelTable {
   account_id: string;
@@ -2108,6 +2119,7 @@ export interface Database {
   sale_email_inbox: SaleEmailInboxTable;
   item_batch: ItemBatchTable;
   pack_check_setting: PackCheckSettingTable;
+  sticker_setting: StickerSettingTable;
   sale_label: SaleLabelTable;
   sale_pack: SalePackTable;
   sale_item_pull: SaleItemPullTable;

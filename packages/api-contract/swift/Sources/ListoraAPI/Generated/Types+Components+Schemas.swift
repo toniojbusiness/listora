@@ -14828,6 +14828,118 @@ extension Components {
                 ])
             }
         }
+        /// The label size item stickers are made in, in the app and on the website.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StickerSettings`.
+        public struct StickerSettings: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StickerSettings/format`.
+            public var format: Components.Schemas.StickerFormat
+            /// Whether the seller chose it. False until then: `format` is the size a sticker is made in
+            /// meanwhile.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/StickerSettings/chosen`.
+            public var chosen: Swift.Bool
+            /// Creates a new `StickerSettings`.
+            ///
+            /// - Parameters:
+            ///   - format:
+            ///   - chosen: Whether the seller chose it. False until then: `format` is the size a sticker is made in
+            public init(
+                format: Components.Schemas.StickerFormat,
+                chosen: Swift.Bool
+            ) {
+                self.format = format
+                self.chosen = chosen
+            }
+            public enum CodingKeys: String, CodingKey {
+                case format
+                case chosen
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/StickerSettingsReplace`.
+        public struct StickerSettingsReplace: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StickerSettingsReplace/format`.
+            public var format: Components.Schemas.KnownStickerFormat
+            /// Creates a new `StickerSettingsReplace`.
+            ///
+            /// - Parameters:
+            ///   - format:
+            public init(format: Components.Schemas.KnownStickerFormat) {
+                self.format = format
+            }
+            public enum CodingKeys: String, CodingKey {
+                case format
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.format = try container.decode(
+                    Components.Schemas.KnownStickerFormat.self,
+                    forKey: .format
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "format"
+                ])
+            }
+        }
+        /// A `KnownStickerFormat`, or one added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StickerFormat`.
+        public struct StickerFormat: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StickerFormat/value1`.
+            public var value1: Components.Schemas.KnownStickerFormat?
+            /// - Remark: Generated from `#/components/schemas/StickerFormat/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `StickerFormat`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownStickerFormat? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// A label roll of 2.25 x 1.25 in, a label roll of 2.125 x 1 in, or a letter sheet of 30.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownStickerFormat`.
+        @frozen public enum KnownStickerFormat: String, Codable, Hashable, Sendable, CaseIterable {
+            case roll225x125 = "roll225x125"
+            case roll2125x1 = "roll2125x1"
+            case sheet30 = "sheet30"
+        }
         /// A `KnownLabelCarrier`, or one added after this client was built.
         ///
         /// - Remark: Generated from `#/components/schemas/LabelCarrier`.

@@ -1283,6 +1283,22 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `PUT /v1/pack-check/settings`.
     /// - Remark: Generated from `#/paths//v1/pack-check/settings/put(replacePackCheckSettings)`.
     func replacePackCheckSettings(_ input: Operations.ReplacePackCheckSettings.Input) async throws -> Operations.ReplacePackCheckSettings.Output
+    /// Get the sticker size
+    ///
+    /// The label size item stickers are printed and saved in, one per account, which the app and
+    /// the website both follow. It has nothing to do with whether Pack check is on.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/stickers`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/stickers/get(getStickerSettings)`.
+    func getStickerSettings(_ input: Operations.GetStickerSettings.Input) async throws -> Operations.GetStickerSettings.Output
+    /// Choose the sticker size
+    ///
+    /// Stickers are made in this size from then on. No item changes.
+    ///
+    /// - Remark: HTTP `PUT /v1/pack-check/stickers`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/stickers/put(replaceStickerSettings)`.
+    func replaceStickerSettings(_ input: Operations.ReplaceStickerSettings.Input) async throws -> Operations.ReplaceStickerSettings.Output
     /// List the orders to pack
     ///
     /// The to-ship list: one order per sale that still stands and is not shipped, newest first,
@@ -4527,6 +4543,32 @@ extension APIProtocol {
         body: Operations.ReplacePackCheckSettings.Input.Body
     ) async throws -> Operations.ReplacePackCheckSettings.Output {
         try await replacePackCheckSettings(Operations.ReplacePackCheckSettings.Input(
+            headers: headers,
+            body: body
+        ))
+    }
+    /// Get the sticker size
+    ///
+    /// The label size item stickers are printed and saved in, one per account, which the app and
+    /// the website both follow. It has nothing to do with whether Pack check is on.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/pack-check/stickers`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/stickers/get(getStickerSettings)`.
+    public func getStickerSettings(headers: Operations.GetStickerSettings.Input.Headers = .init()) async throws -> Operations.GetStickerSettings.Output {
+        try await getStickerSettings(Operations.GetStickerSettings.Input(headers: headers))
+    }
+    /// Choose the sticker size
+    ///
+    /// Stickers are made in this size from then on. No item changes.
+    ///
+    /// - Remark: HTTP `PUT /v1/pack-check/stickers`.
+    /// - Remark: Generated from `#/paths//v1/pack-check/stickers/put(replaceStickerSettings)`.
+    public func replaceStickerSettings(
+        headers: Operations.ReplaceStickerSettings.Input.Headers = .init(),
+        body: Operations.ReplaceStickerSettings.Input.Body
+    ) async throws -> Operations.ReplaceStickerSettings.Output {
+        try await replaceStickerSettings(Operations.ReplaceStickerSettings.Input(
             headers: headers,
             body: body
         ))

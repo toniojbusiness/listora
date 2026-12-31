@@ -3687,6 +3687,47 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         default:
           $ref: '#/components/responses/DefaultError'
+  /v1/pack-check/stickers:
+    get:
+      tags:
+        - pack-check
+      operationId: getStickerSettings
+      summary: Get the sticker size
+      description: |
+        The label size item stickers are printed and saved in, one per account, which the app and
+        the website both follow. It has nothing to do with whether Pack check is on.
+      responses:
+        '200':
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StickerSettings'
+        default:
+          $ref: '#/components/responses/DefaultError'
+    put:
+      tags:
+        - pack-check
+      operationId: replaceStickerSettings
+      summary: Choose the sticker size
+      description: Stickers are made in this size from then on. No item changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StickerSettingsReplace'
+      responses:
+        '200':
+          description: The saved setting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StickerSettings'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /v1/pack-check/orders:
     get:
       tags:
@@ -13625,6 +13666,42 @@ components:
       properties:
         enabled:
           type: boolean
+    StickerSettings:
+      type: object
+      description: The label size item stickers are made in, in the app and on the website.
+      required:
+        - format
+        - chosen
+      properties:
+        format:
+          $ref: '#/components/schemas/StickerFormat'
+        chosen:
+          type: boolean
+          description: |
+            Whether the seller chose it. False until then: `format` is the size a sticker is made in
+            meanwhile.
+    StickerSettingsReplace:
+      type: object
+      additionalProperties: false
+      required:
+        - format
+      properties:
+        format:
+          $ref: '#/components/schemas/KnownStickerFormat'
+    StickerFormat:
+      description: A `KnownStickerFormat`, or one added after this client was built.
+      anyOf:
+        - $ref: '#/components/schemas/KnownStickerFormat'
+        - type: string
+          maxLength: 64
+    KnownStickerFormat:
+      type: string
+      description: |
+        A label roll of 2.25 x 1.25 in, a label roll of 2.125 x 1 in, or a letter sheet of 30.
+      enum:
+        - roll225x125
+        - roll2125x1
+        - sheet30
     LabelCarrier:
       description: A `KnownLabelCarrier`, or one added after this client was built.
       anyOf:

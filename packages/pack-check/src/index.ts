@@ -87,6 +87,12 @@ export {
   savePackCheckSettings,
 } from './settings.ts';
 export type { PackCheckSettings } from './settings.ts';
+export {
+  DEFAULT_STICKER_FORMAT,
+  loadStickerSettings,
+  saveStickerSettings,
+} from './sticker-size.ts';
+export type { StickerSettings } from './sticker-size.ts';
 export { STICKER_PREFIX, stickerCode, stickerSku } from './sticker.ts';
 export {
   canonicalTracking,

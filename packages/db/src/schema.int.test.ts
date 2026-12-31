@@ -869,6 +869,7 @@ const COLUMNS = {
     'updated_at',
   ],
   pack_check_setting: ['account_id', 'enabled', 'created_at', 'updated_at'],
+  sticker_setting: ['account_id', 'format', 'created_at', 'updated_at'],
   sale_label: [
     'account_id',
     'sale_id',
