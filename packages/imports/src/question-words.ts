@@ -193,9 +193,7 @@ export function doubleWhy(facts: DoubleFacts): string {
         ? `${points}. This ${name} listing sold.`
         : `${points}. You marked this ${name} listing as sold.`;
     const stays =
-      facts.saleEntered === true
-        ? 'The sale you entered stays as it is.'
-        : 'Nothing changes on your shops.';
+      facts.saleEntered === true ? 'The sale you entered stays.' : 'Nothing changes on your shops.';
     // Two codes: said first, and short, so the words fit with what follows.
     if (facts.otherCode !== undefined && facts.standing === 'sold') {
       const { item, listing } = facts.otherCode;
@@ -272,12 +270,13 @@ export function questionWords(
 ): string {
   const item = facts.items.get(candidate.itemId);
   const shownSold = (entry.listing as { status?: unknown }).status === 'sold';
-  if (entry.same_item_answer_id != null) {
+  if ((entry.same_item_answer_id ?? null) !== null) {
     return answerReviewWhy({ marketplace: entry.marketplace, soldListing: shownSold });
   }
   // Both the listing's item and this one are in Listora: is it a second copy (doubles.ts)?
   if (entry.double_item_id !== null) {
     const copy = facts.copies?.get(entry.double_item_id);
+    const copyCode = copy?.code ?? null;
     const itemCode = item === undefined ? null : candidateCode(item);
     return doubleWhy({
       reason: candidate.reason,
@@ -286,8 +285,8 @@ export function questionWords(
       ...(copy?.bought === true ? { bought: true } : {}),
       ...(item?.saleEntered === true ? { saleEntered: true } : {}),
       // Two sold items may carry two codes; a copy still for sale is never asked about then.
-      ...(shownSold && copy?.code != null && itemCode !== null && copy.code !== itemCode
-        ? { otherCode: { listing: copy.code, item: itemCode } }
+      ...(shownSold && copyCode !== null && itemCode !== null && copyCode !== itemCode
+        ? { otherCode: { listing: copyCode, item: itemCode } }
         : {}),
       standing: item?.standing ?? 'free',
       readOnly: facts.marketplaceReadOnly || item?.fromReadOnly === true,

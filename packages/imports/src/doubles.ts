@@ -754,7 +754,8 @@ export async function separateSecondCopy(
     sales,
     listingIds.map((id) => ({ id, becomes: id })),
   );
-  if (before?.setAside != null) await countAgain(trx, accountId, before.setAside);
+  if (before !== null && before.setAside !== null)
+    await countAgain(trx, accountId, before.setAside);
   await restoreSoldMarks(trx, accountId, listingIds, before?.marks);
   if (before !== null) {
     for (const held of before.held) {

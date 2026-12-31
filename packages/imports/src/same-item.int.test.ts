@@ -819,7 +819,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       const started = await starts('poshmark');
       expect(await everything()).toEqual(before);
       expect(await words('p-coat')).toMatch(
-        /^.*This Poshmark listing sold\. This item sold too\. Tap it if they are one garment, and Listora counts the sale once\. The sale you entered stays as it is\.$/,
+        /^.*This Poshmark listing sold\. This item sold too\. Tap it if they are one garment, and Listora counts the sale once\. The sale you entered stays\.$/,
       );
       await answers('p-coat', { answer: 'same_item', itemId: marked });
       await finishes(started.id);

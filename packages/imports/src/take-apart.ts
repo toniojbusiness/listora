@@ -10,7 +10,7 @@
  */
 import { sql } from 'kysely';
 
-import type { DbTransaction, ItemStatus, Marketplace } from '@listora/db';
+import type { DbTransaction, ItemStatus, ListingImportMatch, Marketplace } from '@listora/db';
 import {
   cancelUnsentDelists,
   END_STILL_FOR_SALE,
@@ -286,12 +286,16 @@ export async function handOver(
     .execute();
 }
 
-/** A sold listing as it was before a join, with its times as the database keeps them. */
+/** A listing as it was before a join, with its times as the database keeps them. */
 export interface SoldMark {
   listingId: string;
   status: string;
   /** `sold_unrecorded_at` to the microsecond, as text; null when nothing was open about it. */
   unrecordedAt: string | null;
+  /** How it had joined the item it was on, when it was not that item's own. */
+  joinedBy: ListingImportMatch | null;
+  confirmedAt: string | null;
+  joinedFrom: string | null;
 }
 
 /** The marks of the item's listings as they are now, for `restoreSoldMarks` later. */
@@ -302,7 +306,11 @@ export async function soldMarks(
 ): Promise<SoldMark[]> {
   const rows = await trx
     .selectFrom('marketplace_listing')
-    .select(['id', 'status', sql<string | null>`sold_unrecorded_at::text`.as('unrecorded')])
+    .select(['id', 'status', 'joined_by', 'joined_from_item_id'])
+    .select([
+      sql<string | null>`sold_unrecorded_at::text`.as('unrecorded'),
+      sql<string | null>`join_confirmed_at::text`.as('confirmed'),
+    ])
     .where('account_id', '=', accountId)
     .where('item_id', '=', itemId)
     .orderBy('id')
@@ -311,6 +319,9 @@ export async function soldMarks(
     listingId: row.id,
     status: row.status,
     unrecordedAt: row.unrecorded,
+    joinedBy: row.joined_by,
+    confirmedAt: row.confirmed,
+    joinedFrom: row.joined_from_item_id,
   }));
 }
 
@@ -320,6 +331,7 @@ export async function soldMarks(
  * On an item of its own nothing does, so it says so again, and Today asks where it sold where
  * it asked before. The mark comes back exactly where `was` kept it; for a join made before it
  * was kept, it is since the listing came into Listora, or since the read that found it sold.
+ * One that had itself joined the item it goes back to says so again.
  */
 export async function restoreSoldMarks(
   trx: DbTransaction,
@@ -329,6 +341,18 @@ export async function restoreSoldMarks(
 ): Promise<void> {
   for (const listingId of listingIds) {
     const mark = was.find((kept) => kept.listingId === listingId);
+    if (mark !== undefined && mark.joinedBy !== null) {
+      await trx
+        .updateTable('marketplace_listing')
+        .set({
+          joined_by: mark.joinedBy,
+          join_confirmed_at: sql<Date | null>`${mark.confirmedAt}::timestamptz`,
+          joined_from_item_id: mark.joinedFrom,
+        })
+        .where('account_id', '=', accountId)
+        .where('id', '=', listingId)
+        .execute();
+    }
     // It was sold then too, and nothing was open about it: nothing is now.
     if (mark?.status === 'sold' && mark.unrecordedAt === null) continue;
     await trx

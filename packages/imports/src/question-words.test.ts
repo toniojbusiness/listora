@@ -232,7 +232,7 @@ describe('what a question about a second copy says under the item she had first'
       'The title and a photo are close. This Poshmark listing sold. This item sold too. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
     );
     expect(doubleWhy({ ...sold, bought: true, saleEntered: true })).toMatch(
-      /counts the sale once\. The sale you entered stays as it is\.$/,
+      /counts the sale once\. The sale you entered stays\.$/,
     );
     // The longest codes, shop, and reason there are.
     const otherCode = { item: 'ABCD123456', listing: 'WXYZ654321' };
