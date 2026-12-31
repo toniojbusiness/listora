@@ -1438,7 +1438,7 @@ export interface TodaySummarySettingTable {
 /** The seller's own description style, one per account (docs/features/description-style.md). */
 export interface DescriptionStyleTable {
   account_id: string;
-  /** How to write the Depop draft, replacing Listora's default style. */
+  /** How to write the account's listings, replacing Listora's default style. */
   depop: string;
   created_at: CreatedAt;
   updated_at: UpdatedAt;

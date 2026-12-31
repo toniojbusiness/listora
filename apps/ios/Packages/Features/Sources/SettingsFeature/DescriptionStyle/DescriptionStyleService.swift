@@ -4,7 +4,7 @@ import ListoraAPI
 
 /// The account's listing layout: how Listora's AI writes its listing copy
 /// (docs/features/description-style.md). The seller's own layout is used on Depop, Poshmark, and
-/// Vinted; Listora's default, when they never saved their own, shapes the Depop drafts only.
+/// Vinted; Listora's default, when they never saved their own, is used on Depop and Poshmark.
 public struct DescriptionStyle: Equatable, Sendable {
     /// The layout's instructions, written in Depop's terms; the name is the contract's.
     public let depop: String

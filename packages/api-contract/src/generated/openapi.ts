@@ -127,8 +127,8 @@ export interface paths {
          * Get my listing layout
          * @description The seller's listing layout: how the item analysis writes the account's listing copy on
          *     Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
-         *     default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
-         *     it as the starting point.
+         *     default, which is used on Depop and Poshmark, with `depopIsDefault` true, so Settings can
+         *     show it as the starting point.
          */
         get: operations["getDescriptionStyle"];
         /**
@@ -4754,16 +4754,15 @@ export interface components {
         /**
          * @description The seller's listing layout: how the item analysis writes the account's listing copy, as
          *     instructions for the model in the seller's words. A seller's own layout is used on Depop, on
-         *     Poshmark, and on Vinted, each as far as its form allows. Listora's default is the structure
-         *     that works on Depop (a title line with the size and a color emoji, an enthusiastic paragraph,
-         *     a bulleted spec list, a hedged condition sentence, and 4-5 hashtags with the brand first) and
-         *     shapes the Depop draft only. The schema and its `depop` fields keep the names they had when
-         *     the layout shaped the Depop draft only.
+         *     Poshmark, and on Vinted, each as far as its form allows. Listora's default (a title line with
+         *     the size and a color emoji, a lead, a styling suggestion, a details list, the condition with
+         *     every flaw, and 3 hashtags) is used on Depop and Poshmark. The schema and its `depop` fields
+         *     keep the names they had when the layout shaped the Depop draft only.
          */
         DescriptionStyle: {
             /**
              * @description The layout in use, written in Depop's terms: the seller's own, which Depop, Poshmark, and
-             *     Vinted listings follow, or Listora's default, which the Depop draft follows.
+             *     Vinted listings follow, or Listora's default, which Depop and Poshmark listings follow.
              */
             depop: string;
             /** @description True when `depop` is Listora's default, because the seller never saved their own. */

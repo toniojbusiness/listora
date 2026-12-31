@@ -947,7 +947,8 @@ function analysisAnswer(overrides: Partial<ItemAnalysisOutput> = {}): ItemAnalys
       ebay: { title: "Levi's 501 Original Jeans Mens M Blue Denim", description: 'Blue jeans.' },
       depop: {
         title: "Levi's 501s",
-        description: 'Classic blue 501s.',
+        // It reads alive, so no rewrite is asked for: one call per analysis.
+        description: 'Classic blue 501s. Wear them with a white tee.',
         hashtags: ['levis', 'denim'],
       },
       poshmark: { title: "Levi's 501 Original Jeans", description: 'A wardrobe staple.' },

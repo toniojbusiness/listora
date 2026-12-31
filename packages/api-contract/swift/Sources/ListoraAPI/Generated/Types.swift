@@ -77,8 +77,8 @@ public protocol APIProtocol: Sendable {
     ///
     /// The seller's listing layout: how the item analysis writes the account's listing copy on
     /// Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
-    /// default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
-    /// it as the starting point.
+    /// default, which is used on Depop and Poshmark, with `depopIsDefault` true, so Settings can
+    /// show it as the starting point.
     ///
     ///
     /// - Remark: HTTP `GET /v1/account/description-style`.
@@ -2463,8 +2463,8 @@ extension APIProtocol {
     ///
     /// The seller's listing layout: how the item analysis writes the account's listing copy on
     /// Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
-    /// default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
-    /// it as the starting point.
+    /// default, which is used on Depop and Poshmark, with `depopIsDefault` true, so Settings can
+    /// show it as the starting point.
     ///
     ///
     /// - Remark: HTTP `GET /v1/account/description-style`.

@@ -14,8 +14,8 @@ import { ApiError, validationFailed } from '../errors.ts';
 /**
  * The seller's listing layout, which Settings shows (docs/features/description-style.md):
  * `getDescriptionStyle` (the account's own layout, used on Depop, Poshmark, and Vinted, else
- * Listora's default, used on Depop only, with the layouts Listora offers as a starting point)
- * and `replaceDescriptionStyle`, which saves it or goes back to the default. The operations and
+ * Listora's default, used on Depop and Poshmark, with the layouts Listora offers as a starting
+ * point) and `replaceDescriptionStyle`, which saves it or goes back to the default. The operations and
  * the `depop` field keep the names they had when the layout shaped the Depop draft only.
  */
 export function registerDescriptionStyleRoutes(

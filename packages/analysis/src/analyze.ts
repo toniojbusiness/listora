@@ -10,8 +10,9 @@ import type { AnalysisResult } from '@listora/api-contract';
 import { assertNever } from '@listora/shared';
 
 import type { AnalysisInput } from './input.ts';
+import { rewriteWeakListing, type RewriteOutcome } from './listing-rewrite.ts';
 import { decodeAnalysisAnswer, ITEM_ANALYSIS_OUTPUT } from './output-schema.ts';
-import { buildAnalysisRequest } from './prompt.ts';
+import { buildAnalysisRequest, listingOpening } from './prompt.ts';
 import { buildAnalysisResult } from './result.ts';
 
 /** `ai_usage_event.purpose` of every analysis call, both tiers. */
@@ -30,6 +31,11 @@ export interface AnalyzeOptions {
   readonly tier: AiTier;
   /** For an escalation: the standard analysis it re-checks. */
   readonly firstAnalysis?: AnalysisResult;
+  /**
+   * Whether a listing that does not read alive is written once more (`listing-rewrite.ts`);
+   * on by default. The eval, which scores the facts a rewrite never changes, turns it off.
+   */
+  readonly rewriteWeakListing?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -38,9 +44,11 @@ export interface AnalysisOutcome {
   /** Whether the result is worth a premium identification without the user asking for it. */
   readonly autoEscalate: boolean;
   readonly model: string;
-  /** Provider calls made, failed ones included. */
+  /** Calls made for the analysis itself, failed ones included; a rewrite is not one of them. */
   readonly attempts: number;
-  /** Metered cost of every call made, in micro-dollars. */
+  /** What came of the listing's one rewrite, which most listings do not need. */
+  readonly rewrite: RewriteOutcome;
+  /** Metered cost of every call made, the rewrite's included, in micro-dollars. */
   readonly costMicros: number;
 }
 
@@ -73,7 +81,8 @@ export class AnalysisFailedError extends Error {
  * the plan quota, and metering apply to every attempt. An answer that does not match the
  * schema is rejected and the call is sent once more; a second bad answer, or any other
  * failure, throws `AnalysisFailedError`. Nothing here retries a provider outage: that is the
- * caller's decision, made visible to the user.
+ * caller's decision, made visible to the user. A listing that does not read alive is written
+ * once more before the result is returned, with one small text call that can fail nothing.
  */
 export async function analyzeItem(
   client: AiClient,
@@ -106,8 +115,24 @@ export async function analyzeItem(
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       });
       costMicros += answer.costMicros;
+      const decoded = decodeAnalysisAnswer(answer.output, {
+        ownStyle: input.depopStyle !== undefined,
+      });
+      const written =
+        options.rewriteWeakListing === false
+          ? { output: decoded, rewrite: 'not_needed' as const, costMicros: 0 }
+          : await rewriteWeakListing(client, decoded, {
+              accountId: input.accountId,
+              userId: input.userId,
+              itemId: input.itemId,
+              photoSetHash: input.photoSetHash,
+              opening: listingOpening(input.photoSetHash),
+              ...(input.depopStyle === undefined ? {} : { ownLayout: input.depopStyle }),
+              ...(options.signal === undefined ? {} : { signal: options.signal }),
+            });
+      costMicros += written.costMicros;
       const { result, autoEscalate } = buildAnalysisResult(
-        decodeAnalysisAnswer(answer.output, { ownStyle: input.depopStyle !== undefined }),
+        written.output,
         input,
         request.tagFacts,
         options.tier,
@@ -117,6 +142,7 @@ export async function analyzeItem(
         autoEscalate,
         model: answer.model,
         attempts,
+        rewrite: written.rewrite,
         costMicros,
       };
     } catch (error) {
