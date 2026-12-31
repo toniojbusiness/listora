@@ -11,7 +11,12 @@
  * alerts and the support views, never to Today. What Today does say is the fact the seller can
  * act on, whatever its cause: a shop's sales were last checked more than a day ago.
  */
-import { DONE_STATES, type DelistResultState, type DelistRunView } from '@listora/auto-delist';
+import {
+  DELIST_SLA,
+  DONE_STATES,
+  type DelistResultState,
+  type DelistRunView,
+} from '@listora/auto-delist';
 import type { Marketplace } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import type { StatusDisplay } from '@listora/operations';
@@ -211,13 +216,18 @@ export function shipUrgency(fact: Pick<ShipFact, 'shipBy' | 'soldAt'>, now: Date
 // Delist --------------------------------------------------------------------------------------
 
 /**
- * A card for a delist run that is not done everywhere, from its computed truth (never the stored
- * status); none for a completed run or one whose sale was canceled or returned.
+ * A card for a delist run that Listora could not finish by itself, from its computed truth (never
+ * the stored status): one that needs the seller, or one still under way when the seller is
+ * alerted again (`DELIST_SLA.realertAfterMs`), since the item can sell a second time meanwhile.
+ * None while Listora ends the listings as it should, and none once they are ended: a removal
+ * that works is no task of the seller's. None for a run whose sale was canceled or returned.
  */
-export function delistCard(run: DelistRunView, item: TodayItemRef): DelistCard | null {
+export function delistCard(run: DelistRunView, item: TodayItemRef, now: Date): DelistCard | null {
   if (run.status === 'completed') return null;
   if (run.saleStatus === 'canceled' || run.saleStatus === 'returned') return null;
   const needsSeller = run.status === 'attention_needed';
+  const late = now.getTime() - run.startedAt.getTime() >= DELIST_SLA.realertAfterMs;
+  if (!needsSeller && !late) return null;
   return {
     kind: 'delist',
     id: `delist:${run.id}`,

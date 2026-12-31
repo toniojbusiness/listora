@@ -26,6 +26,31 @@
         $ref: '../components/responses.yaml#/NotFound'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+/v1/activity/removals:
+  get:
+    tags: [activity]
+    operationId: listRemovalActivity
+    summary: List the listings Listora ended after a sale
+    description: |
+      The history of automatic removals: one entry per listing Listora ended, or tried to end,
+      by itself because its item sold on another shop, newest first. Its title says what became
+      of the listing and on which shop, its detail which item sold where and why this listing
+      was the one to end (the code both listings carry, when that is what matched), and `at`
+      when it last changed: for an ended listing, when the shop confirmed it.
+    parameters:
+      - $ref: '../components/parameters.yaml#/Cursor'
+      - $ref: '../components/parameters.yaml#/Limit'
+    responses:
+      '200':
+        description: A page of the removals.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/activity.yaml#/ActivityPage'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
 /v1/operations/{operationId}/activity:
   parameters:
     - $ref: '../components/parameters.yaml#/OperationId'

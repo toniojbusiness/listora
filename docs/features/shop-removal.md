@@ -51,13 +51,35 @@ listings are one garment. Each listing says how it came to be on its item
   said yes (`join_confirmed_at`, see [Looking again](#looking-again)).
 
 The delist after a sale ends a listing by itself only when the sale is one Listora recorded as
-it happened and both the listing that sold and the listing to end are certain. A sale with no
-listing (her own Mark as sold, a sale email) is about the item itself, so only the listing to
-end counts. Every other listing gets the task below, and the run's history says so
-(`item.sold` with `asked`).
+it happened and either both show [the same SKU](#the-same-sku), or both the listing that sold
+and the listing to end are certain and no SKU speaks against it. A sale with no listing (her own Mark as sold, a sale email)
+is about the item itself, so only the listing to end counts. Every other listing gets the task
+below, and the run's history says so (`item.sold` with `asked`). `garmentEvidence` decides it,
+once for the fan-out and once more in the guard, and both listings must be the sold item's.
 
 A sale from her sales history ends nothing, whatever the listings: the sale is old, and what is
 for sale now is hers to decide.
+
+### The same SKU
+
+The seller's rule (2026-12-31): after a sale, a listing of the same item with exactly the SKU of
+the one that sold is ended without asking her, however the two were joined (`listing-sku.ts`).
+
+- **A listing's SKU** is the reference it was posted with or its shop shows (`external_sku`), or
+  the code she writes into its text or sets apart in its title, by the reader the import uses
+  (`listingClientCodes`). Case does not matter for a client code; nothing else is made to fit. A
+  sale with no listing goes by the item's own codes: its client code and its system code.
+- **`match`**: each shows exactly one SKU, it is the same, and no other item of hers has it, on
+  the item or in any listing of it, whatever became of that item. The listing is ended.
+- **`missing`** (one shows none) and **`own_codes`** (they differ, but both are the item's own
+  client code and system code): the SKU decides nothing. A pair that is certain by how it joined
+  is ended; any other asks her.
+- **`different`**, and **`duplicated`** (another item has one of them too): she is asked,
+  whatever the pair, also where Listora posted both listings.
+
+The task says why she is asked.
+
+The words of a title, the photos, the brand, the size, and the description never count.
 
 ## Still for sale: the task
 
@@ -74,6 +96,10 @@ three cases:
 It is asked once per listing: an open task stands, and one she dismissed about the same sale is
 her answer. Nothing is asked about a listing on a read-only connection
 ([read-only.md](read-only.md)).
+
+After a sale the words also say why Listora asks: "This listing shows no code, so Listora asks
+you first.", "This listing has the code JR045 and the one that sold has JR044, ...", or "Another
+of your items has the code JR044 too, ..." (`payload.sku`).
 
 The installed app shows the server's title and words with its own two buttons:
 
@@ -209,7 +235,9 @@ waiting for their repeat.
 ## Tests
 
 - `packages/auto-delist/src/shop-removal.int.test.ts`: the guard's refusals and their log, the
-  two causes, and the delist after a sale by how the listings joined.
+  two causes, the delist after a sale by how the listings joined and by their SKUs, and that
+  nothing she has changes when the SKU rule lands.
+- `packages/operations/src/listing-sku.test.ts`: the SKU a listing shows, and two compared.
 - `packages/operations/src/shop-removal.test.ts`: the walk over every caller.
 - `packages/imports/src/doubles.int.test.ts` (3, 7, 8) and `one-garment.int.test.ts` (3, 5):
   answers that end nothing and leave the task, looking again, separating, and the pace.

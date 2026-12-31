@@ -2948,6 +2948,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/activity/removals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the listings Listora ended after a sale
+         * @description The history of automatic removals: one entry per listing Listora ended, or tried to end,
+         *     by itself because its item sold on another shop, newest first. Its title says what became
+         *     of the listing and on which shop, its detail which item sold where and why this listing
+         *     was the one to end (the code both listings carry, when that is what matched), and `at`
+         *     when it last changed: for an ended listing, when the shop confirmed it.
+         */
+        get: operations["listRemovalActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/operations/{operationId}/activity": {
         parameters: {
             query?: never;
@@ -16465,6 +16489,33 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listRemovalActivity: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `nextCursor`. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the removals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             default: components["responses"]["DefaultError"];
         };
     };

@@ -357,6 +357,8 @@ paths:
     $ref: './paths/phone.yaml#/~1v1~1phone-runs~1{runId}~1calls~1{index}'
   /v1/items/{itemId}/activity:
     $ref: './paths/activity.yaml#/~1v1~1items~1{itemId}~1activity'
+  /v1/activity/removals:
+    $ref: './paths/activity.yaml#/~1v1~1activity~1removals'
   /v1/operations/{operationId}/activity:
     $ref: './paths/activity.yaml#/~1v1~1operations~1{operationId}~1activity'
   /v1/sales/{saleId}/explanation:

@@ -24,7 +24,7 @@
  * (`#JR001`), or as part of a longer word (`DD1391-100`). Two different codes in one listing
  * name no item, and none is read. Pure: no I/O.
  */
-import { parseClientCode } from '@listora/db';
+import { parseClientCode } from './client-codes.ts';
 
 /** The listing's own columns, as the import stores them (`importedListingColumns`). */
 export interface ListingText {
@@ -57,14 +57,19 @@ const BRACKETED = /^[([{]([A-Za-z0-9]+)[)\]}]$/;
 
 /** The client code the listing carries, or `null` when it carries none or more than one. */
 export function listingClientCode(text: ListingText): ListingClientCode | null {
+  return only(listingClientCodes(text));
+}
+
+/** Every code the listing carries, as often as it is written: none, one, or ones that differ. */
+export function listingClientCodes(text: ListingText): ListingClientCode[] {
   const lines = (text.description ?? '').split(/\r\n|[\r\n\u2028\u2029]/);
   const written = [
     ...(text.sku === null ? [] : [asCode(text.sku.trim())]),
     ...lines.map(lineCode),
   ].filter((code) => code !== null);
-  if (written.length > 0) return only(written);
+  if (written.length > 0) return written;
   const title = text.title?.trim() ?? '';
-  return titleCode(title === '' ? (lines.find((line) => line.trim() !== '') ?? '') : title);
+  return titleCodes(title === '' ? (lines.find((line) => line.trim() !== '') ?? '') : title);
 }
 
 /** The code a line is, when the line is a code and nothing else. */
@@ -74,14 +79,17 @@ function lineCode(line: string): ListingClientCode | null {
   return asCode(bare.replace(MARKS_BEFORE, '').replace(MARKS_AFTER, ''));
 }
 
-/** The code a title sets apart at its start or its end. */
-function titleCode(title: string): ListingClientCode | null {
+/** The codes a title sets apart at its start and its end. */
+function titleCodes(title: string): ListingClientCode[] {
   const words = title.split(/\s+/).filter((word) => word !== '' && !word.startsWith('#'));
   const first = words[0];
   const last = words.at(-1);
-  if (first === undefined || last === undefined) return null;
-  if (words.length === 1) return asCode(unbracketed(first) ?? first);
-  const found = [
+  if (first === undefined || last === undefined) return [];
+  if (words.length === 1) {
+    const code = asCode(unbracketed(first) ?? first);
+    return code === null ? [] : [code];
+  }
+  return [
     // `(JR001) Levi's jeans`, `JR001: Levi's jeans`, `JR001 - Levi's jeans`.
     asCode(unbracketed(first) ?? ''),
     first.endsWith(':') ? asCode(first.slice(0, -1)) : null,
@@ -90,7 +98,6 @@ function titleCode(title: string): ListingClientCode | null {
     asCode(unbracketed(last) ?? ''),
     SEPARATOR.test(words.at(-2) ?? '') ? asCode(last) : null,
   ].filter((code) => code !== null);
-  return found.length === 0 ? null : only(found);
 }
 
 function unbracketed(word: string): string | undefined {

@@ -1,3 +1,4 @@
+import { DELIST_RESULT_STATES } from '@listora/auto-delist';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -6,11 +7,16 @@ import {
   dollars,
   duration,
   itemChangeTitle,
+  operationEventMessage,
   operationEventOutcome,
   operationEventSource,
   operationTitle,
   orderDetail,
   orderPhotosDetail,
+  removalDetail,
+  removalOutcome,
+  removalReason,
+  removalTitle,
   soldElsewhereDetail,
   soldElsewhereTitle,
   saleCheckDetail,
@@ -25,6 +31,43 @@ describe('activity words', () => {
     );
     expect(operationTitle('end', 'user', 'ebay')).toBe('End the eBay listing');
     expect(operationTitle('price', 'user', 'mercari')).toBe('Change the price on Mercari');
+  });
+
+  it('says why a listing was ended after a sale: the code that matched, else that it is the same item', () => {
+    const match = { result: 'match', sold: 'JR044', listed: 'JR044' } as const;
+    expect(removalReason(match)).toBe('It has the same code as what sold: JR044.');
+    expect(removalReason({ result: 'missing', sold: null, listed: null })).toBe(
+      'It is a listing of the item that sold.',
+    );
+    // Ended before Listora kept why.
+    expect(removalReason(undefined)).toBeNull();
+    const queued = { from_status: null, to_status: 'queued' as const, attempt: 0 };
+    const garment = { joined: false, sku: match };
+    expect(operationEventMessage({ ...queued, detail: { garment } }, 'depop')).toBe(
+      'It has the same code as what sold: JR044.',
+    );
+    expect(operationEventMessage({ ...queued, detail: {} }, 'depop')).toBe('Queued.');
+  });
+
+  it('never calls a listing ended before its shop, or the seller, confirmed it', () => {
+    expect(
+      DELIST_RESULT_STATES.map((state) => [
+        state,
+        removalTitle(state, 'depop'),
+        removalOutcome(state),
+      ]),
+    ).toEqual([
+      ['pending', 'Ending it on Depop', 'in_progress'],
+      ['verifying', 'Ending it on Depop', 'in_progress'],
+      ['delisted', 'Ended on Depop', 'succeeded'],
+      ['user_confirmed', 'You ended it on Depop', 'succeeded'],
+      ['needs_user_action', 'Your turn: end it on Depop', 'waiting'],
+      ['failed', "Couldn't end it on Depop", 'failed'],
+      ['canceled', 'Not ended on Depop', 'waiting'],
+    ]);
+    expect(removalDetail({ item: 'Denim jacket', soldOn: 'ebay', reason: null })).toBe(
+      'Denim jacket sold on eBay.',
+    );
   });
 
   it('never makes a step look done unless it succeeded, and credits the seller', () => {

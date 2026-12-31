@@ -5,12 +5,17 @@
  * the item stands, and what choosing it does.
  */
 import { listingsTheReadDidNotShow, SOLD_ELSEWHERE_EVENT_LIKE } from '@listora/automation';
-import type { DbExecutor, ListingImportEntryTable, Marketplace } from '@listora/db';
+import {
+  type DbExecutor,
+  type ListingImportEntryTable,
+  type Marketplace,
+  listingClientCode,
+  type ListingText,
+} from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { isReadOnlyMarketplace, listingIsReadOnly } from '@listora/operations';
 import { sql, type Selectable } from 'kysely';
 
-import { listingClientCode, type ListingText } from './client-code.ts';
 import { importedListingColumns } from './details.ts';
 import { carriesAnotherCode, type MatchReason } from './match.ts';
 import { postsNotUp } from './posts-not-up.ts';

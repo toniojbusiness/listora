@@ -53,6 +53,9 @@ import {
   type ListingImportEntryTable,
   type ListingImportMatch,
   type ListingImportOutcome,
+  listingClientCode,
+  type ListingClientCode,
+  type ListingText,
 } from '@listora/db';
 import { MARKETPLACE_NAMES, type ListedListing } from '@listora/marketplaces';
 import { remoteSnapshot, syncItemListedStatus, UNFINISHED_STATUSES } from '@listora/operations';
@@ -60,7 +63,6 @@ import { graphilePhotoJobs, storageKeys, type PhotoJobQueue } from '@listora/pho
 import type { Logger } from '@listora/shared';
 import type { ObjectStorage } from '@listora/storage';
 
-import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import {
   importedItem,
   importedListingColumns,
@@ -734,7 +736,7 @@ export async function heldWithoutShopId(
     return rows.map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
   }
   // The code the shop shows, however it writes it: as the `SKU:` line that ends its text, or as
-  // a code on a line of its own or set apart in its title (client-code.ts).
+  // a code on a line of its own or set apart in its title (listing-client-code.ts in @listora/db).
   const shown = new Set([named.line, named.code].filter((code) => code !== null));
   // A held listing that stores that very code is the listing: it went up under it. Only when
   // none does is it the held listing of the item that has the code now.
@@ -958,7 +960,7 @@ const FOR_SALE = ['draft', 'ready', 'listed'] as const;
 /**
  * The items a listing the import read may be: every item of the account that is not archived,
  * each with its SKU, client code, the codes its own listings carry in their stored text (the
- * same reader, client-code.ts), its title, brand, its listings' SKU lines, its photos' hashes,
+ * same reader, listing-client-code.ts in @listora/db), its title, brand, its listings' SKU lines, its photos' hashes,
  * and where it stands on the import's marketplace (`CandidateStanding`).
  */
 export async function matchCandidates(

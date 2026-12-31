@@ -1,3 +1,4 @@
+import { DELIST_SLA } from '@listora/auto-delist';
 import { jsonb, type ConnectionStatus, type Marketplace } from '@listora/db';
 import { useMarketplaceFeatures } from '@listora/marketplaces';
 import { sql } from 'kysely';
@@ -117,7 +118,7 @@ describe('the Today summary (real Postgres)', () => {
   });
 
   describe('delist', () => {
-    it('shows a delist that waits for the seller as urgent, and one Listora runs as high', async () => {
+    it('shows a delist that waits for the seller as urgent, and one Listora runs only once it takes too long', async () => {
       const accountId = await harness.account();
       const ebay = await harness.connection(accountId, 'ebay');
       const assisted = await harness.item(accountId, { status: 'listed', title: 'Assisted coat' });
@@ -137,8 +138,13 @@ describe('the Today summary (real Postgres)', () => {
         .where('listing_id', '=', poshmark)
         .execute();
 
-      const { cards } = await loadToday(harness.db, accountId, now());
-      const delists = cards.filter((card): card is DelistCard => card.kind === 'delist');
+      const delistsAt = async (at: Date) =>
+        (await loadToday(harness.db, accountId, at)).cards.filter(
+          (card): card is DelistCard => card.kind === 'delist',
+        );
+      // Listora ends the eBay listing by itself, so nothing about it is on Today yet.
+      expect((await delistsAt(now())).map((card) => card.item.id)).toEqual([assisted.id]);
+      const delists = await delistsAt(new Date(Date.now() + DELIST_SLA.realertAfterMs));
       expect(delists).toHaveLength(2);
       expect(delists[0]).toMatchObject({
         urgency: 'urgent',
@@ -162,6 +168,11 @@ describe('the Today summary (real Postgres)', () => {
       const item = await harness.item(accountId, { status: 'listed', title: 'Done dress' });
       await harness.listing(accountId, item.id, 'poshmark');
       await harness.sale(accountId, 'ebay', [{ itemId: item.id }]);
+      await harness.db
+        .updateTable('marketplace_operation')
+        .set({ status: 'needs_user_action' })
+        .where('account_id', '=', accountId)
+        .execute();
       expect(
         (await loadToday(harness.db, accountId, now())).cards.map((card) => card.kind),
       ).toContain('delist');

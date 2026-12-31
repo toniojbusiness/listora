@@ -41,7 +41,12 @@ import { syncItemListedStatus } from './item-status.ts';
 import { removeOperationJob, scheduleOperationJob } from './jobs.ts';
 import { createdAfter } from './ordering.ts';
 import { assertWritableListing } from './read-only.ts';
-import { assertRemovalAllowed, type RemovalCause, type RemovalKind } from './shop-removal.ts';
+import {
+  assertRemovalAllowed,
+  garmentToJson,
+  type RemovalCause,
+  type RemovalKind,
+} from './shop-removal.ts';
 import {
   attemptNow,
   eventDetail,
@@ -130,7 +135,7 @@ export async function enqueueOperation(
       kind: input.kind,
     });
     const cause: unknown = 'cause' in input ? input.cause : undefined;
-    await assertRemovalAllowed(trx, {
+    const garment = await assertRemovalAllowed(trx, {
       accountId: input.accountId,
       listingId: input.listingId,
       kind: input.kind,
@@ -195,6 +200,8 @@ export async function enqueueOperation(
             origin: inserted.origin,
             // Why a listing is taken off its shop stays in the operation's history.
             ...(cause === undefined ? {} : { cause }),
+            // After a sale: what says that this listing is the garment that sold.
+            ...(garment === null ? {} : { garment: garmentToJson(garment) }),
           }),
         ),
       })

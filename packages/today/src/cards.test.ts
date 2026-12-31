@@ -1,4 +1,5 @@
 import type { DelistResult, DelistRunView } from '@listora/auto-delist';
+import { DELIST_SLA } from '@listora/auto-delist';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -91,13 +92,14 @@ describe('delist cards', () => {
       soldOn: 'ebay',
       saleStatus: 'detected',
       status: 'attention_needed',
+      startedAt: ago(60_000),
       display: { tone: 'action_needed', label: 'Your turn: end the listing on Poshmark' },
       results: [result('depop', 'delisted'), result('poshmark', 'needs_user_action')],
       ...overrides,
     }) as DelistRunView;
 
   it('is urgent while the seller has to act, with the run summary and what is left', () => {
-    expect(delistCard(run({}), item)).toMatchObject({
+    expect(delistCard(run({}), item, NOW)).toMatchObject({
       kind: 'delist',
       id: 'delist:run-1',
       urgency: 'urgent',
@@ -109,16 +111,20 @@ describe('delist cards', () => {
     });
   });
 
-  it('is high while Listora is still delisting', () => {
-    const card = delistCard(
-      run({
-        status: 'in_progress',
-        display: { tone: 'in_progress', label: 'Ending the listing on Depop...' },
-        results: [result('depop', 'pending'), result('mercari', 'user_confirmed')],
-      }),
-      item,
-    );
-    expect(card).toMatchObject({
+  it('is not there while Listora ends the listings by itself, and high once that takes too long', () => {
+    const underWay = (startedAt: Date) =>
+      delistCard(
+        run({
+          status: 'in_progress',
+          startedAt,
+          display: { tone: 'in_progress', label: 'Ending the listing on Depop...' },
+          results: [result('depop', 'pending'), result('mercari', 'user_confirmed')],
+        }),
+        item,
+        NOW,
+      );
+    expect(underWay(ago(DELIST_SLA.realertAfterMs - 1))).toBeNull();
+    expect(underWay(ago(DELIST_SLA.realertAfterMs))).toMatchObject({
       urgency: 'high',
       detail: 'Ending the listing on Depop...',
       action: { label: 'Open item' },
@@ -127,9 +133,9 @@ describe('delist cards', () => {
   });
 
   it('is gone once the run is done everywhere, or its sale was undone', () => {
-    expect(delistCard(run({ status: 'completed' }), item)).toBeNull();
-    expect(delistCard(run({ saleStatus: 'canceled' }), item)).toBeNull();
-    expect(delistCard(run({ saleStatus: 'returned' }), item)).toBeNull();
+    expect(delistCard(run({ status: 'completed' }), item, NOW)).toBeNull();
+    expect(delistCard(run({ saleStatus: 'canceled' }), item, NOW)).toBeNull();
+    expect(delistCard(run({ saleStatus: 'returned' }), item, NOW)).toBeNull();
   });
 });
 

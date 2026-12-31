@@ -128,6 +128,9 @@ it".
 - `listItemActivity` (`GET /v1/items/{itemId}/activity`) and `listOperationActivity`
   (`GET /v1/operations/{operationId}/activity`): a page of entries, newest first, with a cursor to
   older ones. Another account's item or operation is `404`.
+- `listRemovalActivity` (`GET /v1/activity/removals`): the listings Listora ended by itself after
+  a sale, newest first, with where, when, and why
+  ([auto-delist.md](auto-delist.md#the-history-of-removals)).
 - `getSaleExplanation`, above, and `Connection.saleChecks` on every automation connection.
 - These endpoints are the seller's (`forSeller` in `loadActivity`): only what the seller did or
   can act on (item changes, marketplace actions, sales, delists, tasks). Browser sessions, sale

@@ -4,7 +4,7 @@
  * posts by hand from Listora's own words has those words on the shop, so the words tie the
  * shop's listing to the one Listora holds when no code does. Pure.
  */
-import { listingClientCode } from './client-code.ts';
+import { listingClientCode } from '@listora/db';
 import { NEARLY_SAME_TITLE, SAME_TITLE, titleSimilarity, titleWords } from './match.ts';
 
 /**

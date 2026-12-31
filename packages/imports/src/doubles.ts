@@ -62,6 +62,7 @@ import {
   type ListingImportEntryTable,
   type ListingStatus,
   type Marketplace,
+  listingClientCode,
 } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { END_STILL_FOR_SALE, syncItemListedStatus, UNFINISHED_STATUSES } from '@listora/operations';
@@ -69,7 +70,6 @@ import type { Logger } from '@listora/shared';
 
 import { AnswerRefusedError, type ImportAnswer } from './answers.ts';
 import { lockAccount, recount } from './apply.ts';
-import { listingClientCode } from './client-code.ts';
 import { openDoubleCandidates, type DoubleCandidate } from './double-pairs.ts';
 import { withdrawPostNotUp } from './posts-not-up.ts';
 import { askAboutSoldItemsListing } from './still-for-sale.ts';

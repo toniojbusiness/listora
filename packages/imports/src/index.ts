@@ -1,7 +1,7 @@
 export { applyListingImport } from './apply.ts';
 export type { ImportApplyDependencies, ImportApplyPayload } from './apply.ts';
-export { listingClientCode } from './client-code.ts';
-export type { ListingClientCode, ListingText } from './client-code.ts';
+export { listingClientCode } from '@listora/db';
+export type { ListingClientCode, ListingText } from '@listora/db';
 export { sellerTimeZone } from './clients.ts';
 export { importedItem, lastShownText, sizeSystem, titleFrom } from './details.ts';
 export {

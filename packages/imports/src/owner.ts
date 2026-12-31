@@ -26,9 +26,9 @@ import {
   type DbTransaction,
   type ItemOwnership,
   type JsonObject,
+  type ListingClientCode,
 } from '@listora/db';
 
-import type { ListingClientCode } from './client-code.ts';
 import { clientForLetters, type ImportClient } from './clients.ts';
 
 /** The owner columns of an imported item. */

@@ -1513,6 +1513,18 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `GET /v1/items/{itemId}/activity`.
     /// - Remark: Generated from `#/paths//v1/items/{itemId}/activity/get(listItemActivity)`.
     func listItemActivity(_ input: Operations.ListItemActivity.Input) async throws -> Operations.ListItemActivity.Output
+    /// List the listings Listora ended after a sale
+    ///
+    /// The history of automatic removals: one entry per listing Listora ended, or tried to end,
+    /// by itself because its item sold on another shop, newest first. Its title says what became
+    /// of the listing and on which shop, its detail which item sold where and why this listing
+    /// was the one to end (the code both listings carry, when that is what matched), and `at`
+    /// when it last changed: for an ended listing, when the shop confirmed it.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/activity/removals`.
+    /// - Remark: Generated from `#/paths//v1/activity/removals/get(listRemovalActivity)`.
+    func listRemovalActivity(_ input: Operations.ListRemovalActivity.Input) async throws -> Operations.ListRemovalActivity.Output
     /// List a marketplace action's activity
     ///
     /// One marketplace action, newest first: each of its steps, each browser session that ran
@@ -4913,6 +4925,26 @@ extension APIProtocol {
     ) async throws -> Operations.ListItemActivity.Output {
         try await listItemActivity(Operations.ListItemActivity.Input(
             path: path,
+            query: query,
+            headers: headers
+        ))
+    }
+    /// List the listings Listora ended after a sale
+    ///
+    /// The history of automatic removals: one entry per listing Listora ended, or tried to end,
+    /// by itself because its item sold on another shop, newest first. Its title says what became
+    /// of the listing and on which shop, its detail which item sold where and why this listing
+    /// was the one to end (the code both listings carry, when that is what matched), and `at`
+    /// when it last changed: for an ended listing, when the shop confirmed it.
+    ///
+    ///
+    /// - Remark: HTTP `GET /v1/activity/removals`.
+    /// - Remark: Generated from `#/paths//v1/activity/removals/get(listRemovalActivity)`.
+    public func listRemovalActivity(
+        query: Operations.ListRemovalActivity.Input.Query = .init(),
+        headers: Operations.ListRemovalActivity.Input.Headers = .init()
+    ) async throws -> Operations.ListRemovalActivity.Output {
+        try await listRemovalActivity(Operations.ListRemovalActivity.Input(
             query: query,
             headers: headers
         ))
