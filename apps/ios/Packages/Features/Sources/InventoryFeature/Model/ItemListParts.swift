@@ -51,10 +51,9 @@ struct ItemListParts {
 
     /// The row she was at as it is to be shown now: the item where it stood, or, when it is
     /// gone, the item now in its row; nil with nothing to show.
-    func row(at kept: InventoryPlace.Row) -> InventoryScroll.Row? {
+    func row(at kept: InventoryPlace.Row) -> Int? {
         let index = places[kept.itemID]?.row ?? min(kept.index, items.count - 1)
-        guard items.indices.contains(index), index > 0 else { return nil }
-        return .init(itemID: items[index].id, span: .init(top: kept.top, height: kept.height))
+        return items.indices.contains(index) && index > 0 ? index : nil
     }
 
     /// The first page, in place of everything loaded.

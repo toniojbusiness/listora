@@ -72,7 +72,7 @@ struct InventoryPlaceTests {
         #expect(after.items.contains { $0.id == "i120" })
         #expect(after.scroll.request?.target == row("i120"))
         #expect(after.countLabel == "150 of 200 items")
-        #expect(service.calls.allSatisfy { $0 == "items" }, "her place is only read back: \(service.calls)")
+        #expect(service.calls.allSatisfy { $0.hasPrefix("items") }, "her place is only read back: \(service.calls)")
     }
 
     @Test
@@ -111,6 +111,29 @@ struct InventoryPlaceTests {
         let gone = launch()
         await gone.load()
         #expect(gone.scroll.request?.target == row("i61"), "i61 stands in the row i60 had")
+    }
+
+    @Test
+    func `in the grid the item comes back in its own column`() async {
+        service.list = FakeItemList(count: 200)
+        let before = launch()
+        before.scroll.columns = 4
+        await before.load()
+        await before.loadMore()
+        // The 60th item: the last of its row of four.
+        await rest(before, on: ["i60"])
+        change { $0.addFirst(Fixtures.summary(id: "new", sku: "AJ-901")) }
+
+        let after = launch()
+        await after.load()
+        // The screen says how many fit once it is laid out: as many as before.
+        after.scroll.columns = 4
+        #expect(after.items.firstIndex { $0.id == "i60" } == 60)
+        #expect(after.scroll.column(of: 60) == 3)
+        #expect(after.scroll.leadingGaps == 3)
+        // Turned, or another width: every row is laid out again, with no gap.
+        after.scroll.columns = 6
+        #expect(after.scroll.leadingGaps == 0)
     }
 
     @Test

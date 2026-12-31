@@ -57,7 +57,8 @@ struct StickerOnePDFTests: StickerSaveFixture {
 
     @Test func `printing from its summary prints the file just saved, and says so only once it is sent`() async throws {
         let prints = Prints()
-        let bulk = bulk(mixed, in: model(TestStickerFolder(chosen), printer: prints))
+        let saving = model(TestStickerFolder(chosen), printer: prints)
+        let bulk = bulk(mixed, in: saving)
         await bulk.printCombined()
         #expect(prints.jobs.isEmpty, "nothing to print before it is made")
         bulk.kind = .onePDF

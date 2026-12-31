@@ -90,13 +90,43 @@ final class InventoryScroll {
         }
     }
 
-    /// Another list from its first page: it is shown from its top, or, with `row`, there.
-    func start(at row: Row? = nil) {
-        leadingGaps = 0
-        isAtTop = row == nil
+    /// The column of the item in row `index` of the list.
+    func column(of index: Int) -> Int {
+        Self.remainder(leadingGaps + index, columns)
+    }
+
+    /// What she is looking at in `items`, to keep for the next launch; nil at the top of the list.
+    func place(in items: [ItemSummary]) -> InventoryPlace.Row? {
+        guard !isAtTop, let row = topRow(in: items, from: items),
+              let index = items.firstIndex(where: { $0.id == row.itemID })
+        else { return nil }
+        return InventoryPlace.Row(
+            itemID: row.itemID,
+            index: index,
+            top: row.span.top,
+            height: row.span.height,
+            columns: columns,
+            column: column(of: index),
+        )
+    }
+
+    /// Another list from its first page: it is shown from its top, or where she was in it when
+    /// that was `kept` and the list reaches so far, in the column it was in.
+    func start(at kept: InventoryPlace.Row?, in list: ItemListParts) {
         spans = [:]
-        rested = row.map { [$0] } ?? []
-        ask(for: row.map(Target.row) ?? .top)
+        guard let kept, let index = list.row(at: kept) else {
+            leadingGaps = 0
+            isAtTop = true
+            rested = []
+            ask(for: .top)
+            return
+        }
+        columns = kept.columns
+        leadingGaps = Self.remainder(kept.column - index, columns)
+        isAtTop = false
+        let row = Row(itemID: list.items[index].id, span: Span(top: kept.top, height: kept.height))
+        rested = [row]
+        ask(for: .row(row))
     }
 
     /// `new` is about to take the place of `old`: keeps what she is looking at where it is.

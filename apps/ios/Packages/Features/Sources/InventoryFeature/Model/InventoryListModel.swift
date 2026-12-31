@@ -253,7 +253,7 @@ extension InventoryListModel {
             loadedQuery = query
             kept = nil
             total = read.value.total
-            scroll.start(at: wanted.flatMap { first.row(at: $0) })
+            scroll.start(at: wanted, in: first)
             publish()
             phase = .loaded
             keepPlace()
@@ -376,13 +376,7 @@ extension InventoryListModel {
     /// Keeps the search, the filters, and where she is, for after the system ended the app.
     private func keepPlace(atTop: Bool = false) {
         guard keepsPlace else { return }
-        var place = InventoryPlace(query: query)
-        if !atTop, !scroll.isAtTop, let row = scroll.topRow(in: items, from: items),
-           let index = list.places[row.itemID]?.row
-        {
-            place.row = .init(itemID: row.itemID, index: index, top: row.span.top, height: row.span.height)
-        }
-        place.save(to: defaults)
+        InventoryPlace(query: query, row: atTop ? nil : scroll.place(in: items)).save(to: defaults)
     }
 
     private func isNearEnd(_ itemID: String) -> Bool {

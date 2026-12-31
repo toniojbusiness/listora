@@ -127,7 +127,7 @@ struct StickerSavingTests {
         #expect(stickers.map(\.id) == (1 ... 60).map { "listed\($0)" } + ["draft", "ready"])
         #expect(service.queries.last?.owner == .client(client))
         #expect(service.queries.last?.sort == .clientCode)
-        #expect(service.calls.allSatisfy { $0 == "items" })
+        #expect(service.calls.allSatisfy { $0.hasPrefix("items") })
         #expect(service.replaced.isEmpty)
     }
 

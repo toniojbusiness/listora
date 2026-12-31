@@ -14,6 +14,9 @@ struct InventoryPlace: Codable, Equatable {
         /// How far its top was under the top of the list, in points; negative when it was cut off.
         var top: Double
         var height: Double
+        /// How many items a row of the grid held, and which of them this was; 1 and 0 in the list.
+        var columns: Int
+        var column: Int
     }
 
     /// Whose items, as kept: a client by their id, number, letters, and color, never their name.

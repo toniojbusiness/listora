@@ -277,6 +277,17 @@ place it ended at.
   background replace nothing: the same rows are there, at the same place, under the same
   search, filters, and order. Only another search, filter, or order starts the list from its
   first page, and that list is shown from its top, wherever she had scrolled to in the last one.
+- **After iPadOS ended the app** in the background, the next start has the same search, filters,
+  and order, and the same item at the same place (`InventoryPlace`, kept on the device each time
+  she stops scrolling or changes what is shown). The list is read down to that item before it is
+  shown; when the item is gone, the one now in its row is there instead. A client is kept by
+  number and letters, never by name, and signing out forgets it all.
+- **Rows above her never move what she is looking at** (`InventoryScroll`). When items are added
+  or removed above the top of the screen, the item there stays at the same point. In the grid
+  every item also keeps its column: one new item would push each of the others a column over, so
+  the grid gets as many empty cells at its very top, out of sight, as keep the columns, and they
+  are gone once she stops back at the top. At the top of the list a new item simply shows. A
+  change that arrives while she scrolls waits until she stops.
 - **Changes show in place.** Each time the list appears, on pull to refresh, when the app comes
   back to the front, and when what changes her items without the list's doing ends (a check of
   her shops, an import, a change this device was making on a shop:
@@ -289,8 +300,11 @@ place it ended at.
 - **With no connection** the rows stay and the banner says when the oldest of them was read;
   signed out, the list empties and says so.
 
-A client's page uses the same model for its items, so it keeps what it loaded as well.
-`InventoryLongListTests` holds the model against a list that pages as the server does, and
+A client's page uses the same model for its items, so it keeps what it loaded as well, and says
+how many items there are beside "Items". Its place is not kept once the app was ended, and rows
+added above it move it: it scrolls with the rest of the client's page.
+`InventoryLongListTests` holds the model against a list that pages as the server does,
+`InventoryPlaceTests` her place, and
 `InventoryLongListUITests` the screen on a seeded account of 160 items (`POST /items/many` on
 the local stack's control endpoint, `packages/e2e/src/long-list.ts`).
 
@@ -305,7 +319,11 @@ the address. Whenever the list is asked again (she comes back to it or to the br
 an item was changed on the website), only the top of the list, with the total, and the parts on
 screen are read, each between the two places it was first read between, and put back where
 they stand; a part she is not looking at is read when she scrolls to it and stops. Nothing she
-has loaded is dropped, and the page never starts over from its first items.
+has loaded is dropped, and the page never starts over from its first items. Items added or
+removed above the top of the window leave the item there at the same height (`HeldPlace.tsx`);
+in the photo wall it may be in another column. After a reload the search, filters, and order are
+there and the list starts at its top: the website keeps nothing in the browser to know her place
+by ([web.md](web.md)).
 `InventoryLongList.test.tsx` holds it, against an API that pages its list as the server does.
 
 ## The API behind it

@@ -64,6 +64,8 @@ extension View {
 private struct KeepsPlace: ViewModifier {
     let model: InventoryListModel
     @State private var position = ScrollPosition(idType: String.self, edge: .top)
+    /// The last request answered: coming back to the list asks for nothing again.
+    @State private var answered = 0
     /// How much of the list shows between the bars, in points.
     @State private var visibleHeight: CGFloat = 0
 
@@ -88,13 +90,14 @@ private struct KeepsPlace: ViewModifier {
                 }
             }
             .onChange(of: model.scroll.request, initial: true) { _, request in
-                show(request?.target)
+                guard let request, request.number != answered else { return }
+                answered = request.number
+                show(request.target)
             }
     }
 
-    private func show(_ target: InventoryScroll.Target?) {
+    private func show(_ target: InventoryScroll.Target) {
         switch target {
-        case nil: break
         case .top: position.scrollTo(edge: .top)
         case let .row(row): position.scrollTo(id: row.itemID, anchor: anchor(for: row.span))
         }
