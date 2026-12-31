@@ -1,5 +1,6 @@
 import APIClient
 import Core
+import DesignSystem
 import Foundation
 import ListoraAPI
 import Observation
@@ -299,6 +300,10 @@ final class SaleDetailModel {
     private(set) var isSending = false
     /// The last change's failure to reach the server, safe to show.
     var notice: String?
+    /// The order's step being taken now, if any.
+    private(set) var takingStep: OrderStep?
+    /// What the last step did, with its Undo.
+    var toast: Toast?
     /// The relist question being answered: per item, the listings chosen.
     var relistChoices: [String: Set<String>] = [:]
 
@@ -352,6 +357,21 @@ final class SaleDetailModel {
         await send { [service, saleID] key throws(APIFailure) in
             try await service.change(saleID: saleID, change, idempotencyKey: key)
         }
+    }
+
+    /// Packs the order, says it shipped, or takes either back, with one tap; Undo is offered right
+    /// after and stays on the screen.
+    func take(_ step: OrderStep) async {
+        guard !isSending else { return }
+        takingStep = step
+        defer { takingStep = nil }
+        await perform(.order(step))
+        guard notice == nil, let name = sale?.title else { return }
+        toast = Toast(step.said(of: name), action: step.undo.map { undo in
+            Toast.Action("Undo", identifier: "sale.undo") { [weak self] in
+                Task { await self?.take(undo) }
+            }
+        })
     }
 
     /// Relists the chosen listings of each item whose question is open; none chosen: don't relist.

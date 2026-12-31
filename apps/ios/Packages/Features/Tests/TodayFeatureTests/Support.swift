@@ -110,7 +110,9 @@ final class FakeTodayService: TodayService, @unchecked Sendable {
             taps.append((what, key))
             return tapFailures.isEmpty ? nil : tapFailures.removeFirst()
         }
-        if let failure { throw failure }
+        if let failure {
+            throw failure
+        }
     }
 
     func summarySettings() async throws(APIFailure) -> SummarySettings {

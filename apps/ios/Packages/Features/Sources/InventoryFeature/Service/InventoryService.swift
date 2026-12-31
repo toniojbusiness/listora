@@ -110,6 +110,8 @@ protocol InventoryService: Sendable {
     ) async throws(APIFailure) -> Components.Schemas.MarketplaceCategories
     func perform(_ action: ListingRequest, idempotencyKey: String) async throws(APIFailure) -> Listing
     func retry(operationID: String, idempotencyKey: String) async throws(APIFailure) -> Operation
+    /// One tap on the sold item's order: pack it, say it shipped, or take either back.
+    func take(_ step: OrderStep, saleID: String, idempotencyKey: String) async throws(APIFailure)
     /// Runs a waiting operation's next attempt now (`tryOperationNow`).
     func tryNow(operationID: String, idempotencyKey: String) async throws(APIFailure) -> Operation
     /// The listings that did not go through, newest first, each with its shop's form

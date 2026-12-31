@@ -93,7 +93,7 @@ struct PackSessionView: View {
                     // Its items were pulled from the shelf for it: the label is all it needs.
                     Banner(
                         order.packStatus.label,
-                        message: "You pulled \(pulledItems(order)) from the shelf, so only the label needs a scan.",
+                        message: "You pulled \(pulledItems(order)) from the shelf, so only the label is left to check.",
                         tone: .success,
                         identifier: "pack.pulled",
                     )
@@ -103,6 +103,11 @@ struct PackSessionView: View {
                 }
                 .buttonStyle(ListoraButtonStyle(.primary))
                 .accessibilityIdentifier("pack.scanLabel")
+                Button { Task { await model.packWithoutScanning() } } label: {
+                    Label("Pack without scanning", systemImage: "shippingbox")
+                }
+                .buttonStyle(ListoraButtonStyle(.secondary))
+                .accessibilityIdentifier("pack.withoutScanning")
                 if order.pulls?.ready != true, model.sticker == nil {
                     Button { scanning = .sticker } label: {
                         Label("Scan the item sticker first", systemImage: "qrcode.viewfinder")
@@ -226,7 +231,7 @@ struct PackSessionView: View {
                     systemImage: "checkmark.seal",
                     tone: .success,
                     title: model.orders.count == 1 ? "Packed" : "All \(model.orders.count) orders packed",
-                    message: "Every label was checked against its order.",
+                    message: "Nothing is left to pack here.",
                 )
                 .accessibilityIdentifier("pack.summary.done")
             } else {

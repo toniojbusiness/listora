@@ -306,6 +306,10 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         return Fixtures.operation(status: .queued, label: "Delisting...", tone: .inProgress)
     }
 
+    func take(_ step: OrderStep, saleID: String, idempotencyKey _: String) async throws(APIFailure) {
+        try record("take:\(step.rawValue):\(saleID)")
+    }
+
     func tryNow(operationID: String, idempotencyKey _: String) async throws(APIFailure) -> Schemas.Operation {
         try record("tryNow:\(operationID)")
         return Fixtures.operation(status: .retrying, label: "Delisting...", tone: .inProgress)

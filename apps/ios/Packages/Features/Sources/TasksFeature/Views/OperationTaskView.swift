@@ -3,7 +3,8 @@ import DesignSystem
 import SwiftUI
 
 /// The task an item's listing waits on, opened from the item screen's "Open task". It finds the
-/// open task of that operation (or the one Today's issue names); when there is none any more (done meanwhile, or dismissed), it
+/// open task of that operation (or the one Today's issue names); when there is none any more (done meanwhile, or
+/// dismissed), it
 /// says so instead of showing a stale one.
 struct OperationTaskView: View {
     /// Which of the item's open tasks: the one an operation waits on, or the task itself.

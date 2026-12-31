@@ -1,5 +1,6 @@
 import APIClient
 import Core
+import DesignSystem
 import Foundation
 import ListoraAPI
 import Observation
@@ -32,6 +33,10 @@ final class ItemDetailModel {
     private(set) var busyMarketplace: String?
     /// The last action's failure to reach the server, safe to show.
     var notice: String?
+    /// The sold item's order step being taken now, if any.
+    private(set) var takingStep: OrderStep?
+    /// What the last step did, with its Undo.
+    var toast: Toast?
     /// The screen ran its first load, so a request made on opening it (List everywhere) is done.
     var hasLoadedOnce = false
 
@@ -139,6 +144,24 @@ final class ItemDetailModel {
         }
     }
 
+    /// Packs the sold item's order, says it shipped, or takes either back, with one tap; Undo is
+    /// offered right after and stays on the screen.
+    func take(_ step: OrderStep) async {
+        guard busyMarketplace == nil, takingStep == nil, let saleID = item?.saleSummary?.saleId else { return }
+        takingStep = step
+        defer { takingStep = nil }
+        await run(marketplace: Self.order) { [service] key throws(APIFailure) in
+            try await service.take(step, saleID: saleID, idempotencyKey: key)
+        }
+        guard notice == nil else { return }
+        let name = item?.details.title ?? item?.clientCode ?? "This item"
+        toast = Toast(step.said(of: name), action: step.undo.map { undo in
+            Toast.Action("Undo", identifier: "item.undo") { [weak self] in
+                Task { await self?.take(undo) }
+            }
+        })
+    }
+
     /// The same change on several marketplaces at once (Relist all, End all): each is queued on
     /// its own, at the same time, and each listing's status then says how its change goes. One
     /// that can't reach Listora says so by its marketplace's name; the others still go.
@@ -193,6 +216,8 @@ final class ItemDetailModel {
 
     /// `busyMarketplace` while a change goes to several marketplaces at once.
     static let allMarketplaces = "all"
+    /// ... and while a step of the sold item's order does.
+    static let order = "order"
 
     /// Try now: the operation waiting for its next attempt runs that attempt at once.
     func tryNow(operationID: String, marketplace: String) async {

@@ -53,7 +53,9 @@ public struct StepButtons<Step: Hashable>: View {
     }
 
     private func kind(of item: Item) -> ListoraButtonStyle.Kind {
-        if item.isUndo { return .tertiary }
+        if item.isUndo {
+            return .tertiary
+        }
         return item.step == items.first?.step ? .primary : .secondary
     }
 }

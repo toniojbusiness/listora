@@ -111,9 +111,9 @@ final class PackCheckUITests: XCTestCase {
         keepScreenshot("Pack check - item sticker")
     }
 
-    /// A sale still to ship packs from its own screen: "Pack this order" first, Mark shipped
-    /// below; the same scan and its stickers' print; and once packed, the sale says when and how,
-    /// with Mark shipped its next step.
+    /// A sale still to ship packs from its own screen: Pack first, with one tap and nothing scanned,
+    /// and its undo; "Scan to check" opens the same scan and its stickers' print; and once packed,
+    /// the sale says when and how, with Already Shipped its next step.
     func testASaleToShipPacksFromItsOwnScreen() async throws {
         let stack = try E2EStack.fromEnvironment()
         let orders = try await stack.seedPackOrders()
@@ -134,10 +134,19 @@ final class PackCheckUITests: XCTestCase {
         row.tap()
 
         let pack = app.buttons["sale.action.pack"]
-        XCTAssertTrue(pack.waitForExistence(timeout: 15), "no Pack this order")
-        XCTAssertTrue(app.buttons["sale.action.markShipped"].exists, "no Mark shipped below it")
-        keepScreenshot("Sale - pack this order")
+        XCTAssertTrue(pack.waitForExistence(timeout: 15), "no Pack")
+        XCTAssertTrue(app.buttons["sale.action.ship"].exists, "no Already Shipped below it")
+        keepScreenshot("Sale - to pack")
+        // One tap packs it with nothing scanned, and the undo puts it back.
         pack.tap()
+        let undo = app.buttons["sale.action.undoPack"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 15), "not packed with one tap")
+        undo.tap()
+        XCTAssertTrue(pack.waitForExistence(timeout: 15), "the undo did not put it back")
+
+        let scan = app.buttons["sale.action.scan"]
+        XCTAssertTrue(scan.waitForExistence(timeout: 10), "no Scan to check")
+        scan.tap()
 
         // The same flow as Pack orders, for this order: its label and stickers print from it.
         XCTAssertTrue(app.buttons["pack.printLabel.\(tee.sku)"].waitForExistence(timeout: 10))
@@ -149,12 +158,12 @@ final class PackCheckUITests: XCTestCase {
         app.buttons["pack.next"].tap()
         app.buttons["pack.close"].tap()
 
-        // Packed: when and how, and Mark shipped is next.
+        // Packed: when and how, and Already Shipped is next.
         let status = app.descendants(matching: .any)["sale.package.status"]
         XCTAssertTrue(status.waitForExistence(timeout: 15), "no packed state")
         XCTAssertTrue(status.label.contains("Packed just now (label matched)"), status.label)
         XCTAssertFalse(app.buttons["sale.action.pack"].exists)
-        XCTAssertTrue(app.buttons["sale.action.markShipped"].exists)
+        XCTAssertTrue(app.buttons["sale.action.ship"].exists)
         keepScreenshot("Sale - packed")
 
         // Open package shows it in Pack check, on its package; unpacked, it is to pack again.

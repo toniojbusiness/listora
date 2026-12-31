@@ -118,6 +118,17 @@ actor FakePackService: PackCheckService {
         }
     }
 
+    private(set) var handPacks: [String] = []
+
+    func packWithoutScanning(saleID: String, idempotencyKey _: String) async throws(APIFailure) -> PackOrder? {
+        handPacks.append(saleID)
+        do {
+            return try order(saleID, title: "tee", packed: true)
+        } catch {
+            throw APIFailure(error)
+        }
+    }
+
     func pack(
         saleID: String,
         label: String,
@@ -229,6 +240,21 @@ struct PackSessionModelTests {
         #expect(model.stage == .packed)
         #expect(model.current?.pack != nil)
         #expect(await service.packCalls.map(\.saleID) == ["sale-a"])
+    }
+
+    @Test func `an order packs with nothing scanned, and the session goes on`() async throws {
+        let service = FakePackService()
+        let model = try PackSessionModel(
+            orders: [order("sale-a", title: "tee"), order("sale-b", title: "dress")],
+            service: service,
+        )
+        await model.packWithoutScanning()
+        #expect(model.stage == .packed)
+        #expect(await service.handPacks == ["sale-a"])
+        #expect(await service.packCalls.isEmpty)
+        model.next()
+        #expect(model.current?.saleId == "sale-b")
+        #expect(model.unpacked.map(\.saleId) == ["sale-b"])
     }
 
     @Test func `another order's label is a red stop and never packs`() async throws {

@@ -22,7 +22,7 @@ struct TodayOrderSection: View {
             TodayOrderList(orders: shown, running: running, open: open, take: take)
             if shown.count < orders.count {
                 Button("Show \(orders.count - shown.count) more") { showsAll = true }
-                    .buttonStyle(.listora(.secondary))
+                    .buttonStyle(.listoraSecondary)
                     .accessibilityIdentifier("today.section.\(identifier).more")
             }
         }

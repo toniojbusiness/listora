@@ -350,41 +350,6 @@ struct MoneyRow: View {
     }
 }
 
-/// "Mark shipped", with what the label cost when the seller bought it outside the marketplace.
-struct ShipSaleView: View {
-    let ship: (Int64?) -> Void
-    @State private var labelCents: Int?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                PriceField(
-                    "Label cost (optional)",
-                    minorUnits: $labelCents,
-                    hint: "Only a label you paid for outside the shop. "
-                        + "One the shop deducted is already a fee.",
-                )
-                .padding(Spacing.md)
-            }
-            .background(Palette.background)
-            .bottomActionBar {
-                Button("Mark shipped", systemImage: "shippingbox") { ship(labelCents.map(Int64.init)) }
-                    .buttonStyle(.listoraPrimary)
-                    .accessibilityIdentifier("ship.save")
-            }
-            .navigationTitle("Mark shipped")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
 /// The relist button's title for the number of listings chosen.
 private func relistTitle(_ chosen: Int) -> String {
     switch chosen {

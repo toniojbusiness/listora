@@ -26,9 +26,10 @@ struct PackCheckExplainer: View {
             step(
                 3,
                 "barcode.viewfinder",
-                "Scan both when you pack",
-                "Scan the label's barcode, then the item's sticker. Green means it's this order's "
-                    + "package. A red stop means the label is another order's, or one you already used.",
+                "Scan when you want to check",
+                "You can pack any order with one tap, without scanning. When you aren't sure, scan the "
+                    + "label's barcode, then the item's sticker. Green means it's this order's package. A "
+                    + "red stop means the label is another order's, or one you already used.",
             )
             step(
                 4,
