@@ -554,7 +554,7 @@ export function createDepopScripts(
         return sellerIdentity(await hubSeller(page, site));
       }),
     orders: (since, step) => readSales({ site, step, since }),
-    sold: (since, step) => readSold({ site, step, since, soldElsewhere: true }),
+    sold: (since, step, which) => readSold({ site, step, since, soldElsewhere: which }),
     labels: async (orders, step) => {
       // Newest first, until every order's purchase is read.
       const receipts: ReceiptLabel[] = [];

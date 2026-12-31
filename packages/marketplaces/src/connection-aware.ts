@@ -165,9 +165,13 @@ export class ConnectionAwareAdapter implements MarketplaceAdapter {
   }
 
   /** The serving adapter's orders, and the listings sold with no order when it reads those. */
-  async listSoldSince(since: Date | null, ctx: AdapterContext): Promise<SoldRead> {
+  async listSoldSince(
+    since: Date | null,
+    ctx: AdapterContext,
+    newest?: 'newest',
+  ): Promise<SoldRead> {
     const adapter = this.adapterFor(ctx.connection);
-    if (adapter.listSoldSince !== undefined) return adapter.listSoldSince(since, ctx);
+    if (adapter.listSoldSince !== undefined) return adapter.listSoldSince(since, ctx, newest);
     return { orders: await this.listOrdersSince(since, ctx), soldElsewhere: null };
   }
 

@@ -284,7 +284,7 @@ function valueSchema(call: ScriptCall): z.ZodType {
             .transform(() => null),
         );
     case 'orders':
-      return call.soldElsewhere === true ? soldRead : ordersRead;
+      return call.soldElsewhere === undefined ? ordersRead : soldRead;
     case 'listings':
       return z.object({
         listings: z.array(listedListing).max(200),

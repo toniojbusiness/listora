@@ -368,7 +368,11 @@ export class AutomationAdapter<
     return this.#options.scripts.sold !== undefined;
   }
 
-  async listSoldSince(since: Date | null, ctx: AdapterContext): Promise<SoldRead> {
+  async listSoldSince(
+    since: Date | null,
+    ctx: AdapterContext,
+    newest?: 'newest',
+  ): Promise<SoldRead> {
     if (this.#options.scripts.sold === undefined) {
       return { orders: await this.listOrdersSince(since, ctx), soldElsewhere: null };
     }
@@ -381,7 +385,7 @@ export class AutomationAdapter<
       {
         script: 'orders',
         since: since === null ? null : since.toISOString(),
-        soldElsewhere: true,
+        soldElsewhere: newest ?? true,
       },
       ctx.signal,
     );

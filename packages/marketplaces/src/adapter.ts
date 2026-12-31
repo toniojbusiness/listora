@@ -421,10 +421,12 @@ export interface MarketplaceAdapter<P extends ListingPayload = ListingPayload> {
   readsSoldElsewhere?(connection: ConnectionRef): boolean;
   /**
    * `listOrdersSince`, and in the same visit every listing the marketplace shows as sold with
-   * no order, up to the adapter's limit (`SoldRead`). Only reads. Only adapters whose
-   * `readsSoldElsewhere` may say yes have it.
+   * no order, up to the adapter's limit (`SoldRead`). With `newest`, only the ones among the
+   * sold listings the orders need anyway, or on the first page of them when they need none: one
+   * request more at most. Only reads. Only adapters whose `readsSoldElsewhere` may say yes have
+   * it.
    */
-  listSoldSince?(since: Date | null, ctx: AdapterContext): Promise<SoldRead>;
+  listSoldSince?(since: Date | null, ctx: AdapterContext, newest?: 'newest'): Promise<SoldRead>;
   /**
    * One page of the seller's listings for sale on the marketplace, newest first, each with what
    * an import needs (`ListedListing`): the first page for a `null` cursor, the next one for the

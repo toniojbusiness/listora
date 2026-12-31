@@ -18,7 +18,11 @@ import {
 import { BATCH_ITEM_ANALYSIS_TASK } from '@listora/batches';
 import { CONNECTION_DELETION_TASK } from '@listora/connections';
 import { EMAIL_INGEST_TASK } from '@listora/email-sales';
-import { IMPORT_DOUBLES_TASK, IMPORTED_ITEM_SORT_TASK } from '@listora/imports';
+import {
+  IMPORT_DOUBLES_TASK,
+  IMPORTED_ITEM_SORT_TASK,
+  SEPARATED_PHOTOS_TASK,
+} from '@listora/imports';
 import { LISTING_REFRESH_TASK } from '@listora/listing-refresh';
 import { TRUST_METRICS_CRONTAB, TRUST_METRICS_TASK } from '@listora/observability';
 import { LISTING_RESYNC_TASK } from '@listora/operations';
@@ -134,6 +138,7 @@ describe('worker feature discovery', () => {
         BACKGROUND_PUSH_TASK,
         SOLD_ITEM_PHOTOS_TASK,
         SALE_FEES_TASK,
+        SEPARATED_PHOTOS_TASK,
         TRUST_METRICS_TASK,
       ].sort(),
     );

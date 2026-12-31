@@ -257,6 +257,8 @@ type StepState =
       checkedThrough: string | null;
       /** The check also reads the listings sold with no order (`PreparedSaleCheck`). */
       soldElsewhere?: boolean;
+      /** The check also reads the newest of them (`PreparedSaleCheck`). */
+      newestSold?: boolean;
     }
   | { kind: 'label_read'; orders: LabelReadTarget[] }
   | {
@@ -826,6 +828,7 @@ async function claimStepState(
         since: started.since?.toISOString() ?? null,
         checkedThrough: started.checkedThrough?.toISOString() ?? null,
         ...(started.soldElsewhere ? { soldElsewhere: true } : {}),
+        ...(started.newestSold ? { newestSold: true } : {}),
       };
     }
     case 'label_read': {
@@ -1157,6 +1160,7 @@ async function replay(
         runId: step.runId,
         // The claim's choice, so every run of the work makes the same call.
         soldElsewhere: step.soldElsewhere === true,
+        newestSold: step.newestSold === true,
       };
       let read: SoldRead | { error: unknown };
       try {
