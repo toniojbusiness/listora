@@ -11,9 +11,10 @@
  *   words, and, when the copy is over its length, drops chat (the lead and the styling) and
  *   never a detail or a flaw. A listing that already follows the rules comes back as written.
  *
- * Nothing here fails an analysis. What only a person can judge (whether the writing is alive)
- * the checker scores with plain word lists, for the evaluation and the tests; the repair leaves
- * the wording alone.
+ * Nothing here fails an analysis. Whether the writing is alive is scored with plain word lists
+ * (`writingProblems`); the repair leaves the wording alone, and a listing that fails is written
+ * once more by the model (`listing-rewrite.ts`), which replaces only the chat
+ * (`withRewrittenChat`) and never a detail, the condition, or a flaw.
  */
 import type { ItemCondition } from '@listora/api-contract';
 import { splitDepopDescription } from '@listora/shared';
@@ -178,6 +179,8 @@ const MEASUREMENT_IN_COPY =
 /** A sentence or line that says what condition the item is in. */
 const CONDITION_STATEMENT =
   /\bcondition\b|\bpre-?(?:owned|loved)\b|\bgently (?:used|worn)\b|\bnew with(?:out)? tags\b|\bnwo?t\b|\bbrand new\b|\bnever (?:worn|used)\b|\bdeadstock\b/i;
+/** Whether `text` says what condition the item is in. */
+export const statesCondition = (text: string) => CONDITION_STATEMENT.test(text);
 /** A sentence that tells the buyer the condition is not known, which states nothing. */
 const UNKNOWN_CONDITION =
   /\bcondition\b[^.!?]*(?:unclear|unknown|unconfirmed|n[o']t (?:be )?(?:clear|confirmed|known|shown|certain)|cannot be (?:confirmed|told|seen))|(?:do(?:es)? not|don't|doesn't|cannot|can't) (?:show|confirm|tell)[^.!?]*\bcondition\b|\b(?:check|inspect|confirm|verify)\b[^.!?]*\bin hand\b/i;
@@ -256,6 +259,28 @@ function chat(lines: readonly Line[]): { line: ProseLine; sentence: string }[] {
           .map((sentence) => ({ line, sentence }))
       : [],
   );
+}
+
+/**
+ * A Depop copy without the title line it opens with, for a site whose title is a field of its
+ * own. Only a line that says the title goes: one that names the size, or half of the telling
+ * words of one of `titles`. A lead that happens to end without a full stop stays.
+ */
+export function withoutTitleLine(description: string, titles: readonly string[]): string {
+  const lines = listingLines(description, DEPOP_FORM);
+  const first = lines.findIndex((line) => line.kind !== 'blank');
+  const line = lines[first];
+  if (line?.kind !== 'kept') return description;
+  const said = new Set(wordsOf(line.text).map(stem));
+  const saysTitle = titles.some((title) => {
+    const telling = tellingStems(title);
+    return (
+      telling.length > 0 && telling.filter((word) => said.has(word)).length * 2 >= telling.length
+    );
+  });
+  if (!saysTitle && !/\bsize\b/i.test(line.text)) return description;
+  lines.splice(first, 1);
+  return joinedLines(lines);
 }
 
 // The details
@@ -509,12 +534,33 @@ function addCondition(lines: Line[], facts: ListingFacts): void {
   else addListLine(lines, named, condition);
 }
 
+/** The label of the line `addKeywords` writes. */
+const KEYWORDS_LINE = 'Style: ';
+
 /** Works the item's keywords in as one line of the list when the copy has too few of them. */
 function addKeywords(lines: Line[], facts: ListingFacts): void {
   const said = keywordsSaid(lines, facts);
   if (said.length >= Math.min(KEYWORDS_WORKED_IN, facts.keywords.length)) return;
   const unsaid = facts.keywords.filter((keyword) => !said.includes(keyword));
-  addListLine(lines, `Style: ${unsaid.slice(0, 3).join(' / ')}`);
+  addListLine(lines, `${KEYWORDS_LINE}${unsaid.slice(0, 3).join(' / ')}`);
+}
+
+/**
+ * `description` without the line of keywords the repair adds to a copy that has too few, for
+ * copy whose sentences are written again: the repair puts it back when they still have too few.
+ */
+export function withoutKeywordsLine(description: string, facts: ListingFacts): string {
+  const added = (line: Line) => {
+    const text = isList(line) ? line.text.replace(BULLETED_LINE, '') : '';
+    return (
+      text.startsWith(KEYWORDS_LINE) &&
+      text
+        .slice(KEYWORDS_LINE.length)
+        .split(' / ')
+        .every((keyword) => facts.keywords.includes(keyword))
+    );
+  };
+  return joinedLines(descriptionLines(description).filter((line) => !added(line)));
 }
 
 /**
@@ -695,15 +741,134 @@ export function repairListing(
 
 // The checker
 
-/** How a lead that reads like a template opens. */
+/** How a lead that reads like a template opens, or like the request's `opening` said back. */
 const STOCK_OPENER =
-  /^(?:this (?:is|piece|item|listing|beautiful|stunning|gorgeous|lovely|stylish|classic|versatile|timeless)\b|introducing\b|elevate\b|add a touch\b|step (?:out|into)\b|make a statement\b|upgrade your\b|turn heads\b|look no further\b|whether you\b|get ready\b|discover\b|say hello to\b|meet your new\b|here(?:'s| is) a\b|up for (?:sale|grabs)\b|for sale\b|selling\b|such a cute\b|super cute\b)/i;
+  /^(?:this (?:is|piece|item|listing|beautiful|stunning|gorgeous|lovely|stylish|classic|versatile|timeless)\b|introducing\b|elevate\b|add a touch\b|step (?:out|into)\b|make a statement\b|upgrade your\b|turn heads\b|look no further\b|whether you\b|get ready\b|discover\b|say hello to\b|meet your new\b|here(?:'s| is) a\b|up for (?:sale|grabs)\b|for sale\b|selling\b|such a cute\b|super cute\b|start(?:ing)? with\b)/i;
 /** Phrases that fill a sentence and say nothing of the item. */
 const FILLER =
   /\b(?:boasts?|exudes?|showcas(?:es|ing)|perfect addition to (?:any|your)|must[- ]have|wardrobe (?:staple|essential)|timeless (?:piece|classic|style)|effortlessly (?:chic|stylish|cool)|sure to turn heads|turn heads|elevate your|to the next level|for any occasion|versatile (?:piece|addition)|don'?t miss out|a true gem|comfort and style|stylish and comfortable|whether you(?:'re| are))\b/i;
-/** A sentence that says how to wear the item or what with. */
+/** A sentence that says how to wear the item or what with. "A pair of jeans" says neither. */
 const STYLING =
-  /\b(?:pair(?:s|ed)?|wear (?:it|this|them|yours|with)|worn with|styl(?:e|ed|ing) (?:it|this|them|with)|layer(?:s|ed|ing)?|throw(?:n)? (?:it |this |them )?(?:on|over)|tuck(?:ed)?|dress (?:it|them) (?:up|down)|goes (?:\w+ )?with|looks? (?:\w+ ){0,3}with|(?:over|under|with) (?:(?:a|an|your|some) )?(?:[\w-]+ ){0,3}(?:tees?|tanks?|cami|jeans|denim|skirts?|dress|boots?|sneakers|loafers|heels|sandals|flats|cardigan|blazer|jacket|leggings|shorts|trousers|pants|slip|turtleneck|bodysuit|hoodie|sweater|bikini|swimsuit|tights))\b/i;
+  /\b(?:pair(?:s|ed)?(?! of\b)|wear (?:it|this|them|yours|with)|worn with|styl(?:e|ed|ing) (?:it|this|them|with)|layer(?:s|ed|ing)?|throw(?:n)? (?:it |this |them )?(?:on|over)|tuck(?:ed)?|dress (?:it|them) (?:up|down)|goes (?:\w+ )?with|looks? (?:\w+ ){0,3}with|(?:over|under|with) (?:(?:a|an|your|some) )?(?:[\w-]+ ){0,3}(?:tees?|tanks?|cami|jeans|denim|skirts?|dress|boots?|sneakers|loafers|heels|sandals|flats|cardigan|blazer|jacket|leggings|shorts|trousers|pants|slip|turtleneck|bodysuit|hoodie|sweater|bikini|swimsuit|tights))\b/i;
+
+/** What keeps a listing from reading alive. */
+export interface WritingProblem {
+  readonly kind: 'no_lead' | 'no_styling' | 'stock_opener' | 'filler';
+  /** What is wrong, in words. */
+  readonly text: string;
+}
+
+/** The first words of `chat` that open like a template, or none. */
+const stockOpener = (sentence: string, layout: string) => {
+  const opener = STOCK_OPENER.exec(sentence)?.[0];
+  return opener === undefined || layout.includes(lower(opener)) ? undefined : opener;
+};
+
+/** The first filler phrase in `text`, or none. */
+const fillerIn = (text: string, layout: string) =>
+  [...text.matchAll(new RegExp(FILLER.source, 'gi'))]
+    .map(([phrase]) => phrase)
+    .find((phrase) => !layout.includes(lower(phrase)));
+
+/**
+ * Why a listing does not read alive; none when it does. `ownLayout` is the seller's own layout,
+ * when the listing is written in one: a layout of theirs may ask for no lead or no styling, and
+ * may have a set phrase of its own, so only a stock opener or a filler phrase that the layout
+ * does not itself use counts.
+ */
+export function writingProblems(
+  description: string,
+  form: ListingForm,
+  ownLayout?: string,
+): WritingProblem[] {
+  const talk = chat(listingLines(description, form)).map(({ sentence }) => sentence);
+  const layout = lower(ownLayout ?? '');
+  const problems: WritingProblem[] = [];
+  if (ownLayout === undefined) {
+    if (talk.length === 0) {
+      problems.push({ kind: 'no_lead', text: 'it has no lead: only details' });
+    } else if (!talk.some((sentence) => STYLING.test(sentence))) {
+      problems.push({ kind: 'no_styling', text: 'it has no styling suggestion' });
+    }
+  }
+  const opener = stockOpener(talk[0] ?? '', layout);
+  if (opener !== undefined) {
+    problems.push({ kind: 'stock_opener', text: `it opens with a stock line: "${opener}"` });
+  }
+  const filler = fillerIn(talk.join(' '), layout);
+  if (filler !== undefined) {
+    problems.push({ kind: 'filler', text: `it uses filler: "${filler}"` });
+  }
+  return problems;
+}
+
+/** A line's chat: its sentences that state no fact, as one text. */
+const chatOf = (line: ProseLine) =>
+  line.sentences.filter((sentence) => !isFact(sentence)).join(' ');
+
+/** The lines a rewrite is about (`rewritableChat`), of `lines`. */
+function rewritableLines(lines: readonly Line[], ownLayout?: string): ProseLine[] {
+  const talking = lines.filter(
+    (line): line is ProseLine => line.kind === 'prose' && chatOf(line) !== '',
+  );
+  if (ownLayout === undefined) return talking;
+  const layout = lower(ownLayout);
+  return talking.filter(
+    (line, index) =>
+      (index === 0 && stockOpener(chatOf(line), layout) !== undefined) ||
+      fillerIn(chatOf(line), layout) !== undefined,
+  );
+}
+
+/**
+ * The paragraphs of a listing that a rewrite replaces, as they stand, without any sentence that
+ * states a fact. In Listora's default layout they are all of its chat: the lead and the styling.
+ * In a seller's own layout they are only the paragraphs with a problem, so whatever else the
+ * layout has the listing say stays word for word.
+ */
+export function rewritableChat(
+  description: string,
+  form: ListingForm,
+  ownLayout?: string,
+): string[] {
+  return rewritableLines(listingLines(description, form), ownLayout).map(chatOf);
+}
+
+/**
+ * `description` with `paragraphs` in place of its `rewritableChat`. Every sentence that states a
+ * fact, every list line, and the title line stay as they are. In a seller's own layout each
+ * paragraph takes the place of its own; in Listora's default they stand together where the lead
+ * was, or under the title line when the copy had none. No paragraphs takes the chat out.
+ */
+export function withRewrittenChat(
+  description: string,
+  form: ListingForm,
+  paragraphs: readonly string[],
+  ownLayout?: string,
+): string {
+  const lines = listingLines(description, form);
+  const replaced = rewritableLines(lines, ownLayout);
+  const [first] = replaced;
+  let at = first === undefined ? -1 : lines.indexOf(first);
+  if (at === -1) at = lines.findIndex((line) => line.kind === 'kept') + 1;
+  replaced.forEach((line, index) => {
+    const own = ownLayout === undefined ? undefined : paragraphs[index];
+    line.sentences = [
+      ...(own === undefined ? [] : [own]),
+      ...line.sentences.filter((sentence) => isFact(sentence)),
+    ];
+  });
+  if (ownLayout === undefined) {
+    const blank: Line = { kind: 'blank', text: '' };
+    lines.splice(
+      at,
+      0,
+      ...paragraphs.flatMap((text): Line[] => [blank, { kind: 'prose', sentences: [text] }]),
+      blank,
+    );
+  }
+  return joinedLines(lines);
+}
 
 /** The first words of a listing's lead, for telling two listings that open alike. */
 export function leadOpening(description: string, form: ListingForm, count = 2): string {
@@ -796,15 +961,7 @@ export function checkListing(
     );
   }
 
-  const talk = chat(lines).map(({ sentence }) => sentence);
-  if (talk.length === 0) problems.alive.push('it has no lead: only details');
-  else if (!talk.some((sentence) => STYLING.test(sentence))) {
-    problems.alive.push('it has no styling suggestion');
-  }
-  const opener = STOCK_OPENER.exec(talk[0] ?? '')?.[0];
-  if (opener !== undefined) problems.alive.push(`it opens with a stock line: "${opener}"`);
-  const filler = FILLER.exec(talk.join(' '))?.[0];
-  if (filler !== undefined) problems.alive.push(`it uses filler: "${filler}"`);
+  problems.alive.push(...writingProblems(description, form).map(({ text }) => text));
 
   if (hashtags.length !== LISTING_HASHTAGS) {
     problems.hashtags.push(

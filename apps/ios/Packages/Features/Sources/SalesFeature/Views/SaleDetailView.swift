@@ -1,3 +1,4 @@
+import APIClient
 import Core
 import DesignSystem
 import ListoraAPI
@@ -6,15 +7,15 @@ import SwiftUI
 /// One sale: what sold, where, and for how much; each fee (estimated until the marketplace
 /// reports it); the payout, profit, and ROI; for a client's item, the split of what is left
 /// between the seller and the client; the delist on every other marketplace, exactly as
-/// the server words it; and the steps the sale's status allows. After a cancel or return it asks
-/// whether to relist, and relists only where the seller chooses. With Pack check on, an order
-/// still to ship is packed from here first ("Pack this order"), and a packed one says when and how.
+/// the server words it; and the steps the sale's status allows, led by the order's own: Pack, then
+/// Already Shipped, with one tap each and an undo. After a cancel or return it asks whether to
+/// relist, and relists only where the seller chooses. With Pack check on, the order's label and
+/// sticker can be scanned from here to check them, and a packed order says when and how.
 struct SaleDetailView: View {
     @State private var model: SaleDetailModel
     /// The sale's package, while Pack check is on.
     @State private var package: SalePackModel?
     @State private var confirming: Components.Schemas.KnownSaleAction?
-    @State private var shipping = false
     @State private var packing: Packing?
     /// Edit, open on the sale as it is.
     @State private var editing: SaleEditModel?
@@ -58,12 +59,6 @@ struct SaleDetailView: View {
             .refreshable {
                 await model.load()
                 await package?.load()
-            }
-            .sheet(isPresented: $shipping) {
-                ShipSaleView { labelCost in
-                    shipping = false
-                    Task { await model.perform(.markShipped(labelCostCents: labelCost)) }
-                }
             }
             .removalConfirmation(for: $confirming, asking: SaleRemovals.takingBack) { action, _ in
                 Task { await model.perform(action == .cancel ? .cancel : .recordReturn) }
@@ -192,25 +187,29 @@ struct SaleDetailView: View {
             .frame(maxWidth: .infinity)
             .motion(value: model.notice)
         }
+        .toast($model.toast)
         .bottomActionBar {
-            if !sale.knownActions.isEmpty {
+            if !sale.knownActions.isEmpty || sale.fulfillment?.steps.isEmpty == false {
                 actions(for: sale)
             }
         }
     }
 
-    /// The main next step (packing, shipping, or recording a return) full width; the others as text
-    /// buttons below.
+    /// The main next step full width; the others as text buttons below.
     private func actions(for sale: Sale) -> some View {
-        let steps = SaleSteps(actions: sale.knownActions, package: package?.state)
+        let steps = SaleSteps(
+            actions: sale.knownActions,
+            order: sale.fulfillment?.steps ?? [],
+            package: package?.state,
+        )
         return VStack(spacing: Spacing.xs) {
             if let primary = steps.primary {
-                stepButton(primary)
+                stepButton(primary, of: sale)
                     .buttonStyle(.listoraPrimary)
             }
-            HStack(spacing: Spacing.md) {
+            FlowLayout(spacing: Spacing.sm, lineSpacing: Spacing.xs) {
                 ForEach(steps.others, id: \.self) { step in
-                    stepButton(step)
+                    stepButton(step, of: sale)
                         .buttonStyle(.listora(step == .sale(.cancel) ? .destructiveText : .tertiary, size: .compact))
                 }
             }
@@ -219,11 +218,21 @@ struct SaleDetailView: View {
     }
 
     @ViewBuilder
-    private func stepButton(_ step: SaleStep) -> some View {
+    private func stepButton(_ step: SaleStep, of sale: Sale) -> some View {
         switch step {
-        case .pack:
-            Button("Pack this order", systemImage: "barcode.viewfinder") { Task { await startPacking() } }
-                .accessibilityIdentifier("sale.action.pack")
+        case let .order(step):
+            Button(step.saleTitle, systemImage: step.saleImage) {
+                Task {
+                    await model.take(step)
+                    await package?.load()
+                }
+            }
+            .loading(model.takingStep == step)
+            .accessibilityLabel(step.label(for: sale.title))
+            .accessibilityIdentifier("sale.action.\(step.rawValue)")
+        case .scan:
+            Button("Scan to check", systemImage: "barcode.viewfinder") { Task { await startPacking() } }
+                .accessibilityIdentifier("sale.action.scan")
         case let .sale(action):
             actionButton(action)
         }
@@ -251,14 +260,35 @@ struct SaleDetailView: View {
             Button("Confirm sale", systemImage: "checkmark") { Task { await model.perform(.confirm) } }
                 .accessibilityIdentifier("sale.action.confirm")
         case .markShipped:
-            Button("Mark shipped", systemImage: "shippingbox") { shipping = true }
-                .accessibilityIdentifier("sale.action.markShipped")
+            Button("Already Shipped", systemImage: "checkmark") {
+                Task { await model.perform(.markShipped(labelCostCents: nil)) }
+            }
+            .accessibilityIdentifier("sale.action.markShipped")
         case .cancel:
             Button("Cancel sale", systemImage: "xmark") { confirming = .cancel }
                 .accessibilityIdentifier("sale.action.cancel")
         case .recordReturn:
             Button("Record return", systemImage: "arrow.uturn.backward") { confirming = .recordReturn }
                 .accessibilityIdentifier("sale.action.recordReturn")
+        }
+    }
+}
+
+extension OrderStep {
+    /// The step's button on the sale's screen, where an undo says of what.
+    fileprivate var saleTitle: String {
+        switch self {
+        case .pack, .ship: title
+        case .undoPack: "Undo packed"
+        case .undoShip: "Undo shipped"
+        }
+    }
+
+    fileprivate var saleImage: String {
+        switch self {
+        case .pack: "shippingbox"
+        case .ship: "checkmark"
+        case .undoPack, .undoShip: "arrow.uturn.backward"
         }
     }
 }
@@ -287,6 +317,10 @@ private struct SaleHeader: View {
                     .accessibilityIdentifier("sale.soldOn")
                 StatusBadge(sale.status.label, tone: sale.status.tone, showsIcon: false)
                     .accessibilityIdentifier("sale.status")
+                if let order = sale.fulfillment?.statusDisplay {
+                    StatusBadge(order.label, tone: StatusTone(order.tone), showsIcon: false)
+                        .accessibilityIdentifier("sale.fulfillment")
+                }
             }
             if let findIt {
                 Label(findIt, systemImage: "archivebox")

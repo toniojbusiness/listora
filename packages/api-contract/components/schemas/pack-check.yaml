@@ -91,8 +91,9 @@ KnownPackMatch:
     both match), `label` (the label's tracking number matches), `photo` (a label Listora
     didn't know, which the seller checked against the item's photo), or `pull` (the label's
     tracking number matches and every item of the order had been pulled from the shelf for it;
-    only for a client that packs with `usePulls`).
-  enum: [sticker, label, photo, pull]
+    only for a client that packs with `usePulls`), or `hand` (the seller marked it packed with
+    one tap, `markSalePacked`: nothing was scanned).
+  enum: [sticker, label, photo, pull, hand]
 PackLocation:
   type: object
   description: Where the item is kept, for example shelf `B-12`.
@@ -232,7 +233,7 @@ PackRecord:
     trackingNumber:
       type: string
       maxLength: 40
-      description: The label that went on the package.
+      description: The label that went on the package; empty for one packed by `hand`.
     matchedBy:
       $ref: '#/PackMatch'
     stickerSku:

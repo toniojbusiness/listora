@@ -68,7 +68,8 @@ export interface PackLabelRecord {
 }
 
 export interface PackRecord {
-  trackingNumber: string;
+  /** The label on the package; `null` for one packed by hand, with nothing scanned. */
+  trackingNumber: string | null;
   matchedBy: PackMatch;
   stickerSku: string | null;
   packedAt: Date;
@@ -223,7 +224,7 @@ export async function loadPackOrdersById(
     const orderItems = itemsOf.get(saleId) ?? [];
     const label = labelOf.get(saleId);
     const pack = packOf.get(saleId);
-    if (pack?.tracking_number === null) return [];
+    if (pack?.tracking_number === null && pack.matched_by !== 'hand') return [];
     return [
       {
         saleId,

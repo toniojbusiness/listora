@@ -538,6 +538,8 @@ Sale:
       $ref: '#/SaleStatus'
     shipBy:
       $ref: './common.yaml#/Timestamp'
+    fulfillment:
+      $ref: '#/SaleFulfillment'
     availableActions:
       type: array
       description: What the seller can do with the sale now, in display order.
@@ -568,6 +570,45 @@ Sale:
       $ref: './common.yaml#/Timestamp'
     updatedAt:
       $ref: './common.yaml#/Timestamp'
+SaleFulfillment:
+  type: object
+  description: |
+    Where the order stands between its sale and its shipping (docs/features/today.md, "Sold
+    items"), in Listora's own record. Absent for an order with nothing to pack or ship: a
+    canceled or returned one, and one from the sales history that no longer waits.
+  required: [stage, statusDisplay, canPack, canShip, canUndoPack, canUndoShip]
+  properties:
+    stage:
+      $ref: '#/FulfillmentStage'
+    statusDisplay:
+      $ref: './common.yaml#/StatusDisplay'
+    packedAt:
+      $ref: './common.yaml#/Timestamp'
+    shippedAt:
+      $ref: './common.yaml#/Timestamp'
+    canPack:
+      type: boolean
+      description: '`markSalePacked` is allowed. Scanning is never needed for it.'
+    canShip:
+      type: boolean
+      description: '`markSaleShipped` is allowed, packed or not.'
+    canUndoPack:
+      type: boolean
+      description: '`undoSalePacked` is allowed.'
+    canUndoShip:
+      type: boolean
+      description: '`undoSaleShipped` is allowed.'
+FulfillmentStage:
+  description: A `KnownFulfillmentStage`, or one added after this client was built.
+  anyOf:
+    - $ref: '#/KnownFulfillmentStage'
+    - type: string
+      maxLength: 64
+KnownFulfillmentStage:
+  type: string
+  description: |
+    `to_pack`: sold and not packed. `to_ship`: packed and not shipped. `completed`: shipped.
+  enum: [to_pack, to_ship, completed]
 SaleShipment:
   type: object
   properties:

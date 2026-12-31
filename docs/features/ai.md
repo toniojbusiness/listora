@@ -16,8 +16,10 @@ AI cost is a product constraint, so each item is analyzed once, as cheaply as po
 5. **Analyze once.** There is one `ai_analysis` per item, photo-set hash, and tier
    (`standard`, plus `premium` only after escalation). Edits, repricing, delist, sync, and
    profit tracking never call AI. Bulk work uses the Batch API. The exceptions are short text
-   calls on the standard tier, with no images and no plan quota: a spoken correction the phone
-   could not parse (purpose `voice_correction`, [voice.md](voice.md)), and the marketplace
+   calls on the standard tier, with no images and no plan quota: the one rewrite of a listing that
+   does not read alive, inside its analysis (purpose `listing_rewrite`,
+   [description-style.md](description-style.md#alive-or-written-once-more)), a spoken correction the
+   phone could not parse (purpose `voice_correction`, [voice.md](voice.md)), and the marketplace
    pre-fill's questions Listora's mapping can't settle, one call per item at most, each question
    asked once (purpose `marketplace_prefill`, [marketplace-prefill.md](marketplace-prefill.md)).
 6. **Evaluation.** `npm run eval` scores the parsers, and providers behind the `EvalProvider`
@@ -64,11 +66,12 @@ AI cost is a product constraint, so each item is analyzed once, as cheaply as po
   category, and a Depop hashtag (2026-11-05 to 11-07, 4 of 25 analyses), and the retry often
   failed the same way. A contradiction between fields or copy over its limit is not repaired.
 - **The listing is held to the listing rules.** When a valid answer is decoded, the Depop draft
-  (and the Poshmark draft, under a seller's own layout) is checked and repaired by
+  and the Poshmark draft made from it (or written in a seller's own layout) are checked and repaired by
   `listing-rules.ts` ([description-style.md](description-style.md#listing-rules)): exactly three
   hashtags about the item, every detail and flaw the answer names, no code line or measurement
   of the model's, and Depop's copy within 809 characters with its hashtags, by dropping chat and
-  never a detail or a flaw. It never fails an analysis or costs a call. The request also names
+  never a detail or a flaw. It never fails an analysis or costs a call. A listing whose writing is weak then gets one rewrite
+  of its lead and styling, at most, and the better of the two is kept. The request also names
   how this item's lead starts (`opening`), so a shop's listings do not all open alike. On ten
   invented items with the real provider (2026-12-16) a call cost about $0.0017 on average,
   against about $0.0013 before the rules: the model thinks longer and writes a longer listing.
@@ -96,7 +99,8 @@ AI cost is a product constraint, so each item is analyzed once, as cheaply as po
   `@listora/ai`), or, for text that is not JSON, its length and start. The rest of the answer,
   the item's listing copy, is never logged.
   The copy follows the account's listing layout ([description-style.md](description-style.md)):
-  Listora's default, in the system prompt, shapes the Depop variant only; a seller's own, in the
+  Listora's default, in the system prompt, shapes the Depop variant, which Poshmark's is made
+  from; a seller's own, in the
   request, shapes the Depop and Poshmark variants and the item's own title and description,
   which a Vinted listing starts from, each as far as the site's form allows. Either layout is
   held to the listing rules.

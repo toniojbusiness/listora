@@ -12,6 +12,7 @@ import {
   repairListing,
   repairListingHashtags,
   repeatedOpenings,
+  withoutTitleLine,
   type Listing,
   type ListingFacts,
   type ListingRule,
@@ -692,6 +693,13 @@ describe('alive', () => {
     ]);
   });
 
+  it('takes no pair of jeans for a styling suggestion', () => {
+    expect(problems(withLead(LEAD, 'A true pair of western classics.'))).toEqual([
+      'it has no styling suggestion',
+    ]);
+    expect(failed(withLead(LEAD, 'Pair it with flared jeans.'))).toEqual([]);
+  });
+
   it('tells listings that open alike', () => {
     expect(leadOpening(WRITTEN.description, DEPOP_FORM)).toBe('okay the');
     const descriptions = [
@@ -754,7 +762,7 @@ describe('through the analysis', () => {
     expect(answer().variants.depop.description.endsWith(LISTING.body)).toBe(true);
   });
 
-  it("holds the Depop draft to the rules, and leaves Poshmark's fashion copy under the default", () => {
+  it('holds the Depop draft to the rules, and makes the same listing for Poshmark, under the default', () => {
     const { depop, poshmark, ebay, mercari } = decode(hurried).variants;
     expect(depop.hashtags).toEqual(['levis', 'denim', 'vintage']);
     expect(depop.description).toBe(
@@ -766,9 +774,24 @@ describe('through the analysis', () => {
         'Good preowned condition. Flaws: light fading at the knees.',
       ].join('\n\n'),
     );
-    // Listora's default shapes the Depop draft only: the other marketplaces' copy is the model's.
-    expect({ poshmark, ebay, mercari }).toEqual({
-      poshmark: hurried.variants.poshmark,
+    // Poshmark's is made from Depop's, whatever the model wrote there: its title is a field, so
+    // there is no title line, and the details it gave are in the list; the hashtags end it.
+    expect(poshmark).toEqual({
+      title: hurried.variants.poshmark.title,
+      description: [
+        'This is a classic pair of blue 501s.',
+        [
+          "• Brand: Levi's",
+          '• Size: M',
+          '• Material: Cotton / polyester',
+          '• Style: straight leg / denim',
+        ].join('\n'),
+        'Good preowned condition. Flaws: light fading at the knees.',
+        '#levis #denim #vintage',
+      ].join('\n\n'),
+    });
+    // The other marketplaces' copy is the model's.
+    expect({ ebay, mercari }).toEqual({
       ebay: answer().variants.ebay,
       mercari: answer().variants.mercari,
     });
@@ -799,6 +822,41 @@ describe('through the analysis', () => {
       ebay: answer().variants.ebay,
       mercari: answer().variants.mercari,
     });
+  });
+
+  it("gives Poshmark the room Depop has not: chat Depop's limit takes out stays there", () => {
+    const extra = 'They hang just right and feel soft from the first wear. '.repeat(9).trim();
+    const chatty = answer();
+    const [title = '', lead = '', ...rest] = chatty.variants.depop.description.split('\n\n');
+    chatty.variants.depop.description = [title, `${lead} ${extra}`, ...rest].join('\n\n');
+    chatty.variants.poshmark.description = '';
+    const { depop, poshmark } = decode(chatty).variants;
+    expect(depop.description).not.toContain(extra);
+    expect(listingText(depop).length).toBeLessThanOrEqual(DEPOP_COPY_LENGTH);
+    expect(poshmark.description).toBe(
+      listingText({
+        description: [`${lead} ${extra}`, ...rest].join('\n\n'),
+        hashtags: depop.hashtags,
+      }),
+    );
+    expect(poshmark.description.length).toBeLessThanOrEqual(POSHMARK_DRAFT_LENGTH);
+  });
+
+  it('takes only a title line out of Poshmark’s, never a lead that ends without a full stop', () => {
+    const titles = ["Levi's 501s", "Levi's 501 Straight Leg Jeans"];
+    expect(withoutTitleLine(answer().variants.depop.description, titles)).toBe(LISTING.body);
+    expect(withoutTitleLine(`Levi's Straight Leg 501 💙\n\n${LISTING.body}`, titles)).toBe(
+      LISTING.body,
+    );
+    const lead = `Soft, slouchy, and so easy 💙\n\n${LISTING.body}`;
+    expect(withoutTitleLine(lead, titles)).toBe(lead);
+    expect(withoutTitleLine(LISTING.body, titles)).toBe(LISTING.body);
+  });
+
+  it('makes Poshmark’s from Depop’s when an answer in a seller’s own layout has none', () => {
+    const none = answer();
+    none.variants.poshmark.description = '';
+    expect(decode(none, true).variants.poshmark).toEqual(answer().variants.poshmark);
   });
 
   it('leaves the item’s own title and description, which no rule here is about', () => {

@@ -50,11 +50,11 @@ describe('description style layouts', () => {
     expect(new Set(DESCRIPTION_STYLE_LAYOUTS.map((layout) => layout.depop)).size).toBe(2);
   });
 
-  it('says where each layout is used: the default on Depop, the details list on all three', () => {
+  it('says where each layout is used: the default on Depop and Poshmark, the details list on all three', () => {
     const [byDefault, detailsList] = DESCRIPTION_STYLE_LAYOUTS;
-    // Listora's default shapes the Depop draft only; a layout saved as the seller's own is
-    // used on every site that takes one.
-    expect(byDefault?.summary).toMatch(/and 3 hashtags\. Used on Depop only\.$/);
+    // Listora's default shapes the listing on Depop and Poshmark; a layout saved as the
+    // seller's own is used on every site that takes one.
+    expect(byDefault?.summary).toMatch(/and 3 hashtags\. Used on Depop and Poshmark\.$/);
     expect(detailsList?.summary).toMatch(/Used on Depop, Poshmark, and Vinted\.$/);
   });
 
@@ -94,7 +94,7 @@ describe('the details-list layout', () => {
 
   it('leaves the measurements and the code line to Listora', () => {
     expect(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE).toContain(
-      "Listora adds the seller's measurements to the end of this list itself",
+      "Listora adds the seller's measurements under the size itself",
     );
     expect(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE).toContain('Never write an item code or a SKU');
     expect(example.description).not.toMatch(/\bSKU\b|\d+(\.\d+)?\s*(?:"|in\b|inches|cm\b)/i);
@@ -109,7 +109,6 @@ describe('the details-list layout', () => {
     const sentences = (paragraph ?? '').split(/(?<=\.)\s+/).filter((text) => text !== '');
     expect(sentences.length).toBeGreaterThanOrEqual(2);
     expect(sentences.length).toBeLessThanOrEqual(3);
-    // The list ends the description, so the measurements Listora adds land at its end.
     expect(details.map((line) => line.split(':')[0])).toEqual([
       '• Brand',
       '• Size',
@@ -333,8 +332,8 @@ describe("Listora's default layout", () => {
   });
 
   it('leaves the measurements to the seller, and never says the condition is unknown', () => {
-    expect(style).toContain("Listora adds the seller's measurements to the end of this list");
-    expect(style).toContain('never write or\n   guess a measurement');
+    expect(style).toContain("Listora adds the seller's measurements under the size itself");
+    expect(style).toContain('never write or guess a\n   measurement');
     expect(style).toContain(
       'Never write that the condition is unknown, unclear, or not confirmed.',
     );

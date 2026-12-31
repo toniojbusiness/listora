@@ -140,6 +140,12 @@ export async function seedWorld(request: APIRequestContext): Promise<World> {
       },
       { name: 'profit', caption: 'Profit by month or year', path: '/sales/profit', lit: 'Sales' },
       {
+        name: 'ended-listings',
+        caption: 'The listings Listora ended after a sale',
+        path: '/sales/ended-listings',
+        lit: 'Sales',
+      },
+      {
         name: 'to-pull',
         caption: 'To pull: the sold items still on the shelf, by bin',
         path: '/to-pull',

@@ -1483,7 +1483,7 @@ export interface TodaySummarySettingTable {
 /** The seller's own description style, one per account (docs/features/description-style.md). */
 export interface DescriptionStyleTable {
   account_id: string;
-  /** How to write the Depop draft, replacing Listora's default style. */
+  /** How to write the account's listings, replacing Listora's default style. */
   depop: string;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
@@ -1823,7 +1823,10 @@ export interface SaleLabelTable {
 export interface SalePackTable {
   account_id: string;
   sale_id: string;
-  /** Empty once the sale is past buyer data retention (docs/features/privacy.md#retention). */
+  /**
+   * Empty for one packed by hand, and once the sale is past buyer data retention
+   * (docs/features/privacy.md#retention).
+   */
   tracking_number: Nullable<string>;
   matched_by: PackMatch;
   /** Set exactly when `matched_by` is `sticker`. */

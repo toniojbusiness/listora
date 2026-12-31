@@ -437,9 +437,10 @@ export type LabelOrderState = (typeof LABEL_ORDER_STATES)[number];
 
 /**
  * How a packed order's label was known to be its own (`sale_pack.matched_by`); `pull` when the
- * label matched and every item of the order had been pulled from the shelf for it.
+ * label matched and every item of the order had been pulled from the shelf for it; `hand` when
+ * the seller marked it packed with one tap and nothing was scanned.
  */
-export const PACK_MATCHES = ['sticker', 'label', 'photo', 'pull'] as const;
+export const PACK_MATCHES = ['sticker', 'label', 'photo', 'pull', 'hand'] as const;
 export type PackMatch = (typeof PACK_MATCHES)[number];
 
 /** `marketplace_offer.status` (docs/features/offers.md). */

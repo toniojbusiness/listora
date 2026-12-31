@@ -5,7 +5,7 @@ import Testing
 @testable import PackCheckFeature
 
 /// The item screen's part of pulling (``ItemPullModel``): what an item opened from its sticker
-/// shows, and "Ready to pack" set from there.
+/// shows, and "I pulled it" tapped there.
 @MainActor
 struct ItemPullTests {
     let server = FakePulls()

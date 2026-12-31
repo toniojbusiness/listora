@@ -55,7 +55,8 @@ function answer(overrides: Partial<ItemAnalysisOutput> = {}): ItemAnalysisOutput
       ebay: { title: 'Patagonia Better Sweater Fleece Jacket Womens M Gray', description: 'Gray.' },
       depop: {
         title: 'Patagonia fleece',
-        description: 'Cozy gray fleece.',
+        // It reads alive, so no rewrite is asked for: one call per analysis.
+        description: 'Cozy gray fleece. Throw it on over a tee.',
         hashtags: ['gorpcore'],
       },
       poshmark: { title: 'Patagonia Better Sweater', description: 'Layer it all fall.' },

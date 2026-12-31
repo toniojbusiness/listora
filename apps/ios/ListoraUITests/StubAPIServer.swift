@@ -43,14 +43,6 @@ final class StubAPIServer: @unchecked Sendable {
     /// What `POST /v1/scans` answers (StubAPIServer+Scans.swift).
     var scanAnswer = ScanAnswer.fullRealityCheck
 
-    /// What `GET /v1/today` answers.
-    enum TodayState: Sendable {
-        /// A card of every kind, and this week's sales.
-        case busy
-        /// Nothing to do and no sales.
-        case caughtUp
-    }
-
     /// Changes what `GET /v1/today` answers from the next request on.
     func setToday(_ state: TodayState) {
         queue.sync { todayState = state }
@@ -185,7 +177,7 @@ final class StubAPIServer: @unchecked Sendable {
         case ("GET", "/v1/connection-health"):
             return Self.http(status: "200 OK", body: Self.connectionHealth)
         case ("GET", "/v1/today"):
-            return Self.http(status: "200 OK", body: todayState == .busy ? Self.busyToday() : Self.caughtUpToday())
+            return Self.http(status: "200 OK", body: Self.today(todayState))
         case ("GET", "/v1/today/settings"):
             return Self.http(status: "200 OK", body: #"{"enabled":true,"time":"08:00","timeZone":"UTC"}"#)
         case ("PUT", "/v1/today/settings"):

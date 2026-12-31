@@ -257,8 +257,8 @@ paths:
       description: |
         The seller's listing layout: how the item analysis writes the account's listing copy on
         Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
-        default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
-        it as the starting point.
+        default, which is used on Depop and Poshmark, with `depopIsDefault` true, so Settings can
+        show it as the starting point.
       responses:
         '200':
           description: The listing layout.
@@ -2628,6 +2628,87 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/sales/{saleId}/pack:
+    parameters:
+      - $ref: '#/components/parameters/SaleId'
+    post:
+      tags:
+        - sales
+      operationId: markSalePacked
+      summary: Mark an order packed
+      description: |
+        One tap on Pack: the order is packed, with nothing scanned, and moves on to be shipped
+        (`fulfillment.stage` `to_ship`). An order already packed stays as it was packed. Only
+        Listora's own record changes: the marketplace is told nothing.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The sale, now packed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/sales/{saleId}/unpack:
+    parameters:
+      - $ref: '#/components/parameters/SaleId'
+    post:
+      tags:
+        - sales
+      operationId: undoSalePacked
+      summary: Undo that an order is packed
+      description: |
+        The order is to pack again, exactly as before it was packed. `409` once it shipped, and
+        for a package with a photo, which this would delete (`fulfillment.canUndoPack`). Only
+        Listora's own record changes.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The sale, to pack again.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
+  /v1/sales/{saleId}/unship:
+    parameters:
+      - $ref: '#/components/parameters/SaleId'
+    post:
+      tags:
+        - sales
+      operationId: undoSaleShipped
+      summary: Undo that an order shipped
+      description: |
+        The sale and its items go back to what they were before the seller marked it shipped,
+        packed or not. `409` for a sale that is not shipped, and for one its marketplace's own
+        order page said shipped (`fulfillment.canUndoShip`). Only Listora's own record changes.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The sale, not shipped.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sale'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/DefaultError'
   /v1/sales/{saleId}/cancel:
@@ -7073,11 +7154,10 @@ components:
       description: |
         The seller's listing layout: how the item analysis writes the account's listing copy, as
         instructions for the model in the seller's words. A seller's own layout is used on Depop, on
-        Poshmark, and on Vinted, each as far as its form allows. Listora's default is the structure
-        that works on Depop (a title line with the size and a color emoji, an enthusiastic paragraph,
-        a bulleted spec list, a hedged condition sentence, and 4-5 hashtags with the brand first) and
-        shapes the Depop draft only. The schema and its `depop` fields keep the names they had when
-        the layout shaped the Depop draft only.
+        Poshmark, and on Vinted, each as far as its form allows. Listora's default (a title line with
+        the size and a color emoji, a lead, a styling suggestion, a details list, the condition with
+        every flaw, and 3 hashtags) is used on Depop and Poshmark. The schema and its `depop` fields
+        keep the names they had when the layout shaped the Depop draft only.
       required:
         - depop
         - depopIsDefault
@@ -7089,7 +7169,7 @@ components:
           maxLength: 4000
           description: |
             The layout in use, written in Depop's terms: the seller's own, which Depop, Poshmark, and
-            Vinted listings follow, or Listora's default, which the Depop draft follows.
+            Vinted listings follow, or Listora's default, which Depop and Poshmark listings follow.
         depopIsDefault:
           type: boolean
           description: True when `depop` is Listora's default, because the seller never saved their own.
@@ -7623,6 +7703,13 @@ components:
         feesEstimated:
           type: boolean
           description: True while any of the sale's fees is an estimate; `netProceeds` and `profit` are estimates then.
+        shipBy:
+          $ref: '#/components/schemas/Timestamp'
+        fulfillment:
+          $ref: '#/components/schemas/SaleFulfillment'
+          description: |
+            Where the item's order stands, and what the seller can do about it from the item's page:
+            pack it, say it shipped, or take either back. Absent as in `Sale.fulfillment`.
         soldAt:
           $ref: '#/components/schemas/Timestamp'
         salePrice:
@@ -11301,6 +11388,54 @@ components:
             $ref: '#/components/schemas/RelistOption'
         decidedAt:
           $ref: '#/components/schemas/Timestamp'
+    SaleFulfillment:
+      type: object
+      description: |
+        Where the order stands between its sale and its shipping (docs/features/today.md, "Sold
+        items"), in Listora's own record. Absent for an order with nothing to pack or ship: a
+        canceled or returned one, and one from the sales history that no longer waits.
+      required:
+        - stage
+        - statusDisplay
+        - canPack
+        - canShip
+        - canUndoPack
+        - canUndoShip
+      properties:
+        stage:
+          $ref: '#/components/schemas/FulfillmentStage'
+        statusDisplay:
+          $ref: '#/components/schemas/StatusDisplay'
+        packedAt:
+          $ref: '#/components/schemas/Timestamp'
+        shippedAt:
+          $ref: '#/components/schemas/Timestamp'
+        canPack:
+          type: boolean
+          description: '`markSalePacked` is allowed. Scanning is never needed for it.'
+        canShip:
+          type: boolean
+          description: '`markSaleShipped` is allowed, packed or not.'
+        canUndoPack:
+          type: boolean
+          description: '`undoSalePacked` is allowed.'
+        canUndoShip:
+          type: boolean
+          description: '`undoSaleShipped` is allowed.'
+    FulfillmentStage:
+      description: A `KnownFulfillmentStage`, or one added after this client was built.
+      anyOf:
+        - $ref: '#/components/schemas/KnownFulfillmentStage'
+        - type: string
+          maxLength: 64
+    KnownFulfillmentStage:
+      type: string
+      description: |
+        `to_pack`: sold and not packed. `to_ship`: packed and not shipped. `completed`: shipped.
+      enum:
+        - to_pack
+        - to_ship
+        - completed
     SaleShipment:
       type: object
       properties:
@@ -11493,6 +11628,8 @@ components:
           $ref: '#/components/schemas/SaleStatus'
         shipBy:
           $ref: '#/components/schemas/Timestamp'
+        fulfillment:
+          $ref: '#/components/schemas/SaleFulfillment'
         availableActions:
           type: array
           description: What the seller can do with the sale now, in display order.
@@ -13224,6 +13361,157 @@ components:
             $ref: '#/components/schemas/TodayCard'
         money:
           $ref: '#/components/schemas/TodayMoney'
+        orders:
+          $ref: '#/components/schemas/TodayOrders'
+          description: |
+            The sold orders by where they stand. A client that shows them leaves out the `ship`
+            cards, which say the same one item at a time.
+        issues:
+          type: array
+          description: |
+            Listings still for sale after their item sold that Listora could not end by itself. A
+            client that shows them leaves out the `delist` cards. They hold up no order, and stay
+            after it shipped until they are settled.
+          items:
+            $ref: '#/components/schemas/TodayIssue'
+    TodayOrders:
+      type: object
+      description: |
+        Every order to pack and to ship, soonest ship-by date first and then the one sold longest
+        ago, and the ones shipped within the last day, newest first (Sales keeps the rest).
+      required:
+        - toPack
+        - toShip
+        - completed
+      properties:
+        toPack:
+          type: array
+          items:
+            $ref: '#/components/schemas/TodayOrder'
+        toShip:
+          type: array
+          items:
+            $ref: '#/components/schemas/TodayOrder'
+        completed:
+          type: array
+          items:
+            $ref: '#/components/schemas/TodayOrder'
+    TodayOrder:
+      type: object
+      description: One sold order, with only what packing it needs.
+      required:
+        - saleId
+        - marketplace
+        - soldAt
+        - salePrice
+        - items
+        - fulfillment
+      properties:
+        saleId:
+          $ref: '#/components/schemas/Id'
+        marketplace:
+          $ref: '#/components/schemas/Marketplace'
+        soldAt:
+          $ref: '#/components/schemas/Timestamp'
+        shipBy:
+          $ref: '#/components/schemas/Timestamp'
+        salePrice:
+          $ref: '#/components/schemas/Money'
+          description: What the order's items sold for, together.
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/TodayOrderItem'
+        fulfillment:
+          $ref: '#/components/schemas/SaleFulfillment'
+    TodayOrderItem:
+      type: object
+      required:
+        - id
+        - sku
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        sku:
+          $ref: '#/components/schemas/Sku'
+        clientCode:
+          type: string
+          maxLength: 32
+          description: The code the seller sees, when the item has one.
+        title:
+          type: string
+          maxLength: 200
+        sizeLabel:
+          type: string
+          maxLength: 100
+        thumbnailUrl:
+          type: string
+          format: uri
+        location:
+          $ref: '#/components/schemas/TodayLocation'
+    TodayIssue:
+      type: object
+      description: |
+        One listing still for sale after its item sold. `title` and `detail` are the server's words.
+      required:
+        - id
+        - item
+        - listingId
+        - marketplace
+        - title
+        - detail
+        - statusDisplay
+        - action
+      properties:
+        id:
+          type: string
+          maxLength: 120
+          description: Stable while the issue lasts.
+        item:
+          $ref: '#/components/schemas/TodayItem'
+        saleId:
+          $ref: '#/components/schemas/Id'
+        soldOn:
+          $ref: '#/components/schemas/Marketplace'
+        listingId:
+          $ref: '#/components/schemas/Id'
+        marketplace:
+          $ref: '#/components/schemas/Marketplace'
+          description: The shop it is still for sale on.
+        title:
+          type: string
+          maxLength: 200
+        detail:
+          type: string
+          maxLength: 1000
+        statusDisplay:
+          $ref: '#/components/schemas/StatusDisplay'
+        action:
+          $ref: '#/components/schemas/TodayIssueAction'
+        operationId:
+          $ref: '#/components/schemas/Id'
+          description: What `retry` tries again (`retryOperation`).
+        taskId:
+          $ref: '#/components/schemas/Id'
+          description: The task `open_task` opens.
+    TodayIssueAction:
+      description: |
+        A `KnownTodayIssueAction`, or one added after this client was built, for which a client opens
+        the item.
+      anyOf:
+        - $ref: '#/components/schemas/KnownTodayIssueAction'
+        - type: string
+          maxLength: 64
+    KnownTodayIssueAction:
+      type: string
+      description: |
+        `retry`: `retryOperation` with `operationId`. `open_task`: the task `taskId`, which has the
+        steps or the question. `open_item`: the item's screen.
+      enum:
+        - retry
+        - open_task
+        - open_item
     TodaySummarySettings:
       type: object
       description: |
@@ -13787,12 +14075,14 @@ components:
         both match), `label` (the label's tracking number matches), `photo` (a label Listora
         didn't know, which the seller checked against the item's photo), or `pull` (the label's
         tracking number matches and every item of the order had been pulled from the shelf for it;
-        only for a client that packs with `usePulls`).
+        only for a client that packs with `usePulls`), or `hand` (the seller marked it packed with
+        one tap, `markSalePacked`: nothing was scanned).
       enum:
         - sticker
         - label
         - photo
         - pull
+        - hand
     PackLocation:
       type: object
       description: Where the item is kept, for example shelf `B-12`.
@@ -13951,7 +14241,7 @@ components:
         trackingNumber:
           type: string
           maxLength: 40
-          description: The label that went on the package.
+          description: The label that went on the package; empty for one packed by `hand`.
         matchedBy:
           $ref: '#/components/schemas/PackMatch'
         stickerSku:

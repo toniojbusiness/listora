@@ -124,7 +124,8 @@ export function packOrderView(order: PackOrderRecord, context: PackViewContext):
       : {
           pack: {
             packedAt: pack.packedAt.toISOString(),
-            trackingNumber: pack.trackingNumber,
+            // Required by the contract: empty for a package packed by hand.
+            trackingNumber: pack.trackingNumber ?? '',
             matchedBy: pack.matchedBy,
             ...(pack.stickerSku === null ? {} : { stickerSku: pack.stickerSku }),
             labelMismatch: labelMismatch(order),
@@ -161,11 +162,9 @@ function displayOrderNumber(externalOrderId: string): string {
 /** The label the marketplace shows now differs from the one the package got. */
 function labelMismatch(order: PackOrderRecord): boolean {
   const { pack, label } = order;
-  if (pack === null || label?.source !== 'marketplace') return false;
-  return (
-    !pack.trackingNumber.endsWith(label.trackingNumber) &&
-    !label.trackingNumber.endsWith(pack.trackingNumber)
-  );
+  const packed = pack?.trackingNumber ?? null;
+  if (packed === null || label?.source !== 'marketplace') return false;
+  return !packed.endsWith(label.trackingNumber) && !label.trackingNumber.endsWith(packed);
 }
 
 /** The order's label in words: what Listora has, or where its read stands. */
@@ -212,6 +211,9 @@ function packStatus(order: PackOrderRecord, now: Date): StatusDisplay {
       tone: 'failed',
       label: `Check this package: ${MARKETPLACE_NAMES[order.marketplace]} shows another label`,
     };
+  }
+  if (pack.matchedBy === 'hand') {
+    return { tone: 'success', label: `Packed ${ago(pack.packedAt, now)}` };
   }
   const how =
     pack.matchedBy === 'sticker'

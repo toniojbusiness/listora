@@ -23,8 +23,9 @@ the same four steps (`PackCheckExplainer`):
 2. **The label and its stickers, together**: when it sells, Pack orders prints the marketplace's
    shipping label with that order's stickers in one job, so they always match; where Listora
    can't get a marketplace's label, Open label takes the seller to the order there.
-3. **Scan both when you pack**: green is this order's package; a red stop is another order's
-   label or one already used.
+3. **Scan when you want to check**: any order can be packed with one tap, without scanning. When
+   she isn't sure, green is this order's package; a red stop is another order's label or one
+   already used.
 4. **A second copy is caught**: Listora asks before printing a label again, and a copy scanned
    on another package is stopped.
 
@@ -48,25 +49,25 @@ Pack orders (shown while Pack check is on) and from Settings > Pack check.
 
 ## On the sale's screen
 
-While Pack check is on, a sale's own screen (from Sales or from the item) packs its order:
+A sale's own screen (from Sales or from the item) leads with its order's next step, whether Pack
+check is on or off ([today.md](today.md#sold-items)):
 
-- **Still to ship** (the sale offers Mark shipped): "Pack this order" is the main step, and Mark
-  shipped is one of the steps below it. It opens the same packing flow as Pack orders, for this
-  order alone: scan the label (and the item's sticker), with the order's "Print label and
-  stickers" (or Print sticker, or Open label) above the scan, as in every packing session.
-- **Packed**: a Package section says when and how, in the server's words ("Packed 12 minutes
-  ago (label and sticker matched)", or "Check this package" when the marketplace shows another
-  label), with its label and whether a package photo is kept; Mark shipped is the main step
-  again. "Open package" opens the flow on its package (the photo, the packing slip, unpack).
-- **No package** (Pack check has none for the sale: past buyer data retention), or a sale already
-  shipped, canceled, or returned: the screen's steps are as with Pack check off.
+- **To pack**: Pack is the main step, with one tap, and Already Shipped is below it. While Pack check
+  is on, "Scan to check" is there too: it opens the same packing flow as Pack orders, for this
+  order alone, with the order's "Print label and stickers" (or Print sticker, or Open label) above
+  the scan.
+- **Packed**: Already Shipped is the main step, with "Undo packed" below it. While Pack check is on
+  a Package section says when and how, in the server's words ("Packed 12 minutes ago", with "(label
+  and sticker matched)" for a scanned one, or "Check this package" when the marketplace shows
+  another label), with its label and whether a package photo is kept. "Open package" opens the flow
+  on its package (the photo, the packing slip, unpack).
+- **Shipped**: "Undo shipped", when she said so herself.
 
-With Pack check off, the screen is as before: Mark shipped is the main step. The order comes
-from `getPackOrder`, any of the account's sales, packed or not, also after its day on the
-to-ship list. While it loads, or when it couldn't, the screen still offers Pack this order, which
-reads it again first and says why when it still can't (`SaleSteps`, `SalePackModel`). The app
-reaches the flow through `SalePackEntry` in `SalesFeature`, which `AppDependencies` builds from
-`PackCheckEnvironment`.
+The Package section and the scan come from `getPackOrder`, any of the account's sales, packed or
+not, also after its day on the to-ship list. While it loads, or when it couldn't, Scan to check is
+still offered, which reads it again first and says why when it still can't (`SaleSteps`,
+`SalePackModel`). The app reaches the flow through `SalePackEntry` in `SalesFeature`, which
+`AppDependencies` builds from `PackCheckEnvironment`.
 
 ## Reading labels
 
@@ -158,6 +159,17 @@ the label is for:
   the seller's check.
 
 ## Packing
+
+### With one tap
+
+Scanning is a check, never a step she has to take. `markSalePacked` (Pack on Today, on the sale, and on
+the item; "Pack without scanning" in a packing session) records the package with `matched_by`
+`hand` and no label number: which label went on it is not known, so none is claimed, and a label
+scanned later still names its own order. It works while Pack check is off, too. The order leaves To
+pull and shows as packed everywhere, as a scanned one does. The contract requires a package's
+`trackingNumber`, so an app from before this reads an empty one, which it never shows.
+
+### With a scan
 
 `packOrder` records which label went on the package, after checking the scan again inside the
 transaction under a lock on the sale, so a stale screen or a second phone can't pack the wrong
@@ -325,14 +337,15 @@ every scan and pack.
 **On the item's own screen.** `PackCheckEnvironment.itemPull(sku:)` is the same stage for one
 item (`ItemPullModel`): nothing unless the item sold and waits to ship, then the server's
 sentence ("Sold on Depop on Dec 15. It needs to ship." with "Pull it from bin B-12 to get its
-order ready to pack.") and "Ready to pack", and once pulled "Put it back". The item's screen
+order ready to pack.") and "I pulled it", and once pulled "Put it back". Pulling first is an aid: Pack
+works without it. The item's screen
 keeps one for a sold item while it shows (`InventoryEnvironment.pulling`, an `ItemPulling`),
 reads it once the item is known and again on a pull to refresh (`checkPull`, which records
 nothing), and draws its row under the sale (`ItemSaleBanners`); the row takes no room for an
 item that shipped or while Pack check is off. The screen reads it itself because a row that
 shows nothing cannot start its own read. So Scan a sticker (Today, Inventory, the iPad's
 Camera) on a sold item's sticker opens the item with "Ready to pack" on it: the item is marked
-from there, without opening Pull items.
+from there ("I pulled it"), without opening Pull items.
 
 ## Item stickers
 

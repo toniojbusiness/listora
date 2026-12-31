@@ -258,7 +258,9 @@ struct MoneySection: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("sale.profit")
         } else {
-            Text("Add the item's cost to see the profit.")
+            Text(sale.cost == nil
+                ? "Add the item's cost to see the profit."
+                : "The profit shows here once the fees are known.")
                 .font(Typography.subheadline)
                 .foregroundStyle(Palette.textSecondary)
         }
@@ -347,41 +349,6 @@ struct MoneyRow: View {
             }
         }
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// "Mark shipped", with what the label cost when the seller bought it outside the marketplace.
-struct ShipSaleView: View {
-    let ship: (Int64?) -> Void
-    @State private var labelCents: Int?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                PriceField(
-                    "Label cost (optional)",
-                    minorUnits: $labelCents,
-                    hint: "Only a label you paid for outside the shop. "
-                        + "One the shop deducted is already a fee.",
-                )
-                .padding(Spacing.md)
-            }
-            .background(Palette.background)
-            .bottomActionBar {
-                Button("Mark shipped", systemImage: "shippingbox") { ship(labelCents.map(Int64.init)) }
-                    .buttonStyle(.listoraPrimary)
-                    .accessibilityIdentifier("ship.save")
-            }
-            .navigationTitle("Mark shipped")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
     }
 }
 

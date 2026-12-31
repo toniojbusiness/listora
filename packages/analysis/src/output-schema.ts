@@ -27,6 +27,8 @@ import {
   POSHMARK_FORM,
   poshmarkListing,
   repairListing,
+  withoutTitleLine,
+  type Listing,
   type ListingFacts,
 } from './listing-rules.ts';
 import {
@@ -186,9 +188,14 @@ const variantsSchema = z
       })
       .strict()
       .describe('The listing, in the listing style; exactly 3 hashtags, without the #'),
-    poshmark: copy(LIMITS.poshmark.title, LIMITS.poshmark.description).describe(
-      'Fashion copy: brand, style, fit, and how to wear it',
-    ),
+    poshmark: z
+      .object({
+        title: text(LIMITS.poshmark.title),
+        // Empty in Listora's default layout: the listing is Depop's (`listingVariants`).
+        description: optionalText(LIMITS.poshmark.description),
+      })
+      .strict()
+      .describe("The same listing; its description is empty unless the seller's own style asks"),
     mercari: copy(LIMITS.mercari.title, LIMITS.mercari.description).describe('Plain, factual copy'),
   })
   .strict();
@@ -295,8 +302,9 @@ export interface ItemAnalysisOutput {
 }
 
 /**
- * The answer decoded. `ownStyle` says the account wrote its own listing layout, which shapes
- * the Poshmark draft too; without one the listing is in Listora's default, on Depop only.
+ * The answer decoded. `ownStyle` says the account wrote its own listing layout, in which the
+ * model writes the Poshmark draft too; without one the listing is in Listora's default, and
+ * Poshmark's is made from Depop's.
  */
 export function decodeAnalysisAnswer(
   answer: ItemAnalysisAnswer,
@@ -350,10 +358,12 @@ export function listingFactsOf(attributes: AnalyzedAttributes): ListingFacts {
 
 /**
  * The variants with the listing held to the listing rules (`listing-rules.ts`). Depop's draft
- * is the listing under either layout. Poshmark's is the same listing only under a seller's own
- * layout, where it gets the same three hashtags as its last line, every detail and flaw the
- * answer names, and no more chat than fits; under Listora's default it stays the fashion copy
- * the model wrote, as eBay's and Mercari's copy always does.
+ * is the listing under either layout, and Poshmark's is the same listing as its form takes it:
+ * no title line (its title is a field), the same three hashtags as its last line, every detail
+ * and flaw the answer names, and no more chat than fits. In a seller's own layout the model
+ * writes it; in Listora's default it is made here from Depop's, before Depop's shorter limit
+ * takes any chat out, so the two always say the same and it costs no second telling. eBay's and
+ * Mercari's copy stays as the model wrote it.
  */
 function listingVariants(
   variants: ItemAnalysisAnswer['variants'],
@@ -365,23 +375,34 @@ function listingVariants(
   // seller's own layout may have no title line.
   const title = ownStyle ? undefined : variants.depop.title;
   const depop = repairListing(variants.depop, facts, DEPOP_FORM, title);
-  const listed = {
-    ...variants,
-    depop: { ...variants.depop, description: depop.description, hashtags: [...depop.hashtags] },
-  };
-  if (!ownStyle) return listed;
-  const poshmark = repairListing(
-    { description: poshmarkListing(variants.poshmark.description).description, hashtags: [] },
+  const written = ownStyle ? poshmarkListing(variants.poshmark.description).description : '';
+  const poshmark = repairPoshmark(
+    {
+      description:
+        written === ''
+          ? withoutTitleLine(variants.depop.description, [
+              variants.depop.title,
+              variants.poshmark.title,
+            ])
+          : written,
+      hashtags: depop.hashtags,
+    },
     facts,
-    { ...POSHMARK_FORM, limit: POSHMARK_FORM.limit - hashtagsRoom(depop.hashtags) },
   );
   return {
-    ...listed,
-    poshmark: {
-      ...variants.poshmark,
-      description: listingText({ description: poshmark.description, hashtags: depop.hashtags }),
-    },
+    ...variants,
+    depop: { ...variants.depop, description: depop.description, hashtags: [...depop.hashtags] },
+    poshmark: { ...variants.poshmark, description: listingText(poshmark) },
   };
+}
+
+/** Poshmark's listing held to the rules, with `listing`'s hashtags as they are: Depop's. */
+export function repairPoshmark(listing: Listing, facts: ListingFacts): Listing {
+  const { description } = repairListing({ description: listing.description, hashtags: [] }, facts, {
+    ...POSHMARK_FORM,
+    limit: POSHMARK_FORM.limit - hashtagsRoom(listing.hashtags),
+  });
+  return { description, hashtags: listing.hashtags };
 }
 
 /** Characters a line of hashtags adds to the copy it ends. */

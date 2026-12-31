@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 
 import type { ApiHandler, TestApp } from '../../../testing/app.tsx';
 import type { TodayCard } from '../card-content.ts';
+import type { TodayOrder } from '../OrderSections.tsx';
 
 export const SELLER_EMAIL = 'seller@example.com';
 
@@ -85,3 +86,43 @@ export const SHIP_CARD: TodayCard = {
     location: { code: 'B-12', label: 'Garage shelf 3' },
   },
 };
+
+/** A sold order as the server answers it. */
+export function orderFixture(
+  id: string,
+  title: string,
+  stage: 'to_pack' | 'to_ship' | 'completed' = 'to_pack',
+): TodayOrder {
+  return {
+    saleId: `sale-${id}`,
+    marketplace: 'depop',
+    soldAt: '2026-12-12T18:00:00Z',
+    salePrice: usd(4500),
+    items: [
+      {
+        id: `item-${id}`,
+        sku: `LST-00000${id}`,
+        clientCode: `JR00${id}`,
+        title,
+        sizeLabel: 'M',
+        location: { code: 'B-12' },
+      },
+    ],
+    fulfillment: {
+      stage,
+      statusDisplay: {
+        tone: stage === 'to_pack' ? 'neutral' : 'success',
+        label:
+          stage === 'to_pack'
+            ? 'To pack'
+            : stage === 'to_ship'
+              ? 'Packed just now'
+              : 'Shipped just now',
+      },
+      canPack: stage === 'to_pack',
+      canShip: stage !== 'completed',
+      canUndoPack: stage === 'to_ship',
+      canUndoShip: stage === 'completed',
+    },
+  };
+}

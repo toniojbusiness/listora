@@ -49,6 +49,7 @@ export function TagCard({ padding = 'md', children }: TagCardProps) {
           width={size.width}
           height={size.height}
           viewBox={`0 0 ${String(size.width)} ${String(size.height)}`}
+          preserveAspectRatio="none"
           aria-hidden="true"
           focusable="false"
         >

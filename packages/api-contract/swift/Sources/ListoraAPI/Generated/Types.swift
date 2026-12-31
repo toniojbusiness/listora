@@ -77,8 +77,8 @@ public protocol APIProtocol: Sendable {
     ///
     /// The seller's listing layout: how the item analysis writes the account's listing copy on
     /// Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
-    /// default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
-    /// it as the starting point.
+    /// default, which is used on Depop and Poshmark, with `depopIsDefault` true, so Settings can
+    /// show it as the starting point.
     ///
     ///
     /// - Remark: HTTP `GET /v1/account/description-style`.
@@ -901,6 +901,36 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/sales/{saleId}/ship`.
     /// - Remark: Generated from `#/paths//v1/sales/{saleId}/ship/post(markSaleShipped)`.
     func markSaleShipped(_ input: Operations.MarkSaleShipped.Input) async throws -> Operations.MarkSaleShipped.Output
+    /// Mark an order packed
+    ///
+    /// One tap on Pack: the order is packed, with nothing scanned, and moves on to be shipped
+    /// (`fulfillment.stage` `to_ship`). An order already packed stays as it was packed. Only
+    /// Listora's own record changes: the marketplace is told nothing.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/sales/{saleId}/pack`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/pack/post(markSalePacked)`.
+    func markSalePacked(_ input: Operations.MarkSalePacked.Input) async throws -> Operations.MarkSalePacked.Output
+    /// Undo that an order is packed
+    ///
+    /// The order is to pack again, exactly as before it was packed. `409` once it shipped, and
+    /// for a package with a photo, which this would delete (`fulfillment.canUndoPack`). Only
+    /// Listora's own record changes.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/sales/{saleId}/unpack`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/unpack/post(undoSalePacked)`.
+    func undoSalePacked(_ input: Operations.UndoSalePacked.Input) async throws -> Operations.UndoSalePacked.Output
+    /// Undo that an order shipped
+    ///
+    /// The sale and its items go back to what they were before the seller marked it shipped,
+    /// packed or not. `409` for a sale that is not shipped, and for one its marketplace's own
+    /// order page said shipped (`fulfillment.canUndoShip`). Only Listora's own record changes.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/sales/{saleId}/unship`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/unship/post(undoSaleShipped)`.
+    func undoSaleShipped(_ input: Operations.UndoSaleShipped.Input) async throws -> Operations.UndoSaleShipped.Output
     /// Record that a sale was canceled
     ///
     /// For a `detected` or `confirmed` sale whose order was canceled. Delists of the sale that
@@ -2433,8 +2463,8 @@ extension APIProtocol {
     ///
     /// The seller's listing layout: how the item analysis writes the account's listing copy on
     /// Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
-    /// default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
-    /// it as the starting point.
+    /// default, which is used on Depop and Poshmark, with `depopIsDefault` true, so Settings can
+    /// show it as the starting point.
     ///
     ///
     /// - Remark: HTTP `GET /v1/account/description-style`.
@@ -3881,6 +3911,60 @@ extension APIProtocol {
             path: path,
             headers: headers,
             body: body
+        ))
+    }
+    /// Mark an order packed
+    ///
+    /// One tap on Pack: the order is packed, with nothing scanned, and moves on to be shipped
+    /// (`fulfillment.stage` `to_ship`). An order already packed stays as it was packed. Only
+    /// Listora's own record changes: the marketplace is told nothing.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/sales/{saleId}/pack`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/pack/post(markSalePacked)`.
+    public func markSalePacked(
+        path: Operations.MarkSalePacked.Input.Path,
+        headers: Operations.MarkSalePacked.Input.Headers
+    ) async throws -> Operations.MarkSalePacked.Output {
+        try await markSalePacked(Operations.MarkSalePacked.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Undo that an order is packed
+    ///
+    /// The order is to pack again, exactly as before it was packed. `409` once it shipped, and
+    /// for a package with a photo, which this would delete (`fulfillment.canUndoPack`). Only
+    /// Listora's own record changes.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/sales/{saleId}/unpack`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/unpack/post(undoSalePacked)`.
+    public func undoSalePacked(
+        path: Operations.UndoSalePacked.Input.Path,
+        headers: Operations.UndoSalePacked.Input.Headers
+    ) async throws -> Operations.UndoSalePacked.Output {
+        try await undoSalePacked(Operations.UndoSalePacked.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Undo that an order shipped
+    ///
+    /// The sale and its items go back to what they were before the seller marked it shipped,
+    /// packed or not. `409` for a sale that is not shipped, and for one its marketplace's own
+    /// order page said shipped (`fulfillment.canUndoShip`). Only Listora's own record changes.
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/sales/{saleId}/unship`.
+    /// - Remark: Generated from `#/paths//v1/sales/{saleId}/unship/post(undoSaleShipped)`.
+    public func undoSaleShipped(
+        path: Operations.UndoSaleShipped.Input.Path,
+        headers: Operations.UndoSaleShipped.Input.Headers
+    ) async throws -> Operations.UndoSaleShipped.Output {
+        try await undoSaleShipped(Operations.UndoSaleShipped.Input(
+            path: path,
+            headers: headers
         ))
     }
     /// Record that a sale was canceled

@@ -45,37 +45,36 @@ private final class Script {
 struct SalePackTests {
     private let toShip: [Components.Schemas.KnownSaleAction] = [.markShipped, .cancel]
 
-    @Test func `with Pack check off, Mark shipped stays the main step`() {
-        let steps = SaleSteps(actions: toShip, package: nil)
-        #expect(steps.primary == .sale(.markShipped))
-        #expect(steps.others == [.sale(.cancel)])
+    @Test func `an order is packed with one tap first, whether Pack check is on or off, then shipped`() throws {
+        let without = SaleSteps(actions: toShip, order: [.pack, .ship], package: nil)
+        #expect(without.primary == .order(.pack))
+        #expect(without.others == [.order(.ship), .sale(.cancel)])
+        // With Pack check on the scan is offered beside it, never needed.
+        for package in try [.loaded(packOrder(packed: false)), .loading, .failed(message: "Offline")]
+            as [SalePackModel.State]
+        {
+            let with = SaleSteps(actions: toShip, order: [.pack, .ship], package: package)
+            #expect(with.primary == .order(.pack))
+            #expect(with.others == [.order(.ship), .scan, .sale(.cancel)])
+        }
     }
 
-    @Test func `an order to pack is packed first, with Mark shipped below`() throws {
-        let steps = try SaleSteps(actions: toShip, package: .loaded(packOrder(packed: false)))
-        #expect(steps.primary == .pack)
-        #expect(steps.others == [.sale(.markShipped), .sale(.cancel)])
+    @Test func `a packed order is shipped next, and can go back`() throws {
+        let steps = try SaleSteps(actions: toShip, order: [.ship, .undoPack], package: .loaded(packOrder(packed: true)))
+        #expect(steps.primary == .order(.ship))
+        #expect(steps.others == [.order(.undoPack), .sale(.cancel)])
     }
 
-    @Test func `a packed order is shipped next`() throws {
-        let steps = try SaleSteps(actions: toShip, package: .loaded(packOrder(packed: true)))
-        #expect(steps.primary == .sale(.markShipped))
-        #expect(steps.others == [.sale(.cancel)])
-    }
-
-    @Test func `a package still loading or that failed to load is still to pack`() {
-        #expect(SaleSteps(actions: toShip, package: .loading).primary == .pack)
-        #expect(SaleSteps(actions: toShip, package: .failed(message: "Offline")).primary == .pack)
-    }
-
-    @Test func `a sale Pack check has no package for keeps Mark shipped`() {
-        #expect(SaleSteps(actions: toShip, package: SalePackModel.State.none).primary == .sale(.markShipped))
-    }
-
-    @Test func `a shipped sale is never packed, even with Pack check on`() throws {
-        let steps = try SaleSteps(actions: [.recordReturn], package: .loaded(packOrder(packed: false)))
+    @Test func `a shipped order can be returned, or its shipping undone`() {
+        let steps = SaleSteps(actions: [.recordReturn], order: [.undoShip], package: nil)
         #expect(steps.primary == .sale(.recordReturn))
-        #expect(steps.others.isEmpty)
+        #expect(steps.others == [.order(.undoShip)])
+    }
+
+    @Test func `a sale with no order to pack keeps its own actions`() {
+        let steps = SaleSteps(actions: toShip, order: [], package: SalePackModel.State.none)
+        #expect(steps.primary == .sale(.markShipped))
+        #expect(steps.others == [.sale(.cancel)])
     }
 
     @Test func `the package loads, packed or not, and none is none`() async throws {

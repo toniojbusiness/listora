@@ -87,6 +87,13 @@ public final class TasksEnvironment {
     public func taskScreen(itemID: String, operationID: String, onFinished: @escaping @MainActor () -> Void)
         -> AnyView
     {
-        AnyView(OperationTaskView(environment: self, itemID: itemID, operationID: operationID, onFinished: onFinished))
+        AnyView(OperationTaskView(
+            environment: self, itemID: itemID, task: .operation(operationID), onFinished: onFinished,
+        ))
+    }
+
+    /// One of an item's open tasks: Today opens it from a marketplace issue.
+    public func taskScreen(itemID: String, taskID: String, onFinished: @escaping @MainActor () -> Void) -> AnyView {
+        AnyView(OperationTaskView(environment: self, itemID: itemID, task: .task(taskID), onFinished: onFinished))
     }
 }

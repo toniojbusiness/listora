@@ -110,6 +110,7 @@ export async function runItemAnalysis(
         tier: analysis.tier,
         attempts: outcome.attempts,
         costMicros: outcome.costMicros,
+        rewrite: outcome.rewrite,
         needsEscalation: outcome.result.needsEscalation,
         escalated: escalate,
       },

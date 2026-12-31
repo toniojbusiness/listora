@@ -241,9 +241,10 @@ items' audit log.
 
 - **Confirm** (`confirmSale`) records `confirmed_at`.
 - **Ship** (`markSaleShipped`) records `shipped_at`, the label cost the seller paid outside the
-  payout (`shippingCost`, optional), and moves the items to `shipped`. On the sale's screen it
-  is the main step, except while Pack check is on and the order is not packed yet: then "Pack
-  this order" comes first ([pack-check.md](pack-check.md#on-the-sales-screen)).
+  payout (`shippingCost`, optional), and moves the items to `shipped`. The app and the website call
+  it Already Shipped, with one tap and no label cost: Edit adds that
+  ([today.md](today.md#sold-items)). **Undo** (`undoSaleShipped`) gives the sale and its items back
+  exactly what they were, for a shipping the seller recorded herself.
 - **Cancel** (`cancelSale`, before shipping) and **return** (`recordSaleReturn`, once confirmed
   or shipped). The sale no longer stands, so:
   - its delists that reached no marketplace yet are canceled (`cancelUnsentDelists` in
@@ -385,8 +386,10 @@ of its latest sale that stands.
   sold (the marketplaces it is listed on first), what each item sold for (the list price to start
   with; "Add item" adds bundle items), the shipping the buyer paid, the day, and an optional order
   number. It keeps one Idempotency-Key per filled-in form, so a lost answer never records two
-  sales. A sold item shows a "Sold" card with its profit, ROI, and the delist run's status; after
-  a cancel or return it shows "Put it back for sale?".
+  sales. A sold item leads with its order (where it stands, where to find it, Pack and Already
+  Shipped), then its profit, ROI, and the delist run's status
+  ([today.md](today.md#the-sold-items-page)); after a cancel or return it shows "Put it back for
+  sale?".
 - **Sale screen.** The header and status, "Put it back for sale?" with one choice per relistable
   listing, the delist on each other shop as the server words it, under "Other shops" (it keeps
   reading the server while a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
@@ -414,8 +417,10 @@ of its latest sale that stands.
   its sold item's photo (the item's thumbnail, `SaleItem.thumbnailUrl`; the marketplace's initial
   until it has one), price and profit ("Est. profit" while fees are estimated; "Before split"
   for a sale with a client's item, whose profit is the whole sale's and not yet what the seller
-  keeps), and the way to the profit dashboard ([profit.md](profit.md)) and to the year's reports
-  and CSV exports ([reports.md](reports.md)).
+  keeps), and the way to the profit dashboard ([profit.md](profit.md)), to the year's reports
+  and CSV exports ([reports.md](reports.md)), and to "Ended after a sale": every listing Listora
+  ended on another shop by itself, when, and why
+  ([auto-delist.md](auto-delist.md#the-history-of-removals)).
 
 ## Local development
 
@@ -478,7 +483,8 @@ for every listing that exists. Down drops the columns.
 ## Open items
 
 - A sold item with no sale gets its sale through `createSale`: the app offers it from the next
-  app install (above); the web app has no Mark as sold.
+  app install (above), and the website on the item's page. `Item.saleSummary` has the sale of every
+  sold item with one, also a sale from her history, so an item without it truly has none.
 - Depop's fees come as one line; its receipt detail splits them (payment processing, the Boost
   fee, the Depop fee). The shipping the buyer paid is not recorded (it goes to Depop's label).
   Poshmark's and Mercari's checks show no fees, so theirs stay estimated.
