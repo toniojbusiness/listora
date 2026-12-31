@@ -7,11 +7,17 @@
   min-height: 2.75rem;
 }
 
-/* The tag itself, drawn to the card's size behind its content. The shadow follows the outline. */
+/*
+ * The tag itself, drawn to the card's size behind its content. The shadow follows the outline. Its
+ * box is the card's own, so a card that gets narrower never leaves the old outline sticking out of
+ * the page until it is drawn again.
+ */
 .ds-tag-card-shape {
   position: absolute;
   inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
   overflow: visible;
   pointer-events: none;
   filter: drop-shadow(0 4px 14px color-mix(in srgb, var(--shadow) var(--shadowLow), transparent));

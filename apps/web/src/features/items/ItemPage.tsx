@@ -41,6 +41,7 @@ import { FailedListings } from './FailedListings.tsx';
 import { ItemEditDialog } from './ItemEditDialog.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
 import { ItemPhotosDialog } from './ItemPhotosDialog.tsx';
+import { SoldItem } from './SoldItem.tsx';
 import { measurementTitle, measurementValue, orderedMeasurements } from './measurements.ts';
 import {
   RETURNED_REASON,
@@ -122,18 +123,40 @@ function ListingCard({
 
 function Marketplaces({
   item,
+  folded,
   onCheck,
 }: {
   readonly item: Item;
+  /** Starts folded away, with a button that shows it. */
+  readonly folded: boolean;
   readonly onCheck: (listingId: string) => void;
 }) {
   const note = item.returnedOn === undefined ? noListingsNote(item) : RETURNED_REASON;
+  const [open, setOpen] = useState(!folded);
   return (
     <Section
       title="Marketplaces"
-      detail="A change shows as done only once the marketplace confirms it, or you do."
+      {...(open
+        ? { detail: 'A change shows as done only once the marketplace confirms it, or you do.' }
+        : {})}
+      {...(folded
+        ? {
+            action: (
+              <Button
+                variant="tertiary"
+                aria-expanded={open}
+                aria-label={open ? 'Hide marketplaces' : 'Show marketplaces'}
+                onClick={() => {
+                  setOpen((shown) => !shown);
+                }}
+              >
+                {open ? 'Hide' : 'Show'}
+              </Button>
+            ),
+          }
+        : {})}
     >
-      {item.listings.length === 0 ? (
+      {!open ? null : item.listings.length === 0 ? (
         <div className="items-marketplace">
           <Card variant="flat">
             <Stack gap="xxs">
@@ -457,8 +480,12 @@ export function ItemPage() {
               <Money amount={shown.details.listPrice} size="priceLarge" />
             )}
           </div>
+          {isSold(shown) ? <SoldItem item={shown} /> : null}
+          {/* Once it sold, its listings are no longer what the page is for: they are folded away. */}
           <Marketplaces
+            key={isSold(shown) ? 'sold' : 'for-sale'}
             item={shown}
+            folded={isSold(shown)}
             onCheck={(listingId) => {
               setChecking({ listingId, open: true });
             }}

@@ -50,6 +50,7 @@ struct ItemDetailView: View {
     var body: some View {
         content
             .background(Palette.background)
+            .toast($model.toast)
             .navigationTitle(model.item?.clientCode ?? "Item")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: model.item?.isSold) { old, new in
@@ -164,7 +165,7 @@ struct ItemDetailView: View {
     private var content: some View {
         switch model.phase {
         case .loading where model.item == nil:
-            loading
+            ItemLoadingView()
         case let .failed(message) where model.item == nil:
             EmptyStateView(
                 systemImage: "exclamationmark.triangle",
@@ -178,21 +179,6 @@ struct ItemDetailView: View {
                 details(of: item)
             }
         }
-    }
-
-    private var loading: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.md) {
-                SkeletonBlock(height: 240, cornerRadius: Radius.large)
-                SkeletonBlock(width: 220, height: 22)
-                SkeletonRow().cardStyle()
-                SkeletonRow().cardStyle()
-            }
-            .padding(Spacing.md)
-        }
-        .scrollDisabled(true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading item")
     }
 
     private func details(of item: Item) -> some View {
@@ -213,7 +199,10 @@ struct ItemDetailView: View {
                     )
                     .transition(.rise)
                 }
-                ItemSaleBanners(item: item, environment: environment, pulling: pulling, openSale: $openSale)
+                ItemSaleBanners(
+                    item: item, environment: environment, pulling: pulling, model: model,
+                    openSale: $openSale, markingSold: $markingSold,
+                ) { openTask = OpenTask(operationID: $0) }
                 if item.status.value1 == .draft, environment.reviewScreen != nil {
                     // A draft from another device or an earlier install has no draft on this
                     // iPhone's Add Item tab: it is reviewed from here.
@@ -229,7 +218,12 @@ struct ItemDetailView: View {
                     // Pack check is on: the sticker for the item's bag is the first thing to do.
                     stickerSection(for: item)
                 }
-                marketplaces(of: item)
+                if item.isSold {
+                    // Once it sold, its listings are no longer what the screen is for.
+                    FoldedShops { marketplaces(of: item) }
+                } else {
+                    marketplaces(of: item)
+                }
                 MoneySection(item: item)
                 itemActions(for: item)
                 let chooseBin = environment.binPicker.map { _ in { choosingBin = BinRequest(item) } }
@@ -255,7 +249,7 @@ struct ItemDetailView: View {
     /// "Mark as sold", and the item's sticker while Pack check is off.
     @ViewBuilder
     private func itemActions(for item: Item) -> some View {
-        if environment.saleScreens != nil {
+        if environment.saleScreens != nil, !item.isSold {
             MarkSoldButton(item: item, request: $markingSold)
         }
         if !stickerOnTop {
@@ -263,9 +257,10 @@ struct ItemDetailView: View {
         }
     }
 
-    /// Whether "Print sticker" shows near the top of the screen: while Pack check is on.
+    /// Whether "Print sticker" shows near the top of the screen: while Pack check is on and the
+    /// item has not sold.
     private var stickerOnTop: Bool {
-        environment.stickerScreen != nil && environment.isPackCheckOn()
+        environment.stickerScreen != nil && environment.isPackCheckOn() && model.item?.isSold != true
     }
 
     @ViewBuilder

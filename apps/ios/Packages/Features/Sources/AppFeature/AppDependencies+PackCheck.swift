@@ -7,6 +7,7 @@ import PhoneExecutionFeature
 import ReviewFeature
 import SalesFeature
 import SwiftUI
+import TasksFeature
 import TodayFeature
 
 /// Scan a sticker (docs/features/pack-check.md): one scanner for the whole app, opened by the
@@ -28,8 +29,11 @@ public final class StickerScanning {
         opening = Opening(scan: scan)
     }
 
-    /// The button at the top of Today and Inventory.
-    func attach(to inventory: InventoryEnvironment, _ today: TodayEnvironment) {
+    /// The button at the top of Today and Inventory, and the tasks Today's marketplace issues open over it.
+    func attach(to inventory: InventoryEnvironment, _ today: TodayEnvironment, _ tasks: TasksEnvironment) {
+        today.taskDestination = { itemID, taskID, onFinished in
+            tasks.taskScreen(itemID: itemID, taskID: taskID, onFinished: onFinished)
+        }
         let button: @MainActor () -> AnyView = { [self] in AnyView(ScanStickerButton { [self] in open() }) }
         inventory.scanButton = button
         today.scanButton = button

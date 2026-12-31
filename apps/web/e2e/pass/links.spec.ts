@@ -93,6 +93,7 @@ test('every link of the app leads to a screen', async ({ page, request, browserN
     '/items/:id',
     '/sales',
     '/sales/:id',
+    '/sales/ended-listings',
     '/sales/profit',
     '/reports',
     '/money',

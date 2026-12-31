@@ -35,6 +35,10 @@ private final class SummaryService: SalesService, @unchecked Sendable {
         throw .networkUnavailable
     }
 
+    func endedListings(cursor _: String?) async throws(APIFailure) -> Schemas.ActivityPage {
+        .init(data: [])
+    }
+
     func explanation(saleID _: String) async throws(APIFailure) -> Schemas.SaleExplanation {
         throw .networkUnavailable
     }

@@ -220,6 +220,84 @@
         $ref: '../components/responses.yaml#/ValidationFailed'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+/v1/sales/{saleId}/pack:
+  parameters:
+    - $ref: '../components/parameters.yaml#/SaleId'
+  post:
+    tags: [sales]
+    operationId: markSalePacked
+    summary: Mark an order packed
+    description: |
+      One tap on Pack: the order is packed, with nothing scanned, and moves on to be shipped
+      (`fulfillment.stage` `to_ship`). An order already packed stays as it was packed. Only
+      Listora's own record changes: the marketplace is told nothing.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    responses:
+      '200':
+        description: The sale, now packed.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/sales.yaml#/Sale'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/sales/{saleId}/unpack:
+  parameters:
+    - $ref: '../components/parameters.yaml#/SaleId'
+  post:
+    tags: [sales]
+    operationId: undoSalePacked
+    summary: Undo that an order is packed
+    description: |
+      The order is to pack again, exactly as before it was packed. `409` once it shipped, and
+      for a package with a photo, which this would delete (`fulfillment.canUndoPack`). Only
+      Listora's own record changes.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    responses:
+      '200':
+        description: The sale, to pack again.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/sales.yaml#/Sale'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/sales/{saleId}/unship:
+  parameters:
+    - $ref: '../components/parameters.yaml#/SaleId'
+  post:
+    tags: [sales]
+    operationId: undoSaleShipped
+    summary: Undo that an order shipped
+    description: |
+      The sale and its items go back to what they were before the seller marked it shipped,
+      packed or not. `409` for a sale that is not shipped, and for one its marketplace's own
+      order page said shipped (`fulfillment.canUndoShip`). Only Listora's own record changes.
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    responses:
+      '200':
+        description: The sale, not shipped.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/sales.yaml#/Sale'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
 /v1/sales/{saleId}/cancel:
   parameters:
     - $ref: '../components/parameters.yaml#/SaleId'

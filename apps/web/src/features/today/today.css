@@ -86,3 +86,63 @@
   justify-content: space-between;
   gap: var(--spacingXs);
 }
+
+/*
+ * The sold orders: one short row each, its buttons at the end where there is room and under its
+ * words on a narrow page.
+ */
+.today-orders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-order {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacingSm);
+  padding-block: var(--spacingSm);
+  border-top: 1px solid var(--separator);
+}
+
+.today-order:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.today-order:last-child {
+  padding-bottom: 0;
+}
+
+.today-order-words {
+  display: flex;
+  flex: 1 1 11rem;
+  flex-direction: column;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+.today-order-title {
+  color: var(--textPrimary);
+  font: var(--typeHeadline);
+  overflow-wrap: anywhere;
+  text-decoration: none;
+}
+
+a.today-order-title:hover {
+  text-decoration: underline;
+}
+
+.today-order-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--spacingXs);
+  color: var(--textSecondary);
+  font: var(--typeSubheadline);
+}
+
+.today-order-actions {
+  margin-left: auto;
+}

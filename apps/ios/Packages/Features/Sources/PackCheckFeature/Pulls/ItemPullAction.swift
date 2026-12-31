@@ -5,7 +5,7 @@ import Observation
 import SwiftUI
 
 /// One item's place in the pulling stage, for the item's own screen: nothing while the item is
-/// not sold and waiting to ship; "Ready to pack" to tap once it is pulled from the shelf; and,
+/// not sold and waiting to ship; "I pulled it" to tap once it is pulled from the shelf; and,
 /// pulled, that its order is ready, with "Put it back". The words are the server's. The item's
 /// screen keeps it while it shows, reads it (``load()``), and draws ``row()`` while ``isShown``.
 @MainActor
@@ -19,7 +19,7 @@ public final class ItemPullModel {
     private let service: any PullService
     private let code: String
     private let feedback: @MainActor (PullScan) -> Void
-    /// The key of this screen's "Ready to pack" tap, kept for a retry of the same tap.
+    /// The key of this screen's "I pulled it" tap, kept for a retry of the same tap.
     private var key: String?
 
     /// `sku` is the item's system code, as its sticker holds it.
@@ -50,7 +50,7 @@ public final class ItemPullModel {
         }
     }
 
-    /// "Ready to pack": the item is off the shelf for its order.
+    /// "I pulled it": the item is off the shelf for its order.
     func pull() async {
         guard standing?.canPull == true || standing?.verdict.value1 == .putBack, !isWorking else { return }
         isWorking = true
@@ -116,9 +116,10 @@ struct ItemPullRow: View {
                     .accessibilityIdentifier("item.pull.putBack")
                 } else {
                     Button { Task { await model.pull() } } label: {
-                        Label("Ready to pack", systemImage: "shippingbox")
+                        Label("I pulled it", systemImage: "tray.and.arrow.up")
                     }
-                    .buttonStyle(ListoraButtonStyle(.primary))
+                    // Pack, above it, is the order's next step; pulling first is only an aid.
+                    .buttonStyle(ListoraButtonStyle(.secondary))
                     .disabled(model.isWorking)
                     .accessibilityIdentifier("item.pull.ready")
                 }

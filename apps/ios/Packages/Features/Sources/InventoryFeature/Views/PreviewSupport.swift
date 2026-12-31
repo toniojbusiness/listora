@@ -88,6 +88,10 @@ private struct EmptyInventoryService: InventoryService {
         throw .networkUnavailable
     }
 
+    func take(_: OrderStep, saleID _: String, idempotencyKey _: String) async throws(APIFailure) {
+        throw .networkUnavailable
+    }
+
     func tryNow(operationID _: String, idempotencyKey _: String) async throws(APIFailure) -> Operation {
         throw .networkUnavailable
     }

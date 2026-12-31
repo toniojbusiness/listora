@@ -245,7 +245,15 @@ extension FullStackUITests {
     /// The marketplace's status on the item screen, scrolled into view first (rows below the
     /// fold may not be built yet).
     func statusLabel(_ marketplace: String) -> String {
-        scrolledTo(status(marketplace)).label
+        openShops()
+        return scrolledTo(status(marketplace)).label
+    }
+
+    /// A sold item's shops are folded away under one row: opened, once, to read them.
+    func openShops() {
+        let toggle = app.buttons["item.shops.toggle"].firstMatch
+        guard toggle.exists, !toggle.label.hasPrefix("Hide") else { return }
+        scrolledTo(toggle).tap()
     }
 
     func element(_ identifier: String) -> XCUIElement {

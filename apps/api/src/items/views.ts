@@ -1,6 +1,7 @@
 import type { Item, ItemSaleSummary, ItemStatus, ItemSummary } from '@listora/api-contract';
 import { loadDelistRuns, type DelistRunView } from '@listora/auto-delist';
 import type { DbExecutor, InventoryItem } from '@listora/db';
+import { loadFulfillments } from '@listora/pack-check';
 
 import { itemListingRows } from '../listings/repository.ts';
 import {
@@ -19,11 +20,12 @@ import {
   pendingRelistSale,
   saleItemRows,
 } from '../sales/repository.ts';
-import { delistRunView, doubleSaleView, moneyOfSale } from '../sales/views.ts';
+import { delistRunView, doubleSaleView, fulfillmentView, moneyOfSale } from '../sales/views.ts';
 import { listingRefreshes } from '../listing-refresh/views.ts';
 import { itemHaulView } from '../hauls/views.ts';
 import { itemOwnerViews, type ItemOwnerView } from '../clients/views.ts';
 import type { Tenant } from '../tenancy.ts';
+import { standingSaleId } from './sold.ts';
 import { joinedCopyStatuses } from './joined-copies.ts';
 import { detailsFromRow, provenanceFromRow } from './details.ts';
 import { storageLocationSummary } from './repository.ts';
@@ -81,7 +83,7 @@ export async function itemView(
       itemOwnerViews(db, tenant, [row]),
     ]);
   const run = runs.at(-1);
-  const sale = run === undefined ? undefined : await saleSummary(db, tenant, run);
+  const sale = await saleSummary(db, tenant, row, run);
   const doubleSale = doubleSales.at(-1);
   const provenance = provenanceFromRow(row);
   // A hidden second copy says where its listing is now, not "Archived" (joined-copies.ts).
@@ -128,29 +130,38 @@ export async function itemView(
 }
 
 /**
- * The item's part of the sale its latest delist run is for, unless that sale was undone: its
- * price, and its share of the payout, profit, and ROI (estimates while `feesEstimated`).
+ * The item's part of its sale: its price, and its share of the payout, profit, and ROI (estimates
+ * while `feesEstimated`). The sale is the one its latest delist run is for, unless that one was
+ * undone; for a sold item with no such run (a sale from her sales history starts none), the
+ * newest of its sales that stands. So a sold item without one truly has no sale in Listora.
  */
 async function saleSummary(
   db: DbExecutor,
   tenant: Tenant,
-  run: DelistRunView,
+  item: InventoryItem,
+  run: DelistRunView | undefined,
 ): Promise<ItemSaleSummary | undefined> {
-  if (run.saleStatus === 'canceled' || run.saleStatus === 'returned') return undefined;
-  const [sale, items, fees] = await Promise.all([
-    findSale(db, tenant, run.saleId),
-    saleItemRows(db, tenant, [run.saleId]).then((rows) => rows.get(run.saleId) ?? []),
-    feeLineRows(db, tenant, [run.saleId]).then((rows) => rows.get(run.saleId) ?? []),
+  const undone = run?.saleStatus === 'canceled' || run?.saleStatus === 'returned';
+  const saleId = run !== undefined && !undone ? run.saleId : await standingSaleId(db, tenant, item);
+  if (saleId === undefined) return undefined;
+  const [sale, items, fees, fulfillments] = await Promise.all([
+    findSale(db, tenant, saleId),
+    saleItemRows(db, tenant, [saleId]).then((rows) => rows.get(saleId) ?? []),
+    feeLineRows(db, tenant, [saleId]).then((rows) => rows.get(saleId) ?? []),
+    loadFulfillments(db, tenant.accountId, [saleId], new Date()),
   ]);
-  const line = items.find((item) => item.item_id === run.itemId);
+  const line = items.find((sold) => sold.item_id === item.id);
   if (sale === undefined || line === undefined) return undefined;
   const money = moneyOfSale(sale, items, fees);
-  const share = money.items.get(run.itemId);
+  const share = money.items.get(item.id);
+  const fulfillment = fulfillments.get(saleId);
   const usd = (amountCents: number) => ({ amountCents, currency: sale.currency });
   return {
     saleId: sale.id,
     soldOn: sale.marketplace,
     saleStatus: sale.status,
+    ...(sale.ship_by === null ? {} : { shipBy: sale.ship_by.toISOString() }),
+    ...(fulfillment === undefined ? {} : { fulfillment: fulfillmentView(fulfillment) }),
     ...(fees.length === 0 ? {} : { feesEstimated: money.feesEstimated }),
     soldAt: sale.sold_at.toISOString(),
     salePrice: { amountCents: line.sale_price_cents, currency: line.currency },

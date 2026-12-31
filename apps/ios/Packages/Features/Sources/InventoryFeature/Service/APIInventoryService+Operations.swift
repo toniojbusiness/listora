@@ -46,6 +46,10 @@ extension APIInventoryService {
         }
     }
 
+    func take(_ step: OrderStep, saleID: String, idempotencyKey: String) async throws(APIFailure) {
+        _ = try await OrderSteps(client: client).take(step, saleID: saleID, idempotencyKey: idempotencyKey)
+    }
+
     func tryNow(operationID: String, idempotencyKey: String) async throws(APIFailure) -> Operation {
         let output = try await call {
             try await client.tryOperationNow(

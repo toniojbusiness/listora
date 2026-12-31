@@ -13,6 +13,7 @@ export type { SaleFeesDependencies, SaleFeesOutcome, SaleFeesPayload } from './f
 export {
   availableSaleActions,
   changeSale,
+  undoShipped,
   recordRelistDecision,
   SALE_ACTIONS,
   SaleNotFoundError,

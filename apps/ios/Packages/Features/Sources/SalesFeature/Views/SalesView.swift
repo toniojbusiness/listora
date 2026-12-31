@@ -41,6 +41,9 @@ public struct SalesView<Settings: View>: View {
                 .navigationDestination(for: ProfitRoute.self) { _ in
                     ProfitView(model: environment.makeProfitModel(), onSignIn: environment.onSignIn)
                 }
+                .navigationDestination(for: EndedListingsRoute.self) { _ in
+                    EndedListingsView(environment: environment)
+                }
                 .navigationDestination(for: ReportsRoute.self) { _ in
                     ReportsView(model: environment.makeReportsModel(), onSignIn: environment.onSignIn)
                 }
@@ -162,6 +165,16 @@ public struct SalesView<Settings: View>: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("sales.reports")
+                NavigationLink(value: EndedListingsRoute()) {
+                    ListRow(
+                        "Ended after a sale",
+                        subtitle: "What Listora ended on your other shops, when, and why",
+                        systemImage: "tag.slash",
+                    )
+                    .cardStyle(.flat)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sales.endedListings")
                 SortMenu(selection: $model.sort, options: SaleSort.allCases, title: \.title)
                     .accessibilityIdentifier("sales.sort")
                 ForEach(model.sales, id: \.id) { sale in
@@ -193,6 +206,8 @@ struct SaleRoute: Hashable {
 struct ProfitRoute: Hashable {}
 
 struct ReportsRoute: Hashable {}
+
+struct EndedListingsRoute: Hashable {}
 
 /// The way into the profit dashboard, above the sales.
 private struct ProfitEntryRow: View {

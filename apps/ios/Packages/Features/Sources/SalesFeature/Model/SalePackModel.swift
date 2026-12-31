@@ -78,9 +78,13 @@ final class SalePackModel {
     }
 }
 
-/// One step on a sale's screen: Pack check's packing, or one of the sale's own actions.
+/// One step on a sale's screen: an order's one-tap step, Pack check's scan, or one of the sale's
+/// own actions.
 enum SaleStep: Hashable {
-    case pack
+    case order(OrderStep)
+    /// Opens Pack check's flow for the order, to check the label or the item by scanning. Never
+    /// needed: Pack works without it.
+    case scan
     case sale(Components.Schemas.KnownSaleAction)
 }
 
@@ -89,23 +93,30 @@ struct SaleSteps: Equatable {
     let primary: SaleStep?
     let others: [SaleStep]
 
-    /// With Pack check on (`package` given) and the order still to ship, packing comes first and
-    /// Mark shipped is one of the others; packed, or with Pack check off, shipping (or recording
-    /// a return) is the main step, as before. A package that is still loading, or that couldn't
-    /// load, is still to pack: the flow says what went wrong and retries.
-    init(actions: [Components.Schemas.KnownSaleAction], package: SalePackModel.State?) {
-        let toPack: Bool = switch package {
+    /// The order's next step is the main one: Pack, then Already Shipped. Below it: the rest of the
+    /// order's steps, the scan while Pack check is on (`package` given) and the order is to pack,
+    /// the undo, and the sale's other actions. A sale with no order to pack or ship (`order` empty)
+    /// has only its own actions, with shipping or recording a return as the main one.
+    init(
+        actions: [Components.Schemas.KnownSaleAction],
+        order: [OrderStep],
+        package: SalePackModel.State?,
+    ) {
+        let forward = order.filter { !$0.isUndo }.map(SaleStep.order)
+        let own = order.isEmpty ? actions : actions.filter { $0 != .markShipped }
+        let main = own.first { $0 == .markShipped || $0 == .recordReturn }
+        let primary = forward.first ?? main.map(SaleStep.sale)
+        self.primary = primary
+        let canScan = switch package {
         case nil, .none?: false
-        case let .loaded(order)?: order.pack == nil
-        case .loading?, .failed?: true
+        case .loading?, .failed?, .loaded?: order.contains(.pack)
         }
-        if toPack, actions.contains(.markShipped) {
-            primary = .pack
-            others = actions.map(SaleStep.sale)
-        } else {
-            let main = actions.first { $0 == .markShipped || $0 == .recordReturn }
-            primary = main.map(SaleStep.sale)
-            others = actions.filter { $0 != main }.map(SaleStep.sale)
+        var others: [SaleStep] = Array(forward.dropFirst())
+        if canScan {
+            others.append(.scan)
         }
+        others += order.filter(\.isUndo).map(SaleStep.order)
+        others += own.map(SaleStep.sale).filter { $0 != primary }
+        self.others = others
     }
 }

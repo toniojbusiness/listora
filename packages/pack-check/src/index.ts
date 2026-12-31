@@ -1,6 +1,18 @@
 export { describeItem, describeOrder } from './describe.ts';
 export type { DescribedItem } from './describe.ts';
 export {
+  COMPLETED_SHOWN_MS,
+  describeFulfillment,
+  FULFILLMENT_STAGES,
+  fulfillmentSaleIds,
+  loadFulfillments,
+  MAX_FULFILLMENT_ORDERS,
+  packByHand,
+  PackHasPhotoError,
+  undoPack,
+} from './fulfillment.ts';
+export type { Fulfillment, FulfillmentFacts, FulfillmentStage } from './fulfillment.ts';
+export {
   cleanFirstName,
   LABEL_READ_DAYS,
   MAX_LABEL_READS,

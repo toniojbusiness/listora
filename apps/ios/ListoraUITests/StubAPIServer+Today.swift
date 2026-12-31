@@ -46,4 +46,61 @@ extension StubAPIServer {
             + #""profitPendingSales":0}"#
         return #"{"generatedAt":"\#(now)","cards":[],"money":{"thisWeek":\#(zero),"lastWeek":\#(zero)}}"#
     }
+
+    /// What `GET /v1/today` answers.
+    enum TodayState: Sendable {
+        /// A card of every kind, and this week's sales.
+        case busy
+        /// Nothing to do and no sales.
+        case caughtUp
+        /// Thirty orders to pack, and a listing that could not be ended.
+        case manyOrders
+    }
+
+    static func today(_ state: TodayState) -> String {
+        switch state {
+        case .busy: busyToday()
+        case .caughtUp: caughtUpToday()
+        case .manyOrders: manyOrdersToday()
+        }
+    }
+
+    static func orderSaleID(_ index: Int) -> String {
+        String(format: "01a2f000-0000-7000-8000-%012d", index)
+    }
+
+    static let issueOperationID = "01a2f000-0000-7000-8000-0000000000ff"
+
+    /// A seller with thirty sold items to pack at once, and one listing still for sale elsewhere.
+    static func manyOrdersToday() -> String {
+        let now = Date.now
+        let stamp = { (date: Date) in date.formatted(.iso8601) }
+        let orders = (1 ... 30).map { index in
+            """
+            {"saleId":"\(orderSaleID(index))","marketplace":"\(index.isMultiple(of: 2) ? "depop" : "poshmark")",\
+            "soldAt":"\(stamp(now.addingTimeInterval(-3600 * Double(index))))",\
+            "shipBy":"\(stamp(now.addingTimeInterval(86400 * 3)))",\
+            "salePrice":{"amountCents":\(2000 + index * 100),"currency":"USD"},\
+            "items":[{"id":"\(orderSaleID(1000 + index))","sku":"AJ-\(String(format: "%06d", index))",\
+            "clientCode":"JR\(String(format: "%03d", index))","title":"Vintage denim jacket \(index)",\
+            "sizeLabel":"M","location":{"code":"B-\(index)"}}],\
+            "fulfillment":{"stage":"to_pack","statusDisplay":{"tone":"neutral","label":"To pack"},\
+            "canPack":true,"canShip":true,"canUndoPack":false,"canUndoShip":false}}
+            """
+        }
+        let week = """
+        {"start":"\(stamp(now.addingTimeInterval(-604_800)))","end":"\(stamp(now))","sales":0,"itemsSold":0,\
+        "salesTotal":{"amountCents":0,"currency":"USD"},"profitPendingSales":0}
+        """
+        return """
+        {"generatedAt":"\(stamp(now))","cards":[],"money":{"thisWeek":\(week),"lastWeek":\(week)},\
+        "orders":{"toPack":[\(orders.joined(separator: ","))],"toShip":[],"completed":[]},\
+        "issues":[{"id":"issue:\(issueOperationID)","item":{"id":"\(orderSaleID(1001))","sku":"AJ-000001",\
+        "title":"Wool coat"},"soldOn":"depop","listingId":"\(orderSaleID(2001))","marketplace":"poshmark",\
+        "title":"Still for sale on Poshmark",\
+        "detail":"It sold on Depop, but Listora couldn't end its Poshmark listing. Poshmark didn't answer.",\
+        "statusDisplay":{"tone":"failed","label":"Couldn't end the listing. Tap Retry."},\
+        "action":"retry","operationId":"\(issueOperationID)"}]}
+        """
+    }
 }

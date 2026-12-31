@@ -15,6 +15,10 @@ protocol TodayService: Sendable {
     /// is this device's, which says what day it is for the seller: a pickup's days left count
     /// from it.
     func today(timeZone: String) async throws(APIFailure) -> Today
+    /// One tap on a sold order: pack it, say it shipped, or take either back.
+    func take(_ step: OrderStep, saleID: String, idempotencyKey: String) async throws(APIFailure)
+    /// Asks the shop again to end a listing it could not end after a sale.
+    func retry(operationID: String, idempotencyKey: String) async throws(APIFailure)
     func summarySettings() async throws(APIFailure) -> SummarySettings
     func saveSummarySettings(
         enabled: Bool,
@@ -26,6 +30,21 @@ protocol TodayService: Sendable {
 /// ``TodayService`` over the generated client.
 struct APITodayService: TodayService {
     let client: Client
+    let orders: OrderSteps
+
+    /// `onQueued` runs at once the marketplace work a Retry queued for this device.
+    init(client: Client, onQueued: @escaping @MainActor @Sendable () -> Void = {}) {
+        self.client = client
+        orders = OrderSteps(client: client, onQueued: onQueued)
+    }
+
+    func take(_ step: OrderStep, saleID: String, idempotencyKey: String) async throws(APIFailure) {
+        _ = try await orders.take(step, saleID: saleID, idempotencyKey: idempotencyKey)
+    }
+
+    func retry(operationID: String, idempotencyKey: String) async throws(APIFailure) {
+        try await orders.retry(operationID: operationID, idempotencyKey: idempotencyKey)
+    }
 
     func today(timeZone: String) async throws(APIFailure) -> Today {
         switch try await call({ try await client.getToday(query: .init(timeZone: timeZone)) }) {

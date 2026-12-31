@@ -91,4 +91,6 @@ export {
 } from './settings.ts';
 export type { TodaySummarySettings } from './settings.ts';
 export { loadToday, MAX_CARDS_PER_KIND } from './summary.ts';
-export type { TodayOptions, TodaySummary } from './summary.ts';
+export type { TodayOptions, TodayOrder, TodayOrders, TodaySummary } from './summary.ts';
+export { askIssue, ISSUE_ACTIONS, runIssues } from './issues.ts';
+export type { AskFact, IssueAction, TodayIssue } from './issues.ts';

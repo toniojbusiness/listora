@@ -170,7 +170,7 @@ public final class PackCheckEnvironment {
 
     /// One item's place in the pulling stage, for the item's own screen to keep while it shows
     /// (`sku` is the item's system code): it has nothing to show unless the item sold and waits
-    /// to ship, then offers "Ready to pack", and once pulled "Put it back".
+    /// to ship, then offers "I pulled it", and once pulled "Put it back".
     public func itemPull(sku: String) -> ItemPullModel {
         ItemPullModel(sku: sku, service: pulls)
     }

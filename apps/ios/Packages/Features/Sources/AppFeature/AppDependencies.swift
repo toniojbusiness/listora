@@ -128,8 +128,8 @@ public struct AppDependencies {
         addItem.comparisons = phone.comparisons
         marketplaces = Self.makeMarketplaces(apiClient, accessTokens, phone)
         linkAccounts = Self.makeLinkAccounts(apiClient, phone, configuration)
-        today = Self.makeToday(apiClient, accessTokens, (inventory, sales), marketplaces, showSignIn)
-        stickerScanning.attach(to: inventory, today)
+        today = Self.makeToday(apiClient, accessTokens, (inventory, sales), (marketplaces, phone), showSignIn)
+        stickerScanning.attach(to: inventory, today, tasks)
         settings = SettingsModels(apiClient, accessTokens, signIn, phone, profileDirectory, launchOptions)
         sync = Self.makeSync(apiClient, accessTokens, phone, (today, sales), linkAccounts)
         Self.followChanges(of: inventory, sync, settings.imports, phone)
@@ -200,7 +200,7 @@ public struct AppDependencies {
         _ apiClient: APIClient,
         _ accessTokens: AccessTokenStore,
         _ screens: (inventory: InventoryEnvironment, sales: SalesEnvironment),
-        _ marketplaces: MarketplacesModel,
+        _ shops: (marketplaces: MarketplacesModel, phone: PhoneExecutionEnvironment),
         _ showSignIn: @escaping @MainActor () -> Void,
     ) -> TodayEnvironment {
         TodayEnvironment(
@@ -208,8 +208,9 @@ public struct AppDependencies {
             accessTokens: accessTokens,
             itemDestination: { itemID in AnyView(screens.inventory.itemDetail(itemID: itemID)) },
             saleDestination: { saleID in AnyView(screens.sales.saleScreen(saleID: saleID)) },
-            marketplacesDestination: { AnyView(MarketplacesView(model: marketplaces)) },
+            marketplacesDestination: { AnyView(MarketplacesView(model: shops.marketplaces)) },
             onSignIn: showSignIn,
+            phoneWork: shops.phone.runner,
         )
     }
 

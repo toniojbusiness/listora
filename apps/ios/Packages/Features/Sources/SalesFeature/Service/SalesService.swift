@@ -33,6 +33,8 @@ struct NewSale: Equatable, Sendable {
 /// A step in a sale's lifecycle.
 enum SaleChange: Equatable, Sendable {
     case confirm
+    /// One tap on Pack, Already Shipped, or an undo (docs/features/today.md, "Sold items").
+    case order(OrderStep)
     case markShipped(labelCostCents: Int64?)
     case cancel
     case recordReturn
@@ -50,6 +52,8 @@ protocol SalesService: Sendable {
     func sale(id: String) async throws(APIFailure) -> Sale
     /// How the sale was found, and what each delist it started did (docs/features/activity.md).
     func explanation(saleID: String) async throws(APIFailure) -> SaleExplanation
+    /// The listings Listora ended by itself after a sale, newest first (`listRemovalActivity`).
+    func endedListings(cursor: String?) async throws(APIFailure) -> Components.Schemas.ActivityPage
     /// Items to add to a bundle: the seller's unsold items matching `search`.
     func sellableItems(search: String) async throws(APIFailure) -> [ItemSummary]
     func record(_ sale: NewSale, idempotencyKey: String) async throws(APIFailure) -> Sale
@@ -143,9 +147,21 @@ struct APISalesService: SalesService {
         }
     }
 
+    func endedListings(cursor: String?) async throws(APIFailure) -> Components.Schemas.ActivityPage {
+        let output = try await call {
+            try await client.listRemovalActivity(query: .init(cursor: cursor, limit: 50))
+        }
+        switch output {
+        case let .ok(response): return try body { try response.body.json }
+        case let .badRequest(response): throw APIFailure(statusCode: 400, response: response)
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
     func change(saleID: String, _ change: SaleChange, idempotencyKey key: String) async throws(APIFailure) -> Sale {
         switch change {
         case .confirm: try await confirm(saleID: saleID, key: key)
+        case let .order(step): try await OrderSteps(client: client).take(step, saleID: saleID, idempotencyKey: key)
         case let .markShipped(labelCostCents): try await ship(saleID: saleID, labelCostCents: labelCostCents, key: key)
         case .cancel: try await cancel(saleID: saleID, key: key)
         case .recordReturn: try await recordReturn(saleID: saleID, key: key)

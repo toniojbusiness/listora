@@ -3,10 +3,19 @@
  * already hold the truth, turned into cards by the rules in cards.ts. No AI and no marketplace
  * call, so the app can ask for it every time it opens.
  */
-import { loadDelistRuns } from '@listora/auto-delist';
+import { loadDelistRuns, type DelistRunView } from '@listora/auto-delist';
 import { listingSoldUnrecorded, saleMoney, SOLD_ITEM_COST } from '@listora/sales';
 import type { DbExecutor } from '@listora/db';
 import { isFeatureOn, loadFeatureGate } from '@listora/marketplaces';
+import { stillForSaleOf } from '@listora/operations';
+import {
+  fulfillmentSaleIds,
+  loadFulfillments,
+  loadPackOrdersById,
+  type Fulfillment,
+  type PackOrderRecord,
+} from '@listora/pack-check';
+import type { CurrencyCode } from '@listora/shared';
 import { sql } from 'kysely';
 
 import {
@@ -25,6 +34,7 @@ import {
   type TodayCard,
   type TodayItemRef,
 } from './cards.ts';
+import { askIssue, runIssues, type AskFact, type TodayIssue } from './issues.ts';
 import { moneySummary, type MoneySummary, type SaleMoneyFact } from './money.ts';
 import { pickupCards, type PickupCard } from './pickup-cards.ts';
 import { dayIn, type Day } from './pickup-clock.ts';
@@ -48,6 +58,23 @@ export interface TodaySummary {
   /** Most urgent first (`orderCards`). */
   cards: TodayCard[];
   money: MoneySummary;
+  /** The orders to pack, to ship, and just shipped (docs/features/today.md, "Sold items"). */
+  orders: TodayOrders;
+  /** Listings still for sale that Listora could not end after a sale (issues.ts). */
+  issues: TodayIssue[];
+}
+
+export interface TodayOrders {
+  toPack: TodayOrder[];
+  toShip: TodayOrder[];
+  completed: TodayOrder[];
+}
+
+/** One order as Today shows it: what to pack, where it sold, for how much, and where it stands. */
+export interface TodayOrder extends PackOrderRecord {
+  salePriceCents: number;
+  currency: CurrencyCode;
+  fulfillment: Fulfillment;
 }
 
 export interface TodayOptions {
@@ -64,20 +91,21 @@ export async function loadToday(
   now: Date,
   options: TodayOptions = {},
 ): Promise<TodaySummary> {
-  const [ship, delist, unrecorded, connections, checks, drafts, sales, pickups] = await Promise.all(
-    [
+  const [ship, runs, unrecorded, connections, checks, drafts, sales, pickups, orders, asks] =
+    await Promise.all([
       shipFacts(executor, accountId),
-      delistCards(executor, accountId, now),
+      openRuns(executor, accountId),
       soldUnrecordedFacts(executor, accountId, now),
       connectionFacts(executor, accountId),
       saleCheckFacts(executor, accountId),
       draftsFact(executor, accountId),
       saleMoneyFacts(executor, accountId, now),
       pickupCardsOn(executor, accountId, now, options.timeZone),
-    ],
-  );
+      todayOrders(executor, accountId, now),
+      askFacts(executor, accountId),
+    ]);
   const cards: TodayCard[] = [
-    ...delist,
+    ...runs.flatMap(({ run, item }) => delistCard(run, item, now) ?? []),
     ...ship.map((fact) => shipCard(fact, now)),
     ...unrecorded.map(soldUnrecordedCard),
     ...connections.map(reconnectCard),
@@ -85,7 +113,21 @@ export async function loadToday(
     ...pickups,
     ...[reviewDraftsCard(drafts)].filter((card) => card !== null),
   ];
-  return { generatedAt: now, cards: orderCards(cards), money: moneySummary(sales, now) };
+  const retried = await retriedOperations(
+    executor,
+    accountId,
+    runs.flatMap(({ run }) => run.results.map((result) => result.operationId)),
+  );
+  return {
+    generatedAt: now,
+    cards: orderCards(cards),
+    money: moneySummary(sales, now),
+    orders,
+    issues: [
+      ...runs.flatMap(({ run, item }) => runIssues(run, item, retried, now)),
+      ...asks.map(askIssue),
+    ],
+  };
 }
 
 /** The seller's calendar day at `now`: in `timeZone`, else in the zone their setting keeps. */
@@ -256,13 +298,12 @@ async function soldUnrecordedFacts(
 
 /**
  * Delist runs not completed yet, oldest first, from their computed per-marketplace truth (the
- * stored status only narrows the read; a run whose results are all done has no card).
+ * stored status only narrows the read), each with its item.
  */
-async function delistCards(
+async function openRuns(
   executor: DbExecutor,
   accountId: string,
-  now: Date,
-): Promise<TodayCard[]> {
+): Promise<{ run: DelistRunView; item: TodayItemRef }[]> {
   const open = await executor
     .selectFrom('delist_run')
     .select('id')
@@ -281,9 +322,116 @@ async function delistCards(
   );
   return runs.flatMap((run) => {
     const item = items.get(run.itemId);
-    const card = item === undefined ? null : delistCard(run, item, now);
-    return card === null ? [] : [card];
+    return item === undefined ? [] : [{ run, item }];
   });
+}
+
+/** Which of the operations the seller asked to try again after they failed. */
+async function retriedOperations(
+  executor: DbExecutor,
+  accountId: string,
+  operationIds: readonly string[],
+): Promise<Set<string>> {
+  if (operationIds.length === 0) return new Set();
+  const rows = await executor
+    .selectFrom('operation_event')
+    .select('operation_id')
+    .distinct()
+    .where('account_id', '=', accountId)
+    .where('operation_id', 'in', [...operationIds])
+    .where('from_status', '=', 'failed')
+    .where('to_status', '=', 'queued')
+    .execute();
+  return new Set(rows.map((row) => row.operation_id));
+}
+
+/** The open tasks that ask whether to end a listing whose item sold, the oldest first. */
+async function askFacts(executor: DbExecutor, accountId: string): Promise<AskFact[]> {
+  const rows = await executor
+    .selectFrom('user_task as task')
+    .innerJoin('marketplace_listing as listing', (join) =>
+      join
+        .onRef('listing.account_id', '=', 'task.account_id')
+        .onRef('listing.id', '=', 'task.listing_id'),
+    )
+    .innerJoin('inventory_item as item', (join) =>
+      join.onRef('item.account_id', '=', 'task.account_id').onRef('item.id', '=', 'task.item_id'),
+    )
+    .select([
+      'task.id',
+      'task.payload',
+      'task.sale_id',
+      'listing.id as listing_id',
+      'listing.marketplace',
+      'item.id as item_id',
+      'item.sku',
+      'item.title',
+    ])
+    .where('task.account_id', '=', accountId)
+    .where('task.status', '=', 'open')
+    .where('task.kind', '=', 'delist_manually')
+    .where('task.operation_id', 'is', null)
+    .orderBy('task.created_at')
+    .orderBy('task.id')
+    .limit(MAX_CARDS_PER_KIND)
+    .execute();
+  return rows.flatMap((row) => {
+    const ask = stillForSaleOf(row.payload);
+    if (ask === undefined) return [];
+    return [
+      {
+        taskId: row.id,
+        listingId: row.listing_id,
+        marketplace: row.marketplace,
+        item: { id: row.item_id, sku: row.sku, title: row.title },
+        saleId: row.sale_id,
+        soldOn: ask.soldOn,
+      },
+    ];
+  });
+}
+
+/** The orders to pack, to ship, and shipped within the day, each with what it sold for. */
+async function todayOrders(
+  executor: DbExecutor,
+  accountId: string,
+  now: Date,
+): Promise<TodayOrders> {
+  const { open, completed } = await fulfillmentSaleIds(executor, accountId, now);
+  const saleIds = [...open, ...completed];
+  if (saleIds.length === 0) return { toPack: [], toShip: [], completed: [] };
+  const [records, fulfillments, prices] = await Promise.all([
+    loadPackOrdersById(executor, accountId, saleIds),
+    loadFulfillments(executor, accountId, saleIds, now),
+    executor
+      .selectFrom('sale_item')
+      .select((eb) => [
+        'sale_id',
+        'currency',
+        eb.fn.sum<number | string>('sale_price_cents').as('cents'),
+      ])
+      .where('account_id', '=', accountId)
+      .where('sale_id', 'in', saleIds)
+      .groupBy(['sale_id', 'currency'])
+      .execute(),
+  ]);
+  const priceOf = new Map(prices.map((price) => [price.sale_id, price]));
+  const orders = records.flatMap((record): TodayOrder[] => {
+    const fulfillment = fulfillments.get(record.saleId);
+    const price = priceOf.get(record.saleId);
+    if (fulfillment === undefined || price === undefined) return [];
+    return [
+      {
+        ...record,
+        salePriceCents: Number(price.cents),
+        currency: price.currency,
+        fulfillment,
+      },
+    ];
+  });
+  const at = (stage: Fulfillment['stage']): TodayOrder[] =>
+    orders.filter((order) => order.fulfillment.stage === stage);
+  return { toPack: at('to_pack'), toShip: at('to_ship'), completed: at('completed') };
 }
 
 async function connectionFacts(executor: DbExecutor, accountId: string): Promise<ConnectionFact[]> {

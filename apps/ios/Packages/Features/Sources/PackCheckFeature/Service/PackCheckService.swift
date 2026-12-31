@@ -28,6 +28,8 @@ protocol PackCheckService: Sendable {
         photoCheck: Bool,
         idempotencyKey: String,
     ) async throws(APIFailure) -> PackOrder
+    /// Packs the order with nothing scanned (`markSalePacked`).
+    func packWithoutScanning(saleID: String, idempotencyKey: String) async throws(APIFailure) -> PackOrder?
     func unpack(saleID: String) async throws(APIFailure) -> PackOrder
     /// Records that this phone printed the order's label (`recordLabelPrint`), so the next print
     /// of it warns first.
@@ -49,6 +51,11 @@ struct PackPhotoKeys: Equatable, Sendable {
 struct APIPackCheckService: PackCheckService {
     let client: Client
     var uploads: URLSession = .shared
+
+    func packWithoutScanning(saleID: String, idempotencyKey: String) async throws(APIFailure) -> PackOrder? {
+        _ = try await OrderSteps(client: client).take(.pack, saleID: saleID, idempotencyKey: idempotencyKey)
+        return try await saleOrder(saleID: saleID)
+    }
 
     func isEnabled() async throws(APIFailure) -> Bool {
         switch try await call({ try await client.getPackCheckSettings() }) {
