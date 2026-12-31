@@ -15,6 +15,7 @@ import { sellerTimeZone } from '../../frame/time-zone.ts';
 import { cardContent } from './card-content.ts';
 import { moneyContent } from './money-content.ts';
 import { MoneySummary } from './MoneySummary.tsx';
+import { CompletedOrders, MarketplaceIssues, OpenOrders } from './OrderSections.tsx';
 import './today.css';
 import { TodayCardView } from './TodayCardView.tsx';
 
@@ -45,8 +46,9 @@ function CaughtUp() {
 }
 
 /**
- * Today, the first page: what needs the seller, most urgent first as the server put it, and the
- * week's money. It is read again each time she opens it or comes back to the tab; a card is gone
+ * Today, the first page: the sold orders to pack and to ship with their buttons, the marketplace
+ * issues apart from them, what else needs the seller, most urgent first as the server put it, and
+ * the week's money. It is read again each time she opens it or comes back to the tab; a card is gone
  * once its work is done.
  */
 export function TodayPage() {
@@ -84,16 +86,29 @@ export function TodayPage() {
   }
 
   const options = { thisYear: new Date(today.data.generatedAt).getFullYear() };
-  const cards = today.data.cards.map((card) => cardContent(card, options));
+  const { orders, issues } = today.data;
+  // What the sections below show is not said a second time by a card.
+  const cards = today.data.cards
+    .filter(
+      (card) =>
+        !(orders !== undefined && card.kind === 'ship') &&
+        !(issues !== undefined && card.kind === 'delist'),
+    )
+    .map((card) => cardContent(card, options));
   const money = moneyContent(today.data.money);
+  const completed = orders?.completed ?? [];
+  const needs =
+    cards.length +
+    (orders === undefined ? 0 : orders.toPack.length + orders.toShip.length) +
+    (issues?.length ?? 0);
 
-  if (cards.length === 0 && !money.hasSales) {
+  if (needs === 0 && completed.length === 0 && !money.hasSales) {
     return (
       <Page title="Today" width="readable" actions={refresh}>
         <EmptyState
           icon="success"
           title="You're all caught up"
-          detail="Nothing needs you right now. Items to ship, delists, and listings that could use a nudge show up here."
+          detail="Nothing needs you right now. Orders to pack and ship, and anything else that needs you, show up here."
         />
       </Page>
     );
@@ -104,16 +119,16 @@ export function TodayPage() {
       title="Today"
       width="readable"
       actions={refresh}
-      {...(cards.length === 0
+      {...(needs === 0
         ? {}
         : {
-            subtitle:
-              cards.length === 1 ? '1 thing needs you' : `${String(cards.length)} things need you`,
+            subtitle: needs === 1 ? '1 thing needs you' : `${String(needs)} things need you`,
           })}
     >
-      {cards.length === 0 ? (
-        <CaughtUp />
-      ) : (
+      {needs === 0 ? <CaughtUp /> : null}
+      {orders === undefined ? null : <OpenOrders orders={orders} />}
+      {issues === undefined ? null : <MarketplaceIssues issues={issues} />}
+      {cards.length === 0 ? null : (
         <ul className="today-cards" aria-label="What needs you">
           {cards.map((card) => (
             <li key={card.id}>
@@ -122,6 +137,7 @@ export function TodayPage() {
           ))}
         </ul>
       )}
+      <CompletedOrders orders={completed} />
       {money.hasSales ? <MoneySummary money={money} /> : null}
     </Page>
   );

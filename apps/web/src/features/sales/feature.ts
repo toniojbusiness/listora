@@ -15,6 +15,12 @@ export const feature: WebFeature = {
       lazy: async () => ({ Component: (await import('./ProfitPage.tsx')).ProfitPage }),
     },
     {
+      path: 'sales/ended-listings',
+      lazy: async () => ({
+        Component: (await import('./EndedListingsPage.tsx')).EndedListingsPage,
+      }),
+    },
+    {
       path: 'sales/:saleId',
       lazy: async () => ({ Component: (await import('./SalePage.tsx')).SalePage }),
     },

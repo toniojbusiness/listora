@@ -35,6 +35,10 @@ export function marketplaceName(id: string): string {
 export const MARKETPLACE_IDS = ['ebay', 'depop', 'poshmark', 'mercari', 'vinted'] as const;
 export type MarketplaceId = (typeof MARKETPLACE_IDS)[number];
 
+export function isMarketplaceId(value: string): value is MarketplaceId {
+  return (MARKETPLACE_IDS as readonly string[]).includes(value);
+}
+
 const ITEM_STATUSES: Names = {
   draft: 'Draft',
   ready: 'Ready to list',
@@ -84,6 +88,23 @@ export function dayInWords(day: string, now: Date = new Date()): string {
     day: 'numeric',
     ...(year === now.getFullYear() ? {} : { year: 'numeric' }),
   }).format(noon);
+}
+
+/** A moment's day on this computer's calendar, as a date field holds one: `2026-12-31`. */
+export function localDay(moment: Date): string {
+  const two = (value: number): string => String(value).padStart(2, '0');
+  return `${String(moment.getFullYear())}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}`;
+}
+
+/** The moment sent for a sale on `day`: now for today, else noon of that day here. */
+export function soldMoment(day: string, now: Date): string {
+  return day === localDay(now) ? now.toISOString() : new Date(`${day}T12:00:00`).toISOString();
+}
+
+/** "Dec 30", or "Dec 30, 2025" in another year: a moment's day, in the computer's own zone. */
+export function momentDayInWords(timestamp: string, now: Date = new Date()): string {
+  const moment = new Date(timestamp);
+  return Number.isNaN(moment.getTime()) ? timestamp : dayInWords(localDay(moment), now);
 }
 
 /** "Oct 24, 3:05 PM": a moment, in the computer's own time zone. */

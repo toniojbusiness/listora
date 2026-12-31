@@ -5,6 +5,7 @@
  */
 import { createInventoryItem } from '@listora/db';
 import { retryOperation } from '@listora/operations';
+import { recordSale } from '@listora/sales';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -218,6 +219,37 @@ describe('packing and shipping with one tap (real Postgres)', () => {
       .where('id', '=', failed.id)
       .execute();
     expect(await issues()).toEqual([]);
+  });
+
+  it('shows the sale of an item from the sales history, so only an item with no sale at all asks for one', async () => {
+    const item = await createInventoryItem(api.db, tenant.accountId, {
+      title: 'Sold long ago',
+      status: 'sold',
+    });
+    const read = async () =>
+      (await api.call('getItem', { token, params: { itemId: item.id } })).body.saleSummary;
+    expect(await read()).toBeUndefined();
+    await recordSale(
+      api.db,
+      {
+        accountId: tenant.accountId,
+        marketplace: 'poshmark',
+        externalOrderId: `history-${item.id}`,
+        soldAt: new Date('2026-06-01T12:00:00Z'),
+        currency: 'USD',
+        shippingChargedCents: 0,
+        detectionSource: 'history',
+        inboundEventId: null,
+        shipBy: null,
+        lines: [{ itemId: item.id, listingId: null, quantity: 1, priceCents: 2500 }],
+      },
+      { adapters: () => undefined },
+    );
+    // It started no delist run, and its sale is there all the same; it is nothing to pack.
+    expect(await read()).toMatchObject({ soldOn: 'poshmark', salePrice: usd(2500) });
+    expect((await today()).orders?.toPack.flatMap((order) => order.items)).not.toContainEqual(
+      expect.objectContaining({ id: item.id }),
+    );
   });
 
   it('shows 30 orders at once, each with only what packing needs, and the installed app its cards as before', async () => {
