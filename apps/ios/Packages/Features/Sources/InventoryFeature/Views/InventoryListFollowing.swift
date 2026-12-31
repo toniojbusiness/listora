@@ -62,20 +62,34 @@ extension View {
 }
 
 private struct KeepsPlace: ViewModifier {
+    @MainActor
+    private final class Offset {
+        var y: CGFloat = 0
+    }
+
     let model: InventoryListModel
     @State private var position = ScrollPosition(idType: String.self, edge: .top)
     /// The last request answered: coming back to the list asks for nothing again.
     @State private var answered = 0
+    /// How far the list is scrolled from its top, as `scrollTo(y:)` counts it; kept apart, so scrolling draws nothing
+    /// again.
+    @State private var offset = Offset()
     /// How much of the list shows between the bars, in points.
     @State private var visibleHeight: CGFloat = 0
+    /// The list as the app starts is not drawn until it stands where she was.
+    @State private var isPlaced = false
 
     func body(content: Content) -> some View {
         content
             .scrollPosition($position)
+            .opacity(isPlaced || !model.scroll.isRestoring ? 1 : 0)
             .onScrollGeometryChange(for: CGFloat.self) { geometry in
                 geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
             } action: { _, height in
                 visibleHeight = height
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, y in
+                offset.y = y
             }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top <= 1
@@ -91,8 +105,16 @@ private struct KeepsPlace: ViewModifier {
             }
             .onChange(of: model.scroll.request, initial: true) { _, request in
                 guard let request, request.number != answered else { return }
-                answered = request.number
                 show(request.target)
+            }
+            .task(id: model.scroll.request?.number) {
+                guard let request = model.scroll.request, request.number != answered else { return }
+                if case let .row(row) = request.target {
+                    await settle(row)
+                }
+                guard !Task.isCancelled else { return }
+                answered = request.number
+                isPlaced = true
             }
     }
 
@@ -102,6 +124,35 @@ private struct KeepsPlace: ViewModifier {
         case let .row(row): position.scrollTo(id: row.itemID, anchor: anchor(for: row.span))
         }
     }
+
+    /// Looks at where the row really came to stand, and corrects it. Rows never drawn yet have
+    /// only a guessed height, so the first try can be some rows off, as the app starts most of
+    /// all; the bars also take their place only then. It ends when the row stands still where it
+    /// should, when it can go no nearer (the end of the list), or when she scrolls.
+    private func settle(_ row: InventoryScroll.Row) async {
+        var steady = 0
+        var last: Double?
+        for _ in 1 ... Self.mostAttempts {
+            try? await Task.sleep(for: .milliseconds(30))
+            guard !Task.isCancelled, !model.scroll.isScrolling, steady < Self.steadyLooks else { return }
+            let top = model.scroll.top(of: row.itemID)
+            if let top, abs(top - row.span.top) <= 1 || top == last {
+                steady += 1
+                continue
+            }
+            steady = 0
+            last = top
+            if let top {
+                // The same row asked for again would not move: the rest of the way is a distance.
+                position.scrollTo(y: offset.y + top - row.span.top)
+            } else {
+                show(.row(row))
+            }
+        }
+    }
+
+    private static let mostAttempts = 25
+    private static let steadyLooks = 3
 
     /// The point of the row and of the screen that meet when the row stands where `span` says.
     private func anchor(for span: InventoryScroll.Span) -> UnitPoint {

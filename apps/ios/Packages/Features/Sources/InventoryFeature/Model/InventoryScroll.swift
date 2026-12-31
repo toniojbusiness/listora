@@ -49,6 +49,9 @@ final class InventoryScroll {
     /// They are out of sight above her, and gone once she is back at the top.
     private(set) var leadingGaps = 0
 
+    /// Whether the list starts where she was before the app was ended.
+    private(set) var isRestoring = false
+
     /// How many items a row of the grid holds; 1 in the list.
     @ObservationIgnored var columns = 1 {
         didSet {
@@ -68,6 +71,11 @@ final class InventoryScroll {
 
     func rowMoved(_ itemID: String, to span: Span) {
         spans[itemID] = span
+    }
+
+    /// Where the item's row stands now; nil while it is not drawn.
+    func top(of itemID: String) -> Double? {
+        spans[itemID]?.top
     }
 
     func rowDisappeared(_ itemID: String) {
@@ -115,12 +123,14 @@ final class InventoryScroll {
     func start(at kept: InventoryPlace.Row?, in list: ItemListParts) {
         spans = [:]
         guard let kept, let index = list.row(at: kept) else {
+            isRestoring = false
             leadingGaps = 0
             isAtTop = true
             rested = []
             ask(for: .top)
             return
         }
+        isRestoring = true
         columns = kept.columns
         leadingGaps = Self.remainder(kept.column - index, columns)
         isAtTop = false

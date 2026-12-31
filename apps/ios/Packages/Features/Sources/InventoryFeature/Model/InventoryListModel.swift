@@ -173,6 +173,8 @@ final class InventoryListModel {
 
     /// She stopped scrolling: a list that waited is shown, and where she is now is kept.
     func stoppedScrolling() {
+        // The screen also says so once as it is first drawn, before the list is in its place.
+        guard scroll.isScrolling else { return }
         scroll.stoppedScrolling()
         if isWaitingToShow {
             publish()

@@ -85,6 +85,8 @@ struct InventoryPlaceTests {
         for _ in 1 ... 2 {
             let again = launch()
             await again.load()
+            // As the screen is first drawn it says it is not scrolling.
+            again.stoppedScrolling()
             #expect(again.scroll.request?.target == row("i80"))
         }
     }
@@ -222,6 +224,7 @@ struct InventoryPlaceTests {
         #expect(column() == before)
 
         // Back where the first item shows, the empty cells go.
+        model.scroll.startedScrolling()
         await model.rowAppeared("i1")
         model.stoppedScrolling()
         #expect(model.scroll.leadingGaps == 0)
