@@ -235,7 +235,9 @@ are in [design/hangtag-screens/](design/hangtag-screens/).
   - **Today**: each card is a tag lying on its side, threaded on one string down the left
     through every eyelet, most urgent first. Urgency is a stamp ("Urgent", "Soon"), and a card
     with no item photo has its mark stamped on the tag instead of an icon tile. This week's money
-    is ruled, not boxed.
+    is ruled, not boxed. The sold orders above them are plain rows in one card per section, so
+    thirty stay short: `StepButtons` holds each order's buttons, stacked at the row's end on an
+    iPad and under the words on an iPhone ([today.md](today.md#sold-items)).
   - **Inventory**: in the grid, each item's photo hangs on a tag from the row's rail; the title,
     the price in Fraunces, and the SKU in SF Mono stay on the page under it. The list is ruled.
   - **The item**: its photos hang on a tag, and its marketplaces are beads on one string, the
