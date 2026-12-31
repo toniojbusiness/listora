@@ -3,12 +3,18 @@ import DesignSystem
 import SwiftUI
 
 /// The task an item's listing waits on, opened from the item screen's "Open task". It finds the
-/// open task of that operation; when there is none any more (done meanwhile, or dismissed), it
+/// open task of that operation (or the one Today's issue names); when there is none any more (done meanwhile, or dismissed), it
 /// says so instead of showing a stale one.
 struct OperationTaskView: View {
+    /// Which of the item's open tasks: the one an operation waits on, or the task itself.
+    enum Reference {
+        case operation(String)
+        case task(String)
+    }
+
     let environment: TasksEnvironment
     let itemID: String
-    let operationID: String
+    let task: Reference
     let onFinished: @MainActor () -> Void
 
     private enum Phase {
@@ -68,8 +74,14 @@ struct OperationTaskView: View {
         phase = .loading
         do {
             let tasks = try await environment.service.openTasks(itemID: itemID)
-            if let task = tasks.first(where: { $0.operationId == operationID }) {
-                phase = .found(environment.makeDetailModel(task: task))
+            let found = tasks.first { open in
+                switch task {
+                case let .operation(id): open.operationId == id
+                case let .task(id): open.id == id
+                }
+            }
+            if let found {
+                phase = .found(environment.makeDetailModel(task: found))
             } else {
                 phase = .gone
             }

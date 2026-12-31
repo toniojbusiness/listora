@@ -1,6 +1,7 @@
 import type { Item, ItemSaleSummary, ItemStatus, ItemSummary } from '@listora/api-contract';
 import { loadDelistRuns, type DelistRunView } from '@listora/auto-delist';
 import type { DbExecutor, InventoryItem } from '@listora/db';
+import { loadFulfillments } from '@listora/pack-check';
 
 import { itemListingRows } from '../listings/repository.ts';
 import {
@@ -19,7 +20,7 @@ import {
   pendingRelistSale,
   saleItemRows,
 } from '../sales/repository.ts';
-import { delistRunView, doubleSaleView, moneyOfSale } from '../sales/views.ts';
+import { delistRunView, doubleSaleView, fulfillmentView, moneyOfSale } from '../sales/views.ts';
 import { listingRefreshes } from '../listing-refresh/views.ts';
 import { itemHaulView } from '../hauls/views.ts';
 import { itemOwnerViews, type ItemOwnerView } from '../clients/views.ts';
@@ -143,20 +144,24 @@ async function saleSummary(
   const undone = run?.saleStatus === 'canceled' || run?.saleStatus === 'returned';
   const saleId = run !== undefined && !undone ? run.saleId : await standingSaleId(db, tenant, item);
   if (saleId === undefined) return undefined;
-  const [sale, items, fees] = await Promise.all([
+  const [sale, items, fees, fulfillments] = await Promise.all([
     findSale(db, tenant, saleId),
     saleItemRows(db, tenant, [saleId]).then((rows) => rows.get(saleId) ?? []),
     feeLineRows(db, tenant, [saleId]).then((rows) => rows.get(saleId) ?? []),
+    loadFulfillments(db, tenant.accountId, [saleId], new Date()),
   ]);
   const line = items.find((sold) => sold.item_id === item.id);
   if (sale === undefined || line === undefined) return undefined;
   const money = moneyOfSale(sale, items, fees);
   const share = money.items.get(item.id);
+  const fulfillment = fulfillments.get(saleId);
   const usd = (amountCents: number) => ({ amountCents, currency: sale.currency });
   return {
     saleId: sale.id,
     soldOn: sale.marketplace,
     saleStatus: sale.status,
+    ...(sale.ship_by === null ? {} : { shipBy: sale.ship_by.toISOString() }),
+    ...(fulfillment === undefined ? {} : { fulfillment: fulfillmentView(fulfillment) }),
     ...(fees.length === 0 ? {} : { feesEstimated: money.feesEstimated }),
     soldAt: sale.sold_at.toISOString(),
     salePrice: { amountCents: line.sale_price_cents, currency: line.currency },

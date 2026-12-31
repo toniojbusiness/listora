@@ -1721,6 +1721,14 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/feesEstimated`.
             public var feesEstimated: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/shipBy`.
+            public var shipBy: Components.Schemas.Timestamp?
+            /// Where the item's order stands, and what the seller can do about it from the item's page:
+            /// pack it, say it shipped, or take either back. Absent as in `Sale.fulfillment`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/fulfillment`.
+            public var fulfillment: Components.Schemas.SaleFulfillment?
             /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/soldAt`.
             public var soldAt: Components.Schemas.Timestamp
             /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/salePrice`.
@@ -1746,6 +1754,8 @@ extension Components {
             ///   - soldOn:
             ///   - saleStatus:
             ///   - feesEstimated: True while any of the sale's fees is an estimate; `netProceeds` and `profit` are estimates then.
+            ///   - shipBy:
+            ///   - fulfillment: Where the item's order stands, and what the seller can do about it from the item's page:
             ///   - soldAt:
             ///   - salePrice:
             ///   - netProceeds: This item's share of the sale's `netProceeds`.
@@ -1756,6 +1766,8 @@ extension Components {
                 soldOn: Components.Schemas.Marketplace? = nil,
                 saleStatus: Components.Schemas.SaleStatus? = nil,
                 feesEstimated: Swift.Bool? = nil,
+                shipBy: Components.Schemas.Timestamp? = nil,
+                fulfillment: Components.Schemas.SaleFulfillment? = nil,
                 soldAt: Components.Schemas.Timestamp,
                 salePrice: Components.Schemas.Money,
                 netProceeds: Components.Schemas.Money? = nil,
@@ -1766,6 +1778,8 @@ extension Components {
                 self.soldOn = soldOn
                 self.saleStatus = saleStatus
                 self.feesEstimated = feesEstimated
+                self.shipBy = shipBy
+                self.fulfillment = fulfillment
                 self.soldAt = soldAt
                 self.salePrice = salePrice
                 self.netProceeds = netProceeds
@@ -1777,6 +1791,8 @@ extension Components {
                 case soldOn
                 case saleStatus
                 case feesEstimated
+                case shipBy
+                case fulfillment
                 case soldAt
                 case salePrice
                 case netProceeds

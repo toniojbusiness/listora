@@ -128,7 +128,7 @@ public struct AppDependencies {
         addItem.comparisons = phone.comparisons
         marketplaces = Self.makeMarketplaces(apiClient, accessTokens, phone)
         linkAccounts = Self.makeLinkAccounts(apiClient, phone, configuration)
-        today = Self.makeToday(apiClient, accessTokens, (inventory, sales), marketplaces, showSignIn)
+        today = Self.makeToday(apiClient, accessTokens, (inventory, sales, tasks), (marketplaces, phone), showSignIn)
         stickerScanning.attach(to: inventory, today)
         settings = SettingsModels(apiClient, accessTokens, signIn, phone, profileDirectory, launchOptions)
         sync = Self.makeSync(apiClient, accessTokens, phone, (today, sales), linkAccounts)
@@ -199,18 +199,23 @@ public struct AppDependencies {
     private static func makeToday(
         _ apiClient: APIClient,
         _ accessTokens: AccessTokenStore,
-        _ screens: (inventory: InventoryEnvironment, sales: SalesEnvironment),
-        _ marketplaces: MarketplacesModel,
+        _ screens: (inventory: InventoryEnvironment, sales: SalesEnvironment, tasks: TasksEnvironment),
+        _ shops: (marketplaces: MarketplacesModel, phone: PhoneExecutionEnvironment),
         _ showSignIn: @escaping @MainActor () -> Void,
     ) -> TodayEnvironment {
-        TodayEnvironment(
+        let today = TodayEnvironment(
             apiClient: apiClient,
             accessTokens: accessTokens,
             itemDestination: { itemID in AnyView(screens.inventory.itemDetail(itemID: itemID)) },
             saleDestination: { saleID in AnyView(screens.sales.saleScreen(saleID: saleID)) },
-            marketplacesDestination: { AnyView(MarketplacesView(model: marketplaces)) },
+            marketplacesDestination: { AnyView(MarketplacesView(model: shops.marketplaces)) },
             onSignIn: showSignIn,
+            phoneWork: shops.phone.runner,
         )
+        today.taskDestination = { itemID, taskID, onFinished in
+            screens.tasks.taskScreen(itemID: itemID, taskID: taskID, onFinished: onFinished)
+        }
+        return today
     }
 
     /// The sales screens the item screen opens, from the sales feature.

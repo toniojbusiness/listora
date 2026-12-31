@@ -92,6 +92,27 @@ final class FakeTodayService: TodayService, @unchecked Sendable {
         }.get()
     }
 
+    /// Every step taken and every retry, in order, with its key.
+    private(set) var taps: [(what: String, key: String)] = []
+    /// How the next taps are answered; each goes through once these run out.
+    var tapFailures: [APIFailure] = []
+
+    func take(_ step: OrderStep, saleID: String, idempotencyKey: String) async throws(APIFailure) {
+        try tap("\(step.rawValue) \(saleID)", idempotencyKey)
+    }
+
+    func retry(operationID: String, idempotencyKey: String) async throws(APIFailure) {
+        try tap("retry \(operationID)", idempotencyKey)
+    }
+
+    private func tap(_ what: String, _ key: String) throws(APIFailure) {
+        let failure = lock.withLock {
+            taps.append((what, key))
+            return tapFailures.isEmpty ? nil : tapFailures.removeFirst()
+        }
+        if let failure { throw failure }
+    }
+
     func summarySettings() async throws(APIFailure) -> SummarySettings {
         try lock.withLock { settings }.get()
     }

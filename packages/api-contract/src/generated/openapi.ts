@@ -5054,6 +5054,12 @@ export interface components {
             saleStatus?: components["schemas"]["SaleStatus"];
             /** @description True while any of the sale's fees is an estimate; `netProceeds` and `profit` are estimates then. */
             feesEstimated?: boolean;
+            shipBy?: components["schemas"]["Timestamp"];
+            /**
+             * @description Where the item's order stands, and what the seller can do about it from the item's page:
+             *     pack it, say it shipped, or take either back. Absent as in `Sale.fulfillment`.
+             */
+            fulfillment?: components["schemas"]["SaleFulfillment"];
             soldAt: components["schemas"]["Timestamp"];
             salePrice: components["schemas"]["Money"];
             /** @description This item's share of the sale's `netProceeds`. */

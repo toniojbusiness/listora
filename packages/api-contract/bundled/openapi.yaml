@@ -7663,6 +7663,13 @@ components:
         feesEstimated:
           type: boolean
           description: True while any of the sale's fees is an estimate; `netProceeds` and `profit` are estimates then.
+        shipBy:
+          $ref: '#/components/schemas/Timestamp'
+        fulfillment:
+          $ref: '#/components/schemas/SaleFulfillment'
+          description: |
+            Where the item's order stands, and what the seller can do about it from the item's page:
+            pack it, say it shipped, or take either back. Absent as in `Sale.fulfillment`.
         soldAt:
           $ref: '#/components/schemas/Timestamp'
         salePrice:
