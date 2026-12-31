@@ -77,11 +77,15 @@ test('thirty orders are on one page, each with its own buttons, and none is wide
   request,
 }) => {
   for (let index = 0; index < 30; index += 1) await seedSold(request);
+  // A pickup due back, so one of the day's cards is under the orders too.
+  const pickup = await request.post(`${STACK_CONTROL_URL}/pickups/give-back`, { data: {} });
+  expect(pickup.ok()).toBe(true);
   await signIn(page, request, '/today');
   const packs = page
     .getByRole('list', { name: 'To Pack', exact: true })
     .getByRole('button', { name: /^Pack:/ });
   await expect.poll(() => packs.count()).toBeGreaterThanOrEqual(30);
+  await expect(page.getByRole('list', { name: 'What needs you', exact: true })).toBeVisible();
   for (const width of [1280, 820, 390]) {
     await page.setViewportSize({ width, height: 900 });
     const wider = await page.evaluate(
