@@ -1,21 +1,27 @@
 import type {
   Today,
   TodayCard as ContractCard,
+  TodayIssue,
   TodayItem,
   TodayMoneyPeriod,
+  TodayOrder as ContractOrder,
+  TodayShipment,
   TodaySummarySettings,
 } from '@listora/api-contract';
 import { assertNever } from '@listora/shared';
 import type {
   MoneyPeriod,
   TodayCard,
+  TodayIssue as Issue,
   TodayItemRef,
+  TodayOrder,
   TodaySummary,
   TodaySummarySettings as Settings,
 } from '@listora/today';
 
 import { photoFromRow, type PhotoRow, type PublicUrls } from '../photos/mapping.ts';
 import { keepView, type KeepTotals } from '../profit/keep.ts';
+import { fulfillmentView } from '../sales/views.ts';
 import type { TodayKeep } from './keep.ts';
 
 /**
@@ -46,6 +52,86 @@ export function todayView(
       thisWeek: period(summary.money.thisWeek, keep?.thisWeek),
       lastWeek: period(summary.money.lastWeek, keep?.lastWeek),
     },
+    orders: {
+      toPack: summary.orders.toPack.map((order) => orderView(order, covers, urls)),
+      toShip: summary.orders.toShip.map((order) => orderView(order, covers, urls)),
+      completed: summary.orders.completed.map((order) => orderView(order, covers, urls)),
+    },
+    issues: summary.issues.map((issue) => issueView(issue, covers, urls)),
+  };
+}
+
+/** The contract's `TodayOrder`: only what packing it needs. */
+function orderView(
+  order: TodayOrder,
+  covers: ReadonlyMap<string, PhotoRow>,
+  urls: PublicUrls,
+): ContractOrder {
+  return {
+    saleId: order.saleId,
+    marketplace: order.marketplace,
+    soldAt: order.soldAt.toISOString(),
+    ...(order.shipBy === null ? {} : { shipBy: order.shipBy.toISOString() }),
+    salePrice: { amountCents: order.salePriceCents, currency: order.currency },
+    items: order.items.map((item) => {
+      const size = item.sizeLabel?.trim() ?? '';
+      return {
+        ...itemView({ id: item.itemId, sku: item.sku, title: item.title }, covers, urls),
+        ...(item.clientCode === null ? {} : { clientCode: item.clientCode }),
+        ...(size === '' ? {} : { sizeLabel: size.slice(0, 100) }),
+        ...locationView(item.location),
+      };
+    }),
+    fulfillment: fulfillmentView(order.fulfillment),
+  };
+}
+
+/** The contract's `TodayIssue`. */
+function issueView(
+  issue: Issue,
+  covers: ReadonlyMap<string, PhotoRow>,
+  urls: PublicUrls,
+): TodayIssue {
+  return {
+    id: issue.id,
+    item: itemView(issue.item, covers, urls),
+    ...(issue.saleId === null ? {} : { saleId: issue.saleId }),
+    ...(issue.soldOn === null ? {} : { soldOn: issue.soldOn }),
+    listingId: issue.listingId,
+    marketplace: issue.marketplace,
+    title: issue.title,
+    detail: issue.detail.slice(0, 1000),
+    statusDisplay: issue.status,
+    action: issue.action,
+    ...(issue.operationId === null ? {} : { operationId: issue.operationId }),
+    ...(issue.taskId === null ? {} : { taskId: issue.taskId }),
+  };
+}
+
+function locationView(
+  location: { code: string; label: string | null } | null,
+): Pick<TodayShipment, 'location'> {
+  if (location === null) return {};
+  return {
+    location: {
+      code: location.code,
+      ...(location.label === null ? {} : { label: location.label }),
+    },
+  };
+}
+
+function itemView(
+  ref: TodayItemRef,
+  covers: ReadonlyMap<string, PhotoRow>,
+  urls: PublicUrls,
+): TodayItem {
+  const cover = covers.get(ref.id);
+  const thumbnail = cover === undefined ? undefined : photoFromRow(cover, urls).urls?.thumbnail;
+  return {
+    id: ref.id,
+    sku: ref.sku,
+    ...(ref.title === null || ref.title.trim() === '' ? {} : { title: ref.title.slice(0, 200) }),
+    ...(thumbnail === undefined ? {} : { thumbnailUrl: thumbnail }),
   };
 }
 
@@ -69,16 +155,7 @@ function cardView(
       ...(card.action.clientId === null ? {} : { clientId: card.action.clientId }),
     },
   };
-  const item = (ref: TodayItemRef): TodayItem => {
-    const cover = covers.get(ref.id);
-    const thumbnail = cover === undefined ? undefined : photoFromRow(cover, urls).urls?.thumbnail;
-    return {
-      id: ref.id,
-      sku: ref.sku,
-      ...(ref.title === null || ref.title.trim() === '' ? {} : { title: ref.title }),
-      ...(thumbnail === undefined ? {} : { thumbnailUrl: thumbnail }),
-    };
-  };
+  const item = (ref: TodayItemRef): TodayItem => itemView(ref, covers, urls);
   switch (card.kind) {
     case 'ship':
       return {
@@ -89,14 +166,7 @@ function cardView(
           marketplace: card.marketplace,
           soldAt: card.soldAt.toISOString(),
           ...(card.shipBy === null ? {} : { shipBy: card.shipBy.toISOString() }),
-          ...(card.location === null
-            ? {}
-            : {
-                location: {
-                  code: card.location.code,
-                  ...(card.location.label === null ? {} : { label: card.location.label }),
-                },
-              }),
+          ...locationView(card.location),
         },
       };
     case 'delist':

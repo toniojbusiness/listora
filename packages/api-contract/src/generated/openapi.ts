@@ -1777,6 +1777,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/sales/{saleId}/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an order packed
+         * @description One tap on Pack: the order is packed, with nothing scanned, and moves on to be shipped
+         *     (`fulfillment.stage` `to_ship`). An order already packed stays as it was packed. Only
+         *     Listora's own record changes: the marketplace is told nothing.
+         */
+        post: operations["markSalePacked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales/{saleId}/unpack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo that an order is packed
+         * @description The order is to pack again, exactly as before it was packed. `409` once it shipped, and
+         *     for a package with a photo, which this would delete (`fulfillment.canUndoPack`). Only
+         *     Listora's own record changes.
+         */
+        post: operations["undoSalePacked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales/{saleId}/unship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo that an order shipped
+         * @description The sale and its items go back to what they were before the seller marked it shipped,
+         *     packed or not. `409` for a sale that is not shipped, and for one its marketplace's own
+         *     order page said shipped (`fulfillment.canUndoShip`). Only Listora's own record changes.
+         */
+        post: operations["undoSaleShipped"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/sales/{saleId}/cancel": {
         parameters: {
             query?: never;
@@ -6890,6 +6962,32 @@ export interface components {
             options: components["schemas"]["RelistOption"][];
             decidedAt?: components["schemas"]["Timestamp"];
         };
+        /**
+         * @description Where the order stands between its sale and its shipping (docs/features/today.md, "Sold
+         *     items"), in Listora's own record. Absent for an order with nothing to pack or ship: a
+         *     canceled or returned one, and one from the sales history that no longer waits.
+         */
+        SaleFulfillment: {
+            stage: components["schemas"]["FulfillmentStage"];
+            statusDisplay: components["schemas"]["StatusDisplay"];
+            packedAt?: components["schemas"]["Timestamp"];
+            shippedAt?: components["schemas"]["Timestamp"];
+            /** @description `markSalePacked` is allowed. Scanning is never needed for it. */
+            canPack: boolean;
+            /** @description `markSaleShipped` is allowed, packed or not. */
+            canShip: boolean;
+            /** @description `undoSalePacked` is allowed. */
+            canUndoPack: boolean;
+            /** @description `undoSaleShipped` is allowed. */
+            canUndoShip: boolean;
+        };
+        /** @description A `KnownFulfillmentStage`, or one added after this client was built. */
+        FulfillmentStage: components["schemas"]["KnownFulfillmentStage"];
+        /**
+         * @description `to_pack`: sold and not packed. `to_ship`: packed and not shipped. `completed`: shipped.
+         * @enum {string}
+         */
+        KnownFulfillmentStage: "to_pack" | "to_ship" | "completed";
         SaleShipment: {
             /** @description What the seller paid for the label outside the payout, when known. */
             shippingCost?: components["schemas"]["Money"];
@@ -6991,6 +7089,7 @@ export interface components {
             correctedFigures?: components["schemas"]["SaleFigure"][];
             status: components["schemas"]["SaleStatus"];
             shipBy?: components["schemas"]["Timestamp"];
+            fulfillment?: components["schemas"]["SaleFulfillment"];
             /** @description What the seller can do with the sale now, in display order. */
             availableActions: components["schemas"]["SaleAction"][];
             confirmedAt?: components["schemas"]["Timestamp"];
@@ -7986,7 +8085,79 @@ export interface components {
             /** @description Most urgent first. Empty when the seller is all caught up. */
             cards: components["schemas"]["TodayCard"][];
             money: components["schemas"]["TodayMoney"];
+            /**
+             * @description The sold orders by where they stand. A client that shows them leaves out the `ship`
+             *     cards, which say the same one item at a time.
+             */
+            orders?: components["schemas"]["TodayOrders"];
+            /**
+             * @description Listings still for sale after their item sold that Listora could not end by itself. A
+             *     client that shows them leaves out the `delist` cards. They hold up no order, and stay
+             *     after it shipped until they are settled.
+             */
+            issues?: components["schemas"]["TodayIssue"][];
         };
+        /**
+         * @description Every order to pack and to ship, soonest ship-by date first and then the one sold longest
+         *     ago, and the ones shipped within the last day, newest first (Sales keeps the rest).
+         */
+        TodayOrders: {
+            toPack: components["schemas"]["TodayOrder"][];
+            toShip: components["schemas"]["TodayOrder"][];
+            completed: components["schemas"]["TodayOrder"][];
+        };
+        /** @description One sold order, with only what packing it needs. */
+        TodayOrder: {
+            saleId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            soldAt: components["schemas"]["Timestamp"];
+            shipBy?: components["schemas"]["Timestamp"];
+            /** @description What the order's items sold for, together. */
+            salePrice: components["schemas"]["Money"];
+            items: components["schemas"]["TodayOrderItem"][];
+            fulfillment: components["schemas"]["SaleFulfillment"];
+        };
+        TodayOrderItem: {
+            id: components["schemas"]["Id"];
+            sku: components["schemas"]["Sku"];
+            /** @description The code the seller sees, when the item has one. */
+            clientCode?: string;
+            title?: string;
+            sizeLabel?: string;
+            /** Format: uri */
+            thumbnailUrl?: string;
+            location?: components["schemas"]["TodayLocation"];
+        };
+        /** @description One listing still for sale after its item sold. `title` and `detail` are the server's words. */
+        TodayIssue: {
+            /** @description Stable while the issue lasts. */
+            id: string;
+            item: components["schemas"]["TodayItem"];
+            saleId?: components["schemas"]["Id"];
+            soldOn?: components["schemas"]["Marketplace"];
+            listingId: components["schemas"]["Id"];
+            /** @description The shop it is still for sale on. */
+            marketplace: components["schemas"]["Marketplace"];
+            title: string;
+            detail: string;
+            statusDisplay: components["schemas"]["StatusDisplay"];
+            action: components["schemas"]["TodayIssueAction"];
+            /** @description What `retry` tries again (`retryOperation`). */
+            operationId?: components["schemas"]["Id"];
+            /** @description The task `open_task` opens. */
+            taskId?: components["schemas"]["Id"];
+        };
+        /**
+         * @description A `KnownTodayIssueAction`, or one added after this client was built, for which a client opens
+         *     the item.
+         */
+        TodayIssueAction: components["schemas"]["KnownTodayIssueAction"];
+        /**
+         * @description `retry`: `retryOperation` with `operationId`. `open_task`: the task `taskId`, which has the
+         *     steps or the question. `open_item`: the item's screen.
+         * @enum {string}
+         */
+        KnownTodayIssueAction: "retry" | "open_task" | "open_item";
         /**
          * @description The morning summary notification: once a day at `time` in `timeZone`, a push that sums up
          *     the Today screen (nothing is sent on a day with nothing to do). Until the app saves a time
@@ -8278,10 +8449,11 @@ export interface components {
          *     both match), `label` (the label's tracking number matches), `photo` (a label Listora
          *     didn't know, which the seller checked against the item's photo), or `pull` (the label's
          *     tracking number matches and every item of the order had been pulled from the shelf for it;
-         *     only for a client that packs with `usePulls`).
+         *     only for a client that packs with `usePulls`), or `hand` (the seller marked it packed with
+         *     one tap, `markSalePacked`: nothing was scanned).
          * @enum {string}
          */
-        KnownPackMatch: "sticker" | "label" | "photo" | "pull";
+        KnownPackMatch: "sticker" | "label" | "photo" | "pull" | "hand";
         /** @description Where the item is kept, for example shelf `B-12`. */
         PackLocation: {
             code: string;
@@ -8375,7 +8547,7 @@ export interface components {
         /** @description The order's package, once packed. */
         PackRecord: {
             packedAt: components["schemas"]["Timestamp"];
-            /** @description The label that went on the package. */
+            /** @description The label that went on the package; empty for one packed by `hand`. */
             trackingNumber: string;
             matchedBy: components["schemas"]["PackMatch"];
             stickerSku?: components["schemas"]["Sku"];
@@ -11791,6 +11963,9 @@ export type RelistDecision = components['schemas']['RelistDecision'];
 export type KnownRelistDecision = components['schemas']['KnownRelistDecision'];
 export type RelistOption = components['schemas']['RelistOption'];
 export type SaleRelist = components['schemas']['SaleRelist'];
+export type SaleFulfillment = components['schemas']['SaleFulfillment'];
+export type FulfillmentStage = components['schemas']['FulfillmentStage'];
+export type KnownFulfillmentStage = components['schemas']['KnownFulfillmentStage'];
 export type SaleShipment = components['schemas']['SaleShipment'];
 export type SaleRelistChoice = components['schemas']['SaleRelistChoice'];
 export type SaleRelistItemChoice = components['schemas']['SaleRelistItemChoice'];
@@ -11881,6 +12056,12 @@ export type TodayCard = components['schemas']['TodayCard'];
 export type TodayMoneyPeriod = components['schemas']['TodayMoneyPeriod'];
 export type TodayMoney = components['schemas']['TodayMoney'];
 export type Today = components['schemas']['Today'];
+export type TodayOrders = components['schemas']['TodayOrders'];
+export type TodayOrder = components['schemas']['TodayOrder'];
+export type TodayOrderItem = components['schemas']['TodayOrderItem'];
+export type TodayIssue = components['schemas']['TodayIssue'];
+export type TodayIssueAction = components['schemas']['TodayIssueAction'];
+export type KnownTodayIssueAction = components['schemas']['KnownTodayIssueAction'];
 export type TodaySummarySettings = components['schemas']['TodaySummarySettings'];
 export type TodaySummarySettingsReplace = components['schemas']['TodaySummarySettingsReplace'];
 export type RefreshCadence = components['schemas']['RefreshCadence'];
@@ -14765,6 +14946,114 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    markSalePacked: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sale, now packed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    undoSalePacked: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sale, to pack again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    undoSaleShipped: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sale, not shipped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["DefaultError"];
         };
     };
@@ -18867,6 +19156,7 @@ export const delistRunStatusValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const knownDelistResultStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownDelistResultState"]> = ["pending", "verifying", "delisted", "user_confirmed", "needs_user_action", "failed", "canceled"];
 export const knownSaleActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleAction"]> = ["confirm", "mark_shipped", "cancel", "record_return"];
 export const knownRelistDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownRelistDecision"]> = ["pending", "relisted", "declined"];
+export const knownFulfillmentStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFulfillmentStage"]> = ["to_pack", "to_ship", "completed"];
 export const knownFeeTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFeeType"]> = ["marketplace", "payment", "shipping_label", "promotion", "tax", "other"];
 export const feeSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeeSource"]> = ["actual", "estimated"];
 export const knownSaleFigureValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleFigure"]> = ["sale_price", "sold_at", "marketplace", "shipping_charged", "fees", "shipping_cost"];
@@ -18882,6 +19172,7 @@ export const knownSaleEmailStatusValues: ReadonlyArray<FlattenedDeepRequired<com
 export const knownTodayCardKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayCardKind"]> = ["delist", "ship", "sold_unrecorded", "reconnect", "sales_unchecked", "review_drafts", "give_back", "finish_listing", "pickup_heads_up"];
 export const knownTodayUrgencyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayUrgency"]> = ["urgent", "high", "normal"];
 export const knownTodayDestinationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayDestination"]> = ["item", "sale", "marketplaces", "drafts", "pickups"];
+export const knownTodayIssueActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayIssueAction"]> = ["retry", "open_task", "open_item"];
 export const knownRefreshCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownRefreshCadence"]> = ["off", "every_72_hours", "daily", "every_few_days", "weekly", "custom"];
 export const knownListingRefreshStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingRefreshState"]> = ["scheduled", "off", "unavailable"];
 export const knownPriceDropRuleScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPriceDropRuleScope"]> = ["item", "brand"];
@@ -18889,7 +19180,7 @@ export const knownPlannedPriceDropStateValues: ReadonlyArray<FlattenedDeepRequir
 export const knownLabelCarrierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelCarrier"]> = ["usps", "ups", "fedex", "dhl", "speedx", "other"];
 export const knownLabelFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelFormat"]> = ["label", "qr_code"];
 export const knownLabelSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelSource"]> = ["marketplace", "scan"];
-export const knownPackMatchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackMatch"]> = ["sticker", "label", "photo", "pull"];
+export const knownPackMatchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackMatch"]> = ["sticker", "label", "photo", "pull", "hand"];
 export const knownPackScanVerdictValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackScanVerdict"]> = ["match", "found", "wrong_order", "already_packed", "sticker_mismatch", "unknown_label", "sticker_scanned", "not_a_label"];
 export const knownPullScanVerdictValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPullScanVerdict"]> = ["pulled", "to_pull", "already_pulled", "put_back", "packed", "not_sold", "shipped", "canceled", "not_waiting", "bin_sticker", "unknown_code", "off"];
 export const knownActivitySourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownActivitySource"]> = ["listora", "cloud_browser", "iphone", "you", "marketplace"];

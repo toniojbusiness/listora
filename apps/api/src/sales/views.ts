@@ -4,11 +4,13 @@ import type {
   DoubleSale,
   RelistOption,
   Sale,
+  SaleFulfillment,
   UserTaskStatus,
 } from '@listora/api-contract';
 import type { DelistRunView, DelistResult as RunResult } from '@listora/auto-delist';
 import type { Marketplace } from '@listora/db';
 import { isMarketplace, orderCancelGuide, orderCancelTitle } from '@listora/marketplaces';
+import type { Fulfillment } from '@listora/pack-check';
 import { availableSaleActions, saleMoney, type SaleMoney } from '@listora/sales';
 
 import {
@@ -143,6 +145,8 @@ export function saleView(
   relistOptions: RelistOptions,
   /** Each item's cover photo, small, once processed. */
   thumbnails: ReadonlyMap<string, string> = new Map(),
+  /** Where the order stands, when it has anything to pack or ship. */
+  fulfillment?: Fulfillment,
 ): Sale {
   const money = moneyOfSale(sale, items, fees);
   const usd = (amountCents: number) => ({ amountCents, currency: sale.currency });
@@ -220,6 +224,7 @@ export function saleView(
     ...(sale.corrected_figures.length === 0 ? {} : { correctedFigures: sale.corrected_figures }),
     status: sale.status,
     ...(sale.ship_by === null ? {} : { shipBy: sale.ship_by.toISOString() }),
+    ...(fulfillment === undefined ? {} : { fulfillment: fulfillmentView(fulfillment) }),
     availableActions: availableSaleActions(sale.status),
     ...timestamp('confirmedAt', sale.confirmed_at),
     ...timestamp('shippedAt', sale.shipped_at),
@@ -230,6 +235,20 @@ export function saleView(
     doubleSales: doubleSales.map(doubleSaleView),
     createdAt: sale.created_at.toISOString(),
     updatedAt: sale.updated_at.toISOString(),
+  };
+}
+
+/** The contract's `SaleFulfillment`. */
+export function fulfillmentView(fulfillment: Fulfillment): SaleFulfillment {
+  return {
+    stage: fulfillment.stage,
+    statusDisplay: fulfillment.status,
+    ...timestamp('packedAt', fulfillment.packedAt),
+    ...timestamp('shippedAt', fulfillment.shippedAt),
+    canPack: fulfillment.canPack,
+    canShip: fulfillment.canShip,
+    canUndoPack: fulfillment.canUndoPack,
+    canUndoShip: fulfillment.canUndoShip,
   };
 }
 

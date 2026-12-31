@@ -265,6 +265,12 @@ paths:
     $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1confirm'
   /v1/sales/{saleId}/ship:
     $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1ship'
+  /v1/sales/{saleId}/pack:
+    $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1pack'
+  /v1/sales/{saleId}/unpack:
+    $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1unpack'
+  /v1/sales/{saleId}/unship:
+    $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1unship'
   /v1/sales/{saleId}/cancel:
     $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1cancel'
   /v1/sales/{saleId}/return:
@@ -1170,6 +1176,12 @@ components:
       $ref: './components/schemas/sales.yaml#/RelistOption'
     SaleRelist:
       $ref: './components/schemas/sales.yaml#/SaleRelist'
+    SaleFulfillment:
+      $ref: './components/schemas/sales.yaml#/SaleFulfillment'
+    FulfillmentStage:
+      $ref: './components/schemas/sales.yaml#/FulfillmentStage'
+    KnownFulfillmentStage:
+      $ref: './components/schemas/sales.yaml#/KnownFulfillmentStage'
     SaleShipment:
       $ref: './components/schemas/sales.yaml#/SaleShipment'
     SaleRelistChoice:
@@ -1357,6 +1369,18 @@ components:
       $ref: './components/schemas/today.yaml#/TodayMoney'
     Today:
       $ref: './components/schemas/today.yaml#/Today'
+    TodayOrders:
+      $ref: './components/schemas/today.yaml#/TodayOrders'
+    TodayOrder:
+      $ref: './components/schemas/today.yaml#/TodayOrder'
+    TodayOrderItem:
+      $ref: './components/schemas/today.yaml#/TodayOrderItem'
+    TodayIssue:
+      $ref: './components/schemas/today.yaml#/TodayIssue'
+    TodayIssueAction:
+      $ref: './components/schemas/today.yaml#/TodayIssueAction'
+    KnownTodayIssueAction:
+      $ref: './components/schemas/today.yaml#/KnownTodayIssueAction'
     TodaySummarySettings:
       $ref: './components/schemas/today.yaml#/TodaySummarySettings'
     TodaySummarySettingsReplace:

@@ -38,7 +38,14 @@ export function registerTodayRoutes(app: FastifyInstance, deps: TodayRouteDepend
     const summary = await loadToday(db, tenant.accountId, deps.now(), {
       timeZone: query.timeZone,
     });
-    const itemIds = summary.cards.flatMap((card) => ('item' in card ? [card.item.id] : []));
+    const { toPack, toShip, completed } = summary.orders;
+    const itemIds = [
+      ...summary.cards.flatMap((card) => ('item' in card ? [card.item.id] : [])),
+      ...[...toPack, ...toShip, ...completed].flatMap((order) =>
+        order.items.map((item) => item.itemId),
+      ),
+      ...summary.issues.map((issue) => issue.item.id),
+    ];
     const [covers, keep] = await Promise.all([
       coverPhotoRows(db, tenant, [...new Set(itemIds)]),
       loadTodayKeep(db, tenant, summary.money, query.timeZone),

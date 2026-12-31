@@ -9798,6 +9798,136 @@ extension Components {
                 case decidedAt
             }
         }
+        /// Where the order stands between its sale and its shipping (docs/features/today.md, "Sold
+        /// items"), in Listora's own record. Absent for an order with nothing to pack or ship: a
+        /// canceled or returned one, and one from the sales history that no longer waits.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SaleFulfillment`.
+        public struct SaleFulfillment: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/stage`.
+            public var stage: Components.Schemas.FulfillmentStage
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/statusDisplay`.
+            public var statusDisplay: Components.Schemas.StatusDisplay
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/packedAt`.
+            public var packedAt: Components.Schemas.Timestamp?
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/shippedAt`.
+            public var shippedAt: Components.Schemas.Timestamp?
+            /// `markSalePacked` is allowed. Scanning is never needed for it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canPack`.
+            public var canPack: Swift.Bool
+            /// `markSaleShipped` is allowed, packed or not.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canShip`.
+            public var canShip: Swift.Bool
+            /// `undoSalePacked` is allowed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canUndoPack`.
+            public var canUndoPack: Swift.Bool
+            /// `undoSaleShipped` is allowed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canUndoShip`.
+            public var canUndoShip: Swift.Bool
+            /// Creates a new `SaleFulfillment`.
+            ///
+            /// - Parameters:
+            ///   - stage:
+            ///   - statusDisplay:
+            ///   - packedAt:
+            ///   - shippedAt:
+            ///   - canPack: `markSalePacked` is allowed. Scanning is never needed for it.
+            ///   - canShip: `markSaleShipped` is allowed, packed or not.
+            ///   - canUndoPack: `undoSalePacked` is allowed.
+            ///   - canUndoShip: `undoSaleShipped` is allowed.
+            public init(
+                stage: Components.Schemas.FulfillmentStage,
+                statusDisplay: Components.Schemas.StatusDisplay,
+                packedAt: Components.Schemas.Timestamp? = nil,
+                shippedAt: Components.Schemas.Timestamp? = nil,
+                canPack: Swift.Bool,
+                canShip: Swift.Bool,
+                canUndoPack: Swift.Bool,
+                canUndoShip: Swift.Bool
+            ) {
+                self.stage = stage
+                self.statusDisplay = statusDisplay
+                self.packedAt = packedAt
+                self.shippedAt = shippedAt
+                self.canPack = canPack
+                self.canShip = canShip
+                self.canUndoPack = canUndoPack
+                self.canUndoShip = canUndoShip
+            }
+            public enum CodingKeys: String, CodingKey {
+                case stage
+                case statusDisplay
+                case packedAt
+                case shippedAt
+                case canPack
+                case canShip
+                case canUndoPack
+                case canUndoShip
+            }
+        }
+        /// A `KnownFulfillmentStage`, or one added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FulfillmentStage`.
+        public struct FulfillmentStage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FulfillmentStage/value1`.
+            public var value1: Components.Schemas.KnownFulfillmentStage?
+            /// - Remark: Generated from `#/components/schemas/FulfillmentStage/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FulfillmentStage`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFulfillmentStage? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `to_pack`: sold and not packed. `to_ship`: packed and not shipped. `completed`: shipped.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFulfillmentStage`.
+        @frozen public enum KnownFulfillmentStage: String, Codable, Hashable, Sendable, CaseIterable {
+            case toPack = "to_pack"
+            case toShip = "to_ship"
+            case completed = "completed"
+        }
         /// - Remark: Generated from `#/components/schemas/SaleShipment`.
         public struct SaleShipment: Codable, Hashable, Sendable {
             /// What the seller paid for the label outside the payout, when known.
@@ -10096,6 +10226,8 @@ extension Components {
             public var status: Components.Schemas.SaleStatus
             /// - Remark: Generated from `#/components/schemas/Sale/shipBy`.
             public var shipBy: Components.Schemas.Timestamp?
+            /// - Remark: Generated from `#/components/schemas/Sale/fulfillment`.
+            public var fulfillment: Components.Schemas.SaleFulfillment?
             /// What the seller can do with the sale now, in display order.
             ///
             /// - Remark: Generated from `#/components/schemas/Sale/availableActions`.
@@ -10145,6 +10277,7 @@ extension Components {
             ///   - correctedFigures: The figures the seller corrected (`correctSale`), absent when there is none. On a sale
             ///   - status:
             ///   - shipBy:
+            ///   - fulfillment:
             ///   - availableActions: What the seller can do with the sale now, in display order.
             ///   - confirmedAt:
             ///   - shippedAt:
@@ -10174,6 +10307,7 @@ extension Components {
                 correctedFigures: [Components.Schemas.SaleFigure]? = nil,
                 status: Components.Schemas.SaleStatus,
                 shipBy: Components.Schemas.Timestamp? = nil,
+                fulfillment: Components.Schemas.SaleFulfillment? = nil,
                 availableActions: [Components.Schemas.SaleAction],
                 confirmedAt: Components.Schemas.Timestamp? = nil,
                 shippedAt: Components.Schemas.Timestamp? = nil,
@@ -10203,6 +10337,7 @@ extension Components {
                 self.correctedFigures = correctedFigures
                 self.status = status
                 self.shipBy = shipBy
+                self.fulfillment = fulfillment
                 self.availableActions = availableActions
                 self.confirmedAt = confirmedAt
                 self.shippedAt = shippedAt
@@ -10233,6 +10368,7 @@ extension Components {
                 case correctedFigures
                 case status
                 case shipBy
+                case fulfillment
                 case availableActions
                 case confirmedAt
                 case shippedAt
@@ -13827,26 +13963,347 @@ extension Components {
             public var cards: [Components.Schemas.TodayCard]
             /// - Remark: Generated from `#/components/schemas/Today/money`.
             public var money: Components.Schemas.TodayMoney
+            /// The sold orders by where they stand. A client that shows them leaves out the `ship`
+            /// cards, which say the same one item at a time.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Today/orders`.
+            public var orders: Components.Schemas.TodayOrders?
+            /// Listings still for sale after their item sold that Listora could not end by itself. A
+            /// client that shows them leaves out the `delist` cards. They hold up no order, and stay
+            /// after it shipped until they are settled.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Today/issues`.
+            public var issues: [Components.Schemas.TodayIssue]?
             /// Creates a new `Today`.
             ///
             /// - Parameters:
             ///   - generatedAt:
             ///   - cards: Most urgent first. Empty when the seller is all caught up.
             ///   - money:
+            ///   - orders: The sold orders by where they stand. A client that shows them leaves out the `ship`
+            ///   - issues: Listings still for sale after their item sold that Listora could not end by itself. A
             public init(
                 generatedAt: Components.Schemas.Timestamp,
                 cards: [Components.Schemas.TodayCard],
-                money: Components.Schemas.TodayMoney
+                money: Components.Schemas.TodayMoney,
+                orders: Components.Schemas.TodayOrders? = nil,
+                issues: [Components.Schemas.TodayIssue]? = nil
             ) {
                 self.generatedAt = generatedAt
                 self.cards = cards
                 self.money = money
+                self.orders = orders
+                self.issues = issues
             }
             public enum CodingKeys: String, CodingKey {
                 case generatedAt
                 case cards
                 case money
+                case orders
+                case issues
             }
+        }
+        /// Every order to pack and to ship, soonest ship-by date first and then the one sold longest
+        /// ago, and the ones shipped within the last day, newest first (Sales keeps the rest).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayOrders`.
+        public struct TodayOrders: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayOrders/toPack`.
+            public var toPack: [Components.Schemas.TodayOrder]
+            /// - Remark: Generated from `#/components/schemas/TodayOrders/toShip`.
+            public var toShip: [Components.Schemas.TodayOrder]
+            /// - Remark: Generated from `#/components/schemas/TodayOrders/completed`.
+            public var completed: [Components.Schemas.TodayOrder]
+            /// Creates a new `TodayOrders`.
+            ///
+            /// - Parameters:
+            ///   - toPack:
+            ///   - toShip:
+            ///   - completed:
+            public init(
+                toPack: [Components.Schemas.TodayOrder],
+                toShip: [Components.Schemas.TodayOrder],
+                completed: [Components.Schemas.TodayOrder]
+            ) {
+                self.toPack = toPack
+                self.toShip = toShip
+                self.completed = completed
+            }
+            public enum CodingKeys: String, CodingKey {
+                case toPack
+                case toShip
+                case completed
+            }
+        }
+        /// One sold order, with only what packing it needs.
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayOrder`.
+        public struct TodayOrder: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/saleId`.
+            public var saleId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/soldAt`.
+            public var soldAt: Components.Schemas.Timestamp
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/shipBy`.
+            public var shipBy: Components.Schemas.Timestamp?
+            /// What the order's items sold for, together.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/salePrice`.
+            public var salePrice: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/items`.
+            public var items: [Components.Schemas.TodayOrderItem]
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/fulfillment`.
+            public var fulfillment: Components.Schemas.SaleFulfillment
+            /// Creates a new `TodayOrder`.
+            ///
+            /// - Parameters:
+            ///   - saleId:
+            ///   - marketplace:
+            ///   - soldAt:
+            ///   - shipBy:
+            ///   - salePrice: What the order's items sold for, together.
+            ///   - items:
+            ///   - fulfillment:
+            public init(
+                saleId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                soldAt: Components.Schemas.Timestamp,
+                shipBy: Components.Schemas.Timestamp? = nil,
+                salePrice: Components.Schemas.Money,
+                items: [Components.Schemas.TodayOrderItem],
+                fulfillment: Components.Schemas.SaleFulfillment
+            ) {
+                self.saleId = saleId
+                self.marketplace = marketplace
+                self.soldAt = soldAt
+                self.shipBy = shipBy
+                self.salePrice = salePrice
+                self.items = items
+                self.fulfillment = fulfillment
+            }
+            public enum CodingKeys: String, CodingKey {
+                case saleId
+                case marketplace
+                case soldAt
+                case shipBy
+                case salePrice
+                case items
+                case fulfillment
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TodayOrderItem`.
+        public struct TodayOrderItem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/sku`.
+            public var sku: Components.Schemas.Sku
+            /// The code the seller sees, when the item has one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/clientCode`.
+            public var clientCode: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/title`.
+            public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/sizeLabel`.
+            public var sizeLabel: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/thumbnailUrl`.
+            public var thumbnailUrl: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/location`.
+            public var location: Components.Schemas.TodayLocation?
+            /// Creates a new `TodayOrderItem`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - sku:
+            ///   - clientCode: The code the seller sees, when the item has one.
+            ///   - title:
+            ///   - sizeLabel:
+            ///   - thumbnailUrl:
+            ///   - location:
+            public init(
+                id: Components.Schemas.Id,
+                sku: Components.Schemas.Sku,
+                clientCode: Swift.String? = nil,
+                title: Swift.String? = nil,
+                sizeLabel: Swift.String? = nil,
+                thumbnailUrl: Swift.String? = nil,
+                location: Components.Schemas.TodayLocation? = nil
+            ) {
+                self.id = id
+                self.sku = sku
+                self.clientCode = clientCode
+                self.title = title
+                self.sizeLabel = sizeLabel
+                self.thumbnailUrl = thumbnailUrl
+                self.location = location
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case sku
+                case clientCode
+                case title
+                case sizeLabel
+                case thumbnailUrl
+                case location
+            }
+        }
+        /// One listing still for sale after its item sold. `title` and `detail` are the server's words.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayIssue`.
+        public struct TodayIssue: Codable, Hashable, Sendable {
+            /// Stable while the issue lasts.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/item`.
+            public var item: Components.Schemas.TodayItem
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/saleId`.
+            public var saleId: Components.Schemas.Id?
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/soldOn`.
+            public var soldOn: Components.Schemas.Marketplace?
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/listingId`.
+            public var listingId: Components.Schemas.Id
+            /// The shop it is still for sale on.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/detail`.
+            public var detail: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/statusDisplay`.
+            public var statusDisplay: Components.Schemas.StatusDisplay
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/action`.
+            public var action: Components.Schemas.TodayIssueAction
+            /// What `retry` tries again (`retryOperation`).
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/operationId`.
+            public var operationId: Components.Schemas.Id?
+            /// The task `open_task` opens.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/taskId`.
+            public var taskId: Components.Schemas.Id?
+            /// Creates a new `TodayIssue`.
+            ///
+            /// - Parameters:
+            ///   - id: Stable while the issue lasts.
+            ///   - item:
+            ///   - saleId:
+            ///   - soldOn:
+            ///   - listingId:
+            ///   - marketplace: The shop it is still for sale on.
+            ///   - title:
+            ///   - detail:
+            ///   - statusDisplay:
+            ///   - action:
+            ///   - operationId: What `retry` tries again (`retryOperation`).
+            ///   - taskId: The task `open_task` opens.
+            public init(
+                id: Swift.String,
+                item: Components.Schemas.TodayItem,
+                saleId: Components.Schemas.Id? = nil,
+                soldOn: Components.Schemas.Marketplace? = nil,
+                listingId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                title: Swift.String,
+                detail: Swift.String,
+                statusDisplay: Components.Schemas.StatusDisplay,
+                action: Components.Schemas.TodayIssueAction,
+                operationId: Components.Schemas.Id? = nil,
+                taskId: Components.Schemas.Id? = nil
+            ) {
+                self.id = id
+                self.item = item
+                self.saleId = saleId
+                self.soldOn = soldOn
+                self.listingId = listingId
+                self.marketplace = marketplace
+                self.title = title
+                self.detail = detail
+                self.statusDisplay = statusDisplay
+                self.action = action
+                self.operationId = operationId
+                self.taskId = taskId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case item
+                case saleId
+                case soldOn
+                case listingId
+                case marketplace
+                case title
+                case detail
+                case statusDisplay
+                case action
+                case operationId
+                case taskId
+            }
+        }
+        /// A `KnownTodayIssueAction`, or one added after this client was built, for which a client opens
+        /// the item.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayIssueAction`.
+        public struct TodayIssueAction: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayIssueAction/value1`.
+            public var value1: Components.Schemas.KnownTodayIssueAction?
+            /// - Remark: Generated from `#/components/schemas/TodayIssueAction/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `TodayIssueAction`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownTodayIssueAction? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `retry`: `retryOperation` with `operationId`. `open_task`: the task `taskId`, which has the
+        /// steps or the question. `open_item`: the item's screen.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownTodayIssueAction`.
+        @frozen public enum KnownTodayIssueAction: String, Codable, Hashable, Sendable, CaseIterable {
+            case retry = "retry"
+            case openTask = "open_task"
+            case openItem = "open_item"
         }
         /// The morning summary notification: once a day at `time` in `timeZone`, a push that sums up
         /// the Today screen (nothing is sent on a day with nothing to do). Until the app saves a time
@@ -15059,7 +15516,8 @@ extension Components {
         /// both match), `label` (the label's tracking number matches), `photo` (a label Listora
         /// didn't know, which the seller checked against the item's photo), or `pull` (the label's
         /// tracking number matches and every item of the order had been pulled from the shelf for it;
-        /// only for a client that packs with `usePulls`).
+        /// only for a client that packs with `usePulls`), or `hand` (the seller marked it packed with
+        /// one tap, `markSalePacked`: nothing was scanned).
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownPackMatch`.
@@ -15068,6 +15526,7 @@ extension Components {
             case label = "label"
             case photo = "photo"
             case pull = "pull"
+            case hand = "hand"
         }
         /// Where the item is kept, for example shelf `B-12`.
         ///
@@ -15357,7 +15816,7 @@ extension Components {
         public struct PackRecord: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PackRecord/packedAt`.
             public var packedAt: Components.Schemas.Timestamp
-            /// The label that went on the package.
+            /// The label that went on the package; empty for one packed by `hand`.
             ///
             /// - Remark: Generated from `#/components/schemas/PackRecord/trackingNumber`.
             public var trackingNumber: Swift.String
@@ -15381,7 +15840,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - packedAt:
-            ///   - trackingNumber: The label that went on the package.
+            ///   - trackingNumber: The label that went on the package; empty for one packed by `hand`.
             ///   - matchedBy:
             ///   - stickerSku:
             ///   - labelMismatch: The marketplace now shows another label for this order than the one packed (read after

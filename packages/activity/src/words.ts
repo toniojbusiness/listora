@@ -532,6 +532,8 @@ export function itemChangeTitle(action: string, changes: JsonObject): string {
       return `Sold twice${on}`;
     case 'item.shipped':
       return 'Marked shipped';
+    case 'item.ship_undone':
+      return 'Not shipped after all: you undid it';
     case 'listing.created':
       return `Listing drafted${on}`;
     case 'listing.draft_updated':

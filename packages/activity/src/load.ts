@@ -509,6 +509,7 @@ const MATCH_WORDS = {
   label: "The label's tracking number matched this order.",
   photo: "Listora didn't know this label; you checked the item against its photo.",
   pull: "The label's tracking number matched this order, and its items had been pulled from the shelf for it.",
+  hand: 'You marked it packed.',
 } as const;
 
 /** Packages Pack check packed (docs/features/pack-check.md), and their photos. */
