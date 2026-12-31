@@ -2517,6 +2517,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pack-check/stickers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the sticker size
+         * @description The label size item stickers are printed and saved in, one per account, which the app and
+         *     the website both follow. It has nothing to do with whether Pack check is on.
+         */
+        get: operations["getStickerSettings"];
+        /**
+         * Choose the sticker size
+         * @description Stickers are made in this size from then on. No item changes.
+         */
+        put: operations["replaceStickerSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pack-check/orders": {
         parameters: {
             query?: never;
@@ -8247,6 +8272,25 @@ export interface components {
         PackCheckSettingsReplace: {
             enabled: boolean;
         };
+        /** @description The label size item stickers are made in, in the app and on the website. */
+        StickerSettings: {
+            format: components["schemas"]["StickerFormat"];
+            /**
+             * @description Whether the seller chose it. False until then: `format` is the size a sticker is made in
+             *     meanwhile.
+             */
+            chosen: boolean;
+        };
+        StickerSettingsReplace: {
+            format: components["schemas"]["KnownStickerFormat"];
+        };
+        /** @description A `KnownStickerFormat`, or one added after this client was built. */
+        StickerFormat: components["schemas"]["KnownStickerFormat"];
+        /**
+         * @description A label roll of 2.25 x 1.25 in, a label roll of 2.125 x 1 in, or a letter sheet of 30.
+         * @enum {string}
+         */
+        KnownStickerFormat: "roll225x125" | "roll2125x1" | "sheet30";
         /** @description A `KnownLabelCarrier`, or one added after this client was built. */
         LabelCarrier: components["schemas"]["KnownLabelCarrier"];
         /**
@@ -11906,6 +11950,10 @@ export type PriceDropDefaultsBasis = components['schemas']['PriceDropDefaultsBas
 export type PriceDropDefaults = components['schemas']['PriceDropDefaults'];
 export type PackCheckSettings = components['schemas']['PackCheckSettings'];
 export type PackCheckSettingsReplace = components['schemas']['PackCheckSettingsReplace'];
+export type StickerSettings = components['schemas']['StickerSettings'];
+export type StickerSettingsReplace = components['schemas']['StickerSettingsReplace'];
+export type StickerFormat = components['schemas']['StickerFormat'];
+export type KnownStickerFormat = components['schemas']['KnownStickerFormat'];
 export type LabelCarrier = components['schemas']['LabelCarrier'];
 export type KnownLabelCarrier = components['schemas']['KnownLabelCarrier'];
 export type LabelFormat = components['schemas']['LabelFormat'];
@@ -15890,6 +15938,53 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    getStickerSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickerSettings"];
+                };
+            };
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    replaceStickerSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StickerSettingsReplace"];
+            };
+        };
+        responses: {
+            /** @description The saved setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickerSettings"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     listPackOrders: {
         parameters: {
             query?: never;
@@ -18886,6 +18981,7 @@ export const knownRefreshCadenceValues: ReadonlyArray<FlattenedDeepRequired<comp
 export const knownListingRefreshStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingRefreshState"]> = ["scheduled", "off", "unavailable"];
 export const knownPriceDropRuleScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPriceDropRuleScope"]> = ["item", "brand"];
 export const knownPlannedPriceDropStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPlannedPriceDropState"]> = ["scheduled", "at_floor", "last_failed", "unavailable"];
+export const knownStickerFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownStickerFormat"]> = ["roll225x125", "roll2125x1", "sheet30"];
 export const knownLabelCarrierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelCarrier"]> = ["usps", "ups", "fedex", "dhl", "speedx", "other"];
 export const knownLabelFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelFormat"]> = ["label", "qr_code"];
 export const knownLabelSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelSource"]> = ["marketplace", "scan"];

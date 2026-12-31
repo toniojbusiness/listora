@@ -165,6 +165,14 @@ final class StickerSaveUITests: XCTestCase {
         )
         XCTAssertFalse(app.alerts.firstMatch.exists, "the folder was asked for twice")
         keepScreenshot("Save stickers - one PDF")
+
+        // And from its summary to the printer (the scripted one: the system's sheet ends a test).
+        let print = app.buttons["stickers.bulk.print"]
+        try require(print.exists, "the one PDF's summary has no Print")
+        print.tap()
+        let printed = app.descendants(matching: .any)["stickers.bulk.printed"].firstMatch
+        try require(printed.waitForExistence(timeout: 10), "nothing said it was printed")
+        keepScreenshot("Save stickers - printed")
         app.buttons["stickers.bulk.done"].tap()
     }
 
@@ -177,6 +185,7 @@ final class StickerSaveUITests: XCTestCase {
             app.staticTexts["clientPage.heading"].waitForExistence(timeout: 10),
             "the client's page did not open",
         )
+        try saveEverythingForSale(from: app.otherElements["clientInventory"])
         // The page's own button: the Inventory tab keeps its screen under the page, out of reach.
         let save = app.otherElements["clientInventory"].buttons["inventory.saveSticker.\(seed.coded.sku)"]
         try require(scroll(to: save), "the client's card has no Save sticker button")
@@ -194,6 +203,23 @@ final class StickerSaveUITests: XCTestCase {
         keepScreenshot("Save sticker - client list")
         app.buttons["clientInventory.layout"].tap()
         app.areaButton("Inventory").tap()
+    }
+
+    /// The page's "Save stickers for what's for sale": opens the choice for all of theirs at once.
+    private func saveEverythingForSale(from page: XCUIElement) throws {
+        let all = page.buttons["clientInventory.saveStickers"]
+        try require(scroll(to: all), "the client's page has no Save stickers")
+        keepScreenshot("Save stickers - client page")
+        all.tap()
+        let start = app.buttons["stickers.bulk.start"]
+        try require(start.waitForExistence(timeout: 20), "Save stickers did not open")
+        XCTAssertTrue(start.label.hasPrefix("Save "), start.label)
+        start.tap()
+        try require(bulkSummary.waitForExistence(timeout: 60), "no summary of the client's stickers")
+        XCTAssertFalse(app.descendants(matching: .any)["stickers.bulk.failures"].exists, "a sticker was not saved")
+        keepScreenshot("Save stickers - client summary")
+        app.buttons["stickers.bulk.done"].tap()
+        try require(bulkSummary.waitForNonExistence(timeout: 10), "the summary stayed")
     }
 
     /// Scrolls the page up until the element is built and can be tapped.

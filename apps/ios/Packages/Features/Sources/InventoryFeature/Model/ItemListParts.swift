@@ -49,6 +49,13 @@ struct ItemListParts {
         parts.map(\.readAt).min()
     }
 
+    /// The row she was at as it is to be shown now: the item where it stood, or, when it is
+    /// gone, the item now in its row; nil with nothing to show.
+    func row(at kept: InventoryPlace.Row) -> Int? {
+        let index = places[kept.itemID]?.row ?? min(kept.index, items.count - 1)
+        return items.indices.contains(index) && index > 0 ? index : nil
+    }
+
     /// The first page, in place of everything loaded.
     mutating func start(with page: ItemPage, revision: Int, at readAt: Date) {
         parts = []

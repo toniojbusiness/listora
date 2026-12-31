@@ -100,20 +100,25 @@ public final class StickerSaveModel {
     private var resume: (@MainActor () async -> Void)?
 
     let saver: StickerSaver
+    /// The label size every sticker is made in.
+    let size: StickerSizeModel
+    /// Prints the one PDF of many stickers, from its summary.
+    let printer: any LabelPrinter
     private let folder: any StickerFolder
-    private let defaults: UserDefaults
     private let picker: FolderPicker
     private let openURL: @MainActor (URL) async -> Bool
 
     init(
         folder: any StickerFolder,
-        defaults: UserDefaults,
+        size: StickerSizeModel,
+        printer: any LabelPrinter = ScriptedPrinter(),
         picker: FolderPicker = .system,
         make: (@Sendable ([StickerRequest], StickerFormat) -> Data)? = nil,
         openURL: @escaping @MainActor (URL) async -> Bool = { await UIApplication.shared.open($0) },
     ) {
         self.folder = folder
-        self.defaults = defaults
+        self.size = size
+        self.printer = printer
         self.picker = picker
         self.openURL = openURL
         var saver = StickerSaver(folder: folder)
@@ -126,7 +131,7 @@ public final class StickerSaveModel {
 
     /// The label size she chose on the Print sticker screen or in Settings.
     var format: StickerFormat {
-        StickerFormat.chosen(in: defaults)
+        size.format
     }
 
     /// Saves one item's sticker. It returns once the file is written, or once what stands in the

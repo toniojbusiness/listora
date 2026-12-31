@@ -167,15 +167,11 @@ struct StickerSavedNote: View {
 
 /// The label sizes to choose from, on the Print sticker screen and in Settings > Stickers.
 struct StickerFormatPicker: View {
-    @Binding var formatID: String
-
-    private var format: StickerFormat {
-        StickerFormat(rawValue: formatID) ?? .roll225x125
-    }
+    let size: StickerSizeModel
 
     var body: some View {
         ForEach(StickerFormat.allCases) { option in
-            Button { formatID = option.rawValue } label: {
+            Button { Task { await size.choose(option) } } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: Spacing.xxs) {
                         Text(option.name).font(Typography.body)
@@ -184,14 +180,14 @@ struct StickerFormatPicker: View {
                             .foregroundStyle(Palette.textSecondary)
                     }
                     Spacer()
-                    if option == format {
+                    if option == size.format {
                         Image(systemName: "checkmark").foregroundStyle(Palette.brand.color)
                     }
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityAddTraits(option == format ? .isSelected : [])
+            .accessibilityAddTraits(option == size.format ? .isSelected : [])
             .accessibilityIdentifier("sticker.format.\(option.rawValue)")
         }
     }
@@ -201,14 +197,16 @@ struct StickerFormatPicker: View {
 /// to, with the way to change it.
 struct StickerSettingsView: View {
     @Bindable var model: StickerSaveModel
-    @AppStorage(StickerFormat.storageKey) private var formatID = StickerFormat.roll225x125.rawValue
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.md) {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
-                    SectionHeader("Label size", subtitle: "Every sticker is printed and saved in this size.")
-                    StickerFormatPicker(formatID: $formatID)
+                    SectionHeader(
+                        "Label size",
+                        subtitle: "Every sticker is printed and saved in this size, here and on the website.",
+                    )
+                    StickerFormatPicker(size: model.size)
                 }
                 .cardStyle(.flat)
                 VStack(alignment: .leading, spacing: Spacing.sm) {
@@ -257,6 +255,7 @@ struct StickerSettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Palette.background)
+        .task { await model.size.refresh() }
         .navigationTitle("Stickers")
         .navigationBarTitleDisplayMode(.inline)
         // Settings is a sheet over the app: its own host shows the picker from here.

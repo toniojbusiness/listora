@@ -119,12 +119,18 @@ test('a long inventory loads as she scrolls, says how many there are, and keeps 
   // shown, and nothing she had loaded is dropped.
   // Everything coming back asked for has been answered: what follows is the tab's doing.
   await page.waitForLoadState('networkidle');
+  const looking = items.getByRole('link', { name: title, exact: true });
+  const topOf = async (): Promise<number> => (await looking.boundingBox())?.y ?? Number.NaN;
+  const before = await topOf();
   await seedMany(request, seller, brand, 3);
   await page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
   });
   await expect(page.getByText('153 items', { exact: true })).toBeVisible();
   await expect(items.getByRole('link')).toHaveCount(153);
+  // They came above her (the lowest prices), and what she is looking at did not move.
+  await expect(looking).toBeInViewport();
+  expect(Math.abs((await topOf()) - before)).toBeLessThan(3);
 
   expect(problems).toEqual([]);
 });

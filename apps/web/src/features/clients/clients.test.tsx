@@ -382,6 +382,23 @@ test("a client's page keeps what is for sale on top, then what sold, the newest 
   expect(row('Corduroy skirt').getByText('Shipped, sold Dec 5')).toBeTruthy();
 });
 
+test("a client's page counts its items and saves the stickers of what is for sale, changing nothing", async () => {
+  const user = userEvent.setup();
+  const server = withSales();
+  await open('/clients/client-1', server);
+  expect(await screen.findByText('8 items')).toBeTruthy();
+  const before = structuredClone(server.items);
+
+  // Three of the eight are for sale: what sold, went back, or is archived needs no sticker.
+  await user.click(screen.getByRole('button', { name: "Save stickers for what's for sale" }));
+  const dialog = await screen.findByRole('dialog', { name: 'Save 3 stickers' });
+  expect(within(dialog).getByRole('button', { name: 'Save 3 stickers' })).toBeTruthy();
+  expect(within(dialog).getByLabelText('Sticker size')).toBeTruthy();
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(server.changes).toEqual([]);
+  expect(server.items).toEqual(before);
+});
+
 test('My own, To sort, and Everyone keep what sold under what is for sale', async () => {
   const server = withSales();
   await open('/clients/my-own', server);

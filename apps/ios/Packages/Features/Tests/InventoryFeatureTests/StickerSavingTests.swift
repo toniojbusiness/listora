@@ -110,6 +110,28 @@ struct StickerSavingTests {
     }
 
     @Test
+    func `a client's page saves the stickers of everything of theirs that is for sale, and only reads`() async throws {
+        let client = ClientReference(id: "c1", number: 1, name: "Jane Roe", codeLetters: "JR", colorName: "teal")
+        let status = { (id: String, status: Schemas.KnownItemStatus, returned: String?) in
+            var item = Fixtures.summary(id: id, sku: "AJ-\(id)")
+            item.status = .init(value1: status)
+            item.returnedOn = returned
+            return item
+        }
+        var items = (1 ... 60).map { status("listed\($0)", .listed, nil) }
+        items += [status("draft", .draft, nil), status("ready", .ready, nil), status("sold", .sold, nil)]
+        items += [status("shipped", .shipped, nil), status("back", .ready, "2026-12-01"), status("put", .archived, nil)]
+        service.list = FakeItemList(items)
+
+        let stickers = try await environment.stickersForSale(in: .client(client))
+        #expect(stickers.map(\.id) == (1 ... 60).map { "listed\($0)" } + ["draft", "ready"])
+        #expect(service.queries.last?.owner == .client(client))
+        #expect(service.queries.last?.sort == .clientCode)
+        #expect(service.calls.allSatisfy { $0.hasPrefix("items") })
+        #expect(service.replaced.isEmpty)
+    }
+
+    @Test
     func `without the hand-over the selection bar has no Save stickers`() {
         let environment = environment
         let bar = SelectionBar(environment.makeListModel(), in: environment) { _ in }

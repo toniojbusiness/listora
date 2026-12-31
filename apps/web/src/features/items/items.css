@@ -33,6 +33,12 @@
   gap: var(--spacingLg);
 }
 
+/* The page keeps her place itself when items come or go above it (HeldPlace.tsx), in every
+   browser alike: the browser's own way of doing it would move the page a second time. */
+.items-held {
+  overflow-anchor: none;
+}
+
 .items-results[aria-busy='true'] {
   opacity: 0.6;
 }

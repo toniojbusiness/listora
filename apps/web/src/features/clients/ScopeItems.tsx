@@ -3,16 +3,52 @@
 // for sale, then what sold, then what was given back. Choosing one opens the item sheet.
 import { useState } from 'react';
 
-import { ChoiceChips, Section } from '../../design/index.ts';
+import { Button, ChoiceChips, Section, Stack } from '../../design/index.ts';
+import { SaveStickersDialog } from '../items/StickerSaving.tsx';
 import { useItems } from './api.ts';
 import { ItemLines, ItemsBlock, type ItemsLayout } from './ItemLines.tsx';
-import { uncodedFirst, type ItemsFilter } from './items.ts';
+import { isForSale, uncodedFirst, type ItemsFilter, type ItemSummary } from './items.ts';
 import { ItemSheetHost } from './ItemSheet.tsx';
+import { countOf } from './rules.ts';
 
 const LAYOUTS: readonly { readonly value: ItemsLayout; readonly label: string }[] = [
   { value: 'wall', label: 'Photos' },
   { value: 'list', label: 'List' },
 ];
+
+/**
+ * How many items the list has, and "Save stickers" for the ones still for sale: what sold or went
+ * back needs none. The items are read, never written.
+ */
+function ItemsBar({ items }: { readonly items: readonly ItemSummary[] }) {
+  const [saving, setSaving] = useState(false);
+  const forSale = items.filter(isForSale);
+  if (items.length === 0) return null;
+  return (
+    <div className="clients-items-bar">
+      <p className="clients-text ds-type-footnote ds-text-secondary">
+        {countOf(items.length, 'item')}
+      </p>
+      {forSale.length === 0 ? null : (
+        <Button
+          icon="download"
+          onClick={() => {
+            setSaving(true);
+          }}
+        >
+          Save stickers for what&apos;s for sale
+        </Button>
+      )}
+      <SaveStickersDialog
+        open={saving}
+        items={forSale}
+        onClose={() => {
+          setSaving(false);
+        }}
+      />
+    </div>
+  );
+}
 
 export function ScopeItems({
   filter,
@@ -42,13 +78,16 @@ export function ScopeItems({
     >
       <ItemsBlock query={items}>
         {(list) => (
-          <ItemLines
-            label={label}
-            items={uncodedFirst(list.items)}
-            layout={layout}
-            isCutShort={list.isCutShort}
-            {...(emptyMessage === undefined ? {} : { emptyMessage })}
-          />
+          <Stack gap="md">
+            <ItemsBar items={list.items} />
+            <ItemLines
+              label={label}
+              items={uncodedFirst(list.items)}
+              layout={layout}
+              isCutShort={list.isCutShort}
+              {...(emptyMessage === undefined ? {} : { emptyMessage })}
+            />
+          </Stack>
         )}
       </ItemsBlock>
       <ItemSheetHost items={items.data?.items ?? []} ready={items.data !== undefined} />

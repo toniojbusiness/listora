@@ -126,14 +126,8 @@ public struct InventoryView<Header: View>: View {
         .accessibilityIdentifier("inventory.layout")
     }
 
-    /// One column at accessibility sizes, so titles and statuses keep their full width; otherwise
-    /// as many columns of at least 150 points as fit (two on every iPhone).
-    private var gridColumns: [GridItem] {
-        if dynamicTypeSize.isAccessibilitySize {
-            [GridItem(.flexible())]
-        } else {
-            [GridItem(.adaptive(minimum: 150), spacing: Spacing.md, alignment: .top)]
-        }
+    private var grid: InventoryGrid {
+        InventoryGrid(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
     }
 
     private var content: some View {
@@ -164,7 +158,7 @@ public struct InventoryView<Header: View>: View {
             }
         }
         .refreshable { await model.load() }
-        .showsFromTop(whenStartingOver: model)
+        .keepsPlace(in: model)
         // While the large title folds away the items only follow it up; then they slide under the bar.
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top > 1
@@ -204,7 +198,10 @@ public struct InventoryView<Header: View>: View {
             }
             switch layout {
             case .grid:
-                LazyVGrid(columns: gridColumns, alignment: .leading, spacing: Spacing.lg) {
+                LazyVGrid(columns: grid.columns, alignment: .leading, spacing: Spacing.lg) {
+                    ForEach(0 ..< model.scroll.leadingGaps, id: \.self) { _ in
+                        Color.clear.accessibilityHidden(true)
+                    }
                     ForEach(model.items, id: \.id) { item in
                         link(to: item) { InventoryGridCell(
                             item: item,
@@ -215,6 +212,10 @@ public struct InventoryView<Header: View>: View {
                     if model.isLoadingMore {
                         SkeletonPhotoTile()
                     }
+                }
+                .scrollTargetLayout()
+                .onGeometryChange(for: Int.self) { [grid] in grid.count(in: $0.size.width) } action: {
+                    model.scroll.columns = $0
                 }
             case .list:
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -229,6 +230,8 @@ public struct InventoryView<Header: View>: View {
                         SkeletonRow().cardStyle(.ruled, padding: Spacing.sm)
                     }
                 }
+                .scrollTargetLayout()
+                .onAppear { model.scroll.columns = 1 }
                 .frame(maxWidth: Layout.readableWidth)
                 .frame(maxWidth: .infinity)
             }
@@ -294,6 +297,7 @@ extension InventoryView {
         .accessibilityIdentifier("inventory.row.\(item.sku)")
         .saveStickerButton(for: item, in: environment, place: layout == .grid ? .onPhoto : .inRow)
         .onScreen(in: model, itemID: item.id)
+        .reportsPlace(in: model, itemID: item.id)
     }
 }
 
@@ -330,7 +334,7 @@ extension InventoryView {
         switch layout {
         case .grid:
             ScrollView {
-                LazyVGrid(columns: gridColumns, spacing: Spacing.lg) {
+                LazyVGrid(columns: grid.columns, spacing: Spacing.lg) {
                     ForEach(0 ..< 6, id: \.self) { _ in
                         SkeletonPhotoTile()
                     }
@@ -379,13 +383,6 @@ extension InventoryView {
             .accessibilityIdentifier("inventory.empty")
         }
     }
-}
-
-/// An item in the navigation path.
-struct ItemRoute: Hashable {
-    let itemID: String
-    /// Opens List everywhere once the item has loaded (List it now, after saving it).
-    var listsEverywhere = false
 }
 
 extension InventoryView where Header == EmptyView {

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BlobReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js/lib/zip-core-native.js';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -32,8 +32,21 @@ const rows = [
   summaryFixture('item-2', { title: 'Invented Jeans', ownership: 'own' }),
 ];
 
-/** An API with the two items, as the list and one by one. */
-const stock: Route = (_request, url) => {
+/** The account's sticker size, as the server keeps it. */
+let size: { format: string; chosen: boolean };
+
+/** The API's sticker size: read, and chosen. */
+const sizes: Route = async (request, url) => {
+  if (url.pathname !== '/v1/pack-check/stickers') return undefined;
+  if (request.method === 'PUT') {
+    size = { format: ((await request.json()) as { format: string }).format, chosen: true };
+  }
+  return Response.json(size);
+};
+
+/** An API with the two items, as the list and one by one, and the sticker size. */
+const stock: Route = (request, url) => {
+  if (url.pathname === '/v1/pack-check/stickers') return sizes(request, url);
   if (url.pathname === '/v1/items') return Response.json({ data: rows });
   if (url.pathname === '/v1/items/item-1') return Response.json(coat);
   if (url.pathname === '/v1/items/item-2') return Response.json(jeans);
@@ -44,6 +57,7 @@ const stock: Route = (_request, url) => {
 let saved: { name: string; bytes: Promise<ArrayBuffer> }[];
 
 beforeEach(() => {
+  size = { format: 'roll225x125', chosen: false };
   saved = [];
   const files = new Map<string, Blob>();
   vi.spyOn(URL, 'createObjectURL').mockImplementation((file) => {
@@ -136,32 +150,72 @@ test("the seller's own item is saved under its own Listora code, from a photo ca
   expect(window.location.pathname).toBe('/items');
 });
 
-test('the sticker size is kept in the address, through a filter, and every sticker is made in it', async () => {
+test('the sticker size is the one chosen on the iPad, and every sticker is made in it', async () => {
+  size = { format: 'sheet30', chosen: true };
   const user = userEvent.setup();
-  await itemsApp('/items?view=list', stock);
+  const app = await itemsApp('/items?view=list', stock);
 
-  const size = await screen.findByLabelText('Sticker size');
-  expect((size as HTMLSelectElement).value).toBe('roll225x125');
-  await user.selectOptions(size, 'Letter sheet, 30 per page');
   await waitFor(() => {
-    expect(new URLSearchParams(window.location.search).get('stickers')).toBe('sheet30');
+    expect(screen.getByLabelText<HTMLSelectElement>('Sticker size').value).toBe('sheet30');
   });
-  await user.selectOptions(screen.getByLabelText('Whose'), 'My own');
-  await waitFor(() => {
-    expect(new URLSearchParams(window.location.search).get('whose')).toBe('own');
-  });
-  expect(new URLSearchParams(window.location.search).get('stickers')).toBe('sheet30');
-
   const list = await screen.findByRole('list', { name: 'Items' });
   await user.click(within(list).getByRole('button', { name: 'Save sticker, Invented Wool Coat' }));
   const file = await savedFile();
   expect(Buffer.from(file.bytes).toString('latin1')).toContain('/MediaBox [0 0 612 792]');
+  expect(writes(app)).toEqual([]);
+});
+
+test('a size chosen here is kept for the iPad too, and is all that is written', async () => {
+  const user = userEvent.setup();
+  const app = await itemsApp('/items?view=list', stock);
+
+  await waitFor(() => {
+    expect(screen.getByLabelText<HTMLSelectElement>('Sticker size').value).toBe('roll225x125');
+  });
+  await user.selectOptions(screen.getByLabelText('Sticker size'), 'Letter sheet, 30 per page');
+  await waitFor(() => {
+    expect(size).toEqual({ format: 'sheet30', chosen: true });
+  });
+  const list = await screen.findByRole('list', { name: 'Items' });
+  await user.click(within(list).getByRole('button', { name: 'Save sticker, Invented Wool Coat' }));
+  const file = await savedFile();
+  expect(Buffer.from(file.bytes).toString('latin1')).toContain('/MediaBox [0 0 612 792]');
+  expect(writes(app)).toEqual(['PUT /v1/pack-check/stickers']);
+});
+
+test('a size that could not be kept says so and goes back; an unread one makes no sticker', async () => {
+  const user = userEvent.setup();
+  let refuses = 'PUT';
+  await itemsApp('/items?view=list', (request, url) =>
+    url.pathname === '/v1/pack-check/stickers' && request.method === refuses
+      ? errorResponse(409, 'conflict', 'Try that again.')
+      : stock(request, url),
+  );
+  const field = (): HTMLSelectElement => screen.getByLabelText<HTMLSelectElement>('Sticker size');
+  await waitFor(() => {
+    expect(field().value).toBe('roll225x125');
+  });
+  await user.selectOptions(field(), 'Letter sheet, 30 per page');
+  expect(await screen.findByText('The size was not changed. Try that again.')).toBeDefined();
+  expect(field().value).toBe('roll225x125');
+
+  cleanup();
+  refuses = 'GET';
+  await itemsApp('/items?view=list', (request, url) =>
+    url.pathname === '/v1/pack-check/stickers'
+      ? errorResponse(409, 'conflict', 'Try that again.')
+      : stock(request, url),
+  );
+  const list = await screen.findByRole('list', { name: 'Items' });
+  await user.click(within(list).getByRole('button', { name: 'Save sticker, Invented Wool Coat' }));
+  expect(await screen.findByText('The sticker was not saved. Try that again.')).toBeDefined();
+  expect(saved).toEqual([]);
 });
 
 test('a sticker whose item cannot be read is not saved, and the server says why', async () => {
   const user = userEvent.setup();
-  await itemsApp('/items?view=list', (_request, url) =>
-    url.pathname === '/v1/items' ? Response.json({ data: rows }) : undefined,
+  await itemsApp('/items?view=list', (request, url) =>
+    url.pathname === '/v1/items' ? Response.json({ data: rows }) : sizes(request, url),
   );
 
   const list = await screen.findByRole('list', { name: 'Items' });

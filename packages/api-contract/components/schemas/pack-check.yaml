@@ -12,6 +12,36 @@ PackCheckSettingsReplace:
   properties:
     enabled:
       type: boolean
+StickerSettings:
+  type: object
+  description: The label size item stickers are made in, in the app and on the website.
+  required: [format, chosen]
+  properties:
+    format:
+      $ref: '#/StickerFormat'
+    chosen:
+      type: boolean
+      description: |
+        Whether the seller chose it. False until then: `format` is the size a sticker is made in
+        meanwhile.
+StickerSettingsReplace:
+  type: object
+  additionalProperties: false
+  required: [format]
+  properties:
+    format:
+      $ref: '#/KnownStickerFormat'
+StickerFormat:
+  description: A `KnownStickerFormat`, or one added after this client was built.
+  anyOf:
+    - $ref: '#/KnownStickerFormat'
+    - type: string
+      maxLength: 64
+KnownStickerFormat:
+  type: string
+  description: |
+    A label roll of 2.25 x 1.25 in, a label roll of 2.125 x 1 in, or a letter sheet of 30.
+  enum: [roll225x125, roll2125x1, sheet30]
 LabelCarrier:
   description: A `KnownLabelCarrier`, or one added after this client was built.
   anyOf:

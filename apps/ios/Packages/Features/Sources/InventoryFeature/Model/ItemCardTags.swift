@@ -122,6 +122,14 @@ extension ItemSummary {
         returnedOn != nil
     }
 
+    /// Still for sale, as the page's order has it: a draft, ready, or listed, and not given back.
+    var isForSale: Bool {
+        switch status.value1 {
+        case .draft, .ready, .listed: !isReturned
+        case .sold, .shipped, .soldPendingDelist, .archived, nil: false
+        }
+    }
+
     /// Where the item stands, in the words every list and card shows: "Returned Dec 3" for one
     /// given back, which is not "Ready to list" however its status reads; "Sold Dec 7" for one
     /// that sold, with the day its sale says; else its status.

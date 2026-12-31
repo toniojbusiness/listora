@@ -16,50 +16,36 @@ import {
 } from '../../design/index.ts';
 import { saveFile } from '../../frame/download.ts';
 import { stickerCount, stickerFilePath, stickerFilePlace } from './stickers/file-place.ts';
-import { DEFAULT_STICKER_FORMAT, STICKER_FORMATS, type StickerFormat } from './stickers/label.ts';
+import { STICKER_FORMATS } from './stickers/label.ts';
 import { manyStickers, oneSticker, type ManyKind, type ManyStickers } from './stickers/save.ts';
+import { useStickerSize } from './stickers/size.ts';
 import { itemTitle, type ItemSummary } from './words.ts';
-
-/** The address's word for the sticker size, when it is not the standard one. */
-const STICKER_PARAM = 'stickers';
-
-/** The sticker size an address asks for; the standard one when it says none, or says it wrongly. */
-export function stickerFormatOf(params: URLSearchParams): StickerFormat {
-  const id = params.get(STICKER_PARAM);
-  return STICKER_FORMATS.find((format) => format.id === id) ?? DEFAULT_STICKER_FORMAT;
-}
-
-/** `params` with the sticker size in it, or left out when it is the standard one. */
-export function withStickerFormat(params: URLSearchParams, format: StickerFormat): URLSearchParams {
-  const next = new URLSearchParams(params);
-  if (format.id === DEFAULT_STICKER_FORMAT.id) next.delete(STICKER_PARAM);
-  else next.set(STICKER_PARAM, format.id);
-  return next;
-}
 
 function wordsOf(error: unknown): string {
   return error instanceof Error ? error.message : 'Try again.';
 }
 
-/** The sticker size, as on the iPad's Print sticker screen: every sticker is made in it. */
-export function StickerSizeField({
-  format,
-  onChange,
-}: {
-  readonly format: StickerFormat;
-  readonly onChange: (format: StickerFormat) => void;
-}) {
+/**
+ * The sticker size, the same one as in the iPad app (Settings > Stickers): every sticker is made
+ * in it, here and there.
+ */
+export function StickerSizeField() {
+  const size = useStickerSize();
   return (
     <SelectField
       label="Sticker size"
-      value={format.id}
+      hint="The same here and on the iPad."
+      error={
+        size.problem === null ? undefined : `The size was not changed. ${wordsOf(size.problem)}`
+      }
+      value={size.format?.id ?? ''}
+      disabled={size.format === undefined}
       onChange={(event) => {
-        onChange(
-          STICKER_FORMATS.find((candidate) => candidate.id === event.target.value) ??
-            DEFAULT_STICKER_FORMAT,
-        );
+        const chosen = STICKER_FORMATS.find((candidate) => candidate.id === event.target.value);
+        if (chosen !== undefined) size.choose(chosen);
       }}
     >
+      {size.format === undefined ? <option value="">Loading the size</option> : null}
       {STICKER_FORMATS.map((candidate) => (
         <option key={candidate.id} value={candidate.id}>
           {candidate.name}
@@ -75,19 +61,18 @@ export function StickerSizeField({
  */
 export function SaveStickerButton({
   item,
-  format,
   variant = 'plain',
 }: {
   readonly item: ItemSummary;
-  readonly format: StickerFormat;
   readonly variant?: 'plain' | 'outlined';
 }) {
   const api = useApi();
+  const size = useStickerSize();
   const [saving, setSaving] = useState(false);
   const save = async (): Promise<void> => {
     setSaving(true);
     try {
-      const saved = await oneSticker(api, item, format);
+      const saved = await oneSticker(api, item, await size.read());
       saveFile(saved.file, saved.name, 'sticker.pdf');
       toast(saved.said, { tone: 'success' });
     } catch (error) {
@@ -128,17 +113,14 @@ type Run =
 export function SaveStickersDialog({
   open,
   items,
-  format,
-  onFormat,
   onClose,
 }: {
   readonly open: boolean;
   readonly items: readonly ItemSummary[];
-  readonly format: StickerFormat;
-  readonly onFormat: (format: StickerFormat) => void;
   readonly onClose: () => void;
 }) {
   const api = useApi();
+  const size = useStickerSize();
   const [kind, setKind] = useState<ManyKind>('files');
   const [run, setRun] = useState<Run>({ state: 'choosing' });
   const progressId = useId();
@@ -153,7 +135,7 @@ export function SaveStickersDialog({
     try {
       const result = await manyStickers(api, items, {
         kind,
-        format,
+        format: await size.read(),
         madeAt: new Date(),
         onProgress: (done, total) => {
           setRun({ state: 'running', done, total });
@@ -224,7 +206,7 @@ export function SaveStickersDialog({
               ? `One zip with a PDF for each sticker, each in its client's folder, named by the number of its code: ${example}.`
               : 'All of them in one PDF, in code order, client by client, in the sticker size below.'}
           </p>
-          <StickerSizeField format={format} onChange={onFormat} />
+          <StickerSizeField />
           <p>Nothing of your items changes.</p>
           {run.state === 'failed' ? (
             <p role="alert">The stickers were not saved. {run.reason}</p>

@@ -43,6 +43,40 @@ struct StickerOnePDFTests: StickerSaveFixture {
         #expect(document.page(at: 3)?.string?.contains("TW002") == true)
     }
 
+    /// What was sent to the printer.
+    @MainActor
+    final class Prints: LabelPrinter {
+        private(set) var jobs: [(pdf: Data, name: String)] = []
+        var goesThrough = true
+
+        func print(_ pdf: Data, jobName: String) async -> Bool {
+            jobs.append((pdf, jobName))
+            return goesThrough
+        }
+    }
+
+    @Test func `printing from its summary prints the file just saved, and says so only once it is sent`() async throws {
+        let prints = Prints()
+        let saving = model(TestStickerFolder(chosen), printer: prints)
+        let bulk = bulk(mixed, in: saving)
+        await bulk.printCombined()
+        #expect(prints.jobs.isEmpty, "nothing to print before it is made")
+        bulk.kind = .onePDF
+        await run(bulk)
+
+        // The print sheet was closed without printing.
+        prints.goesThrough = false
+        await bulk.printCombined()
+        #expect(!bulk.isPrinted)
+        prints.goesThrough = true
+        await bulk.printCombined()
+        #expect(bulk.isPrinted)
+        let name = "5 stickers - JR, TW, My stock - 2026-12-22.pdf"
+        #expect(prints.jobs.map(\.name) == [name, name])
+        #expect(try prints.jobs.last?.pdf == bytes("Listora Stickers/\(name)"))
+        #expect(log.calls.count == 1, "printed as it was saved, not made again")
+    }
+
     @Test func `on the letter sheet one PDF fills pages of 30`() async throws {
         defaults.set(StickerFormat.sheet30.rawValue, forKey: StickerFormat.storageKey)
         let saving = model(TestStickerFolder(chosen))

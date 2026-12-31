@@ -368,6 +368,23 @@ sticker already on a bag keeps scanning. The packing table's scanner hands the s
 form whichever it read, so a server from before the link reads a new sticker; and the server
 reads the link as it is, so an app from before the link packs with a new sticker.
 
+### The sticker size
+
+One label size for the account (`sticker_setting.format`, `getStickerSettings` and
+`replaceStickerSettings`), which every sticker is made in, by the app and by the website. She
+chooses it on the Print sticker screen, in Settings > Stickers, or on the website's Inventory,
+and it is the same in all of them. It has nothing to do with whether Pack check is on. Until she
+chooses, it is the 2.25 × 1.25 in roll and the answer says `chosen: false`.
+
+The app keeps the last size it knew (`StickerSizeModel`), so a sticker prints and saves with no
+connection, and follows the server when the app comes to the front and when a screen that shows
+the size opens. A size chosen with no connection is used at once and sent the next time. The
+size she had chosen on the iPad before the server kept one stays hers: it goes up the first time
+the app asks, unless one was chosen elsewhere since. The website reads the size before it makes
+a sticker, and makes none when it cannot be read. Only the choice is kept there: what each size
+measures is stated once, in `packages/shared/fixtures/stickers.json`
+([the website's sticker](#the-websites-sticker)).
+
 ## Saving a sticker as a file
 
 Asked for by the seller (2026-12-22): she keeps each item's sticker as a PDF named by the number
@@ -379,8 +396,8 @@ without opening the item ("Print sticker" stays on the item's screen). One tap:
 
 1. reads the item (`getItem`; a list's row has no bin, which the sticker prints). It only reads:
    no item, code, or listing changes;
-2. makes the PDF with `StickerSheet.pdf`, the one place a sticker is made, in the label size she
-   chose (the Print sticker screen, or Settings > Stickers). The file is the bytes that call
+2. makes the PDF with `StickerSheet.pdf`, the one place a sticker is made, in
+   [the sticker size](#the-sticker-size) she chose. The file is the bytes that call
    gave, so it holds what "Print sticker" prints: the same QR code, the whole client code, the
    same layout. Two PDFs of one sticker differ only in the second each was made at and the id
    the system gives each PDF;
@@ -415,6 +432,8 @@ The PDF is made and the file written off the main thread (`StickerSaver`).
 ## Saving many stickers
 
 With items chosen in Inventory (Select), the selection bar has **Stickers** ("Save stickers").
+A client's page, and My own, has **Save stickers for what's for sale**: every item there that is
+a draft, ready, or listed, however far the page is scrolled; what sold or went back needs none.
 One action saves them all (`StickerBulkSaveModel`). She chooses once per action:
 
 - **A file for each sticker** (the default): each goes to its place by the rule above, so a
@@ -424,7 +443,8 @@ One action saves them all (`StickerBulkSaveModel`). She chooses once per action:
   her own stock last). On a roll it is a page for each sticker; on the letter sheet it fills
   pages of 30. It is saved in "Listora Stickers" itself, named for what it holds and the day,
   `42 stickers - JR, TW - 2026-12-22.pdf` (`StickerBatchSummary.fileName`), and never over a
-  file already there (a second one that day is `... (2).pdf`).
+  file already there (a second one that day is `... (2).pdf`). Its summary has **Print**, which
+  hands that same file to the system's print sheet.
 
 While it runs there is one line of progress ("Saving 12 of 42 stickers") and Stop, which keeps
 what is saved and starts no other. At the end there is one summary: "Saved 42 stickers: 30 in
@@ -444,9 +464,11 @@ list, a card of the photo wall) hands the browser's Downloads a PDF under the ap
 (`8.pdf` for `JR008`), and with items ticked (Select) **Save stickers** hands it one zip with
 the app's folders (`Listora Stickers/JR/8.pdf`), or one PDF of them all in code order. A browser
 saves into its one Downloads folder, so the folders are in the zip and in the words the page
-says ("In the app it is Listora Stickers/JR/8.pdf"). The sticker size is chosen on the page and
-kept in its address (`stickers=sheet30`): the website keeps nothing between visits, and the
-app's own choice is kept on the iPad. Each item is read (`getItem`) and never written.
+says ("In the app it is Listora Stickers/JR/8.pdf"). A client's page and My own have **Save
+stickers for what's for sale**, as in the app. The size is the account's
+([the sticker size](#the-sticker-size)). There is no Print button: the page's security policy
+lets it show no PDF of its own, so the one PDF is printed from Downloads. Each item is read
+(`getItem`) and never written.
 
 **One label, two makers.** The app draws its sticker with the iPad's own drawing
 (`StickerSheet`), which works with no connection; a browser cannot run that, so the website has
@@ -674,12 +696,16 @@ server tests are in `@listora/pack-check/testing`.
   question, a folder that cannot be opened, Stop, 300 stickers off the main thread with the time
   it takes, and the shared drawing context) and `StickerOnePDFTests` (code order, a page each on
   a roll and pages of 30 on the sheet, its name, a second one that day, items that could not be
-  read, a folder that cannot take it) in `PackCheckFeatureTests`; and `StickerSavingTests` (the
-  selection bar hands over the chosen items, read and never written).
+  read, a folder that cannot take it, Print) in `PackCheckFeatureTests`; and
+  `StickerSavingTests` (the selection bar hands over the chosen items, and a client's page what
+  is for sale, read and never written).
+- The sticker size: `pack-check.int.test.ts` (one for the account, no item changed),
+  `StickerSizeTests` in `PackCheckFeatureTests` (the iPad's own choice kept and sent, the
+  website's followed, one made with no connection), and `StickerSaving.test.tsx`.
 - The website's sticker: `apps/web/src/features/items/stickers/stickers.test.ts` (the maker
   against the shared statement, the kept PDFs, a page each on a roll and 30 on the sheet, a long
   title, the QR code's fixed patterns), `StickerSaving.test.tsx` (the button on a row and a
-  card, the file's name and bytes, the sticker size in the address, an item that cannot be
+  card, the file's name and bytes, the account's sticker size read and chosen, an item that cannot be
   read, the zip's folders, one PDF, and that nothing is written), `apps/web/e2e/stickers.spec.ts`
   (a row's sticker and a ticked item's zip against the local stack's real API in a browser, the
   accessibility scan, and the item the same before and after); and in the app,
@@ -701,6 +727,9 @@ Migration `20261027234658_pack_check`:
   `sticker_sku`, `packed_by_user_id`, `packed_at`, and the package photo's `photo_key` and
   `photo_added_at`.
 - `phone_work.purpose` and `automation_run.purpose` gain `label_read`.
+
+Migration `20261231210000_sticker_setting`: `sticker_setting`, one per account once a size was
+chosen: `format` (`roll225x125`, `roll2125x1`, `sheet30`).
 
 Migration `20261028105844_pack_check_order_state`: `sale_label.order_state` (`to_ship`,
 `shipped`, `canceled`; null when the page doesn't say) and `label_expires_at`.

@@ -37,6 +37,45 @@
         $ref: '../components/responses.yaml#/ValidationFailed'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+/v1/pack-check/stickers:
+  get:
+    tags: [pack-check]
+    operationId: getStickerSettings
+    summary: Get the sticker size
+    description: |
+      The label size item stickers are printed and saved in, one per account, which the app and
+      the website both follow. It has nothing to do with whether Pack check is on.
+    responses:
+      '200':
+        description: The setting.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pack-check.yaml#/StickerSettings'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+  put:
+    tags: [pack-check]
+    operationId: replaceStickerSettings
+    summary: Choose the sticker size
+    description: Stickers are made in this size from then on. No item changes.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/pack-check.yaml#/StickerSettingsReplace'
+    responses:
+      '200':
+        description: The saved setting.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/pack-check.yaml#/StickerSettings'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
 /v1/pack-check/orders:
   get:
     tags: [pack-check]

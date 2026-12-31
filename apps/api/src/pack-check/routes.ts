@@ -9,6 +9,7 @@ import {
   loadPackOrders,
   loadPackOrdersById,
   loadPullList,
+  loadStickerSettings,
   packOrder,
   PackOrderClosedError,
   PackOrderNotFoundError,
@@ -24,6 +25,7 @@ import {
   removePackPhoto,
   savePackCheckSettings,
   savePackPhoto,
+  saveStickerSettings,
   unpackOrder,
   verdictWords,
   type PackItemRecord,
@@ -80,6 +82,17 @@ export function registerPackCheckRoutes(
     if (saved.enabled) await queueLabelReads(db, { accountId: tenant.accountId, now: deps.now() });
     return { status: 200, body: saved };
   });
+
+  // The one size stickers are made in, whichever of the app and the website makes them.
+  contractRoute(app, deps, 'getStickerSettings', async ({ tenant, db }) => ({
+    status: 200,
+    body: await loadStickerSettings(db, tenant.accountId),
+  }));
+
+  contractRoute(app, deps, 'replaceStickerSettings', async ({ tenant, db, body }) => ({
+    status: 200,
+    body: await saveStickerSettings(db, tenant.accountId, body.format),
+  }));
 
   contractRoute(app, deps, 'listPackOrders', async ({ tenant, db }) => {
     const now = deps.now();

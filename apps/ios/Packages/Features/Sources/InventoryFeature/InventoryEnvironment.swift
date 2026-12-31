@@ -69,6 +69,8 @@ public final class InventoryEnvironment {
     let service: any InventoryService
     let listingCopy: ListingCopyStore
     let detailTiming: DetailTiming
+    /// Where the list's choices and her place are kept on the device.
+    let defaults: UserDefaults
     /// Whether a session exists; signed out, the inventory never calls the API.
     let isSignedIn: @MainActor () -> Bool
     /// Opens the sign-in, for a signed-out screen's Sign in button.
@@ -149,6 +151,7 @@ public final class InventoryEnvironment {
         taskDestination: TaskDestination? = nil,
         onSignIn: @escaping @MainActor () -> Void = {},
         phoneWork: (any PhoneWorkTrigger)? = nil,
+        defaults: UserDefaults = .standard,
     ) {
         self.init(
             service: APIInventoryService(client: apiClient.client) { [weak phoneWork] in
@@ -159,6 +162,7 @@ public final class InventoryEnvironment {
             onSignIn: onSignIn,
             saleScreens: saleScreens,
             taskDestination: taskDestination,
+            defaults: defaults,
         )
         refreshService = APIListingRefreshService(client: apiClient.client)
         priceDropService = APIPriceDropService(client: apiClient.client)
@@ -172,10 +176,12 @@ public final class InventoryEnvironment {
         onSignIn: @escaping @MainActor () -> Void = {},
         saleScreens: SaleScreens? = nil,
         taskDestination: TaskDestination? = nil,
+        defaults: UserDefaults = .standard,
     ) {
         self.service = service
         self.listingCopy = listingCopy
         self.detailTiming = detailTiming
+        self.defaults = defaults
         self.isSignedIn = isSignedIn
         self.onSignIn = onSignIn
         self.saleScreens = saleScreens
@@ -246,7 +252,14 @@ public final class InventoryEnvironment {
     public static func resetLocalData(defaults: UserDefaults) {
         defaults.removeObject(forKey: InventoryLayout.storageKey)
         defaults.removeObject(forKey: ItemSort.storageKey)
+        defaults.removeObject(forKey: InventoryPlace.storageKey)
         defaults.removeObject(forKey: ClientInventoryLayout.storageKey)
+    }
+
+    /// Forgets the search, the filters, and the place kept for the next launch: they are the
+    /// person's who signed out.
+    public func signedOut() {
+        defaults.removeObject(forKey: InventoryPlace.storageKey)
     }
 
     /// Shows the drafts the next time the inventory appears.
@@ -273,7 +286,13 @@ public final class InventoryEnvironment {
 
     /// The Inventory tab's list, or with a `scope` the items of a client's page.
     func makeListModel(scope: ClientScope? = nil) -> InventoryListModel {
-        InventoryListModel(service: service, isSignedIn: isSignedIn, scope: scope)
+        InventoryListModel(
+            service: service,
+            isSignedIn: isSignedIn,
+            defaults: defaults,
+            scope: scope,
+            keepsPlace: scope == nil,
+        )
     }
 
     /// "Post all of Client 1's ready items to...": the choice of one marketplace, then List all

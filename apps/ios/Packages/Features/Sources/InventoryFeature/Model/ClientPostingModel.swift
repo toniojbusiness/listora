@@ -109,16 +109,7 @@ final class ClientPostingModel: Identifiable {
     /// Every page of the client's items in one status group, in code order.
     private func allItems(_ filter: InventoryFilter) async throws(APIFailure) -> [ItemSummary] {
         let query = InventoryQuery(filter: filter, owner: .client(client), sort: .clientCode)
-        var read: [ItemSummary] = []
-        var seen: Set<String> = []
-        var cursor: String?
-        repeat {
-            let page = try await service.items(query, cursor: cursor)
-            read += page.items.filter { !$0.isReturned && seen.insert($0.id).inserted }
-            // A cursor answered twice would never end; the server never does, so stop if it did.
-            cursor = page.nextCursor == cursor ? nil : page.nextCursor
-        } while cursor != nil
-        return read
+        return try await service.everyItem(query).filter { !$0.isReturned }
     }
 
     /// Picks the marketplace to post on; one that would post nothing can't be picked.

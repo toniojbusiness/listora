@@ -61,6 +61,7 @@ async function api<Answer>(
  */
 async function seedItem(request: APIRequestContext): Promise<{
   item: StoredItem;
+  clientId: string;
   code: string;
   letters: string;
   bin: string;
@@ -98,6 +99,7 @@ async function seedItem(request: APIRequestContext): Promise<{
   await api(request, 'POST', `/v1/storage-locations/${made.id}/items`, { itemIds: [id] });
   return {
     item: await api<StoredItem>(request, 'GET', `/v1/items/${id}`),
+    clientId: client.id,
     code,
     letters,
     bin,
@@ -162,7 +164,7 @@ test('Save sticker on a row, and Save stickers for the ticked item, change nothi
   request,
   browserName,
 }, testInfo) => {
-  const { item, code, letters, bin, title } = await seedItem(request);
+  const { item, clientId, code, letters, bin, title } = await seedItem(request);
   const number = String(Number(code.slice(letters.length)));
   const refused = watchPolicy(page);
   await signIn(page, request, `/items?view=list&q=${encodeURIComponent(title)}`);
@@ -243,6 +245,27 @@ test('Save sticker on a row, and Save stickers for the ticked item, change nothi
   );
   await expect(dialog.getByRole('status')).toContainText(`Saved 1 sticker in ${letters}`);
   await dialog.getByRole('button', { name: 'Done' }).click();
+
+  // The client's page: how many items they have, and the stickers of what is for sale, in one PDF.
+  await page.goto(`${STACK_ORIGIN}/clients/${clientId}`);
+  await expect(page.getByText('1 item', { exact: true })).toBeVisible();
+  const all = page.getByRole('button', { name: "Save stickers for what's for sale" });
+  await expect(all).toBeVisible();
+  expect(await scan(page)).toEqual([]);
+  if (testInfo.project.name === 'chromium') {
+    await page.screenshot({ path: testInfo.outputPath('stickers-client.png'), fullPage: true });
+  }
+  await all.click();
+  const theirs = page.getByRole('dialog', { name: 'Save 1 sticker' });
+  await theirs.getByRole('radio', { name: 'One PDF to print' }).check();
+  const printing = page.waitForEvent('download');
+  await theirs.getByRole('button', { name: 'Save 1 sticker' }).click();
+  expect((await printing).suggestedFilename()).toMatch(
+    new RegExp(
+      `^${downloadedAs(`1 sticker - ${letters} - `, browserName)}\\d{4}-\\d{2}-\\d{2}\\.pdf$`,
+    ),
+  );
+  await theirs.getByRole('button', { name: 'Done' }).click();
 
   // Nothing the page did touched the item, and the page's policy refused nothing. (WebKit
   // draws the inside of its own `<select>` with a style of its own and reports that against

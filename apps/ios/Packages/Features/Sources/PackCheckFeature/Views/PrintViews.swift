@@ -8,13 +8,13 @@ import UIKit
 /// print sheet picks the printer.
 struct StickerPrintView: View {
     let stickers: [StickerRequest]
+    let size: StickerSizeModel
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(StickerFormat.storageKey) private var formatID = StickerFormat.roll225x125.rawValue
     @State private var copies = 1
     @State private var printed = false
 
     private var format: StickerFormat {
-        StickerFormat(rawValue: formatID) ?? .roll225x125
+        size.format
     }
 
     var body: some View {
@@ -27,7 +27,7 @@ struct StickerPrintView: View {
                     }
                     VStack(alignment: .leading, spacing: Spacing.sm) {
                         SectionHeader("Label size")
-                        StickerFormatPicker(formatID: $formatID)
+                        StickerFormatPicker(size: size)
                         Stepper("Copies: \(copies)", value: $copies, in: 1 ... 30)
                             .font(Typography.body)
                             .accessibilityIdentifier("sticker.copies")
@@ -70,6 +70,7 @@ struct StickerPrintView: View {
             .background(Palette.background)
             .navigationTitle(stickers.count == 1 ? "Print sticker" : "Print \(stickers.count) stickers")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await size.refresh() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }

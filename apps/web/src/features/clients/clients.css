@@ -37,3 +37,12 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* A list's count, with what can be done for all of it beside it; under it in a narrow window. */
+.clients-items-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacingSm);
+}

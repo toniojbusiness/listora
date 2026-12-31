@@ -31,6 +31,7 @@ import {
   clientColorNamed,
 } from '../../design/index.ts';
 import { useClients } from '../../frame/Shell.tsx';
+import { shownPrice, soldLabel } from '../clients/items.ts';
 import { useInventoryList } from './inventory-list.ts';
 import {
   MAX_SEARCH_LENGTH,
@@ -42,15 +43,9 @@ import {
   unfiltered,
   type InventoryQuery,
 } from './query.ts';
+import { HeldPlace } from './HeldPlace.tsx';
 import { FailedListings } from './FailedListings.tsx';
-import {
-  SaveStickerButton,
-  SaveStickersDialog,
-  StickerSizeField,
-  stickerFormatOf,
-  withStickerFormat,
-} from './StickerSaving.tsx';
-import type { StickerFormat } from './stickers/label.ts';
+import { SaveStickerButton, SaveStickersDialog, StickerSizeField } from './StickerSaving.tsx';
 import {
   MARKETPLACE_IDS,
   SHOW_FILTERS,
@@ -98,9 +93,13 @@ function ListingLines({ item }: { readonly item: ItemSummary }) {
   );
 }
 
-/** Whose it is (a client's code in their color), its price, and where it stands. */
+/**
+ * Whose it is (a client's code in their color), its price, and where it stands; a sold item's say
+ * what it sold for and the day it sold, as on its client's page.
+ */
 function ItemTags({ item }: { readonly item: ItemSummary }) {
   const owner = ownerLabel(item);
+  const price = shownPrice(item);
   return (
     <>
       {item.clientCode !== undefined ? (
@@ -108,14 +107,14 @@ function ItemTags({ item }: { readonly item: ItemSummary }) {
       ) : owner === null ? null : (
         <BrightTag client={colorOf(item) ?? undefined}>{owner}</BrightTag>
       )}
-      {item.listPrice === undefined ? null : (
+      {price === undefined ? null : (
         <BrightTag ink>
-          <Money amount={item.listPrice} size="inherit" />
+          <Money amount={price} size="inherit" />
         </BrightTag>
       )}
       {isSold(item) ? (
         <BrightTag tone="success" icon="check">
-          Sold
+          {soldLabel(item)}
         </BrightTag>
       ) : (
         <BrightTag>{standingLabel(item)}</BrightTag>
@@ -126,11 +125,9 @@ function ItemTags({ item }: { readonly item: ItemSummary }) {
 
 interface ItemsProps {
   readonly items: readonly ItemSummary[];
-  /** The size each item's "Save sticker" makes its sticker in. */
-  readonly format: StickerFormat;
 }
 
-function Wall({ items, format }: ItemsProps) {
+function Wall({ items }: ItemsProps) {
   return (
     <PhotoWall
       label="Items"
@@ -153,7 +150,7 @@ function Wall({ items, format }: ItemsProps) {
             aspectRatio={photo === undefined ? undefined : photo.width / photo.height}
             clientColor={colorOf(item)}
             overlay={attention === null ? undefined : <StatusBadge status={attention} />}
-            action={<SaveStickerButton item={item} format={format} variant="outlined" />}
+            action={<SaveStickerButton item={item} variant="outlined" />}
             tags={
               <>
                 <ItemTags item={item} />
@@ -169,7 +166,7 @@ function Wall({ items, format }: ItemsProps) {
   );
 }
 
-function Rows({ items, format }: ItemsProps) {
+function Rows({ items }: ItemsProps) {
   return (
     <List label="Items">
       {items.map((item) => {
@@ -187,7 +184,7 @@ function Rows({ items, format }: ItemsProps) {
               </span>
             }
             subtitle={<ListingLines item={item} />}
-            trailing={<SaveStickerButton item={item} format={format} />}
+            trailing={<SaveStickerButton item={item} />}
           />
         );
       })}
@@ -348,15 +345,11 @@ function useKeptPlace(drawn: boolean): void {
 export function InventoryPage() {
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => queryOf(params), [params]);
-  const format = useMemo(() => stickerFormatOf(params), [params]);
   const clients = useClients();
 
-  /**
-   * A new choice goes into the address, in place of the last one: Back leaves the inventory.
-   * The sticker size rides along, since it is no part of what the server is asked.
-   */
-  const show = (next: InventoryQuery, size: StickerFormat = format): void => {
-    setParams(withStickerFormat(paramsOf(next), size), { replace: true });
+  /** A new choice goes into the address, in place of the last one: Back leaves the inventory. */
+  const show = (next: InventoryQuery): void => {
+    setParams(paramsOf(next), { replace: true });
   };
 
   // Choosing several items, for Save stickers: which are ticked, and whether its dialog is open.
@@ -375,14 +368,12 @@ export function InventoryPage() {
   useEffect(() => {
     if (typed.trim() === query.search) return undefined;
     const timer = window.setTimeout(() => {
-      setParams(withStickerFormat(paramsOf({ ...query, search: typed }), format), {
-        replace: true,
-      });
+      setParams(paramsOf({ ...query, search: typed }), { replace: true });
     }, SEARCH_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
     };
-  }, [typed, query, format, setParams]);
+  }, [typed, query, setParams]);
 
   const results = useRef<HTMLDivElement>(null);
   const items = useInventoryList(query, results);
@@ -497,12 +488,7 @@ export function InventoryPage() {
             ))}
           </SelectField>
           <div className="items-sticker-size">
-            <StickerSizeField
-              format={format}
-              onChange={(size) => {
-                show(query, size);
-              }}
-            />
+            <StickerSizeField />
           </div>
         </form>
         <ChoiceChips
@@ -568,9 +554,13 @@ export function InventoryPage() {
                 />
               </>
             ) : query.layout === 'wall' ? (
-              <Wall items={shown} format={format} />
+              <HeldPlace items={shown}>
+                <Wall items={shown} />
+              </HeldPlace>
             ) : (
-              <Rows items={shown} format={format} />
+              <HeldPlace items={shown}>
+                <Rows items={shown} />
+              </HeldPlace>
             )}
             {items.hasMore ? (
               <MoreItems
@@ -585,10 +575,6 @@ export function InventoryPage() {
       <SaveStickersDialog
         open={savingStickers}
         items={chosen}
-        format={format}
-        onFormat={(size) => {
-          show(query, size);
-        }}
         onClose={() => {
           setSavingStickers(false);
         }}

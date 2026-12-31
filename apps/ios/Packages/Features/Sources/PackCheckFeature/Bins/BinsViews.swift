@@ -198,7 +198,7 @@ struct BinDetailView: View {
             .navigationTitle(model.detail.map { "Bin \($0.location.code)" } ?? "Bin")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $form) { BinFormView(model: $0) }
-            .sheet(item: $printing) { StickerPrintView(stickers: [$0]) }
+            .sheet(item: $printing) { StickerPrintView(stickers: [$0], size: environment.stickerSize) }
             .removalConfirmation($deletion) { _ in
                 Task { await model.delete() }
             }

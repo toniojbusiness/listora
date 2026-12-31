@@ -163,13 +163,14 @@ what this item sold for, and where (`itemSummarySales`, `apps/api/src/items/sold
 | Check codes                  | as a client's page                                 | By code on the device, sold or not, as meant                                 | By code, sold or not, as meant (`byCode`)                  |
 | What a sold item's card says | `ItemSummary.sale`                                 | Its code, its list price, "Sold": it does not read `sale`                    | Its code, what it sold for, "Sold Dec 7"                   |
 
-So on the iPad two things wait for the next app install, and both are in the app's source now:
+The iPad app installed on 2026-12-28 has both of the older build's differences put right:
 Everyone's client groups keep the server's order (`EveryoneModel.groups` cuts the list without
 `linedUp`, which stays for Check codes), and a sold card says what the item sold for and when
 (`ItemCardTags`, `ItemSummary.shownPrice` and `soldLabel`, and `ClientItem.sale` read
 `ItemSummary.sale`): "Sold Dec 7" with the sale's price, or "Sold" with the list price while no
-sale is recorded. A client's page also shows the server's sentence about the day its sales count
-from (`Client.salesNote`), as the website's does.
+sale is recorded. A row of the page's plain list says the same, and so does the website's
+Inventory. A client's page also shows the server's sentence about the day its sales count from
+(`Client.salesNote`), as the website's does.
 
 **The counts.** A client's items read as two numbers, "8 for sale, 4 sold", under the client's
 name on their page, beside the client in the side list, and over their group in Everyone. The
