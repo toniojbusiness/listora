@@ -4,6 +4,8 @@
  * it offers and the sites each is used on, saving and trimming, going back to the default,
  * refusing a blank layout, and who may change it.
  */
+import { createHash } from 'node:crypto';
+
 import {
   DEFAULT_DEPOP_DESCRIPTION_STYLE,
   DESCRIPTION_STYLE_LAYOUTS,
@@ -83,6 +85,32 @@ describe('description style (real Postgres)', () => {
     expect(saved.body).toEqual({ depop: edited, depopIsDefault: false, layouts });
     const reset = await api.call('replaceDescriptionStyle', { token, body: {} });
     expect(reset.body).toEqual(DEFAULT_STYLE);
+  });
+
+  it('still shows the details list as chosen when it was picked before its text changed', async () => {
+    const former = DETAILS_LIST_DEPOP_DESCRIPTION_STYLE.replace(
+      'under the size itself, one line\n   each, so',
+      'to the end of this list itself,\n   one line each, so',
+    );
+    // The text a seller who picked it before 2026-12-31 has saved, to the letter.
+    expect(createHash('sha256').update(former).digest('hex')).toBe(
+      '3d45f688c3591e9560f56fba52f218a87bfb1b05eb9d4f9eeb97944113bcd8b9',
+    );
+    await api.call('replaceDescriptionStyle', { token, body: { depop: former } });
+    const read = await api.call('getDescriptionStyle', { token });
+    expect(read.body.depop).toBe(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE);
+    expect(read.body.depopIsDefault).toBe(false);
+    // What is saved is not written over, and one she edited is hers, old line and all.
+    const tenant = await api.tenantOf(OWNER);
+    const row = await api.db
+      .selectFrom('description_style')
+      .select('depop')
+      .where('account_id', '=', tenant.accountId)
+      .executeTakeFirstOrThrow();
+    expect(row.depop).toBe(former);
+    const edited = `${former}\nNo exclamation marks.`;
+    await api.call('replaceDescriptionStyle', { token, body: { depop: edited } });
+    expect((await api.call('getDescriptionStyle', { token })).body.depop).toBe(edited);
   });
 
   it("saves the seller's own style, trimmed, and reads it back", async () => {

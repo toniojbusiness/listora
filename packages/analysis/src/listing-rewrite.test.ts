@@ -7,6 +7,7 @@ import {
   LISTING_REWRITE_SYSTEM,
   REWRITE_LENGTH,
   REWRITE_TIMEOUT_MS,
+  rewriteOpening,
 } from './listing-rewrite.ts';
 import {
   checkListing,
@@ -25,7 +26,6 @@ import {
   listingFactsOf,
   type ItemAnalysisOutput,
 } from './output-schema.ts';
-import { listingOpening } from './prompt.ts';
 import { answer, attributes, client, LISTING, tagInput } from './test-support.ts';
 
 // Invented copy throughout; no real listing's text.
@@ -162,9 +162,8 @@ describe('a weak listing is written once more before it is shown', () => {
         brand: "Levi's",
         name: '501 Original',
         type: 'jeans',
-        size: 'M',
         colors: ['blue'],
-        pattern: 'solid',
+        pattern: null,
         materials: ['cotton', 'polyester'],
         keywords: ['straight leg', 'denim'],
       },
@@ -177,7 +176,7 @@ describe('a weak listing is written once more before it is shown', () => {
         'it opens with a stock line: "This is"',
         'it uses filler: "must-have"',
       ],
-      opening: listingOpening(input.photoSetHash),
+      opening: rewriteOpening(input.photoSetHash),
       maxCharacters: REWRITE_LENGTH,
     });
     expect(rewrite?.prompt).not.toMatch(/fading|condition/i);
@@ -232,6 +231,27 @@ describe('the better of the two is shown', () => {
       expect(outcome.rewrite).toBe('not_better');
       expect({ depop, poshmark }).toEqual({ depop: first.depop, poshmark: first.poshmark });
     }
+  });
+
+  it('takes a number the item has, said in the plural', async () => {
+    const lead = "Yes, these are the 501s you've been looking for. Blue denim, straight leg.";
+    const { outcome, depop } = await analyzed(
+      written('This is blue denim.'),
+      paragraphs(lead, NEW_STYLING),
+    );
+    expect(outcome.rewrite).toBe('kept');
+    expect(depop).toBe(listing(lead, NEW_STYLING));
+  });
+
+  it('keeps the first when the rewrite only says its instruction back', async () => {
+    const first = await analyzed(written('This is blue denim. Wear it with a tee.'));
+    const echoed = 'Start with the fit: blue denim with a straight leg.';
+    const { outcome, depop } = await analyzed(
+      written('This is blue denim. Wear it with a tee.'),
+      paragraphs(echoed, NEW_STYLING),
+    );
+    expect(outcome.rewrite).toBe('not_better');
+    expect(depop).toBe(first.depop);
   });
 
   it('keeps the first when the rewrite says what the analysis never found', async () => {
