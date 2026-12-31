@@ -32,6 +32,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { loadDescriptionStyle, saveDescriptionStyle } from './description-style.ts';
 import { runItemAnalysis, type AnalysisJobDependencies } from './job.ts';
+import { LISTING_REWRITE_OUTPUT_NAME } from './listing-rewrite.ts';
 import { ITEM_ANALYSIS_SYSTEM } from './prompt.ts';
 import type { AnalysisJobPayload } from './queue.ts';
 import { analysisResultOf, requestAnalysis } from './repository.ts';
@@ -396,11 +397,11 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
     expect((await analysisRow(premium.id)).output).toMatchObject({ needsEscalation: false });
   });
 
-  it("rewrites nothing the seller already has: a finished analysis, the item's own words, her code, and a draft keep theirs", async () => {
+  it("rewrites nothing the seller already has: a finished analysis, the item's own words, her code, and her drafts keep theirs", async () => {
     const { itemId, hash, analysisId } = await queuedAnalysis(['front']);
     // What she has (all invented): an analysis from before the listing rules, in the old
     // layout with five hashtags; the item with words and a client code she typed; and a Depop
-    // draft she edited.
+    // draft she edited and a Poshmark draft with words of her own, both as weak as can be.
     const stored = {
       details: { title: { value: 'Denim jacket', confidence: 0.8, provenance: 'ai' } },
       variants: [
@@ -456,9 +457,23 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
         status: 'draft',
         external_sku: 'QA017',
         title: 'Denim jacket',
-        description: 'My own words for this one.',
+        description: 'This is my own wording for this one. A must-have.',
         hashtags: ['denim', 'jacket', 'vintage', 'fashion', 'cute'],
         price_cents: 3_200,
+      })
+      .execute();
+    await db
+      .insertInto('marketplace_listing')
+      .values({
+        account_id: accountId,
+        item_id: itemId,
+        marketplace: 'poshmark',
+        status: 'draft',
+        external_sku: 'QA017',
+        title: 'Denim jacket',
+        description: 'Introducing my Poshmark wording. A wardrobe staple.',
+        hashtags: [],
+        price_cents: 3_400,
       })
       .execute();
     const all = async () => ({
@@ -477,6 +492,13 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
         .selectFrom('marketplace_listing')
         .selectAll()
         .where('item_id', '=', itemId)
+        .orderBy('marketplace')
+        .execute(),
+      // What is asked of a shop: nothing, before and after.
+      operations: await db
+        .selectFrom('marketplace_operation')
+        .select('id')
+        .where('account_id', '=', accountId)
         .execute(),
     });
     const had = await all();
@@ -498,7 +520,26 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
     expect(await all()).toEqual(had);
     expect(analysisResultOf(had.analysis)).toEqual(stored);
 
-    // A redo she asks for ("Identify harder") is written by the rules, into its own row only.
+    // A redo she asks for ("Identify harder") is written by the rules, into its own row only,
+    // even when its first writing is weak and is written once more.
+    const first = answer();
+    const [title = '', , ...facts] = first.variants.depop.description.split('\n\n');
+    const again = ['Okay, the fade on these. Blue denim, straight leg.', 'Wear them with a tee.'];
+    fixtures[hash] = {
+      outputs: {
+        ...analysisFixture({
+          ...first,
+          variants: {
+            ...first.variants,
+            depop: {
+              ...first.variants.depop,
+              description: [title, 'This is a must-have.', ...facts.slice(1)].join('\n\n'),
+            },
+          },
+        }).outputs,
+        [LISTING_REWRITE_OUTPUT_NAME]: { paragraphs: again },
+      },
+    };
     const redo = await requestAnalysis(db, deps().jobs, {
       accountId,
       itemId,
@@ -511,10 +552,18 @@ describe('runItemAnalysis (real Postgres and local storage)', () => {
     expect(await runItemAnalysis(deps(), { accountId, analysisId: redo.row.id })).toBe('succeeded');
     const rewritten = analysisResultOf(await analysisRow(redo.row.id));
     expect(rewritten?.variants.find(({ marketplace }) => marketplace === 'depop')).toMatchObject({
-      description: answer().variants.depop.description,
+      description: [title, ...again, ...facts.slice(1)].join('\n\n'),
       hashtags: ['levis', '501jeans', 'straightleg'],
     });
-    // The analysis she had, her item, its code, and her draft are word for word as they were.
+    expect(
+      rewritten?.variants.find(({ marketplace }) => marketplace === 'poshmark')?.description,
+    ).toBe([...again, ...facts.slice(1), '#levis #501jeans #straightleg'].join('\n\n'));
+    expect(provider.requests.map(({ output }) => output.name)).toEqual([
+      'item_analysis',
+      'listing_rewrite',
+    ]);
+    // The analysis she had, her item, its code, and her drafts are word for word as they were.
     expect(await all()).toEqual(had);
+    expect(had.operations).toEqual([]);
   });
 });

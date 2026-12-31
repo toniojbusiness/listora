@@ -119,7 +119,11 @@ export function answer(overrides: Partial<ItemAnalysisOutput> = {}): ItemAnalysi
         description: `Levi's 501 Original Straight Leg Jeans – Size M 💙\n\n${LISTING.body}`,
         hashtags: [...LISTING.hashtags],
       },
-      poshmark: { title: "Levi's 501 Original Jeans", description: 'A wardrobe staple.' },
+      // The same listing as Depop's, as Poshmark's form takes it.
+      poshmark: {
+        title: "Levi's 501 Original Straight Leg Jeans – Size M",
+        description: `${LISTING.body}\n\n${LISTING.hashtags.map((tag) => `#${tag}`).join(' ')}`,
+      },
       mercari: { title: "Levi's 501 Jeans Men's M", description: 'Blue jeans, light fading.' },
     },
     priceEstimate: { lowCents: 2_000, midCents: 2_800, highCents: 3_500, confidence: 0.6 },

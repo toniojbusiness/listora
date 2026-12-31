@@ -60,9 +60,9 @@ describe('description style (real Postgres)', () => {
       'Details list',
     ]);
     expect(result.body.layouts[1]?.depop).toBe(DETAILS_LIST_DEPOP_DESCRIPTION_STYLE);
-    // Each says where it is used: the default on Depop, a layout saved as the seller's own on
-    // every site that takes one.
-    expect(result.body.layouts[0]?.summary).toMatch(/Used on Depop only\.$/);
+    // Each says where it is used: the default on Depop and Poshmark, a layout saved as the
+    // seller's own on every site that takes one.
+    expect(result.body.layouts[0]?.summary).toMatch(/Used on Depop and Poshmark\.$/);
     expect(result.body.layouts[1]?.summary).toMatch(/Used on Depop, Poshmark, and Vinted\.$/);
   });
 

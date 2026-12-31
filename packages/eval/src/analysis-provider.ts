@@ -72,6 +72,8 @@ export class AnalysisEvalProvider implements EvalProvider {
     try {
       const outcome = await analyzeItem(this.#client, await analysisInput(input), {
         tier: this.#tier,
+        // The tag facts are what is scored; a rewrite of the listing changes none of them.
+        rewriteWeakListing: false,
       });
       return { values: tagValuesOf(outcome.result), usage: { costMicros: outcome.costMicros } };
     } catch (error) {

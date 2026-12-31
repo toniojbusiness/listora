@@ -22,6 +22,12 @@ export { MAX_ANALYSIS_PHOTOS, MAX_TAG_CROPS, scanReadHint, selectAnalysisPhotos 
 export type { AnalysisInput, AnalysisPhoto, ScanReadHint } from './input.ts';
 export { runItemAnalysis } from './job.ts';
 export type { AnalysisJobDependencies, AnalysisJobOutcome } from './job.ts';
+export {
+  LISTING_REWRITE_OUTPUT,
+  LISTING_REWRITE_OUTPUT_NAME,
+  LISTING_REWRITE_PURPOSE,
+} from './listing-rewrite.ts';
+export type { ListingRewriteAnswer, RewriteOutcome } from './listing-rewrite.ts';
 export { loadAnalysisInput } from './load-input.ts';
 export {
   loadOwnTitleWords,

@@ -132,16 +132,20 @@ describe('buildAnalysisRequest', () => {
     expect(seen.size).toBe(LISTING_OPENINGS.length);
   });
 
-  it("takes a seller's own style to Poshmark and Vinted, and keeps the default on Depop", () => {
+  it("takes the default to Poshmark, and a seller's own style to Poshmark and Vinted", () => {
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      'The default style below shapes the depop variant only.',
+      "The default style below shapes the depop variant, and with it Poshmark's listing.",
+    );
+    // Under the default Listora makes Poshmark's description from Depop's, so none is written.
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      'Leave its description empty (""): Listora makes it from\n    the depop variant.',
     );
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      "write the poshmark\n  variant and the item's own title and description (Vinted's) in it too",
+      "write the poshmark\n  variant, its description included (at most 1380 characters), and the item's own title\n  and description (Vinted's) in it too",
     );
     // Under a seller's own style the Poshmark draft is the listing too, with its rules.
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      'The poshmark variant is then the same listing, held to\n  what the listing is.',
+      'The poshmark variant is\n  the same listing, held to what the listing is.',
     );
     // What each site's form forces: a title field, and no field for hashtags.
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
@@ -169,7 +173,10 @@ describe('buildAnalysisRequest', () => {
     const { poshmark } = MARKETPLACE_COPY_LIMITS;
     // Poshmark's description aims under its limit, so the seller's measurements fit in it.
     expect(ITEM_ANALYSIS_SYSTEM).toContain(
-      `title at most\n    ${String(poshmark.title)} characters, description at most ${String(POSHMARK_DRAFT_LENGTH)}`,
+      `the listing's title line without the\n    emoji, at most ${String(poshmark.title)} characters.`,
+    );
+    expect(ITEM_ANALYSIS_SYSTEM).toContain(
+      `its description included (at most ${String(POSHMARK_DRAFT_LENGTH)} characters)`,
     );
     expect(POSHMARK_DRAFT_LENGTH).toBe(poshmark.description - MEASUREMENT_LINES_RESERVE);
     // A Vinted listing starts from the item's own copy, less the room its code line and the
