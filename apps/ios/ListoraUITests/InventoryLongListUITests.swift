@@ -100,7 +100,8 @@ final class InventoryLongListUITests: XCTestCase {
         let count = app.staticTexts["inventory.count"]
         try require(count.waitForExistence(timeout: 20), "the list does not say how many items there are")
         let ready = app.buttons["inventory.filter.ready"]
-        if !ready.isHittable {
+        try require(ready.waitForExistence(timeout: 10), "no filter for what is ready to list")
+        if ready.frame.maxX > app.windows.firstMatch.frame.maxX {
             // A narrow screen shows the first filters only.
             app.buttons["inventory.filter.needsYou"].swipeLeft()
         }
