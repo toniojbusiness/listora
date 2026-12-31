@@ -194,6 +194,7 @@ describe('operations', () => {
       'listOperationActivity',
       'listOperationEvents',
       'listOperations',
+      'listRemovalActivity',
       'listSales',
       'listTasks',
     ]);

@@ -6,8 +6,10 @@
  *
  * - **A sale Listora recorded as it happened** (`recorded_sale`): the delist of the same item
  *   on another shop (@listora/auto-delist), and only where the listing that sold and the one to
- *   end are certainly one garment (`certainlyOneGarment`). Never for a sale from the seller's
- *   sales history: that sale is old, and what is for sale now is hers to decide.
+ *   end are certainly one garment (`garmentEvidence`): by exactly the same SKU that no other
+ *   item has (listing-sku.ts), or by how the two joined their item where no SKU speaks against
+ *   it. Never for a sale from the seller's sales history: that sale is old, and what is for sale
+ *   now is hers to decide.
  * - **The seller's own tap** (`seller_tap`) on a button whose words say that the listing is
  *   ended on that shop: End listing, a task that asks whether to end it, an item given back to
  *   its client.
@@ -17,7 +19,9 @@
  * those leaves a task for her instead (still-for-sale.ts). A refusal is a fault in Listora, so
  * it is reported for the owner (`onShopRemovalRefused`) and thrown.
  */
-import type { DbTransaction, OperationKind, OperationOrigin } from '@listora/db';
+import type { DbTransaction, JsonObject, OperationKind, OperationOrigin } from '@listora/db';
+
+import { checkSku, type SkuCheck } from './listing-sku.ts';
 
 /** The operation kinds that take a listing off its shop. */
 export const REMOVAL_KINDS = ['end', 'mark_sold'] as const satisfies readonly OperationKind[];
@@ -120,22 +124,56 @@ export function certainJoin(listing: {
   );
 }
 
+/** Why the listing to end is, or is not, certainly the garment that sold. */
+export interface GarmentEvidence {
+  /** Listora may end the listing by itself, by what the two below say together. */
+  certain: boolean;
+  /** Both listings are certainly their item's by how they came to be on it (`certainJoin`). */
+  joined: boolean;
+  /** What the two SKUs say (listing-sku.ts). */
+  sku: SkuCheck;
+}
+
 /**
  * Whether the listing to end and the listing that sold (when the sale names one) are certainly
- * one garment: both certainly their item's. A listing that is gone counts as not certain.
+ * one garment: both are listings of the item that sold, and either both show exactly the same
+ * SKU and no other item has it, however the two were joined; or both are certainly that item's
+ * (`certainJoin`) and their SKUs do not speak against it: one shows none, or they are the item's
+ * own two codes. Two different SKUs, or one that another item has too, are never certain (the
+ * seller's rule, 2026-12-31). A listing that is gone, or that is another item's, counts as not certain.
  */
-export async function certainlyOneGarment(
+export async function garmentEvidence(
   trx: DbTransaction,
-  pair: { accountId: string; listingId: string; soldListingId: string | null },
-): Promise<boolean> {
+  pair: { accountId: string; itemId: string; listingId: string; soldListingId: string | null },
+): Promise<GarmentEvidence> {
   const ids = [pair.listingId, ...(pair.soldListingId === null ? [] : [pair.soldListingId])];
   const listings = await trx
     .selectFrom('marketplace_listing')
-    .select(['id', 'joined_by', 'join_confirmed_at'])
+    .select(['id', 'joined_by', 'join_confirmed_at', 'external_sku', 'title', 'description'])
     .where('account_id', '=', pair.accountId)
+    .where('item_id', '=', pair.itemId)
     .where('id', 'in', ids)
     .execute();
-  return listings.length === new Set(ids).size && listings.every((listing) => certainJoin(listing));
+  const byId = new Map(listings.map((listing) => [listing.id, listing]));
+  const listing = byId.get(pair.listingId);
+  const sold = pair.soldListingId === null ? null : byId.get(pair.soldListingId);
+  if (listing === undefined || sold === undefined) {
+    return { certain: false, joined: false, sku: { result: 'missing', sold: null, listed: null } };
+  }
+  const joined = certainJoin(listing) && (sold === null || certainJoin(sold));
+  const sku = await checkSku(trx, {
+    accountId: pair.accountId,
+    itemId: pair.itemId,
+    listing,
+    sold,
+  });
+  const byJoin = joined && (sku.result === 'missing' || sku.result === 'own_codes');
+  return { certain: sku.result === 'match' || byJoin, joined, sku };
+}
+
+/** The evidence as an operation's history keeps it (`operation_event.detail.garment`). */
+export function garmentToJson(evidence: GarmentEvidence): JsonObject {
+  return { joined: evidence.joined, sku: { ...evidence.sku } };
 }
 
 /** What `enqueueOperation` is asked for, as far as the guard reads it. */
@@ -151,13 +189,15 @@ export interface RemovalRequest {
 /**
  * Refuses an `end` or a `mark_sold` whose cause is not one of the two (see the module comment),
  * in the transaction that would queue it. Any other kind passes: it takes nothing off a shop.
+ * For a recorded sale, returns why the listing is certainly the garment that sold, which the
+ * operation's history keeps.
  */
 export async function assertRemovalAllowed(
   trx: DbTransaction,
   request: RemovalRequest,
-): Promise<void> {
+): Promise<GarmentEvidence | null> {
   const { kind } = request;
-  if (!isRemovalKind(kind)) return;
+  if (!isRemovalKind(kind)) return null;
   const cause = parseCause(request.cause);
   const given: unknown =
     typeof request.cause === 'object' && request.cause !== null
@@ -186,7 +226,7 @@ export async function assertRemovalAllowed(
       .where('user_id', '=', cause.userId)
       .executeTakeFirst();
     if (member === undefined) return refuse('not_a_member');
-    return;
+    return null;
   }
 
   if (request.origin !== 'auto_delist' || request.delistRunId === null) {
@@ -203,16 +243,22 @@ export async function assertRemovalAllowed(
         .onRef('sold.sale_id', '=', 'run.sale_id')
         .onRef('sold.item_id', '=', 'run.item_id'),
     )
-    .select(['sale.id', 'sale.detection_source', 'sold.listing_id as sold_listing_id'])
+    .select([
+      'sale.id',
+      'sale.detection_source',
+      'run.item_id',
+      'sold.listing_id as sold_listing_id',
+    ])
     .where('run.account_id', '=', request.accountId)
     .where('run.id', '=', request.delistRunId)
     .executeTakeFirst();
   if (sale?.id !== cause.saleId) return refuse('cause_mismatch');
   if (sale.detection_source === 'history') return refuse('history_sale');
-  const certain = await certainlyOneGarment(trx, {
+  const evidence = await garmentEvidence(trx, {
     accountId: request.accountId,
+    itemId: sale.item_id,
     listingId: request.listingId,
     soldListingId: sale.sold_listing_id,
   });
-  if (!certain) return refuse('not_certainly_one_garment');
+  return evidence.certain ? evidence : refuse('not_certainly_one_garment');
 }

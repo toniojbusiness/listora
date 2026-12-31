@@ -25,10 +25,17 @@
  */
 import { sql } from 'kysely';
 
-import { addJob, inTransaction, type Db, type DbExecutor, type DbTransaction } from '@listora/db';
+import {
+  addJob,
+  inTransaction,
+  type Db,
+  type DbExecutor,
+  type DbTransaction,
+  listingClientCode,
+  type ListingClientCode,
+} from '@listora/db';
 import type { Logger } from '@listora/shared';
 
-import { listingClientCode, type ListingClientCode } from './client-code.ts';
 import { sortItemByCode, sortItemToOwn, type SortedBy } from './owner.ts';
 
 /** The worker's task, queued at every start. */

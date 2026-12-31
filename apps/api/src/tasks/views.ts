@@ -23,7 +23,7 @@ import type {
 import { codeLineTaskOf, MARKETPLACES } from '@listora/db';
 import { emailSaleOfTask, type EmailSaleTaskPayload } from '@listora/email-sales';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
-import { stillForSaleOf, type StillForSalePayload } from '@listora/operations';
+import { stillForSaleOf, type SkuCheck, type StillForSalePayload } from '@listora/operations';
 import { isTimeZone } from '@listora/shared';
 import { loadSummarySettings } from '@listora/today';
 
@@ -331,10 +331,33 @@ function stillForSaleWording(
   return {
     title: `Still for sale on ${name}: end the listing?`,
     instructions:
-      `This listing is still for sale on ${name}. Listora has the same garment as sold${where}${when}. ` +
+      `This listing is still for sale on ${name}. Listora has the same garment as sold${where}${when}. ${whyAsked(still.sku)}` +
       `If it is the same garment, tap Done: Listora ends the listing on ${name}, and does nothing more if you ended it already. ` +
       `If it is another garment, tap Dismiss task: the listing stays for sale. Nothing changes until you tap.`,
   };
+}
+
+/**
+ * After a sale, why Listora asks instead of ending the listing itself: the codes of the two
+ * listings do not prove that they are one garment. Nothing to say for a task asked for another
+ * reason.
+ */
+function whyAsked(sku: SkuCheck | undefined): string {
+  if (sku === undefined) return '';
+  const { sold, listed, duplicate } = sku;
+  switch (sku.result) {
+    case 'match':
+      return '';
+    case 'duplicated':
+      return `Another of your items has the code ${duplicate ?? listed ?? ''} too, so Listora asks you first. `;
+    case 'own_codes':
+    case 'different':
+      return `This listing has the code ${listed ?? ''} and the one that sold has ${sold ?? ''}, so Listora asks you first. `;
+    case 'missing':
+      return listed === null
+        ? 'This listing shows no code, so Listora asks you first. '
+        : 'The listing that sold shows no code, so Listora asks you first. ';
+  }
 }
 
 function saleEmailView(email: EmailSaleTaskPayload, photos: PhotoLookup): UserTaskSaleEmail {

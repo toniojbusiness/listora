@@ -2,7 +2,7 @@ import type {
   ActivityEntry as ContractEntry,
   SaleExplanation as ContractExplanation,
 } from '@listora/api-contract';
-import type { ActivityEntry, SaleExplanation } from '@listora/activity';
+import type { ActivityEntry, RemovalCursor, SaleExplanation } from '@listora/activity';
 
 import { ApiError } from '../errors.ts';
 
@@ -77,11 +77,28 @@ export function encodeActivityCursor(at: Date): string {
 export function decodeActivityCursor(cursor: string): Date {
   const [version, ms] = Buffer.from(cursor, 'base64url').toString('utf8').split(':');
   const time = Number(ms);
-  if (version !== CURSOR_VERSION || ms === undefined || !/^\d{1,15}$/.test(ms)) {
-    throw new ApiError(
-      'invalid_request',
-      'Listora lost its place in this list. Pull down to load it again from the top.',
-    );
-  }
+  if (version !== CURSOR_VERSION || ms === undefined || !/^\d{1,15}$/.test(ms)) throw lostPlace();
   return new Date(time);
+}
+
+const REMOVAL_CURSOR = /^r1:(\d{1,15}):([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/;
+
+/** A page cursor of the removals: the last entry's time and its operation. */
+export function encodeRemovalCursor(after: RemovalCursor): string {
+  return Buffer.from(`r1:${String(after.atMs)}:${after.operationId}`).toString('base64url');
+}
+
+/** Where a removals cursor continues; `400 invalid_request` for one this server did not issue. */
+export function decodeRemovalCursor(cursor: string): RemovalCursor {
+  const [, ms, operationId] =
+    REMOVAL_CURSOR.exec(Buffer.from(cursor, 'base64url').toString('utf8')) ?? [];
+  if (ms === undefined || operationId === undefined) throw lostPlace();
+  return { atMs: Number(ms), operationId };
+}
+
+function lostPlace(): ApiError {
+  return new ApiError(
+    'invalid_request',
+    'Listora lost its place in this list. Pull down to load it again from the top.',
+  );
 }

@@ -19,7 +19,9 @@ import type {
   SaleDetectionSource,
   UserTaskKind,
 } from '@listora/db';
+import type { DelistResultState } from '@listora/auto-delist';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
+import { skuCheckOf, type SkuCheck } from '@listora/operations';
 import { assertNever } from '@listora/shared';
 
 import type { ActivityOutcome, ActivitySource } from './entry.ts';
@@ -46,7 +48,9 @@ export function operationEventMessage(
   const error = operationEventError(event.detail);
   switch (event.to_status) {
     case 'queued':
-      return event.from_status === 'failed' ? 'You asked Listora to try again.' : 'Queued.';
+      return event.from_status === 'failed'
+        ? 'You asked Listora to try again.'
+        : (removalReason(garmentSku(event.detail)) ?? 'Queued.');
     case 'running':
       return `Working on it with ${name}.`;
     case 'retrying':
@@ -65,6 +69,78 @@ export function operationEventMessage(
       return 'Canceled.';
     default:
       return assertNever(event.to_status, 'operation status');
+  }
+}
+
+/** What the two codes said, as an operation's history keeps it (`garment`, shop-removal.ts). */
+function garmentSku(detail: JsonObject): SkuCheck | undefined {
+  const garment = detail['garment'];
+  return typeof garment === 'object' && garment !== null && !Array.isArray(garment)
+    ? skuCheckOf(garment['sku'])
+    : undefined;
+}
+
+/**
+ * Why Listora ended a listing by itself after a sale: the same code as what sold, or else the
+ * same item. `null` when nothing kept says why (a listing ended before Listora kept it).
+ */
+export function removalReason(sku: SkuCheck | undefined): string | null {
+  if (sku === undefined) return null;
+  return sku.result === 'match' && sku.listed !== null
+    ? `It has the same code as what sold: ${sku.listed}.`
+    : 'It is a listing of the item that sold.';
+}
+
+/**
+ * One listing Listora ended, or tried to end, by itself after a sale, as the history of those
+ * names it: what became of it, on which shop.
+ */
+export function removalTitle(state: DelistResultState, marketplace: Marketplace): string {
+  const name = MARKETPLACE_NAMES[marketplace];
+  switch (state) {
+    case 'delisted':
+      return `Ended on ${name}`;
+    case 'user_confirmed':
+      return `You ended it on ${name}`;
+    case 'pending':
+    case 'verifying':
+      return `Ending it on ${name}`;
+    case 'needs_user_action':
+      return `Your turn: end it on ${name}`;
+    case 'failed':
+      return `Couldn't end it on ${name}`;
+    case 'canceled':
+      return `Not ended on ${name}`;
+    default:
+      return assertNever(state, 'delist result state');
+  }
+}
+
+/** Which garment it was, where it sold, and why its listing was ended. */
+export function removalDetail(removal: {
+  item: string;
+  soldOn: Marketplace;
+  reason: string | null;
+}): string {
+  const sold = `${removal.item} sold on ${MARKETPLACE_NAMES[removal.soldOn]}.`;
+  return removal.reason === null ? sold : `${sold} ${removal.reason}`;
+}
+
+export function removalOutcome(state: DelistResultState): ActivityOutcome {
+  switch (state) {
+    case 'delisted':
+    case 'user_confirmed':
+      return 'succeeded';
+    case 'pending':
+    case 'verifying':
+      return 'in_progress';
+    case 'needs_user_action':
+    case 'canceled':
+      return 'waiting';
+    case 'failed':
+      return 'failed';
+    default:
+      return assertNever(state, 'delist result state');
   }
 }
 

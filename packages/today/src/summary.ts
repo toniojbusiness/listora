@@ -67,7 +67,7 @@ export async function loadToday(
   const [ship, delist, unrecorded, connections, checks, drafts, sales, pickups] = await Promise.all(
     [
       shipFacts(executor, accountId),
-      delistCards(executor, accountId),
+      delistCards(executor, accountId, now),
       soldUnrecordedFacts(executor, accountId, now),
       connectionFacts(executor, accountId),
       saleCheckFacts(executor, accountId),
@@ -258,7 +258,11 @@ async function soldUnrecordedFacts(
  * Delist runs not completed yet, oldest first, from their computed per-marketplace truth (the
  * stored status only narrows the read; a run whose results are all done has no card).
  */
-async function delistCards(executor: DbExecutor, accountId: string): Promise<TodayCard[]> {
+async function delistCards(
+  executor: DbExecutor,
+  accountId: string,
+  now: Date,
+): Promise<TodayCard[]> {
   const open = await executor
     .selectFrom('delist_run')
     .select('id')
@@ -277,7 +281,7 @@ async function delistCards(executor: DbExecutor, accountId: string): Promise<Tod
   );
   return runs.flatMap((run) => {
     const item = items.get(run.itemId);
-    const card = item === undefined ? null : delistCard(run, item);
+    const card = item === undefined ? null : delistCard(run, item, now);
     return card === null ? [] : [card];
   });
 }

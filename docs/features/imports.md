@@ -14,28 +14,28 @@ listing on the marketplace. The import reads it there: the item arrives as that 
 that code, and an item whose listing has no code arrives as the seller's own. Nothing imported
 waits to be sorted by hand ([Client codes](#client-codes)).
 
-| Where                                                            | What                                                                   |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `packages/automation/src/<marketplace>/scripts.ts` (`listings`)  | One page of the seller's listings for sale, each with its details      |
-| `packages/automation/src/<marketplace>/pages/listing-details.ts` | What each marketplace's data says of a listing's photos and details    |
-| `packages/automation/src/imports/`                               | Reading the pages where the connection runs, keeping what each showed  |
-| `packages/automation/src/imports/reconcile.ts`                   | Checking the listings a complete read no longer shows                  |
-| `packages/automation/src/imports/photo-reads.ts`                 | Reading a listing's own page for the photos its list did not show      |
-| `packages/imports/src/photo-fill.ts`                             | Adding those photos to the item an import made from that listing       |
-| `packages/automation/src/categories.ts` (`importedCategory`)     | A marketplace category in Listora's canonical vocabulary               |
-| `packages/imports`                                               | Starting an import, settling each listing, the match, photos, answers  |
-| `packages/imports/src/client-code.ts`, `owner.ts`, `clients.ts`  | The client code a listing carries, and whose its item is               |
-| `packages/imports/src/match.ts`, `apply.ts`, `sold.ts`           | One garment, one item: the match, where an item stands, a sold listing |
-| `packages/imports/src/question-words.ts`, `summary.ts`           | The words under each item of a question, and the import's result       |
-| `packages/imports/src/sort-existing.ts`                          | The one sort of the items imported before client codes were read       |
-| `packages/imports/src/doubles.ts`, `double-pairs.ts`             | Second copies: the one look, the question, and the seller's answer     |
-| `apps/admin/src/import-doubles.ts`                               | Measuring whether imports made second items of one garment, in counts  |
-| `apps/admin/src/import-ties.ts`                                  | Measuring what ties an imported item to a listing held with no shop id |
-| `packages/imports/src/posts-not-up.ts`                           | The posts to a shop that did not go up, and the items a listing may be |
-| `apps/admin/src/import-posts.ts`                                 | Measuring what the tie of a post that did not go up would ask          |
-| `apps/api/src/imports/`                                          | The import endpoints                                                   |
-| `apps/worker/src/features/listing-imports.ts`                    | The worker's `listing_import_apply` job                                |
-| `ImportFeature` (iOS)                                            | Settings > Import your listings, and the questions screen              |
+| Where                                                                                            | What                                                                   |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| `packages/automation/src/<marketplace>/scripts.ts` (`listings`)                                  | One page of the seller's listings for sale, each with its details      |
+| `packages/automation/src/<marketplace>/pages/listing-details.ts`                                 | What each marketplace's data says of a listing's photos and details    |
+| `packages/automation/src/imports/`                                                               | Reading the pages where the connection runs, keeping what each showed  |
+| `packages/automation/src/imports/reconcile.ts`                                                   | Checking the listings a complete read no longer shows                  |
+| `packages/automation/src/imports/photo-reads.ts`                                                 | Reading a listing's own page for the photos its list did not show      |
+| `packages/imports/src/photo-fill.ts`                                                             | Adding those photos to the item an import made from that listing       |
+| `packages/automation/src/categories.ts` (`importedCategory`)                                     | A marketplace category in Listora's canonical vocabulary               |
+| `packages/imports`                                                                               | Starting an import, settling each listing, the match, photos, answers  |
+| `packages/db/src/listing-client-code.ts`, and `owner.ts`, `clients.ts` in `packages/imports/src` | The client code a listing carries, and whose its item is               |
+| `packages/imports/src/match.ts`, `apply.ts`, `sold.ts`                                           | One garment, one item: the match, where an item stands, a sold listing |
+| `packages/imports/src/question-words.ts`, `summary.ts`                                           | The words under each item of a question, and the import's result       |
+| `packages/imports/src/sort-existing.ts`                                                          | The one sort of the items imported before client codes were read       |
+| `packages/imports/src/doubles.ts`, `double-pairs.ts`                                             | Second copies: the one look, the question, and the seller's answer     |
+| `apps/admin/src/import-doubles.ts`                                                               | Measuring whether imports made second items of one garment, in counts  |
+| `apps/admin/src/import-ties.ts`                                                                  | Measuring what ties an imported item to a listing held with no shop id |
+| `packages/imports/src/posts-not-up.ts`                                                           | The posts to a shop that did not go up, and the items a listing may be |
+| `apps/admin/src/import-posts.ts`                                                                 | Measuring what the tie of a post that did not go up would ask          |
+| `apps/api/src/imports/`                                                                          | The import endpoints                                                   |
+| `apps/worker/src/features/listing-imports.ts`                                                    | The worker's `listing_import_apply` job                                |
+| `ImportFeature` (iOS)                                                                            | Settings > Import your listings, and the questions screen              |
 
 Imports are offered only from marketplaces whose imports passed live (Depop and Mercari today,
 [verified-features.md](verified-features.md)), and from Poshmark, by the owner's decision ahead
@@ -179,7 +179,7 @@ scripts end a client's listing with `SKU: JR044`.
 
 ### Reading the code
 
-`listingClientCode` (`client-code.ts`, pure) reads it from the columns the listing is stored
+`listingClientCode` (`listing-client-code.ts` in `@listora/db`, pure) reads it from the columns the listing is stored
 with: its title, its text, and the SKU its SKU line names. A code is the letters and number
 exactly as Listora stores them (2 to 4 letters; three digits, or four to six without a leading
 zero), in either letter case. It is never made to fit: `JR44` and `JR-044` are not codes here,

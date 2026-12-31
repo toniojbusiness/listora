@@ -1,11 +1,11 @@
 /**
- * Golden cases for the client code a listing carries (client-code.ts), both ways: every place a
+ * Golden cases for the client code a listing carries (listing-client-code.ts), both ways: every place a
  * seller writes a code, and the ordinary listing text that only looks like one. Every listing
  * here is invented.
  */
 import { describe, expect, it } from 'vitest';
 
-import { listingClientCode, type ListingText } from './client-code.ts';
+import { listingClientCode, type ListingText } from './listing-client-code.ts';
 
 function text(description: string | null, title: string | null = null, sku: string | null = null) {
   return { title, description, sku } satisfies ListingText;

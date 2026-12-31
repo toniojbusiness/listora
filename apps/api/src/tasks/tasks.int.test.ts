@@ -257,6 +257,64 @@ describe('the task inbox (real Postgres, real operation worker)', () => {
     expect(JSON.stringify(gone.body)).not.toMatch(/confirmed by/i);
   });
 
+  it('says why it asks before it ends a listing after a sale: what the two codes say', async () => {
+    const item = await readyItem();
+    const { id: listingId } = await api.db
+      .insertInto('marketplace_listing')
+      .values({
+        account_id: tenant.accountId,
+        item_id: item.id,
+        marketplace: 'depop',
+        external_listing_id: 'asked-1',
+        status: 'active',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const payload = { ask: 'end_still_for_sale', soldOn: 'poshmark', soldAt: null };
+    const { id: taskId } = await api.db
+      .insertInto('user_task')
+      .values({
+        account_id: tenant.accountId,
+        kind: 'delist_manually',
+        item_id: item.id,
+        listing_id: listingId,
+        urgency: 'high',
+        payload: jsonb(payload),
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    const wordsWith = async (sku: Record<string, string | null> | null) => {
+      await api.db
+        .updateTable('user_task')
+        .set({ payload: jsonb(sku === null ? payload : { ...payload, sku }) })
+        .where('id', '=', taskId)
+        .execute();
+      const { body } = await api.call('getTask', { token, params: { taskId } });
+      return body.instructions;
+    };
+    const why = (reason: string) =>
+      `This listing is still for sale on Depop. Listora has the same garment as sold on Poshmark. ${reason}If it is the same garment, tap Done: Listora ends the listing on Depop, and does nothing more if you ended it already. If it is another garment, tap Dismiss task: the listing stays for sale. Nothing changes until you tap.`;
+    // A task left before Listora compared codes, or for another reason, says nothing of them.
+    expect(await wordsWith(null)).toBe(why(''));
+    expect(await wordsWith({ result: 'missing', sold: 'JR044', listed: null })).toBe(
+      why('This listing shows no code, so Listora asks you first. '),
+    );
+    expect(await wordsWith({ result: 'missing', sold: null, listed: 'JR044' })).toBe(
+      why('The listing that sold shows no code, so Listora asks you first. '),
+    );
+    expect(await wordsWith({ result: 'different', sold: 'JR044', listed: 'JR045' })).toBe(
+      why(
+        'This listing has the code JR045 and the one that sold has JR044, so Listora asks you first. ',
+      ),
+    );
+    expect(await wordsWith({ result: 'duplicated', sold: 'JR044', listed: 'JR044' })).toBe(
+      why('Another of your items has the code JR044 too, so Listora asks you first. '),
+    );
+    expect(
+      await wordsWith({ result: 'duplicated', sold: 'JR044', listed: null, duplicate: 'JR044' }),
+    ).toBe(why('Another of your items has the code JR044 too, so Listora asks you first. '));
+  });
+
   it("refuses a pasted URL that is not a listing on the task's marketplace, and changes nothing", async () => {
     const { listing, task } = await listOnPoshmark();
     for (const externalUrl of [

@@ -13,6 +13,7 @@
 import { jsonb, type DbTransaction, type ListingStatus, type Marketplace } from '@listora/db';
 
 import { enqueueOperation } from './commands.ts';
+import { skuCheckOf, type SkuCheck } from './listing-sku.ts';
 import { readOnlyListing } from './read-only.ts';
 import type { OperationRow } from './transitions.ts';
 
@@ -29,17 +30,21 @@ export interface StillForSalePayload {
   soldOn: Marketplace | null;
   /** When it sold there (ISO 8601), when Listora knows it. */
   soldAt: string | null;
+  /** Why Listora asks instead of ending it: what the two SKUs say. Absent when that is not why. */
+  sku?: SkuCheck;
 }
 
 /** The task's payload when it is such an ask, else `undefined`. */
 export function stillForSaleOf(payload: unknown): StillForSalePayload | undefined {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return undefined;
-  const { ask, soldOn, soldAt } = payload as Record<string, unknown>;
+  const { ask, soldOn, soldAt, sku } = payload as Record<string, unknown>;
   if (ask !== END_STILL_FOR_SALE) return undefined;
+  const check = skuCheckOf(sku);
   return {
     ask,
     soldOn: typeof soldOn === 'string' ? (soldOn as Marketplace) : null,
     soldAt: typeof soldAt === 'string' ? soldAt : null,
+    ...(check === undefined ? {} : { sku: check }),
   };
 }
 
@@ -52,6 +57,8 @@ export interface StillForSaleAsk {
   saleId: string | null;
   soldOn: Marketplace | null;
   soldAt: Date | null;
+  /** After a sale: what the two SKUs say, when that is why she is asked. */
+  sku?: SkuCheck;
 }
 
 /**
@@ -95,6 +102,7 @@ export async function askToEndListing(
     ask: END_STILL_FOR_SALE,
     soldOn: ask.soldOn,
     soldAt: ask.soldAt?.toISOString() ?? null,
+    ...(ask.sku === undefined ? {} : { sku: ask.sku }),
   };
   const task = await trx
     .insertInto('user_task')

@@ -52,6 +52,8 @@ export type {
   ClientSalesFromRefusal,
   ClientSalesFromRequest,
 } from './client-sales-from.ts';
+export { listingClientCode, listingClientCodes } from './listing-client-code.ts';
+export type { ListingClientCode, ListingText } from './listing-client-code.ts';
 export { lockConnections } from './connection-locks.ts';
 export { createDatabase, createPool, inTransaction, parseSafeInteger } from './database.ts';
 export type { DatabaseOptions, DatabasePool, Db, DbExecutor, DbTransaction } from './database.ts';
