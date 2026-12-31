@@ -760,7 +760,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       // Asked, and nothing else: every row she has is the row it was.
       expect(await everything()).toEqual(before);
       expect(await words('coat')).toBe(
-        'They look the same, but this item has TW203 and the Depop listing you marked as sold JR203. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
+        'They look alike, but this item has TW203 and the Depop listing you marked as sold JR203. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
       );
       await answers('coat', { answer: 'same_item', itemId: bought });
       await finishes(started.id);

@@ -554,6 +554,51 @@ describe('listings marked as sold by hand (processes, the fake Depop and Poshmar
     expect(depop.product(d.blouse)?.status).toBe('MARKED_AS_SOLD');
   }, 300_000);
 
+  it('picks up a listing she marked as sold later, that Listora never held, at a sync a day after, and leaves every item she has as it is', async () => {
+    const seller = await newSeller('invented_marked_later');
+    herDepop(seller.name);
+    await link(seller, 'depop');
+    await sync(seller, 'depop');
+    const before = await items(seller);
+
+    // Listed and marked as sold between two syncs: no page of a sync ever showed it.
+    const hat = depop.seed({
+      seller: seller.name,
+      description: 'Straw hat\nWide brim.\n\nJR009',
+      priceCents: 1900,
+      photos: ['h.jpg'],
+    });
+    const markedAt = new Date(Math.floor(Date.now() / 1000) * 1000);
+    depop.markAsSold(hat, markedAt);
+    const from = depop.requests.length;
+    await sync(seller, 'depop');
+    // Within a day of the last look nothing asks her sold list for it.
+    expect((await items(seller)).map((item) => item.title)).not.toContain('Straw hat');
+
+    await db
+      .updateTable('sale_check_schedule')
+      .set({ sold_elsewhere_read_at: new Date(Date.now() - 2 * DAY) })
+      .where('account_id', '=', seller.accountId)
+      .execute();
+    await sync(seller, 'depop');
+    const after = await items(seller);
+    expect(after.filter((item) => item.title !== 'Straw hat')).toEqual(before);
+    expect(after.find((item) => item.title === 'Straw hat')).toMatchObject({
+      status: 'sold',
+      client: 'JR',
+      client_code: 'JR009',
+      list_price_cents: 1900,
+    });
+    expect((await listings(seller)).find((listing) => listing.title === 'Straw hat')).toMatchObject(
+      { status: 'sold', price_cents: 1900, ended_at: markedAt },
+    );
+    // No sale is made up, nothing on Depop changed, and the next sync adds nothing.
+    expect((await sales(seller)).map((sale) => sale.title)).toEqual(['Wool scarf']);
+    expect(writes(depop.requests, from)).toEqual([]);
+    await sync(seller, 'depop');
+    expect(await items(seller)).toEqual(after);
+  }, 240_000);
+
   it('makes one item of a garment marked as sold on Depop and sold on Poshmark, with the Poshmark sale as its price, fees, and day, whichever shop is read first', async () => {
     // Poshmark first: the blouse's sale is in Listora when Depop's marked listing arrives.
     const first = await newSeller('invented_closet_first');

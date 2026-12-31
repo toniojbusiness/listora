@@ -203,7 +203,7 @@ export function doubleWhy(facts: DoubleFacts): string {
         facts.bought === true
           ? `this sold ${name} listing`
           : `the ${name} listing you marked as sold`;
-      return `They look the same, but this item has ${item} and ${which} ${listing}. Tap it if they are one garment, and Listora counts the sale once. ${stays}`;
+      return `They look alike, but this item has ${item} and ${which} ${listing}. Tap it if they are one garment, and Listora counts the sale once. ${stays}`;
     }
     return facts.standing === 'sold'
       ? `${marked} This item sold too. Tap it if they are one garment, and Listora counts the sale once. ${stays}`

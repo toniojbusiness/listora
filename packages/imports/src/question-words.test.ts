@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { IMPORT_MARKETPLACES } from './start.ts';
 import {
+  answerReviewWhy,
   candidateWhy,
   doubleWhy,
   WHY_MAX_LENGTH,
@@ -223,6 +224,43 @@ describe('what a question about a second copy says under the item she had first'
     expect(doubleWhy({ ...double, marketplace: 'depop', soldListing: true })).toBe(
       'The title and a photo are close. You marked this Depop listing as sold. Tap it if they are one garment. Listora makes them one item and asks you where it sold.',
     );
+  });
+
+  it('says of two sold items why she is asked: two codes, a buyer there, and that a sale she entered stays, all within what the contract takes', () => {
+    const sold = { ...double, soldListing: true, standing: 'sold' } as const;
+    expect(doubleWhy({ ...sold, bought: true })).toBe(
+      'The title and a photo are close. This Poshmark listing sold. This item sold too. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
+    );
+    expect(doubleWhy({ ...sold, bought: true, saleEntered: true })).toMatch(
+      /counts the sale once\. The sale you entered stays as it is\.$/,
+    );
+    // The longest codes, shop, and reason there are.
+    const otherCode = { item: 'ABCD123456', listing: 'WXYZ654321' };
+    expect(doubleWhy({ ...sold, otherCode })).toBe(
+      'They look alike, but this item has ABCD123456 and the Poshmark listing you marked as sold WXYZ654321. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
+    );
+    for (const reason of ['photo_and_title', 'photo', 'title', 'near'] as const) {
+      for (const bought of [false, true]) {
+        for (const saleEntered of [false, true]) {
+          for (const codes of [{}, { otherCode }]) {
+            const why = doubleWhy({ ...sold, reason, bought, saleEntered, ...codes });
+            expect(why.length, why).toBeLessThanOrEqual(WHY_MAX_LENGTH);
+          }
+        }
+      }
+    }
+  });
+
+  it('asks once more about an answer about a listing alone, with what yes and no do', () => {
+    for (const marketplace of IMPORT_MARKETPLACES) {
+      for (const soldListing of [false, true]) {
+        const why = answerReviewWhy({ marketplace, soldListing });
+        expect(why.length, why).toBeLessThanOrEqual(WHY_MAX_LENGTH);
+        expect(why).toContain(
+          soldListing ? 'it becomes a sold item of its own' : 'it becomes an item of its own',
+        );
+      }
+    }
   });
 
   it('says to keep them apart when the item has a listing there of its own', () => {
