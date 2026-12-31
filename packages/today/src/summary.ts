@@ -405,7 +405,11 @@ async function todayOrders(
     loadFulfillments(executor, accountId, saleIds, now),
     executor
       .selectFrom('sale_item')
-      .select((eb) => ['sale_id', 'currency', eb.fn.sum<number>('sale_price_cents').as('cents')])
+      .select((eb) => [
+        'sale_id',
+        'currency',
+        eb.fn.sum<number | string>('sale_price_cents').as('cents'),
+      ])
       .where('account_id', '=', accountId)
       .where('sale_id', 'in', saleIds)
       .groupBy(['sale_id', 'currency'])

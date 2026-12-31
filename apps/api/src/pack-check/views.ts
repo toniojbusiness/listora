@@ -162,12 +162,9 @@ function displayOrderNumber(externalOrderId: string): string {
 /** The label the marketplace shows now differs from the one the package got. */
 function labelMismatch(order: PackOrderRecord): boolean {
   const { pack, label } = order;
-  if (pack === null || pack.trackingNumber === null) return false;
-  if (label?.source !== 'marketplace') return false;
-  return (
-    !pack.trackingNumber.endsWith(label.trackingNumber) &&
-    !label.trackingNumber.endsWith(pack.trackingNumber)
-  );
+  const packed = pack?.trackingNumber ?? null;
+  if (packed === null || label?.source !== 'marketplace') return false;
+  return !packed.endsWith(label.trackingNumber) && !label.trackingNumber.endsWith(packed);
 }
 
 /** The order's label in words: what Listora has, or where its read stands. */

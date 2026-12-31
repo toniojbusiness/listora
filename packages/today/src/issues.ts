@@ -92,7 +92,10 @@ function issueDetail(result: DelistResult, soldOn: string, shop: string): string
       return `It sold on ${soldOn}. Listora can't end its ${shop} listing for you, so end it there before it sells twice.`;
     case 'canceled':
       return `It sold on ${soldOn}, and Listora stopped before it ended the ${shop} listing. Check it in the ${shop} app.`;
-    default:
+    case 'pending':
+    case 'verifying':
+    case 'delisted':
+    case 'user_confirmed':
       return `It sold on ${soldOn}. Listora is still ending its ${shop} listing.`;
   }
 }

@@ -111,13 +111,13 @@ export async function loadFulfillments(
       isPackOrder().as('to_pack'),
       eb
         .selectFrom('sale_item')
-        .select(({ fn }) => fn.countAll<number>().as('count'))
+        .select(({ fn }) => fn.countAll<number | string>().as('count'))
         .whereRef('sale_item.account_id', '=', 'sale.account_id')
         .whereRef('sale_item.sale_id', '=', 'sale.id')
         .as('items'),
       eb
         .selectFrom('sale_item_pull as pull')
-        .select(({ fn }) => fn.countAll<number>().as('count'))
+        .select(({ fn }) => fn.countAll<number | string>().as('count'))
         .whereRef('pull.account_id', '=', 'sale.account_id')
         .whereRef('pull.sale_id', '=', 'sale.id')
         .where('pull.put_back_at', 'is', null)

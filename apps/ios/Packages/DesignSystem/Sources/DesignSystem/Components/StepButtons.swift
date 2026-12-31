@@ -1,8 +1,9 @@
 import SwiftUI
 
 /// The buttons that move one thing through its steps, side by side and each as wide as its words:
-/// the next step filled, the others beside it, and an undo as text. They stack at accessibility
-/// sizes. While one runs it shows a spinner and none can be tapped.
+/// the next step filled, the others beside it, and an undo as text. They wrap where they do not fit
+/// on one line; `axis: .vertical` stacks them, all as wide as the widest, at the end of a row whose
+/// words need the room. While one runs it shows a spinner and none can be tapped.
 public struct StepButtons<Step: Hashable>: View {
     public struct Item {
         let step: Step
@@ -22,6 +23,7 @@ public struct StepButtons<Step: Hashable>: View {
     }
 
     private let items: [Item]
+    private let axis: Axis
     private let running: Step?
     private let isEnabled: Bool
     private let take: @MainActor (Step) -> Void
@@ -29,27 +31,41 @@ public struct StepButtons<Step: Hashable>: View {
     /// `running` is the step being taken now, if any.
     public init(
         _ items: [Item],
+        axis: Axis = .horizontal,
         running: Step? = nil,
         isEnabled: Bool = true,
         take: @escaping @MainActor (Step) -> Void,
     ) {
         self.items = items
+        self.axis = axis
         self.running = running
         self.isEnabled = isEnabled
         self.take = take
     }
 
     public var body: some View {
-        FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xs) {
-            ForEach(items, id: \.step) { item in
-                Button(item.title) { take(item.step) }
-                    .buttonStyle(.listora(kind(of: item), size: .compact))
-                    .loading(running == item.step)
-                    .accessibilityLabel(item.label)
-                    .accessibilityIdentifier(item.identifier)
+        Group {
+            if axis == .vertical {
+                VStack(spacing: Spacing.xs) { buttons }
+                    .fixedSize(horizontal: true, vertical: false)
+            } else {
+                FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xs) { buttons }
             }
         }
         .disabled(!isEnabled || running != nil)
+    }
+
+    private var buttons: some View {
+        ForEach(items, id: \.step) { item in
+            Button { take(item.step) } label: {
+                Text(item.title)
+                    .frame(maxWidth: axis == .vertical ? .infinity : nil)
+            }
+            .buttonStyle(.listora(kind(of: item), size: .compact))
+            .loading(running == item.step)
+            .accessibilityLabel(item.label)
+            .accessibilityIdentifier(item.identifier)
+        }
     }
 
     private func kind(of item: Item) -> ListoraButtonStyle.Kind {

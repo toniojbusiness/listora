@@ -108,6 +108,14 @@ describe('the sales feed (real Postgres)', () => {
       soldAt: '2026-10-24T18:00:00.000Z',
       salePrice: { amountCents: 4500, currency: 'USD' },
       netProceeds: { amountCents: 4500 + 599 - 652, currency: 'USD' },
+      fulfillment: {
+        stage: 'to_pack',
+        statusDisplay: { tone: 'neutral', label: 'To pack' },
+        canPack: true,
+        canShip: true,
+        canUndoPack: false,
+        canUndoShip: false,
+      },
     });
     const run = item.body.delistRun;
     expect(run).toMatchObject({

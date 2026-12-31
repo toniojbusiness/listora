@@ -96,8 +96,8 @@ recorded sale on (`shop-removal.int.test.ts`, "changes nothing she has when it l
 ## The history of removals
 
 `listRemovalActivity` (`GET /v1/activity/removals`, `loadRemovals` in `@listora/activity`) lists
-every listing Listora ended, or tried to end, by itself after a sale, newest first, as activity
-entries: "Ended on Depop", with "Denim jacket sold on eBay. It has the same code as what sold:
+every listing Listora ended, or tried to end, by itself after a sale, newest first (Sales > Ended
+after a sale, in the app and on the website), as activity entries: "Ended on Depop", with "Denim jacket sold on eBay. It has the same code as what sold:
 JR044." and when the shop confirmed it. A listing ended for how the two joined says "It is a
 listing of the item that sold." One that failed or waits for her is there too and says so. The
 item's own Activity, which the installed app shows, gives the same reason on the step that

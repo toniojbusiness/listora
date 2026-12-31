@@ -185,6 +185,45 @@ describe('packing and shipping with one tap (real Postgres)', () => {
     }
   });
 
+  it('shows an order packed with one tap as packed in Pack check, off the pull list, and claims no label for it', async () => {
+    const tee = await sold('Cotton tee');
+    const dress = await sold('Summer dress');
+    await api.call('replacePackCheckSettings', { token, body: { enabled: true } });
+    const label = '9400111899223197428490';
+    await api.db
+      .insertInto('sale_label')
+      .values({
+        account_id: tenant.accountId,
+        sale_id: tee.saleId,
+        tracking_number: label,
+        carrier: 'usps',
+        source: 'marketplace',
+      })
+      .execute();
+    await api.call('markSalePacked', { token, params: { saleId: tee.saleId } });
+    const order = await api.call('getPackOrder', { token, params: { saleId: tee.saleId } });
+    expect(order.body).toMatchObject({
+      packStatus: { tone: 'success', label: 'Packed just now' },
+      pack: { matchedBy: 'hand', trackingNumber: '', labelMismatch: false },
+    });
+    const pulls = await api.call('listPullItems', { token });
+    const toPull = pulls.body.bins.flatMap((bin) => bin.items.map((row) => row.item.itemId));
+    expect(toPull).not.toContain(tee.itemId);
+    expect(toPull).toContain(dress.itemId);
+    // Its label, scanned on the other package, is still a stop.
+    const scan = await api.call('checkPackScan', {
+      token,
+      query: { saleId: dress.saleId, label },
+    });
+    expect(scan.body).toMatchObject({ verdict: 'wrong_order', canPack: false });
+    // A second device's tap changes nothing, and Pack check's own Unpack undoes it too.
+    const again = await api.call('markSalePacked', { token, params: { saleId: tee.saleId } });
+    expect(again.status).toBe(200);
+    const unpacked = await api.call('unpackOrder', { token, params: { saleId: tee.saleId } });
+    expect(unpacked.body).not.toHaveProperty('pack');
+    await api.call('replacePackCheckSettings', { token, body: { enabled: false } });
+  });
+
   it('keeps a listing Listora could not end in Marketplace Issues, apart from the order, until it is ended', async () => {
     const order = await sold('Linen shirt');
     const failed = await api.db

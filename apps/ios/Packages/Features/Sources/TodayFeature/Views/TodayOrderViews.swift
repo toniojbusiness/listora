@@ -86,7 +86,7 @@ private struct TodayOrderList: View {
 }
 
 /// The photo, what it is and where to find it, where it sold, where it stands, and its buttons:
-/// at the row's end where there is room, under its words on a narrow screen.
+/// stacked at the row's end where there is room, under its words on a narrow screen.
 private struct TodayOrderRow: View {
     let order: TodayOrderContent
     let running: OrderStep?
@@ -105,7 +105,7 @@ private struct TodayOrderRow: View {
                 .buttonStyle(.plain)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("today.order.\(order.saleID)")
-            buttons.fixedSize(horizontal: isWide, vertical: false)
+            buttons(isWide ? .vertical : .horizontal)
         }
         .accessibilityElement(children: .contain)
     }
@@ -147,7 +147,7 @@ private struct TodayOrderRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var buttons: some View {
+    private func buttons(_ axis: Axis) -> some View {
         StepButtons(
             order.steps.map { step in
                 .init(
@@ -158,6 +158,7 @@ private struct TodayOrderRow: View {
                     identifier: "today.order.\(order.saleID).\(step.rawValue)",
                 )
             },
+            axis: axis,
             running: running,
             take: take,
         )

@@ -46,6 +46,11 @@ Nothing changes on Poshmark."
 | The thing itself, as against its entry in Listora    | garment                                                                             |                                                           |
 | A person whose things she sells for them             | client                                                                              | consignor                                                 |
 
+The sections and buttons of a sold order have the names the seller gave them (2026-12-31): To Pack,
+To Ship, Completed, Marketplace Issues, Pack, Already Shipped, Retry
+([today.md](today.md#sold-items)). They are built into the app and the website; the server's own
+sentences keep to the words above.
+
 ## The app's own names
 
 A message that tells her where to tap uses the name she sees in the app, capital letter and
