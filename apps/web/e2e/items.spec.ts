@@ -67,6 +67,9 @@ async function watch(page: Page): Promise<string[]> {
   const problems: string[] = [];
   const webkit = page.context().browser()?.browserType().name() === 'webkit';
   page.on('pageerror', (error) => {
+    // WebKit alone calls a read that a reload or a new address cut short a refusal. A real one is
+    // reported by the other browsers too.
+    if (webkit && error.message.endsWith('due to access control checks.')) return;
     problems.push(`error: ${error.message}`);
   });
   await page.exposeFunction('reportPolicyViolation', (what: string) => {
