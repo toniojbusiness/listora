@@ -331,9 +331,11 @@ under the rule of every shop ([shop-removal.md](shop-removal.md)):
 - Fees: Vinted charges sellers nothing, and its fee table is unverified until a real sale
   confirms it ([pricing.md](pricing.md)).
 
-**Switching it back off.** Revert the change that turned them on (the pull request's Revert
-button), or by hand: empty `VERIFIED_FEATURES.vinted` so it reads `vinted: {},` and put
-`'vinted'` back in `LINKING_NOT_VERIFIED`, with the tests that changed with them. Deploy. From
+**Switching it back off.** Two lines: empty `VERIFIED_FEATURES.vinted` so it reads `vinted: {},`
+and put `'vinted'` back in `LINKING_NOT_VERIFIED`, with the tests that changed with them. Not the
+pull request's Revert button: it would also remove the migration
+`20270101003500_connection_reads_asked`, and the next deploy stops on an applied migration whose
+file is gone. Deploy. From
 that deploy no Vinted read is queued, one still waiting is dropped unrun, Vinted leaves Sync,
 Import listings, and Today's cards, and Link accounts no longer lists it for an account that
 has not linked it. No seller is told anything. An account that linked it keeps its row, so it
