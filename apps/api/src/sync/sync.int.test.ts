@@ -27,6 +27,13 @@ describe('sync (real Postgres)', () => {
     await api.close();
   });
 
+  const TWO_DAYS_AGO = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+
+  const statusOf = async (token: string, marketplace: Marketplace) =>
+    (await api.call('getSyncStatus', { token })).body.data.find(
+      (row) => row.marketplace === marketplace,
+    );
+
   /** A signed-in seller with the connections given. */
   async function seller(
     connections: { marketplace: Marketplace; runsOn: 'phone' | 'cloud'; readOnly?: boolean }[],
@@ -47,6 +54,8 @@ describe('sync (real Postgres)', () => {
           token_ciphertext: Buffer.from('sealed'),
           runs_on: connection.runsOn,
           read_only: connection.readOnly ?? false,
+          // Linked by signing in, which asks for its reads.
+          reads_asked_at: new Date(),
         })
         .returning('id')
         .executeTakeFirstOrThrow();
@@ -65,6 +74,101 @@ describe('sync (real Postgres)', () => {
       ).map((row) => `${row.marketplace}:${row.purpose}`);
     return { token, accountId, ids, phoneWork };
   }
+
+  describe('a Vinted connection from before its reads went on for sellers', () => {
+    /** Linked while Vinted was hidden, so nobody recorded that the seller asked for its reads. */
+    async function before() {
+      const shop = await seller([{ marketplace: 'vinted', runsOn: 'phone' }]);
+      const connectionId = shop.ids.vinted ?? '';
+      await api.db
+        .updateTable('marketplace_connection')
+        .set({ reads_asked_at: null })
+        .where('id', '=', connectionId)
+        .execute();
+      await api.db
+        .insertInto('sale_check_schedule')
+        .values({
+          account_id: shop.accountId,
+          connection_id: connectionId,
+          marketplace: 'vinted',
+          next_check_at: TWO_DAYS_AGO,
+          next_reason: 'linked',
+        })
+        .execute();
+      // As every seller's server runs.
+      useMarketplaceFeatures('verified');
+      onTestFinished(() => {
+        useMarketplaceFeatures('all');
+      });
+      const imports = () =>
+        api.db
+          .selectFrom('listing_import')
+          .select(['id', 'status'])
+          .where('connection_id', '=', connectionId)
+          .execute();
+      const choice = async () =>
+        (await api.call('listListingImports', { token: shop.token })).body.marketplaces.find(
+          (entry) => entry.marketplace === 'vinted',
+        );
+      const start = () =>
+        api.call('startListingImport', { token: shop.token, body: { marketplace: 'vinted' } });
+      return { ...shop, connectionId, imports, choice, start };
+    }
+    const waits = [
+      {
+        marketplace: 'vinted',
+        state: 'not_synced',
+        statusText:
+          'Not read yet. Open Import your listings and start the Vinted import when you want it in Listora.',
+        readOnly: false,
+      },
+    ];
+
+    it('starts no import and no sale check by itself, however often the app syncs, and says how to start', async () => {
+      const shop = await before();
+      for (let opened = 0; opened < 3; opened += 1) {
+        const synced = await api.call('requestSync', { token: shop.token });
+        expect(synced.body.data).toEqual(waits);
+      }
+      expect((await api.call('getSyncStatus', { token: shop.token })).body.data).toEqual(waits);
+      expect(await shop.phoneWork()).toEqual([]);
+      expect(await shop.imports()).toEqual([]);
+    });
+
+    it('is read from the moment she taps to import on, like any shop', async () => {
+      const shop = await before();
+      expect(await shop.choice()).toEqual({ marketplace: 'vinted', canStart: true });
+      expect((await shop.start()).status).toBe(202);
+      expect(await shop.phoneWork()).toEqual(['vinted:listing_import']);
+      expect(await statusOf(shop.token, 'vinted')).toMatchObject({ state: 'syncing' });
+      await api.call('requestSync', { token: shop.token });
+      expect(await shop.phoneWork()).toEqual(['vinted:listing_import', 'vinted:sale_check']);
+      expect(await shop.imports()).toHaveLength(1);
+      // A second tap is the one import, as ever.
+      expect((await shop.start()).status).toBe(409);
+    });
+
+    it('goes on with an import whose page was dropped while Vinted was hidden, only on her tap', async () => {
+      const shop = await before();
+      const { id } = await api.db
+        .insertInto('listing_import')
+        .values({
+          account_id: shop.accountId,
+          connection_id: shop.connectionId,
+          marketplace: 'vinted',
+          host: 'phone',
+        })
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await api.call('requestSync', { token: shop.token });
+      expect(await shop.phoneWork()).toEqual([]);
+      expect(await shop.choice()).toEqual({ marketplace: 'vinted', canStart: true });
+      expect(await shop.start()).toMatchObject({ status: 202, body: { id } });
+      expect(await shop.phoneWork()).toEqual(['vinted:listing_import']);
+      expect(await shop.imports()).toEqual([{ id, status: 'reading' }]);
+      expect(await shop.choice()).toMatchObject({ canStart: false });
+    });
+  });
 
   it('asks for read-only checks of every linked marketplace, where each runs, and says what it is doing', async () => {
     const { token, accountId, ids, phoneWork } = await seller([
@@ -353,8 +457,6 @@ describe('sync (real Postgres)', () => {
   });
 
   describe('what a sync could not read', () => {
-    const TWO_DAYS_AGO = new Date(Date.now() - 2 * 24 * 60 * 60_000);
-
     /** A finished sale check of the connection, the newest so far. */
     async function saleCheck(
       shop: { accountId: string; ids: Partial<Record<Marketplace, string>> },
@@ -377,11 +479,6 @@ describe('sync (real Postgres)', () => {
         })
         .execute();
     }
-
-    const statusOf = async (token: string, marketplace: Marketplace) =>
-      (await api.call('getSyncStatus', { token })).body.data.find(
-        (row) => row.marketplace === marketplace,
-      );
 
     it("names what the seller can fix about a sale check, and nothing of a fault that is Listora's own", async () => {
       const shop = await seller([{ marketplace: 'depop', runsOn: 'phone' }]);
@@ -607,7 +704,8 @@ describe('sync (real Postgres)', () => {
         {
           marketplace: 'vinted',
           state: 'failed',
-          statusText: "Needs linking again, so its sales aren't being checked. Link Vinted again.",
+          statusText:
+            "It has to be linked again, so your sales there aren't being checked. Link Vinted again in Link accounts.",
           readOnly: false,
         },
       ];

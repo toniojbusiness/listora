@@ -430,6 +430,59 @@ describe('a listing leaves its shop only for a recorded sale or her own tap (rea
       },
     );
 
+    it('goes by the same rule after a sale found on Vinted, and for a Vinted listing after a sale elsewhere', async () => {
+      const vinted = await harness.connection('vinted', 'automation');
+      /** An item on Depop and Vinted, joined on her answer, whose listings show these codes. */
+      const pair = async (onDepop: string, onVinted: string) => {
+        const item = await harness.item('Linen dress');
+        const listed = {
+          item,
+          depop: await harness.listing(item.id, 'depop', { connectionId: depop }),
+          vinted: await harness.listing(item.id, 'vinted', { connectionId: vinted }),
+        };
+        await joined(listed.vinted, 'seller');
+        await shows(listed.depop, { external_sku: onDepop });
+        // Vinted has no field for a code: it is on a line of the listing's text.
+        await shows(listed.vinted, { description: `Worn once.\n\n${onVinted}` });
+        return listed;
+      };
+      const sellsOn = async (
+        marketplace: 'depop' | 'vinted',
+        listed: Awaited<ReturnType<typeof pair>>,
+      ) => {
+        const items = [{ itemId: listed.item.id, listingId: listed[marketplace] }];
+        const [start] = await startAutoDelist(
+          harness.db,
+          {
+            accountId: harness.accountId,
+            saleId: await harness.sale(marketplace, items),
+            marketplace,
+            detectionSource: 'poll',
+            soldAt: new Date(),
+            items,
+          },
+          { adapters: harness.adapters },
+        );
+        return start;
+      };
+
+      const same = await pair('JR070', 'JR070');
+      expect(await sellsOn('vinted', same)).toMatchObject({ delists: 1, asked: 0 });
+      expect(await operations(same.depop)).toMatchObject([{ origin: 'auto_delist' }]);
+
+      const differs = await pair('JR071', 'JR072');
+      expect(await sellsOn('vinted', differs)).toMatchObject({ delists: 0, asked: 1 });
+      expect(await operations(differs.depop)).toEqual([]);
+      expect(await askedAbout(differs.depop)).toEqual([
+        { result: 'different', sold: 'JR072', listed: 'JR071' },
+      ]);
+
+      const elsewhere = await pair('JR073', 'JR073');
+      expect(await sellsOn('depop', elsewhere)).toMatchObject({ delists: 1, asked: 0 });
+      expect(await operations(elsewhere.vinted)).toMatchObject([{ origin: 'auto_delist' }]);
+      expect(refused).toEqual([]);
+    });
+
     it("goes by the item's own code when the sale names no listing: her own Mark as sold", async () => {
       const listed = await unsurePair();
       await shows(listed.depop, { external_sku: listed.item.sku });

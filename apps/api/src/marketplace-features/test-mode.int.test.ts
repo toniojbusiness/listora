@@ -86,6 +86,7 @@ describe('Test mode (real Postgres, verified features)', () => {
           token_ciphertext: Buffer.from('sealed'),
           runs_on: 'phone',
           read_only: readOnly,
+          reads_asked_at: new Date(),
         })
         .returning('id')
         .executeTakeFirstOrThrow());

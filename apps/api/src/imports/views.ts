@@ -19,7 +19,7 @@ import {
   type ListingImportRow,
   type MatchReason,
 } from '@listora/imports';
-import { loadFeatureGate, MARKETPLACE_NAMES } from '@listora/marketplaces';
+import { loadFeatureGate, MARKETPLACE_NAMES, readsWaitForSeller } from '@listora/marketplaces';
 import { parsePhotoDerivatives } from '@listora/photos';
 import type { Selectable } from 'kysely';
 
@@ -75,7 +75,7 @@ export async function importMarketplaces(
   if (marketplaces.length === 0) return [];
   const connections = await db
     .selectFrom('marketplace_connection')
-    .select(['marketplace', 'mode', 'status'])
+    .select(['marketplace', 'mode', 'status', 'reads_asked_at'])
     .where('account_id', '=', tenant.accountId)
     .where('marketplace', 'in', marketplaces)
     .execute();
@@ -95,7 +95,11 @@ export async function importMarketplaces(
     const linked =
       connection?.mode === 'automation' &&
       (connection.status === 'connected' || connection.status === 'degraded');
-    const running = newest !== undefined && newest.status !== 'finished';
+    const unfinished = newest !== undefined && newest.status !== 'finished';
+    // Where the reads wait for the seller to ask, nothing reads: an import that stopped there
+    // is not under way, and her tap goes on with it.
+    const waits = connection !== undefined && readsWaitForSeller(connection);
+    const running = unfinished && !waits;
     const unavailableReason = !linked
       ? `Link ${name} first, in Link accounts, so Listora can read your listings.`
       : running
@@ -105,7 +109,7 @@ export async function importMarketplaces(
       marketplace,
       canStart: unavailableReason === null,
       ...(unavailableReason === null ? {} : { unavailableReason }),
-      ...(newest === undefined ? {} : { latest: importView(newest) }),
+      ...(newest === undefined || (unfinished && waits) ? {} : { latest: importView(newest) }),
     };
   });
 }

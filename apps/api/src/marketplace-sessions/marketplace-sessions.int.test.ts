@@ -240,6 +240,42 @@ describe('marketplace sessions (real Postgres)', () => {
         { marketplace: 'vinted', purpose: 'session_check' },
       ]);
     });
+
+    it('reads nothing of a connection from before the switch when its session is checked again, and reads it once she links it again', async () => {
+      const email = 'before.the.switch@example.com';
+      const seller = await api.signIn(email);
+      const { accountId } = await api.tenantOf(email);
+      await link('vinted', { cookies: [vinted] }, { as: seller });
+      const work = async () =>
+        (
+          await api.db
+            .selectFrom('phone_work')
+            .select('purpose')
+            .where('account_id', '=', accountId)
+            .orderBy('purpose')
+            .execute()
+        ).map((row) => row.purpose);
+      // As one linked while Vinted was hidden stands: nothing read, nobody asked.
+      await api.db.deleteFrom('phone_work').where('account_id', '=', accountId).execute();
+      await api.db.deleteFrom('listing_import').where('account_id', '=', accountId).execute();
+      await api.db.deleteFrom('session_check').where('account_id', '=', accountId).execute();
+      await api.db
+        .updateTable('marketplace_connection')
+        .set({ reads_asked_at: null })
+        .where('account_id', '=', accountId)
+        .execute();
+
+      const checked = await api.call('requestConnectionCheck', {
+        token: seller,
+        params: { marketplace: 'vinted' },
+      });
+      expect(checked.status).toBe(202);
+      expect(await work()).toEqual(['session_check']);
+
+      expect((await link('vinted', { cookies: [vinted] }, { as: seller })).status).toBe(201);
+      expect((await connectionOf(email, 'vinted'))?.reads_asked_at).toBeInstanceOf(Date);
+      expect(await work()).toEqual(['listing_import', 'sale_check', 'session_check']);
+    });
   });
 
   it('links eBay by signing in until its API is connected, which then takes over', async () => {

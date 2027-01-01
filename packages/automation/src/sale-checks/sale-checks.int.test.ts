@@ -803,6 +803,64 @@ describe('sale checks (real Postgres, headless Chromium)', () => {
     expect(work).toEqual([]);
   });
 
+  it('never checks, calls overdue, or pushes about a Vinted connection from before its reads went on, until the seller asks', async () => {
+    const { id: connectionId } = await database.db
+      .insertInto('marketplace_connection')
+      .values({
+        account_id: accountId,
+        marketplace: 'vinted',
+        mode: 'automation',
+        status: 'connected',
+        token_ciphertext: Buffer.from('sealed'),
+        runs_on: 'phone',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    await database.db
+      .insertInto('sale_check_schedule')
+      .values({
+        account_id: accountId,
+        connection_id: connectionId,
+        marketplace: 'vinted',
+        next_check_at: new Date(Date.now() - 40 * 24 * HOUR),
+        next_reason: 'linked',
+      })
+      .execute();
+    const health = { db: database.db, settings: SETTINGS, logger: silentLogger };
+    const work = () =>
+      database.db
+        .selectFrom('phone_work')
+        .select('purpose')
+        .where('account_id', '=', accountId)
+        .execute();
+    useMarketplaceFeatures('verified');
+    try {
+      await requestSaleCheck(database.db, { accountId, marketplace: 'vinted' });
+      expect(await work()).toEqual([]);
+      await database.db
+        .updateTable('sale_check_schedule')
+        .set({ next_check_at: new Date(Date.now() - 7 * HOUR) })
+        .where('connection_id', '=', connectionId)
+        .execute();
+      expect(await runSaleCheckHealth(health)).toMatchObject({ alerted: 0 });
+      expect((await schedule(connectionId)).health).toBe('healthy');
+      expect(await pushes()).toEqual([]);
+
+      // Once she asked, it is checked, and late, like any shop's.
+      await database.db
+        .updateTable('marketplace_connection')
+        .set({ reads_asked_at: new Date() })
+        .where('id', '=', connectionId)
+        .execute();
+      expect(await runSaleCheckHealth(health)).toMatchObject({ alerted: 1 });
+      await requestSaleCheck(database.db, { accountId, marketplace: 'vinted' });
+      expect(await work()).toEqual([{ purpose: 'sale_check' }]);
+    } finally {
+      useMarketplaceFeatures('all');
+    }
+    await clearJobs();
+  });
+
   it('reads the sold history read-only: records every sold order and hands none over', async () => {
     const { connectionId } = await link();
     // A sold listing Listora knows: a sale check would record its sale and start its delist.

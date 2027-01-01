@@ -264,6 +264,33 @@ Today and the sync line name it like any shop. Every read waits at least 30 seco
 each page read, and a check she did not complete stops Vinted until she links it again
 ([vinted.md](vinted.md#the-rules-of-a-sellers-reads)).
 
+### A connection from before the switch
+
+Vinted could be linked in Test mode before this. Landing the switch must not change what such a
+seller has, and a first import brings in items and questions on a day nobody asked for them. So
+nothing of a Vinted connection is read by itself until the seller asks for it: no import, no
+sale check (the first one reads the sales history), no offers, no "Open Listora" push about
+late checks, and no card on Today.
+
+- **What counts as asking.** Linking Vinted, again or for the first time, and tapping to import
+  its listings in Import your listings. Either sets `marketplace_connection.reads_asked_at`,
+  and from then on it is read like any shop. Checking the connection again is not asking.
+- **Where it holds.** `readsWaitForSeller` (`features.ts`), for the marketplaces in
+  `READS_WAIT_FOR_SELLER` (Vinted): a sync, the open app's timer, every sale check and offer
+  read, the overdue mark, and the device's claim, which drops a read queued before.
+- **What the seller sees.** Vinted's sync status is `not_synced`, and Import your listings
+  offers Vinted. An import that was under way when Vinted was hidden goes on from where it
+  stopped, on that tap only.
+- Every connection made before the column has none set, so an account that used Vinted in Test
+  mode also taps once. Other marketplaces never look at it.
+
+Tests: `sync.int.test.ts` (API: nothing however often the app syncs, then her tap),
+`marketplace-sessions.int.test.ts` (a check again reads nothing, a new link does),
+`open-app-reads.int.test.ts`, `sale-checks.int.test.ts` (no check, overdue mark, or push),
+`phone/work.int.test.ts` (a queued read dropped unrun), and `summary.int.test.ts` (Today).
+
+### What stays off, and what a sale does
+
 **What stays off.** Everything that would change something on Vinted:
 
 - its listing steps: posting, price changes, hiding, and unhiding stay the seller's tasks in
@@ -277,16 +304,19 @@ each page read, and a check she did not complete stops Vinted until she links it
 under the rule of every shop ([shop-removal.md](shop-removal.md)):
 
 - A **new** sale a check finds on Vinted ends the item's listing on another shop by itself,
-  on her device while Listora is open there, only where the two listings are certainly one
-  garment: Listora posted them, the item was made from one, or the Vinted listing joined by
-  Listora's SKU or her code. Where it joined by its looks or on her answer, the other listing
-  stays for sale and a task asks her whether to end it.
+  on her device while Listora is open there, where both show exactly the same SKU and no other
+  item has it ([the same SKU](shop-removal.md#the-same-sku)), however they joined. Without a
+  SKU on both, only where the two are certainly one garment: Listora posted them, the item was
+  made from one, or they joined by Listora's SKU or her code. A different or shared SKU, and a
+  pair joined by its looks or on her answer with no matching SKU, stays for sale and a task
+  asks her whether to end it. A Vinted listing's SKU is the code on a line of its text.
 - A sale from her **sales history** ends nothing: a task asks.
 - Her **"It is that item"** to a question (a past Vinted sale, by its code or by its looks)
   records the sale on that item and ends nothing: a task asks.
 - A sale on a **read-only** Vinted ends nothing and asks nothing ([read-only.md](read-only.md)).
 - A sale found **elsewhere** cannot end the item's Vinted listing: it becomes an urgent task
-  for her to hide it in Vinted.
+  for her to hide it in Vinted, and stays in Today's Marketplace Issues until she did
+  ([today.md](today.md)). A Vinted order has Pack and Already Shipped there like any shop's.
 
 **Known limits.**
 

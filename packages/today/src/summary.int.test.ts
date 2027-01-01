@@ -258,6 +258,8 @@ describe('the Today summary (real Postgres)', () => {
         readOnly?: boolean;
         /** The newest check failed with this code, this many times in a row. */
         failing?: { code: string; times: number };
+        /** When the seller asked for its reads; `null` for a connection older than that record. */
+        asked?: Date | null;
       } = {},
     ): Promise<string> {
       const status = options.status ?? 'connected';
@@ -272,6 +274,7 @@ describe('the Today summary (real Postgres)', () => {
           token_ciphertext: working ? Buffer.from('sealed session') : null,
           read_only: options.readOnly ?? false,
           created_at: options.linked ?? ago(30 * DAY),
+          reads_asked_at: options.asked === undefined ? ago(30 * DAY) : options.asked,
         })
         .returning('id')
         .executeTakeFirstOrThrow();
@@ -445,6 +448,15 @@ describe('the Today summary (real Postgres)', () => {
         (await unchecked(accountId)).map((card) => [card.id, card.title, card.urgency]),
       ).toEqual([
         [`sales_unchecked:${vinted}`, 'Vinted sales were last checked 2 days ago', 'high'],
+      ]);
+    });
+
+    it('has none for a Vinted connection from before its reads went on: nothing is read there until she asks', async () => {
+      const accountId = await harness.account();
+      await shop(accountId, 'vinted', { asked: null });
+      await shop(accountId, 'depop', { asked: null, checked: ago(2 * DAY + HOUR) });
+      expect((await unchecked(accountId)).map((card) => card.title)).toEqual([
+        'Depop sales were last checked 2 days ago',
       ]);
     });
 

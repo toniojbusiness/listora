@@ -32,6 +32,7 @@ function row(overrides: Partial<ConnectionRow> = {}): ConnectionRow {
     phone_device_id: null,
     read_only: false,
     read_only_carried: false,
+    reads_asked_at: null,
     created_at: NOW,
     updated_at: NOW,
     ...overrides,

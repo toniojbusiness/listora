@@ -47,6 +47,8 @@ describe('marketplace features (real Postgres, verified features)', () => {
           status: 'connected',
           token_ciphertext: Buffer.from('sealed'),
           runs_on: 'phone',
+          // Linked by signing in, which asks for its reads.
+          reads_asked_at: new Date(),
         })
         .returning('id')
         .executeTakeFirstOrThrow();

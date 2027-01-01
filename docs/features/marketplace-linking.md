@@ -4,9 +4,8 @@ Poshmark, Mercari, Depop (until its partner API), eBay (until its API is connect
 [ebay-automation.md](ebay-automation.md)), and Vinted ([vinted.md](vinted.md)) are automated in
 the seller's own session (decision D1, [automation.md](automation.md)): Poshmark, Mercari, Depop,
 and Vinted by the iPhone app that linked them, eBay by the cloud browser runner
-([phone-execution.md](phone-execution.md)). Vinted's linking has not passed live yet, so Link
-accounts lists it only in the owner's Test mode or once the account linked it, and only its
-session check is automated so far.
+([phone-execution.md](phone-execution.md)). Vinted is linked and read only; its listing steps stay
+the seller's tasks ([verified-features.md](verified-features.md#vinteds-reads-on-by-the-owners-decision)).
 The seller links each one from the app: **Settings > Link accounts**. This page describes that
 flow end to end.
 

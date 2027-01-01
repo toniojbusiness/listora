@@ -18,7 +18,7 @@ import {
   type Marketplace,
   type SaleCheckHealth,
 } from '@listora/db';
-import { MARKETPLACE_NAMES } from '@listora/marketplaces';
+import { MARKETPLACE_NAMES, READS_WAIT_FOR_SELLER } from '@listora/marketplaces';
 import { enqueuePush, type PushNotification } from '@listora/push';
 import type { Logger } from '@listora/shared';
 
@@ -197,6 +197,11 @@ export async function runSaleCheckHealth(
       and connection.mode = 'automation'
       and connection.status in ('connected', 'degraded')
       and schedule.health = 'healthy'
+      -- One whose reads wait for the seller to ask for them is not checked (readsWaitForSeller).
+      and (
+        connection.reads_asked_at is not null
+        or not (connection.marketplace = any(${[...READS_WAIT_FOR_SELLER]}::text[]))
+      )
       and (
         schedule.marketplace = any(${checked}::text[])
         -- In Test mode (docs/features/test-mode.md) every built check runs, so it can be overdue.

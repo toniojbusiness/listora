@@ -21,6 +21,7 @@ import {
   MARKETPLACE_FEATURES,
   MarketplaceFeaturesConfigError,
   marketplacesWith,
+  readsWaitForSeller,
   SELLER_FEATURES,
   useMarketplaceFeatures,
   VERIFIED_APP_FEATURES,
@@ -108,6 +109,15 @@ describe('marketplace features (docs/features/verified-features.md)', () => {
     expect(isListingAutomationOn('vinted', SELLER_FEATURES)).toBe(false);
     expect(LABEL_READS_NOT_VERIFIED).toEqual(['vinted']);
     expect(isLabelReadOn('vinted', SELLER_FEATURES)).toBe(false);
+  });
+
+  it('holds the reads of a Vinted connection nobody asked to read, and of no other shop', () => {
+    for (const marketplace of ['ebay', 'depop', 'poshmark', 'mercari', 'vinted'] as const) {
+      expect(readsWaitForSeller({ marketplace, reads_asked_at: null }), marketplace).toBe(
+        marketplace === 'vinted',
+      );
+      expect(readsWaitForSeller({ marketplace, reads_asked_at: new Date() })).toBe(false);
+    }
   });
 
   it('holds each list to what a feature needs under it', () => {

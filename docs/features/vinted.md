@@ -163,9 +163,14 @@ Not on Vinted yet:
 
 What a sale then ends follows the rule of every shop ([shop-removal.md](shop-removal.md)): her
 answer to a question ends nothing and leaves a task she confirms, a sale from her sales history
-ends nothing, and a new sale ends the item's other listings by itself only where the two
-listings are certainly one garment (Listora posted them, the item was made from one, or they
-joined by Listora's SKU or her code); otherwise a task asks her.
+ends nothing, and a new sale ends the item's other listings by itself only where both show the
+same SKU ([the same SKU](shop-removal.md#the-same-sku)), or where the two listings are certainly
+one garment (Listora posted them, the item was made from one, or they joined by Listora's SKU or
+her code) and no SKU speaks against it; otherwise a task asks her.
+
+A Vinted connection made before Vinted's reads went on for sellers is not read until the seller
+links it again or taps to import its listings
+([verified-features.md](verified-features.md#a-connection-from-before-the-switch)).
 
 Tests: `apps/worker/src/vinted-shop.int.test.ts` (as processes: a real worker, the fake Depop
 and Vinted, and the device running the scripts the server hands it at the installed build's
