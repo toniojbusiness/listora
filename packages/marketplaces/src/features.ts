@@ -56,7 +56,8 @@ export interface FeatureEvidence {
   run: string;
   /**
    * What no live run has shown yet, for a feature the owner turned on ahead of its full live
-   * run (docs/features/verified-features.md, "Poshmark's reads"). Absent once a run proved it.
+   * run (docs/features/verified-features.md, "Poshmark's reads" and "Vinted's reads"). Absent
+   * once a run proved it.
    */
   stillToProve?: string;
 }
@@ -128,9 +129,28 @@ export const VERIFIED_FEATURES: VerifiedFeatures = {
       run: "An import read all 11 of the owner's listings for sale.",
     },
   },
-  // Vinted is assisted only; each automation feature joins here once it passes live
-  // (docs/features/vinted.md).
-  vinted: {},
+  // Vinted's three reads are on for every seller by the owner's decision, each ahead of its
+  // live run: no read of a Vinted account with listings or sales has run, and none from a
+  // seller's device (docs/features/verified-features.md, "Vinted's reads"). Nothing that
+  // writes to Vinted is here or anywhere: no offers or answers, no refresh, no price drops,
+  // and its listing steps and label reads stay in the lists below.
+  vinted: {
+    sales_history: {
+      passedOn: '2026-11-05',
+      run: "A read-only run on the owner's test account asked for its sold orders and got Vinted's answer that the member must verify their account first, which the read stops at.",
+      stillToProve: 'No sold order of a Vinted account has been read live yet.',
+    },
+    sale_checks: {
+      passedOn: '2026-11-05',
+      run: "The sale check's own read ran on the owner's test account (the sold-orders read above), which has no sales.",
+      stillToProve: 'No check has read or found a Vinted sale live yet.',
+    },
+    listing_import: {
+      passedOn: '2026-11-05',
+      run: "A read-only run on the owner's test account read the member signed in and its empty wardrobe, in the shape the import reads.",
+      stillToProve: 'No wardrobe with listings has been imported live, and none from a device.',
+    },
+  },
 };
 
 /**
@@ -206,10 +226,11 @@ export function marketplacesWith<M extends Marketplace>(
  * marketplaces, which join automation in milestones and whose linking has not passed a live
  * link yet. Each is linked only in Test mode, the way its live link is run
  * (docs/features/test-mode.md), and leaves this list in the change that records that run.
- * Vinted: linking, the session check, and the member read are built (Vinted plan M3), and their
- * live test is the owner's link of the Vinted test account on the iPhone.
+ * None today: Vinted left it with its three reads, by the owner's decision, ahead of a live
+ * link from a device (docs/features/verified-features.md, "Vinted's reads"). Its session check
+ * read the member of the owner's test account from a Mac's browser on 2026-11-05.
  */
-export const LINKING_NOT_VERIFIED: readonly Marketplace[] = ['vinted'];
+export const LINKING_NOT_VERIFIED: readonly Marketplace[] = [];
 
 /** Whether linking the marketplace passed live (or this process runs `all`). */
 export function isLinkingVerified(marketplace: Marketplace): boolean {
@@ -219,6 +240,25 @@ export function isLinkingVerified(marketplace: Marketplace): boolean {
 /** Whether the account may link the marketplace by signing in: it passed live, or Test mode. */
 export function isLinkingOn(marketplace: Marketplace, gate: FeatureGate): boolean {
   return gate.testMode || isLinkingVerified(marketplace);
+}
+
+/**
+ * Marketplaces whose reads went on for every seller while a connection made earlier could exist
+ * (linked in Test mode, docs/features/test-mode.md). Nothing of such a connection is read by
+ * itself: not its listings, its sales, or its offers, until the seller links it again or taps to
+ * import its listings (`marketplace_connection.reads_asked_at`; docs/features/verified-features.md,
+ * "A connection from before the switch"). One linked since is read from its link on.
+ */
+export const READS_WAIT_FOR_SELLER: readonly Marketplace[] = ['vinted'];
+
+/** Whether the connection's reads still wait for the seller to ask for them. */
+export function readsWaitForSeller(connection: {
+  marketplace: Marketplace;
+  reads_asked_at: Date | null;
+}): boolean {
+  return (
+    connection.reads_asked_at === null && READS_WAIT_FOR_SELLER.includes(connection.marketplace)
+  );
 }
 
 /**

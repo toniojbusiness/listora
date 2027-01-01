@@ -6,7 +6,7 @@
 import { loadDelistRuns, type DelistRunView } from '@listora/auto-delist';
 import { listingSoldUnrecorded, saleMoney, SOLD_ITEM_COST } from '@listora/sales';
 import type { DbExecutor } from '@listora/db';
-import { isFeatureOn, loadFeatureGate } from '@listora/marketplaces';
+import { isFeatureOn, loadFeatureGate, readsWaitForSeller } from '@listora/marketplaces';
 import { stillForSaleOf } from '@listora/operations';
 import {
   fulfillmentSaleIds,
@@ -468,7 +468,8 @@ async function connectionFacts(executor: DbExecutor, accountId: string): Promise
  *   server and keeps no record per connection (docs/features/sync.md);
  * - it works (`connected`, `degraded`): one only the seller can fix has its reconnect card;
  * - its sale checks are shown to this seller (docs/features/verified-features.md): a marketplace
- *   whose sales Listora does not check has none to be late.
+ *   whose sales Listora does not check has none to be late, nor has a connection whose reads
+ *   still wait for the seller to ask for them (`readsWaitForSeller`).
  *
  * Read-only or not: a sale check only reads, so a read-only shop is checked like any other.
  */
@@ -486,6 +487,7 @@ async function saleCheckFacts(executor: DbExecutor, accountId: string): Promise<
         'connection.id',
         'connection.marketplace',
         'connection.created_at',
+        'connection.reads_asked_at',
         'schedule.last_succeeded_at',
       ])
       .where('connection.account_id', '=', accountId)
@@ -497,7 +499,7 @@ async function saleCheckFacts(executor: DbExecutor, accountId: string): Promise<
       .execute(),
   ]);
   return rows
-    .filter((row) => isFeatureOn(row.marketplace, 'sale_checks', gate))
+    .filter((row) => isFeatureOn(row.marketplace, 'sale_checks', gate) && !readsWaitForSeller(row))
     .map((row) => ({
       connectionId: row.id,
       marketplace: row.marketplace,

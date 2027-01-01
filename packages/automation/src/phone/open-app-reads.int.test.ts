@@ -110,6 +110,8 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
       status?: 'connected' | 'degraded' | 'reauth_required';
       pages?: number;
       onDevice?: string | null;
+      /** When the seller asked for its reads; `null` for a connection older than that record. */
+      asked?: Date | null;
     } = {},
   ): Promise<string> {
     const runsOn = options.runsOn ?? 'phone';
@@ -125,6 +127,7 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
         token_ciphertext: status === 'reauth_required' ? null : Buffer.from('sealed'),
         runs_on: runsOn,
         read_only: options.readOnly ?? false,
+        reads_asked_at: options.asked === undefined ? opened : options.asked,
         phone_device_id:
           runsOn === 'cloud' ? null : options.onDevice === undefined ? deviceId : options.onDevice,
       })
@@ -361,20 +364,55 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
     expect((await due(MAX)).map((read) => read.connectionId)).toEqual([degraded]);
   });
 
-  it('asks for no read that is not live for the seller, and for every built one in Test mode', async () => {
-    const depop = await linked('depop');
-    const vinted = await linked('vinted');
+  it("asks for no read of a Vinted connection from before its reads went on, until the seller asks; another shop's old connection is read as before", async () => {
+    const vinted = await linked('vinted', { asked: null });
+    const depop = await linked('depop', { asked: null });
     await waiting();
     useMarketplaceFeatures('verified');
     try {
-      // Depop's sales and listings passed live; nothing of Vinted's is read yet.
-      expect(await due(MAX)).toEqual([
-        { accountId, connectionId: depop, marketplace: 'depop', sales: true, listings: true },
-      ]);
       const { dispatch, started } = dispatcher({ ms: MAX });
       await dispatch();
       expect(await work()).toEqual(['depop:listing_import', 'depop:sale_check']);
       expect(started).toEqual(['depop']);
+      // No other way in: a sale check asked for by anything is not queued either.
+      expect(
+        await enqueueSaleCheck(db, { accountId, connectionId: vinted, marketplace: 'vinted' }),
+      ).toBe(false);
+
+      await db
+        .updateTable('marketplace_connection')
+        .set({ reads_asked_at: new Date() })
+        .where('id', '=', vinted)
+        .execute();
+      expect((await due(MAX)).map((read) => read.connectionId).sort()).toEqual(
+        [depop, vinted].sort(),
+      );
+    } finally {
+      useMarketplaceFeatures('all');
+    }
+  });
+
+  it('asks for no read that is not live for the seller, and for every built one in Test mode', async () => {
+    const depop = await linked('depop');
+    const vinted = await linked('vinted');
+    const ebay = await linked('ebay');
+    await waiting();
+    useMarketplaceFeatures('verified');
+    try {
+      // Depop's sales and listings passed live, and Vinted's are on by the owner's decision;
+      // nothing of eBay's is read yet.
+      const live = await due(MAX);
+      expect(live.map((read) => read.connectionId).sort()).toEqual([depop, vinted].sort());
+      expect(live.every((read) => read.sales && read.listings)).toBe(true);
+      const { dispatch, started } = dispatcher({ ms: MAX });
+      await dispatch();
+      expect(await work()).toEqual([
+        'depop:listing_import',
+        'depop:sale_check',
+        'vinted:listing_import',
+        'vinted:sale_check',
+      ]);
+      expect([...started].sort()).toEqual(['depop', 'vinted']);
 
       // The owner's account in Test mode runs every built read.
       await db
@@ -382,7 +420,7 @@ describe("reading an open app's marketplaces again (real Postgres)", () => {
         .set({ test_mode: true })
         .where('id', '=', accountId)
         .execute();
-      expect((await due(MAX)).map((read) => read.connectionId)).toContain(vinted);
+      expect((await due(MAX)).map((read) => read.connectionId)).toContain(ebay);
     } finally {
       useMarketplaceFeatures('all');
     }
