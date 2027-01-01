@@ -16,7 +16,7 @@ import {
   MARKETPLACE_NAMES,
   type FeatureGate,
 } from '@listora/marketplaces';
-import type { Selectable } from 'kysely';
+import { sql, type Selectable } from 'kysely';
 
 import { askJoinReviews, askSoldDoubles } from './doubles.ts';
 import { adoptSaleQuestions } from './sold.ts';
@@ -67,10 +67,31 @@ export class ImportRefusedError extends Error {
   }
 }
 
-/** Starts an import of the seller's listings for sale on `marketplace`. */
+/**
+ * Whether an import still reading has no page waiting on the device: its work was dropped while
+ * the marketplace's reads were hidden, or waited for the seller (docs/features/verified-features.md).
+ */
+async function lostItsPage(trx: DbExecutor, running: ListingImportRow): Promise<boolean> {
+  if (running.status !== 'reading' || running.host !== 'phone') return false;
+  const page = await trx
+    .selectFrom('phone_work')
+    .select('id')
+    .where('account_id', '=', running.account_id)
+    .where('import_id', '=', running.id)
+    .where('purpose', '=', 'listing_import')
+    .executeTakeFirst();
+  return page === undefined;
+}
+
+/**
+ * Starts an import of the seller's listings for sale on `marketplace`. With `askedBySeller` (she
+ * linked the shop, or tapped to import its listings), the shop is read by itself from then on,
+ * where its reads waited for her to ask (`readsWaitForSeller`), and an import that lost its page
+ * while nothing was read there goes on from where it stopped.
+ */
 export async function startListingImport(
   executor: DbExecutor,
-  request: { accountId: string; marketplace: Marketplace },
+  request: { accountId: string; marketplace: Marketplace; askedBySeller?: boolean },
 ): Promise<ListingImportRow> {
   const name = MARKETPLACE_NAMES[request.marketplace];
   if (!importsFrom(request.marketplace, await loadFeatureGate(executor, request.accountId))) {
@@ -102,11 +123,28 @@ export async function startListingImport(
     }
     const running = await trx
       .selectFrom('listing_import')
-      .select('id')
+      .selectAll()
       .where('account_id', '=', request.accountId)
       .where('connection_id', '=', connection.id)
       .where('status', 'in', ['reading', 'importing'])
       .executeTakeFirst();
+    if (request.askedBySeller === true) {
+      await trx
+        .updateTable('marketplace_connection')
+        .set({ reads_asked_at: sql<Date>`now()` })
+        .where('account_id', '=', request.accountId)
+        .where('id', '=', connection.id)
+        .execute();
+      if (running !== undefined && (await lostItsPage(trx, running))) {
+        await queueImportPage(trx, {
+          accountId: request.accountId,
+          importId: running.id,
+          connectionId: connection.id,
+          marketplace: request.marketplace,
+        });
+        return running;
+      }
+    }
     if (running !== undefined) {
       throw new ImportRefusedError(
         'running',

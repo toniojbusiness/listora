@@ -28,7 +28,12 @@ import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 
 import type { DbExecutor, Marketplace } from '@listora/db';
-import { isFeatureOn, SELLER_FEATURES, type FeatureGate } from '@listora/marketplaces';
+import {
+  isFeatureOn,
+  readsWaitForSeller,
+  SELLER_FEATURES,
+  type FeatureGate,
+} from '@listora/marketplaces';
 
 import { LIST_PAGE_SCRIPT } from '../adapter/listing-import.ts';
 import {
@@ -234,7 +239,8 @@ export interface OpenAppReadOptions {
  * for the seller, and only what fits the run limits (`openAppReadsThatFit`).
  *
  * A connection whose listings were never read has no read of them here: its first import is
- * linking's or a sync's (what a read costs is known only once one ran).
+ * linking's or a sync's (what a read costs is known only once one ran). One whose reads still
+ * wait for the seller to ask for them has none at all (`readsWaitForSeller`).
  */
 export async function dueOpenAppReads(
   executor: DbExecutor,
@@ -274,6 +280,7 @@ export async function dueOpenAppReads(
       'connection.account_id',
       'connection.id',
       'connection.marketplace',
+      'connection.reads_asked_at',
       'account.test_mode',
       'schedule.connection_id as scheduled',
       'schedule.last_started_at',
@@ -294,7 +301,7 @@ export async function dueOpenAppReads(
 
   const due: OpenAppRead[] = [];
   for (const row of rows) {
-    if (!isAutomatedMarketplace(row.marketplace)) continue;
+    if (!isAutomatedMarketplace(row.marketplace) || readsWaitForSeller(row)) continue;
     const gate: FeatureGate = row.test_mode ? { testMode: true } : SELLER_FEATURES;
     const cost: OpenAppReadCost = {
       sales:

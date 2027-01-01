@@ -163,7 +163,7 @@ async function importLinkedListings(
   marketplace: Marketplace,
 ): Promise<void> {
   try {
-    await startListingImport(db, { accountId, marketplace });
+    await startListingImport(db, { accountId, marketplace, askedBySeller: true });
   } catch (error) {
     if (!(error instanceof ImportRefusedError)) throw error;
   }

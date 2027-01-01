@@ -243,6 +243,7 @@ const COLUMNS = {
     'phone_device_id',
     'read_only',
     'read_only_carried',
+    'reads_asked_at',
   ],
   marketplace_read_only: ['account_id', 'marketplace', 'created_at'],
   read_only_seller: ['account_id', 'marketplace', 'seller_id', 'created_at'],

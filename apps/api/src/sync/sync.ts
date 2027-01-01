@@ -26,7 +26,12 @@ import {
   scheduleSaleCheck,
 } from '@listora/automation';
 import { inTransaction, lockConnections, type DbExecutor, type Marketplace } from '@listora/db';
-import { loadFeatureGate, MARKETPLACE_NAMES, type FeatureGate } from '@listora/marketplaces';
+import {
+  loadFeatureGate,
+  MARKETPLACE_NAMES,
+  readsWaitForSeller,
+  type FeatureGate,
+} from '@listora/marketplaces';
 import {
   ImportRefusedError,
   importFindings,
@@ -52,6 +57,8 @@ interface SyncConnection {
    * it until they link it again. `signedOut` when the marketplace ended Listora's sign-in.
    */
   relink: { signedOut: boolean } | null;
+  /** Nothing reads it until the seller asks for it (`readsWaitForSeller`). */
+  waitsForSeller: boolean;
 }
 
 /** A sync reads these; the others wait for the seller to link them again. */
@@ -82,7 +89,7 @@ async function syncConnections(
   const gate = await loadFeatureGate(db, accountId);
   const rows = await db
     .selectFrom('marketplace_connection')
-    .select(['id', 'marketplace', 'read_only', 'status', 'last_error_code'])
+    .select(['id', 'marketplace', 'read_only', 'status', 'last_error_code', 'reads_asked_at'])
     .where('account_id', '=', accountId)
     .where('mode', '=', 'automation')
     .$if(!include.relink, (query) => query.where('status', 'in', WORKING))
@@ -97,6 +104,7 @@ async function syncConnections(
       relink: (WORKING as readonly string[]).includes(row.status)
         ? null
         : { signedOut: row.last_error_code === 'session_rejected' },
+      waitsForSeller: readsWaitForSeller(row),
     }))
     .filter((connection) => Object.values(connection.reads).some(Boolean));
 }
@@ -108,6 +116,7 @@ export async function requestSync(
 ): Promise<void> {
   const gapMs = request.minGapMs ?? SYNC_MIN_GAP_MS;
   for (const connection of await syncConnections(db, request.accountId)) {
+    if (connection.waitsForSeller) continue;
     const check = {
       accountId: request.accountId,
       connectionId: connection.id,
@@ -280,6 +289,14 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
     if (connection.relink !== null) {
       // Nothing is read until the seller links it again, whatever still waits or last ran.
       return { ...base, state: 'failed', statusText: relinkWords(connection) };
+    }
+    if (connection.waitsForSeller) {
+      const name = MARKETPLACE_NAMES[connection.marketplace];
+      return {
+        ...base,
+        state: 'not_synced',
+        statusText: `Not read yet. Open Import your listings and start the ${name} import when you want it in Listora.`,
+      };
     }
     if (reading.sales || reading.offers || reading.listings) {
       const doing = reading.sales

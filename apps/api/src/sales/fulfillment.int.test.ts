@@ -260,6 +260,64 @@ describe('packing and shipping with one tap (real Postgres)', () => {
     expect(await issues()).toEqual([]);
   });
 
+  it("packs and ships a Vinted order like any shop's, and keeps a Vinted listing Listora can't end in Marketplace Issues", async () => {
+    const list = async (title: string, soldOn: 'vinted' | 'depop') => {
+      const item = await createInventoryItem(api.db, tenant.accountId, { title, status: 'listed' });
+      const listings = await api.db
+        .insertInto('marketplace_listing')
+        .values(
+          (['vinted', 'depop'] as const).map((marketplace) => ({
+            account_id: tenant.accountId,
+            item_id: item.id,
+            marketplace,
+            external_listing_id: `${marketplace}-${item.id}`,
+            status: 'active' as const,
+          })),
+        )
+        .returning(['id', 'marketplace'])
+        .execute();
+      const idOn = (shop: string) => listings.find((row) => row.marketplace === shop)?.id ?? '';
+      const sale = await api.call('createSale', {
+        token,
+        body: {
+          marketplace: soldOn,
+          items: [{ itemId: item.id, listingId: idOn(soldOn), salePrice: usd(2000) }],
+        },
+      });
+      expect(sale.status).toBe(201);
+      return { itemId: item.id, saleId: sale.body.id, vinted: idOn('vinted') };
+    };
+
+    const order = await list('Silk blouse', 'vinted');
+    const params = { saleId: order.saleId };
+    const orders = (await today()).orders;
+    expect(orders?.toPack.find((row) => row.saleId === order.saleId)).toMatchObject({
+      marketplace: 'vinted',
+      fulfillment: { canPack: true, canShip: true },
+    });
+    expect((await api.call('markSalePacked', { token, params })).status).toBe(200);
+    expect((await stages()).toShip).toContain(order.saleId);
+    expect((await api.call('markSaleShipped', { token, params, body: {} })).status).toBe(200);
+    expect((await stages()).completed).toContain(order.saleId);
+    const undone = await api.call('undoSaleShipped', { token, params });
+    expect(undone.body.fulfillment).toMatchObject({ stage: 'to_ship' });
+
+    // Sold elsewhere: hiding the Vinted listing is hers, so its end waits for her.
+    const elsewhere = await list('Knit vest', 'depop');
+    await api.db
+      .updateTable('marketplace_operation')
+      .set({ status: 'needs_user_action' })
+      .where('listing_id', '=', elsewhere.vinted)
+      .where('kind', '=', 'end')
+      .execute();
+    const issues = ((await today()).issues ?? []).filter(
+      (issue) => issue.item.id === elsewhere.itemId,
+    );
+    expect(issues).toMatchObject([
+      { title: 'Still for sale on Vinted', soldOn: 'depop', marketplace: 'vinted' },
+    ]);
+  });
+
   it('shows the sale of an item from the sales history, so only an item with no sale at all asks for one', async () => {
     const item = await createInventoryItem(api.db, tenant.accountId, {
       title: 'Sold long ago',

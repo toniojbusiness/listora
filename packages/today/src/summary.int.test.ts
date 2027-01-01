@@ -258,6 +258,8 @@ describe('the Today summary (real Postgres)', () => {
         readOnly?: boolean;
         /** The newest check failed with this code, this many times in a row. */
         failing?: { code: string; times: number };
+        /** When the seller asked for its reads; `null` for a connection older than that record. */
+        asked?: Date | null;
       } = {},
     ): Promise<string> {
       const status = options.status ?? 'connected';
@@ -272,6 +274,7 @@ describe('the Today summary (real Postgres)', () => {
           token_ciphertext: working ? Buffer.from('sealed session') : null,
           read_only: options.readOnly ?? false,
           created_at: options.linked ?? ago(30 * DAY),
+          reads_asked_at: options.asked === undefined ? ago(30 * DAY) : options.asked,
         })
         .returning('id')
         .executeTakeFirstOrThrow();
@@ -412,8 +415,10 @@ describe('the Today summary (real Postgres)', () => {
       // eBay through its API: polled on the server, with no record per connection.
       await harness.connection(accountId, 'ebay', { mode: 'api', status: 'connected' });
       await harness.connection(accountId, 'mercari', { mode: 'assisted', status: 'connected' });
-      // Vinted's sales are not checked for sellers (its sale checks have not passed live).
-      const vinted = await shop(accountId, 'vinted', old);
+      // eBay linked by signing in, on another account: its sales are not checked for sellers
+      // (its sale checks have never run live).
+      const other = await harness.account();
+      const ebay = await shop(other, 'ebay', old);
 
       useMarketplaceFeatures('verified');
       onTestFinished(() => {
@@ -421,15 +426,37 @@ describe('the Today summary (real Postgres)', () => {
       });
       const { cards } = await loadToday(harness.db, accountId, now());
       expect(cards.map((card) => card.title)).toEqual(['Link Depop again', 'Link Poshmark again']);
+      expect(await unchecked(other)).toEqual([]);
 
-      // The owner's account in Test mode is shown every built read, Vinted's too.
+      // An account in Test mode is shown every built read, eBay's too.
       await harness.db
         .updateTable('account')
         .set({ test_mode: true })
-        .where('id', '=', accountId)
+        .where('id', '=', other)
         .execute();
-      expect((await unchecked(accountId)).map((card) => card.id)).toEqual([
-        `sales_unchecked:${vinted}`,
+      expect((await unchecked(other)).map((card) => card.id)).toEqual([`sales_unchecked:${ebay}`]);
+    });
+
+    it("shows a seller her Vinted's card like any shop's: its sales are checked for every seller", async () => {
+      const accountId = await harness.account();
+      const vinted = await shop(accountId, 'vinted', { checked: ago(2 * DAY + HOUR) });
+      useMarketplaceFeatures('verified');
+      onTestFinished(() => {
+        useMarketplaceFeatures('all');
+      });
+      expect(
+        (await unchecked(accountId)).map((card) => [card.id, card.title, card.urgency]),
+      ).toEqual([
+        [`sales_unchecked:${vinted}`, 'Vinted sales were last checked 2 days ago', 'high'],
+      ]);
+    });
+
+    it('has none for a Vinted connection from before its reads went on: nothing is read there until she asks', async () => {
+      const accountId = await harness.account();
+      await shop(accountId, 'vinted', { asked: null });
+      await shop(accountId, 'depop', { asked: null, checked: ago(2 * DAY + HOUR) });
+      expect((await unchecked(accountId)).map((card) => card.title)).toEqual([
+        'Depop sales were last checked 2 days ago',
       ]);
     });
 

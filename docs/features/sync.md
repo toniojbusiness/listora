@@ -31,10 +31,10 @@ connection that works), read-only:
 - **Offers**: a read of the buyers' offers (`requestOfferChecks`, [offers.md](offers.md)).
 
 Each read happens only where it passed live ([verified-features.md](verified-features.md)):
-Depop's sales, offers, and listings, and Mercari's and Poshmark's sales and listings
-(Poshmark's by the owner's decision,
+Depop's sales, offers, and listings, and Mercari's, Poshmark's, and Vinted's sales and listings
+(Poshmark's and Vinted's by the owner's decision,
 [verified-features.md](verified-features.md#poshmarks-reads-on-by-the-owners-decision)).
-Poshmark's offers are not read.
+Poshmark's and Vinted's offers are not read.
 A marketplace with no verified read is not part of a sync, and its status is not shown.
 
 - **Listings**: an import ([imports.md](imports.md)), which brings in what was listed there
@@ -100,6 +100,9 @@ The rules:
 - **Never twice at once.** A sale check that already waits for the device stays the one, and an
   import under way is never started again. A marketplace whose listings were never read has no
   read of them here: its first import is linking's or a sync's.
+- **Not before the seller asked**, on a Vinted connection older than Vinted's reads
+  ([verified-features.md](verified-features.md#a-connection-from-before-the-switch)): neither
+  this nor a sync reads it.
 - **Read only.** Both are reads, so a read-only connection ([read-only.md](read-only.md)) is read
   like any other, and nothing here can change a marketplace.
 - **The interval** is one value, `OPEN_APP_READ_INTERVAL_MS` (10 to 15 minutes). Long enough
@@ -302,7 +305,9 @@ without internal codes:
   ("Asked to check it's you. Keep Listora open and tap Try again to finish the check."), and
   what the seller can do when it is theirs to fix
   ([What a sync could not read](#what-a-sync-could-not-read));
-- `not_synced`: "Not checked yet";
+- `not_synced`: "Not checked yet", or, for a Vinted connection that waits for the seller to ask,
+  "Not read yet. Open Import your listings and start the Vinted import when you want it in
+  Listora.";
 - `lastSyncedAt`: when a sale check or offer read last got through.
 
 ### What a sync could not read

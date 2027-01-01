@@ -9,6 +9,7 @@
  */
 import { inTransaction, type DbExecutor, type ExecutionLocation } from '@listora/db';
 import type { SessionCookie, SessionVault } from '@listora/connections';
+import { sql } from 'kysely';
 
 import type { AutomatedMarketplace, AutomationProfile } from './profiles.ts';
 import { enqueueSaleCheck, scheduleSaleCheck } from './sale-checks/schedule.ts';
@@ -55,14 +56,13 @@ export async function linkAutomationSession(
         ? {}
         : { phone_device_id: input.deviceId }),
     };
-    if (Object.keys(placement).length > 0) {
-      await trx
-        .updateTable('marketplace_connection')
-        .set(placement)
-        .where('account_id', '=', input.accountId)
-        .where('id', '=', connectionId)
-        .execute();
-    }
+    await trx
+      .updateTable('marketplace_connection')
+      // Linking is the seller asking for the shop to be read (`readsWaitForSeller`).
+      .set({ ...placement, reads_asked_at: sql<Date>`now()` })
+      .where('account_id', '=', input.accountId)
+      .where('id', '=', connectionId)
+      .execute();
     await trx
       .updateTable('marketplace_listing')
       .set({ connection_id: connectionId })

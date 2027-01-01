@@ -82,6 +82,7 @@ export async function createDelistHarness(prefix: string): Promise<DelistHarness
           marketplace,
           mode,
           ...(mode === 'api' ? { external_user_id: `seller-${String(sequence)}` } : {}),
+          ...(mode === 'automation' ? { token_ciphertext: Buffer.from('sealed') } : {}),
         })
         .returning('id')
         .executeTakeFirstOrThrow();

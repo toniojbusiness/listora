@@ -49,6 +49,7 @@ import {
   isFeatureOn,
   isLabelReadOn,
   loadFeatureGate,
+  readsWaitForSeller,
   MARKETPLACE_NAMES,
   type AdapterLookup,
   type ConnectionRef,
@@ -717,6 +718,17 @@ function workFeature(purpose: WorkRow['purpose']): MarketplaceFeature | null {
   }
 }
 
+/** Whether the reads of the work's connection still wait for the seller (`readsWaitForSeller`). */
+async function waitsForSeller(trx: DbTransaction, work: WorkRow): Promise<boolean> {
+  const connection = await trx
+    .selectFrom('marketplace_connection')
+    .select(['marketplace', 'reads_asked_at'])
+    .where('account_id', '=', work.account_id)
+    .where('id', '=', work.connection_id)
+    .executeTakeFirst();
+  return connection !== undefined && readsWaitForSeller(connection);
+}
+
 /**
  * What the work's run will do; `null` when it has nothing to run (the work is dropped), or how
  * long it waits because the seller's runs leave it no room yet (`postponeMs`).
@@ -734,6 +746,11 @@ async function claimStepState(
     feature !== 'offer_answers' &&
     !isFeatureOn(work.marketplace, feature, await loadFeatureGate(trx, work.account_id))
   ) {
+    return null;
+  }
+  // A read queued for a connection whose reads wait for the seller to ask for them (from before
+  // the marketplace's reads went on for sellers) is dropped the same way.
+  if (feature !== null && feature !== 'offer_answers' && (await waitsForSeller(trx, work))) {
     return null;
   }
   switch (work.purpose) {

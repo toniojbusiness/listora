@@ -70,8 +70,8 @@ that account only:
 - **Listing refresh:** Settings > Listing refresh, the item's Refresh this item, and the refresh
   scheduler.
 - **Offers and offer answers:** reading Poshmark's offers, and Accept, Decline, and Counter.
-- **Sale checks and imports that are hidden (Vinted's):** checks in Sync and on the cloud
-  schedule, the overdue mark, and Import listings.
+- **Sale checks and imports that are hidden (eBay's):** checks in Sync and on the cloud
+  schedule, and the overdue mark. Vinted's and Poshmark's are on for every seller.
 - **Price drops:** Settings > Price drops, the item's Price drop, and the price drop schedule
   ([price-drops.md](price-drops.md)).
 - **Vinted's automated listing steps:** publishing, price changes, hiding, and unhiding on a
