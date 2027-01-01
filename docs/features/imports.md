@@ -861,7 +861,7 @@ looks: she is asked (`sold-pairs.ts`).
   still for sale, or with one on the other's shop; and an item she said is one of its own, against
   one that was there when she said so.
 
-Every answer can be undone ([shop-removal.md](shop-removal.md#undoing-an-answer)).
+Every answer can be undone from the item's page ([shop-removal.md](shop-removal.md#undoing-an-answer)).
 
 ### Measuring doubles
 

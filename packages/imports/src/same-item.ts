@@ -30,7 +30,7 @@ import {
   listingClientCode,
   lockConnections,
 } from '@listora/db';
-import type { ListedListing } from '@listora/marketplaces';
+import { MARKETPLACE_NAMES, type ListedListing } from '@listora/marketplaces';
 import { syncItemListedStatus } from '@listora/operations';
 
 import { AnswerRefusedError } from './answers.ts';
@@ -135,6 +135,111 @@ export async function heldColumns(
   );
 }
 
+/** An answer of hers that can be undone, and what undoing it says. */
+export interface UndoableAnswer {
+  listingId: string;
+  marketplace: Marketplace;
+  /** What she said. */
+  words: string;
+  /** What undoing it does, in one sentence. */
+  explanation: string;
+}
+
+/**
+ * Her "same item" answers that stand about the item's listings, the newest listing first: the
+ * ones `undoSameItemAnswer` undoes.
+ */
+export async function undoableAnswers(
+  executor: DbExecutor,
+  accountId: string,
+  itemId: string,
+): Promise<UndoableAnswer[]> {
+  const rows = await executor
+    .selectFrom('marketplace_listing as listing')
+    .leftJoin('inventory_item as copy', (join) =>
+      join
+        .onRef('copy.account_id', '=', 'listing.account_id')
+        .onRef('copy.id', '=', 'listing.joined_from_item_id')
+        .on('copy.status', '=', 'archived'),
+    )
+    .leftJoin('same_item_answer as answer', (join) =>
+      join
+        .onRef('answer.account_id', '=', 'listing.account_id')
+        .onRef('answer.listing_id', '=', 'listing.id')
+        .onRef('answer.item_id', '=', 'listing.item_id')
+        .on('answer.undone_at', 'is', null),
+    )
+    .select((eb) => [
+      'listing.id',
+      'listing.marketplace',
+      'copy.id as copyId',
+      eb
+        .or([
+          eb.exists(
+            eb
+              .selectFrom('sale_item')
+              .innerJoin('sale', (join) =>
+                join
+                  .onRef('sale.account_id', '=', 'sale_item.account_id')
+                  .onRef('sale.id', '=', 'sale_item.sale_id'),
+              )
+              .select('sale_item.id')
+              .whereRef('sale_item.account_id', '=', 'listing.account_id')
+              .whereRef('sale_item.listing_id', '=', 'listing.id')
+              .where('sale.status', 'not in', ['canceled', 'returned']),
+          ),
+          // Set aside for the sale she had entered: it counts again (sold-pairs.ts).
+          eb.exists(
+            eb
+              .selectFrom('sale_item')
+              .innerJoin('sale', (join) =>
+                join
+                  .onRef('sale.account_id', '=', 'sale_item.account_id')
+                  .onRef('sale.id', '=', 'sale_item.sale_id'),
+              )
+              .select('sale_item.id')
+              .whereRef('sale_item.account_id', '=', 'copy.account_id')
+              .whereRef('sale_item.item_id', '=', 'copy.id')
+              .where('sale.set_aside_status', 'is not', null),
+          ),
+        ])
+        .as('sold'),
+    ])
+    .where('listing.account_id', '=', accountId)
+    .where('listing.item_id', '=', itemId)
+    .where((eb) => eb.or([eb('copy.id', 'is not', null), eb('answer.id', 'is not', null)]))
+    .orderBy('listing.id', 'desc')
+    .execute();
+  return rows.map((row) => ({
+    listingId: row.id,
+    marketplace: row.marketplace,
+    ...answerWords({
+      marketplace: row.marketplace,
+      secondCopy: row.copyId !== null,
+      sold: row.sold === true,
+    }),
+  }));
+}
+
+/** The words of an answer that stands, and of undoing it: what goes back, and what does not. */
+export function answerWords(facts: {
+  marketplace: Marketplace;
+  /** The listing came with an item of its own, which comes back. */
+  secondCopy: boolean;
+  /** The listing made a sale, which goes with it. */
+  sold: boolean;
+}): { words: string; explanation: string } {
+  const name = MARKETPLACE_NAMES[facts.marketplace];
+  const what = facts.sold ? `The ${name} listing and its sale` : `The ${name} listing`;
+  const goes = facts.secondCopy
+    ? `${facts.sold ? 'go' : 'goes'} back to the item ${facts.sold ? 'they were' : 'it was'} on before`
+    : `${facts.sold ? 'get' : 'gets'} an item of ${facts.sold ? 'their' : 'its'} own`;
+  return {
+    words: `You said this ${name} listing is the same item.`,
+    explanation: `${what} ${goes}, this item is as it was before your answer, and nothing changes on ${name}.`,
+  };
+}
+
 /**
  * Her "same item" about this listing was wrong, and she says so: the answer is undone (see the
  * module comment). Returns the item the listing is now, and its row there. Refused in plain
@@ -175,10 +280,7 @@ export async function undoSameItemAnswer(
       .forUpdate()
       .executeTakeFirst();
     if (answer === undefined) {
-      throw new AnswerRefusedError(
-        'not_found',
-        'This listing is already on its own item. Pull down to see it.',
-      );
+      throw new AnswerRefusedError('not_found', 'This listing is already on an item of its own.');
     }
     const own = await undoAnswer(trx, answer, userId);
     await trx

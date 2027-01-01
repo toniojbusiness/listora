@@ -325,15 +325,11 @@ describe('a "same item" answer, undone when she asks (real Postgres)', () => {
 
     it('is undone once, and only where an answer of hers stands', async () => {
       const { skirt, again } = await askedAboutSkirt();
-      expect(await refusal('skirt')).toBe(
-        'This listing is already on its own item. Pull down to see it.',
-      );
+      expect(await refusal('skirt')).toBe('This listing is already on an item of its own.');
       await answers('p-skirt', { answer: 'same_item', itemId: skirt });
       await undoes('p-skirt');
       const undone = await everything();
-      expect(await refusal('p-skirt')).toBe(
-        'This listing is already on its own item. Pull down to see it.',
-      );
+      expect(await refusal('p-skirt')).toBe('This listing is already on an item of its own.');
       expect(await everything()).toEqual(undone);
       // Another account's listing is not hers to undo.
       const row = undone.marketplace_listing.find((each) => each['item_id'] === skirt);

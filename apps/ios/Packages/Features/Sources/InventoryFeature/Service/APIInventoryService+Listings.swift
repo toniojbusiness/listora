@@ -60,6 +60,21 @@ extension APIInventoryService {
         }
     }
 
+    func undoSameItemAnswer(listingID: String, idempotencyKey: String) async throws(APIFailure) {
+        let output = try await call {
+            try await client.undoSameItemAnswer(
+                path: .init(listingId: listingID),
+                headers: .init(idempotencyKey: idempotencyKey),
+            )
+        }
+        switch output {
+        case .ok: return
+        case let .notFound(response): throw APIFailure(statusCode: 404, response: response)
+        case let .conflict(response): throw APIFailure(statusCode: 409, response: response)
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
     func perform(_ action: ListingRequest, idempotencyKey key: String) async throws(APIFailure) -> Listing {
         let listing: Listing = switch action {
         case let .publish(listingID): try await publish(listingID: listingID, key: key)

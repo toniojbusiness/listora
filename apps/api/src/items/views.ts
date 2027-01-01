@@ -1,6 +1,7 @@
 import type { Item, ItemSaleSummary, ItemStatus, ItemSummary } from '@listora/api-contract';
 import { loadDelistRuns, type DelistRunView } from '@listora/auto-delist';
 import type { DbExecutor, InventoryItem } from '@listora/db';
+import { undoableAnswers } from '@listora/imports';
 import { loadFulfillments } from '@listora/pack-check';
 
 import { itemListingRows } from '../listings/repository.ts';
@@ -60,7 +61,7 @@ export async function itemView(
   row: InventoryItem,
   context: ItemViewContext,
 ): Promise<Item> {
-  const [photos, listings, location, runs, doubleSales, relistSale, haul, owners] =
+  const [photos, listings, location, runs, doubleSales, relistSale, haul, owners, answers] =
     await Promise.all([
       listPhotoRows(db, tenant, row.id),
       itemListingRows(db, tenant, [row.id]).then(async (rows) => {
@@ -81,6 +82,7 @@ export async function itemView(
       pendingRelistSale(db, tenant, row.id),
       itemHaulView(db, tenant, row.haul_id),
       itemOwnerViews(db, tenant, [row]),
+      undoableAnswers(db, tenant.accountId, row.id),
     ]);
   const run = runs.at(-1);
   const sale = await saleSummary(db, tenant, row, run);
@@ -112,6 +114,17 @@ export async function itemView(
     ...(owners.get(row.id) ?? { ownership: row.ownership }),
     photos: photos.map((photo) => photoFromRow(photo, context.storage)),
     listings: listings.map((state) => listingView(state, context.connections)),
+    ...(answers.length === 0
+      ? {}
+      : {
+          sameItemAnswers: answers.map((answer) => ({
+            listingId: answer.listingId,
+            marketplace: answer.marketplace,
+            words: answer.words,
+            undoLabel: "It's a different item",
+            undoExplanation: answer.explanation,
+          })),
+        }),
     ...(sale ? { saleSummary: sale } : {}),
     ...(run ? { delistRun: delistRunView(run) } : {}),
     ...(doubleSale ? { doubleSale: doubleSaleView(doubleSale) } : {}),

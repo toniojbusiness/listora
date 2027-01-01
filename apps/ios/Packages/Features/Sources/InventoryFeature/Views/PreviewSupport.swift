@@ -92,6 +92,10 @@ private struct EmptyInventoryService: InventoryService {
         throw .networkUnavailable
     }
 
+    func undoSameItemAnswer(listingID _: String, idempotencyKey _: String) async throws(APIFailure) {
+        throw .networkUnavailable
+    }
+
     func tryNow(operationID _: String, idempotencyKey _: String) async throws(APIFailure) -> Operation {
         throw .networkUnavailable
     }

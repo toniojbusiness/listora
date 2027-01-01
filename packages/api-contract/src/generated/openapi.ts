@@ -1170,6 +1170,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/listings/{listingId}/different-item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                listingId: components["parameters"]["ListingId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the seller's "same item" answer about a listing
+         * @description The seller said a listing is this item, and it is not: the answer is undone. The item is
+         *     what it was before it, and the listing is on an item of its own, with its sale when it made
+         *     one. Only Listora's records change; nothing changes on the marketplace. Only for a listing
+         *     one of the item's `sameItemAnswers` names; any other answers `404`. `409` in plain words,
+         *     with nothing changed, while a change to the listing is under way, and once its sale is on a
+         *     statement the seller paid (docs/features/shop-removal.md, "Undoing an answer").
+         */
+        post: operations["undoSameItemAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/failed-posts": {
         parameters: {
             query?: never;
@@ -5036,6 +5063,12 @@ export interface components {
             /** @description In display order; the first is the cover. */
             photos: components["schemas"]["Photo"][];
             listings: components["schemas"]["Listing"][];
+            /**
+             * @description Read-only; the listings of the item the seller said are the same garment, each with the
+             *     words that say so and how to undo it. Only from `getItem` and other full items; absent
+             *     when there is none.
+             */
+            sameItemAnswers?: components["schemas"]["SameItemAnswer"][];
             saleSummary?: components["schemas"]["ItemSaleSummary"];
             /**
              * @description The delist run of the item's latest sale (the "Sold" banner and the delist results),
@@ -11567,6 +11600,25 @@ export interface components {
             depop: string;
         };
         /**
+         * @description The seller said a listing of this item is the same garment when an import asked, and can
+         *     undo it (`undoSameItemAnswer`). The words are the server's, in full: show them as they are.
+         */
+        SameItemAnswer: {
+            listingId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            /** @description What she said, for example "You said this Poshmark listing is the same item." */
+            words: string;
+            /** @description The button that undoes it, "It's a different item". */
+            undoLabel: string;
+            /** @description One sentence that says what goes back, to read before it is done. */
+            undoExplanation: string;
+        };
+        SameItemUndone: {
+            /** @description The item the listing is on now. */
+            itemId: components["schemas"]["Id"];
+            listingId: components["schemas"]["Id"];
+        };
+        /**
          * @description The card's three prices, from the range the call rests on (no further lookup): what to list
          *     at, leaving room for offers (the realistic sale over what the household's items go for
          *     against what they ask); the realistic sale, the middle of the range; and the fast sale, its
@@ -12408,6 +12460,8 @@ export type ClientUpdate = components['schemas']['ClientUpdate'];
 export type ClientUpdateChannelSet = components['schemas']['ClientUpdateChannelSet'];
 export type ClientUpdateSentCreate = components['schemas']['ClientUpdateSentCreate'];
 export type DescriptionStyleLayout = components['schemas']['DescriptionStyleLayout'];
+export type SameItemAnswer = components['schemas']['SameItemAnswer'];
+export type SameItemUndone = components['schemas']['SameItemUndone'];
 export type ScanPrices = components['schemas']['ScanPrices'];
 export type ResponseDefaultError = components['responses']['DefaultError'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
@@ -14179,6 +14233,42 @@ export interface operations {
         requestBody?: never;
         responses: {
             202: components["responses"]["ListingOperationAccepted"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    undoSameItemAnswer: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                listingId: components["parameters"]["ListingId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item the listing is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SameItemUndone"];
+                };
+            };
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             default: components["responses"]["DefaultError"];

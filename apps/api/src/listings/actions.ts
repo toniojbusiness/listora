@@ -22,6 +22,7 @@ import {
   type Marketplace,
   type OperationKind,
 } from '@listora/db';
+import { AnswerRefusedError, undoSameItemAnswer } from '@listora/imports';
 import type { ConnectionRef, DesiredListingState, ListingContent } from '@listora/marketplaces';
 import {
   enqueueOperation,
@@ -343,6 +344,26 @@ export function registerListingActionRoutes(
   contractRoute(app, deps, 'relistListing', async ({ tenant, db, params, request }) => {
     if (!db.isTransaction) throw new Error("relist must run in the request's transaction");
     return relistListing(db as DbTransaction, tenant, params.listingId, requestKey(request), deps);
+  });
+
+  // Her "same item" answer was wrong: only Listora's records change, and nothing on the shop.
+  contractRoute(app, deps, 'undoSameItemAnswer', async ({ tenant, db, params }) => {
+    try {
+      const own = await undoSameItemAnswer(db, {
+        accountId: tenant.accountId,
+        userId: tenant.userId,
+        listingId: params.listingId,
+      });
+      return { status: 200, body: own };
+    } catch (error) {
+      if (!(error instanceof AnswerRefusedError)) throw error;
+      throw new ApiError(
+        error.code === 'not_found' || error.code === 'not_a_candidate'
+          ? 'not_found'
+          : 'invalid_state_transition',
+        error.message,
+      );
+    }
   });
 
   contractRoute(app, deps, 'verifyListing', async ({ tenant, db, params, request }) => {

@@ -385,6 +385,8 @@ extension ItemDetailView {
             relistAll: { rows in performAll(rows) { .relist(listingID: $0) } },
             endAll: { reason, rows in performAll(rows) { .end(listingID: $0, reason: reason.contract) } },
             listEverywhere: openListEverywhere,
+            answers: model.item?.sameItemAnswers ?? [],
+            undoAnswer: { answer in whenOnline { Task { await model.undo(answer) } } },
             loadEvents: { id in await model.loadEvents(operationID: id) },
         )
         ItemScheduleSections(item: item, environment: environment)

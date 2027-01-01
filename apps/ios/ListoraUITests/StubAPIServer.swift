@@ -40,6 +40,8 @@ final class StubAPIServer: @unchecked Sendable {
     var inviteeVerified = false
     var newInviteCreated = false
     var joinedRevoked = false
+    /// The seller undid her "same item" answer (StubAPIServer+SameItem.swift).
+    var sameItemUndone = false
     /// What `POST /v1/scans` answers (StubAPIServer+Scans.swift).
     var scanAnswer = ScanAnswer.fullRealityCheck
 
@@ -192,6 +194,7 @@ final class StubAPIServer: @unchecked Sendable {
                 ?? respondToDevSignIn(request, path: path)
                 ?? respondToScans(method: request.method, path: path)
                 ?? respondToDevices(method: request.method, path: path)
+                ?? respondToSameItem(method: request.method, path: path)
                 ?? Self.http(
                     status: "404 Not Found",
                     body: #"{"error":{"code":"not_found","message":"No stub for this request.","retryable":false,"#

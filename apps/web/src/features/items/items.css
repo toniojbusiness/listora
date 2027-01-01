@@ -62,6 +62,11 @@
   color: var(--textSecondary);
 }
 
+/* What she said about a listing, with the button that undoes it under it, in line with it. */
+.items-answer .ds-button {
+  margin-inline-start: calc(-1 * var(--spacingSm));
+}
+
 /* "eBay: Active (confirmed by eBay)", one marketplace to a line, never cut short. */
 .items-listings {
   display: grid;

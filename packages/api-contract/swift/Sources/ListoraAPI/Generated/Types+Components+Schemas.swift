@@ -1521,6 +1521,13 @@ extension Components {
             public var photos: [Components.Schemas.Photo]
             /// - Remark: Generated from `#/components/schemas/Item/listings`.
             public var listings: [Components.Schemas.Listing]
+            /// Read-only; the listings of the item the seller said are the same garment, each with the
+            /// words that say so and how to undo it. Only from `getItem` and other full items; absent
+            /// when there is none.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Item/sameItemAnswers`.
+            public var sameItemAnswers: [Components.Schemas.SameItemAnswer]?
             /// - Remark: Generated from `#/components/schemas/Item/saleSummary`.
             public var saleSummary: Components.Schemas.ItemSaleSummary?
             /// The delist run of the item's latest sale (the "Sold" banner and the delist results),
@@ -1557,6 +1564,7 @@ extension Components {
             ///   - returnedOn: Read-only; the day the seller gave the unsold item back to its client. From then on the
             ///   - photos: In display order; the first is the cover.
             ///   - listings:
+            ///   - sameItemAnswers: Read-only; the listings of the item the seller said are the same garment, each with the
             ///   - saleSummary:
             ///   - delistRun: The delist run of the item's latest sale (the "Sold" banner and the delist results),
             ///   - doubleSale: The item's newest double sale that is still open; absent when there is none.
@@ -1579,6 +1587,7 @@ extension Components {
                 returnedOn: Swift.String? = nil,
                 photos: [Components.Schemas.Photo],
                 listings: [Components.Schemas.Listing],
+                sameItemAnswers: [Components.Schemas.SameItemAnswer]? = nil,
                 saleSummary: Components.Schemas.ItemSaleSummary? = nil,
                 delistRun: Components.Schemas.DelistRun? = nil,
                 doubleSale: Components.Schemas.DoubleSale? = nil,
@@ -1601,6 +1610,7 @@ extension Components {
                 self.returnedOn = returnedOn
                 self.photos = photos
                 self.listings = listings
+                self.sameItemAnswers = sameItemAnswers
                 self.saleSummary = saleSummary
                 self.delistRun = delistRun
                 self.doubleSale = doubleSale
@@ -1624,6 +1634,7 @@ extension Components {
                 case returnedOn
                 case photos
                 case listings
+                case sameItemAnswers
                 case saleSummary
                 case delistRun
                 case doubleSale
@@ -27204,6 +27215,82 @@ extension Components {
                 case name
                 case summary
                 case depop
+            }
+        }
+        /// The seller said a listing of this item is the same garment when an import asked, and can
+        /// undo it (`undoSameItemAnswer`). The words are the server's, in full: show them as they are.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SameItemAnswer`.
+        public struct SameItemAnswer: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SameItemAnswer/listingId`.
+            public var listingId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/SameItemAnswer/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// What she said, for example "You said this Poshmark listing is the same item."
+            ///
+            /// - Remark: Generated from `#/components/schemas/SameItemAnswer/words`.
+            public var words: Swift.String
+            /// The button that undoes it, "It's a different item".
+            ///
+            /// - Remark: Generated from `#/components/schemas/SameItemAnswer/undoLabel`.
+            public var undoLabel: Swift.String
+            /// One sentence that says what goes back, to read before it is done.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SameItemAnswer/undoExplanation`.
+            public var undoExplanation: Swift.String
+            /// Creates a new `SameItemAnswer`.
+            ///
+            /// - Parameters:
+            ///   - listingId:
+            ///   - marketplace:
+            ///   - words: What she said, for example "You said this Poshmark listing is the same item."
+            ///   - undoLabel: The button that undoes it, "It's a different item".
+            ///   - undoExplanation: One sentence that says what goes back, to read before it is done.
+            public init(
+                listingId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                words: Swift.String,
+                undoLabel: Swift.String,
+                undoExplanation: Swift.String
+            ) {
+                self.listingId = listingId
+                self.marketplace = marketplace
+                self.words = words
+                self.undoLabel = undoLabel
+                self.undoExplanation = undoExplanation
+            }
+            public enum CodingKeys: String, CodingKey {
+                case listingId
+                case marketplace
+                case words
+                case undoLabel
+                case undoExplanation
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SameItemUndone`.
+        public struct SameItemUndone: Codable, Hashable, Sendable {
+            /// The item the listing is on now.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SameItemUndone/itemId`.
+            public var itemId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/SameItemUndone/listingId`.
+            public var listingId: Components.Schemas.Id
+            /// Creates a new `SameItemUndone`.
+            ///
+            /// - Parameters:
+            ///   - itemId: The item the listing is on now.
+            ///   - listingId:
+            public init(
+                itemId: Components.Schemas.Id,
+                listingId: Components.Schemas.Id
+            ) {
+                self.itemId = itemId
+                self.listingId = listingId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case itemId
+                case listingId
             }
         }
         /// The card's three prices, from the range the call rests on (no further lookup): what to list

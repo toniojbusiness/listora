@@ -29,6 +29,7 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     private var _deleted: [String] = []
     private var _categories: Schemas.MarketplaceCategories?
     private var _onPerform: (@Sendable (ListingRequest) -> Void)?
+    private var _onUndo: (@Sendable () -> Void)?
     private var _changes: [Schemas.ItemChangeWaitResult] = []
     private var _failedPosts: [Schemas.FailedPost] = []
     /// The list the fake pages through, when it has one (``list``), and what was asked of it.
@@ -316,15 +317,26 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         get { locked { _failedPosts } }
         set { locked { _failedPosts = newValue } }
     }
+}
 
+extension FakeInventoryService {
     func failedPosts(itemID _: String?, listingID: String?) async throws(APIFailure) -> [Schemas.FailedPost] {
         try record("failedPosts:\(listingID ?? "all")")
         return locked { _failedPosts.filter { listingID == nil || $0.listingId == listingID } }
     }
-}
 
-extension FakeInventoryService {
+    /// Runs when a "same item" answer is undone, for the item the next read answers.
+    var onUndo: (@Sendable () -> Void)? {
+        get { locked { _onUndo } }
+        set { locked { _onUndo = newValue } }
+    }
+
     func take(_ step: OrderStep, saleID: String, idempotencyKey _: String) async throws(APIFailure) {
         try record("take:\(step.rawValue):\(saleID)")
+    }
+
+    func undoSameItemAnswer(listingID: String, idempotencyKey _: String) async throws(APIFailure) {
+        try record("undoSameItem:\(listingID)")
+        onUndo?()
     }
 }

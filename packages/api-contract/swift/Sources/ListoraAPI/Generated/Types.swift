@@ -590,6 +590,19 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /v1/listings/{listingId}/verify`.
     /// - Remark: Generated from `#/paths//v1/listings/{listingId}/verify/post(verifyListing)`.
     func verifyListing(_ input: Operations.VerifyListing.Input) async throws -> Operations.VerifyListing.Output
+    /// Undo the seller's "same item" answer about a listing
+    ///
+    /// The seller said a listing is this item, and it is not: the answer is undone. The item is
+    /// what it was before it, and the listing is on an item of its own, with its sale when it made
+    /// one. Only Listora's records change; nothing changes on the marketplace. Only for a listing
+    /// one of the item's `sameItemAnswers` names; any other answers `404`. `409` in plain words,
+    /// with nothing changed, while a change to the listing is under way, and once its sale is on a
+    /// statement the seller paid (docs/features/shop-removal.md, "Undoing an answer").
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/listings/{listingId}/different-item`.
+    /// - Remark: Generated from `#/paths//v1/listings/{listingId}/different-item/post(undoSameItemAnswer)`.
+    func undoSameItemAnswer(_ input: Operations.UndoSameItemAnswer.Input) async throws -> Operations.UndoSameItemAnswer.Output
     /// The listings that did not go through, each with its form as the shop got it
     ///
     /// Each listing whose newest change is a listing or a put back for sale that failed, on an
@@ -3390,6 +3403,27 @@ extension APIProtocol {
         headers: Operations.VerifyListing.Input.Headers
     ) async throws -> Operations.VerifyListing.Output {
         try await verifyListing(Operations.VerifyListing.Input(
+            path: path,
+            headers: headers
+        ))
+    }
+    /// Undo the seller's "same item" answer about a listing
+    ///
+    /// The seller said a listing is this item, and it is not: the answer is undone. The item is
+    /// what it was before it, and the listing is on an item of its own, with its sale when it made
+    /// one. Only Listora's records change; nothing changes on the marketplace. Only for a listing
+    /// one of the item's `sameItemAnswers` names; any other answers `404`. `409` in plain words,
+    /// with nothing changed, while a change to the listing is under way, and once its sale is on a
+    /// statement the seller paid (docs/features/shop-removal.md, "Undoing an answer").
+    ///
+    ///
+    /// - Remark: HTTP `POST /v1/listings/{listingId}/different-item`.
+    /// - Remark: Generated from `#/paths//v1/listings/{listingId}/different-item/post(undoSameItemAnswer)`.
+    public func undoSameItemAnswer(
+        path: Operations.UndoSameItemAnswer.Input.Path,
+        headers: Operations.UndoSameItemAnswer.Input.Headers
+    ) async throws -> Operations.UndoSameItemAnswer.Output {
+        try await undoSameItemAnswer(Operations.UndoSameItemAnswer.Input(
             path: path,
             headers: headers
         ))
