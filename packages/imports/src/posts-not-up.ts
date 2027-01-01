@@ -16,7 +16,11 @@
 import { sql } from 'kysely';
 
 import type { DbExecutor, DbTransaction, ItemStatus, Marketplace } from '@listora/db';
-import { withdrawOperation } from '@listora/operations';
+import {
+  reinstateWithdrawn,
+  withdrawOperation,
+  type WithdrawnOperation,
+} from '@listora/operations';
 
 /** How long after a post's last try the shop's own listing of the garment may come in. */
 export const AFTER_POST_MS = 7 * 24 * 60 * 60 * 1000;
@@ -84,6 +88,8 @@ export async function postsNotUp(
         .whereRef('event.account_id', '=', 'post.account_id')
         .whereRef('event.operation_id', '=', 'post.id')
         .where('event.to_status', 'in', ['failed', 'needs_user_action'])
+        // Put back when she undid an answer (`restorePostNotUp`), which is no try of the post.
+        .where(sql<boolean>`event.detail->>'action' is distinct from 'reinstate'`)
         .as('last_try_at'),
     ])
     .where('listing.account_id', '=', accountId)
@@ -170,24 +176,46 @@ export function postsItMayBe(
     );
 }
 
+/** A post that gave way to the shop's own listing (`withdrawPostNotUp`), as it was. */
+export interface WithdrawnPost extends WithdrawnOperation {
+  /** The item's draft record on the shop, which was closed. */
+  listingId: string;
+  /** The tasks that waited for her to post it by hand, which were dismissed. */
+  taskIds: string[];
+}
+
 /**
  * The seller says a listing of the shop is this item: the record its post that did not go up
  * left there gives way. The post is withdrawn, so it can never be retried and no task waits
  * for it, and the record is closed; the shop's own listing takes its place (the caller's).
- * Only Listora's record changes: nothing is ended, edited, or posted on the shop. Returns
- * whether the item had such a record. Throws the operation's own refusal while a step of the
- * post is running.
+ * Only Listora's record changes: nothing is ended, edited, or posted on the shop. Returns what
+ * it was, so that undoing her answer puts it back (`restorePostNotUp`), or `null` when the item
+ * had no such record. Throws the operation's own refusal while a step of the post is running.
  */
 export async function withdrawPostNotUp(
   trx: DbTransaction,
   accountId: string,
   marketplace: Marketplace,
   itemId: string,
-): Promise<boolean> {
+): Promise<WithdrawnPost | null> {
   const post = (await postsNotUp(trx, accountId, marketplace)).find(
     (found) => found.itemId === itemId,
   );
-  if (post === undefined) return false;
+  if (post === undefined) return null;
+  const operation = await trx
+    .selectFrom('marketplace_operation')
+    .select(['status', 'attempts', 'error_code', 'error_message'])
+    .where('account_id', '=', accountId)
+    .where('id', '=', post.operationId)
+    .executeTakeFirstOrThrow();
+  const tasks = await trx
+    .selectFrom('user_task')
+    .select('id')
+    .where('account_id', '=', accountId)
+    .where('operation_id', '=', post.operationId)
+    .where('status', '=', 'open')
+    .orderBy('id')
+    .execute();
   await withdrawOperation(trx, {
     accountId,
     operationId: post.operationId,
@@ -200,5 +228,74 @@ export async function withdrawPostNotUp(
     .where('id', '=', post.listingId)
     .where('status', '=', 'draft')
     .execute();
-  return true;
+  return {
+    listingId: post.listingId,
+    operationId: post.operationId,
+    status: operation.status === 'needs_user_action' ? 'needs_user_action' : 'failed',
+    attempts: operation.attempts,
+    error:
+      operation.error_code === null || operation.error_message === null
+        ? null
+        : { code: operation.error_code, message: operation.error_message },
+    taskIds: tasks.map((task) => task.id),
+  };
+}
+
+/**
+ * Her answer is undone, so the post that gave way to the shop's listing is back as it was: its
+ * draft record, the post with its reason and its Retry, and the task that waited for her. Not
+ * when the item has another listing there since: that one stands.
+ */
+export async function restorePostNotUp(
+  trx: DbTransaction,
+  accountId: string,
+  was: WithdrawnPost,
+): Promise<void> {
+  if (!(await reopenRecord(trx, accountId, was.listingId, 'draft'))) return;
+  await reinstateWithdrawn(trx, accountId, was);
+  if (was.taskIds.length > 0) {
+    await trx
+      .updateTable('user_task')
+      .set({ status: 'open', completed_at: null })
+      .where('account_id', '=', accountId)
+      .where('id', 'in', was.taskIds)
+      .where('status', '=', 'dismissed')
+      .execute();
+  }
+}
+
+/**
+ * Opens a record an answer closed on a shop where it has no id. Not when its item has another
+ * live listing there since (an item has one per shop), or the record is not as the answer left
+ * it; returns whether it did.
+ */
+export async function reopenRecord(
+  trx: DbTransaction,
+  accountId: string,
+  listingId: string,
+  status: 'draft' | 'active' | 'unknown',
+): Promise<boolean> {
+  const opened = await trx
+    .updateTable('marketplace_listing as record')
+    .set({ status, ended_at: null })
+    .where('record.account_id', '=', accountId)
+    .where('record.id', '=', listingId)
+    .where('record.status', '=', 'ended')
+    .where('record.external_listing_id', 'is', null)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('marketplace_listing as other')
+            .select('other.id')
+            .whereRef('other.account_id', '=', 'record.account_id')
+            .whereRef('other.item_id', '=', 'record.item_id')
+            .whereRef('other.marketplace', '=', 'record.marketplace')
+            .where('other.status', 'not in', ['ended', 'sold']),
+        ),
+      ),
+    )
+    .returning('record.id')
+    .executeTakeFirst();
+  return opened !== undefined;
 }

@@ -15,7 +15,8 @@
  * connection, docs/features/sales.md, "Sold outside the marketplace") goes through the whole
  * list instead of stopping at the receipts' products, and returns each such listing that no
  * receipt of the read names, as the list shows it: nothing of a sale, since there was none on
- * Depop.
+ * Depop. A later read asks for the newest of them only: the ones on the pages of the list it
+ * reads for its receipts anyway, or on the first page when no receipt needs one.
  */
 import type {
   ListedListing,
@@ -52,24 +53,27 @@ export interface SalesRead {
 }
 
 export async function readSales(read: SalesRead): Promise<RemoteOrder[]> {
-  return (await readSold({ ...read, soldElsewhere: false })).orders;
+  return (await readSold({ ...read, soldElsewhere: null })).orders;
 }
 
+/** Which of the listings she marked as sold a read looks for: every one, or the newest. */
+export type MarkedAsked = 'all' | 'newest' | null;
+
 /**
- * The seller's sales, and with `soldElsewhere` every listing Depop says she marked as sold by
- * hand, in the one pass over her sold listings the sales need anyway.
+ * The seller's sales, and with `soldElsewhere` the listings Depop says she marked as sold by
+ * hand (all, or the newest), in the one pass over her sold listings the sales need anyway.
  */
 export async function readSold({
   site,
   step,
   since,
   soldElsewhere,
-}: SalesRead & { soldElsewhere: boolean }): Promise<SoldRead> {
+}: SalesRead & { soldElsewhere: MarkedAsked }): Promise<SoldRead> {
   const receipts = await readSaleReceipts({ site, step, since });
   const wanted = new Set(
     receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId)),
   );
-  if (receipts.length === 0 && !soldElsewhere) return { orders: [], soldElsewhere: null };
+  if (receipts.length === 0 && soldElsewhere === null) return { orders: [], soldElsewhere: null };
   const sold = await readSoldList({ site, step }, wanted, soldElsewhere);
   const products = sold.byId;
   const orders: RemoteOrder[] = [];
@@ -105,12 +109,13 @@ export async function readSold({
   }
   return {
     orders,
-    soldElsewhere: soldElsewhere
-      ? sold.marked
-          // A sale that stands is a sale, whatever the listing says.
-          .filter((product) => !wanted.has(product.record['id'] as number))
-          .map(markedSold)
-      : null,
+    soldElsewhere:
+      soldElsewhere === null
+        ? null
+        : sold.marked
+            // A sale that stands is a sale, whatever the listing says.
+            .filter((product) => !wanted.has(product.record['id'] as number))
+            .map(markedSold),
   };
 }
 
@@ -144,25 +149,27 @@ export async function soldListings(
   read: Pick<SalesRead, 'site' | 'step'>,
   wanted: Set<number>,
 ): Promise<Map<number, ApiProduct>> {
-  return (await readSoldList(read, wanted, false)).byId;
+  return (await readSoldList(read, wanted, null)).byId;
 }
 
 /**
  * One pass over the seller's sold listings, newest first: the ones with the `wanted` product
- * ids, by id, and with `whole` the ones she marked as sold by hand. It stops once every wanted
- * product is found, unless `whole`: then it reads the list to its end (or the page limit).
+ * ids, by id, and the ones she marked as sold by hand that it asks for. It stops once every
+ * wanted product is found; for `all` of the marked ones it reads the list to its end (or the
+ * page limit), and for the `newest` it reads the first page at least.
  */
 async function readSoldList(
   { site, step }: Pick<SalesRead, 'site' | 'step'>,
   wanted: Set<number>,
-  whole: boolean,
+  asked: MarkedAsked,
 ): Promise<{ byId: Map<number, ApiProduct>; marked: ApiProduct[] }> {
   const byId = new Map<number, ApiProduct>();
   const marked: ApiProduct[] = [];
   let cursor: string | null = null;
   for (
     let number = 1;
-    number <= SOLD_LISTING_PAGES && (whole || byId.size < wanted.size);
+    number <= SOLD_LISTING_PAGES &&
+    (asked === 'all' || (asked === 'newest' && number === 1) || byId.size < wanted.size);
     number += 1
   ) {
     const shown = await step('read your sold items', { mutates: false }, async (page) => {
@@ -173,7 +180,7 @@ async function readSoldList(
       const id = product.record['id'];
       if (typeof id !== 'number') continue;
       if (wanted.has(id)) byId.set(id, product);
-      if (whole && product.record['status'] === MARKED_AS_SOLD) marked.push(product);
+      if (asked !== null && product.record['status'] === MARKED_AS_SOLD) marked.push(product);
     }
     if (shown.next === null) break;
     cursor = shown.next;

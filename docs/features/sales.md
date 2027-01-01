@@ -156,6 +156,16 @@ seller marked as sold comes in with what Depop still shows of it. Code:
   checks read the sales alone again. An operator sets the count back to 0 to try again. An app
   whose scripts are older than the question answers the orders alone: the read stays owed, not
   counted, and runs once the app has taken the server's scripts.
+- **What she marks later.** After that read, a sale check asks for the newest of them too, at most
+  once a day (`NEWEST_SOLD_EVERY_MS`) and only where the same room for background work is left:
+  the marked ones on the pages of her sold list the check reads for its receipts anyway, or on the
+  list's first page (24 listings) when no receipt needs one. So it takes no run of its own, and
+  costs the visit one request more at most, a day (`soldElsewhere: 'newest'`). Each one marked
+  since the whole read is handed over, once. That covers a garment Listora never held: listed and
+  marked as sold between two syncs. A look that fails is not repeated by the next check, which
+  reads her sales alone; it is tried again a day later. More than a page of listings marked and
+  sold since the last look is the one thing it can miss. Only Depop's pages tell a listing she
+  marked from one a buyer bought, so no other shop is read this way.
 - **A sold item with no sale.** Each listing is handed to the worker like an order (an
   `inbound_event`, `sold-elsewhere:<listing id>`, once per listing, on the `automation_sale_order`
   job), and becomes an item made the way a sales history item is: its title, text, details, and
@@ -181,7 +191,9 @@ seller marked as sold comes in with what Depop still shows of it. Code:
     item of its own, the same client's with no code. "Don't import" leaves it out;
   - its code names an item that already has a listing on Depop (she listed the garment again,
     and marked the earlier listing as sold): Listora has that garment, so nothing is made;
-  - no code: a sold item of its own. It never joins anything by its looks.
+  - no code, or one no item has: a sold item of its own. It never joins anything by its looks. When
+    it looks like another sold item she is asked whether the two are one garment
+    ([imports.md](imports.md#two-sold-items-one-garment)).
 - **What she sees.** The item reads "Sold" on every list, with no sale on its card, and sits
   with its client's sold items at the bottom of the client's page. On its own screen the Depop
   listing reads "Marked as sold on Depop" (`marketplace_listing.marked_sold_at`, the day she
@@ -473,8 +485,6 @@ for every listing that exists. Down drops the columns.
 - A sold item with no sale gets its sale through `createSale`: the app offers it from the next
   app install (above), and the website on the item's page. `Item.saleSummary` has the sale of every
   sold item with one, also a sale from her history, so an item without it truly has none.
-- A listing marked as sold after the one read, of a garment Listora never had (listed and
-  marked as sold on Depop between two syncs), is not read: the read runs once.
 - Depop's fees come as one line; its receipt detail splits them (payment processing, the Boost
   fee, the Depop fee). The shipping the buyer paid is not recorded (it goes to Depop's label).
   Poshmark's and Mercari's checks show no fees, so theirs stay estimated.

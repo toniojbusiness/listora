@@ -1009,6 +1009,23 @@ describe('Depop automation adapter on the fake Depop site', () => {
         cap,
         lamp,
       ]);
+      // Only the newest: the ones on the pages of her sold list the sales need anyway, with
+      // not one request more; and on its first page, one request, when no sale needs any.
+      const requestsOf = async <T>(read: () => Promise<T>) => {
+        const from = fake.requests.length;
+        const answer = await read();
+        return { answer, count: fake.requests.length - from };
+      };
+      const sales = await requestsOf(() => own.listOrdersSince(at(1.5), ctx()));
+      const newest = await requestsOf(() => own.listSoldSince(at(1.5), ctx(), 'newest'));
+      expect(newest.answer.orders).toEqual(sales.answer);
+      expect(newest.count).toBe(sales.count);
+      const none = await requestsOf(() => own.listOrdersSince(at(0.1), ctx()));
+      const look = await requestsOf(() => own.listSoldSince(at(0.1), ctx(), 'newest'));
+      expect(none.answer).toEqual([]);
+      expect(look.answer.orders).toEqual([]);
+      expect(look.answer.soldElsewhere).not.toBeNull();
+      expect(look.count).toBe(none.count + 1);
       // Only reads: nothing on Depop changed.
       expect(fake.requests.filter((request) => request.method !== 'GET')).toEqual([]);
       expect(fake.product(cap)?.status).toBe('MARKED_AS_SOLD');

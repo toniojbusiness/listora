@@ -119,8 +119,8 @@ describe('an orders call that asks for the listings sold with no order', () => {
       ran.push(`orders since ${since?.toISOString() ?? 'ever'}`);
       return Promise.resolve([]);
     };
-    const sold = (since: Date | null) => {
-      ran.push(`sold since ${since?.toISOString() ?? 'ever'}`);
+    const sold = (since: Date | null, _step: unknown, which: 'all' | 'newest') => {
+      ran.push(`sold since ${since?.toISOString() ?? 'ever'}${which === 'all' ? '' : ', newest'}`);
       return Promise.resolve({ orders: [], soldElsewhere: [] });
     };
     // Depop's set: the answer is the orders and the listings.
@@ -128,6 +128,8 @@ describe('an orders call that asks for the listings sold with no order', () => {
       orders: [],
       soldElsewhere: [],
     });
+    // Only the newest of them.
+    await runScriptCall({ ...read, orders, sold }, { ...call, soldElsewhere: 'newest' }, step);
     // A set that reads no such listings answers the orders alone, which the server reads as
     // not read.
     expect(await runScriptCall({ ...read, orders }, call, step)).toEqual([]);
@@ -137,6 +139,7 @@ describe('an orders call that asks for the listings sold with no order', () => {
     ).toEqual([]);
     expect(ran).toEqual([
       'sold since 2026-12-01T00:00:00.000Z',
+      'sold since 2026-12-01T00:00:00.000Z, newest',
       'orders since 2026-12-01T00:00:00.000Z',
       'orders since ever',
     ]);

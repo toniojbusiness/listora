@@ -381,3 +381,75 @@ function columnsFor(op: OperationRow, change: OperationChange): ColumnUpdate {
       return assertNever(change, 'operation change');
   }
 }
+
+/** A withdrawn operation as it was (`withdrawOperation`), to be put back (`reinstateWithdrawn`). */
+export interface WithdrawnOperation {
+  operationId: string;
+  status: 'failed' | 'needs_user_action';
+  attempts: number;
+  /** Why it had failed; null for one that waited for the user. */
+  error: OperationError | null;
+}
+
+/**
+ * Puts a withdrawn operation back as it was: the seller undid the answer that withdrew it
+ * (docs/features/shop-removal.md, "Undoing an answer"). It is the one way out of `canceled`, and it
+ * runs nothing: a failed post is failed again, with its reason and its Retry, and one that
+ * waited for her waits again. Nothing is put back when the operation is not canceled any more,
+ * or is gone; returns whether it was.
+ */
+export async function reinstateWithdrawn(
+  trx: DbTransaction,
+  accountId: string,
+  was: WithdrawnOperation,
+): Promise<boolean> {
+  const failed = was.status === 'failed';
+  const back = await trx
+    .updateTable('marketplace_operation')
+    .set({
+      status: was.status,
+      attempts: was.attempts,
+      next_attempt_at: null,
+      error_code: failed ? (was.error?.code ?? 'not_posted') : null,
+      error_message: failed ? (was.error?.message ?? 'This post did not go up.') : null,
+    })
+    .where('account_id', '=', accountId)
+    .where('id', '=', was.operationId)
+    .where('status', '=', 'canceled')
+    .where('listing_id', 'is not', null)
+    .returning('id')
+    .executeTakeFirst();
+  if (back === undefined) return false;
+  await trx
+    .insertInto('operation_event')
+    .values({
+      account_id: accountId,
+      operation_id: was.operationId,
+      from_status: 'canceled',
+      to_status: was.status,
+      attempt: was.attempts,
+      error_code: failed ? (was.error?.code ?? 'not_posted') : null,
+      detail: jsonb(eventDetail({ action: 'reinstate', reason: 'answer_undone' })),
+    })
+    .execute();
+  return true;
+}
+
+/**
+ * Takes canceled delists out of their run: the sale the run is of turned out to be another
+ * item's, so ending these listings was never part of it. They stay in their listings' history.
+ */
+export async function leaveDelistRun(
+  trx: DbTransaction,
+  accountId: string,
+  operationIds: readonly string[],
+): Promise<void> {
+  if (operationIds.length === 0) return;
+  await trx
+    .updateTable('marketplace_operation')
+    .set({ delist_run_id: null })
+    .where('account_id', '=', accountId)
+    .where('id', 'in', [...operationIds])
+    .where('status', '=', 'canceled')
+    .execute();
+}

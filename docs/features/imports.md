@@ -570,7 +570,8 @@ of its own is never asked about again, by this or by the words of a held listing
 Under each item the question says that Listora's post of it did not go up and to tap it if
 she posted it herself and this is it (`not_up` in `question-words.ts`). **"It is that item"**
 makes the shop's listing the item's listing (`withdrawPostNotUp`): the post is withdrawn for
-good (`withdrawOperation` in @listora/operations: it can never be retried, and a task that
+good (`withdrawOperation` in @listora/operations: it can never be retried, unless she undoes her
+answer, [shop-removal.md](shop-removal.md#what-undoing-puts-back), and a task that
 waited for her is closed), the draft record is closed, and for a second copy the copy is
 archived as ever ([Second copies](#second-copies)). Nothing is posted, ended, or changed on a
 shop. **"It's a different item"** leaves the post and its record as they were. Nothing is
@@ -809,8 +810,8 @@ itself: the seller is asked, with the import's own question, and only her answer
   Nothing is ended, hidden, or changed on a shop, whatever the item she names: for a listing
   still for sale for an item that sold, a task asks her whether to end it
   ([shop-removal.md](shop-removal.md#still-for-sale-the-task)). The listing remembers the copy
-  it came from, so she can separate the two again
-  ([shop-removal.md](shop-removal.md#looking-again)), and the hidden copy says where its
+  it came from, and what the join changed is kept, so she can separate the two again, with
+  everything as it was ([shop-removal.md](shop-removal.md#undoing-an-answer)), and the hidden copy says where its
   listing is now instead of "Archived". A listing she marked as sold that joins an item with a
   sale is explained by that sale, so Today asks nothing about it.
 - **"It's a different item"** (or "Don't import"): both stay as they are, and the pair is
@@ -818,12 +819,49 @@ itself: the seller is asked, with the import's own question, and only her answer
 - **Refused, with nothing changed**: the item she names already has a listing on that shop,
   the second copy's listing sold since she was asked (its sale stays on its own item), or a
   change to that listing is under way.
-- **Not asked about**: a second copy that holds a sale of its own (moving a sale between items
-  is not built), and one she has touched.
+- **Not asked about by the one look**: a second copy that holds a sale of its own, and one she
+  has touched. Two sold items that look alike are asked about apart
+  ([below](#two-sold-items-one-garment)).
 
 The installed app needs no update: the question, its fields, and its answers are the import's
 own. A near match, and a pair asked about by a post that did not go up, go out with the
 contract's reason `photo_and_title`, and the server's words say what it is.
+
+### Two sold items, one garment
+
+A garment that sold on one shop and that she marked as sold by hand on the other is one item where
+both listings carry its code ([case 7](#one-garment-one-item)). Where the codes differ, or one is
+missing, it came in as two sold items, and as two sales when she had also entered the sale by
+hand. Nothing but a code says for sure that two items are one garment, so nothing is joined by its
+looks: she is asked (`sold-pairs.ts`).
+
+- **When** (`look-alikes.ts`). These questions can wait, so they stay out of her way: three at most
+  are open at a time (`MAX_LOOK_ALIKES`), and none while an import has any other question for her.
+  Once every shop's newest import has finished with no question left, the account's sold items are
+  set against each other by the match's own rules for a title and photos, whatever their codes say
+  (`soldPairs`), and the first three become open pairs in `import_double` (`look_alike`) with the
+  import's existing question (`offerLookAlikes`). When another question comes up, from any shop,
+  they are taken back (`withdrawLookAlikes`), and come again with an import after she has answered
+  it. The look changes no item, listing, or sale.
+- **The words** say why she is asked: "They look alike, but this item has TW203 and the Depop
+  listing you marked as sold JR203. Tap it if they are one garment, and Listora counts the sale
+  once. Nothing changes on your shops."
+- **Which of the two she keeps**, and is asked about: the one whose sale she entered by hand, else
+  the one she has touched, else the one with the sale, else the older (`keptFirst`).
+- **"It is that item"**: one sold item, sold once. The other's listing joins it, and a sale the
+  shop reported goes to it with its figures.
+- **A sale she entered is never changed**: not its item, place, price, day, or fees. When the
+  other item has the shop's own order of the same garment, hers counts and the shop's is **set
+  aside** (`setAsideSale`): it is `canceled` as far as every figure goes, names hers
+  (`same_as_sale_id`) and the status it goes back to (`set_aside_status`), and is left out of her
+  sales. "The sale you entered stays."
+- **"It's a different item"**: both stay, and the two are never asked about again.
+- **Never asked about**: two shops' orders (two buyers are two sales) and two sales she entered;
+  an order still to ship, one of a bundle, and one on a statement she paid; an item with a listing
+  still for sale, or with one on the other's shop; and an item she said is one of its own, against
+  one that was there when she said so.
+
+Every answer can be undone ([shop-removal.md](shop-removal.md#undoing-an-answer)).
 
 ### Measuring doubles
 

@@ -69,7 +69,7 @@ describe('the read of the listings sold with no order (real Postgres)', () => {
   let shop: {
     orders: RemoteOrder[];
     soldElsewhere: SoldElsewhereListing[] | null | 'fails' | 'unreachable';
-    asked: { read: 'orders' | 'sold'; since: Date | null }[];
+    asked: { read: 'orders' | 'sold' | 'newest'; since: Date | null }[];
   };
   const vault = new SessionVault({
     vault: new LocalTokenVault(randomBytes(32)),
@@ -88,8 +88,12 @@ describe('the read of the listings sold with no order (real Postgres)', () => {
       ...(readsSoldElsewhere
         ? {
             readsSoldElsewhere: () => true,
-            listSoldSince: (since: Date | null): Promise<SoldRead> => {
-              shop.asked.push({ read: 'sold', since });
+            listSoldSince: (
+              since: Date | null,
+              _ctx: unknown,
+              newest?: 'newest',
+            ): Promise<SoldRead> => {
+              shop.asked.push({ read: newest ?? 'sold', since });
               if (shop.soldElsewhere === 'fails') {
                 return Promise.reject(new Error('the sold list could not be read'));
               }
@@ -318,5 +322,97 @@ describe('the read of the listings sold with no order (real Postgres)', () => {
       sold_elsewhere_read_at: null,
     });
     expect(await events()).toEqual([]);
+  });
+
+  describe('the look at the newest of them, after that read', () => {
+    /** The whole read is done, and the last look was `hours` ago. */
+    const lastLooked = (hours: number) =>
+      database.db
+        .updateTable('sale_check_schedule')
+        .set({
+          sold_elsewhere_read_at: new Date(Date.now() - 10 * DAY),
+          sold_elsewhere_newest_at: new Date(Date.now() - (hours / 24) * DAY),
+        })
+        .where('account_id', '=', accountId)
+        .execute();
+    const lookedAt = async () =>
+      (
+        await database.db
+          .selectFrom('sale_check_schedule')
+          .select('sold_elsewhere_newest_at')
+          .where('account_id', '=', accountId)
+          .executeTakeFirstOrThrow()
+      ).sold_elsewhere_newest_at?.getTime() ?? 0;
+    const later = (id: string): SoldElsewhereListing => ({
+      ...marked(id),
+      markedSoldAt: new Date(Date.now() - DAY),
+    });
+
+    it('picks up a listing she marked as sold later, once, a day apart at the soonest, and never one from before the whole read', async () => {
+      await check();
+      expect(await events()).toHaveLength(2);
+      await lastLooked(23);
+      shop.soldElsewhere = [later('cap'), marked('never-handed-over'), marked('skirt')];
+      await check();
+      expect(shop.asked.at(-1)?.read).toBe('orders');
+
+      await lastLooked(25);
+      await check();
+      expect(shop.asked.at(-1)?.read).toBe('newest');
+      expect((await events()).map((event) => event.provider_event_id)).toEqual([
+        'sold-elsewhere:cap',
+        'sold-elsewhere:lamp',
+        'sold-elsewhere:skirt',
+      ]);
+      expect(await jobs()).toHaveLength(3);
+      expect(await lookedAt()).toBeGreaterThan(Date.now() - 60_000);
+
+      // Not again within the day, and nothing twice the day after.
+      await check();
+      expect(shop.asked.at(-1)?.read).toBe('orders');
+      await lastLooked(25);
+      await check();
+      expect(shop.asked.at(-1)?.read).toBe('newest');
+      expect(await events()).toHaveLength(3);
+    });
+
+    it('waits for room, and for the whole read to be done; one given up is never looked at again', async () => {
+      await check();
+      await lastLooked(25);
+      await check({ backgroundRoom: () => Promise.resolve(false) });
+      expect(shop.asked.at(-1)?.read).toBe('orders');
+      await database.db
+        .updateTable('sale_check_schedule')
+        .set({
+          sold_elsewhere_read_at: null,
+          sold_elsewhere_found: null,
+          sold_elsewhere_attempts: SOLD_ELSEWHERE_MAX_ATTEMPTS,
+        })
+        .where('account_id', '=', accountId)
+        .execute();
+      await check();
+      expect(shop.asked.at(-1)?.read).toBe('orders');
+    });
+
+    it('that fails never holds up her sales: the next check reads them alone', async () => {
+      await check();
+      await lastLooked(25);
+      shop.soldElsewhere = 'fails';
+      await check();
+      expect(await schedule()).toMatchObject({ last_outcome: 'failed' });
+      await check();
+      expect(shop.asked.slice(-2).map((asked) => asked.read)).toEqual(['newest', 'orders']);
+      expect(await schedule()).toMatchObject({ last_outcome: 'succeeded' });
+    });
+
+    it('is asked again by the next check when scripts older than the question answered the orders alone', async () => {
+      await check();
+      await lastLooked(25);
+      shop.soldElsewhere = null;
+      await check();
+      await check();
+      expect(shop.asked.slice(-2).map((asked) => asked.read)).toEqual(['newest', 'newest']);
+      expect(await schedule()).toMatchObject({ last_outcome: 'succeeded' });
+    });
   });
 });

@@ -794,6 +794,13 @@ export interface SaleTable {
    * she set them, and the sale's screen says they are hers.
    */
   corrected_figures: Generated<SaleFigure[]>;
+  /**
+   * The sale the seller entered by hand of the same garment, once she said that this sale's item
+   * and that one's are one (docs/features/imports.md, "Two sold items, one garment"): that one
+   * counts, and this one is set aside (`canceled`, with the status it goes back to).
+   */
+  same_as_sale_id: Nullable<string>;
+  set_aside_status: Nullable<'detected' | 'confirmed' | 'shipped'>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -1146,6 +1153,11 @@ export interface SaleCheckScheduleTable {
   sold_elsewhere_found: Nullable<number>;
   /** Sale checks that asked for the read and failed; after a few it is given up. */
   sold_elsewhere_attempts: Generated<number>;
+  /**
+   * When a check last looked at the newest page of the sold listings, for one she marked as sold
+   * by hand since that read; null until one has.
+   */
+  sold_elsewhere_newest_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -1346,6 +1358,37 @@ export interface ImportDoubleTable {
   review_owed_at: NullableTimestamp;
   /** When she looked at that pair again: kept as one item, separated, or left as it is. */
   reviewed_at: NullableTimestamp;
+  /**
+   * What joining the two changed, as it was (`JoinBefore` in @listora/imports), so separating
+   * them puts it back; null for a pair joined before this was kept.
+   */
+  before: NullableJsonb<JsonObject>;
+  /** Two sold items that look alike (look-alikes.ts in @listora/imports), asked about last. */
+  look_alike: Generated<boolean>;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/**
+ * A "same item" answer that joined a listing to an item with no second item in Listora
+ * (docs/features/shop-removal.md, "Undoing an answer"): `listing`, one for sale that was no item
+ * yet; `held`, one Listora held without its id on the shop; `sale`, a sold listing a sale check
+ * found. She can undo it.
+ */
+export interface SameItemAnswerTable {
+  id: Id;
+  account_id: string;
+  kind: 'listing' | 'held' | 'sale';
+  /** The item she named. */
+  item_id: string;
+  listing_id: string;
+  /** The listing as the question showed it (`ListedListing`, or a sold order's line). */
+  shown: Jsonb<JsonObject>;
+  /** What the answer changed, as it was; null for an answer given before this was kept. */
+  before: NullableJsonb<JsonObject>;
+  answered_at: Generated<Date>;
+  /** When she undid it: the listing is an item of its own again. */
+  undone_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -2150,6 +2193,7 @@ export interface Database {
   imported_item_sort: ImportedItemSortTable;
   import_double: ImportDoubleTable;
   import_double_pass: ImportDoublePassTable;
+  same_item_answer: SameItemAnswerTable;
   removal_confirmation: RemovalConfirmationTable;
   // Slot: pickups and the 90-day clock (piece P2) ----------------------------------------------
   // (end of the pickups slot)

@@ -139,9 +139,19 @@ export {
   SETTLED_STATUSES,
   UNFINISHED_STATUSES,
 } from './state-machine.ts';
-export { keepDeletedItemOperations, keepUnlinkedOperations } from './transitions.ts';
+export {
+  keepDeletedItemOperations,
+  keepUnlinkedOperations,
+  leaveDelistRun,
+  reinstateWithdrawn,
+} from './transitions.ts';
 export { settleUnlinkedOperations, UNLINKED_REASON, unlinkedOperationError } from './unlinked.ts';
-export type { OperationChange, OperationError, OperationRow } from './transitions.ts';
+export type {
+  OperationChange,
+  OperationError,
+  OperationRow,
+  WithdrawnOperation,
+} from './transitions.ts';
 export {
   describeListingStatus,
   describeOperation,

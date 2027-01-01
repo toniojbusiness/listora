@@ -22,6 +22,8 @@ export async function openDoubleCandidates(
   executor: DbExecutor,
   accountId: string,
   itemId: string,
+  /** The pairs of two sold items that look alike instead (look-alikes.ts). */
+  lookAlike = false,
 ): Promise<DoubleCandidate[]> {
   const rows = await executor
     .selectFrom('import_double as pair')
@@ -34,6 +36,7 @@ export async function openDoubleCandidates(
     .where('pair.account_id', '=', accountId)
     .where('pair.item_id', '=', itemId)
     .where('pair.answer', 'is', null)
+    .where('pair.look_alike', '=', lookAlike)
     .where('first.status', '<>', 'archived')
     .orderBy('pair.position')
     .orderBy('pair.candidate_item_id')

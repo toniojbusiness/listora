@@ -109,9 +109,10 @@ export interface AutomationScripts<P extends AssistedListingPayload> {
   /**
    * `orders`, and in the same visit every listing the marketplace shows as sold with no order
    * (the seller marked it as sold by hand). It runs for an `orders` call that asks for them
-   * (`soldElsewhere`); a set without it runs `orders` for that call. Only reads.
+   * (`soldElsewhere`); a set without it runs `orders` for that call. `newest`: only the ones on
+   * the pages the orders need anyway, or on the first when they need none. Only reads.
    */
-  sold?: (since: Date | null, step: StepRunner) => Promise<SoldRead>;
+  sold?: (since: Date | null, step: StepRunner, which: 'all' | 'newest') => Promise<SoldRead>;
   /**
    * One page of the seller's listings for sale, with what an import needs: the first for a
    * `null` cursor, else the page the cursor a page returned names. A listing whose id is in
@@ -191,11 +192,12 @@ export type ScriptCall<P extends AssistedListingPayload = AssistedListingPayload
    * `since` is an ISO time, or `null` for every order the pages show. `soldElsewhere`: the
    * listings sold with no order too, where the scripts read them (their `sold` script): the
    * answer is then a `SoldRead`, and the orders alone from scripts that don't (or from a
-   * runtime older than this, which ignores it). It is the `orders` script under either answer,
+   * runtime older than this, which ignores it). `newest`: only the newest of them, at one
+   * request more at most; a runtime older than that answers the orders alone too. It is the `orders` script under either answer,
    * so an app that knows its scripts by name runs it as the read it is. `cursor`: where the
    * call before it in the same check stopped (`OrdersPage.next`); absent for the first.
    */
-  | { script: 'orders'; since: string | null; soldElsewhere?: true; cursor?: string }
+  | { script: 'orders'; since: string | null; soldElsewhere?: true | 'newest'; cursor?: string }
   /**
    * `cursor`: `null` for the first page, else the `next` of the page before. `held`: the ids of
    * the listings Listora already has there (none when absent). `only`: these listings' own
@@ -306,8 +308,8 @@ export async function runScriptCall<P extends AssistedListingPayload>(
       const orders = scripts.orders;
       if (orders === undefined) throw new Error('these scripts read no orders');
       const since = call.since === null ? null : new Date(call.since);
-      if (call.soldElsewhere === true && scripts.sold !== undefined) {
-        return scripts.sold(since, step);
+      if (call.soldElsewhere !== undefined && scripts.sold !== undefined) {
+        return scripts.sold(since, step, call.soldElsewhere === 'newest' ? 'newest' : 'all');
       }
       return orders(since, step, call.cursor ?? null);
     }

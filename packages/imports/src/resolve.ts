@@ -17,6 +17,9 @@
  *   listing on a read-only connection, nor for an item from one (docs/features/read-only.md):
  *   that listing stays as it is, for the seller to end.
  *
+ * What a "same item" answer changed is kept as it was, so that she can undo it when she wants to
+ * (`undoSameItemAnswer`, same-item.ts).
+ *
  * A question about a sold listing (a sale check's order, `sale_event_id`) only records the
  * answer here: the worker's sale job then records the sale on the item it is, makes a sold item
  * of its own, or leaves the sale out (sold.ts).
@@ -47,6 +50,7 @@ import {
 } from './apply.ts';
 import { answerDoubleQuestion } from './doubles.ts';
 import { withdrawPostNotUp } from './posts-not-up.ts';
+import { heldColumns, rememberAnswer, type AnswerBefore } from './same-item.ts';
 import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import { listedListing } from './read-entry.ts';
 
@@ -175,6 +179,8 @@ export async function answerImportQuestion(
           'listed_there',
           `That item already has a ${name} listing that is still for sale, and an item can have only one ${name} listing. If this is a second listing of the same garment, tap Don't import. If it is another garment, tap It's a different item.`,
         );
+        // What the answer changes, as it is now, so that she can undo it (same-item.ts).
+        const before: AnswerBefore = { itemStatus: item.status };
         // The item has a listing there: still up, or not shown by the read and not read as gone
         // yet. Either way the listing cannot join it now.
         const live = await trx
@@ -195,9 +201,18 @@ export async function answerImportQuestion(
             itemId: item.id,
           });
           if (held?.id === live.id) {
+            before.held = await heldColumns(trx, entry.account_id, held.id);
             await recogniseHeldListing(trx, entry, listing, held, {
               actor: 'user',
               userId: question.userId,
+            });
+            await rememberAnswer(trx, {
+              accountId: entry.account_id,
+              kind: 'held',
+              itemId: item.id,
+              listingId: live.id,
+              shown: entry.listing,
+              before,
             });
             await settle(trx, entry, 'already_listed', { itemId: item.id, listingId: live.id });
             return;
@@ -205,7 +220,9 @@ export async function answerImportQuestion(
           // The record it has there is of a post that did not go up (posts-not-up.ts): it
           // has no listing there, and she says this is the one she posted herself. The post is
           // withdrawn and its record closed, and this listing becomes the item's below.
-          if (!(await withdrawPostNotUp(trx, entry.account_id, entry.marketplace, item.id))) {
+          const post = await withdrawPostNotUp(trx, entry.account_id, entry.marketplace, item.id);
+          if (post !== null) before.post = post;
+          else {
             if (await listingNotShown(trx, entry, live.id)) {
               throw new AnswerRefusedError(
                 'listed_there',
@@ -217,6 +234,14 @@ export async function answerImportQuestion(
         }
         const listingId = await insertListing(trx, entry, listing, item.id, 'seller');
         if (listingId === null) throw listedThere;
+        await rememberAnswer(trx, {
+          accountId: entry.account_id,
+          kind: 'listing',
+          itemId: item.id,
+          listingId,
+          shown: entry.listing,
+          before,
+        });
         await syncItemListedStatus(trx, entry.account_id, item.id);
         await trx
           .insertInto('audit_log')

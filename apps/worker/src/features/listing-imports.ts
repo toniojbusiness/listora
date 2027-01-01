@@ -5,13 +5,16 @@ import {
   LISTING_PHOTO_FILL_TASK,
 } from '@listora/automation';
 import {
+  addSeparatedPhotos,
   applyListingImport,
   fillListingPhotos,
   findImportDoubles,
   IMPORT_DOUBLES_TASK,
   IMPORTED_ITEM_SORT_TASK,
+  isSeparatedPhotosPayload,
   queueImportDoublesPass,
   queueImportedItemSort,
+  SEPARATED_PHOTOS_TASK,
   sortImportedItems,
 } from '@listora/imports';
 
@@ -28,6 +31,9 @@ import { importPhotoFetcher } from '../import-photos.ts';
  * The photos a marketplace's list did not show (`listing_photo_fill`): once the seller's device
  * has read a listing's own page, the photos it showed are added to the item an import made
  * from that listing with only its cover, and to no other item.
+ *
+ * The photos of an item made when the seller undid a "same item" answer
+ * (`separated_item_photos`, docs/features/shop-removal.md, "Undoing an answer").
  *
  * And the one sort of the items imported before client codes were read from listings
  * (`imported_item_sort`, queued at every start): it sorts the accounts the migration left owed
@@ -63,6 +69,16 @@ export const feature: WorkerFeature = {
           return;
         }
         await fillListingPhotos(
+          { db, storage, photos: importPhotoFetcher(config), logger },
+          payload,
+        );
+      },
+      [SEPARATED_PHOTOS_TASK]: async (payload) => {
+        if (!isSeparatedPhotosPayload(payload)) {
+          logger.error({ task: SEPARATED_PHOTOS_TASK }, 'job with an invalid payload; dropping it');
+          return;
+        }
+        await addSeparatedPhotos(
           { db, storage, photos: importPhotoFetcher(config), logger },
           payload,
         );

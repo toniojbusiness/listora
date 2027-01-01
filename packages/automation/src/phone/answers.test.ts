@@ -222,6 +222,12 @@ describe("the server reads an app's sale-check answers, old and new", () => {
         },
       },
     });
+    // Asked for the newest of them only, the answer is read the same.
+    const newest = { ...asked, soldElsewhere: 'newest' } as const;
+    expect(readPhoneAnswer(newest, ran({ orders: [], soldElsewhere: [] }))).toMatchObject({
+      type: 'ran',
+      result: { ok: true, value: { orders: [], soldElsewhere: [] } },
+    });
     // The app's own scripts, from before the question: they ran `orders` and answered a list.
     expect(readPhoneAnswer(asked, ran([order]))).toMatchObject({
       type: 'ran',

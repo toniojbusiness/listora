@@ -112,7 +112,7 @@
 				const orders = scripts.orders;
 				if (orders === void 0) throw new Error("these scripts read no orders");
 				const since = call.since === null ? null : new Date(call.since);
-				if (call.soldElsewhere === true && scripts.sold !== void 0) return scripts.sold(since, step);
+				if (call.soldElsewhere !== void 0 && scripts.sold !== void 0) return scripts.sold(since, step, call.soldElsewhere === "newest" ? "newest" : "all");
 				return orders(since, step, call.cursor ?? null);
 			}
 			case "listings": {
@@ -12038,12 +12038,12 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 	async function readSales$1(read) {
 		return (await readSold({
 			...read,
-			soldElsewhere: false
+			soldElsewhere: null
 		})).orders;
 	}
 	/**
-	* The seller's sales, and with `soldElsewhere` every listing Depop says she marked as sold by
-	* hand, in the one pass over her sold listings the sales need anyway.
+	* The seller's sales, and with `soldElsewhere` the listings Depop says she marked as sold by
+	* hand (all, or the newest), in the one pass over her sold listings the sales need anyway.
 	*/
 	async function readSold({ site, step, since, soldElsewhere }) {
 		const receipts = await readSaleReceipts({
@@ -12052,7 +12052,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 			since
 		});
 		const wanted = new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.productId)));
-		if (receipts.length === 0 && !soldElsewhere) return {
+		if (receipts.length === 0 && soldElsewhere === null) return {
 			orders: [],
 			soldElsewhere: null
 		};
@@ -12087,7 +12087,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 		}
 		return {
 			orders,
-			soldElsewhere: soldElsewhere ? sold.marked.filter((product) => !wanted.has(product.record["id"])).map(markedSold) : null
+			soldElsewhere: soldElsewhere === null ? null : sold.marked.filter((product) => !wanted.has(product.record["id"])).map(markedSold)
 		};
 	}
 	/** The receipts of sales that stand, newest first, back to `since`. */
@@ -12115,18 +12115,19 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 	}
 	/** The seller's sold listings with these product ids, newest first, by id. */
 	async function soldListings(read, wanted) {
-		return (await readSoldList(read, wanted, false)).byId;
+		return (await readSoldList(read, wanted, null)).byId;
 	}
 	/**
 	* One pass over the seller's sold listings, newest first: the ones with the `wanted` product
-	* ids, by id, and with `whole` the ones she marked as sold by hand. It stops once every wanted
-	* product is found, unless `whole`: then it reads the list to its end (or the page limit).
+	* ids, by id, and the ones she marked as sold by hand that it asks for. It stops once every
+	* wanted product is found; for `all` of the marked ones it reads the list to its end (or the
+	* page limit), and for the `newest` it reads the first page at least.
 	*/
-	async function readSoldList({ site, step }, wanted, whole) {
+	async function readSoldList({ site, step }, wanted, asked) {
 		const byId = /* @__PURE__ */ new Map();
 		const marked = [];
 		let cursor = null;
-		for (let number = 1; number <= 30 && (whole || byId.size < wanted.size); number += 1) {
+		for (let number = 1; number <= 30 && (asked === "all" || asked === "newest" && number === 1 || byId.size < wanted.size); number += 1) {
 			const shown = await step("read your sold items", { mutates: false }, async (page) => {
 				await onDepop$1(page, site);
 				return readOwnListings(page, site, "sold", cursor);
@@ -12135,7 +12136,7 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				const id = product.record["id"];
 				if (typeof id !== "number") continue;
 				if (wanted.has(id)) byId.set(id, product);
-				if (whole && product.record["status"] === MARKED_AS_SOLD) marked.push(product);
+				if (asked !== null && product.record["status"] === MARKED_AS_SOLD) marked.push(product);
 			}
 			if (shown.next === null) break;
 			cursor = shown.next;
@@ -12603,11 +12604,11 @@ structuredData: "script[data-testid=\"meta__jsonLd\"], script[type=\"application
 				step,
 				since
 			}),
-			sold: (since, step) => readSold({
+			sold: (since, step, which) => readSold({
 				site,
 				step,
 				since,
-				soldElsewhere: true
+				soldElsewhere: which
 			}),
 			labels: async (orders, step) => {
 				const receipts = [];

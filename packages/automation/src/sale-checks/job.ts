@@ -29,7 +29,10 @@
  * order, the ones the seller marked as sold by hand (sold-elsewhere.ts): in the same visit, on a
  * marketplace that tells them apart, and only when Listora's own background work has room in
  * the seller's run limits. Each is handed over to become a sold item with no sale. The check's
- * orders are read from where they always are, so nothing of the sales is read twice.
+ * orders are read from where they always are, so nothing of the sales is read twice. After that
+ * read, at most once a day and with the same room, a check asks for the newest of them too
+ * (`newestSold`), which costs its visit one request more at most: so a listing she marks as sold
+ * later, that Listora never held, is picked up as well.
  */
 import { sql } from 'kysely';
 
@@ -98,6 +101,9 @@ export type BackgroundRoom = (
  */
 export const SOLD_ELSEWHERE_MAX_ATTEMPTS = 3;
 
+/** How long after the last look at the sold listings a check may ask for the newest again. */
+export const NEWEST_SOLD_EVERY_MS = 24 * 3_600_000;
+
 /**
  * Failures that say nothing of the sold list, so they never count toward giving its read up:
  * the marketplace was not reached, or the check was put off or stopped before it finished. A
@@ -160,12 +166,15 @@ export async function runSaleCheck(
 
 /** The check's read: its orders, and the listings sold with no order when it asks for them. */
 export async function readSaleCheck(
-  prepared: Pick<PreparedSaleCheck, 'adapter' | 'since' | 'soldElsewhere'>,
+  prepared: Pick<PreparedSaleCheck, 'adapter' | 'since' | 'soldElsewhere' | 'newestSold'>,
   ctx: AdapterContext,
 ): Promise<SoldRead> {
   const { adapter } = prepared;
   if (prepared.soldElsewhere && adapter.listSoldSince !== undefined) {
     return adapter.listSoldSince(prepared.since, ctx);
+  }
+  if (prepared.newestSold && adapter.listSoldSince !== undefined) {
+    return adapter.listSoldSince(prepared.since, ctx, 'newest');
   }
   return { orders: await adapter.listOrdersSince(prepared.since, ctx), soldElsewhere: null };
 }
@@ -188,6 +197,8 @@ export interface PreparedSaleCheck {
    * connection's one read of them is owed (see the module comment).
    */
   soldElsewhere: boolean;
+  /** The check also reads the newest of them: the whole read is done, and a day has passed. */
+  newestSold: boolean;
 }
 
 /** A prepared check with its record (`sale_check_run`), which its result finishes. */
@@ -224,6 +235,7 @@ export async function prepareSaleCheck(
       'schedule.next_reason',
       'schedule.sold_elsewhere_read_at',
       'schedule.sold_elsewhere_attempts',
+      'schedule.sold_elsewhere_newest_at',
     ])
     .where('schedule.account_id', '=', payload.accountId)
     .where('schedule.connection_id', '=', payload.connectionId)
@@ -268,6 +280,20 @@ export async function prepareSaleCheck(
       .where('connection_id', '=', key.connectionId)
       .execute();
   }
+  const lastLook = found.sold_elsewhere_newest_at ?? found.sold_elsewhere_read_at;
+  const owed =
+    found.sold_elsewhere_read_at === null &&
+    found.sold_elsewhere_attempts < SOLD_ELSEWHERE_MAX_ATTEMPTS;
+  const due =
+    found.sold_elsewhere_read_at !== null &&
+    lastLook !== null &&
+    lastLook.getTime() <= Date.now() - NEWEST_SOLD_EVERY_MS;
+  const looks =
+    kind === 'scheduled' &&
+    (owed || due) &&
+    adapter.readsSoldElsewhere?.(connection) === true &&
+    (deps.backgroundRoom === undefined ||
+      (await deps.backgroundRoom(db, { ...key, marketplace: found.marketplace })));
   return {
     key,
     marketplace: found.marketplace,
@@ -281,13 +307,8 @@ export async function prepareSaleCheck(
         : await checkSince(db, payload.accountId, found.marketplace, found.checked_through),
     checkedThrough: found.checked_through,
     runsOn: found.runs_on,
-    soldElsewhere:
-      kind === 'scheduled' &&
-      found.sold_elsewhere_read_at === null &&
-      found.sold_elsewhere_attempts < SOLD_ELSEWHERE_MAX_ATTEMPTS &&
-      adapter.readsSoldElsewhere?.(connection) === true &&
-      (deps.backgroundRoom === undefined ||
-        (await deps.backgroundRoom(db, { ...key, marketplace: found.marketplace }))),
+    soldElsewhere: looks && owed,
+    newestSold: looks && due,
   };
 }
 
@@ -395,6 +416,11 @@ export async function recordSaleCheckFailure(
   if (prepared.soldElsewhere && !challenged && !SAYS_NOTHING_OF_THE_READ.has(failure.code)) {
     await countSoldElsewhereAttempt(deps, prepared);
   }
+  // The same of the look at the newest: the next check reads her sales alone, and it is tried
+  // again a day later.
+  if (prepared.newestSold && !challenged && !SAYS_NOTHING_OF_THE_READ.has(failure.code)) {
+    await lookedAtNewest(db, prepared);
+  }
   await recordReadFailed(db, readTarget(prepared), readFailure(error));
   await finish(db, prepared.key, {
     outcome,
@@ -460,6 +486,9 @@ export async function recordSaleCheckOrders(
   if (prepared.soldElsewhere && soldElsewhere !== null) {
     await recordSoldElsewhereRead(db, prepared, soldElsewhere, log);
   }
+  if (prepared.newestSold && soldElsewhere !== null) {
+    await recordNewestSold(db, prepared, soldElsewhere, log);
+  }
   log.info(
     {
       event: 'sale_check_finished',
@@ -506,6 +535,55 @@ async function recordSoldElsewhereRead(
     },
     'listings sold with no order read',
   );
+}
+
+/**
+ * A check looked at the newest of the listings sold with no order: each one she marked since the
+ * whole read is handed over, once. One marked before it was the whole read's, which handed it
+ * over or left it out.
+ */
+async function recordNewestSold(
+  db: DbExecutor,
+  prepared: StartedSaleCheck,
+  listings: readonly SoldElsewhereListing[],
+  log: Logger,
+): Promise<void> {
+  const { key } = prepared;
+  const read = await db
+    .selectFrom('sale_check_schedule')
+    .select('sold_elsewhere_read_at')
+    .where('account_id', '=', key.accountId)
+    .where('connection_id', '=', key.connectionId)
+    .executeTakeFirst();
+  const from = read?.sold_elsewhere_read_at ?? null;
+  if (from === null) return;
+  // From a little before it: marked while it was read.
+  const later = listings.filter(
+    (sold) =>
+      sold.markedSoldAt !== null && sold.markedSoldAt.getTime() >= from.getTime() - OVERLAP_MS,
+  );
+  const handedOver = await handOverSoldElsewhere(db, prepared, later);
+  await lookedAtNewest(db, prepared);
+  // Counts only: never a listing, a code, or a client.
+  log.info(
+    {
+      event: 'sold_elsewhere_newest_read',
+      runId: prepared.runId,
+      marketplace: prepared.marketplace,
+      found: later.length,
+      handedOver,
+    },
+    'the newest listings sold with no order read',
+  );
+}
+
+async function lookedAtNewest(db: DbExecutor, prepared: StartedSaleCheck): Promise<void> {
+  await db
+    .updateTable('sale_check_schedule')
+    .set({ sold_elsewhere_newest_at: sql<Date>`now()` })
+    .where('account_id', '=', prepared.key.accountId)
+    .where('connection_id', '=', prepared.key.connectionId)
+    .execute();
 }
 
 /** A check that asked for the listings sold with no order failed: counted, and given up after a few. */

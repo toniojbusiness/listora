@@ -129,29 +129,63 @@ time zone of her morning summary, else UTC).
 invalid_state_transition`, not retryable, so the app sends her next tap as a new answer and
   reads the questions again). Fifteen answers were once given in twenty-five seconds.
 
+## Undoing an answer
+
+Every "same item" answer can be undone, whether it joined a second copy that was in Listora or a
+listing that was no item yet, and however long ago she gave it. It is on demand only: no import
+ever asks her about an answer again, and nothing is undone by itself. `undoSameItemAnswer`
+(`same-item.ts`) is the one command, for the listing she says is another garment.
+
+Each answer is kept with what it changed, as it was: in `import_double` for a pair (`before`), and
+in `same_item_answer` for a listing alone. The answers given before this existed are written down
+too (the migration did that and changed nothing else).
+
+### What undoing puts back
+
+| What the answer changed                                                                                             | Undone                                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A second copy was archived and its listing moved (`separateSecondCopy`)                                             | The copy is an item of its own again, with its listing, the status it had and, where no other item took it meanwhile, its code                                                                                |
+| A listing that was no item joined an item (`undoAnswer`)                                                            | The listing is an item of its own, as "It's a different item" would have made it, from what the question showed and the words and price its shop has shown since; its photos follow (`separated_item_photos`) |
+| A listing she had marked as sold by hand was explained by the item's sale                                           | It is marked again, with its shop, its price, and its day, and Today asks where it sold where it asked before                                                                                                 |
+| A sale went to the item: the copy's own, or the sold listing's                                                      | It goes back with the listing it sold, with its place, price, fees, and day. The item is for sale again, unless a sale of its own keeps it sold                                                               |
+| The shop's sale was set aside for one she had entered by hand ([imports.md](imports.md#two-sold-items-one-garment)) | It counts again, as it did                                                                                                                                                                                    |
+| A record she had posted by hand, with no id on the shop, took the shop's id or gave way                             | The record is as it was, and the shop's listing has a row of its own on its own item                                                                                                                          |
+| A post that did not go up gave way (`withdrawPostNotUp`)                                                            | The post has failed again, with its reason and its Retry, or waits for her again with its task (`reinstateWithdrawn`)                                                                                         |
+
+The item she named keeps what she changed on it herself since. Offers and tasks go with the
+listing; a task that asked whether to end it because the item had sold is dismissed, and so is one
+that asked about the item's other listings because of a sale that left. Delists of those that
+reached no shop yet are stopped, as when a sale is canceled; one that Listora already ended stays
+ended.
+
+Refused in plain words, with nothing changed: while a change to that listing, or a delist after
+its sale, is under way; and once its sale is on a statement she paid
+([consignment.md](consignment.md#statements)).
+
+The listing is a garment of its own by her word from then on: no import asks about the two again.
+
+An answer given before what it changed was kept is undone by what the histories say, which is all
+of the above but two things nobody wrote down: the price of a hand-posted record, which the shop's
+read had replaced, and that an item had been a draft (it comes back as ready).
+
 ## Looking again
 
-The pairs she joined before answers were asked for one at a time are each asked about once
-more (`import_double.review_owed_at`, set by the migration for every pair answered `same`). The
-question is the import's own, so the installed app shows it: where an import reads the joined
-listing (`openJoinReview`), and for a listing that is sold, which no page shows, when an import
-of its shop starts (`askJoinReviews`).
+Only the pairs of second copies she joined before answers were asked for one at a time
+(`import_double.review_owed_at`, set once by the migration `20261217035000_listing_joins`) are each
+asked about once more, as the import's own question: where an import reads the joined listing
+(`openJoinReview`), and for a listing that is sold, when an import of its shop starts
+(`askJoinReviews`). No answer given since is.
 
 > You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a
 > different item, and the listing gets its own item back. Nothing changes on Poshmark.
 
 - **The item** ("Yes, same item"): they stay one item, and from then on the pair is certain
   (`join_confirmed_at`).
-- **It's a different item** ("No, separate them", `separateSecondCopy`): the listing goes back
-  to the second copy, which comes back as an item of its own with the status it had and, where
-  no other item took it meanwhile, the code it had; its offers and tasks go with it, and a task
-  that asked whether to end it is dismissed. The item she had first keeps everything she set.
-  Refused in plain words while a change to that listing is under way, and once that listing
-  sold (its sale keeps them one item).
+- **It's a different item** ("No, separate them"): the answer is undone, as above.
 - **Don't import**: they stay as they are, still not certain, and she is not asked again.
 
-None of the three changes anything on a shop. A pair joined from now on is not asked about
-again: it stays "not certain", so a sale of one listing asks before it ends the other.
+None of the three changes anything on a shop. A pair joined from now on is not asked about again:
+it stays "not certain", so a sale of one listing asks before it ends the other.
 
 ## A hidden copy says where its listing is
 
@@ -224,6 +258,13 @@ the installed app does; the code joins `KnownErrorCode` with the clients that sh
 
 ## Data
 
+Migration `20270101011500_same_item_answers`: `same_item_answer` (each answer about a listing
+alone: its kind, item, listing, what the question showed, `before`, and when it was undone),
+`import_double.before` and `look_alike` ([imports.md](imports.md#two-sold-items-one-garment)),
+`sale.same_as_sale_id` and `set_aside_status`, and `sale_check_schedule.sold_elsewhere_newest_at`
+([sales.md](sales.md#sold-outside-the-marketplace)). It writes a row for each answer given before
+it, which no question comes of, and changes no item, listing, or sale.
+
 Migration `20261217035000_listing_joins`: `marketplace_listing.joined_by`, `join_confirmed_at`,
 and `joined_from_item_id` (the second copy a listing came from), and
 `import_double.review_owed_at` and `reviewed_at`. It fills them for joins made before it from
@@ -241,6 +282,12 @@ waiting for their repeat.
 - `packages/operations/src/shop-removal.test.ts`: the walk over every caller.
 - `packages/imports/src/doubles.int.test.ts` (3, 7, 8) and `one-garment.int.test.ts` (3, 5):
   answers that end nothing and leave the task, looking again, separating, and the pace.
+- `packages/imports/src/same-item.int.test.ts`: each kind of answer undone, every row of her items,
+  listings, posts, tasks, and sales compared whole before the answer and after the undo; two sold
+  items; and a sold mark restored.
+- `packages/imports/src/same-item-landing.int.test.ts` ("changes nothing she has"): the migration,
+  the worker's start, and an import of each shop on an account with answers of every kind and two
+  sold items that look alike: no answer is asked about again, and every row she had is the row it was.
 - `packages/imports/src/joins-migration.int.test.ts`: the migration on joins made before it;
   nothing she set moves.
 - `apps/api/src/confirm.int.test.ts` and `apps/api/src/imports/one-garment.int.test.ts`: the

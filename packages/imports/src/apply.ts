@@ -71,6 +71,7 @@ import {
   type ImportedListingColumns,
 } from './details.ts';
 import { openDoubleCandidates, openJoinReview, pairWithHeldListing } from './double-pairs.ts';
+import { offerLookAlikes, withdrawLookAlikes } from './look-alikes.ts';
 import { codeHolders, matchListing, MAX_CANDIDATES, type MatchCandidate } from './match.ts';
 import { postsItMayBe, postsNotUp } from './posts-not-up.ts';
 import { nearlySameWords, sameWords } from './words.ts';
@@ -1270,6 +1271,8 @@ export async function settle(
     .where('id', '=', entry.id)
     .execute();
   await recount(trx, entry);
+  // A question of an import goes before the ones about look-alikes (look-alikes.ts).
+  if (outcome === 'needs_you') await withdrawLookAlikes(trx, entry.account_id);
 }
 
 /** The import's counts, from its entries. */
@@ -1298,9 +1301,12 @@ export async function recount(
   `.execute(trx);
 }
 
-/** An import whose reading is over and whose entries are all settled is finished. */
+/**
+ * An import whose reading is over and whose entries are all settled is finished. Only then, when
+ * it left her no question, may she be asked about sold items that look alike.
+ */
 async function finishIfSettled(db: Db, payload: ImportApplyPayload): Promise<void> {
-  await db
+  const finished = await db
     .updateTable('listing_import')
     .set({ status: 'finished', finished_at: sql<Date>`now()` })
     .where('account_id', '=', payload.accountId)
@@ -1318,7 +1324,13 @@ async function finishIfSettled(db: Db, payload: ImportApplyPayload): Promise<voi
         ),
       ),
     )
-    .execute();
+    .returning('id')
+    .executeTakeFirst();
+  if (finished === undefined) return;
+  await inTransaction(db, async (trx) => {
+    await lockAccount(trx, payload.accountId);
+    await offerLookAlikes(trx, payload.accountId);
+  });
 }
 
 async function audit(
