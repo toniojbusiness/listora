@@ -60,4 +60,11 @@ final class SameItemUITests: XCTestCase {
         keepScreenshot("Undone")
         XCTAssertEqual(server.requests.count { $0.path.hasSuffix("/different-item") }, 1)
     }
+
+    private func keepScreenshot(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 }

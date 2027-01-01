@@ -63,8 +63,8 @@
 }
 
 /* What she said about a listing, with the button that undoes it under it, in line with it. */
-.items-answer .ds-button {
-  margin-inline-start: calc(-1 * var(--spacingSm));
+.items-answer > .ds-button {
+  margin-inline-start: calc(-1 * var(--spacingMd));
 }
 
 /* "eBay: Active (confirmed by eBay)", one marketplace to a line, never cut short. */
