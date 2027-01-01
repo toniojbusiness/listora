@@ -1,25 +1,16 @@
 /**
- * Looking again at a "same item" answer, and undoing it (docs/features/shop-removal.md,
- * "Looking again"), where no second item was in Listora: her answer joined a listing to an item
- * (resolve.ts), gave a listing Listora held its id on the shop, or put a sold listing and its
- * sale on an item (sold.ts). An answer about a second item is its pair's (doubles.ts), and is
- * looked at again the same way.
+ * Undoing a "same item" answer (docs/features/shop-removal.md, "Undoing an answer"): only when
+ * she asks for it, and never offered as a question (`undoSameItemAnswer`). Where a second copy
+ * was joined, the two are separated (doubles.ts). Where no second item was in Listora, her
+ * answer joined a listing to an item (resolve.ts), gave a listing Listora held its id on the
+ * shop, or put a sold listing and its sale on an item (sold.ts): each such answer is kept with
+ * what it changed, as it was (`rememberAnswer`).
  *
- * Each answer is kept with what it changed as it was (`rememberAnswer`), and is asked about
- * once more, a day later at the soonest, as an import's own question: where an import reads the
- * listing (`openAnswerReview`, apply.ts), and for a sold one, which no page shows, when an
- * import of its shop starts (`askAnswerReviews`). So the app she has installed shows it.
- *
- * - **The item**: they stay one, and from then on the listing is certainly that garment.
- * - **"It's a different item"** (`undoAnswer`): the item is what it was before her answer, and
- *   the listing is an item of its own, made from what the shop showed of it, with the sale it
- *   made, its offers, and its tasks. What gave way to the listing is back: a record she had
- *   posted by hand, or a post that did not go up, with its reason and its Retry. What she
- *   changed on the item herself since stays as she set it.
- * - **"Don't import"**: all stays as it is, and she is not asked again.
- *
- * None of the three changes anything on a shop, and nothing here runs by itself: each change is
- * her tap.
+ * Undone, the item is what it was before her answer, and the listing is an item of its own, made
+ * from what the shop showed of it, with the sale it made, its offers, and its tasks. What gave
+ * way to the listing is back: a record she had posted by hand, or a post that did not go up,
+ * with its reason and its Retry. What she changed on the item herself since stays as she set it.
+ * Nothing changes on a shop.
  */
 import { sql, type Selectable } from 'kysely';
 
@@ -34,22 +25,23 @@ import {
   type ItemStatus,
   type JsonObject,
   type JsonValue,
-  type ListingImportEntryTable,
   type Marketplace,
   type SameItemAnswerTable,
   listingClientCode,
+  lockConnections,
 } from '@listora/db';
 import type { ListedListing } from '@listora/marketplaces';
 import { syncItemListedStatus } from '@listora/operations';
 
-import { AnswerRefusedError, type ImportAnswer } from './answers.ts';
+import { AnswerRefusedError } from './answers.ts';
 import {
   fetchPhotoUrls,
   insertItemPhotos,
-  recount,
+  lockAccount,
   type ImportApplyDependencies,
 } from './apply.ts';
 import { importedItem, importedListingColumns, type ImportedItem } from './details.ts';
+import { separatePair } from './doubles.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { reopenRecord, restorePostNotUp, type WithdrawnPost } from './posts-not-up.ts';
 import { listedListing } from './read-entry.ts';
@@ -67,19 +59,7 @@ import {
   type MovingSales,
 } from './take-apart.ts';
 
-type EntryRow = Selectable<ListingImportEntryTable>;
 type AnswerRow = Selectable<SameItemAnswerTable>;
-
-/**
- * How long after an answer she is asked about it once more. Right after it, the same question
- * again reads as if Listora had not kept her answer; the next day it is a second look.
- */
-export const REVIEW_AFTER_HOURS = 24;
-
-/** From when an answer given now is asked about once more. */
-export function reviewOwedFrom() {
-  return sql<Date>`now() + make_interval(hours => ${REVIEW_AFTER_HOURS})`;
-}
 
 /** What an answer changed, as it was (`same_item_answer.before`). */
 export interface AnswerBefore {
@@ -91,7 +71,7 @@ export interface AnswerBefore {
   held?: JsonObject;
 }
 
-/** Keeps a "same item" answer about a listing alone, so that she can look again and undo it. */
+/** Keeps a "same item" answer about a listing alone, so that she can undo it. */
 export async function rememberAnswer(
   trx: DbTransaction,
   answer: {
@@ -113,7 +93,6 @@ export async function rememberAnswer(
       shown: jsonb(answer.shown),
       before: jsonb({ ...answer.before } as unknown as JsonObject),
       answered_at: sql<Date>`now()`,
-      review_owed_at: reviewOwedFrom(),
     })
     .execute();
 }
@@ -157,208 +136,92 @@ export async function heldColumns(
 }
 
 /**
- * The answer she is asked about once more, for a listing an import reads; `undefined` for every
- * other listing, and once she has looked.
+ * Her "same item" about this listing was wrong, and she says so: the answer is undone (see the
+ * module comment). Returns the item the listing is now, and its row there. Refused in plain
+ * words, with nothing changed: a listing no answer of hers stands about, one with a change under
+ * way, and one whose sale is on a statement she paid.
  */
-export async function openAnswerReview(
+export async function undoSameItemAnswer(
   executor: DbExecutor,
-  accountId: string,
-  listingId: string,
-): Promise<{ answerId: string; itemId: string } | undefined> {
-  const row = await owedReviews(executor, accountId)
-    .where('listing.id', '=', listingId)
-    .select(['answer.id', 'answer.item_id'])
-    .executeTakeFirst();
-  return row === undefined ? undefined : { answerId: row.id, itemId: row.item_id };
-}
-
-/** Every answer of the account that is due its second look, with its listing. */
-function owedReviews(executor: DbExecutor, accountId: string) {
-  return executor
-    .selectFrom('same_item_answer as answer')
-    .innerJoin('marketplace_listing as listing', (join) =>
-      join
-        .onRef('listing.account_id', '=', 'answer.account_id')
-        .onRef('listing.id', '=', 'answer.listing_id')
-        // Moved on since (joined to another item with its item): that answer says it now.
-        .onRef('listing.item_id', '=', 'answer.item_id'),
-    )
-    .innerJoin('inventory_item as item', (join) =>
-      join
-        .onRef('item.account_id', '=', 'answer.account_id')
-        .onRef('item.id', '=', 'answer.item_id'),
-    )
-    .where('answer.account_id', '=', accountId)
-    .where('answer.reviewed_at', 'is', null)
-    .where('answer.review_owed_at', '<=', sql<Date>`now()`)
-    .where('item.status', '<>', 'archived');
-}
-
-/**
- * Asks once more about the answers whose listing on the import's shop is sold: no import reads
- * a listing that is not for sale, so its question is put when an import of the shop starts, in
- * that import's transaction.
- */
-export async function askAnswerReviews(
-  trx: DbTransaction,
-  started: { accountId: string; importId: string; marketplace: Marketplace },
-): Promise<void> {
-  const owed = await owedReviews(trx, started.accountId)
-    .where('listing.marketplace', '=', started.marketplace)
-    .where('listing.status', '=', 'sold')
-    .where('listing.external_listing_id', 'is not', null)
-    .select([
-      'answer.id',
-      'answer.item_id',
-      'answer.shown',
-      'listing.id as listing_id',
-      'listing.external_listing_id',
-    ])
-    .orderBy('answer.id')
-    .execute();
-  let asked = 0;
-  for (const answer of owed) {
-    if (answer.external_listing_id === null) continue;
-    const question = await trx
-      .insertInto('listing_import_entry')
-      .values({
-        account_id: started.accountId,
-        import_id: started.importId,
-        marketplace: started.marketplace,
-        external_listing_id: answer.external_listing_id,
-        listing: jsonb({ ...answer.shown, status: 'sold' }),
-        outcome: 'needs_you',
-        settled_at: sql<Date>`now()`,
-        item_id: answer.item_id,
-        listing_id: answer.listing_id,
-        candidates: jsonb([{ itemId: answer.item_id, reason: REVIEWED_REASON }]),
-        same_item_answer_id: answer.id,
-      })
-      .onConflict((conflict) =>
-        conflict.columns(['account_id', 'import_id', 'external_listing_id']).doNothing(),
-      )
-      .returning('id')
+  undo: { accountId: string; userId: string; listingId: string },
+): Promise<{ itemId: string; listingId: string }> {
+  const { accountId, userId, listingId } = undo;
+  return inTransaction(executor, async (trx) => {
+    await lockAccount(trx, accountId);
+    const listing = await trx
+      .selectFrom('marketplace_listing')
+      .select(['id', 'item_id', 'connection_id', 'joined_from_item_id'])
+      .where('account_id', '=', accountId)
+      .where('id', '=', listingId)
       .executeTakeFirst();
-    if (question !== undefined) asked += 1;
-  }
-  if (asked > 0) {
-    await recount(trx, { account_id: started.accountId, import_id: started.importId });
-  }
-}
-
-/** The reason a second look goes out with; its words say what it is (`answerReviewWhy`). */
-export const REVIEWED_REASON = 'photo_and_title';
-
-/**
- * Her answer when she is asked once more (see the module comment). Called with the account's
- * import lock held and the question's entry locked (resolve.ts).
- */
-export async function answerReviewed(
-  trx: DbTransaction,
-  entry: EntryRow,
-  answerId: string,
-  userId: string,
-  said: ImportAnswer,
-): Promise<void> {
-  const accountId = entry.account_id;
-  const answer = await trx
-    .selectFrom('same_item_answer')
-    .selectAll()
-    .where('account_id', '=', accountId)
-    .where('id', '=', answerId)
-    .forUpdate()
-    .executeTakeFirstOrThrow();
-  if (answer.reviewed_at !== null) {
-    throw new AnswerRefusedError(
-      'answered',
-      'This question was already answered. Pull down to see the ones that are left.',
-    );
-  }
-  const reviewed = (undone: boolean) =>
-    trx
+    if (listing === undefined) {
+      throw new AnswerRefusedError('not_found', 'That listing is no longer in Listora.');
+    }
+    if (listing.connection_id !== null) {
+      await lockConnections(trx, accountId, [listing.connection_id]);
+    }
+    const copyId = listing.joined_from_item_id;
+    if (copyId !== null) {
+      await separatePair(trx, { accountId, secondId: copyId, firstId: listing.item_id, userId });
+      return { itemId: copyId, listingId };
+    }
+    const answer = await trx
+      .selectFrom('same_item_answer')
+      .selectAll()
+      .where('account_id', '=', accountId)
+      .where('listing_id', '=', listingId)
+      .where('item_id', '=', listing.item_id)
+      .where('undone_at', 'is', null)
+      .forUpdate()
+      .executeTakeFirst();
+    if (answer === undefined) {
+      throw new AnswerRefusedError(
+        'not_found',
+        'This listing is already on its own item. Pull down to see it.',
+      );
+    }
+    const own = await undoAnswer(trx, answer, userId);
+    await trx
       .updateTable('same_item_answer')
-      .set({
-        reviewed_at: sql<Date>`now()`,
-        ...(undone ? { undone_at: sql<Date>`now()` } : {}),
-      })
+      .set({ undone_at: sql<Date>`now()` })
       .where('account_id', '=', accountId)
       .where('id', '=', answer.id)
       .execute();
-  switch (said.answer) {
-    case 'same_item': {
-      if (said.itemId !== answer.item_id) {
-        throw new AnswerRefusedError(
-          'not_a_candidate',
-          'Choose one of the items Listora asked about.',
-        );
-      }
-      // From now on the listing is certainly this item's. One that joined nothing (a held
-      // listing is the item's own) always was.
-      await trx
-        .updateTable('marketplace_listing')
-        .set({ join_confirmed_at: sql<Date>`now()` })
-        .where('account_id', '=', accountId)
-        .where('id', '=', answer.listing_id)
-        .where('item_id', '=', answer.item_id)
-        .where('joined_by', 'is not', null)
-        .execute();
-      await reviewed(false);
-      await settleReviews(trx, accountId, answer.id, {
-        outcome: 'merged',
-        match: 'seller',
-        item_id: answer.item_id,
-        listing_id: answer.listing_id,
-      });
-      return;
-    }
-    case 'new_item': {
-      const own = await undoAnswer(trx, answer, userId);
-      await reviewed(true);
-      // It is an item of its own by her own word, so it is never asked about again.
-      await settleReviews(trx, accountId, answer.id, {
-        outcome: 'already_listed',
-        new_item: true,
-        item_id: own.itemId,
-        listing_id: own.listingId,
-      });
-      return;
-    }
-    case 'skip':
-      await reviewed(false);
-      await settleReviews(trx, accountId, answer.id, { outcome: 'already_listed' });
-      return;
-  }
+    await saidOwnItem(trx, accountId, own);
+    return own;
+  });
 }
 
-/** Every open question about the answer is settled, in whichever import asked it. */
-async function settleReviews(
+/**
+ * It is an item of its own by her own word, as if she had said so when an import asked: no
+ * import asks about it again (`new_item` on the newest entry that read it).
+ */
+async function saidOwnItem(
   trx: DbTransaction,
   accountId: string,
-  answerId: string,
-  settled: {
-    outcome: 'merged' | 'already_listed';
-    match?: 'seller';
-    new_item?: true;
-    item_id?: string;
-    listing_id?: string;
-  },
+  own: { itemId: string; listingId: string },
 ): Promise<void> {
-  const questions = await trx
+  const newest = await trx
+    .selectFrom('listing_import_entry as entry')
+    .innerJoin('marketplace_listing as listing', (join) =>
+      join
+        .onRef('listing.account_id', '=', 'entry.account_id')
+        .onRef('listing.marketplace', '=', 'entry.marketplace')
+        .onRef('listing.external_listing_id', '=', 'entry.external_listing_id'),
+    )
+    .select('entry.id')
+    .where('entry.account_id', '=', accountId)
+    .where('listing.id', '=', own.listingId)
+    .orderBy('entry.id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (newest === undefined) return;
+  await trx
     .updateTable('listing_import_entry')
-    .set({
-      ...settled,
-      settled_at: sql<Date>`now()`,
-      candidates: jsonb([]),
-      same_item_answer_id: null,
-    })
+    .set({ new_item: true, item_id: own.itemId, listing_id: own.listingId })
     .where('account_id', '=', accountId)
-    .where('same_item_answer_id', '=', answerId)
-    .where('outcome', '=', 'needs_you')
-    .returning('import_id')
+    .where('id', '=', newest.id)
     .execute();
-  for (const importId of new Set(questions.map((question) => question.import_id))) {
-    await recount(trx, { account_id: accountId, import_id: importId });
-  }
 }
 
 /**

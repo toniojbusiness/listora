@@ -6,10 +6,9 @@
  * when she had also entered the sale by hand.
  *
  * Nothing says for sure that two such items are one garment, so nothing is joined by its looks:
- * when an import of the shop starts, two sold items that look like one by the match's own rules
- * (match.ts, whatever their codes say) become an open pair (`import_double`), and the import
- * asks her with its existing question (`askSoldDoubles`, doubles.ts). Only her answer joins
- * them, and it can be undone. The look changes no item, listing, or sale.
+ * two sold items that look like one by the match's own rules (match.ts, whatever their codes
+ * say) may be asked about, a few at a time and only when she has no other question
+ * (look-alikes.ts). Only her answer joins them, and it can be undone.
  *
  * **Which of the two she keeps** (`keptFirst`): the one whose sale she entered herself, which no
  * answer changes; else the one she has touched (its client, its code, its words are hers); else
@@ -34,9 +33,6 @@ import {
 import type { DoubleCandidate } from './double-pairs.ts';
 import { matchListing, MAX_CANDIDATES } from './match.ts';
 import { SOLD } from './take-apart.ts';
-
-/** Second copies among sold items asked about at a time: the rest follow as she answers. */
-export const MAX_SOLD_QUESTIONS = 10;
 
 /** A listing in these states is not up on its shop any more. */
 const OFF_ITS_SHOP: readonly ListingStatus[] = ['ended', 'sold'];
@@ -323,60 +319,8 @@ function otherShops(a: SoldItem, b: SoldItem): boolean {
   return !shops(a).some((shop) => those.has(shop));
 }
 
-/**
- * Opens the pairs an import of the shop then asks about (see the module comment), in the
- * transaction that starts it. Nothing but the pairs is written.
- */
-export async function pairSoldItems(
-  trx: DbTransaction,
-  started: { accountId: string; marketplace: Marketplace },
-): Promise<number> {
-  const { accountId, marketplace } = started;
-  const pairs = await trx
-    .selectFrom('import_double as pair')
-    .innerJoin('inventory_item as second', (join) =>
-      join
-        .onRef('second.account_id', '=', 'pair.account_id')
-        .onRef('second.id', '=', 'pair.item_id'),
-    )
-    .select(['pair.item_id', 'pair.candidate_item_id', 'pair.answer', 'second.status'])
-    .where('pair.account_id', '=', accountId)
-    .execute();
-  const open = new Set(
-    pairs.flatMap((pair) =>
-      pair.answer === null && SOLD.includes(pair.status) ? [pair.item_id] : [],
-    ),
-  );
-  if (open.size >= MAX_SOLD_QUESTIONS) return 0;
-  const items = await loadSoldItems(trx, accountId);
-  const found = soldPairs(
-    items,
-    marketplace,
-    new Set(pairs.map((pair) => `${pair.item_id}:${pair.candidate_item_id}`)),
-  ).filter((pair) => !open.has(pair.itemId));
-  let asked = 0;
-  for (const pair of found.slice(0, MAX_SOLD_QUESTIONS - open.size)) {
-    for (const [position, candidate] of pair.candidates.entries()) {
-      await trx
-        .insertInto('import_double')
-        .values({
-          account_id: accountId,
-          item_id: pair.itemId,
-          candidate_item_id: candidate.itemId,
-          reason: candidate.reason,
-          position,
-        })
-        .onConflict((conflict) =>
-          conflict.columns(['account_id', 'item_id', 'candidate_item_id']).doNothing(),
-        )
-        .execute();
-    }
-    asked += 1;
-  }
-  return asked;
-}
-
-async function loadSoldItems(trx: DbTransaction, accountId: string): Promise<SoldItem[]> {
+/** The account's sold items, as the look reads them. */
+export async function loadSoldItems(trx: DbTransaction, accountId: string): Promise<SoldItem[]> {
   const rows = await trx
     .selectFrom('inventory_item as item')
     .select((eb) => [

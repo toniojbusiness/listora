@@ -737,7 +737,6 @@ const COLUMNS = {
     'updated_at',
     'sale_event_id',
     'double_item_id',
-    'same_item_answer_id',
   ],
   listing_refresh_setting: [
     'account_id',
@@ -1085,6 +1084,7 @@ const COLUMNS = {
     'review_owed_at',
     'reviewed_at',
     'before',
+    'look_alike',
   ],
   same_item_answer: [
     'id',
@@ -1095,8 +1095,6 @@ const COLUMNS = {
     'shown',
     'before',
     'answered_at',
-    'review_owed_at',
-    'reviewed_at',
     'undone_at',
     'created_at',
     'updated_at',

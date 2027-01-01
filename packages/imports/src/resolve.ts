@@ -17,8 +17,8 @@
  *   listing on a read-only connection, nor for an item from one (docs/features/read-only.md):
  *   that listing stays as it is, for the seller to end.
  *
- * What an answer changed is kept as it was, and she is asked about it once more a day later: she
- * can keep it, or undo it (same-item.ts, and doubles.ts for a second copy).
+ * What a "same item" answer changed is kept as it was, so that she can undo it when she wants to
+ * (`undoSameItemAnswer`, same-item.ts).
  *
  * A question about a sold listing (a sale check's order, `sale_event_id`) only records the
  * answer here: the worker's sale job then records the sale on the item it is, makes a sold item
@@ -50,7 +50,7 @@ import {
 } from './apply.ts';
 import { answerDoubleQuestion } from './doubles.ts';
 import { withdrawPostNotUp } from './posts-not-up.ts';
-import { answerReviewed, heldColumns, rememberAnswer, type AnswerBefore } from './same-item.ts';
+import { heldColumns, rememberAnswer, type AnswerBefore } from './same-item.ts';
 import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import { listedListing } from './read-entry.ts';
 
@@ -112,11 +112,6 @@ export async function answerImportQuestion(
           'One at a time. Listora kept your last answer and did not take this one. Read what choosing an item does, then answer again.',
         );
       }
-    }
-    // A second look at an answer she gave before about a listing alone (same-item.ts).
-    if (entry.same_item_answer_id !== null) {
-      await answerReviewed(trx, entry, entry.same_item_answer_id, question.userId, answer);
-      return;
     }
     if (entry.sale_event_id !== null) {
       await answerSaleQuestion(trx, entry, entry.sale_event_id, answer);

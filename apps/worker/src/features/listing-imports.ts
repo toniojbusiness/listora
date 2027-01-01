@@ -33,7 +33,7 @@ import { importPhotoFetcher } from '../import-photos.ts';
  * from that listing with only its cover, and to no other item.
  *
  * The photos of an item made when the seller undid a "same item" answer
- * (`separated_item_photos`, docs/features/shop-removal.md, "Looking again").
+ * (`separated_item_photos`, docs/features/shop-removal.md, "Undoing an answer").
  *
  * And the one sort of the items imported before client codes were read from listings
  * (`imported_item_sort`, queued at every start): it sorts the accounts the migration left owed

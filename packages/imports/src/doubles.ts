@@ -43,16 +43,17 @@
  * When she had entered the sale of the one she keeps by hand, and the shop reported the other's,
  * hers counts, as she entered it, and the shop's is set aside (`setAsideSale`).
  *
- * **Looking again** (`openJoinReview` in double-pairs.ts, `askJoinReviews`). Each pair she
- * joined is asked about once more, a day later at the soonest (`import_double.review_owed_at`),
- * as the same question, wherever the joined listing is read. "It is that item" keeps them one
- * item, and from then on the two listings are certainly one garment (`join_confirmed_at`,
- * docs/features/shop-removal.md). "It's a different item" separates them
- * (`separateSecondCopy`): everything the join changed is back as it was (`JoinBefore`): the
- * second copy as an item of its own, with its listing, its status, its code, its sale, and a
- * sold mark she had set by hand; and the item she had first. "Don't import" leaves them as they
- * are. None of the three changes anything on a shop. A "same item" answer about a listing that
- * was no item yet is looked at again the same way (same-item.ts).
+ * **Undoing it** (`separatePair`, when she asks for it: same-item.ts). Everything the join
+ * changed is back as it was (`JoinBefore`): the second copy as an item of its own, with its
+ * listing, its status, its code, its sale, and a sold mark she had set by hand; and the item she
+ * had first. Nothing changes on a shop, and the two are never asked about again.
+ *
+ * **Looking again** (`openJoinReview` in double-pairs.ts, `askJoinReviews`). Only the pairs she
+ * answered before answers were asked for one at a time (`import_double.review_owed_at`) are each
+ * asked about once more, as the same question, wherever the joined listing is read. "It is that
+ * item" keeps them one item, and from then on the two listings are certainly one garment
+ * (`join_confirmed_at`, docs/features/shop-removal.md). "It's a different item" separates them.
+ * "Don't import" leaves them as they are. No answer given since is asked about again.
  */
 import { sql, type Selectable } from 'kysely';
 
@@ -83,7 +84,7 @@ import {
   withdrawPostNotUp,
   type WithdrawnPost,
 } from './posts-not-up.ts';
-import { reviewOwedFrom } from './same-item.ts';
+import { withdrawLookAlikes } from './look-alikes.ts';
 import { countAgain, sameSaleTwice, setAsideSale, standingSales } from './sold-pairs.ts';
 import { askAboutSoldItemsListing } from './still-for-sale.ts';
 import {
@@ -417,6 +418,20 @@ export async function askSoldDoubles(
   trx: DbTransaction,
   started: { accountId: string; importId: string; marketplace: Marketplace },
 ): Promise<void> {
+  if ((await putSoldQuestions(trx, started, false)) > 0) {
+    await withdrawLookAlikes(trx, started.accountId);
+  }
+}
+
+/**
+ * Puts a question with the import for each sold listing of its shop whose item has open pairs:
+ * the second copies, or the sold items that look alike. Returns how many were new.
+ */
+export async function putSoldQuestions(
+  trx: DbTransaction,
+  started: { accountId: string; importId: string; marketplace: Marketplace },
+  lookAlike: boolean,
+): Promise<number> {
   const sold = await trx
     .selectFrom('marketplace_listing as listing')
     .innerJoin('inventory_item as item', (join) =>
@@ -445,7 +460,8 @@ export async function askSoldDoubles(
           .select('pair.id')
           .whereRef('pair.account_id', '=', 'listing.account_id')
           .whereRef('pair.item_id', '=', 'listing.item_id')
-          .where('pair.answer', 'is', null),
+          .where('pair.answer', 'is', null)
+          .where('pair.look_alike', '=', lookAlike),
       ),
     )
     .orderBy('listing.id')
@@ -453,7 +469,12 @@ export async function askSoldDoubles(
   let asked = 0;
   for (const listing of sold) {
     if (listing.external_listing_id === null) continue;
-    const candidates = await openDoubleCandidates(trx, started.accountId, listing.item_id);
+    const candidates = await openDoubleCandidates(
+      trx,
+      started.accountId,
+      listing.item_id,
+      lookAlike,
+    );
     if (candidates.length === 0) continue;
     const shown: JsonObject = {
       externalListingId: listing.external_listing_id,
@@ -488,6 +509,7 @@ export async function askSoldDoubles(
   if (asked > 0) {
     await recount(trx, { account_id: started.accountId, import_id: started.importId });
   }
+  return asked;
 }
 
 /**
@@ -523,7 +545,7 @@ export async function askJoinReviews(
     .where('listing.status', '=', 'sold')
     .where('listing.external_listing_id', 'is not', null)
     .where('pair.answer', '=', 'same')
-    .where('pair.review_owed_at', '<=', sql<Date>`now()`)
+    .where('pair.review_owed_at', 'is not', null)
     .where('pair.reviewed_at', 'is', null)
     .orderBy('listing.id')
     .execute();
@@ -562,6 +584,7 @@ export async function askJoinReviews(
   }
   if (asked > 0) {
     await recount(trx, { account_id: started.accountId, import_id: started.importId });
+    await withdrawLookAlikes(trx, started.accountId);
   }
 }
 
@@ -584,7 +607,7 @@ export async function answerDoubleQuestion(
     .where('account_id', '=', accountId)
     .where('item_id', '=', secondId)
     .where('answer', '=', 'same')
-    .where('review_owed_at', '<=', sql<Date>`now()`)
+    .where('review_owed_at', 'is not', null)
     .where('reviewed_at', 'is', null)
     .forUpdate()
     .executeTakeFirst();
@@ -618,6 +641,29 @@ export async function answerDoubleQuestion(
     itemId: answer.itemId,
     listingId,
   });
+}
+
+/**
+ * Undoes her "same item" about a second copy, when she asks for it: the two are separated
+ * (`separateSecondCopy`), the pair is two garments from then on, and no question about it is
+ * left. Called with the account's import lock held.
+ */
+export async function separatePair(
+  trx: DbTransaction,
+  undo: { accountId: string; secondId: string; firstId: string; userId: string },
+): Promise<void> {
+  await separateSecondCopy(trx, undo);
+  await trx
+    .updateTable('import_double')
+    .set({
+      answer: 'different',
+      reviewed_at: sql<Date | null>`case when review_owed_at is null then null else now() end`,
+    })
+    .where('account_id', '=', undo.accountId)
+    .where('item_id', '=', undo.secondId)
+    .where('candidate_item_id', '=', undo.firstId)
+    .execute();
+  await settleQuestions(trx, undo.accountId, undo.secondId, { outcome: 'already_listed' });
 }
 
 /** Her answer about a pair she joined before: kept as one item, separated, or left as it is. */
@@ -857,7 +903,7 @@ function copyStatus(was: ItemStatus | null, sales: MovingSales): ItemStatus {
 
 /**
  * The second copy's open pairs are answered: `same` for the item she named, with what joining
- * the two changed, to be asked about once more later; else `different`.
+ * the two changed, so that she can undo it; else `different`.
  */
 async function closePairs(
   trx: DbTransaction,
@@ -879,7 +925,6 @@ async function closePairs(
     .set({
       answer: 'same',
       answered_at: sql<Date>`now()`,
-      review_owed_at: reviewOwedFrom(),
       before: jsonb({ ...same.before } as unknown as JsonObject),
     })
     .where('account_id', '=', accountId)

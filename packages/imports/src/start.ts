@@ -19,9 +19,7 @@ import {
 import type { Selectable } from 'kysely';
 
 import { askJoinReviews, askSoldDoubles } from './doubles.ts';
-import { askAnswerReviews } from './same-item.ts';
 import { adoptSaleQuestions } from './sold.ts';
-import { pairSoldItems } from './sold-pairs.ts';
 
 /**
  * The marketplaces whose listings Listora imports: their reads carry each listing's photos and
@@ -138,22 +136,18 @@ export async function startListingImport(
       connectionId: connection.id,
       importId: created.id,
     });
-    // Two sold items that look like one garment sold once: she is asked, never joined.
-    await pairSoldItems(trx, { accountId: request.accountId, marketplace: request.marketplace });
     // And her open questions about second copies whose listing here is sold: no page shows it.
     await askSoldDoubles(trx, {
       accountId: request.accountId,
       importId: created.id,
       marketplace: request.marketplace,
     });
-    // And her "same item" answers, asked about once more, whose listing here is sold.
-    const started = {
+    // And the pairs she joined before, asked about once more, whose listing here is sold.
+    await askJoinReviews(trx, {
       accountId: request.accountId,
       importId: created.id,
       marketplace: request.marketplace,
-    };
-    await askJoinReviews(trx, started);
-    await askAnswerReviews(trx, started);
+    });
     return created;
   });
 }

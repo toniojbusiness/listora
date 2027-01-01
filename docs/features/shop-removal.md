@@ -129,30 +129,16 @@ time zone of her morning summary, else UTC).
 invalid_state_transition`, not retryable, so the app sends her next tap as a new answer and
   reads the questions again). Fifteen answers were once given in twenty-five seconds.
 
-## Looking again
+## Undoing an answer
 
-Every "same item" answer is asked about once more and can be undone, whether it joined a second
-copy that was in Listora or a listing that was no item yet. Each answer is kept with what it
-changed, as it was: in `import_double` for a pair (`before`, `review_owed_at`), and in
-`same_item_answer` for a listing alone (`same-item.ts`). The answers given before this existed are
-owed the same one look (the migrations wrote that down and changed nothing else).
+Every "same item" answer can be undone, whether it joined a second copy that was in Listora or a
+listing that was no item yet, and however long ago she gave it. It is on demand only: no import
+ever asks her about an answer again, and nothing is undone by itself. `undoSameItemAnswer`
+(`same-item.ts`) is the one command, for the listing she says is another garment.
 
-The question is the import's own, so the installed app shows it: where an import reads the joined
-listing (`openJoinReview`, `openAnswerReview`), and for a listing that is sold, which no page
-shows, when an import of its shop starts (`askJoinReviews`, `askAnswerReviews`). It comes a day
-after her answer at the soonest (`REVIEW_AFTER_HOURS`): the same question again right after it
-would read as if Listora had not kept her answer.
-
-> You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a
-> different item, and the listing gets its own item back. Nothing changes on Poshmark.
-
-- **The item** ("Yes, same item"): they stay one item, and from then on the listing is certain
-  (`join_confirmed_at`).
-- **It's a different item** ("No, separate them"): the answer is undone (below).
-- **Don't import**: they stay as they are, still not certain, and she is not asked again.
-
-None of the three changes anything on a shop, and none happens without her tap. Once she has
-looked, she is not asked about that answer again.
+Each answer is kept with what it changed, as it was: in `import_double` for a pair (`before`), and
+in `same_item_answer` for a listing alone. The answers given before this existed are written down
+too (the migration did that and changed nothing else).
 
 ### What undoing puts back
 
@@ -176,9 +162,30 @@ Refused in plain words, with nothing changed: while a change to that listing, or
 its sale, is under way; and once its sale is on a statement she paid
 ([consignment.md](consignment.md#statements)).
 
+The listing is a garment of its own by her word from then on: no import asks about the two again.
+
 An answer given before what it changed was kept is undone by what the histories say, which is all
 of the above but two things nobody wrote down: the price of a hand-posted record, which the shop's
 read had replaced, and that an item had been a draft (it comes back as ready).
+
+## Looking again
+
+Only the pairs of second copies she joined before answers were asked for one at a time
+(`import_double.review_owed_at`, set once by the migration `20261217035000_listing_joins`) are each
+asked about once more, as the import's own question: where an import reads the joined listing
+(`openJoinReview`), and for a listing that is sold, when an import of its shop starts
+(`askJoinReviews`). No answer given since is.
+
+> You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a
+> different item, and the listing gets its own item back. Nothing changes on Poshmark.
+
+- **The item** ("Yes, same item"): they stay one item, and from then on the pair is certain
+  (`join_confirmed_at`).
+- **It's a different item** ("No, separate them"): the answer is undone, as above.
+- **Don't import**: they stay as they are, still not certain, and she is not asked again.
+
+None of the three changes anything on a shop. A pair joined from now on is not asked about again:
+it stays "not certain", so a sale of one listing asks before it ends the other.
 
 ## A hidden copy says where its listing is
 
@@ -252,12 +259,11 @@ the installed app does; the code joins `KnownErrorCode` with the clients that sh
 ## Data
 
 Migration `20261231233000_same_item_answers`: `same_item_answer` (each answer about a listing
-alone: its kind, item, listing, what the question showed, `before`, and when she is asked and has
-looked again), `listing_import_entry.same_item_answer_id` (the question that looks again),
-`import_double.before`, `sale.same_as_sale_id` and `set_aside_status`, and
-`sale_check_schedule.sold_elsewhere_newest_at` ([sales.md](sales.md#sold-outside-the-marketplace)).
-It writes a row for each answer given before it, owed its look, and changes no item, listing, or
-sale.
+alone: its kind, item, listing, what the question showed, `before`, and when it was undone),
+`import_double.before` and `look_alike` ([imports.md](imports.md#two-sold-items-one-garment)),
+`sale.same_as_sale_id` and `set_aside_status`, and `sale_check_schedule.sold_elsewhere_newest_at`
+([sales.md](sales.md#sold-outside-the-marketplace)). It writes a row for each answer given before
+it, which no question comes of, and changes no item, listing, or sale.
 
 Migration `20261217035000_listing_joins`: `marketplace_listing.joined_by`, `join_confirmed_at`,
 and `joined_from_item_id` (the second copy a listing came from), and
@@ -281,7 +287,7 @@ waiting for their repeat.
   items; and a sold mark restored.
 - `packages/imports/src/same-item-landing.int.test.ts` ("changes nothing she has"): the migration,
   the worker's start, and an import of each shop on an account with answers of every kind and two
-  sold items that look alike: she is asked, and every row she had is the row it was.
+  sold items that look alike: no answer is asked about again, and every row she had is the row it was.
 - `packages/imports/src/joins-migration.int.test.ts`: the migration on joins made before it;
   nothing she set moves.
 - `apps/api/src/confirm.int.test.ts` and `apps/api/src/imports/one-garment.int.test.ts`: the

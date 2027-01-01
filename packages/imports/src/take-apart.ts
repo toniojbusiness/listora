@@ -1,6 +1,6 @@
 /**
- * Taking listings off an item she said they were (docs/features/shop-removal.md, "Looking
- * again"): what separating a second copy (doubles.ts) and undoing a "same item" answer about a
+ * Taking listings off an item she said they were (docs/features/shop-removal.md, "Undoing
+ * an answer"): what separating a second copy (doubles.ts) and undoing a "same item" answer about a
  * listing alone (same-item.ts) have in common. The listings go to another item with everything
  * that is theirs: the sales they made, with their place, price, and day, their offers, and
  * their tasks; and the item they leave is what it was before her answer.

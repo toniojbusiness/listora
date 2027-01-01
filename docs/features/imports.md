@@ -811,7 +811,7 @@ itself: the seller is asked, with the import's own question, and only her answer
   still for sale for an item that sold, a task asks her whether to end it
   ([shop-removal.md](shop-removal.md#still-for-sale-the-task)). The listing remembers the copy
   it came from, and what the join changed is kept, so she can separate the two again, with
-  everything as it was ([shop-removal.md](shop-removal.md#looking-again)), and the hidden copy says where its
+  everything as it was ([shop-removal.md](shop-removal.md#undoing-an-answer)), and the hidden copy says where its
   listing is now instead of "Archived". A listing she marked as sold that joins an item with a
   sale is explained by that sale, so Today asks nothing about it.
 - **"It's a different item"** (or "Don't import"): both stay as they are, and the pair is
@@ -820,7 +820,7 @@ itself: the seller is asked, with the import's own question, and only her answer
   the second copy's listing sold since she was asked (its sale stays on its own item), or a
   change to that listing is under way.
 - **Not asked about by the one look**: a second copy that holds a sale of its own, and one she
-  has touched. Two sold items are asked about whenever they meet
+  has touched. Two sold items that look alike are asked about apart
   ([below](#two-sold-items-one-garment)).
 
 The installed app needs no update: the question, its fields, and its answers are the import's
@@ -835,12 +835,14 @@ missing, it came in as two sold items, and as two sales when she had also entere
 hand. Nothing but a code says for sure that two items are one garment, so nothing is joined by its
 looks: she is asked (`sold-pairs.ts`).
 
-- **When.** Each time an import of a shop starts, the account's sold items are set against each
-  other by the match's own rules for a title and photos, whatever their codes say
-  (`pairSoldItems`). A pair becomes an open one in `import_double`, and the import asks with its
-  existing question, where the item she would not keep has its sold listing. Ten items at most are
-  open at a time (`MAX_SOLD_QUESTIONS`); the rest follow as she answers. The look changes no item,
-  listing, or sale.
+- **When** (`look-alikes.ts`). These questions can wait, so they stay out of her way: three at most
+  are open at a time (`MAX_LOOK_ALIKES`), and none while an import has any other question for her.
+  Once every shop's newest import has finished with no question left, the account's sold items are
+  set against each other by the match's own rules for a title and photos, whatever their codes say
+  (`soldPairs`), and the first three become open pairs in `import_double` (`look_alike`) with the
+  import's existing question (`offerLookAlikes`). When another question comes up, from any shop,
+  they are taken back (`withdrawLookAlikes`), and come again with an import after she has answered
+  it. The look changes no item, listing, or sale.
 - **The words** say why she is asked: "They look alike, but this item has TW203 and the Depop
   listing you marked as sold JR203. Tap it if they are one garment, and Listora counts the sale
   once. Nothing changes on your shops."
@@ -859,7 +861,7 @@ looks: she is asked (`sold-pairs.ts`).
   still for sale, or with one on the other's shop; and an item she said is one of its own, against
   one that was there when she said so.
 
-Every answer can be undone ([shop-removal.md](shop-removal.md#looking-again)).
+Every answer can be undone ([shop-removal.md](shop-removal.md#undoing-an-answer)).
 
 ### Measuring doubles
 

@@ -2,8 +2,6 @@
  * The open pairs of a second copy (docs/features/imports.md, "Second copies"): the items the
  * seller is asked whether it is, as the import's question lists them.
  */
-import { sql } from 'kysely';
-
 import type { DbExecutor, DbTransaction, ImportDoubleReason, Marketplace } from '@listora/db';
 
 import { lastShownText } from './details.ts';
@@ -24,6 +22,8 @@ export async function openDoubleCandidates(
   executor: DbExecutor,
   accountId: string,
   itemId: string,
+  /** The pairs of two sold items that look alike instead (look-alikes.ts). */
+  lookAlike = false,
 ): Promise<DoubleCandidate[]> {
   const rows = await executor
     .selectFrom('import_double as pair')
@@ -36,6 +36,7 @@ export async function openDoubleCandidates(
     .where('pair.account_id', '=', accountId)
     .where('pair.item_id', '=', itemId)
     .where('pair.answer', 'is', null)
+    .where('pair.look_alike', '=', lookAlike)
     .where('first.status', '<>', 'archived')
     .orderBy('pair.position')
     .orderBy('pair.candidate_item_id')
@@ -65,7 +66,7 @@ export async function openJoinReview(
     .where('listing.account_id', '=', accountId)
     .where('listing.id', '=', listingId)
     .where('pair.answer', '=', 'same')
-    .where('pair.review_owed_at', '<=', sql<Date>`now()`)
+    .where('pair.review_owed_at', 'is not', null)
     .where('pair.reviewed_at', 'is', null)
     .executeTakeFirst();
   return row === undefined

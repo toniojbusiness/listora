@@ -1,6 +1,6 @@
 /**
- * Every "same item" answer can be looked at again and undone, on real Postgres
- * (docs/features/shop-removal.md, "Looking again"), and two sold items that look like one
+ * Every "same item" answer can be undone when she asks for it, and is never asked about again, on
+ * real Postgres (docs/features/shop-removal.md, "Undoing an answer"), and two sold items that look like one
  * garment are asked about and never joined by their looks (docs/features/imports.md, "Two sold
  * items, one garment").
  *
@@ -28,7 +28,9 @@ import {
   addSeparatedPhotos,
   isSeparatedPhotosPayload,
   SEPARATED_PHOTOS_TASK,
+  undoSameItemAnswer,
 } from './same-item.ts';
+import { MAX_LOOK_ALIKES } from './look-alikes.ts';
 import { soldItemMaker } from './sold.ts';
 import { startListingImport } from './start.ts';
 import { importHarness } from './test-support.ts';
@@ -38,7 +40,7 @@ const DAY = 24 * 3_600_000;
 const SQUARE = '0000000000000000';
 const UPRIGHT = '000000000000ffff';
 
-describe('a "same item" answer, looked at again (real Postgres)', () => {
+describe('a "same item" answer, undone when she asks (real Postgres)', () => {
   const harness = importHarness('same_item_answers');
 
   const depop = (id: string, text: string, code: string | null = null) =>
@@ -111,23 +113,28 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
     return after[table].filter((row) => !ids.has(row['id']));
   };
 
-  const newestImport = async () =>
-    (
-      await harness.db
-        .selectFrom('listing_import')
-        .select('id')
-        .where('account_id', '=', harness.accountId)
-        .orderBy('created_at', 'desc')
-        .orderBy('id', 'desc')
-        .executeTakeFirstOrThrow()
-    ).id;
-  const entryOf = async (listing: string) =>
+  /** The newest entry about the listing, in whichever import. */
+  const entryOf = (listing: string) =>
     harness.db
       .selectFrom('listing_import_entry')
       .selectAll()
-      .where('import_id', '=', await newestImport())
+      .where('account_id', '=', harness.accountId)
       .where('external_listing_id', '=', listing)
+      .orderBy('id', 'desc')
       .executeTakeFirstOrThrow();
+  /** The listings she is asked about now, in the newest import of each shop. */
+  async function asked(): Promise<string[]> {
+    const { rows } = await sql<{ listing: string }>`
+      select entry.external_listing_id as listing from listing_import_entry as entry
+      where entry.account_id = ${harness.accountId} and entry.outcome = 'needs_you'
+        and entry.import_id in (
+          select distinct on (connection_id) id from listing_import
+          where account_id = ${harness.accountId}
+          order by connection_id, created_at desc, id desc)
+      order by 1
+    `.execute(harness.db);
+    return rows.map((row) => row.listing);
+  }
 
   async function answers(listing: string, answer: ImportAnswer) {
     const entry = await entryOf(listing);
@@ -143,14 +150,28 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       0,
     );
   }
-  async function refusal(listing: string, answer: ImportAnswer): Promise<string> {
+  /** She asks to undo the answer about the listing. */
+  async function undoes(listing: string) {
+    const row = await harness.db
+      .selectFrom('marketplace_listing')
+      .select('id')
+      .where('account_id', '=', harness.accountId)
+      .where('external_listing_id', '=', listing)
+      .executeTakeFirstOrThrow();
+    return undoSameItemAnswer(harness.db, {
+      accountId: harness.accountId,
+      userId: harness.userId,
+      listingId: row.id,
+    });
+  }
+  async function refusal(listing: string): Promise<string> {
     try {
-      await answers(listing, answer);
+      await undoes(listing);
     } catch (error) {
       if (error instanceof AnswerRefusedError) return error.message;
       throw error;
     }
-    throw new Error('the answer was taken');
+    throw new Error('the answer was undone');
   }
   /** The words the app shows under the first item of the newest import's question. */
   async function words(listing: string): Promise<string> {
@@ -167,17 +188,6 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
     return why;
   }
 
-  /** The day after: every answer so far is due its second look. */
-  async function aDayLater() {
-    for (const table of ['same_item_answer', 'import_double'] as const) {
-      await harness.db
-        .updateTable(table)
-        .set({ review_owed_at: sql<Date>`review_owed_at - interval '24 hours'` })
-        .where('account_id', '=', harness.accountId)
-        .where('review_owed_at', 'is not', null)
-        .execute();
-    }
-  }
   /** As an answer given before what it changed was kept. */
   const givenBefore = async () => {
     for (const table of ['same_item_answer', 'import_double'] as const) {
@@ -188,14 +198,22 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
         .execute();
     }
   };
-  const starts = (marketplace: AutomatedMarketplace) =>
-    startListingImport(harness.db, { accountId: harness.accountId, marketplace });
+  /** The import's reading is over, and the worker settles what it read. */
   const finishes = async (importId: string) => {
     await harness.db
       .updateTable('listing_import')
-      .set({ status: 'finished', read_at: sql<Date>`now()`, finished_at: sql<Date>`now()` })
+      .set({ status: 'importing', read_at: sql<Date>`now()`, finished_at: null })
       .where('id', '=', importId)
       .execute();
+    await harness.settled(importId);
+  };
+  /** A sync of a shop with nothing for sale: its import starts, reads nothing, and finishes. */
+  const syncs = async (marketplace: AutomatedMarketplace) => {
+    const started = await startListingImport(harness.db, {
+      accountId: harness.accountId,
+      marketplace,
+    });
+    await finishes(started.id);
   };
 
   const queuedPhotos = async () => {
@@ -245,40 +263,32 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
   }
 
   describe('1. a listing that was no item yet', () => {
-    it('is asked about once more a day later, in words that say what yes and no do, and not before', async () => {
+    it('is never asked about again: no later read of her shop puts a question about it', async () => {
       const { skirt, again } = await askedAboutSkirt();
       await answers('p-skirt', { answer: 'same_item', itemId: skirt });
       const joined = await everything();
-
-      // The next reads of her closet do not ask her the same thing again at once.
-      expect((await harness.run('poshmark', again)).row).toMatchObject({ needs_you: 0 });
-
-      await aDayLater();
-      expect((await harness.run('poshmark', again)).row).toMatchObject({ needs_you: 1 });
-      expect(await words('p-skirt')).toBe(
-        "You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a different item, and it becomes an item of its own. Nothing changes on Poshmark.",
-      );
-
-      // Yes: one item, as it was, and from now on certainly that garment. She is asked no more.
-      await answers('p-skirt', { answer: 'same_item', itemId: skirt });
-      const kept = await everything();
-      expect(kept.inventory_item).toEqual(joined.inventory_item);
-      const confirmed = kept.marketplace_listing.find(
-        (row) => row['external_listing_id'] === 'p-skirt',
-      );
-      expect(confirmed).toMatchObject({ item_id: skirt, joined_by: 'seller' });
-      expect(confirmed?.['join_confirmed_at']).not.toBeNull();
-      expect((await harness.run('poshmark', again)).row).toMatchObject({ needs_you: 0 });
-      expect(kept.marketplace_operation).toEqual([]);
+      for (const old of [false, true]) {
+        if (old) await givenBefore();
+        await harness.db
+          .updateTable('same_item_answer')
+          .set({ answered_at: new Date(Date.now() - 30 * DAY) })
+          .where('account_id', '=', harness.accountId)
+          .execute();
+        expect((await harness.run('poshmark', again)).row).toMatchObject({
+          needs_you: 0,
+          already_listed: 1,
+        });
+        await syncs('depop');
+        expect(await asked()).toEqual([]);
+      }
+      expect((await everything()).inventory_item).toEqual(joined.inventory_item);
     });
 
-    it('is undone on "It\'s a different item": her item is exactly what it was before the answer, and the listing is an item of its own with its photos', async () => {
+    it('is undone when she asks: her item is exactly what it was before the answer, and the listing is an item of its own with its photos', async () => {
       const { skirt, again } = await askedAboutSkirt();
       const before = await everything();
       await answers('p-skirt', { answer: 'same_item', itemId: skirt });
-      await aDayLater();
-      await harness.run('poshmark', again);
-      await answers('p-skirt', { answer: 'new_item' });
+      await undoes('p-skirt');
 
       const after = await everything();
       expect(ofThese(before, after)).toEqual(before);
@@ -313,43 +323,50 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       expect(ofThese(before, await everything())).toEqual(before);
     });
 
-    it('is left as it is on "Don\'t import", and asked about no more', async () => {
+    it('is undone once, and only where an answer of hers stands', async () => {
       const { skirt, again } = await askedAboutSkirt();
+      expect(await refusal('skirt')).toBe(
+        'This listing is already on its own item. Pull down to see it.',
+      );
       await answers('p-skirt', { answer: 'same_item', itemId: skirt });
-      const joined = await everything();
-      await aDayLater();
-      await harness.run('poshmark', again);
-      await answers('p-skirt', { answer: 'skip' });
-      const left = await everything();
-      expect(left.inventory_item).toEqual(joined.inventory_item);
-      expect(await itemOf('p-skirt')).toBe(skirt);
+      await undoes('p-skirt');
+      const undone = await everything();
+      expect(await refusal('p-skirt')).toBe(
+        'This listing is already on its own item. Pull down to see it.',
+      );
+      expect(await everything()).toEqual(undone);
+      // Another account's listing is not hers to undo.
+      const row = undone.marketplace_listing.find((each) => each['item_id'] === skirt);
+      await expect(
+        undoSameItemAnswer(harness.db, {
+          accountId: await harness.otherAccount(),
+          userId: harness.userId,
+          listingId: String(row?.['id']),
+        }),
+      ).rejects.toBeInstanceOf(AnswerRefusedError);
       expect((await harness.run('poshmark', again)).row).toMatchObject({ needs_you: 0 });
     });
 
     it('is undone from an item that had sold: the item stays sold as she had it, and the task that asked to end the listing goes', async () => {
-      const { skirt, again } = await askedAboutSkirt('sold');
+      const { skirt } = await askedAboutSkirt('sold');
       const before = await everything();
       await answers('p-skirt', { answer: 'same_item', itemId: skirt });
       expect((await everything()).user_task).toMatchObject([{ status: 'open', item_id: skirt }]);
-      await aDayLater();
-      await harness.run('poshmark', again);
-      await answers('p-skirt', { answer: 'new_item' });
+      await undoes('p-skirt');
       const after = await everything();
       expect(ofThese(before, after)).toEqual(before);
       expect(after.user_task).toMatchObject([{ status: 'dismissed' }]);
     });
 
     it('keeps what she changed on her item since the answer', async () => {
-      const { skirt, again } = await askedAboutSkirt();
+      const { skirt } = await askedAboutSkirt();
       await answers('p-skirt', { answer: 'same_item', itemId: skirt });
       await harness.db
         .updateTable('inventory_item')
         .set({ title: 'Renamed by her', list_price_cents: 5900 })
         .where('id', '=', skirt)
         .execute();
-      await aDayLater();
-      await harness.run('poshmark', again);
-      await answers('p-skirt', { answer: 'new_item' });
+      await undoes('p-skirt');
       expect((await everything()).inventory_item.find((row) => row['id'] === skirt)).toMatchObject({
         title: 'Renamed by her',
         list_price_cents: 5900,
@@ -444,9 +461,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       await answers('d-cords', { answer: 'same_item', itemId: trousers });
       expect((await everything()).marketplace_operation).toMatchObject([{ status: 'canceled' }]);
       if (old) await givenBefore();
-      await aDayLater();
-      await harness.run('depop', cords);
-      await answers('d-cords', { answer: 'new_item' });
+      await undoes('d-cords');
 
       const after = await everything();
       // An item she had as a draft was made ready by a listing; only what was kept of the
@@ -497,9 +512,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
           { external_listing_id: 'd-shirt', price_cents: 2800 },
         ]);
         if (old) await givenBefore();
-        await aDayLater();
-        await harness.run('depop', shown);
-        await answers('d-shirt', { answer: 'new_item' });
+        await undoes('d-shirt');
 
         const after = await everything();
         expect(ofThese(before, after)).toEqual({
@@ -603,14 +616,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
         expect(sold.sale_item).toMatchObject([{ item_id: vase, sale_price_cents: 5200 }]);
         const [figures] = await counted();
 
-        // No page shows a sold listing: the question comes when an import of its shop starts.
-        await aDayLater();
-        const started = await starts('poshmark');
-        expect(await words('p-vase')).toBe(
-          "You said this Poshmark listing is this item. Tap it to keep them as one item. Tap It's a different item, and it becomes a sold item of its own. Nothing changes on Poshmark.",
-        );
-        await answers('p-vase', { answer: 'new_item' });
-        await finishes(started.id);
+        await undoes('p-vase');
 
         const after = await everything();
         expect(ofThese(before, after)).toEqual(before);
@@ -629,15 +635,9 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
         expect(after.marketplace_operation).toMatchObject(
           kind === 'history' ? [] : [{ kind: 'end', status: 'canceled', delist_run_id: null }],
         );
-        // Asked once.
-        await starts('poshmark');
-        expect(
-          await harness.db
-            .selectFrom('listing_import_entry')
-            .select('id')
-            .where('import_id', '=', await newestImport())
-            .execute(),
-        ).toEqual([]);
+        // Never asked about again.
+        await syncs('poshmark');
+        expect(await asked()).toEqual([]);
       },
     );
 
@@ -649,10 +649,8 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       await answers('p-vase', { answer: 'same_item', itemId: vase });
       await runSaleJobs();
       await paysStatementWith(vase);
-      await aDayLater();
-      await starts('poshmark');
       const before = await everything();
-      expect(await refusal('p-vase', { answer: 'new_item' })).toBe(
+      expect(await refusal('p-vase')).toBe(
         'The sale of this listing is on a statement you already paid, so the two stay one item.',
       );
       expect(await everything()).toEqual(before);
@@ -756,14 +754,13 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
     it('with two codes are asked about in plain words, never joined by their looks; one after her answer, sold once; and both as they were when she undoes it', async () => {
       const { bought, marked } = await coatTwice();
       const before = await everything();
-      const started = await starts('depop');
+      await syncs('depop');
       // Asked, and nothing else: every row she has is the row it was.
       expect(await everything()).toEqual(before);
       expect(await words('coat')).toBe(
         'They look alike, but this item has TW203 and the Depop listing you marked as sold JR203. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.',
       );
       await answers('coat', { answer: 'same_item', itemId: bought });
-      await finishes(started.id);
       const joined = await everything();
       const statuses = new Map(joined.inventory_item.map((row) => [row['id'], row['status']]));
       expect(statuses.get(bought)).toBe('shipped');
@@ -771,10 +768,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       expect(await marks('coat')).toMatchObject({ item_id: bought, open: false });
       expect(await counted()).toMatchObject([{ item_id: bought, sale_price_cents: 5200 }]);
 
-      await aDayLater();
-      const again = await starts('depop');
-      await answers('coat', { answer: 'new_item' });
-      await finishes(again.id);
+      await undoes('coat');
       // Both sold items, the mark with its shop, its price, and its day, to the last column.
       expect(await everything()).toEqual(before);
       expect(await marks('coat')).toEqual({
@@ -786,8 +780,9 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
         open: true,
       });
       // And she is not asked about the two again.
-      const last = await starts('depop');
-      expect(last.needs_you).toBe(0);
+      await syncs('depop');
+      await syncs('poshmark');
+      expect(await asked()).toEqual([]);
       expect(await everything()).toEqual(before);
     });
 
@@ -795,7 +790,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       [string | null, string | null],
     ][])('are asked about with the codes %j too', async (codes) => {
       await coatTwice(codes);
-      await starts('depop');
+      await syncs('depop');
       expect(await words('coat')).toContain('You marked this Depop listing as sold.');
     });
 
@@ -816,13 +811,12 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       expect(await counted()).toHaveLength(2);
 
       // Asked where the item without her sale has its listing, about the one she keeps.
-      const started = await starts('poshmark');
+      await syncs('poshmark');
       expect(await everything()).toEqual(before);
       expect(await words('p-coat')).toMatch(
         /^.*This Poshmark listing sold\. This item sold too\. Tap it if they are one garment, and Listora counts the sale once\. The sale you entered stays\.$/,
       );
       await answers('p-coat', { answer: 'same_item', itemId: marked });
-      await finishes(started.id);
       expect(await counted()).toMatchObject([
         { item_id: marked, detection_source: 'manual', sale_price_cents: 4800 },
       ]);
@@ -831,10 +825,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       await saleCheckFinds(poshmark('p-coat-2', 'Something else entirely'));
       expect(await counted()).toHaveLength(2);
 
-      await aDayLater();
-      const again = await starts('poshmark');
-      await answers('p-coat', { answer: 'new_item' });
-      await finishes(again.id);
+      await undoes('p-coat');
       const after = await everything();
       expect(ofThese(before, after)).toEqual(before);
       expect(await entered()).toEqual(hers);
@@ -849,19 +840,17 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
         .set({ detection_source: 'manual' })
         .where('account_id', '=', harness.accountId)
         .execute();
-      expect((await starts('poshmark')).needs_you).toBe(0);
-      expect((await starts('depop')).needs_you).toBe(0);
+      await syncs('poshmark');
+      await syncs('depop');
+      expect(await asked()).toEqual([]);
       await harness.db
         .updateTable('sale')
         .set({ detection_source: 'poll' })
         .where('account_id', '=', harness.accountId)
         .execute();
-      await harness.db
-        .deleteFrom('listing_import')
-        .where('account_id', '=', harness.accountId)
-        .execute();
-      expect((await starts('poshmark')).needs_you).toBe(0);
-      expect((await starts('depop')).needs_you).toBe(0);
+      await syncs('poshmark');
+      await syncs('depop');
+      expect(await asked()).toEqual([]);
       expect(new Set((await counted()).map((sale) => sale.item_id))).toEqual(
         new Set([bought, marked]),
       );
@@ -873,7 +862,7 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       await photographed(await itemOf('p-boots'), 'ffffffff00000000');
       const marked = await markedOnDepop('coat', 'Camel wool coat invented', MARKED_ON);
       await photographed(marked, SQUARE);
-      await starts('depop');
+      await syncs('depop');
       expect(
         await harness.db
           .selectFrom('import_double')
@@ -881,6 +870,52 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
           .where('account_id', '=', harness.accountId)
           .execute(),
       ).toEqual([]);
+    });
+
+    it('are asked about three at a time at most, and never while she has another question', async () => {
+      await finishes(await harness.imported('poshmark', []));
+      const names = ['velvet blazer', 'suede boots', 'silk blouse', 'denim overalls', 'knit vest'];
+      const firsts = new Map<string, string>();
+      for (const [index, name] of names.entries()) {
+        await saleCheckFinds(poshmark(`p-${String(index)}`, `Invented ${name}`));
+        firsts.set(`d-${String(index)}`, await itemOf(`p-${String(index)}`));
+        await markedOnDepop(`d-${String(index)}`, `Invented ${name}`, MARKED_ON);
+      }
+      await syncs('depop');
+      expect(await asked()).toHaveLength(MAX_LOOK_ALIKES);
+      const first = await asked();
+      // The same three at every later sync, on any shop, until she answers one.
+      await syncs('poshmark');
+      await syncs('depop');
+      expect(await asked()).toEqual(first);
+      const [one = ''] = first;
+      await answers(one, { answer: 'same_item', itemId: firsts.get(one) ?? '' });
+      expect(await asked()).toHaveLength(MAX_LOOK_ALIKES - 1);
+      await syncs('depop');
+      const next = await asked();
+      expect(next).toHaveLength(MAX_LOOK_ALIKES);
+      expect(next).not.toContain(one);
+
+      // A question of an import comes up, on the other shop: it is the only one she has.
+      await harness.held([{ marketplace: 'depop', description: 'Plaid wool skirt' }], undefined, {
+        title: 'Plaid wool skirt',
+      });
+      await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt')]);
+      expect(await asked()).toEqual(['p-skirt']);
+      await syncs('depop');
+      expect(await asked()).toEqual(['p-skirt']);
+      const counts = await harness.db
+        .selectFrom('listing_import')
+        .select((eb) => eb.fn.sum<string>('needs_you').as('open'))
+        .where('account_id', '=', harness.accountId)
+        .executeTakeFirstOrThrow();
+      expect(Number(counts.open)).toBe(1);
+
+      // Answered, the look-alikes come back with a later import: the same ones.
+      await answers('p-skirt', { answer: 'skip' });
+      expect(await asked()).toEqual([]);
+      await syncs('depop');
+      expect(await asked()).toEqual(next);
     });
   });
 
@@ -897,14 +932,11 @@ describe('a "same item" answer, looked at again (real Postgres)', () => {
       const marked = await markedOnDepop('coat', 'Camel wool coat invented', MARKED_ON);
       await photographed(marked, SQUARE);
       expect(await marks('coat')).toMatchObject({ open: true });
-      const started = await starts('depop');
+      await syncs('depop');
       await answers('coat', { answer: 'same_item', itemId: bought });
-      await finishes(started.id);
       expect(await marks('coat')).toMatchObject({ item_id: bought, open: false });
       if (old) await givenBefore();
-      await aDayLater();
-      await starts('depop');
-      await answers('coat', { answer: 'new_item' });
+      await undoes('coat');
       expect(await marks('coat')).toEqual({
         marketplace: 'depop',
         item_id: marked,

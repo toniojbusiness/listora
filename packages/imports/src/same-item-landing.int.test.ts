@@ -1,9 +1,9 @@
 /**
- * Nothing the seller has changes when the second look at her answers lands
- * (docs/features/shop-removal.md, "Looking again"). On real Postgres: her account as it was
+ * Nothing the seller has changes, and no question comes of an answer she gave before, when
+ * undoing an answer lands (docs/features/shop-removal.md, "Undoing an answer"). On real Postgres: her account as it was
  * before the migration, with answers of every kind, two sold items that look alike, and items
  * and a sale of her own; then the migration, the worker's passes at its start, and an import of
- * each shop. She is asked, and every row she had is the row it was: no item, listing, code,
+ * each shop. She is asked about the look-alikes alone, and every row she had is the row it was: no item, listing, code,
  * client, price, title, sale, or mark is joined, separated, or marked by itself.
  *
  * Every listing, code, client, and price is invented.
@@ -21,7 +21,7 @@ import { importHarness } from './test-support.ts';
 
 const DAY = 24 * 3_600_000;
 
-describe('the second look at her answers, when it lands (real Postgres)', () => {
+describe('undoing her answers, when it lands (real Postgres)', () => {
   const harness = importHarness('same_item_landing');
 
   const depop = (id: string, text: string, code: string | null = null) =>
@@ -141,7 +141,7 @@ describe('the second look at her answers, when it lands (real Postgres)', () => 
       .execute();
   }
 
-  it('changes nothing she has: her answers and look-alikes are only asked about', async () => {
+  it('changes nothing she has: no answer of hers is asked about again, and look-alikes are only asked about', async () => {
     // A plain "same item" answer: a Poshmark listing joined her Depop skirt.
     await harness.run('depop', [depop('skirt', 'Plaid wool skirt', 'JR021')]);
     await harness.run('poshmark', [poshmark('p-skirt', 'Plaid wool skirt')]);
@@ -204,13 +204,13 @@ describe('the second look at her answers, when it lands (real Postgres)', () => 
     expect(await everything()).toEqual(before);
     const owed = await harness.db
       .selectFrom('same_item_answer')
-      .select(['kind', 'item_id', 'before', 'reviewed_at'])
+      .select(['kind', 'item_id', 'before', 'undone_at'])
       .where('account_id', '=', harness.accountId)
       .orderBy('kind')
       .execute();
     expect(owed).toEqual([
-      { kind: 'held', item_id: shirt.id, before: null, reviewed_at: null },
-      { kind: 'listing', item_id: await itemOf('skirt'), before: null, reviewed_at: null },
+      { kind: 'held', item_id: shirt.id, before: null, undone_at: null },
+      { kind: 'listing', item_id: await itemOf('skirt'), before: null, undone_at: null },
     ]);
 
     // The worker starts, and each shop is read again.
@@ -236,6 +236,11 @@ describe('the second look at her answers, when it lands (real Postgres)', () => 
           })
           .execute();
       }
+      await harness.db
+        .updateTable('listing_import')
+        .set({ status: 'importing', read_at: sql<Date>`now()` })
+        .where('id', '=', started.id)
+        .execute();
       await harness.settled(started.id);
     }
     const asked = await harness.db
@@ -245,7 +250,7 @@ describe('the second look at her answers, when it lands (real Postgres)', () => 
       .where('outcome', '=', 'needs_you')
       .orderBy('external_listing_id')
       .execute();
-    expect(asked.map((entry) => entry.external_listing_id)).toEqual(['coat', 'd-shirt', 'p-skirt']);
+    expect(asked.map((entry) => entry.external_listing_id)).toEqual(['coat']);
     // Every row she had is the row it was, but for when each listing was last read.
     const readAgain = (rows: Record<string, unknown[]>) => ({
       ...rows,

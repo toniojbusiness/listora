@@ -59,6 +59,7 @@ export {
   addSeparatedPhotos,
   isSeparatedPhotosPayload,
   SEPARATED_PHOTOS_TASK,
+  undoSameItemAnswer,
 } from './same-item.ts';
 export type { SeparatedPhotosPayload } from './same-item.ts';
 export { createSoldItem, SOLD_ITEM_PHOTOS, soldItemMaker, soldItemPhotoMaker } from './sold.ts';

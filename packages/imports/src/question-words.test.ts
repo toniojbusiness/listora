@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { IMPORT_MARKETPLACES } from './start.ts';
 import {
-  answerReviewWhy,
   candidateWhy,
   doubleWhy,
   WHY_MAX_LENGTH,
@@ -247,18 +246,6 @@ describe('what a question about a second copy says under the item she had first'
             expect(why.length, why).toBeLessThanOrEqual(WHY_MAX_LENGTH);
           }
         }
-      }
-    }
-  });
-
-  it('asks once more about an answer about a listing alone, with what yes and no do', () => {
-    for (const marketplace of IMPORT_MARKETPLACES) {
-      for (const soldListing of [false, true]) {
-        const why = answerReviewWhy({ marketplace, soldListing });
-        expect(why.length, why).toBeLessThanOrEqual(WHY_MAX_LENGTH);
-        expect(why).toContain(
-          soldListing ? 'it becomes a sold item of its own' : 'it becomes an item of its own',
-        );
       }
     }
   });

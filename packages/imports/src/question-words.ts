@@ -152,7 +152,7 @@ export interface DoubleFacts {
   readOnly: boolean;
   /**
    * She said before that the two are one garment, and is asked once more (doubles.ts, the one
-   * second look at every pair she joined).
+   * look at the pairs answered before answers were asked for one at a time).
    */
   review?: boolean;
   /** For a sold listing: a buyer bought it there, so she did not mark it as sold by hand. */
@@ -161,18 +161,6 @@ export interface DoubleFacts {
   otherCode?: { listing: string; item: string };
   /** The item has a sale she entered by hand, which stays as it is whatever she answers. */
   saleEntered?: boolean;
-}
-
-/**
- * The words of a second look at an answer about a listing alone (same-item.ts): what she said,
- * what yes keeps, what no gives back, and that neither touches the shop.
- */
-export function answerReviewWhy(facts: { marketplace: Marketplace; soldListing: boolean }): string {
-  const name = MARKETPLACE_NAMES[facts.marketplace];
-  const back = facts.soldListing
-    ? 'it becomes a sold item of its own'
-    : 'it becomes an item of its own';
-  return `You said this ${name} listing is this item. Tap it to keep them as one item. Tap It's a different item, and ${back}. Nothing changes on ${name}.`;
 }
 
 /**
@@ -263,16 +251,12 @@ export function questionWords(
   entry: Pick<
     Selectable<ListingImportEntryTable>,
     'marketplace' | 'listing' | 'sale_event_id' | 'double_item_id'
-  > &
-    Partial<Pick<Selectable<ListingImportEntryTable>, 'same_item_answer_id'>>,
+  >,
   candidate: { itemId: string; reason: MatchReason },
   facts: QuestionFacts,
 ): string {
   const item = facts.items.get(candidate.itemId);
   const shownSold = (entry.listing as { status?: unknown }).status === 'sold';
-  if ((entry.same_item_answer_id ?? null) !== null) {
-    return answerReviewWhy({ marketplace: entry.marketplace, soldListing: shownSold });
-  }
   // Both the listing's item and this one are in Listora: is it a second copy (doubles.ts)?
   if (entry.double_item_id !== null) {
     const copy = facts.copies?.get(entry.double_item_id);
@@ -434,7 +418,7 @@ export async function questionFacts(
     .select('item_id')
     .distinct()
     .where('account_id', '=', question.accountId)
-    .where('review_owed_at', '<=', sql<Date>`now()`)
+    .where('review_owed_at', 'is not', null)
     .where('reviewed_at', 'is', null)
     .execute();
   const entered = await db

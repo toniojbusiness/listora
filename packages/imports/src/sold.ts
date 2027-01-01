@@ -107,6 +107,7 @@ import {
   importedListingColumns,
   type ImportedItem,
 } from './details.ts';
+import { withdrawLookAlikes } from './look-alikes.ts';
 import {
   codeHolders,
   matchListing,
@@ -561,6 +562,7 @@ async function askSeller(
     .executeTakeFirst();
   if (question === undefined) return false;
   await recount(trx, { account_id: source.accountId, import_id: home.id });
+  await withdrawLookAlikes(trx, source.accountId);
   return true;
 }
 
@@ -833,7 +835,7 @@ async function joinSoldListing(
 
 /**
  * The sold listing becomes a listing of the item she said it is, and her answer is kept with
- * what the item was, so that she can look again and undo it (same-item.ts).
+ * what the item was, so that she can undo it (same-item.ts).
  */
 async function joinAnswered(
   trx: DbTransaction,

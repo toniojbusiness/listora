@@ -1323,8 +1323,6 @@ export interface ListingImportEntryTable {
    * that item's, and the seller is asked whether the item is one she had first.
    */
   double_item_id: Nullable<string>;
-  /** The "same item" answer this question looks at once more (`same_item_answer`). */
-  same_item_answer_id: Nullable<string>;
   settled_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
@@ -1350,7 +1348,7 @@ export interface ImportDoubleTable {
   /** `same`: joined. `different`: both stay, never asked again. Null while open. */
   answer: Nullable<'same' | 'different'>;
   answered_at: NullableTimestamp;
-  /** From when a pair answered `same` is asked about once more. */
+  /** Set for a pair answered `same` before answers were asked for one at a time. */
   review_owed_at: NullableTimestamp;
   /** When she looked at that pair again: kept as one item, separated, or left as it is. */
   reviewed_at: NullableTimestamp;
@@ -1359,15 +1357,17 @@ export interface ImportDoubleTable {
    * them puts it back; null for a pair joined before this was kept.
    */
   before: NullableJsonb<JsonObject>;
+  /** Two sold items that look alike (look-alikes.ts in @listora/imports), asked about last. */
+  look_alike: Generated<boolean>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
 
 /**
  * A "same item" answer that joined a listing to an item with no second item in Listora
- * (docs/features/shop-removal.md, "Looking again"): `listing`, one for sale that was no item
+ * (docs/features/shop-removal.md, "Undoing an answer"): `listing`, one for sale that was no item
  * yet; `held`, one Listora held without its id on the shop; `sale`, a sold listing a sale check
- * found. She is asked about it once more, and can undo it.
+ * found. She can undo it.
  */
 export interface SameItemAnswerTable {
   id: Id;
@@ -1381,8 +1381,6 @@ export interface SameItemAnswerTable {
   /** What the answer changed, as it was; null for an answer given before this was kept. */
   before: NullableJsonb<JsonObject>;
   answered_at: Generated<Date>;
-  review_owed_at: Timestamp;
-  reviewed_at: NullableTimestamp;
   /** When she undid it: the listing is an item of its own again. */
   undone_at: NullableTimestamp;
   created_at: CreatedAt;

@@ -71,13 +71,13 @@ import {
   type ImportedListingColumns,
 } from './details.ts';
 import { openDoubleCandidates, openJoinReview, pairWithHeldListing } from './double-pairs.ts';
+import { offerLookAlikes, withdrawLookAlikes } from './look-alikes.ts';
 import { codeHolders, matchListing, MAX_CANDIDATES, type MatchCandidate } from './match.ts';
 import { postsItMayBe, postsNotUp } from './posts-not-up.ts';
 import { nearlySameWords, sameWords } from './words.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
 import { listedListing } from './read-entry.ts';
-import { openAnswerReview, REVIEWED_REASON } from './same-item.ts';
 
 export interface ImportApplyDependencies {
   db: Db;
@@ -228,8 +228,8 @@ async function decide(
     await refreshHeldListing(trx, entry, listing, existing.id);
     // Its item may be a second copy of an item the seller had first (doubles.ts): until she
     // has said, the listing Listora already has is one of this import's questions.
-    // A listing she joined to this item with a "same item" answer: she is asked about the pair
-    // once more, with what yes and no do (doubles.ts).
+    // A listing she joined to this item before answers were asked for one at a time: she is
+    // asked about the pair once more, with what yes and no do (doubles.ts).
     const review = await openJoinReview(trx, entry.account_id, existing.id);
     if (review !== undefined) {
       await settle(trx, entry, 'needs_you', {
@@ -237,18 +237,6 @@ async function decide(
         listingId: existing.id,
         candidates: [review.candidate],
         doubleItemId: review.secondId,
-      });
-      return 'settled';
-    }
-    // Or an answer about this listing alone, which she can look at again and undo the same way
-    // (same-item.ts).
-    const answered = await openAnswerReview(trx, entry.account_id, existing.id);
-    if (answered !== undefined) {
-      await settle(trx, entry, 'needs_you', {
-        itemId: existing.item_id,
-        listingId: existing.id,
-        candidates: [{ itemId: answered.itemId, reason: REVIEWED_REASON }],
-        sameItemAnswerId: answered.answerId,
       });
       return 'settled';
     }
@@ -1265,8 +1253,6 @@ export async function settle(
     error?: string;
     /** The second copy a question is about (doubles.ts). */
     doubleItemId?: string;
-    /** The answer a question looks at once more (same-item.ts). */
-    sameItemAnswerId?: string;
   } = {},
 ): Promise<void> {
   await trx
@@ -1280,12 +1266,13 @@ export async function settle(
       candidates: jsonb((details.candidates ?? []) as unknown as JsonArray),
       error_message: details.error?.slice(0, 500) ?? null,
       double_item_id: details.doubleItemId ?? null,
-      same_item_answer_id: details.sameItemAnswerId ?? null,
     })
     .where('account_id', '=', entry.account_id)
     .where('id', '=', entry.id)
     .execute();
   await recount(trx, entry);
+  // A question of an import goes before the ones about look-alikes (look-alikes.ts).
+  if (outcome === 'needs_you') await withdrawLookAlikes(trx, entry.account_id);
 }
 
 /** The import's counts, from its entries. */
@@ -1314,9 +1301,12 @@ export async function recount(
   `.execute(trx);
 }
 
-/** An import whose reading is over and whose entries are all settled is finished. */
+/**
+ * An import whose reading is over and whose entries are all settled is finished. Only then, when
+ * it left her no question, may she be asked about sold items that look alike.
+ */
 async function finishIfSettled(db: Db, payload: ImportApplyPayload): Promise<void> {
-  await db
+  const finished = await db
     .updateTable('listing_import')
     .set({ status: 'finished', finished_at: sql<Date>`now()` })
     .where('account_id', '=', payload.accountId)
@@ -1334,7 +1324,13 @@ async function finishIfSettled(db: Db, payload: ImportApplyPayload): Promise<voi
         ),
       ),
     )
-    .execute();
+    .returning('id')
+    .executeTakeFirst();
+  if (finished === undefined) return;
+  await inTransaction(db, async (trx) => {
+    await lockAccount(trx, payload.accountId);
+    await offerLookAlikes(trx, payload.accountId);
+  });
 }
 
 async function audit(

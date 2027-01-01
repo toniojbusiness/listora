@@ -393,7 +393,7 @@ export interface WithdrawnOperation {
 
 /**
  * Puts a withdrawn operation back as it was: the seller undid the answer that withdrew it
- * (docs/features/shop-removal.md, "Looking again"). It is the one way out of `canceled`, and it
+ * (docs/features/shop-removal.md, "Undoing an answer"). It is the one way out of `canceled`, and it
  * runs nothing: a failed post is failed again, with its reason and its Retry, and one that
  * waited for her waits again. Nothing is put back when the operation is not canceled any more,
  * or is gone; returns whether it was.

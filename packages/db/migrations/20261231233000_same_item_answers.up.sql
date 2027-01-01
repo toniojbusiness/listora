@@ -1,5 +1,5 @@
--- Every "same item" answer can be looked at again and undone (docs/features/shop-removal.md,
--- "Looking again"), and one garment sold once counts once (docs/features/imports.md, "Two sold
+-- Every "same item" answer can be undone when she asks for it (docs/features/shop-removal.md,
+-- "Undoing an answer"), and one garment sold once counts once (docs/features/imports.md, "Two sold
 -- items, one garment").
 
 -- An answer that joined a listing to an item with no second item in Listora: `listing`, one for
@@ -18,41 +18,31 @@ create table same_item_answer (
   shown jsonb not null check (jsonb_typeof(shown) = 'object'),
   before jsonb check (jsonb_typeof(before) = 'object'),
   answered_at timestamptz not null default now(),
-  -- She is asked once more from then on, and has been once `reviewed_at` is set.
-  review_owed_at timestamptz not null,
-  reviewed_at timestamptz,
   undone_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique (account_id, id),
-  constraint same_item_answer_undone_was_reviewed
-    check (undone_at is null or reviewed_at is not null),
   foreign key (account_id, item_id) references inventory_item (account_id, id) on delete cascade,
   foreign key (account_id, listing_id) references marketplace_listing (account_id, id)
     on delete cascade
 );
 
--- The open look at a listing's answer, for the import that reads the listing; one at a time.
-create unique index same_item_answer_open_idx on same_item_answer (account_id, listing_id)
-  where reviewed_at is null;
+-- A listing's answer that stands: one at a time.
+create unique index same_item_answer_standing_idx on same_item_answer (account_id, listing_id)
+  where undone_at is null;
 create index same_item_answer_item_idx on same_item_answer (account_id, item_id);
 
 create trigger same_item_answer_set_updated_at
   before update on same_item_answer
   for each row execute function set_updated_at();
 
--- The question that looks at an answer again. Null for every other entry.
-alter table listing_import_entry add column same_item_answer_id uuid;
-alter table listing_import_entry add constraint listing_import_entry_same_item_answer
-  foreign key (account_id, same_item_answer_id) references same_item_answer (account_id, id)
-  on delete cascade;
-create index listing_import_entry_same_item_answer_idx
-  on listing_import_entry (account_id, same_item_answer_id)
-  where same_item_answer_id is not null;
-
 -- What a join of a second copy changed, as it was, so that separating the two puts it back.
 -- Null for a pair joined before this change.
 alter table import_double add column before jsonb check (jsonb_typeof(before) = 'object');
+
+-- Two sold items that look alike: asked about a few at a time, and only while she has no other
+-- question. False for every pair there is.
+alter table import_double add column look_alike boolean not null default false;
 
 -- A sale a shop reported of a garment whose sale she had entered by hand, on another item: once
 -- she says the two items are one garment, hers counts and this one is set aside. It is
@@ -73,14 +63,14 @@ create index sale_same_as_sale_idx on sale (account_id, same_as_sale_id)
 -- marked as sold by hand since the one whole read (docs/features/sales.md). Null: not yet.
 alter table sale_check_schedule add column sold_elsewhere_newest_at timestamptz;
 
--- The answers given before this change are owed the same one look. Nothing of an item, a
--- listing, or a sale changes: each is only asked about, and only her tap changes anything.
+-- The answers given before this change can be undone too: each is written down here. Nothing of
+-- an item, a listing, or a sale changes, and no question comes of it.
 insert into same_item_answer
-  (account_id, kind, item_id, listing_id, shown, answered_at, review_owed_at)
+  (account_id, kind, item_id, listing_id, shown, answered_at)
 select distinct on (listing.account_id, listing.id)
   listing.account_id,
   case when entry.sale_event_id is null then 'listing' else 'sale' end,
-  listing.item_id, listing.id, entry.listing, coalesce(entry.settled_at, entry.updated_at), now()
+  listing.item_id, listing.id, entry.listing, coalesce(entry.settled_at, entry.updated_at)
 from marketplace_listing as listing
 join listing_import_entry as entry
   on entry.account_id = listing.account_id
@@ -96,9 +86,9 @@ order by listing.account_id, listing.id, entry.settled_at desc nulls last, entry
 -- And the ones that gave a held listing its id on the shop: the item's history says that she
 -- said so, and in which import.
 insert into same_item_answer
-  (account_id, kind, item_id, listing_id, shown, answered_at, review_owed_at)
+  (account_id, kind, item_id, listing_id, shown, answered_at)
 select distinct on (listing.account_id, listing.id)
-  listing.account_id, 'held', listing.item_id, listing.id, entry.listing, said.created_at, now()
+  listing.account_id, 'held', listing.item_id, listing.id, entry.listing, said.created_at
 from audit_log as said
 join marketplace_listing as listing
   on listing.account_id = said.account_id
