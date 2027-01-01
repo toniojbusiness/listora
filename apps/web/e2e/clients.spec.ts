@@ -444,8 +444,20 @@ test("a client's page keeps what sold under what is for sale, and says what it s
     });
     expect(sold.status()).toBe(201);
   };
-  await sell(third, '2026-12-05T17:00:00.000Z', 31_00);
-  await sell(first, '2026-12-06T17:00:00.000Z', 64_00);
+  const [soldFirst, soldThird] = ['2026-12-06T17:00:00.000Z', '2026-12-05T17:00:00.000Z'];
+  await sell(third, soldThird, 31_00);
+  await sell(first, soldFirst, 64_00);
+  // As the page writes a day: with its year, once that is not this one.
+  const soldOn = (soldAt: string): Promise<string> =>
+    page.evaluate((at) => {
+      const moment = new Date(at);
+      const sameYear = moment.getFullYear() === new Date().getFullYear();
+      return `Sold ${moment.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        ...(sameYear ? {} : { year: 'numeric' }),
+      })}`;
+    }, soldAt);
 
   await page.goto(`${STACK_ORIGIN}/clients/${client.id}`);
   await expect(
@@ -461,7 +473,7 @@ test("a client's page keeps what sold under what is for sale, and says what it s
   const card = wall.getByRole('listitem').filter({ hasText: first.title });
   await expect(card).toContainText(`${letters}001`);
   await expect(card).toContainText('$64.00');
-  await expect(card).toContainText('Sold Dec 6');
+  await expect(card).toContainText(await soldOn(soldFirst));
   await expect(wall.getByRole('listitem').filter({ hasText: second.title })).toContainText(
     'Ready to list',
   );
@@ -473,10 +485,10 @@ test("a client's page keeps what sold under what is for sale, and says what it s
   await expect(rows.nth(0)).toContainText(second.title);
   await expect(rows.nth(1)).toContainText(fourth.title);
   await expect(rows.nth(2)).toContainText(first.title);
-  await expect(rows.nth(2)).toContainText('Sold Dec 6');
+  await expect(rows.nth(2)).toContainText(await soldOn(soldFirst));
   await expect(rows.nth(2)).toContainText('$64.00');
   await expect(rows.nth(3)).toContainText(third.title);
-  await expect(rows.nth(3)).toContainText('Sold Dec 5');
+  await expect(rows.nth(3)).toContainText(await soldOn(soldThird));
   await expect(rows.nth(3)).toContainText('$31.00');
 
   // Check codes keeps every code in its place, sold or not.
