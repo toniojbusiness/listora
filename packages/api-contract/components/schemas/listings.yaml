@@ -203,6 +203,38 @@ Listing:
       $ref: './common.yaml#/Timestamp'
     updatedAt:
       $ref: './common.yaml#/Timestamp'
+SameItemAnswer:
+  type: object
+  description: |
+    The seller said a listing of this item is the same garment when an import asked, and can
+    undo it (`undoSameItemAnswer`). The words are the server's, in full: show them as they are.
+  required: [listingId, marketplace, words, undoLabel, undoExplanation]
+  properties:
+    listingId:
+      $ref: './common.yaml#/Id'
+    marketplace:
+      $ref: './common.yaml#/Marketplace'
+    words:
+      type: string
+      maxLength: 200
+      description: What she said, for example "You said this Poshmark listing is the same item."
+    undoLabel:
+      type: string
+      maxLength: 60
+      description: The button that undoes it, "It's a different item".
+    undoExplanation:
+      type: string
+      maxLength: 300
+      description: One sentence that says what goes back, to read before it is done.
+SameItemUndone:
+  type: object
+  required: [itemId, listingId]
+  properties:
+    itemId:
+      $ref: './common.yaml#/Id'
+      description: The item the listing is on now.
+    listingId:
+      $ref: './common.yaml#/Id'
 ListingStatusSummary:
   type: object
   required: [listingId, marketplace, mode, status, statusDisplay]

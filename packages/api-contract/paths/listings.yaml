@@ -360,6 +360,35 @@
         $ref: '../components/responses.yaml#/Conflict'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+/v1/listings/{listingId}/different-item:
+  parameters:
+    - $ref: '../components/parameters.yaml#/ListingId'
+  post:
+    tags: [listings]
+    operationId: undoSameItemAnswer
+    summary: Undo the seller's "same item" answer about a listing
+    description: |
+      The seller said a listing is this item, and it is not: the answer is undone. The item is
+      what it was before it, and the listing is on an item of its own, with its sale when it made
+      one. Only Listora's records change; nothing changes on the marketplace. Only for a listing
+      one of the item's `sameItemAnswers` names; any other answers `404`. `409` in plain words,
+      with nothing changed, while a change to the listing is under way, and once its sale is on a
+      statement the seller paid (docs/features/shop-removal.md, "Undoing an answer").
+    parameters:
+      - $ref: '../components/parameters.yaml#/IdempotencyKey'
+    responses:
+      '200':
+        description: The item the listing is now.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/listings.yaml#/SameItemUndone'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '409':
+        $ref: '../components/responses.yaml#/Conflict'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
 /v1/items/{itemId}/marketplace-categories/{marketplace}:
   parameters:
     - $ref: '../components/parameters.yaml#/ItemId'

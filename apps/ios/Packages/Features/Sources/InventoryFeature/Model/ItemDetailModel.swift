@@ -335,6 +335,20 @@ extension ItemDetailModel {
     }
 }
 
+extension ItemDetailModel {
+    /// Undoes her "same item" answer: the listing is on an item of its own, and this one is what
+    /// it was (`undoSameItemAnswer`). Nothing changes on the shop.
+    func undo(_ answer: SameItemAnswer) async {
+        let marketplace = answer.marketplace.value1?.rawValue ?? answer.marketplace.value2 ?? ""
+        guard busyMarketplace == nil else { return }
+        await run(marketplace: marketplace) { [service] key throws(APIFailure) in
+            try await service.undoSameItemAnswer(listingID: answer.listingId, idempotencyKey: key)
+        }
+        guard notice == nil else { return }
+        toast = Toast("The \(Formatting.marketplaceName(marketplace)) listing is on its own item now")
+    }
+}
+
 /// How the item screen follows the server while a change runs.
 struct DetailTiming: Sendable {
     /// How often the screen looks whether a change runs, and reads the item while it can't wait.

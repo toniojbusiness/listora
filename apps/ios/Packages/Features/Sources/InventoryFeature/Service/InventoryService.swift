@@ -112,6 +112,8 @@ protocol InventoryService: Sendable {
     func retry(operationID: String, idempotencyKey: String) async throws(APIFailure) -> Operation
     /// One tap on the sold item's order: pack it, say it shipped, or take either back.
     func take(_ step: OrderStep, saleID: String, idempotencyKey: String) async throws(APIFailure)
+    /// Undoes the "same item" answer about the listing (`undoSameItemAnswer`): it gets its own item.
+    func undoSameItemAnswer(listingID: String, idempotencyKey: String) async throws(APIFailure)
     /// Runs a waiting operation's next attempt now (`tryOperationNow`).
     func tryNow(operationID: String, idempotencyKey: String) async throws(APIFailure) -> Operation
     /// The listings that did not go through, newest first, each with its shop's form

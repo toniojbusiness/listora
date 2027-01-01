@@ -1811,6 +1811,36 @@ paths:
           $ref: '#/components/responses/Conflict'
         default:
           $ref: '#/components/responses/DefaultError'
+  /v1/listings/{listingId}/different-item:
+    parameters:
+      - $ref: '#/components/parameters/ListingId'
+    post:
+      tags:
+        - listings
+      operationId: undoSameItemAnswer
+      summary: Undo the seller's "same item" answer about a listing
+      description: |
+        The seller said a listing is this item, and it is not: the answer is undone. The item is
+        what it was before it, and the listing is on an item of its own, with its sale when it made
+        one. Only Listora's records change; nothing changes on the marketplace. Only for a listing
+        one of the item's `sameItemAnswers` names; any other answers `404`. `409` in plain words,
+        with nothing changed, while a change to the listing is under way, and once its sale is on a
+        statement the seller paid (docs/features/shop-removal.md, "Undoing an answer").
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: The item the listing is now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SameItemUndone'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        default:
+          $ref: '#/components/responses/DefaultError'
   /v1/failed-posts:
     get:
       tags:
@@ -7631,6 +7661,14 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Listing'
+        sameItemAnswers:
+          type: array
+          description: |
+            Read-only; the listings of the item the seller said are the same garment, each with the
+            words that say so and how to undo it. Only from `getItem` and other full items; absent
+            when there is none.
+          items:
+            $ref: '#/components/schemas/SameItemAnswer'
         saleSummary:
           $ref: '#/components/schemas/ItemSaleSummary'
         delistRun:
@@ -19478,6 +19516,45 @@ components:
           minLength: 1
           maxLength: 4000
           description: The layout's instructions, to save as the account's `depop`.
+    SameItemAnswer:
+      type: object
+      description: |
+        The seller said a listing of this item is the same garment when an import asked, and can
+        undo it (`undoSameItemAnswer`). The words are the server's, in full: show them as they are.
+      required:
+        - listingId
+        - marketplace
+        - words
+        - undoLabel
+        - undoExplanation
+      properties:
+        listingId:
+          $ref: '#/components/schemas/Id'
+        marketplace:
+          $ref: '#/components/schemas/Marketplace'
+        words:
+          type: string
+          maxLength: 200
+          description: What she said, for example "You said this Poshmark listing is the same item."
+        undoLabel:
+          type: string
+          maxLength: 60
+          description: The button that undoes it, "It's a different item".
+        undoExplanation:
+          type: string
+          maxLength: 300
+          description: One sentence that says what goes back, to read before it is done.
+    SameItemUndone:
+      type: object
+      required:
+        - itemId
+        - listingId
+      properties:
+        itemId:
+          $ref: '#/components/schemas/Id'
+          description: The item the listing is on now.
+        listingId:
+          $ref: '#/components/schemas/Id'
     ScanPrices:
       type: object
       description: |

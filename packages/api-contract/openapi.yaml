@@ -219,6 +219,8 @@ paths:
     $ref: './paths/listings.yaml#/~1v1~1listings~1{listingId}~1relist'
   /v1/listings/{listingId}/verify:
     $ref: './paths/listings.yaml#/~1v1~1listings~1{listingId}~1verify'
+  /v1/listings/{listingId}/different-item:
+    $ref: './paths/listings.yaml#/~1v1~1listings~1{listingId}~1different-item'
   /v1/failed-posts:
     $ref: './paths/listings.yaml#/~1v1~1failed-posts'
   /v1/operations:

@@ -140,6 +140,23 @@ Each answer is kept with what it changed, as it was: in `import_double` for a pa
 in `same_item_answer` for a listing alone. The answers given before this existed are written down
 too (the migration did that and changed nothing else).
 
+### Where she does it
+
+On the item's page, in the app and on the website, on the card of the shop the listing is on:
+
+> You said this Poshmark listing is the same item. **It's a different item**
+
+The button first says in one sentence what goes back ("The Poshmark listing gets an item of its
+own, this item is as it was before your answer, and nothing changes on Poshmark."; with its sale,
+or back to the item it was on before, where that is so), and does it only once she says so again
+in that box. Nothing is typed: nothing is removed. Afterwards the page is as it was before her
+answer, and says that the listing is on its own item now.
+
+The item carries the answers that stand (`Item.sameItemAnswers`, from `undoableAnswers`), each with
+all its words, so what a client shows is the server's; `undoSameItemAnswer`
+(`POST /v1/listings/{listingId}/different-item`) undoes one and answers the item the listing is on
+now. A client built before this shows nothing of it.
+
 ### What undoing puts back
 
 | What the answer changed                                                                                             | Undone                                                                                                                                                                                                        |
@@ -285,6 +302,9 @@ waiting for their repeat.
 - `packages/imports/src/same-item.int.test.ts`: each kind of answer undone, every row of her items,
   listings, posts, tasks, and sales compared whole before the answer and after the undo; two sold
   items; and a sold mark restored.
+- `apps/api/src/listings/different-item.int.test.ts`: the answer on the item, its words, and the one
+  call; `apps/web/src/features/items/SameItemAnswer.test.tsx`, `SameItemAnswerTests`, and
+  `SameItemUITests`: nothing is sent before she has read what goes back.
 - `packages/imports/src/same-item-landing.int.test.ts` ("changes nothing she has"): the migration,
   the worker's start, and an import of each shop on an account with answers of every kind and two
   sold items that look alike: no answer is asked about again, and every row she had is the row it was.

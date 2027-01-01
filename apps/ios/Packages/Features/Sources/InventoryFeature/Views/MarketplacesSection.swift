@@ -25,6 +25,9 @@ struct MarketplacesSection: View {
     var endAll: ((EndReason, [MarketplaceRowState]) -> Void)?
     /// Lists the item on every marketplace it can go on, at once (the bulk List sheet).
     var listEverywhere: (() -> Void)?
+    /// The listings she said are the same garment, each undone from its shop's card.
+    var answers: [SameItemAnswer] = []
+    var undoAnswer: (SameItemAnswer) -> Void = { _ in }
     let loadEvents: (String) async -> Void
 
     var body: some View {
@@ -71,6 +74,8 @@ struct MarketplacesSection: View {
                 isTesting: { action in isTesting(action, row.id) },
                 perform: { action in perform(action, row) },
                 end: { reason in end(reason, row) },
+                answers: answers.filter { ($0.marketplace.value1?.rawValue ?? $0.marketplace.value2) == row.id },
+                undoAnswer: undoAnswer,
                 loadEvents: loadEvents,
             )
             .padding(.bottom, index + 1 < rows.count ? Spacing.md : 0)
@@ -101,6 +106,8 @@ private struct MarketplaceCard: View {
     let isTesting: (MarketplaceRowState.Action) -> Bool
     let perform: (MarketplaceRowState.Action) -> Void
     let end: (EndReason) -> Void
+    let answers: [SameItemAnswer]
+    let undoAnswer: (SameItemAnswer) -> Void
     let loadEvents: (String) async -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -176,6 +183,9 @@ private struct MarketplaceCard: View {
             }
             if let url = row.externalURL {
                 ListingLinks(url: url, row: row)
+            }
+            ForEach(answers, id: \.listingId) { answer in
+                SameItemAnswerView(answer: answer, isBusy: isBusy, isEnabled: isEnabled) { undoAnswer(answer) }
             }
             if !history.isEmpty {
                 HistoryView(marketplace: row.id, operations: history, events: events, loadEvents: loadEvents)

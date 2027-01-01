@@ -375,6 +375,14 @@ Item:
       type: array
       items:
         $ref: './listings.yaml#/Listing'
+    sameItemAnswers:
+      type: array
+      description: |
+        Read-only; the listings of the item the seller said are the same garment, each with the
+        words that say so and how to undo it. Only from `getItem` and other full items; absent
+        when there is none.
+      items:
+        $ref: './listings.yaml#/SameItemAnswer'
     saleSummary:
       $ref: '#/ItemSaleSummary'
     delistRun:

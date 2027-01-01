@@ -41,6 +41,7 @@ import { FailedListings } from './FailedListings.tsx';
 import { ItemEditDialog } from './ItemEditDialog.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
 import { ItemPhotosDialog } from './ItemPhotosDialog.tsx';
+import { SameItemAnswer } from './SameItemAnswer.tsx';
 import { SoldItem } from './SoldItem.tsx';
 import { measurementTitle, measurementValue, orderedMeasurements } from './measurements.ts';
 import {
@@ -71,9 +72,12 @@ const ACTIVITY_PAGE_SIZE = 10;
 /** One marketplace the item is on: how Listora works with it, and its status as the server words it. */
 function ListingCard({
   listing,
+  answers,
   onCheck,
 }: {
   readonly listing: Listing;
+  /** Her "same item" answers about listings on this marketplace. */
+  readonly answers: NonNullable<Item['sameItemAnswers']>;
   /** Opens the details of a listing that did not go through. */
   readonly onCheck: (listingId: string) => void;
 }) {
@@ -115,6 +119,9 @@ function ListingCard({
               </ExternalLink>
             </p>
           )}
+          {answers.map((answer) => (
+            <SameItemAnswer key={answer.listingId} answer={answer} />
+          ))}
         </Stack>
       </Card>
     </li>
@@ -169,7 +176,14 @@ function Marketplaces({
       ) : (
         <ul className="items-marketplaces" aria-label="Marketplaces">
           {item.listings.map((listing) => (
-            <ListingCard key={listing.id} listing={listing} onCheck={onCheck} />
+            <ListingCard
+              key={listing.id}
+              listing={listing}
+              answers={(item.sameItemAnswers ?? []).filter(
+                (answer) => answer.marketplace === listing.marketplace,
+              )}
+              onCheck={onCheck}
+            />
           ))}
         </ul>
       )}
