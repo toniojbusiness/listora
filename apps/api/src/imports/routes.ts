@@ -27,6 +27,7 @@ export function registerImportRoutes(app: FastifyInstance, deps: ApiRouteContext
       const started = await startListingImport(db, {
         accountId: tenant.accountId,
         marketplace: body.marketplace,
+        askedBySeller: true,
       });
       return { status: 202, body: importView(started) };
     } catch (error) {

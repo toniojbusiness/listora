@@ -532,6 +532,12 @@ export interface MarketplaceConnectionTable {
    * so until the session check names the shop, then follows that shop (read-only.md).
    */
   read_only_carried: Generated<boolean>;
+  /**
+   * When the seller last asked for the shop to be read: linked it by signing in, or tapped to
+   * import its listings. Null on a connection older than the column; where a shop's reads wait
+   * for the seller (`readsWaitForSeller`), nothing of it is read by itself until this is set.
+   */
+  reads_asked_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }

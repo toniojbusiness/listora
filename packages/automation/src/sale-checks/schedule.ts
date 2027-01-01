@@ -14,6 +14,7 @@ import { inTransaction, MARKETPLACES } from '@listora/db';
 import {
   isFeatureOn,
   loadFeatureGate,
+  readsWaitForSeller,
   SELLER_FEATURES,
   type FeatureGate,
 } from '@listora/marketplaces';
@@ -92,7 +93,8 @@ export function verifiedSaleCheckMarketplaces(): Marketplace[] {
 /**
  * Adds the connection's check job (or, with `kind` `history`, its read of the sold history)
  * unless one is already waiting or running; returns whether it added one. A sale check of a
- * marketplace whose checks have not passed live is never added.
+ * marketplace whose checks have not passed live is never added, nor one of a connection whose
+ * reads still wait for the seller to ask for them (`readsWaitForSeller`).
  */
 export async function enqueueSaleCheck(
   executor: DbExecutor,
@@ -107,10 +109,13 @@ export async function enqueueSaleCheck(
   }
   const connection = await executor
     .selectFrom('marketplace_connection')
-    .select('runs_on')
+    .select(['marketplace', 'runs_on', 'reads_asked_at'])
     .where('account_id', '=', check.accountId)
     .where('id', '=', check.connectionId)
     .executeTakeFirst();
+  if (kind === 'scheduled' && connection !== undefined && readsWaitForSeller(connection)) {
+    return false;
+  }
   // The connection's automated steps run on the phone, so its sales are checked there too.
   if (connection?.runs_on === 'phone') return queueSaleCheckForPhone(executor, check, kind);
   const key = saleCheckJobKey(check.connectionId, kind);

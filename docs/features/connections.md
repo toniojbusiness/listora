@@ -152,7 +152,9 @@ thing.
   (or the session linked), `last_ok_at`, `last_checked_at`, `check_requested_at` (a pending
   Retry check), and the latest problem's code, message, and time; `runs_on` and
   `phone_device_id`, where its automated steps run ([phone-execution.md](phone-execution.md#data)); `orders_polled_through`, the
-  eBay order poll's mark ([ebay-notifications.md](ebay-notifications.md)); `read_only`
+  eBay order poll's mark ([ebay-notifications.md](ebay-notifications.md)); `reads_asked_at`, when
+  the seller last linked the shop by signing in or tapped to import its listings
+  ([verified-features.md](verified-features.md#a-connection-from-before-the-switch)); `read_only`
   ([read-only.md](read-only.md)); a revoked connection
   holds no tokens; at most one per account and marketplace, which
   connecting keeps under the account's row lock) and `connection_authorization` (one connect

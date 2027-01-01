@@ -2186,6 +2186,53 @@ describe('phone runs (real Postgres, the phone runtime in headless Chromium)', (
     await db.deleteFrom('marketplace_connection').where('id', '=', poshmark).execute();
   });
 
+  it('drops a read queued for a Vinted connection from before its reads went on unrun', async () => {
+    await runPhone();
+    const { id: vinted } = await db
+      .insertInto('marketplace_connection')
+      .values({
+        account_id: accountId,
+        marketplace: 'vinted',
+        mode: 'automation',
+        status: 'connected',
+        token_ciphertext: Buffer.from('sealed'),
+        runs_on: 'phone',
+        phone_device_id: deviceId,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow();
+    // Queued in Test mode, before the switch, and never run.
+    await db
+      .insertInto('phone_work')
+      .values({
+        account_id: accountId,
+        connection_id: vinted,
+        marketplace: 'vinted',
+        purpose: 'sale_check',
+      })
+      .execute();
+    useMarketplaceFeatures('verified');
+    try {
+      expect(
+        await claimPhoneRun(phone, db, {
+          accountId,
+          deviceId,
+          runtimeVersion: PHONE_RUNTIME_VERSION,
+        }),
+      ).toBeNull();
+    } finally {
+      useMarketplaceFeatures('all');
+    }
+    expect(await work()).toEqual([]);
+    const runs = await db
+      .selectFrom('automation_run')
+      .select('id')
+      .where('connection_id', '=', vinted)
+      .execute();
+    expect(runs).toEqual([]);
+    await db.deleteFrom('marketplace_connection').where('id', '=', vinted).execute();
+  });
+
   it('hands an app on runtime 2 every call but the offers, which wait for its update', async () => {
     await runPhone();
     await db

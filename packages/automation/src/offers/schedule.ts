@@ -17,6 +17,7 @@ import {
   isFeatureOn,
   isOfferMarketplace,
   loadFeatureGate,
+  readsWaitForSeller,
   marketplacesWith,
   OFFER_RULES,
   type FeatureGate,
@@ -131,7 +132,7 @@ export async function requestOfferChecks(
         .onRef('oc.account_id', '=', 'connection.account_id')
         .onRef('oc.connection_id', '=', 'connection.id'),
     )
-    .select(['connection.id', 'connection.marketplace'])
+    .select(['connection.id', 'connection.marketplace', 'connection.reads_asked_at'])
     .where('connection.account_id', '=', request.accountId)
     .where('connection.mode', '=', 'automation')
     .where('connection.status', 'in', ['connected', 'degraded'])
@@ -147,6 +148,7 @@ export async function requestOfferChecks(
     .execute();
   const queued: Marketplace[] = [];
   for (const connection of connections) {
+    if (readsWaitForSeller(connection)) continue;
     const target = {
       accountId: request.accountId,
       connectionId: connection.id,
