@@ -258,7 +258,7 @@ the installed app does; the code joins `KnownErrorCode` with the clients that sh
 
 ## Data
 
-Migration `20261231233000_same_item_answers`: `same_item_answer` (each answer about a listing
+Migration `20270101011500_same_item_answers`: `same_item_answer` (each answer about a listing
 alone: its kind, item, listing, what the question showed, `before`, and when it was undone),
 `import_double.before` and `look_alike` ([imports.md](imports.md#two-sold-items-one-garment)),
 `sale.same_as_sale_id` and `set_aside_status`, and `sale_check_schedule.sold_elsewhere_newest_at`
