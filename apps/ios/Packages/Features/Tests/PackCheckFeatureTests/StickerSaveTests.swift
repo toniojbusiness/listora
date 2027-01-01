@@ -37,6 +37,9 @@ struct StickerSaveTests: StickerSaveFixture {
         #expect(saved == call.pdf)
 
         // And that is what printing gives: the same pages, drawn the same, word for word.
+        // Made in a later second than the saved one, always: the two dates differ every time, not
+        // only when the clock happens to tick between them.
+        try await Task.sleep(for: .seconds(1))
         let printed = StickerSheet.pdf([tee], format: format)
         #expect(Self.withoutItsDate(saved) == Self.withoutItsDate(printed))
         let document = try #require(PDFDocument(data: saved))
@@ -49,14 +52,22 @@ struct StickerSaveTests: StickerSaveFixture {
     }
 
     /// A PDF without the two things that differ between two PDFs of the same pages: the second it
-    /// was made at, and the id the system gives each file.
+    /// was made at, and the id the system gives each file. A date is found by its value, not by the
+    /// word before it: the system breaks a long line wherever it likes, also between the two.
     private static func withoutItsDate(_ pdf: Data) -> Data {
         // Latin-1 keeps every byte as one character, so the bytes come back as they were.
         var text = String(data: pdf, encoding: .isoLatin1) ?? ""
-        for pattern in [#"/CreationDate \(D:[0-9Z'+-]*\)"#, #"/ModDate \(D:[0-9Z'+-]*\)"#, #"/ID \[[^\]]*\]"#] {
+        for pattern in [#"\(D:[0-9Z'+-]*\)"#, #"/ID\s*\[[^\]]*\]"#] {
             text = text.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
         }
         return text.data(using: .isoLatin1) ?? Data()
+    }
+
+    @Test func `a PDF's date is left out of the comparison wherever the system breaks the line`() {
+        let oneLine = "<< /CreationDate (D:20270101005218Z00'00') /ModDate (D:20270101005218Z00'00') >>"
+        let broken = "<< /CreationDate\n(D:20270101005219Z00'00') /ModDate\n(D:20270101005219Z00'00') >>"
+        #expect(Self.withoutItsDate(Data(oneLine.utf8)) == Data("<< /CreationDate  /ModDate  >>".utf8))
+        #expect(Self.withoutItsDate(Data(broken.utf8)) == Data("<< /CreationDate\n /ModDate\n >>".utf8))
     }
 
     @Test func `the sticker is made off the main thread`() async {
