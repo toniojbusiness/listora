@@ -28,7 +28,7 @@ final class AssistedTasksUITests: XCTestCase {
 
         try listOnPoshmark(status: status)
         // Waiting for the user, with the task in the badged Tasks tab.
-        try require(waitForLabel(of: status, "Action needed - list on Poshmark", timeout: 30), status.label)
+        try require(waitForLabel(of: status, "Your turn: list it on Poshmark", timeout: 30), status.label)
         try require(app.buttons["marketplace.poshmark.action.openTask"].waitForExistence(timeout: 5))
         // The tab rail reads the badge out, as VoiceOver does. Any count: a task of another test
         // in this stack, or of this test's own earlier try, may still be open.
@@ -67,19 +67,19 @@ final class AssistedTasksUITests: XCTestCase {
         try launch(signedInTo: stack)
         let status = try openItem(sku: item.sku)
         try listOnPoshmark(status: status)
-        try require(waitForLabel(of: status, "Action needed - list on Poshmark", timeout: 30), status.label)
+        try require(waitForLabel(of: status, "Your turn: list it on Poshmark", timeout: 30), status.label)
 
         app.buttons["marketplace.poshmark.action.openTask"].tap()
         let dismiss = app.buttons["task.dismiss"]
         try require(dismiss.waitForExistence(timeout: 30))
         dismiss.tap()
-        app.buttons["task.dismiss.confirm"].firstMatch.tap()
+        try require(app.confirmRemoval("task.dismiss.confirm"), "dismissing the task did not ask first")
 
         // Dismissing is never counted as done: the step failed, and Retry makes a new task.
-        try require(waitForLabel(of: status, "Publish failed - Retry", timeout: 20), status.label)
+        try require(waitForLabel(of: status, "Couldn't list it. Tap Retry.", timeout: 20), status.label)
         keepScreenshot("Dismissed")
         app.buttons["marketplace.poshmark.action.retry"].tap()
-        try require(waitForLabel(of: status, "Action needed - list on Poshmark", timeout: 30), status.label)
+        try require(waitForLabel(of: status, "Your turn: list it on Poshmark", timeout: 30), status.label)
     }
 
     // MARK: Steps
@@ -183,17 +183,16 @@ final class AssistedTasksUITests: XCTestCase {
         let end = app.buttons["marketplace.poshmark.action.end"]
         try require(end.waitForExistence(timeout: 10))
         end.tap()
-        let endButton = app.buttons["End: no longer available"].firstMatch
-        try require(endButton.waitForExistence(timeout: 5))
-        endButton.tap()
+        try require(app.confirmRemoval("end.notAvailable"), "ending the listing did not ask first")
         // The end request alone once took 24 seconds on a busy CI runner (run 40842344904).
-        try require(waitForLabel(of: status, "Action needed - delist on Poshmark", timeout: 60), status.label)
+        try require(waitForLabel(of: status, "Your turn: end the listing on Poshmark", timeout: 60), status.label)
 
         app.buttons["marketplace.poshmark.action.openTask"].tap()
         let done = app.buttons["task.done"]
         try require(done.waitForExistence(timeout: 30))
         try require(done.label == "Done - I removed it", done.label)
-        try require(app.staticTexts["task.title"].label == "Delist on Poshmark", app.staticTexts["task.title"].label)
+        let taskTitle = app.staticTexts["task.title"].label
+        try require(taskTitle == "End the listing on Poshmark", taskTitle)
         // The task opens the exact listing that was linked.
         try require(app.staticTexts["poshmark.com"].exists)
         try require(

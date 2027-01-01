@@ -35,7 +35,7 @@ struct InventoryModelsTests {
         #expect(model.isFiltered)
         service.failure = .networkUnavailable
         await model.load()
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
         #expect(service.queries.last?.marketplace == .ebay)
         model.clearFilters()
         #expect(!model.isFiltered)

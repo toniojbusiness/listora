@@ -22,12 +22,12 @@
  *    needs no delist, and neither does one on a read-only connection
  *    (docs/features/read-only.md): Listora never changes that account, so it gets no task either.
  *    A sale on a read-only account delists nothing anywhere: its items are never listed elsewhere.
- *    **Only where the two listings are certainly one garment** (docs/features/shop-removal.md):
- *    the listing that sold and the one to end are each one Listora posted, one its item was
- *    made from, or one that joined by Listora's SKU or the seller's code. A listing that joined
- *    on her "same item" answer or by its looks is never ended by itself, and neither is any
- *    listing after a sale from her sales history: it gets a task that asks her
- *    (`askToEndListing`), and only her tap ends it.
+ *    **Only where the two listings are certainly one garment** (docs/features/shop-removal.md,
+ *    `garmentEvidence`): both show exactly the same SKU, which no other item has; or each is one
+ *    Listora posted, one its item was made from, or one that joined by Listora's SKU or the
+ *    seller's code, and their SKUs neither differ nor belong to another item too. Any other
+ *    listing is never ended by itself, and neither is any listing after a sale from her sales
+ *    history: it gets a task that asks her (`askToEndListing`), and only her tap ends it.
  * 6. **Push.** One time-sensitive notification says what Listora delists and what the seller
  *    has to. A run with nothing to delist is completed at once and the item is `sold`.
  *
@@ -48,11 +48,12 @@ import { operationMode, type AdapterLookup, type OperationMode } from '@listora/
 import {
   askToEndListing,
   cancelMootOperations,
-  certainJoin,
   enqueueOperation,
+  garmentEvidence,
   isReadOnlyMarketplace,
   listingIsReadOnly,
   UNFINISHED_STATUSES,
+  type GarmentEvidence,
 } from '@listora/operations';
 import { enqueuePush } from '@listora/push';
 
@@ -185,11 +186,18 @@ async function startItem(
     : prepared;
   // Ended by itself only where the sale is one Listora recorded as it happened and the listing
   // that sold and the one to end are certainly one garment; every other one waits for her tap.
-  const soldCertainly =
-    sale.detectionSource !== 'history' &&
-    (await certainlyItsItem(trx, { accountId, itemId: item.id, listingId: sold.listingId }));
-  const targets = other.filter((target) => soldCertainly && target.certain);
-  const asked = other.filter((target) => !targets.includes(target));
+  const history = sale.detectionSource === 'history';
+  const targets: JudgedTarget[] = [];
+  const asked: JudgedTarget[] = [];
+  for (const target of other) {
+    const garment = await garmentEvidence(trx, {
+      accountId,
+      itemId: item.id,
+      listingId: target.listingId,
+      soldListingId: sold.listingId,
+    });
+    (!history && garment.certain ? targets : asked).push({ ...target, garment });
+  }
   for (const target of targets) {
     await enqueueOperation(trx, {
       accountId,
@@ -210,6 +218,7 @@ async function startItem(
       saleId: sale.saleId,
       soldOn: sale.marketplace,
       soldAt: sale.soldAt,
+      ...(history ? {} : { sku: target.garment.sku }),
     });
   }
 
@@ -245,6 +254,7 @@ async function startItem(
           listingId: target.listingId,
           marketplace: target.marketplace,
           kind: target.kind,
+          sku: { ...target.garment.sku },
         })),
         // Left to the seller as a task: not certainly the garment that sold.
         ...(asked.length === 0
@@ -253,6 +263,7 @@ async function startItem(
               asked: asked.map((target) => ({
                 listingId: target.listingId,
                 marketplace: target.marketplace,
+                sku: { ...target.garment.sku },
               })),
             }),
       }),
@@ -294,25 +305,6 @@ async function startItem(
   };
 }
 
-/**
- * Whether the listing the item sold through is certainly that item's (`certainJoin`). A sale
- * that names no listing (the seller's own Mark as sold, a sale email) is about the item itself.
- */
-async function certainlyItsItem(
-  trx: DbTransaction,
-  sold: { accountId: string; itemId: string; listingId: string | null },
-): Promise<boolean> {
-  if (sold.listingId === null) return true;
-  const listing = await trx
-    .selectFrom('marketplace_listing')
-    .select(['joined_by', 'join_confirmed_at'])
-    .where('account_id', '=', sold.accountId)
-    .where('id', '=', sold.listingId)
-    .where('item_id', '=', sold.itemId)
-    .executeTakeFirst();
-  return listing !== undefined && certainJoin(listing);
-}
-
 interface DelistTarget {
   listingId: string;
   marketplace: Marketplace;
@@ -321,9 +313,10 @@ interface DelistTarget {
   mode: OperationMode;
   /** An automated delist that runs on the seller's iPhone (docs/features/phone-execution.md). */
   onPhone: boolean;
-  /** The listing is certainly its item's garment (`certainJoin`). */
-  certain: boolean;
 }
+
+/** A target with what says it is, or is not, certainly the garment that sold. */
+type JudgedTarget = DelistTarget & { garment: GarmentEvidence };
 
 /**
  * Cancels the moot operations on every listing of the item, then returns the listings on other
@@ -352,8 +345,6 @@ async function prepareTargets(
       'listing.status',
       'listing.external_listing_id',
       'listing.pending_external_listing_id',
-      'listing.joined_by',
-      'listing.join_confirmed_at',
       'connection.id as connection_id',
       'connection.mode as connection_mode',
       'connection.status as connection_status',
@@ -414,7 +405,6 @@ async function prepareTargets(
       kind,
       mode,
       onPhone: mode === 'automation' && listing.connection_runs_on === 'phone',
-      certain: certainJoin(listing),
     });
   }
   return targets;

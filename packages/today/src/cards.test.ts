@@ -1,4 +1,5 @@
 import type { DelistResult, DelistRunView } from '@listora/auto-delist';
+import { DELIST_SLA } from '@listora/auto-delist';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -91,45 +92,50 @@ describe('delist cards', () => {
       soldOn: 'ebay',
       saleStatus: 'detected',
       status: 'attention_needed',
-      display: { tone: 'action_needed', label: 'Action needed - delist on Poshmark' },
+      startedAt: ago(60_000),
+      display: { tone: 'action_needed', label: 'Your turn: end the listing on Poshmark' },
       results: [result('depop', 'delisted'), result('poshmark', 'needs_user_action')],
       ...overrides,
     }) as DelistRunView;
 
   it('is urgent while the seller has to act, with the run summary and what is left', () => {
-    expect(delistCard(run({}), item)).toMatchObject({
+    expect(delistCard(run({}), item, NOW)).toMatchObject({
       kind: 'delist',
       id: 'delist:run-1',
       urgency: 'urgent',
       title: "Levi's 501 jeans sold on eBay",
-      detail: 'Action needed - delist on Poshmark',
-      action: { label: 'Finish delisting', destination: 'item', itemId: 'item-1' },
-      status: { tone: 'action_needed', label: 'Action needed - delist on Poshmark' },
+      detail: 'Your turn: end the listing on Poshmark',
+      action: { label: 'Open item to finish', destination: 'item', itemId: 'item-1' },
+      status: { tone: 'action_needed', label: 'Your turn: end the listing on Poshmark' },
       remaining: ['poshmark'],
     });
   });
 
-  it('is high while Listora is still delisting', () => {
-    const card = delistCard(
-      run({
-        status: 'in_progress',
-        display: { tone: 'in_progress', label: 'Delisting on Depop...' },
-        results: [result('depop', 'pending'), result('mercari', 'user_confirmed')],
-      }),
-      item,
-    );
-    expect(card).toMatchObject({
+  it('is not there while Listora ends the listings by itself, and high once that takes too long', () => {
+    const underWay = (startedAt: Date) =>
+      delistCard(
+        run({
+          status: 'in_progress',
+          startedAt,
+          display: { tone: 'in_progress', label: 'Ending the listing on Depop...' },
+          results: [result('depop', 'pending'), result('mercari', 'user_confirmed')],
+        }),
+        item,
+        NOW,
+      );
+    expect(underWay(ago(DELIST_SLA.realertAfterMs - 1))).toBeNull();
+    expect(underWay(ago(DELIST_SLA.realertAfterMs))).toMatchObject({
       urgency: 'high',
-      detail: 'Delisting on Depop...',
-      action: { label: 'View delisting' },
+      detail: 'Ending the listing on Depop...',
+      action: { label: 'Open item' },
       remaining: ['depop'],
     });
   });
 
   it('is gone once the run is done everywhere, or its sale was undone', () => {
-    expect(delistCard(run({ status: 'completed' }), item)).toBeNull();
-    expect(delistCard(run({ saleStatus: 'canceled' }), item)).toBeNull();
-    expect(delistCard(run({ saleStatus: 'returned' }), item)).toBeNull();
+    expect(delistCard(run({ status: 'completed' }), item, NOW)).toBeNull();
+    expect(delistCard(run({ saleStatus: 'canceled' }), item, NOW)).toBeNull();
+    expect(delistCard(run({ saleStatus: 'returned' }), item, NOW)).toBeNull();
   });
 });
 
@@ -141,7 +147,7 @@ describe('sold with no sale', () => {
       urgency: 'high',
       title: "Where did Levi's 501 jeans sell?",
       detail:
-        "Depop shows its listing as sold, but Listora has no sale for it. Open it and tap Mark as sold to say where it sold. If it didn't sell, relist it on Depop.",
+        "Depop shows this listing as sold, but Listora has no sale for it. Open the item and tap Mark as sold to say where it sold. If it didn't sell, put it back for sale on Depop.",
       action: {
         label: 'Open item',
         destination: 'item',
@@ -163,8 +169,8 @@ describe('sold with no sale', () => {
       item: { ...item, title: null },
     });
     expect(card.title).toBe('Where did AJ-000001 sell?');
-    expect(card.detail).toContain('Mercari shows its listing as sold');
-    expect(card.detail).toContain('relist it on Mercari');
+    expect(card.detail).toContain('Mercari shows this listing as sold');
+    expect(card.detail).toContain('put it back for sale on Mercari');
   });
 });
 
@@ -181,11 +187,11 @@ describe('reconnect cards', () => {
       kind: 'reconnect',
       id: 'reconnect:conn-1',
       urgency: 'high',
-      title: 'Reconnect eBay',
+      title: 'Link eBay again',
       detail:
-        "eBay stopped accepting Listora's access. Reconnect so Listora can keep your listings there in sync.",
+        "eBay signed Listora out, so it can't check your sales or update your listings there. Open Marketplaces and link eBay again.",
       action: {
-        label: 'Reconnect',
+        label: 'Open Marketplaces',
         destination: 'marketplaces',
         itemId: null,
         saleId: null,
@@ -207,7 +213,7 @@ describe('reconnect cards', () => {
       status: 'revoked',
     });
     expect(card.detail).toBe(
-      "Listora's access to Depop was removed. Reconnect so Listora can keep your listings there in sync.",
+      "Listora is signed out of Depop, so it can't check your sales or update your listings there. Open Marketplaces and link Depop again.",
     );
   });
 });
@@ -228,7 +234,7 @@ describe('sales not checked for a day', () => {
       urgency: 'high',
       title: 'Depop sales were last checked 2 days ago',
       detail:
-        "A sale on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+        "If something sold on Depop since then, Listora doesn't know yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
       action: {
         label: 'Open Marketplaces',
         destination: 'marketplaces',
@@ -313,7 +319,7 @@ describe('drafts', () => {
       id: 'review_drafts',
       urgency: 'normal',
       title: '3 drafts to review',
-      detail: "Check their details and prices, and they're ready to list everywhere.",
+      detail: "Check their details and prices, and they're ready to list on your shops.",
       action: {
         label: 'Review drafts',
         destination: 'drafts',

@@ -1,3 +1,4 @@
+import Foundation
 import ListoraAPI
 
 typealias ItemSort = Components.Schemas.ItemSort
@@ -9,6 +10,11 @@ extension ItemSort {
     static let storageKey = "com.listora.inventory-sort"
     /// Before the seller picks one: newest added first.
     static let standard = ItemSort.addedNewest
+
+    /// The order she last picked, else the standard one.
+    static func chosen(in defaults: UserDefaults) -> ItemSort {
+        defaults.string(forKey: storageKey).flatMap(ItemSort.init(rawValue:)) ?? .standard
+    }
 
     /// The order's name, in the sort menu and on its pill.
     var title: String {

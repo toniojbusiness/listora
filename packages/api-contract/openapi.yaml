@@ -219,6 +219,8 @@ paths:
     $ref: './paths/listings.yaml#/~1v1~1listings~1{listingId}~1relist'
   /v1/listings/{listingId}/verify:
     $ref: './paths/listings.yaml#/~1v1~1listings~1{listingId}~1verify'
+  /v1/failed-posts:
+    $ref: './paths/listings.yaml#/~1v1~1failed-posts'
   /v1/operations:
     $ref: './paths/operations.yaml#/~1v1~1operations'
   /v1/operations/{operationId}:
@@ -263,6 +265,12 @@ paths:
     $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1confirm'
   /v1/sales/{saleId}/ship:
     $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1ship'
+  /v1/sales/{saleId}/pack:
+    $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1pack'
+  /v1/sales/{saleId}/unpack:
+    $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1unpack'
+  /v1/sales/{saleId}/unship:
+    $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1unship'
   /v1/sales/{saleId}/cancel:
     $ref: './paths/sales.yaml#/~1v1~1sales~1{saleId}~1cancel'
   /v1/sales/{saleId}/return:
@@ -323,6 +331,8 @@ paths:
     $ref: './paths/price-drops.yaml#/~1v1~1price-drops~1rules~1{ruleId}'
   /v1/pack-check/settings:
     $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1settings'
+  /v1/pack-check/stickers:
+    $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1stickers'
   /v1/pack-check/orders:
     $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1orders'
   /v1/pack-check/refresh:
@@ -337,6 +347,12 @@ paths:
     $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1orders~1{saleId}~1label-print'
   /v1/pack-check/orders/{saleId}/photo:
     $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1orders~1{saleId}~1photo'
+  /v1/pack-check/pulls:
+    $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1pulls'
+  /v1/pack-check/pulls/check:
+    $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1pulls~1check'
+  /v1/pack-check/orders/{saleId}/pulls/{itemId}:
+    $ref: './paths/pack-check.yaml#/~1v1~1pack-check~1orders~1{saleId}~1pulls~1{itemId}'
   /v1/devices/{installationId}:
     $ref: './paths/phone.yaml#/~1v1~1devices~1{installationId}'
   /v1/phone-runs:
@@ -349,6 +365,8 @@ paths:
     $ref: './paths/phone.yaml#/~1v1~1phone-runs~1{runId}~1calls~1{index}'
   /v1/items/{itemId}/activity:
     $ref: './paths/activity.yaml#/~1v1~1items~1{itemId}~1activity'
+  /v1/activity/removals:
+    $ref: './paths/activity.yaml#/~1v1~1activity~1removals'
   /v1/operations/{operationId}/activity:
     $ref: './paths/activity.yaml#/~1v1~1operations~1{operationId}~1activity'
   /v1/sales/{saleId}/explanation:
@@ -586,6 +604,12 @@ components:
     ClientUpdateSentId:
       $ref: './components/parameters.yaml#/ClientUpdateSentId'
     # (end of the client updates slot)
+    #
+    #
+    # Slot: pulling (paths/pack-check.yaml)
+    PullTimeZone:
+      $ref: './components/parameters.yaml#/PullTimeZone'
+    # (end of the pulling slot)
 
   responses:
     DefaultError:
@@ -947,6 +971,32 @@ components:
       $ref: './components/schemas/listings.yaml#/MarketplaceCategory'
     MarketplaceCategories:
       $ref: './components/schemas/listings.yaml#/MarketplaceCategories'
+    FailedPostFieldKey:
+      $ref: './components/schemas/listings.yaml#/FailedPostFieldKey'
+    KnownFailedPostFieldKey:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostFieldKey'
+    FailedPostFieldState:
+      $ref: './components/schemas/listings.yaml#/FailedPostFieldState'
+    KnownFailedPostFieldState:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostFieldState'
+    FailedPostEditor:
+      $ref: './components/schemas/listings.yaml#/FailedPostEditor'
+    KnownFailedPostEditor:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostEditor'
+    FailedPostTryAgain:
+      $ref: './components/schemas/listings.yaml#/FailedPostTryAgain'
+    KnownFailedPostTryAgain:
+      $ref: './components/schemas/listings.yaml#/KnownFailedPostTryAgain'
+    FailedPostPhoto:
+      $ref: './components/schemas/listings.yaml#/FailedPostPhoto'
+    FailedPostField:
+      $ref: './components/schemas/listings.yaml#/FailedPostField'
+    FailedPostItem:
+      $ref: './components/schemas/listings.yaml#/FailedPostItem'
+    FailedPost:
+      $ref: './components/schemas/listings.yaml#/FailedPost'
+    FailedPostPage:
+      $ref: './components/schemas/listings.yaml#/FailedPostPage'
     # ---------------------------------------------------------------- operations
     OperationKind:
       $ref: './components/schemas/operations.yaml#/OperationKind'
@@ -1128,6 +1178,12 @@ components:
       $ref: './components/schemas/sales.yaml#/RelistOption'
     SaleRelist:
       $ref: './components/schemas/sales.yaml#/SaleRelist'
+    SaleFulfillment:
+      $ref: './components/schemas/sales.yaml#/SaleFulfillment'
+    FulfillmentStage:
+      $ref: './components/schemas/sales.yaml#/FulfillmentStage'
+    KnownFulfillmentStage:
+      $ref: './components/schemas/sales.yaml#/KnownFulfillmentStage'
     SaleShipment:
       $ref: './components/schemas/sales.yaml#/SaleShipment'
     SaleRelistChoice:
@@ -1146,6 +1202,14 @@ components:
       $ref: './components/schemas/sales.yaml#/SaleCreate'
     Sale:
       $ref: './components/schemas/sales.yaml#/Sale'
+    SaleFigure:
+      $ref: './components/schemas/sales.yaml#/SaleFigure'
+    KnownSaleFigure:
+      $ref: './components/schemas/sales.yaml#/KnownSaleFigure'
+    SaleFigures:
+      $ref: './components/schemas/sales.yaml#/SaleFigures'
+    SaleItemPrice:
+      $ref: './components/schemas/sales.yaml#/SaleItemPrice'
     SalePage:
       $ref: './components/schemas/sales.yaml#/SalePage'
     # ---------------------------------------------------------------- profit
@@ -1307,6 +1371,18 @@ components:
       $ref: './components/schemas/today.yaml#/TodayMoney'
     Today:
       $ref: './components/schemas/today.yaml#/Today'
+    TodayOrders:
+      $ref: './components/schemas/today.yaml#/TodayOrders'
+    TodayOrder:
+      $ref: './components/schemas/today.yaml#/TodayOrder'
+    TodayOrderItem:
+      $ref: './components/schemas/today.yaml#/TodayOrderItem'
+    TodayIssue:
+      $ref: './components/schemas/today.yaml#/TodayIssue'
+    TodayIssueAction:
+      $ref: './components/schemas/today.yaml#/TodayIssueAction'
+    KnownTodayIssueAction:
+      $ref: './components/schemas/today.yaml#/KnownTodayIssueAction'
     TodaySummarySettings:
       $ref: './components/schemas/today.yaml#/TodaySummarySettings'
     TodaySummarySettingsReplace:
@@ -1360,6 +1436,14 @@ components:
       $ref: './components/schemas/pack-check.yaml#/PackCheckSettings'
     PackCheckSettingsReplace:
       $ref: './components/schemas/pack-check.yaml#/PackCheckSettingsReplace'
+    StickerSettings:
+      $ref: './components/schemas/pack-check.yaml#/StickerSettings'
+    StickerSettingsReplace:
+      $ref: './components/schemas/pack-check.yaml#/StickerSettingsReplace'
+    StickerFormat:
+      $ref: './components/schemas/pack-check.yaml#/StickerFormat'
+    KnownStickerFormat:
+      $ref: './components/schemas/pack-check.yaml#/KnownStickerFormat'
     LabelCarrier:
       $ref: './components/schemas/pack-check.yaml#/LabelCarrier'
     KnownLabelCarrier:
@@ -1380,6 +1464,8 @@ components:
       $ref: './components/schemas/pack-check.yaml#/PackLocation'
     PackItem:
       $ref: './components/schemas/pack-check.yaml#/PackItem'
+    PackPulls:
+      $ref: './components/schemas/pack-check.yaml#/PackPulls'
     PackLabel:
       $ref: './components/schemas/pack-check.yaml#/PackLabel'
     PackLabelPrint:
@@ -1404,6 +1490,20 @@ components:
       $ref: './components/schemas/pack-check.yaml#/PackOrderPack'
     PackPhotoAdd:
       $ref: './components/schemas/pack-check.yaml#/PackPhotoAdd'
+    PullScanVerdict:
+      $ref: './components/schemas/pack-check.yaml#/PullScanVerdict'
+    KnownPullScanVerdict:
+      $ref: './components/schemas/pack-check.yaml#/KnownPullScanVerdict'
+    PullScan:
+      $ref: './components/schemas/pack-check.yaml#/PullScan'
+    PullItemScan:
+      $ref: './components/schemas/pack-check.yaml#/PullItemScan'
+    PullItem:
+      $ref: './components/schemas/pack-check.yaml#/PullItem'
+    PullBin:
+      $ref: './components/schemas/pack-check.yaml#/PullBin'
+    PullList:
+      $ref: './components/schemas/pack-check.yaml#/PullList'
     # ---------------------------------------------------------------- activity
     ActivitySource:
       $ref: './components/schemas/activity.yaml#/ActivitySource'
@@ -1847,6 +1947,8 @@ components:
       $ref: './components/schemas/consignment.yaml#/ClientStatement'
     StatementPayment:
       $ref: './components/schemas/consignment.yaml#/StatementPayment'
+    StatementPayoutCorrection:
+      $ref: './components/schemas/consignment.yaml#/StatementPayoutCorrection'
     Payday:
       $ref: './components/schemas/consignment.yaml#/Payday'
     PaydayClient:

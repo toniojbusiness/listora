@@ -27,7 +27,11 @@ extension Client {
             updateCadence: ClientUpdateCadence(client.updateCadence),
             payout: client.payoutMethod.map { ClientPayout(label: $0.label, handle: $0.handle) },
             itemCount: Int(client.itemCount),
+            itemsNote: client.itemsNote,
             nextCode: client.nextCode,
+            nextCodeSet: client.nextCodeSet,
+            nextCodeNote: client.nextCodeNote,
+            salesNote: client.salesNote,
         )
     }
 }

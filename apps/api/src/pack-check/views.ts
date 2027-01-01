@@ -1,14 +1,31 @@
-import type { PackItem, PackOrder, PackScan, StatusDisplay } from '@listora/api-contract';
+import type {
+  PackItem,
+  PackOrder,
+  PackScan,
+  PullBin,
+  PullItem,
+  PullList,
+  PullScan,
+  StatusDisplay,
+} from '@listora/api-contract';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import {
   ago,
   describeItem,
   labelPageUrl,
+  pullProgress,
+  pullStatusWords,
+  pullWords,
   shippingNote,
+  soldWords,
   trackingTail,
   verdictWords,
   type CheckedScan,
+  type PackItemRecord,
   type PackOrderRecord,
+  type PullListRecord,
+  type PullVerdict,
+  type PullWordsContext,
 } from '@listora/pack-check';
 import type { ObjectStorage } from '@listora/storage';
 
@@ -33,32 +50,37 @@ export interface PackViewContext {
   now: Date;
 }
 
+/** The contract's `PackItem`. */
+export function packItemView(item: PackItemRecord, context: PackViewContext): PackItem {
+  const cover = context.covers.get(item.itemId);
+  const urls = cover === undefined ? undefined : photoFromRow(cover, context.storage).urls;
+  const title = item.title?.trim() ?? '';
+  const size = item.sizeLabel?.trim() ?? '';
+  return {
+    itemId: item.itemId,
+    sku: item.sku,
+    ...(item.clientCode === null ? {} : { clientCode: item.clientCode }),
+    description: describeItem(item),
+    ...(title === '' ? {} : { title: title.slice(0, 200) }),
+    ...(size === '' ? {} : { sizeLabel: size.slice(0, 100) }),
+    ...(item.location === null
+      ? {}
+      : {
+          location: {
+            code: item.location.code,
+            ...(item.location.label === null ? {} : { label: item.location.label }),
+          },
+        }),
+    ...(urls?.thumbnail === undefined ? {} : { thumbnailUrl: urls.thumbnail }),
+    ...(urls?.listing === undefined ? {} : { photoUrl: urls.listing }),
+    // Absent until the item is pulled, so an order nobody pulled reads as it did before pulls.
+    ...(item.pulledAt === null ? {} : { pulledAt: item.pulledAt.toISOString() }),
+  };
+}
+
 /** The contract's `PackOrder`. */
 export function packOrderView(order: PackOrderRecord, context: PackViewContext): PackOrder {
-  const items = order.items.map((item): PackItem => {
-    const cover = context.covers.get(item.itemId);
-    const urls = cover === undefined ? undefined : photoFromRow(cover, context.storage).urls;
-    const title = item.title?.trim() ?? '';
-    const size = item.sizeLabel?.trim() ?? '';
-    return {
-      itemId: item.itemId,
-      sku: item.sku,
-      ...(item.clientCode === null ? {} : { clientCode: item.clientCode }),
-      description: describeItem(item),
-      ...(title === '' ? {} : { title: title.slice(0, 200) }),
-      ...(size === '' ? {} : { sizeLabel: size.slice(0, 100) }),
-      ...(item.location === null
-        ? {}
-        : {
-            location: {
-              code: item.location.code,
-              ...(item.location.label === null ? {} : { label: item.location.label }),
-            },
-          }),
-      ...(urls?.thumbnail === undefined ? {} : { thumbnailUrl: urls.thumbnail }),
-      ...(urls?.listing === undefined ? {} : { photoUrl: urls.listing }),
-    };
-  });
+  const items = order.items.map((item) => packItemView(item, context));
   const pack = order.pack;
   const packPhotoKey = pack?.photoKey ?? null;
   const packPhotoUrl = packPhotoKey === null ? undefined : context.packPhotoUrls.get(packPhotoKey);
@@ -96,12 +118,14 @@ export function packOrderView(order: PackOrderRecord, context: PackViewContext):
     labelStatus: labelStatus(order, context),
     labelPageUrl: labelPageUrl(order.marketplace, order.externalOrderId),
     ...shippingNoteView(order),
+    ...pullsView(order),
     ...(pack === null
       ? {}
       : {
           pack: {
             packedAt: pack.packedAt.toISOString(),
-            trackingNumber: pack.trackingNumber,
+            // Required by the contract: empty for a package packed by hand.
+            trackingNumber: pack.trackingNumber ?? '',
             matchedBy: pack.matchedBy,
             ...(pack.stickerSku === null ? {} : { stickerSku: pack.stickerSku }),
             labelMismatch: labelMismatch(order),
@@ -113,6 +137,14 @@ export function packOrderView(order: PackOrderRecord, context: PackViewContext):
         }),
     packStatus: packStatus(order, context.now),
   };
+}
+
+/** How far the order is pulled from the shelves; nothing while none of its items is. */
+function pullsView(order: PackOrderRecord): Pick<PackOrder, 'pulls'> {
+  const words = pullStatusWords(order);
+  if (words === null) return {};
+  const { pulled, total } = pullProgress(order);
+  return { pulls: { pulled, total, ready: words.ready, label: words.label } };
 }
 
 /** How the marketplace has the order shipped, while it is still to ship. */
@@ -130,11 +162,9 @@ function displayOrderNumber(externalOrderId: string): string {
 /** The label the marketplace shows now differs from the one the package got. */
 function labelMismatch(order: PackOrderRecord): boolean {
   const { pack, label } = order;
-  if (pack === null || label?.source !== 'marketplace') return false;
-  return (
-    !pack.trackingNumber.endsWith(label.trackingNumber) &&
-    !label.trackingNumber.endsWith(pack.trackingNumber)
-  );
+  const packed = pack?.trackingNumber ?? null;
+  if (packed === null || label?.source !== 'marketplace') return false;
+  return !packed.endsWith(label.trackingNumber) && !label.trackingNumber.endsWith(packed);
 }
 
 /** The order's label in words: what Listora has, or where its read stands. */
@@ -150,7 +180,7 @@ function labelStatus(order: PackOrderRecord, context: PackViewContext): StatusDi
     };
   }
   if (context.reading.has(order.marketplace)) {
-    return { tone: 'neutral', label: `Reading the label from ${name} on your iPhone...` };
+    return { tone: 'neutral', label: `Reading the label from ${name} in the Listora app...` };
   }
   switch (order.read?.status) {
     case 'no_label':
@@ -170,19 +200,29 @@ function labelStatus(order: PackOrderRecord, context: PackViewContext): StatusDi
 
 function packStatus(order: PackOrderRecord, now: Date): StatusDisplay {
   const { pack } = order;
-  if (pack === null) return { tone: 'neutral', label: 'Not packed' };
+  if (pack === null) {
+    // "Ready to pack" once every item is pulled, "1 of 3 pulled" on the way there.
+    const pulls = pullStatusWords(order);
+    if (pulls === null) return { tone: 'neutral', label: 'Not packed' };
+    return { tone: pulls.ready ? 'success' : 'neutral', label: pulls.label };
+  }
   if (labelMismatch(order)) {
     return {
       tone: 'failed',
       label: `Check this package: ${MARKETPLACE_NAMES[order.marketplace]} shows another label`,
     };
   }
+  if (pack.matchedBy === 'hand') {
+    return { tone: 'success', label: `Packed ${ago(pack.packedAt, now)}` };
+  }
   const how =
     pack.matchedBy === 'sticker'
       ? 'label and sticker matched'
       : pack.matchedBy === 'label'
         ? 'label matched'
-        : 'you checked the photo';
+        : pack.matchedBy === 'pull'
+          ? 'label matched, and you pulled what is in it'
+          : 'you checked the photo';
   return { tone: 'success', label: `Packed ${ago(pack.packedAt, now)} (${how})` };
 }
 
@@ -238,4 +278,105 @@ export function packScanView(checked: CheckedScan, context: PackViewContext): Pa
       verdict.expected !== null &&
       checked.trackingNumber !== null,
   };
+}
+
+/** A pull's words need the seller's day and the shops' names. */
+export function pullWordsContext(now: Date, timeZone: string): PullWordsContext {
+  return { now, timeZone, shopName: (marketplace) => MARKETPLACE_NAMES[marketplace] };
+}
+
+/** The contract's `PullScan`. */
+export function pullScanView(
+  verdict: PullVerdict,
+  context: PackViewContext,
+  timeZone: string,
+): PullScan {
+  const words = pullWords(verdict, pullWordsContext(context.now, timeZone));
+  const item = 'item' in verdict ? packItemView(verdict.item, context) : undefined;
+  const order = 'order' in verdict ? packOrderView(verdict.order, context) : undefined;
+  return {
+    verdict: verdict.verdict,
+    tone: words.tone,
+    headline: words.headline.slice(0, 300),
+    ...(words.detail === null ? {} : { detail: words.detail.slice(0, 500) }),
+    ...(item === undefined ? {} : { item }),
+    ...(order === undefined ? {} : { order }),
+    canPull: verdict.verdict === 'to_pull',
+    canPutBack: verdict.verdict === 'pulled' || verdict.verdict === 'already_pulled',
+  };
+}
+
+/** "1 item", "3 items". */
+function count(number: number, one: string, many: string): string {
+  return number === 1 ? `1 ${one}` : `${String(number)} ${many}`;
+}
+
+/** The To pull list's one line: what is left, or that all is pulled, or how to turn it on. */
+function pullSummary(list: PullListRecord): string {
+  if (!list.enabled) {
+    return 'Pack check is off. Turn it on in Settings, under Pack check, to pull your sold items.';
+  }
+  if (list.toPull === 0) {
+    return list.readyOrders === 0
+      ? 'Nothing to pull. When an item sells, it shows up here.'
+      : `Everything is pulled. ${list.readyOrders === 1 ? '1 order is' : `${String(list.readyOrders)} orders are`} ready to pack.`;
+  }
+  const inBins = list.bins.filter((bin) => bin.location !== null).length;
+  const where =
+    inBins === 0
+      ? ''
+      : inBins === list.bins.length
+        ? ` from ${count(inBins, 'bin', 'bins')}`
+        : ` from ${count(inBins, 'bin', 'bins')} and the shelf`;
+  const done = list.pulled === 0 ? '' : ` ${String(list.pulled)} pulled so far.`;
+  return `${count(list.toPull, 'item', 'items')} to pull${where}.${done}`;
+}
+
+/** The contract's `PullList`. */
+export function pullListView(
+  list: PullListRecord,
+  context: PackViewContext,
+  timeZone: string,
+): PullList {
+  const words = pullWordsContext(context.now, timeZone);
+  const entry = ({ item, order }: PullListRecord['pulledItems'][number]): PullItem => {
+    const { pulled, total } = pullProgress(order);
+    return {
+      item: packItemView(item, context),
+      saleId: order.saleId,
+      marketplace: order.marketplace,
+      soldAt: order.soldAt.toISOString(),
+      sold: soldWords(order, words),
+      orderItems: total,
+      orderPulled: pulled,
+    };
+  };
+  return {
+    enabled: list.enabled,
+    bins: list.bins.map((bin): PullBin => ({
+      ...(bin.location === null
+        ? {}
+        : {
+            code: bin.location.code,
+            ...(bin.location.label === null ? {} : { label: bin.location.label }),
+          }),
+      title: bin.location === null ? 'Not in a bin' : `Bin ${bin.location.code}`,
+      items: bin.items.map(entry),
+    })),
+    toPull: list.toPull,
+    pulled: list.pulled,
+    readyOrders: list.readyOrders,
+    summary: pullSummary(list),
+    pulledItems: list.pulledItems.map(entry),
+    pulledSummary: pulledSummary(list),
+    generatedAt: context.now.toISOString(),
+  };
+}
+
+/** The Pulled list's one line: how many items are off the shelf, and that one can go back. */
+function pulledSummary(list: PullListRecord): string {
+  if (list.pulled === 0) return 'Nothing is pulled yet.';
+  return list.pulled === 1
+    ? '1 item is off the shelf for its order. Put it back if it should stay on the shelf.'
+    : `${String(list.pulled)} items are off the shelf for their orders. Put one back if it should stay on the shelf.`;
 }

@@ -108,6 +108,14 @@ describe('the sales feed (real Postgres)', () => {
       soldAt: '2026-10-24T18:00:00.000Z',
       salePrice: { amountCents: 4500, currency: 'USD' },
       netProceeds: { amountCents: 4500 + 599 - 652, currency: 'USD' },
+      fulfillment: {
+        stage: 'to_pack',
+        statusDisplay: { tone: 'neutral', label: 'To pack' },
+        canPack: true,
+        canShip: true,
+        canUndoPack: false,
+        canUndoShip: false,
+      },
     });
     const run = item.body.delistRun;
     expect(run).toMatchObject({
@@ -115,7 +123,10 @@ describe('the sales feed (real Postgres)', () => {
       itemId,
       soldOn: 'ebay',
       status: 'in_progress',
-      statusDisplay: { tone: 'in_progress', label: 'Delisting on Mercari and Poshmark...' },
+      statusDisplay: {
+        tone: 'in_progress',
+        label: 'Ending the listing on Mercari and Poshmark...',
+      },
       escalated: false,
     });
     expect(run?.results).toEqual([
@@ -124,7 +135,7 @@ describe('the sales feed (real Postgres)', () => {
         marketplace: 'mercari',
         mode: 'assisted',
         state: 'pending',
-        statusDisplay: { tone: 'in_progress', label: 'Delisting...' },
+        statusDisplay: { tone: 'in_progress', label: 'Ending the listing...' },
         attempt: 0,
         maxAttempts: 7,
       }),

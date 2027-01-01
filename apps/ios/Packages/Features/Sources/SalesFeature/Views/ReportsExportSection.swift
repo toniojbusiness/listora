@@ -28,7 +28,7 @@ struct ReportsExportSection: View {
                 model: model,
                 export: .inventory,
                 title: "Inventory today",
-                subtitle: "Each item: status, purchase, cost, and price",
+                subtitle: "Each item: where it stands, purchase, cost, and price",
             )
         }
     }

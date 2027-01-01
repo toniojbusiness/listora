@@ -10,7 +10,7 @@ import {
   Card,
   ClientMark,
   clientColorNamed,
-  ConfirmDialog,
+  RemovalDialog,
   ErrorState,
   LoadingState,
   Page,
@@ -129,12 +129,12 @@ export function PickupPage() {
         pickup={pickup}
         today={today}
       />
-      <ConfirmDialog
+      <RemovalDialog
         open={confirmDelete.open}
         title="Delete this pickup?"
-        message="Nothing came in it, so nothing else changes."
+        message="Nothing came in it, so no item changes. The pickup leaves Listora for good."
         confirmLabel="Delete pickup"
-        destructive
+        keepLabel="Keep the pickup"
         busy={remove.isPending}
         onConfirm={deletePickup}
         onCancel={confirmDelete.close}

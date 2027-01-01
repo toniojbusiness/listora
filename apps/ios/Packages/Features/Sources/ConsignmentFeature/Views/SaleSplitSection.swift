@@ -120,7 +120,7 @@ struct SaleSplitSection: View {
                     Divider()
                     HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
                         AmountRow(
-                            label: "Payout you typed",
+                            label: split.sitePayoutLabel,
                             amount: ConsignmentFormatting.money(payout),
                             identifier: "saleSplit.sitePayout",
                         )

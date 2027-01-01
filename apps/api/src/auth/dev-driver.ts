@@ -85,9 +85,13 @@ export class DevAuthDriver implements AuthDriver {
     this.#refuseWhileGuessingIsLimited(email);
     this.#discardExpiredCodes();
     if (!this.#codes.has(email) && this.#codes.size >= this.#maxPendingCodes) {
-      throw new ApiError('rate_limited', 'Too many sign-in codes are pending. Try again later.', {
-        retryAfterSeconds: this.#codeTtlSeconds,
-      });
+      throw new ApiError(
+        'rate_limited',
+        'You asked for a lot of sign-in codes. Use the newest one, or wait a few minutes and ask again.',
+        {
+          retryAfterSeconds: this.#codeTtlSeconds,
+        },
+      );
     }
     const code = String(randomInt(0, 10 ** CODE_DIGITS)).padStart(CODE_DIGITS, '0');
     this.#codes.set(email, {
@@ -189,9 +193,13 @@ export class DevAuthDriver implements AuthDriver {
           : undefined;
     const oldest = limiting?.[0];
     if (oldest === undefined) return;
-    throw new ApiError('rate_limited', 'Too many wrong sign-in codes. Try again later.', {
-      retryAfterSeconds: Math.max(1, Math.ceil((oldest.at + this.#guessWindowMs - now) / 1000)),
-    });
+    throw new ApiError(
+      'rate_limited',
+      'That was too many wrong codes. Wait a few minutes, then ask for a new code.',
+      {
+        retryAfterSeconds: Math.max(1, Math.ceil((oldest.at + this.#guessWindowMs - now) / 1000)),
+      },
+    );
   }
 
   #discardExpiredCodes(): void {

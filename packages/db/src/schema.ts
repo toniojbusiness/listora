@@ -91,6 +91,7 @@ import type {
   SaleCheckReason,
   SaleCheckRunKind,
   SaleDetectionSource,
+  SaleFigure,
   SaleLabelSource,
   RelistDecision,
   SaleStatus,
@@ -782,6 +783,11 @@ export interface SaleTable {
   shipping_cost_cents: Nullable<number>;
   /** The sale check that saw it, while that check's record is kept. */
   sale_check_run_id: Nullable<string>;
+  /**
+   * The figures the seller corrected (`SALE_FIGURES`): a later read of the shop leaves them as
+   * she set them, and the sale's screen says they are hers.
+   */
+  corrected_figures: Generated<SaleFigure[]>;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -1311,7 +1317,7 @@ export interface ListingImportEntryTable {
 }
 
 /** What points from a second copy to the item it may be (match.ts in @listora/imports). */
-export type ImportDoubleReason = 'sku' | 'photo_and_title' | 'photo' | 'title' | 'near';
+export type ImportDoubleReason = 'sku' | 'photo_and_title' | 'photo' | 'title' | 'near' | 'post';
 
 /**
  * A pair of items that may be one garment (docs/features/imports.md, "Second copies"): the
@@ -1432,7 +1438,7 @@ export interface TodaySummarySettingTable {
 /** The seller's own description style, one per account (docs/features/description-style.md). */
 export interface DescriptionStyleTable {
   account_id: string;
-  /** How to write the Depop draft, replacing Listora's default style. */
+  /** How to write the account's listings, replacing Listora's default style. */
   depop: string;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
@@ -1727,6 +1733,17 @@ export interface PackCheckSettingTable {
   updated_at: UpdatedAt;
 }
 
+/** The label sizes item stickers are made in; the ids are the iPad app's. */
+export type StickerFormat = 'roll225x125' | 'roll2125x1' | 'sheet30';
+
+/** The label size an account's stickers are made in, once chosen (docs/features/pack-check.md). */
+export interface StickerSettingTable {
+  account_id: string;
+  format: StickerFormat;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
 /** A sale's shipping label and buyer's first name, from its order page or the seller's scan. */
 export interface SaleLabelTable {
   account_id: string;
@@ -1761,7 +1778,10 @@ export interface SaleLabelTable {
 export interface SalePackTable {
   account_id: string;
   sale_id: string;
-  /** Empty once the sale is past buyer data retention (docs/features/privacy.md#retention). */
+  /**
+   * Empty for one packed by hand, and once the sale is past buyer data retention
+   * (docs/features/privacy.md#retention).
+   */
   tracking_number: Nullable<string>;
   matched_by: PackMatch;
   /** Set exactly when `matched_by` is `sticker`. */
@@ -1771,6 +1791,25 @@ export interface SalePackTable {
   /** The package photo's storage key; set with `photo_added_at`. */
   photo_key: Nullable<string>;
   photo_added_at: NullableTimestamp;
+  created_at: CreatedAt;
+  updated_at: UpdatedAt;
+}
+
+/**
+ * An item pulled from the shelf for the order that sold it (docs/features/pack-check.md,
+ * "Pulling"); current while `put_back_at` is null, and at most one current pull per item of an
+ * order.
+ */
+export interface SaleItemPullTable {
+  id: Id;
+  account_id: string;
+  sale_id: string;
+  item_id: string;
+  pulled_by_user_id: Nullable<string>;
+  pulled_at: Generated<Date>;
+  /** Set with `put_back_at` when the seller put the item back; null for someone since removed. */
+  put_back_by_user_id: Nullable<string>;
+  put_back_at: NullableTimestamp;
   created_at: CreatedAt;
   updated_at: UpdatedAt;
 }
@@ -2083,8 +2122,10 @@ export interface Database {
   sale_email_inbox: SaleEmailInboxTable;
   item_batch: ItemBatchTable;
   pack_check_setting: PackCheckSettingTable;
+  sticker_setting: StickerSettingTable;
   sale_label: SaleLabelTable;
   sale_pack: SalePackTable;
+  sale_item_pull: SaleItemPullTable;
   item_batch_item: ItemBatchItemTable;
   marketplace_offer: MarketplaceOfferTable;
   offer_response: OfferResponseTable;

@@ -7,8 +7,10 @@ export {
   enqueueOperation,
   retryOperation,
   tryOperationNow,
+  withdrawOperation,
 } from './commands.ts';
-export type { EnqueueResult, NewOperation, OperationTarget } from './commands.ts';
+export type { EnqueueResult, NewOperation, OperationTarget, RetryOptions } from './commands.ts';
+export { mayBeOnMarketplace, operationsMaybeOnMarketplace } from './history.ts';
 export { validateDesiredState } from './desired.ts';
 export {
   ConcurrentOperationChangeError,
@@ -25,7 +27,7 @@ export { syncItemListedStatus } from './item-status.ts';
 export {
   assertRemovalAllowed,
   certainJoin,
-  certainlyOneGarment,
+  garmentEvidence,
   isRemovalKind,
   onShopRemovalRefused,
   REMOVAL_KINDS,
@@ -38,7 +40,15 @@ export {
   stillForSaleOf,
 } from './still-for-sale.ts';
 export type { StillForSaleAsk, StillForSalePayload } from './still-for-sale.ts';
-export type { RefusedRemoval, RemovalCause, RemovalKind, RemovalRefusal } from './shop-removal.ts';
+export type {
+  GarmentEvidence,
+  RefusedRemoval,
+  RemovalCause,
+  RemovalKind,
+  RemovalRefusal,
+} from './shop-removal.ts';
+export { skuCheckOf } from './listing-sku.ts';
+export type { SkuCheck, SkuResult } from './listing-sku.ts';
 export {
   callOperationStep,
   claimedStepRef,

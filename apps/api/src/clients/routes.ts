@@ -47,6 +47,7 @@ import {
 import { ownerAudit, resolveOwner, type ResolvedOwner } from './owner.ts';
 import {
   clientItemCounts,
+  NO_CLIENT_ITEMS,
   clientRowsById,
   clientWithLetters,
   countPickups,
@@ -109,7 +110,9 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
     return {
       status: 200,
       body: {
-        data: rows.map((row) => clientView(row, counts.get(row.id) ?? 0, nextCodes.get(row.id))),
+        data: rows.map((row) =>
+          clientView(row, counts.get(row.id) ?? NO_CLIENT_ITEMS, nextCodes.get(row.id)),
+        ),
         unsortedItemCount: others.unsorted,
         ownItemCount: others.own,
       },
@@ -123,7 +126,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
       if (existing.length >= MAX_CLIENTS) {
         throw validationFailed(
           [],
-          `You have ${String(MAX_CLIENTS)} clients, the most an account can have.`,
+          `You have ${String(MAX_CLIENTS)} clients, the most an account can have. Delete one you no longer sell for to add another.`,
         );
       }
       await refuseTakenLetters(trx, tenant, values.code_letters);
@@ -179,7 +182,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
     inTransaction(db, async (trx) => {
       const client = await lockClient(trx, tenant, params.clientId);
       if (!client) throw notFound('Client');
-      const items = (await clientItemCounts(trx, tenant, [client.id])).get(client.id) ?? 0;
+      const items = (await clientItemCounts(trx, tenant, [client.id])).get(client.id)?.total ?? 0;
       if (items > 0) {
         throw new ApiError(
           'invalid_state_transition',
@@ -301,7 +304,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
       const formerClients = await clientRowsById(trx, tenant, [
         ...new Set([...locked.values()].flatMap((row) => row.client_id ?? [])),
       ]);
-      const changed: string[] = [];
+      const changed: { itemId: string; from: string | null }[] = [];
       // In the request's order, so a bag's items take consecutive codes as the seller sees them.
       for (const itemId of body.itemIds) {
         const row = locked.get(itemId);
@@ -316,7 +319,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
             before.client_id === null ? undefined : formerClients.get(before.client_id),
           ),
         );
-        changed.push(row.id);
+        changed.push({ itemId: row.id, from: before.client_code });
         await writeAudit(trx, tenant, {
           itemId: row.id,
           action: 'item.owner_changed',
@@ -353,7 +356,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
         // It changed hands between the read and the lock.
         throw new ApiError(
           'version_conflict',
-          'This item was changed since you loaded it. Reload it and try again.',
+          'This item changed while you had it open. Pull down to refresh it, then make your change again.',
         );
       }
       const code = await codeFor(trx, tenant, item, client, body.code);
@@ -362,7 +365,7 @@ export function registerClientRoutes(app: FastifyInstance, deps: ClientRouteDepe
           ...ownerColumnsOf(item),
           client_code: code,
         }).catch(translateCodeWriteError);
-        await followItemReferences(trx, tenant, [item.id]);
+        await followItemReferences(trx, tenant, [{ itemId: item.id, from: item.client_code }]);
         await writeAudit(trx, tenant, {
           itemId: item.id,
           action: 'item.code_changed',
@@ -382,7 +385,7 @@ async function clientWithCount(db: DbExecutor, tenant: Tenant, row: ClientRow) {
     clientItemCounts(db, tenant, [row.id]),
     nextClientCodeOffers(db, tenant.accountId, [row]),
   ]);
-  return clientView(row, counts.get(row.id) ?? 0, nextCodes.get(row.id));
+  return clientView(row, counts.get(row.id) ?? NO_CLIENT_ITEMS, nextCodes.get(row.id));
 }
 
 /** The request's values as stored, or `422` naming every field that can't be saved. */
@@ -470,7 +473,7 @@ function translateClientWriteError(error: unknown): never {
   if (error instanceof ClientCodeAllocationError) {
     throw new ApiError(
       'invalid_state_transition',
-      'This account has used all of its client numbers.',
+      'Listora has run out of client numbers for this account. Tell us through Help and contact in Settings.',
       {
         cause: error,
       },
@@ -487,7 +490,7 @@ function translateCodeWriteError(error: unknown): never {
   if (error instanceof ClientCodeAllocationError) {
     throw new ApiError(
       'invalid_state_transition',
-      'This client has used all of its code numbers.',
+      'This client has used every code number there is. Tell us through Help and contact in Settings.',
       {
         cause: error,
       },

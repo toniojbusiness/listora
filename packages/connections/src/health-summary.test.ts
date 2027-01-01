@@ -57,7 +57,7 @@ describe('summarizeConnectionHealth', () => {
       saleForwarding: SALE_FORWARDING,
       lastCheckedAt: NOW,
     });
-    expect(summary.saleForwarding.statusDisplay.label).toBe('Set up when you add a domain');
+    expect(summary.saleForwarding.statusDisplay.label).toBe('Not available yet');
   });
 
   it('shows one broken connection in the banner, in its own words', () => {
@@ -65,7 +65,7 @@ describe('summarizeConnectionHealth', () => {
       needsAttention: true,
       banner: {
         tone: 'action_needed',
-        label: 'Reconnect eBay',
+        label: 'Link eBay again',
         detail: 'eBay no longer accepts Listora. Reconnect eBay.',
       },
       attention: [{ marketplace: 'ebay', reason: 'reconnect' }],
@@ -75,15 +75,15 @@ describe('summarizeConnectionHealth', () => {
   it('names each reason in the banner', () => {
     const label = (overrides: Partial<ConnectionView>) =>
       summarizeConnectionHealth([view({ marketplace: 'ebay', ...overrides })]).banner?.label;
-    expect(label({ attention: 'access_removed' })).toBe('Reconnect eBay');
-    expect(label({ attention: 'expiring' })).toBe('Reconnect eBay soon');
-    expect(label({ attention: 'connection_problem' })).toBe('eBay connection problem');
+    expect(label({ attention: 'access_removed' })).toBe('Link eBay again');
+    expect(label({ attention: 'expiring' })).toBe('Link eBay again soon');
+    expect(label({ attention: 'connection_problem' })).toBe("Listora can't reach eBay");
   });
 
   it('keeps a problem Listora keeps checking at the checking tone', () => {
     expect(summarizeConnectionHealth([problem]).banner).toEqual({
       tone: 'checking',
-      label: 'Depop connection problem',
+      label: "Listora can't reach Depop",
       detail: 'Depop is down.',
     });
   });
@@ -108,12 +108,12 @@ describe('summarizeConnectionHealth', () => {
     ]);
     expect(summary.banner).toEqual({
       tone: 'action_needed',
-      label: '3 marketplaces need attention',
-      detail: 'eBay, Mercari, and Depop need you to look at their connections.',
+      label: '3 shops need you',
+      detail: 'eBay, Mercari, and Depop need you. Open Marketplaces to see what each one needs.',
     });
     expect(summary.lastCheckedAt).toEqual(NOW);
     expect(summarizeConnectionHealth([reconnect, problem]).banner?.detail).toBe(
-      'eBay and Depop need you to look at their connections.',
+      'eBay and Depop need you. Open Marketplaces to see what each one needs.',
     );
   });
 });

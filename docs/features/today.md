@@ -1,11 +1,73 @@
 # Today
 
-The app's home: the first tab tells the seller exactly what needs them today, most urgent first,
-each card with one action that opens the right screen, and how this week's sales compare with last
+The app's home: the first tab has the sold orders to pack and to ship, each with its buttons, the
+listings a sale left for sale elsewhere, whatever else needs the seller today, most urgent first,
+each with one action that opens the right screen, and how this week's sales compare with last
 week's. Once a day, at the seller's chosen time, a morning summary notification says the same.
 The rules and queries are `@listora/today` (`packages/today`); the endpoint is
 `apps/api/src/today`, the notification job `apps/worker/src/features/today-summary.ts`, and the
 screen the `TodayFeature` package (`apps/ios/Packages/Features/Sources/TodayFeature`).
+
+## Sold items
+
+Asked for by the seller (2026-12-31): work through many orders from Today, without opening each
+one. `getToday` answers `orders`, every sold order by where it stands, and the app and the website
+draw them first:
+
+| Section       | Holds                                                                                   | Buttons on each order           |
+| ------------- | --------------------------------------------------------------------------------------- | ------------------------------- |
+| **To Pack**   | Sold and not packed                                                                     | Pack, Already Shipped           |
+| **To Ship**   | Packed, however it was packed, and not shipped                                          | Already Shipped, Undo           |
+| **Completed** | Shipped within the last day, folded away; Sales keeps every order, and its undo with it | Undo (when she said it shipped) |
+
+- **One order, one row** (`TodayOrder`): the photo, the title and size, its code and bin, the shop,
+  the day it sold and for how much, where it stands in the server's words, and its ship-by date
+  when the shop gives one. A bundle is one row that lists its items: they ship together.
+- **One tap, no question.** Pack (`markSalePacked`), Already Shipped (`markSaleShipped`), and the two
+  undos (`undoSalePacked`, `undoSaleShipped`) ask nothing and need no scan. Undo is offered right
+  after a tap and stays on the order: in its section, on the sale's page, and on the item's page.
+- **Listora's own record only.** None of the four tells a marketplace anything, queues an
+  operation, or changes a listing. She still ships, and marks it shipped, on the shop as before.
+- **An undo gives back exactly what was there.** Undoing Pack removes the package and leaves what was
+  pulled and the label as they were. Undoing Shipped gives the sale its status and its label cost
+  back, and each item its status, from the `item.shipped` line of its history (`undoShipped` in
+  `@listora/sales`); an order that was packed is packed again. A package with a photo is unpacked
+  from the package itself, which asks first, since the photo goes with it. A shipping the shop's own
+  order page reported is not hers to undo.
+- **Where an order stands** is worked out from what is already kept (`describeFulfillment` in
+  `@listora/pack-check`): the sale's status, its package (`sale_pack`), and who marked it shipped.
+  `Sale.fulfillment` and `Item.saleSummary.fulfillment` say the same, with what is allowed now, so
+  every screen shows the same buttons.
+- **Which orders**: the to-ship list's own rule (`isPackOrder`,
+  [pack-check.md](pack-check.md#the-to-ship-list)), whether Pack check is on or not, with an item
+  still sold in Listora; the soonest ship-by date first, then the one sold longest ago, at most 200.
+- **Many at once.** Thirty orders are thirty short rows on one screen
+  (`testThirtyOrdersAreOnOnePageWithTheirButtons`, `orders.spec.ts`); past 40 in a section the app
+  shows the rest behind "Show N more".
+- **The installed app** knows no `orders`: it keeps its `ship` cards, one per item, which are still
+  sent. A client that shows the sections leaves the `ship` and `delist` cards out.
+
+### Marketplace issues
+
+A listing Listora could not end after a sale is no part of packing. `getToday` answers them as
+`issues` (`runIssues` in `packages/today/src/issues.ts`), drawn in a section of their own above the
+orders, since the item can sell a second time while she packs: "Wool coat: Still for sale on Poshmark", with why, and one button.
+
+- **Retry** where the end failed (`retryOperation`); **Open task** where she has to end it herself or
+  is asked whether to ([shop-removal.md](shop-removal.md#still-for-sale-the-task)); else the item.
+  The website has no tasks screen, so there it opens the item.
+- An issue holds up neither Pack nor Already Shipped, and stays after the order shipped until the
+  listing is ended, she answers, or the sale is undone. After Retry it stays, saying what is
+  happening, until the shop confirms the end.
+- A removal that goes as it should is never one ([auto-delist.md](auto-delist.md)).
+
+### The sold item's page
+
+Once an item sold, its own screen leads with its order: where it stands, its code and bin, and the
+same buttons; then a short warning with Retry for a listing still for sale elsewhere. Its shops,
+their listings, and their settings are folded away under one row, and Print sticker moves down. A
+sold item with no sale in Listora leads with Mark as sold instead
+([sales.md](sales.md#on-the-iphone)); the website has it too.
 
 ## How it works
 
@@ -15,14 +77,14 @@ into cards by pure rules (`cards.ts`). It calls no AI and no marketplace, so the
 each time the screen appears. There is no stored card state: a card exists only while its work is
 not done, so it is gone from the next summary once the work is finished.
 
-| Card              | Shown for                                                                                                                                                                                                                          | Urgency                                                                                      | Action                    |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------- |
-| `delist`          | A delist run that is not done everywhere, from its computed per-marketplace truth ([auto-delist.md](auto-delist.md)); not for a canceled or returned sale                                                                          | `urgent` while it waits for the seller (`attention_needed`), `high` while Listora delists    | The item screen           |
-| `ship`            | An item sold in a sale not yet shipped (`detected`, `confirmed`) whose item is `sold` or `sold_pending_delist`, never one from the sales history ([sales.md](sales.md#sales-history)); Mark shipped on the sale screen finishes it | `urgent` with the ship-by date a day away or past, `high` within 3 days (or undated after 2) | The sale screen           |
-| `sold_unrecorded` | A listing its marketplace shows as sold while Listora has no sale of its item ([imports.md](imports.md#listings-that-left-the-shop)): the seller marked it as sold there by hand, because it sold somewhere else                   | `high`                                                                                       | The item screen           |
-| `reconnect`       | A connection only the seller can fix: `reauth_required` or `revoked` ([connections.md](connections.md))                                                                                                                            | `high`                                                                                       | The marketplaces screen   |
-| `sales_unchecked` | A working shop whose sales Listora last checked more than a day ago, or never, a day after it was linked ([below](#sales-not-checked-for-a-day)); one card per shop, gone with the next check that gets through                    | `high`                                                                                       | The marketplaces screen   |
-| `review_drafts`   | Items in `draft` not given back to a client, as one card with the count                                                                                                                                                            | `normal`                                                                                     | The drafts (Add Item tab) |
+| Card              | Shown for                                                                                                                                                                                                                              | Urgency                                                                                      | Action                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------- |
+| `delist`          | A delist run Listora could not finish by itself, from its computed per-marketplace truth ([auto-delist.md](auto-delist.md)): it needs the seller, or is still under way 10 minutes after the sale; not for a canceled or returned sale | `urgent` while it waits for the seller (`attention_needed`), `high` while it is only late    | The item screen           |
+| `ship`            | An item sold in a sale not yet shipped (`detected`, `confirmed`) whose item is `sold` or `sold_pending_delist`, never one from the sales history ([sales.md](sales.md#sales-history)); Mark shipped on the sale screen finishes it     | `urgent` with the ship-by date a day away or past, `high` within 3 days (or undated after 2) | The sale screen           |
+| `sold_unrecorded` | A listing its marketplace shows as sold while Listora has no sale of its item ([imports.md](imports.md#listings-that-left-the-shop)): the seller marked it as sold there by hand, because it sold somewhere else                       | `high`                                                                                       | The item screen           |
+| `reconnect`       | A connection only the seller can fix: `reauth_required` or `revoked` ([connections.md](connections.md))                                                                                                                                | `high`                                                                                       | The marketplaces screen   |
+| `sales_unchecked` | A working shop whose sales Listora last checked more than a day ago, or never, a day after it was linked ([below](#sales-not-checked-for-a-day)); one card per shop, gone with the next check that gets through                        | `high`                                                                                       | The marketplaces screen   |
+| `review_drafts`   | Items in `draft` not given back to a client, as one card with the count                                                                                                                                                                | `normal`                                                                                     | The drafts (Add Item tab) |
 
 A client's pickup has cards of its own, one per pickup: `give_back` (items still unsold when
 its 90 days ended, `high`), `finish_listing` (items not listed yet as its 2 weeks run out,
@@ -172,8 +234,8 @@ Postgres does not know (`pg_timezone_names`) is `422 validation_failed`.
 Nothing to configure: the push driver is the recording fake (`PUSH_DRIVER=fake`), which logs each
 morning summary. `make ios-test` runs `TodayUITests`: against `StubAPIServer`, a card of every
 kind, each action, the money summary, the all-caught-up state, and the setting's save; against the
-local stack, a sold item's ship card (seeded through the control endpoint's `POST /today/sold-item`)
-that opens its sale, where Mark shipped finishes it and the card leaves.
+local stack, a sold item (seeded through the control endpoint's `POST /today/sold-item`) packed,
+shipped, and taken back from Today. `apps/web/e2e/orders.spec.ts` does the same in the browser.
 
 ## Data
 

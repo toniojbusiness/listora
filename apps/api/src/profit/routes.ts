@@ -147,8 +147,8 @@ export function registerProfitRoutes(app: FastifyInstance, deps: ApiRouteContext
 function checkedPeriod(query: { from: string; to: string; timeZone: string }): ProfitPeriodQuery {
   if (!isTimeZone(query.timeZone)) {
     throw validationFailed(
-      [{ field: 'timeZone', message: 'must be an IANA time zone, for example America/New_York' }],
-      'The time zone is not known.',
+      [{ field: 'timeZone', message: 'must be a time zone, for example America/New_York' }],
+      "Listora doesn't know that time zone. Pick another one.",
     );
   }
   if (query.to < query.from) {

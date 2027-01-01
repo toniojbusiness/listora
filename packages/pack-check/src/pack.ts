@@ -9,9 +9,13 @@
  * after the seller's photo check (`photoCheck`): the scan then becomes the order's label
  * (`source` `scan`), so a second print of it is caught like any other.
  *
+ * An order whose items were all pulled from the shelf for it (pulls.ts) is packed with its label
+ * alone by a client that says so (`usePulls`): the item match is the pull's, read here under the
+ * same lock a pull and "Put it back" take, so an item put back a moment before never counts.
+ *
  * Nothing here touches a marketplace: Pack check only reads them.
  */
-import type { DbExecutor, DbTransaction } from '@listora/db';
+import type { DbExecutor, DbTransaction, PackMatch } from '@listora/db';
 
 import { checkScan, PackOrderNotFoundError, type ScanInput } from './scan.ts';
 import { stickerSku } from './sticker.ts';
@@ -85,7 +89,8 @@ export async function packOrder(
     // The order's own number, so a later scan of the same label in any barcode finds it.
     const own = checked.orders.get(input.saleId)?.label?.trackingNumber ?? trackingNumber;
     const sku = verdict.matchedBy === 'sticker' ? stickerSku(input.sticker ?? '') : null;
-    await insertPack(trx, accountId, input, own, sku === null ? 'label' : 'sticker', sku);
+    const matchedBy = sku !== null ? 'sticker' : verdict.matchedBy === 'pull' ? 'pull' : 'label';
+    await insertPack(trx, accountId, input, own, matchedBy, sku);
     return;
   }
   if (verdict.verdict === 'unknown_label' && trackingNumber !== null && input.photoCheck === true) {
@@ -120,7 +125,7 @@ async function insertPack(
   accountId: string,
   input: PackInput,
   trackingNumber: string,
-  matchedBy: 'sticker' | 'label' | 'photo',
+  matchedBy: PackMatch,
   stickerSku: string | null,
 ): Promise<void> {
   await trx

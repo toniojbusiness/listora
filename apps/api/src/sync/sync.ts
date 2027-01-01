@@ -293,7 +293,8 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
       return {
         ...base,
         state: 'failed',
-        statusText: "Asked to check it's you. Sync again with Listora open to finish the check.",
+        statusText:
+          "Asked to check it's you. Keep Listora open and tap Try again to finish the check.",
       };
     }
     if (run?.outcome === 'failed' || offer?.last_outcome === 'failed') {
@@ -302,8 +303,9 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
       return {
         ...base,
         state: 'failed',
-        statusText: `Couldn't check ${sales ? 'sales' : 'offers'}. ${
-          sellerFix(code, connection.marketplace) ?? 'Sync again to try again.'
+        statusText: `Couldn't check your ${sales ? 'sales' : 'offers'}. ${
+          sellerFix(code, connection.marketplace) ??
+          `A new ${sales ? 'sale' : 'offer'} there isn't in Listora yet. Tap Try again.`
         }`,
       };
     }
@@ -319,7 +321,7 @@ export async function syncStatus(db: DbExecutor, accountId: string): Promise<Syn
       };
     }
     if (run === undefined && (offer?.last_outcome ?? null) === null) {
-      return { ...base, state: 'not_synced', statusText: 'Not synced yet' };
+      return { ...base, state: 'not_synced', statusText: 'Not checked yet' };
     }
     const found: string[] = [];
     if (run !== undefined) found.push(salesFound(run));
@@ -347,14 +349,14 @@ function sellerFix(code: string | null, marketplace: Marketplace): string | null
   const name = MARKETPLACE_NAMES[marketplace];
   switch (code) {
     case 'stopped_for_check':
-      return `${name} asked to check it's you. Sync again with Listora open to finish the check.`;
+      return `${name} asked to check it's you. Keep Listora open and tap Try again to finish the check.`;
     case 'captcha':
     case 'bot_check':
     case 'login_challenge':
-      return `${name} asked to check it's you. Link ${name} again.`;
+      return `${name} asked to check it's you. Link ${name} again in Link accounts.`;
     case 'session_rejected':
     case 'no_session':
-      return `Listora is signed out of ${name}. Link ${name} again.`;
+      return `Listora is signed out of ${name}. Link ${name} again in Link accounts.`;
     default:
       return null;
   }
@@ -364,11 +366,11 @@ function sellerFix(code: string | null, marketplace: Marketplace): string | null
 function relinkWords(connection: SyncConnection): string {
   const name = MARKETPLACE_NAMES[connection.marketplace];
   const unread = connection.reads.sales
-    ? "its sales aren't being checked"
-    : "its listings aren't being read";
+    ? "your sales there aren't being checked"
+    : "your listings there aren't being read";
   return connection.relink?.signedOut === true
-    ? `Signed out, so ${unread}. Link ${name} again.`
-    : `Needs linking again, so ${unread}. Link ${name} again.`;
+    ? `Listora is signed out, so ${unread}. Link ${name} again in Link accounts.`
+    : `It has to be linked again, so ${unread}. Link ${name} again in Link accounts.`;
 }
 
 /** "52 sales found" on the first check (the sales history), then "2 new sales" or "No new sales". */

@@ -151,7 +151,7 @@ private struct YearReportSections: View {
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     // Side by side in their fixed order, never ranked (eBay's licence).
-                    SectionHeader("By marketplace")
+                    SectionHeader("By shop")
                     ForEach(report.marketplaces, id: \.marketplace.id) { row in
                         ReportRow(title: row.marketplace.name, totals: row.totals)
                             .accessibilityIdentifier("reports.marketplace.\(row.marketplace.id)")
@@ -311,8 +311,8 @@ enum ReportNotes {
     static func fees(_ totals: ReportTotals) -> String {
         let count = totals.feesUnknownCount
         return count == 1
-            ? "1 sale's fees aren't final from the marketplace"
-            : "\(count) sales' fees aren't final from the marketplace"
+            ? "1 sale's fees aren't final from the shop"
+            : "\(count) sales' fees aren't final from the shop"
     }
 
     static func cost(_ totals: ReportTotals) -> String {

@@ -96,10 +96,10 @@ extension Components.Schemas.SaleStatus {
 }
 
 extension Components.Schemas.FeeType {
-    /// "Marketplace fee"; an unknown type reads like `other`.
+    /// "Shop fee"; an unknown type reads like `other`.
     var label: String {
         switch value1 {
-        case .marketplace: "Marketplace fee"
+        case .marketplace: "Shop fee"
         case .payment: "Payment processing"
         case .shippingLabel: "Shipping label"
         case .promotion: "Promotion"

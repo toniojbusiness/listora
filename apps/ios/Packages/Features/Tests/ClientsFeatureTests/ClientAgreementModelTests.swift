@@ -62,7 +62,7 @@ struct ClientAgreementModelTests {
         service.readFailure = FakeClientsService.offline
         let model = model()
         await model.load()
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
         #expect(!model.hasAgreement)
         service.readFailure = nil
         await model.load()
@@ -105,7 +105,7 @@ struct ClientAgreementModelTests {
         await model.load()
         #expect(await !model.remove())
         #expect(model.hasAgreement)
-        #expect(model.removeFailure == "Can't reach Listora. Check your connection.")
+        #expect(model.removeFailure == "Can't reach Listora. Check that you are online.")
         #expect(!model.isRemoving)
     }
 

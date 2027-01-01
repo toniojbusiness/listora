@@ -41,12 +41,16 @@ export class RedemptionLimiter {
     if (times.length <= MAX_FAILED_REDEMPTIONS) return;
     // The next try counts too: it passes once enough failures left the window to make room.
     const oldest = times[times.length - MAX_FAILED_REDEMPTIONS] ?? now;
-    throw new ApiError('rate_limited', 'Too many wrong invite codes. Try again later.', {
-      retryAfterSeconds: Math.max(
-        1,
-        Math.ceil((oldest + FAILED_REDEMPTION_WINDOW_MS - now) / 1000),
-      ),
-    });
+    throw new ApiError(
+      'rate_limited',
+      'That was too many wrong invite codes. Wait an hour, then type the code again with care.',
+      {
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((oldest + FAILED_REDEMPTION_WINDOW_MS - now) / 1000),
+        ),
+      },
+    );
   }
 
   #forgetOldest(): void {

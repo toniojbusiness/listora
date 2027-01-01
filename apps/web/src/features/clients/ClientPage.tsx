@@ -106,6 +106,9 @@ function ClientDetailsCard({
         {client.nextCodeNote === undefined ? null : (
           <p className="clients-text ds-type-footnote ds-text-secondary">{client.nextCodeNote}</p>
         )}
+        {client.salesNote === undefined ? null : (
+          <p className="clients-text ds-type-footnote ds-text-secondary">{client.salesNote}</p>
+        )}
         <Row>
           <Button onClick={onEdit}>Edit client</Button>
           <ButtonLink to={clientCodesPath(client.id)} variant="tertiary">
@@ -132,7 +135,7 @@ export function ClientPage() {
   return (
     <Page
       title={clientHeading(client)}
-      subtitle={countOf(client.itemCount, 'item')}
+      subtitle={client.itemsNote ?? countOf(client.itemCount, 'item')}
       lead={<ClientMark color={colorOf(client)} letters={client.codeLetters} size="large" />}
     >
       <ClientDetailsCard

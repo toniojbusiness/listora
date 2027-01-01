@@ -240,7 +240,7 @@ describe('sale emails (real Postgres)', () => {
       kind: 'confirm_sale',
       urgency: 'urgent',
       marketplace: 'poshmark',
-      title: 'Sold on Poshmark? Confirm to delist',
+      title: 'Did this sell on Poshmark?',
       saleEmail: {
         reason: 'ask_before_delist',
         title: 'Wool Peacoat Navy',

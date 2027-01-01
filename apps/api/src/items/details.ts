@@ -169,7 +169,7 @@ export function detailErrors(details: ItemDetailsInput): FieldError[] {
     if (seen.has(measurement.name)) {
       errors.push({
         field: `details.measurements.${String(index)}.name`,
-        message: 'is a duplicate',
+        message: 'is listed twice',
       });
     }
     seen.add(measurement.name);

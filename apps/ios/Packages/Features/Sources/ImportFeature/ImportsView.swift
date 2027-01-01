@@ -40,7 +40,7 @@ public struct ImportsView: View {
         case .loading where model.rows.isEmpty:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel("Loading marketplaces")
+                .accessibilityLabel("Loading shops")
         case let .failed(message) where model.rows.isEmpty:
             EmptyStateView(
                 systemImage: "square.and.arrow.down",

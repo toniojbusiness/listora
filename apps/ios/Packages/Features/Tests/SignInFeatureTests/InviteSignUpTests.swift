@@ -98,7 +98,7 @@ struct InviteSignUpTests {
         await invite.redeem()
         #expect(invite.problem == "This invite has expired. Ask for a new one.")
         await invite.redeem()
-        #expect(invite.problem == "Can't reach Listora. Check your connection, then try again.")
+        #expect(invite.problem == "Can't reach Listora. Check that you are online, then try again.")
         #expect(method.requested.withLock { $0 }.isEmpty)
         #expect(signIn.stage == .enterEmail)
         #expect(!invite.isWorking)

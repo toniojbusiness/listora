@@ -187,7 +187,9 @@ describe('DevAuthDriver', () => {
       const code = codes.at(-1);
       await rejection(instance.createSession(email, code === '000000' ? '111111' : '000000'));
     }
-    expect(() => instance.requestCode('d@example.com')).toThrow('Too many wrong sign-in codes');
+    expect(() => instance.requestCode('d@example.com')).toThrow(
+      'That was too many wrong codes. Wait a few minutes, then ask for a new code.',
+    );
   });
 
   it('rejects tokens it did not sign', async () => {

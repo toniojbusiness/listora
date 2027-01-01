@@ -33,6 +33,8 @@ public struct RootView: View {
 
     public init(dependencies: AppDependencies, initialTab: AppTab = .today) {
         BrandAppearance.install()
+        // A removal the seller confirmed sends the word she typed with its requests.
+        RemovalConfirmation.whenConfirmed = { word, removal in TypedRemoval.confirmed(with: word, removal) }
         self.dependencies = dependencies
         _shell = State(initialValue: ShellSelection(tab: initialTab))
     }
@@ -59,6 +61,9 @@ public struct RootView: View {
         // The first-run guide follows the session from launch, so it shows after a sign-in only.
         .onChange(of: dependencies.signIn.isSignedIn, initial: true) { _, signedIn in
             dependencies.gettingStarted.signedInChanged(signedIn)
+            if !signedIn {
+                dependencies.inventory.signedOut()
+            }
         }
         .fullScreenCover(
             isPresented: Bindable(dependencies.gettingStarted).isPresented,
@@ -74,11 +79,14 @@ public struct RootView: View {
             // The next person (or the same one, again) starts on Today with nothing open.
             if !signedIn {
                 showsSettings = false
+                dependencies.stickerScanning.opening = nil
+                dependencies.inventory.failedPosts.signedOut()
                 settingsPath = []
                 shell = ShellSelection()
                 dependencies.settings.profile.signedOut()
                 dependencies.settings.invites.signedOut()
                 dependencies.sync.signedOut()
+                dependencies.packCheck.stickerSize.signedOut()
                 dependencies.business.signedOut()
             }
         }
@@ -89,10 +97,14 @@ public struct RootView: View {
             }
         }
         .task { await dependencies.signIn.follow() }
-        // An invite link (`listora://invite/<code>`) opens the sign-up with its code.
+        // An invite link (`listora://invite/<code>`) opens the sign-up with its code, and the link
+        // on an item's sticker (`listora://item/<SKU>`, read by the Camera) opens the item.
         .onOpenURL { url in
             if let code = InviteLink.code(in: url) {
                 dependencies.signIn.openInvite(code: code)
+            } else if let sku = StickerScan.itemSKU(in: url), dependencies.signIn.isSignedIn {
+                showsSettings = false
+                dependencies.stickerScanning.open(.item(sku: sku))
             }
         }
         // List it now, after saving an item: the item in Inventory, with List everywhere open.
@@ -117,6 +129,7 @@ public struct RootView: View {
             ),
             badge: badgeCount(for:),
             onOpenSettings: { openSettings() },
+            overScreens: AnyView(dependencies.packCheck.stickerSavedNote()),
             screen: { tab in
                 screen(for: tab)
                     // What the marketplace sync is doing, where the seller syncs.
@@ -128,17 +141,31 @@ public struct RootView: View {
             },
         )
         .tint(Palette.brand.color)
+        // Save sticker, from a list: the first save's question and the folder picker.
+        .modifier(dependencies.packCheck.stickerSaveHost())
         // Deleting the account keeps its result on screen; closing Settings then shows the sign-in.
         // Settings holds whole screens (Money, Pickups, Backup, Client updates), so in a wide
         // window (an iPad's) it opens as a page, not the small form a sheet is by default there.
         .sheet(isPresented: $showsSettings, onDismiss: { dependencies.signIn.finishSignOut() }, content: {
             settings.presentationSizing(.page)
         })
+        // Scan a sticker opens the item or the bin on its own page, over whichever tab is showing.
+        .sheet(item: Bindable(dependencies.stickerScanning).opening) { opening in
+            dependencies.stickerScanScreen(opening).presentationSizing(.page)
+        }
+        // A listing that did not go through opens its details by itself, over whichever tab is
+        // showing; several at once open one short list (docs/features/failed-posts.md).
+        .sheet(item: Bindable(dependencies.inventory.failedPosts).presentation) { presentation in
+            dependencies.inventory
+                .failedPostsScreen(presentation) { dependencies.inventory.failedPosts.presentation = nil }
+                .presentationSizing(.page)
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
                 Task { await dependencies.marketplaces.refreshAttention() }
                 Task { await dependencies.inventory.attention.refresh() }
                 Task { await dependencies.features.refresh() }
+                Task { await dependencies.packCheck.stickerSize.refresh() }
             } else if phase == .background {
                 PhoneBackgroundWork.schedule()
             }
@@ -163,6 +190,11 @@ public struct RootView: View {
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             await dependencies.tasks.inbox.follow()
+        }
+        // A listing that fails while the app is open is noticed within seconds.
+        .task(id: scenePhase == .active) {
+            guard scenePhase == .active else { return }
+            await dependencies.inventory.failedPosts.follow()
         }
         // The consignment features load what the shell shows of them (the sidebar's clients)
         // when the app opens, and again when it comes back.
@@ -297,6 +329,7 @@ extension RootView {
                 saleEmails: { AnyView(SaleEmailsView(model: dependencies.settings.saleEmails)) },
                 packCheck: { AnyView(dependencies.packCheck.settingsScreen()) },
                 storageBins: { AnyView(dependencies.packCheck.binsScreen()) },
+                stickers: { AnyView(dependencies.packCheck.stickerSettingsScreen()) },
                 business: dependencies.business.screens,
             ),
             features: dependencies.features,

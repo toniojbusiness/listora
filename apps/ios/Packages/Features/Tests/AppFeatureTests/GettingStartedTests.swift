@@ -61,7 +61,7 @@ struct GettingStartedTests {
     @Test
     func `three short steps: link marketplaces, add the first item, see it listed`() {
         #expect(GettingStartedView.steps.map(\.title) == [
-            "Link your marketplaces", "Add your first item", "See it listed",
+            "Link your shops", "Add your first item", "See it listed",
         ])
     }
 

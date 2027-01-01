@@ -19,10 +19,10 @@ describe('sale-check health words', () => {
     expect(saleCheckProblemNotification('account-1', { ...problem, health: 'overdue' })).toEqual({
       accountId: 'account-1',
       category: 'sale_checks_need_attention',
-      title: 'Open Listora to keep Mercari in sync',
+      title: 'Open Listora to check your Mercari sales',
       body:
-        'Listora checks your Mercari sales from your iPhone. Open the app so a sale there is ' +
-        'delisted everywhere else.',
+        'Listora checks your Mercari sales while the app is open. Open it, so anything that sold ' +
+        'there comes off your other shops.',
       urgency: 'normal',
       threadId: 'sale_checks:mercari',
       data: { connectionId: problem.connectionId, marketplace: 'mercari' },

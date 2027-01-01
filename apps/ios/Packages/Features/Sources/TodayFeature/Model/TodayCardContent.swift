@@ -202,6 +202,11 @@ struct TodayCardContent: Equatable, Identifiable {
                 ? "today" : day(shipment.soldAt, calendar: calendar)
             return Fact(text: "Sold \(sold)", systemImage: "calendar")
         }
+        return Self.shipBy(shipBy, now: now, calendar: calendar)
+    }
+
+    /// The ship-by date as a card and an order's row say it: "Ship by tomorrow", "Overdue since Oct 24".
+    static func shipBy(_ shipBy: Date, now: Date, calendar: Calendar) -> Fact {
         if shipBy < now {
             let text = "Overdue since \(day(shipBy, calendar: calendar))"
             return Fact(text: text, systemImage: "exclamationmark.circle", tone: .actionNeeded)
@@ -219,7 +224,7 @@ struct TodayCardContent: Equatable, Identifiable {
     }
 
     /// "Oct 24", or "Fri, Oct 30" with the weekday, in the calendar's time zone.
-    private static func day(_ date: Date, weekday: Bool = false, calendar: Calendar) -> String {
+    static func day(_ date: Date, weekday: Bool = false, calendar: Calendar) -> String {
         var style = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).month(.abbreviated).day()
         if weekday {
             style = style.weekday(.abbreviated)

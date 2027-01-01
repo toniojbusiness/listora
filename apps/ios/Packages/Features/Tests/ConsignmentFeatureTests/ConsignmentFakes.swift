@@ -141,10 +141,12 @@ final class FakeConsignmentService: ConsignmentService, @unchecked Sendable {
         case statement(String, month: String, timeZone: String)
         case pay(String, month: String, StatementPaymentRequest, key: String)
         case undo(String, month: String)
+        case correctPayout(String, month: String, paidOn: String?, note: String?)
         case payday(String, timeZone: String)
         case takeHome(String, timeZone: String)
         case supplies(String)
         case addSupply(SupplyPurchase, category: String, key: String)
+        case changeSupply(String, SupplyPurchase, category: String)
         case deleteSupply(String)
     }
 
@@ -264,6 +266,24 @@ final class FakeConsignmentService: ConsignmentService, @unchecked Sendable {
         return paid
     }
 
+    func correctPayout(
+        clientID: String,
+        month: String,
+        paidOn: String?,
+        note: String?,
+        timeZone _: String,
+    ) async throws(APIFailure) -> ClientStatement {
+        try record(.correctPayout(clientID, month: month, paidOn: paidOn, note: note), as: "correctPayout")
+        var statement = currentStatement
+        if var payout = statement.payout {
+            payout.paidOn = paidOn ?? payout.paidOn
+            payout.note = note.map { $0.isEmpty ? nil : $0 } ?? payout.note
+            statement.payout = payout
+        }
+        currentStatement = statement
+        return statement
+    }
+
     func undoPayout(clientID: String, month: String) async throws(APIFailure) {
         try record(.undo(clientID, month: month), as: "undo")
         currentStatement = makeStatement(lines: currentStatement.lines, month: month)
@@ -330,6 +350,20 @@ final class FakeConsignmentService: ConsignmentService, @unchecked Sendable {
             createdAt: Date(timeIntervalSince1970: 0),
         )
         locked { _supplies.append(expense) }
+        return expense
+    }
+
+    func changeSupply(id: String, to purchase: SupplyPurchase, category: String) async throws(APIFailure) -> Expense {
+        try record(.changeSupply(id, purchase, category: category), as: "changeSupply")
+        let expense = Expense(
+            id: id,
+            incurredOn: purchase.day,
+            category: category,
+            description: purchase.description,
+            amount: usd(purchase.amountCents),
+            createdAt: Date(timeIntervalSince1970: 0),
+        )
+        locked { _supplies = _supplies.map { $0.id == id ? expense : $0 } }
         return expense
     }
 

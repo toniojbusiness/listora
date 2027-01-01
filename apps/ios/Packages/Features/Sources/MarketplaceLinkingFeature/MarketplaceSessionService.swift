@@ -152,7 +152,7 @@ public struct APIMarketplaceSessionService: MarketplaceSessionService {
             throw APIFailure(
                 statusCode: nil,
                 code: "unsupported_marketplace",
-                message: "This version of Listora can't link that marketplace. Update the app.",
+                message: "This version of Listora can't link that shop. Update the app.",
                 retryable: false,
             )
         }

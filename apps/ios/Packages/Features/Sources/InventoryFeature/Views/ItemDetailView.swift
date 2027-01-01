@@ -19,8 +19,11 @@ struct ItemDetailView: View {
     @State private var reviewing = false
     @State private var showsActivity = false
     @State private var listEverywhere: BulkActionModel?
+    @State private var failedDetails: FailedPostDetailsModel?
     @State private var printingSticker: StickerRequest?
     @State private var choosingBin: BinRequest?
+    /// A sold item's place in the pulling stage, kept while its screen shows.
+    @State private var pulling: ItemPulling?
     /// Just listed with Pack check on: the screen offers the item's sticker.
     @State private var offersSticker = false
     /// The item sold while this screen was open, so the sold stamp is pressed onto its tag.
@@ -47,6 +50,7 @@ struct ItemDetailView: View {
     var body: some View {
         content
             .background(Palette.background)
+            .toast($model.toast)
             .navigationTitle(model.item?.clientCode ?? "Item")
             .navigationBarTitleDisplayMode(.inline)
             .onChange(of: model.item?.isSold) { old, new in
@@ -62,7 +66,14 @@ struct ItemDetailView: View {
                 model.hasLoadedOnce = true
                 await model.followChanges()
             }
-            .refreshable { await model.load() }
+            // A sold item's place in the pulling stage is read once the item is known, and again
+            // with the item.
+            .task(id: model.item?.isSold == true ? model.item?.sku : nil) { await loadPulling() }
+            .refreshable {
+                await model.load()
+                await pulling?.load()
+            }
+            .modifier(ItemEditing(environment: environment, item: model.item) { Task { await model.refresh() } })
             // A change the server refused (the notice) is felt as well as shown.
             .sensoryFeedback(trigger: model.notice) { _, notice in notice == nil ? nil : .error }
             .sheet(
@@ -116,6 +127,7 @@ struct ItemDetailView: View {
                 onDismiss: { Task { await model.refresh() } },
                 content: { bulk in BulkActionSheet(model: bulk, kind: .list) { listEverywhere = nil } },
             )
+            .failedPostDetailsSheet($failedDetails, environment: environment) { Task { await model.refresh() } }
             .sheet(isPresented: $editingSize) {
                 SizeEditorView(current: model.item?.details.sizeLabel) { size in
                     await model.saveSize(size)
@@ -153,7 +165,7 @@ struct ItemDetailView: View {
     private var content: some View {
         switch model.phase {
         case .loading where model.item == nil:
-            loading
+            ItemLoadingView()
         case let .failed(message) where model.item == nil:
             EmptyStateView(
                 systemImage: "exclamationmark.triangle",
@@ -167,21 +179,6 @@ struct ItemDetailView: View {
                 details(of: item)
             }
         }
-    }
-
-    private var loading: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.md) {
-                SkeletonBlock(height: 240, cornerRadius: Radius.large)
-                SkeletonBlock(width: 220, height: 22)
-                SkeletonRow().cardStyle()
-                SkeletonRow().cardStyle()
-            }
-            .padding(Spacing.md)
-        }
-        .scrollDisabled(true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading item")
     }
 
     private func details(of item: Item) -> some View {
@@ -202,7 +199,10 @@ struct ItemDetailView: View {
                     )
                     .transition(.rise)
                 }
-                saleBanners(of: item)
+                ItemSaleBanners(
+                    item: item, environment: environment, pulling: pulling, model: model,
+                    openSale: $openSale, markingSold: $markingSold,
+                ) { openTask = OpenTask(operationID: $0) }
                 if item.status.value1 == .draft, environment.reviewScreen != nil {
                     // A draft from another device or an earlier install has no draft on this
                     // iPhone's Add Item tab: it is reviewed from here.
@@ -218,7 +218,12 @@ struct ItemDetailView: View {
                     // Pack check is on: the sticker for the item's bag is the first thing to do.
                     stickerSection(for: item)
                 }
-                marketplaces(of: item)
+                if item.isSold {
+                    // Once it sold, its listings are no longer what the screen is for.
+                    FoldedShops { marketplaces(of: item) }
+                } else {
+                    marketplaces(of: item)
+                }
                 MoneySection(item: item)
                 itemActions(for: item)
                 let chooseBin = environment.binPicker.map { _ in { choosingBin = BinRequest(item) } }
@@ -233,33 +238,18 @@ struct ItemDetailView: View {
         }
     }
 
-    /// After a cancel or return, the relist question; once sold, the sale and its delist.
-    @ViewBuilder
-    private func saleBanners(of item: Item) -> some View {
-        if let prompt = item.relistPrompt, environment.saleScreens != nil {
-            Banner(
-                "The sale was \(prompt.saleStatus.value1 == .returned ? "returned" : "canceled"). Relist it?",
-                message: "Listora relists only where you choose.",
-                tone: .actionNeeded,
-                action: .init("Choose", identifier: "item.relistPrompt.open") {
-                    openSale = SaleLink(id: prompt.saleId)
-                },
-                identifier: "item.relistPrompt",
-            )
-        }
-        if let summary = item.saleSummary {
-            SoldSection(summary: summary, run: item.delistRun) {
-                if environment.saleScreens != nil {
-                    openSale = SaleLink(id: summary.saleId)
-                }
-            }
-        }
+    /// Reads a sold item's place in the pulling stage: nothing for one that has not sold.
+    private func loadPulling() async {
+        guard let item = model.item, item.isSold, let make = environment.pulling else { return }
+        let pulling = pulling ?? make(item.sku)
+        self.pulling = pulling
+        await pulling.load()
     }
 
     /// "Mark as sold", and the item's sticker while Pack check is off.
     @ViewBuilder
     private func itemActions(for item: Item) -> some View {
-        if environment.saleScreens != nil {
+        if environment.saleScreens != nil, !item.isSold {
             MarkSoldButton(item: item, request: $markingSold)
         }
         if !stickerOnTop {
@@ -267,9 +257,10 @@ struct ItemDetailView: View {
         }
     }
 
-    /// Whether "Print sticker" shows near the top of the screen: while Pack check is on.
+    /// Whether "Print sticker" shows near the top of the screen: while Pack check is on and the
+    /// item has not sold.
     private var stickerOnTop: Bool {
-        environment.stickerScreen != nil && environment.isPackCheckOn()
+        environment.stickerScreen != nil && environment.isPackCheckOn() && model.item?.isSold != true
     }
 
     @ViewBuilder
@@ -304,6 +295,9 @@ extension ItemDetailView {
         if case .openTask = action {
             return start(action, on: row)
         }
+        if case .checkDetails = action, let listing = row.listing {
+            return whenOnline { failedDetails = environment.makeFailedPostDetails(listingID: listing.id) }
+        }
         whenOnline { start(action, on: row) }
     }
 
@@ -314,8 +308,9 @@ extension ItemDetailView {
             listingFlow = environment.makeListingFlow(item: item, marketplace: row.id)
         case .changePrice, .revise:
             openChange(action, of: row)
-        case .end:
-            // The End button confirms on its card first, then calls `end(_:reason:)`.
+        case .end, .checkDetails:
+            // The End button confirms on its card first, then calls `end(_:reason:)`; a failed
+            // listing's details open from `perform`.
             break
         case .relist, .check:
             guard let listing = row.listing else { return }

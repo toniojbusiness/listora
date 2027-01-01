@@ -25,6 +25,7 @@ const ADDRESSES = [
   '/sales',
   '/sales/sale-1',
   '/sales/profit',
+  '/sales/ended-listings',
   '/reports',
   '/money',
   '/money/statements/client-1_2026-12',

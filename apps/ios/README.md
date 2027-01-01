@@ -199,6 +199,13 @@ What a screen needs to be right in a wide window:
   one element that results reads as enabled.
 - A view that loads something hangs its `task` on a view that is always there: on a `Group`
   around content that is not there yet the task never starts (the split on a client's sale).
+- A background on a view pinned under the navigation bar (`safeAreaInset(edge: .top)`) reaches
+  up under the bar unless it is told its edges, and there it paints over a large title, which
+  the system draws under it: Inventory's title was a blank band. Inventory's quick filters keep
+  their background within the filters, and let it reach up only once items have scrolled under
+  the bar, where it keeps them from showing through (`quickFilters(_:attention:itemsUnderBar:)`).
+  The accessibility tree names a title that is painted over all the same, so the UI test reads
+  its pixels (`contrastInside()`, in `InventorySortUITests`).
 
 The simulator tests run on one simulator, the iPhone 17 by default. An iPad simulator is not made
 for you; create one once (any iPad of an installed iOS runtime), then name it:
@@ -661,7 +668,7 @@ The workflow never runs on pushes or pull requests (macOS minutes cost 10 times 
 
 ### One-time setup (gate G-Apple)
 
-What the captain creates once the Apple Developer Program account exists. The ids below use the
+What the owner creates once the Apple Developer Program account exists. The ids below use the
 placeholder `BASE_BUNDLE_IDENTIFIER` (`com.listora.app`, in `Config/Base.xcconfig`). If that id
 is taken, choose another, change `BASE_BUNDLE_IDENTIFIER` (the only place it is set), and use
 the new one everywhere below.

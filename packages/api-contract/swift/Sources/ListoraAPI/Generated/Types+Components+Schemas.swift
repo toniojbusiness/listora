@@ -689,17 +689,16 @@ extension Components {
         }
         /// The seller's listing layout: how the item analysis writes the account's listing copy, as
         /// instructions for the model in the seller's words. A seller's own layout is used on Depop, on
-        /// Poshmark, and on Vinted, each as far as its form allows. Listora's default is the structure
-        /// that works on Depop (a title line with the size and a color emoji, an enthusiastic paragraph,
-        /// a bulleted spec list, a hedged condition sentence, and 4-5 hashtags with the brand first) and
-        /// shapes the Depop draft only. The schema and its `depop` fields keep the names they had when
-        /// the layout shaped the Depop draft only.
+        /// Poshmark, and on Vinted, each as far as its form allows. Listora's default (a title line with
+        /// the size and a color emoji, a lead, a styling suggestion, a details list, the condition with
+        /// every flaw, and 3 hashtags) is used on Depop and Poshmark. The schema and its `depop` fields
+        /// keep the names they had when the layout shaped the Depop draft only.
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/DescriptionStyle`.
         public struct DescriptionStyle: Codable, Hashable, Sendable {
             /// The layout in use, written in Depop's terms: the seller's own, which Depop, Poshmark, and
-            /// Vinted listings follow, or Listora's default, which the Depop draft follows.
+            /// Vinted listings follow, or Listora's default, which Depop and Poshmark listings follow.
             ///
             ///
             /// - Remark: Generated from `#/components/schemas/DescriptionStyle/depop`.
@@ -1721,6 +1720,14 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/feesEstimated`.
             public var feesEstimated: Swift.Bool?
+            /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/shipBy`.
+            public var shipBy: Components.Schemas.Timestamp?
+            /// Where the item's order stands, and what the seller can do about it from the item's page:
+            /// pack it, say it shipped, or take either back. Absent as in `Sale.fulfillment`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/fulfillment`.
+            public var fulfillment: Components.Schemas.SaleFulfillment?
             /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/soldAt`.
             public var soldAt: Components.Schemas.Timestamp
             /// - Remark: Generated from `#/components/schemas/ItemSaleSummary/salePrice`.
@@ -1746,6 +1753,8 @@ extension Components {
             ///   - soldOn:
             ///   - saleStatus:
             ///   - feesEstimated: True while any of the sale's fees is an estimate; `netProceeds` and `profit` are estimates then.
+            ///   - shipBy:
+            ///   - fulfillment: Where the item's order stands, and what the seller can do about it from the item's page:
             ///   - soldAt:
             ///   - salePrice:
             ///   - netProceeds: This item's share of the sale's `netProceeds`.
@@ -1756,6 +1765,8 @@ extension Components {
                 soldOn: Components.Schemas.Marketplace? = nil,
                 saleStatus: Components.Schemas.SaleStatus? = nil,
                 feesEstimated: Swift.Bool? = nil,
+                shipBy: Components.Schemas.Timestamp? = nil,
+                fulfillment: Components.Schemas.SaleFulfillment? = nil,
                 soldAt: Components.Schemas.Timestamp,
                 salePrice: Components.Schemas.Money,
                 netProceeds: Components.Schemas.Money? = nil,
@@ -1766,6 +1777,8 @@ extension Components {
                 self.soldOn = soldOn
                 self.saleStatus = saleStatus
                 self.feesEstimated = feesEstimated
+                self.shipBy = shipBy
+                self.fulfillment = fulfillment
                 self.soldAt = soldAt
                 self.salePrice = salePrice
                 self.netProceeds = netProceeds
@@ -1777,6 +1790,8 @@ extension Components {
                 case soldOn
                 case saleStatus
                 case feesEstimated
+                case shipBy
+                case fulfillment
                 case soldAt
                 case salePrice
                 case netProceeds
@@ -1990,21 +2005,32 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/ItemPage/nextCursor`.
             public var nextCursor: Swift.String?
+            /// How many items the request's filters and search leave in all, whatever the page
+            /// (`cursor`, `until`, and `limit` do not change it). Only in an answer asked for with
+            /// `includeTotal`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/ItemPage/total`.
+            public var total: Swift.Int32?
             /// Creates a new `ItemPage`.
             ///
             /// - Parameters:
             ///   - data:
             ///   - nextCursor: Present when there are more results.
+            ///   - total: How many items the request's filters and search leave in all, whatever the page
             public init(
                 data: [Components.Schemas.ItemSummary],
-                nextCursor: Swift.String? = nil
+                nextCursor: Swift.String? = nil,
+                total: Swift.Int32? = nil
             ) {
                 self.data = data
                 self.nextCursor = nextCursor
+                self.total = total
             }
             public enum CodingKeys: String, CodingKey {
                 case data
                 case nextCursor
+                case total
             }
         }
         /// - Remark: Generated from `#/components/schemas/PhotoRole`.
@@ -5546,6 +5572,534 @@ extension Components {
                 case suggested
                 case likely
                 case choices
+            }
+        }
+        /// A `KnownFailedPostFieldKey`, or a field added after this client was built. Clients show a
+        /// field they do not know by its `label` and `value`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostFieldKey`.
+        public struct FailedPostFieldKey: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldKey/value1`.
+            public var value1: Components.Schemas.KnownFailedPostFieldKey?
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldKey/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostFieldKey`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostFieldKey? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// A field of a shop's listing form. `detail` is one of a form's smaller pickers (Depop's body
+        /// fit, length, style), which its `label` names.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostFieldKey`.
+        @frozen public enum KnownFailedPostFieldKey: String, Codable, Hashable, Sendable, CaseIterable {
+            case photos = "photos"
+            case title = "title"
+            case description = "description"
+            case category = "category"
+            case size = "size"
+            case brand = "brand"
+            case condition = "condition"
+            case colors = "colors"
+            case material = "material"
+            case detail = "detail"
+            case originalPrice = "original_price"
+            case price = "price"
+        }
+        /// A `KnownFailedPostFieldState`, or a state added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostFieldState`.
+        public struct FailedPostFieldState: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldState/value1`.
+            public var value1: Components.Schemas.KnownFailedPostFieldState?
+            /// - Remark: Generated from `#/components/schemas/FailedPostFieldState/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostFieldState`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostFieldState? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// What the failed try's record says of the field: `kept` (the shop's form showed it as
+        /// Listora filled it), `refused` (the shop marked it, emptied it, or kept changing it, or
+        /// Listora's own check refused it before anything was sent; `reason` says which), `unknown`
+        /// (nothing is recorded), or `changed` (the seller changed it since, so the next try sends a
+        /// value no try has sent yet). A client shows a state it does not know as `unknown`.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostFieldState`.
+        @frozen public enum KnownFailedPostFieldState: String, Codable, Hashable, Sendable, CaseIterable {
+            case kept = "kept"
+            case refused = "refused"
+            case unknown = "unknown"
+            case changed = "changed"
+        }
+        /// A `KnownFailedPostEditor`, or an editor added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostEditor`.
+        public struct FailedPostEditor: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostEditor/value1`.
+            public var value1: Components.Schemas.KnownFailedPostEditor?
+            /// - Remark: Generated from `#/components/schemas/FailedPostEditor/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostEditor`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostEditor? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// The screen the seller already has that changes the field: `item` (the item's own details,
+        /// which every shop's listing of it follows), `listing` (this listing's own title,
+        /// description, price, and category for its shop), or `photos` (the item's photos). A client
+        /// that has no such screen, or does not know the value, shows the field without a way to
+        /// change it.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostEditor`.
+        @frozen public enum KnownFailedPostEditor: String, Codable, Hashable, Sendable, CaseIterable {
+            case item = "item"
+            case listing = "listing"
+            case photos = "photos"
+        }
+        /// A `KnownFailedPostTryAgain`, or a way added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostTryAgain`.
+        public struct FailedPostTryAgain: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostTryAgain/value1`.
+            public var value1: Components.Schemas.KnownFailedPostTryAgain?
+            /// - Remark: Generated from `#/components/schemas/FailedPostTryAgain/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FailedPostTryAgain`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFailedPostTryAgain? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// How trying again sends the listing: `retry` (`retryOperation` with the failed post's `id`),
+        /// `publish` (`publishListing`, for a listing Listora's own check refused), or `relist`
+        /// (`relistListing`, the same for a put back for sale). A client that does not know the
+        /// value offers no try.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFailedPostTryAgain`.
+        @frozen public enum KnownFailedPostTryAgain: String, Codable, Hashable, Sendable, CaseIterable {
+            case retry = "retry"
+            case publish = "publish"
+            case relist = "relist"
+        }
+        /// - Remark: Generated from `#/components/schemas/FailedPostPhoto`.
+        public struct FailedPostPhoto: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostPhoto/id`.
+            public var id: Components.Schemas.Id
+            /// The listing image the shop gets.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostPhoto/url`.
+            public var url: Swift.String
+            /// Creates a new `FailedPostPhoto`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - url: The listing image the shop gets.
+            public init(
+                id: Components.Schemas.Id,
+                url: Swift.String
+            ) {
+                self.id = id
+                self.url = url
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case url
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FailedPostField`.
+        public struct FailedPostField: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/key`.
+            public var key: Components.Schemas.FailedPostFieldKey
+            /// The field as the shop's form names it ("Category", "Colours").
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/label`.
+            public var label: Swift.String
+            /// What the next try puts in the field, as the form shows it ("Women > Jeans", "$24.00");
+            /// absent when Listora fills nothing there.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/value`.
+            public var value: Swift.String?
+            /// The photos in posting order, the cover first; only on the `photos` field.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/photos`.
+            public var photos: [Components.Schemas.FailedPostPhoto]?
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/state`.
+            public var state: Components.Schemas.FailedPostFieldState
+            /// Why it was refused, in one plain sentence; only with `refused`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/reason`.
+            public var reason: Swift.String?
+            /// Absent when the field cannot be changed now: the next try reads the shop first and
+            /// sends the listing as it was (`FailedPost.note` says so).
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/editor`.
+            public var editor: Components.Schemas.FailedPostEditor?
+            /// Said before the seller changes a field that is the item's own while the item has a
+            /// listing on another shop: what the change means there.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostField/alsoChanges`.
+            public var alsoChanges: Swift.String?
+            /// Creates a new `FailedPostField`.
+            ///
+            /// - Parameters:
+            ///   - key:
+            ///   - label: The field as the shop's form names it ("Category", "Colours").
+            ///   - value: What the next try puts in the field, as the form shows it ("Women > Jeans", "$24.00");
+            ///   - photos: The photos in posting order, the cover first; only on the `photos` field.
+            ///   - state:
+            ///   - reason: Why it was refused, in one plain sentence; only with `refused`.
+            ///   - editor: Absent when the field cannot be changed now: the next try reads the shop first and
+            ///   - alsoChanges: Said before the seller changes a field that is the item's own while the item has a
+            public init(
+                key: Components.Schemas.FailedPostFieldKey,
+                label: Swift.String,
+                value: Swift.String? = nil,
+                photos: [Components.Schemas.FailedPostPhoto]? = nil,
+                state: Components.Schemas.FailedPostFieldState,
+                reason: Swift.String? = nil,
+                editor: Components.Schemas.FailedPostEditor? = nil,
+                alsoChanges: Swift.String? = nil
+            ) {
+                self.key = key
+                self.label = label
+                self.value = value
+                self.photos = photos
+                self.state = state
+                self.reason = reason
+                self.editor = editor
+                self.alsoChanges = alsoChanges
+            }
+            public enum CodingKeys: String, CodingKey {
+                case key
+                case label
+                case value
+                case photos
+                case state
+                case reason
+                case editor
+                case alsoChanges
+            }
+        }
+        /// The item a listing that did not go through is of.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPostItem`.
+        public struct FailedPostItem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/id`.
+            public var id: Components.Schemas.Id
+            /// The code the seller knows the item by.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/sku`.
+            public var sku: Components.Schemas.Sku
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/title`.
+            public var title: Swift.String?
+            /// The item's cover photo, small; absent until a photo is processed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostItem/thumbnailUrl`.
+            public var thumbnailUrl: Swift.String?
+            /// Creates a new `FailedPostItem`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - sku: The code the seller knows the item by.
+            ///   - title:
+            ///   - thumbnailUrl: The item's cover photo, small; absent until a photo is processed.
+            public init(
+                id: Components.Schemas.Id,
+                sku: Components.Schemas.Sku,
+                title: Swift.String? = nil,
+                thumbnailUrl: Swift.String? = nil
+            ) {
+                self.id = id
+                self.sku = sku
+                self.title = title
+                self.thumbnailUrl = thumbnailUrl
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case sku
+                case title
+                case thumbnailUrl
+            }
+        }
+        /// A listing whose newest change, a listing or a put back for sale, failed. `id` is that
+        /// change's operation id; a later try that fails again keeps the id and moves `failedAt`, so
+        /// `id` with `failedAt` tells one failure from the next.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/FailedPost`.
+        public struct FailedPost: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPost/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/FailedPost/listingId`.
+            public var listingId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/FailedPost/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// The shop's own name ("Depop").
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/shopName`.
+            public var shopName: Swift.String
+            /// - Remark: Generated from `#/components/schemas/FailedPost/item`.
+            public var item: Components.Schemas.FailedPostItem
+            /// - Remark: Generated from `#/components/schemas/FailedPost/failedAt`.
+            public var failedAt: Components.Schemas.Timestamp
+            /// What happened, in a few words ("Couldn't list it on Depop").
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/title`.
+            public var title: Swift.String
+            /// The failure's sentence, the one the listing's row shows.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/message`.
+            public var message: Swift.String
+            /// Present when the fields cannot be changed now, saying why and what trying again does.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/note`.
+            public var note: Swift.String?
+            /// Whether a change the seller saves now is what the next try sends. False when an
+            /// earlier try may have reached the shop: the next try then reads the shop first and
+            /// sends the listing as it was.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/canChange`.
+            public var canChange: Swift.Bool
+            /// Absent when it cannot be tried again (its shop is read only).
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPost/tryAgain`.
+            public var tryAgain: Components.Schemas.FailedPostTryAgain?
+            /// - Remark: Generated from `#/components/schemas/FailedPost/fields`.
+            public var fields: [Components.Schemas.FailedPostField]
+            /// Creates a new `FailedPost`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - listingId:
+            ///   - marketplace:
+            ///   - shopName: The shop's own name ("Depop").
+            ///   - item:
+            ///   - failedAt:
+            ///   - title: What happened, in a few words ("Couldn't list it on Depop").
+            ///   - message: The failure's sentence, the one the listing's row shows.
+            ///   - note: Present when the fields cannot be changed now, saying why and what trying again does.
+            ///   - canChange: Whether a change the seller saves now is what the next try sends. False when an
+            ///   - tryAgain: Absent when it cannot be tried again (its shop is read only).
+            ///   - fields:
+            public init(
+                id: Components.Schemas.Id,
+                listingId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                shopName: Swift.String,
+                item: Components.Schemas.FailedPostItem,
+                failedAt: Components.Schemas.Timestamp,
+                title: Swift.String,
+                message: Swift.String,
+                note: Swift.String? = nil,
+                canChange: Swift.Bool,
+                tryAgain: Components.Schemas.FailedPostTryAgain? = nil,
+                fields: [Components.Schemas.FailedPostField]
+            ) {
+                self.id = id
+                self.listingId = listingId
+                self.marketplace = marketplace
+                self.shopName = shopName
+                self.item = item
+                self.failedAt = failedAt
+                self.title = title
+                self.message = message
+                self.note = note
+                self.canChange = canChange
+                self.tryAgain = tryAgain
+                self.fields = fields
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case listingId
+                case marketplace
+                case shopName
+                case item
+                case failedAt
+                case title
+                case message
+                case note
+                case canChange
+                case tryAgain
+                case fields
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/FailedPostPage`.
+        public struct FailedPostPage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FailedPostPage/data`.
+            public var data: [Components.Schemas.FailedPost]
+            /// Present when there are more results.
+            ///
+            /// - Remark: Generated from `#/components/schemas/FailedPostPage/nextCursor`.
+            public var nextCursor: Swift.String?
+            /// Creates a new `FailedPostPage`.
+            ///
+            /// - Parameters:
+            ///   - data:
+            ///   - nextCursor: Present when there are more results.
+            public init(
+                data: [Components.Schemas.FailedPost],
+                nextCursor: Swift.String? = nil
+            ) {
+                self.data = data
+                self.nextCursor = nextCursor
+            }
+            public enum CodingKeys: String, CodingKey {
+                case data
+                case nextCursor
             }
         }
         /// A `KnownOperationKind`, or a kind added after this client was built. Clients describe
@@ -9259,6 +9813,136 @@ extension Components {
                 case decidedAt
             }
         }
+        /// Where the order stands between its sale and its shipping (docs/features/today.md, "Sold
+        /// items"), in Listora's own record. Absent for an order with nothing to pack or ship: a
+        /// canceled or returned one, and one from the sales history that no longer waits.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SaleFulfillment`.
+        public struct SaleFulfillment: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/stage`.
+            public var stage: Components.Schemas.FulfillmentStage
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/statusDisplay`.
+            public var statusDisplay: Components.Schemas.StatusDisplay
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/packedAt`.
+            public var packedAt: Components.Schemas.Timestamp?
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/shippedAt`.
+            public var shippedAt: Components.Schemas.Timestamp?
+            /// `markSalePacked` is allowed. Scanning is never needed for it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canPack`.
+            public var canPack: Swift.Bool
+            /// `markSaleShipped` is allowed, packed or not.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canShip`.
+            public var canShip: Swift.Bool
+            /// `undoSalePacked` is allowed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canUndoPack`.
+            public var canUndoPack: Swift.Bool
+            /// `undoSaleShipped` is allowed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFulfillment/canUndoShip`.
+            public var canUndoShip: Swift.Bool
+            /// Creates a new `SaleFulfillment`.
+            ///
+            /// - Parameters:
+            ///   - stage:
+            ///   - statusDisplay:
+            ///   - packedAt:
+            ///   - shippedAt:
+            ///   - canPack: `markSalePacked` is allowed. Scanning is never needed for it.
+            ///   - canShip: `markSaleShipped` is allowed, packed or not.
+            ///   - canUndoPack: `undoSalePacked` is allowed.
+            ///   - canUndoShip: `undoSaleShipped` is allowed.
+            public init(
+                stage: Components.Schemas.FulfillmentStage,
+                statusDisplay: Components.Schemas.StatusDisplay,
+                packedAt: Components.Schemas.Timestamp? = nil,
+                shippedAt: Components.Schemas.Timestamp? = nil,
+                canPack: Swift.Bool,
+                canShip: Swift.Bool,
+                canUndoPack: Swift.Bool,
+                canUndoShip: Swift.Bool
+            ) {
+                self.stage = stage
+                self.statusDisplay = statusDisplay
+                self.packedAt = packedAt
+                self.shippedAt = shippedAt
+                self.canPack = canPack
+                self.canShip = canShip
+                self.canUndoPack = canUndoPack
+                self.canUndoShip = canUndoShip
+            }
+            public enum CodingKeys: String, CodingKey {
+                case stage
+                case statusDisplay
+                case packedAt
+                case shippedAt
+                case canPack
+                case canShip
+                case canUndoPack
+                case canUndoShip
+            }
+        }
+        /// A `KnownFulfillmentStage`, or one added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/FulfillmentStage`.
+        public struct FulfillmentStage: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/FulfillmentStage/value1`.
+            public var value1: Components.Schemas.KnownFulfillmentStage?
+            /// - Remark: Generated from `#/components/schemas/FulfillmentStage/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `FulfillmentStage`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownFulfillmentStage? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `to_pack`: sold and not packed. `to_ship`: packed and not shipped. `completed`: shipped.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownFulfillmentStage`.
+        @frozen public enum KnownFulfillmentStage: String, Codable, Hashable, Sendable, CaseIterable {
+            case toPack = "to_pack"
+            case toShip = "to_ship"
+            case completed = "completed"
+        }
         /// - Remark: Generated from `#/components/schemas/SaleShipment`.
         public struct SaleShipment: Codable, Hashable, Sendable {
             /// What the seller paid for the label outside the payout, when known.
@@ -9546,10 +10230,19 @@ extension Components {
             public var roiBasisPoints: Swift.Int64?
             /// - Remark: Generated from `#/components/schemas/Sale/detectionSource`.
             public var detectionSource: Components.Schemas.SaleDetectionSource
+            /// The figures the seller corrected (`correctSale`), absent when there is none. On a sale
+            /// Listora read from a marketplace, every other figure is as the marketplace reported it;
+            /// fees she corrected are hers whatever each fee line's `source` says.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Sale/correctedFigures`.
+            public var correctedFigures: [Components.Schemas.SaleFigure]?
             /// - Remark: Generated from `#/components/schemas/Sale/status`.
             public var status: Components.Schemas.SaleStatus
             /// - Remark: Generated from `#/components/schemas/Sale/shipBy`.
             public var shipBy: Components.Schemas.Timestamp?
+            /// - Remark: Generated from `#/components/schemas/Sale/fulfillment`.
+            public var fulfillment: Components.Schemas.SaleFulfillment?
             /// What the seller can do with the sale now, in display order.
             ///
             /// - Remark: Generated from `#/components/schemas/Sale/availableActions`.
@@ -9596,8 +10289,10 @@ extension Components {
             ///   - cost: The total cost of the seller's own items in the sale. Absent when one of them has none,
             ///   - roiBasisPoints: `profit` over `cost` in basis points. Absent without a profit or for a zero cost.
             ///   - detectionSource:
+            ///   - correctedFigures: The figures the seller corrected (`correctSale`), absent when there is none. On a sale
             ///   - status:
             ///   - shipBy:
+            ///   - fulfillment:
             ///   - availableActions: What the seller can do with the sale now, in display order.
             ///   - confirmedAt:
             ///   - shippedAt:
@@ -9624,8 +10319,10 @@ extension Components {
                 cost: Components.Schemas.Money? = nil,
                 roiBasisPoints: Swift.Int64? = nil,
                 detectionSource: Components.Schemas.SaleDetectionSource,
+                correctedFigures: [Components.Schemas.SaleFigure]? = nil,
                 status: Components.Schemas.SaleStatus,
                 shipBy: Components.Schemas.Timestamp? = nil,
+                fulfillment: Components.Schemas.SaleFulfillment? = nil,
                 availableActions: [Components.Schemas.SaleAction],
                 confirmedAt: Components.Schemas.Timestamp? = nil,
                 shippedAt: Components.Schemas.Timestamp? = nil,
@@ -9652,8 +10349,10 @@ extension Components {
                 self.cost = cost
                 self.roiBasisPoints = roiBasisPoints
                 self.detectionSource = detectionSource
+                self.correctedFigures = correctedFigures
                 self.status = status
                 self.shipBy = shipBy
+                self.fulfillment = fulfillment
                 self.availableActions = availableActions
                 self.confirmedAt = confirmedAt
                 self.shippedAt = shippedAt
@@ -9681,8 +10380,10 @@ extension Components {
                 case cost
                 case roiBasisPoints
                 case detectionSource
+                case correctedFigures
                 case status
                 case shipBy
+                case fulfillment
                 case availableActions
                 case confirmedAt
                 case shippedAt
@@ -9693,6 +10394,213 @@ extension Components {
                 case doubleSales
                 case createdAt
                 case updatedAt
+            }
+        }
+        /// A `KnownSaleFigure`, or a figure added after this client was built. Clients ignore figures
+        /// they do not know.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SaleFigure`.
+        public struct SaleFigure: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SaleFigure/value1`.
+            public var value1: Components.Schemas.KnownSaleFigure?
+            /// - Remark: Generated from `#/components/schemas/SaleFigure/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `SaleFigure`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownSaleFigure? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// A figure of a sale the seller can correct (`correctSale`): `sale_price` (what an item sold
+        /// for), `sold_at` (the day), `marketplace` (where it sold), `shipping_charged` (the shipping
+        /// the buyer paid), `fees`, `shipping_cost` (the label cost).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownSaleFigure`.
+        @frozen public enum KnownSaleFigure: String, Codable, Hashable, Sendable, CaseIterable {
+            case salePrice = "sale_price"
+            case soldAt = "sold_at"
+            case marketplace = "marketplace"
+            case shippingCharged = "shipping_charged"
+            case fees = "fees"
+            case shippingCost = "shipping_cost"
+        }
+        /// The figures of a sale to correct (`correctSale`). Each one is optional: a figure left out
+        /// stays as it is.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/SaleFigures`.
+        public struct SaleFigures: Codable, Hashable, Sendable {
+            /// When it sold; never in the future.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/soldAt`.
+            public var soldAt: Components.Schemas.Timestamp?
+            /// Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+            /// `manual`); the sale's items lose the link to their listing on the first marketplace,
+            /// and no listing changes.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/marketplace`.
+            public var marketplace: Components.Schemas.KnownMarketplace?
+            /// What an item of the sale sold for; an item left out keeps its price.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/items`.
+            public var items: [Components.Schemas.SaleItemPrice]?
+            /// What the buyer paid for shipping.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/shippingCharged`.
+            public var shippingCharged: Components.Schemas.Money?
+            /// The sale's fees as one amount, never more than what the buyer paid. They replace the
+            /// sale's fee lines with one line, and a marketplace's fees reported later do not
+            /// replace them.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/fees`.
+            public var fees: Components.Schemas.Money?
+            /// What the label cost outside the payout.
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleFigures/shippingCost`.
+            public var shippingCost: Components.Schemas.Money?
+            /// Creates a new `SaleFigures`.
+            ///
+            /// - Parameters:
+            ///   - soldAt: When it sold; never in the future.
+            ///   - marketplace: Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+            ///   - items: What an item of the sale sold for; an item left out keeps its price.
+            ///   - shippingCharged: What the buyer paid for shipping.
+            ///   - fees: The sale's fees as one amount, never more than what the buyer paid. They replace the
+            ///   - shippingCost: What the label cost outside the payout.
+            public init(
+                soldAt: Components.Schemas.Timestamp? = nil,
+                marketplace: Components.Schemas.KnownMarketplace? = nil,
+                items: [Components.Schemas.SaleItemPrice]? = nil,
+                shippingCharged: Components.Schemas.Money? = nil,
+                fees: Components.Schemas.Money? = nil,
+                shippingCost: Components.Schemas.Money? = nil
+            ) {
+                self.soldAt = soldAt
+                self.marketplace = marketplace
+                self.items = items
+                self.shippingCharged = shippingCharged
+                self.fees = fees
+                self.shippingCost = shippingCost
+            }
+            public enum CodingKeys: String, CodingKey {
+                case soldAt
+                case marketplace
+                case items
+                case shippingCharged
+                case fees
+                case shippingCost
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.soldAt = try container.decodeIfPresent(
+                    Components.Schemas.Timestamp.self,
+                    forKey: .soldAt
+                )
+                self.marketplace = try container.decodeIfPresent(
+                    Components.Schemas.KnownMarketplace.self,
+                    forKey: .marketplace
+                )
+                self.items = try container.decodeIfPresent(
+                    [Components.Schemas.SaleItemPrice].self,
+                    forKey: .items
+                )
+                self.shippingCharged = try container.decodeIfPresent(
+                    Components.Schemas.Money.self,
+                    forKey: .shippingCharged
+                )
+                self.fees = try container.decodeIfPresent(
+                    Components.Schemas.Money.self,
+                    forKey: .fees
+                )
+                self.shippingCost = try container.decodeIfPresent(
+                    Components.Schemas.Money.self,
+                    forKey: .shippingCost
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "soldAt",
+                    "marketplace",
+                    "items",
+                    "shippingCharged",
+                    "fees",
+                    "shippingCost"
+                ])
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/SaleItemPrice`.
+        public struct SaleItemPrice: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/SaleItemPrice/itemId`.
+            public var itemId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/SaleItemPrice/salePrice`.
+            public var salePrice: Components.Schemas.Money
+            /// Creates a new `SaleItemPrice`.
+            ///
+            /// - Parameters:
+            ///   - itemId:
+            ///   - salePrice:
+            public init(
+                itemId: Components.Schemas.Id,
+                salePrice: Components.Schemas.Money
+            ) {
+                self.itemId = itemId
+                self.salePrice = salePrice
+            }
+            public enum CodingKeys: String, CodingKey {
+                case itemId
+                case salePrice
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.itemId = try container.decode(
+                    Components.Schemas.Id.self,
+                    forKey: .itemId
+                )
+                self.salePrice = try container.decode(
+                    Components.Schemas.Money.self,
+                    forKey: .salePrice
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "itemId",
+                    "salePrice"
+                ])
             }
         }
         /// - Remark: Generated from `#/components/schemas/SalePage`.
@@ -13070,26 +13978,347 @@ extension Components {
             public var cards: [Components.Schemas.TodayCard]
             /// - Remark: Generated from `#/components/schemas/Today/money`.
             public var money: Components.Schemas.TodayMoney
+            /// The sold orders by where they stand. A client that shows them leaves out the `ship`
+            /// cards, which say the same one item at a time.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Today/orders`.
+            public var orders: Components.Schemas.TodayOrders?
+            /// Listings still for sale after their item sold that Listora could not end by itself. A
+            /// client that shows them leaves out the `delist` cards. They hold up no order, and stay
+            /// after it shipped until they are settled.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Today/issues`.
+            public var issues: [Components.Schemas.TodayIssue]?
             /// Creates a new `Today`.
             ///
             /// - Parameters:
             ///   - generatedAt:
             ///   - cards: Most urgent first. Empty when the seller is all caught up.
             ///   - money:
+            ///   - orders: The sold orders by where they stand. A client that shows them leaves out the `ship`
+            ///   - issues: Listings still for sale after their item sold that Listora could not end by itself. A
             public init(
                 generatedAt: Components.Schemas.Timestamp,
                 cards: [Components.Schemas.TodayCard],
-                money: Components.Schemas.TodayMoney
+                money: Components.Schemas.TodayMoney,
+                orders: Components.Schemas.TodayOrders? = nil,
+                issues: [Components.Schemas.TodayIssue]? = nil
             ) {
                 self.generatedAt = generatedAt
                 self.cards = cards
                 self.money = money
+                self.orders = orders
+                self.issues = issues
             }
             public enum CodingKeys: String, CodingKey {
                 case generatedAt
                 case cards
                 case money
+                case orders
+                case issues
             }
+        }
+        /// Every order to pack and to ship, soonest ship-by date first and then the one sold longest
+        /// ago, and the ones shipped within the last day, newest first (Sales keeps the rest).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayOrders`.
+        public struct TodayOrders: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayOrders/toPack`.
+            public var toPack: [Components.Schemas.TodayOrder]
+            /// - Remark: Generated from `#/components/schemas/TodayOrders/toShip`.
+            public var toShip: [Components.Schemas.TodayOrder]
+            /// - Remark: Generated from `#/components/schemas/TodayOrders/completed`.
+            public var completed: [Components.Schemas.TodayOrder]
+            /// Creates a new `TodayOrders`.
+            ///
+            /// - Parameters:
+            ///   - toPack:
+            ///   - toShip:
+            ///   - completed:
+            public init(
+                toPack: [Components.Schemas.TodayOrder],
+                toShip: [Components.Schemas.TodayOrder],
+                completed: [Components.Schemas.TodayOrder]
+            ) {
+                self.toPack = toPack
+                self.toShip = toShip
+                self.completed = completed
+            }
+            public enum CodingKeys: String, CodingKey {
+                case toPack
+                case toShip
+                case completed
+            }
+        }
+        /// One sold order, with only what packing it needs.
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayOrder`.
+        public struct TodayOrder: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/saleId`.
+            public var saleId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/soldAt`.
+            public var soldAt: Components.Schemas.Timestamp
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/shipBy`.
+            public var shipBy: Components.Schemas.Timestamp?
+            /// What the order's items sold for, together.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/salePrice`.
+            public var salePrice: Components.Schemas.Money
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/items`.
+            public var items: [Components.Schemas.TodayOrderItem]
+            /// - Remark: Generated from `#/components/schemas/TodayOrder/fulfillment`.
+            public var fulfillment: Components.Schemas.SaleFulfillment
+            /// Creates a new `TodayOrder`.
+            ///
+            /// - Parameters:
+            ///   - saleId:
+            ///   - marketplace:
+            ///   - soldAt:
+            ///   - shipBy:
+            ///   - salePrice: What the order's items sold for, together.
+            ///   - items:
+            ///   - fulfillment:
+            public init(
+                saleId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                soldAt: Components.Schemas.Timestamp,
+                shipBy: Components.Schemas.Timestamp? = nil,
+                salePrice: Components.Schemas.Money,
+                items: [Components.Schemas.TodayOrderItem],
+                fulfillment: Components.Schemas.SaleFulfillment
+            ) {
+                self.saleId = saleId
+                self.marketplace = marketplace
+                self.soldAt = soldAt
+                self.shipBy = shipBy
+                self.salePrice = salePrice
+                self.items = items
+                self.fulfillment = fulfillment
+            }
+            public enum CodingKeys: String, CodingKey {
+                case saleId
+                case marketplace
+                case soldAt
+                case shipBy
+                case salePrice
+                case items
+                case fulfillment
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/TodayOrderItem`.
+        public struct TodayOrderItem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/id`.
+            public var id: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/sku`.
+            public var sku: Components.Schemas.Sku
+            /// The code the seller sees, when the item has one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/clientCode`.
+            public var clientCode: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/title`.
+            public var title: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/sizeLabel`.
+            public var sizeLabel: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/thumbnailUrl`.
+            public var thumbnailUrl: Swift.String?
+            /// - Remark: Generated from `#/components/schemas/TodayOrderItem/location`.
+            public var location: Components.Schemas.TodayLocation?
+            /// Creates a new `TodayOrderItem`.
+            ///
+            /// - Parameters:
+            ///   - id:
+            ///   - sku:
+            ///   - clientCode: The code the seller sees, when the item has one.
+            ///   - title:
+            ///   - sizeLabel:
+            ///   - thumbnailUrl:
+            ///   - location:
+            public init(
+                id: Components.Schemas.Id,
+                sku: Components.Schemas.Sku,
+                clientCode: Swift.String? = nil,
+                title: Swift.String? = nil,
+                sizeLabel: Swift.String? = nil,
+                thumbnailUrl: Swift.String? = nil,
+                location: Components.Schemas.TodayLocation? = nil
+            ) {
+                self.id = id
+                self.sku = sku
+                self.clientCode = clientCode
+                self.title = title
+                self.sizeLabel = sizeLabel
+                self.thumbnailUrl = thumbnailUrl
+                self.location = location
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case sku
+                case clientCode
+                case title
+                case sizeLabel
+                case thumbnailUrl
+                case location
+            }
+        }
+        /// One listing still for sale after its item sold. `title` and `detail` are the server's words.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayIssue`.
+        public struct TodayIssue: Codable, Hashable, Sendable {
+            /// Stable while the issue lasts.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/id`.
+            public var id: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/item`.
+            public var item: Components.Schemas.TodayItem
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/saleId`.
+            public var saleId: Components.Schemas.Id?
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/soldOn`.
+            public var soldOn: Components.Schemas.Marketplace?
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/listingId`.
+            public var listingId: Components.Schemas.Id
+            /// The shop it is still for sale on.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/title`.
+            public var title: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/detail`.
+            public var detail: Swift.String
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/statusDisplay`.
+            public var statusDisplay: Components.Schemas.StatusDisplay
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/action`.
+            public var action: Components.Schemas.TodayIssueAction
+            /// What `retry` tries again (`retryOperation`).
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/operationId`.
+            public var operationId: Components.Schemas.Id?
+            /// The task `open_task` opens.
+            ///
+            /// - Remark: Generated from `#/components/schemas/TodayIssue/taskId`.
+            public var taskId: Components.Schemas.Id?
+            /// Creates a new `TodayIssue`.
+            ///
+            /// - Parameters:
+            ///   - id: Stable while the issue lasts.
+            ///   - item:
+            ///   - saleId:
+            ///   - soldOn:
+            ///   - listingId:
+            ///   - marketplace: The shop it is still for sale on.
+            ///   - title:
+            ///   - detail:
+            ///   - statusDisplay:
+            ///   - action:
+            ///   - operationId: What `retry` tries again (`retryOperation`).
+            ///   - taskId: The task `open_task` opens.
+            public init(
+                id: Swift.String,
+                item: Components.Schemas.TodayItem,
+                saleId: Components.Schemas.Id? = nil,
+                soldOn: Components.Schemas.Marketplace? = nil,
+                listingId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                title: Swift.String,
+                detail: Swift.String,
+                statusDisplay: Components.Schemas.StatusDisplay,
+                action: Components.Schemas.TodayIssueAction,
+                operationId: Components.Schemas.Id? = nil,
+                taskId: Components.Schemas.Id? = nil
+            ) {
+                self.id = id
+                self.item = item
+                self.saleId = saleId
+                self.soldOn = soldOn
+                self.listingId = listingId
+                self.marketplace = marketplace
+                self.title = title
+                self.detail = detail
+                self.statusDisplay = statusDisplay
+                self.action = action
+                self.operationId = operationId
+                self.taskId = taskId
+            }
+            public enum CodingKeys: String, CodingKey {
+                case id
+                case item
+                case saleId
+                case soldOn
+                case listingId
+                case marketplace
+                case title
+                case detail
+                case statusDisplay
+                case action
+                case operationId
+                case taskId
+            }
+        }
+        /// A `KnownTodayIssueAction`, or one added after this client was built, for which a client opens
+        /// the item.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/TodayIssueAction`.
+        public struct TodayIssueAction: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/TodayIssueAction/value1`.
+            public var value1: Components.Schemas.KnownTodayIssueAction?
+            /// - Remark: Generated from `#/components/schemas/TodayIssueAction/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `TodayIssueAction`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownTodayIssueAction? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `retry`: `retryOperation` with `operationId`. `open_task`: the task `taskId`, which has the
+        /// steps or the question. `open_item`: the item's screen.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownTodayIssueAction`.
+        @frozen public enum KnownTodayIssueAction: String, Codable, Hashable, Sendable, CaseIterable {
+            case retry = "retry"
+            case openTask = "open_task"
+            case openItem = "open_item"
         }
         /// The morning summary notification: once a day at `time` in `timeZone`, a push that sums up
         /// the Today screen (nothing is sent on a day with nothing to do). Until the app saves a time
@@ -14071,6 +15300,118 @@ extension Components {
                 ])
             }
         }
+        /// The label size item stickers are made in, in the app and on the website.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StickerSettings`.
+        public struct StickerSettings: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StickerSettings/format`.
+            public var format: Components.Schemas.StickerFormat
+            /// Whether the seller chose it. False until then: `format` is the size a sticker is made in
+            /// meanwhile.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/StickerSettings/chosen`.
+            public var chosen: Swift.Bool
+            /// Creates a new `StickerSettings`.
+            ///
+            /// - Parameters:
+            ///   - format:
+            ///   - chosen: Whether the seller chose it. False until then: `format` is the size a sticker is made in
+            public init(
+                format: Components.Schemas.StickerFormat,
+                chosen: Swift.Bool
+            ) {
+                self.format = format
+                self.chosen = chosen
+            }
+            public enum CodingKeys: String, CodingKey {
+                case format
+                case chosen
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/StickerSettingsReplace`.
+        public struct StickerSettingsReplace: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StickerSettingsReplace/format`.
+            public var format: Components.Schemas.KnownStickerFormat
+            /// Creates a new `StickerSettingsReplace`.
+            ///
+            /// - Parameters:
+            ///   - format:
+            public init(format: Components.Schemas.KnownStickerFormat) {
+                self.format = format
+            }
+            public enum CodingKeys: String, CodingKey {
+                case format
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.format = try container.decode(
+                    Components.Schemas.KnownStickerFormat.self,
+                    forKey: .format
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "format"
+                ])
+            }
+        }
+        /// A `KnownStickerFormat`, or one added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/StickerFormat`.
+        public struct StickerFormat: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/StickerFormat/value1`.
+            public var value1: Components.Schemas.KnownStickerFormat?
+            /// - Remark: Generated from `#/components/schemas/StickerFormat/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `StickerFormat`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownStickerFormat? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// A label roll of 2.25 x 1.25 in, a label roll of 2.125 x 1 in, or a letter sheet of 30.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownStickerFormat`.
+        @frozen public enum KnownStickerFormat: String, Codable, Hashable, Sendable, CaseIterable {
+            case roll225x125 = "roll225x125"
+            case roll2125x1 = "roll2125x1"
+            case sheet30 = "sheet30"
+        }
         /// A `KnownLabelCarrier`, or one added after this client was built.
         ///
         /// - Remark: Generated from `#/components/schemas/LabelCarrier`.
@@ -14299,8 +15640,11 @@ extension Components {
             }
         }
         /// How Listora knew the label was this order's: `sticker` (the label and the item's sticker
-        /// both match), `label` (the label's tracking number matches), or `photo` (a label Listora
-        /// didn't know, which the seller checked against the item's photo).
+        /// both match), `label` (the label's tracking number matches), `photo` (a label Listora
+        /// didn't know, which the seller checked against the item's photo), or `pull` (the label's
+        /// tracking number matches and every item of the order had been pulled from the shelf for it;
+        /// only for a client that packs with `usePulls`), or `hand` (the seller marked it packed with
+        /// one tap, `markSalePacked`: nothing was scanned).
         ///
         ///
         /// - Remark: Generated from `#/components/schemas/KnownPackMatch`.
@@ -14308,6 +15652,8 @@ extension Components {
             case sticker = "sticker"
             case label = "label"
             case photo = "photo"
+            case pull = "pull"
+            case hand = "hand"
         }
         /// Where the item is kept, for example shelf `B-12`.
         ///
@@ -14364,6 +15710,12 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PackItem/photoUrl`.
             public var photoUrl: Swift.String?
+            /// When the item was pulled from the shelf for this order (`pullItem`). Absent while it is
+            /// still on the shelf.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackItem/pulledAt`.
+            public var pulledAt: Components.Schemas.Timestamp?
             /// Creates a new `PackItem`.
             ///
             /// - Parameters:
@@ -14376,6 +15728,7 @@ extension Components {
             ///   - location:
             ///   - thumbnailUrl: The item's cover photo, small; absent until a photo is processed.
             ///   - photoUrl: The item's cover photo, large, for the photo check.
+            ///   - pulledAt: When the item was pulled from the shelf for this order (`pullItem`). Absent while it is
             public init(
                 itemId: Components.Schemas.Id,
                 sku: Components.Schemas.Sku,
@@ -14385,7 +15738,8 @@ extension Components {
                 sizeLabel: Swift.String? = nil,
                 location: Components.Schemas.PackLocation? = nil,
                 thumbnailUrl: Swift.String? = nil,
-                photoUrl: Swift.String? = nil
+                photoUrl: Swift.String? = nil,
+                pulledAt: Components.Schemas.Timestamp? = nil
             ) {
                 self.itemId = itemId
                 self.sku = sku
@@ -14396,6 +15750,7 @@ extension Components {
                 self.location = location
                 self.thumbnailUrl = thumbnailUrl
                 self.photoUrl = photoUrl
+                self.pulledAt = pulledAt
             }
             public enum CodingKeys: String, CodingKey {
                 case itemId
@@ -14407,6 +15762,55 @@ extension Components {
                 case location
                 case thumbnailUrl
                 case photoUrl
+                case pulledAt
+            }
+        }
+        /// How far the order is pulled from the shelves: an order whose items are all pulled is ready
+        /// to pack, and a client that says so packs it with its label alone
+        /// (`PackOrderPack.usePulls`). `label` is the server's words; clients show it as given.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PackPulls`.
+        public struct PackPulls: Codable, Hashable, Sendable {
+            /// How many of the order's items are pulled.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackPulls/pulled`.
+            public var pulled: Swift.Int32
+            /// How many items the order has.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackPulls/total`.
+            public var total: Swift.Int32
+            /// Every item is pulled.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackPulls/ready`.
+            public var ready: Swift.Bool
+            /// `Ready to pack`, or `1 of 3 pulled`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackPulls/label`.
+            public var label: Swift.String
+            /// Creates a new `PackPulls`.
+            ///
+            /// - Parameters:
+            ///   - pulled: How many of the order's items are pulled.
+            ///   - total: How many items the order has.
+            ///   - ready: Every item is pulled.
+            ///   - label: `Ready to pack`, or `1 of 3 pulled`.
+            public init(
+                pulled: Swift.Int32,
+                total: Swift.Int32,
+                ready: Swift.Bool,
+                label: Swift.String
+            ) {
+                self.pulled = pulled
+                self.total = total
+                self.ready = ready
+                self.label = label
+            }
+            public enum CodingKeys: String, CodingKey {
+                case pulled
+                case total
+                case ready
+                case label
             }
         }
         /// The order's shipping label.
@@ -14539,7 +15943,7 @@ extension Components {
         public struct PackRecord: Codable, Hashable, Sendable {
             /// - Remark: Generated from `#/components/schemas/PackRecord/packedAt`.
             public var packedAt: Components.Schemas.Timestamp
-            /// The label that went on the package.
+            /// The label that went on the package; empty for one packed by `hand`.
             ///
             /// - Remark: Generated from `#/components/schemas/PackRecord/trackingNumber`.
             public var trackingNumber: Swift.String
@@ -14563,7 +15967,7 @@ extension Components {
             ///
             /// - Parameters:
             ///   - packedAt:
-            ///   - trackingNumber: The label that went on the package.
+            ///   - trackingNumber: The label that went on the package; empty for one packed by `hand`.
             ///   - matchedBy:
             ///   - stickerSku:
             ///   - labelMismatch: The marketplace now shows another label for this order than the one packed (read after
@@ -14643,6 +16047,12 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PackOrder/shippingNote`.
             public var shippingNote: Swift.String?
+            /// Absent while none of the order's items is pulled. Then `packStatus` says `Not packed`,
+            /// as it did before pulls; once an item is pulled it says the same words as `pulls.label`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackOrder/pulls`.
+            public var pulls: Components.Schemas.PackPulls?
             /// - Remark: Generated from `#/components/schemas/PackOrder/pack`.
             public var pack: Components.Schemas.PackRecord?
             /// - Remark: Generated from `#/components/schemas/PackOrder/packStatus`.
@@ -14662,6 +16072,7 @@ extension Components {
             ///   - labelStatus:
             ///   - labelPageUrl: The order's own page on the marketplace, where the seller prints its label there when
             ///   - shippingNote: The server's words on how the marketplace has the order shipped, for information: Vinted's
+            ///   - pulls: Absent while none of the order's items is pulled. Then `packStatus` says `Not packed`,
             ///   - pack:
             ///   - packStatus:
             public init(
@@ -14677,6 +16088,7 @@ extension Components {
                 labelStatus: Components.Schemas.StatusDisplay,
                 labelPageUrl: Swift.String? = nil,
                 shippingNote: Swift.String? = nil,
+                pulls: Components.Schemas.PackPulls? = nil,
                 pack: Components.Schemas.PackRecord? = nil,
                 packStatus: Components.Schemas.StatusDisplay
             ) {
@@ -14692,6 +16104,7 @@ extension Components {
                 self.labelStatus = labelStatus
                 self.labelPageUrl = labelPageUrl
                 self.shippingNote = shippingNote
+                self.pulls = pulls
                 self.pack = pack
                 self.packStatus = packStatus
             }
@@ -14708,6 +16121,7 @@ extension Components {
                 case labelStatus
                 case labelPageUrl
                 case shippingNote
+                case pulls
                 case pack
                 case packStatus
             }
@@ -14928,25 +16342,37 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/PackOrderPack/photoCheck`.
             public var photoCheck: Swift.Bool?
+            /// The client packs an order whose items were all pulled from the shelf with its label
+            /// alone: the package is then recorded as matched by the pull (`matchedBy` `pull`). The
+            /// label is checked exactly as without it: another order's, or one already on a package,
+            /// is refused. Left out, the order is packed as before pulls existed.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PackOrderPack/usePulls`.
+            public var usePulls: Swift.Bool?
             /// Creates a new `PackOrderPack`.
             ///
             /// - Parameters:
             ///   - label: What the camera read from the shipping label, or the number the seller typed.
             ///   - sticker: What the camera read from the item's sticker.
             ///   - photoCheck: The seller compared the item with the order's photo and says this label, which Listora
+            ///   - usePulls: The client packs an order whose items were all pulled from the shelf with its label
             public init(
                 label: Swift.String,
                 sticker: Swift.String? = nil,
-                photoCheck: Swift.Bool? = nil
+                photoCheck: Swift.Bool? = nil,
+                usePulls: Swift.Bool? = nil
             ) {
                 self.label = label
                 self.sticker = sticker
                 self.photoCheck = photoCheck
+                self.usePulls = usePulls
             }
             public enum CodingKeys: String, CodingKey {
                 case label
                 case sticker
                 case photoCheck
+                case usePulls
             }
             public init(from decoder: any Swift.Decoder) throws {
                 let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -14962,10 +16388,15 @@ extension Components {
                     Swift.Bool.self,
                     forKey: .photoCheck
                 )
+                self.usePulls = try container.decodeIfPresent(
+                    Swift.Bool.self,
+                    forKey: .usePulls
+                )
                 try decoder.ensureNoAdditionalProperties(knownKeys: [
                     "label",
                     "sticker",
-                    "photoCheck"
+                    "photoCheck",
+                    "usePulls"
                 ])
             }
         }
@@ -14994,6 +16425,382 @@ extension Components {
                 try decoder.ensureNoAdditionalProperties(knownKeys: [
                     "uploadFileId"
                 ])
+            }
+        }
+        /// A `KnownPullScanVerdict`, or one added after this client was built.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PullScanVerdict`.
+        public struct PullScanVerdict: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PullScanVerdict/value1`.
+            public var value1: Components.Schemas.KnownPullScanVerdict?
+            /// - Remark: Generated from `#/components/schemas/PullScanVerdict/value2`.
+            public var value2: Swift.String?
+            /// Creates a new `PullScanVerdict`.
+            ///
+            /// - Parameters:
+            ///   - value1:
+            ///   - value2:
+            public init(
+                value1: Components.Schemas.KnownPullScanVerdict? = nil,
+                value2: Swift.String? = nil
+            ) {
+                self.value1 = value1
+                self.value2 = value2
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                var errors: [any Swift.Error] = []
+                do {
+                    self.value1 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                do {
+                    self.value2 = try decoder.decodeFromSingleValueContainer()
+                } catch {
+                    errors.append(error)
+                }
+                try Swift.DecodingError.verifyAtLeastOneSchemaIsNotNil(
+                    [
+                        self.value1,
+                        self.value2
+                    ],
+                    type: Self.self,
+                    codingPath: decoder.codingPath,
+                    errors: errors
+                )
+            }
+            public func encode(to encoder: any Swift.Encoder) throws {
+                try encoder.encodeFirstNonNilValueToSingleValueContainer([
+                    self.value1,
+                    self.value2
+                ])
+            }
+        }
+        /// `pulled`: the item sold and waits to ship, and this scan recorded it as off the shelf for
+        /// its order. `to_pull`: it sold and waits to ship and is still on the shelf (`checkPull`
+        /// only). `already_pulled`: it was pulled before. `put_back`: its pull was undone
+        /// (`putBackItem`). `packed`: its order is packed already. `not_sold`: it has not sold.
+        /// `shipped`: it shipped already. `canceled`: its sale was canceled, refunded, or returned.
+        /// `not_waiting`: it sold, and Listora has no order of it that waits to ship. `bin_sticker`: a
+        /// bin's sticker, not an item's. `unknown_code`: no item has this code. `off`: Pack check is
+        /// off. Only `pulled` and `put_back` changed anything. A verdict this client doesn't know:
+        /// show `headline` and `detail`, and offer nothing.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/KnownPullScanVerdict`.
+        @frozen public enum KnownPullScanVerdict: String, Codable, Hashable, Sendable, CaseIterable {
+            case pulled = "pulled"
+            case toPull = "to_pull"
+            case alreadyPulled = "already_pulled"
+            case putBack = "put_back"
+            case packed = "packed"
+            case notSold = "not_sold"
+            case shipped = "shipped"
+            case canceled = "canceled"
+            case notWaiting = "not_waiting"
+            case binSticker = "bin_sticker"
+            case unknownCode = "unknown_code"
+            case off = "off"
+        }
+        /// What a scan at the shelf means, in the server's words: `headline` is the large plain line
+        /// (`Sold on Depop on Dec 15. Ready to pack.`, `This one has not sold. Leave it on the
+        /// shelf.`), `tone` its color (`success` for an item to take, `failed` for one to leave).
+        /// Only `canPutBack` lets the app offer "Put it back" (`putBackItem`), and only `canPull` lets
+        /// it offer to pull the item (`pullItem`).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PullScan`.
+        public struct PullScan: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PullScan/verdict`.
+            public var verdict: Components.Schemas.PullScanVerdict
+            /// - Remark: Generated from `#/components/schemas/PullScan/tone`.
+            public var tone: Components.Schemas.StatusTone
+            /// - Remark: Generated from `#/components/schemas/PullScan/headline`.
+            public var headline: Swift.String
+            /// The smaller line under the headline, when there is more to say.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullScan/detail`.
+            public var detail: Swift.String?
+            /// The item the code names, when it names one.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullScan/item`.
+            public var item: Components.Schemas.PackItem?
+            /// The order the item is in, while that order still waits to ship.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullScan/order`.
+            public var order: Components.Schemas.PackOrder?
+            /// - Remark: Generated from `#/components/schemas/PullScan/canPull`.
+            public var canPull: Swift.Bool
+            /// - Remark: Generated from `#/components/schemas/PullScan/canPutBack`.
+            public var canPutBack: Swift.Bool
+            /// Creates a new `PullScan`.
+            ///
+            /// - Parameters:
+            ///   - verdict:
+            ///   - tone:
+            ///   - headline:
+            ///   - detail: The smaller line under the headline, when there is more to say.
+            ///   - item: The item the code names, when it names one.
+            ///   - order: The order the item is in, while that order still waits to ship.
+            ///   - canPull:
+            ///   - canPutBack:
+            public init(
+                verdict: Components.Schemas.PullScanVerdict,
+                tone: Components.Schemas.StatusTone,
+                headline: Swift.String,
+                detail: Swift.String? = nil,
+                item: Components.Schemas.PackItem? = nil,
+                order: Components.Schemas.PackOrder? = nil,
+                canPull: Swift.Bool,
+                canPutBack: Swift.Bool
+            ) {
+                self.verdict = verdict
+                self.tone = tone
+                self.headline = headline
+                self.detail = detail
+                self.item = item
+                self.order = order
+                self.canPull = canPull
+                self.canPutBack = canPutBack
+            }
+            public enum CodingKeys: String, CodingKey {
+                case verdict
+                case tone
+                case headline
+                case detail
+                case item
+                case order
+                case canPull
+                case canPutBack
+            }
+        }
+        /// - Remark: Generated from `#/components/schemas/PullItemScan`.
+        public struct PullItemScan: Codable, Hashable, Sendable {
+            /// What the camera read from the item's sticker, or the code the seller typed.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullItemScan/code`.
+            public var code: Swift.String
+            /// Creates a new `PullItemScan`.
+            ///
+            /// - Parameters:
+            ///   - code: What the camera read from the item's sticker, or the code the seller typed.
+            public init(code: Swift.String) {
+                self.code = code
+            }
+            public enum CodingKeys: String, CodingKey {
+                case code
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.code = try container.decode(
+                    Swift.String.self,
+                    forKey: .code
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "code"
+                ])
+            }
+        }
+        /// One sold item of an order that waits to be packed, and the order it is for: still on the
+        /// shelf in a bin's `items`, off it in `PullList.pulledItems` (`item.pulledAt` says when).
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PullItem`.
+        public struct PullItem: Codable, Hashable, Sendable {
+            /// - Remark: Generated from `#/components/schemas/PullItem/item`.
+            public var item: Components.Schemas.PackItem
+            /// - Remark: Generated from `#/components/schemas/PullItem/saleId`.
+            public var saleId: Components.Schemas.Id
+            /// - Remark: Generated from `#/components/schemas/PullItem/marketplace`.
+            public var marketplace: Components.Schemas.Marketplace
+            /// - Remark: Generated from `#/components/schemas/PullItem/soldAt`.
+            public var soldAt: Components.Schemas.Timestamp
+            /// The server's words, `Sold on Depop on Dec 15`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullItem/sold`.
+            public var sold: Swift.String
+            /// How many items its order has.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullItem/orderItems`.
+            public var orderItems: Swift.Int32
+            /// How many of them are pulled already.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullItem/orderPulled`.
+            public var orderPulled: Swift.Int32
+            /// Creates a new `PullItem`.
+            ///
+            /// - Parameters:
+            ///   - item:
+            ///   - saleId:
+            ///   - marketplace:
+            ///   - soldAt:
+            ///   - sold: The server's words, `Sold on Depop on Dec 15`.
+            ///   - orderItems: How many items its order has.
+            ///   - orderPulled: How many of them are pulled already.
+            public init(
+                item: Components.Schemas.PackItem,
+                saleId: Components.Schemas.Id,
+                marketplace: Components.Schemas.Marketplace,
+                soldAt: Components.Schemas.Timestamp,
+                sold: Swift.String,
+                orderItems: Swift.Int32,
+                orderPulled: Swift.Int32
+            ) {
+                self.item = item
+                self.saleId = saleId
+                self.marketplace = marketplace
+                self.soldAt = soldAt
+                self.sold = sold
+                self.orderItems = orderItems
+                self.orderPulled = orderPulled
+            }
+            public enum CodingKeys: String, CodingKey {
+                case item
+                case saleId
+                case marketplace
+                case soldAt
+                case sold
+                case orderItems
+                case orderPulled
+            }
+        }
+        /// One storage bin's items to pull, or the items in no bin.
+        ///
+        /// - Remark: Generated from `#/components/schemas/PullBin`.
+        public struct PullBin: Codable, Hashable, Sendable {
+            /// The bin's code, `B-12`. Absent for the items in no bin.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullBin/code`.
+            public var code: Swift.String?
+            /// Where the bin is, `Garage shelf 3`, when the seller said.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullBin/label`.
+            public var label: Swift.String?
+            /// The server's words, `Bin B-12` or `Not in a bin`.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullBin/title`.
+            public var title: Swift.String
+            /// By the code on their sticker.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullBin/items`.
+            public var items: [Components.Schemas.PullItem]
+            /// Creates a new `PullBin`.
+            ///
+            /// - Parameters:
+            ///   - code: The bin's code, `B-12`. Absent for the items in no bin.
+            ///   - label: Where the bin is, `Garage shelf 3`, when the seller said.
+            ///   - title: The server's words, `Bin B-12` or `Not in a bin`.
+            ///   - items: By the code on their sticker.
+            public init(
+                code: Swift.String? = nil,
+                label: Swift.String? = nil,
+                title: Swift.String,
+                items: [Components.Schemas.PullItem]
+            ) {
+                self.code = code
+                self.label = label
+                self.title = title
+                self.items = items
+            }
+            public enum CodingKeys: String, CodingKey {
+                case code
+                case label
+                case title
+                case items
+            }
+        }
+        /// The To pull list: the sold items still on the shelf, by bin in walking order, with the
+        /// counts that go down as the seller scans, and the items already pulled, each of which can
+        /// be put back. `summary` and `pulledSummary` are the server's words; clients show them as
+        /// given.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/PullList`.
+        public struct PullList: Codable, Hashable, Sendable {
+            /// Whether Pack check is on. While it is off the list is empty.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/enabled`.
+            public var enabled: Swift.Bool
+            /// The bins by their code as people read it (`B-2` before `B-12`), then the items in no bin.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/bins`.
+            public var bins: [Components.Schemas.PullBin]
+            /// How many items are still on the shelf.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/toPull`.
+            public var toPull: Swift.Int32
+            /// How many items are pulled for orders that are not packed yet.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/pulled`.
+            public var pulled: Swift.Int32
+            /// How many orders wait with every item pulled.
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/readyOrders`.
+            public var readyOrders: Swift.Int32
+            /// `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
+            /// while Pack check is off, how to turn it on.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/summary`.
+            public var summary: Swift.String
+            /// The items pulled for orders that are not packed yet, the one pulled last first: what
+            /// is off the shelf. Each can be put back (`putBackItem`). Empty while nothing is pulled,
+            /// and while Pack check is off.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/pulledItems`.
+            public var pulledItems: [Components.Schemas.PullItem]
+            /// The line over `pulledItems`: `2 items are off the shelf for their orders. Put one back
+            /// if it should stay on the shelf.`, or `Nothing is pulled yet.`
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/PullList/pulledSummary`.
+            public var pulledSummary: Swift.String
+            /// - Remark: Generated from `#/components/schemas/PullList/generatedAt`.
+            public var generatedAt: Components.Schemas.Timestamp
+            /// Creates a new `PullList`.
+            ///
+            /// - Parameters:
+            ///   - enabled: Whether Pack check is on. While it is off the list is empty.
+            ///   - bins: The bins by their code as people read it (`B-2` before `B-12`), then the items in no bin.
+            ///   - toPull: How many items are still on the shelf.
+            ///   - pulled: How many items are pulled for orders that are not packed yet.
+            ///   - readyOrders: How many orders wait with every item pulled.
+            ///   - summary: `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
+            ///   - pulledItems: The items pulled for orders that are not packed yet, the one pulled last first: what
+            ///   - pulledSummary: The line over `pulledItems`: `2 items are off the shelf for their orders. Put one back
+            ///   - generatedAt:
+            public init(
+                enabled: Swift.Bool,
+                bins: [Components.Schemas.PullBin],
+                toPull: Swift.Int32,
+                pulled: Swift.Int32,
+                readyOrders: Swift.Int32,
+                summary: Swift.String,
+                pulledItems: [Components.Schemas.PullItem],
+                pulledSummary: Swift.String,
+                generatedAt: Components.Schemas.Timestamp
+            ) {
+                self.enabled = enabled
+                self.bins = bins
+                self.toPull = toPull
+                self.pulled = pulled
+                self.readyOrders = readyOrders
+                self.summary = summary
+                self.pulledItems = pulledItems
+                self.pulledSummary = pulledSummary
+                self.generatedAt = generatedAt
+            }
+            public enum CodingKeys: String, CodingKey {
+                case enabled
+                case bins
+                case toPull
+                case pulled
+                case readyOrders
+                case summary
+                case pulledItems
+                case pulledSummary
+                case generatedAt
             }
         }
         /// A `KnownActivitySource`, or one added after this client was built.
@@ -21524,6 +23331,27 @@ extension Components {
             ///
             /// - Remark: Generated from `#/components/schemas/Client/itemCount`.
             public var itemCount: Swift.Int32
+            /// How many of them are still for sale: a draft, ready, or listed, and not given back to
+            /// the client. The first group of the client's page. The server always sends it and the
+            /// two fields after it; they are optional so that a copy of the clients an app saved on
+            /// the device before these fields existed still reads.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/forSaleItemCount`.
+            public var forSaleItemCount: Swift.Int32?
+            /// How many of them sold: sold, sold and still being ended elsewhere, or shipped. The
+            /// second group of the client's page. An item given back unsold, or hidden, is in neither
+            /// number, only in `itemCount`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/soldItemCount`.
+            public var soldItemCount: Swift.Int32?
+            /// The two numbers in the words the apps show as given where they used to count every
+            /// item: `8 for sale, 4 sold`.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/Client/itemsNote`.
+            public var itemsNote: Swift.String?
             /// The code this client's next item takes, such as `JR045`: the one after the highest code
             /// on the client's items, or, when the seller set the next code (`nextCodeSet`), the first
             /// one not in use at or after the code she set. Never a code in use.
@@ -21582,6 +23410,9 @@ extension Components {
             ///   - updateCadence:
             ///   - payoutMethod:
             ///   - itemCount: Every item of this client in Listora, sold ones included.
+            ///   - forSaleItemCount: How many of them are still for sale: a draft, ready, or listed, and not given back to
+            ///   - soldItemCount: How many of them sold: sold, sold and still being ended elsewhere, or shipped. The
+            ///   - itemsNote: The two numbers in the words the apps show as given where they used to count every
             ///   - nextCode: The code this client's next item takes, such as `JR045`: the one after the highest code
             ///   - nextCodeSet: The code the seller set this client's next code to (`setClientNextCode`), such as
             ///   - nextCodeNote: A sentence the app shows as given beside the next code, present when codes in use were
@@ -21601,6 +23432,9 @@ extension Components {
                 updateCadence: Components.Schemas.ClientUpdateCadence,
                 payoutMethod: Components.Schemas.ClientPayoutMethod? = nil,
                 itemCount: Swift.Int32,
+                forSaleItemCount: Swift.Int32? = nil,
+                soldItemCount: Swift.Int32? = nil,
+                itemsNote: Swift.String? = nil,
                 nextCode: Components.Schemas.ClientCode,
                 nextCodeSet: Components.Schemas.ClientCode? = nil,
                 nextCodeNote: Swift.String? = nil,
@@ -21620,6 +23454,9 @@ extension Components {
                 self.updateCadence = updateCadence
                 self.payoutMethod = payoutMethod
                 self.itemCount = itemCount
+                self.forSaleItemCount = forSaleItemCount
+                self.soldItemCount = soldItemCount
+                self.itemsNote = itemsNote
                 self.nextCode = nextCode
                 self.nextCodeSet = nextCodeSet
                 self.nextCodeNote = nextCodeNote
@@ -21640,6 +23477,9 @@ extension Components {
                 case updateCadence
                 case payoutMethod
                 case itemCount
+                case forSaleItemCount
+                case soldItemCount
+                case itemsNote
                 case nextCode
                 case nextCodeSet
                 case nextCodeNote
@@ -23684,10 +25524,19 @@ extension Components {
             public var saleId: Components.Schemas.Id
             /// - Remark: Generated from `#/components/schemas/SaleSplit/lines`.
             public var lines: [Components.Schemas.ConsignmentLine]
-            /// The payout the seller typed for the order, when they did.
+            /// The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
+            /// the payout the fees she corrected come to.
+            ///
             ///
             /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayout`.
             public var sitePayout: Components.Schemas.Money?
+            /// True when `sitePayout` is what the buyer paid less the fees the seller corrected
+            /// (`correctSale`), not a payout she typed: the app then says so, and does not call it a
+            /// payout she typed. Absent otherwise.
+            ///
+            ///
+            /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayoutFromCorrection`.
+            public var sitePayoutFromCorrection: Swift.Bool?
             /// True while a line is from estimated fees; the app asks for the payout the site showed.
             ///
             /// - Remark: Generated from `#/components/schemas/SaleSplit/sitePayoutNeeded`.
@@ -23703,19 +25552,22 @@ extension Components {
             /// - Parameters:
             ///   - saleId:
             ///   - lines:
-            ///   - sitePayout: The payout the seller typed for the order, when they did.
+            ///   - sitePayout: The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
+            ///   - sitePayoutFromCorrection: True when `sitePayout` is what the buyer paid less the fees the seller corrected
             ///   - sitePayoutNeeded: True while a line is from estimated fees; the app asks for the payout the site showed.
             ///   - sitePayoutAllowed: Whether `setSaleSitePayout` is open now: the sale stands, has a client's item, its fees
             public init(
                 saleId: Components.Schemas.Id,
                 lines: [Components.Schemas.ConsignmentLine],
                 sitePayout: Components.Schemas.Money? = nil,
+                sitePayoutFromCorrection: Swift.Bool? = nil,
                 sitePayoutNeeded: Swift.Bool,
                 sitePayoutAllowed: Swift.Bool
             ) {
                 self.saleId = saleId
                 self.lines = lines
                 self.sitePayout = sitePayout
+                self.sitePayoutFromCorrection = sitePayoutFromCorrection
                 self.sitePayoutNeeded = sitePayoutNeeded
                 self.sitePayoutAllowed = sitePayoutAllowed
             }
@@ -23723,6 +25575,7 @@ extension Components {
                 case saleId
                 case lines
                 case sitePayout
+                case sitePayoutFromCorrection
                 case sitePayoutNeeded
                 case sitePayoutAllowed
             }
@@ -24229,6 +26082,65 @@ extension Components {
                     "timeZone",
                     "expectedTotal",
                     "note"
+                ])
+            }
+        }
+        /// Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+        /// its note, or both. What is left out stays as it is. The amount cannot be corrected.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection`.
+        public struct StatementPayoutCorrection: Codable, Hashable, Sendable {
+            /// The day the seller paid the client; never after today.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection/paidOn`.
+            public var paidOn: Swift.String?
+            /// The payout's note; an empty note removes it.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection/note`.
+            public var note: Swift.String?
+            /// The seller's IANA time zone, in which today is counted.
+            ///
+            /// - Remark: Generated from `#/components/schemas/StatementPayoutCorrection/timeZone`.
+            public var timeZone: Swift.String
+            /// Creates a new `StatementPayoutCorrection`.
+            ///
+            /// - Parameters:
+            ///   - paidOn: The day the seller paid the client; never after today.
+            ///   - note: The payout's note; an empty note removes it.
+            ///   - timeZone: The seller's IANA time zone, in which today is counted.
+            public init(
+                paidOn: Swift.String? = nil,
+                note: Swift.String? = nil,
+                timeZone: Swift.String
+            ) {
+                self.paidOn = paidOn
+                self.note = note
+                self.timeZone = timeZone
+            }
+            public enum CodingKeys: String, CodingKey {
+                case paidOn
+                case note
+                case timeZone
+            }
+            public init(from decoder: any Swift.Decoder) throws {
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                self.paidOn = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .paidOn
+                )
+                self.note = try container.decodeIfPresent(
+                    Swift.String.self,
+                    forKey: .note
+                )
+                self.timeZone = try container.decode(
+                    Swift.String.self,
+                    forKey: .timeZone
+                )
+                try decoder.ensureNoAdditionalProperties(knownKeys: [
+                    "paidOn",
+                    "note",
+                    "timeZone"
                 ])
             }
         }

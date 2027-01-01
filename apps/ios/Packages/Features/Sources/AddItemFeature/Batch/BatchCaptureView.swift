@@ -20,7 +20,7 @@ struct BatchCaptureView: View {
     @State private var cameraProblem: String?
     @State private var notice: String?
     @State private var blurryShotID: String?
-    @State private var isConfirmingDiscard = false
+    @State private var discarding: RemovalConfirmation?
     @State private var isFlashing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -84,19 +84,11 @@ struct BatchCaptureView: View {
             }
         }
         .onDisappear { camera.stop() }
-        .confirmationDialog(
-            "Discard this batch's new photos?",
-            isPresented: $isConfirmingDiscard,
-            titleVisibility: .visible,
-        ) {
-            Button("Discard \(photoText)", role: .destructive) {
+        .removalConfirmation($discarding) { choice in
+            if choice.removes {
                 model.discardAll()
-                finish(kept: false)
             }
-            Button("Check the \(itemsText)") { finish(kept: true) }
-            Button("Keep shooting", role: .cancel) {}
-        } message: {
-            Text("They're saved on this \(ThisDevice.name). Check them to create the items, or discard them.")
+            finish(kept: !choice.removes)
         }
     }
 
@@ -117,7 +109,7 @@ struct BatchCaptureView: View {
                     if model.shots.isEmpty {
                         finish(kept: false)
                     } else {
-                        isConfirmingDiscard = true
+                        discarding = AddItemRemovals.discardBatchPhotos(photos: photoText, items: itemsText)
                     }
                 } label: {
                     Image(systemName: "xmark")

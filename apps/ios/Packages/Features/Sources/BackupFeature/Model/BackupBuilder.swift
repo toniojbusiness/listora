@@ -55,10 +55,10 @@ enum BackupFailure: Error, Equatable, Sendable {
         case let .api(failure):
             failure.message
         case .photosUnreachable:
-            "Couldn't get all your photos. Check your connection and try again: "
+            "Couldn't get all your photos. Check that you are online and try again: "
                 + "the photos already fetched are kept."
         case .agreementsUnreachable:
-            "Couldn't get your clients' signed agreements. Check your connection and try again."
+            "Couldn't get your clients' signed agreements. Check that you are online and try again."
         case let .noSpace(neededBytes):
             "This backup needs about \(BackupFormat.size(neededBytes)) of free space on this device. "
                 + "Free some space and try again."

@@ -119,6 +119,21 @@ final class MoneyModel {
         return nil
     }
 
+    /// Changes a purchase she opened, under the log's category. Returns why it was refused, in
+    /// the server's words, or nil once the log and the take-home show the change.
+    func changeSupply(id: String, to purchase: SupplyPurchase) async -> String? {
+        guard !isSavingSupply, let category = supplies?.category else { return nil }
+        isSavingSupply = true
+        defer { isSavingSupply = false }
+        do {
+            _ = try await service.changeSupply(id: id, to: purchase, category: category)
+        } catch {
+            return error.message
+        }
+        await load()
+        return nil
+    }
+
     /// Removes a purchase recorded by mistake.
     func deleteSupply(id: String) async -> String? {
         guard !isSavingSupply else { return nil }

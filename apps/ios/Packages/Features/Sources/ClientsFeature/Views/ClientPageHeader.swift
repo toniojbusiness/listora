@@ -62,6 +62,14 @@ struct ClientDetailsCard: View {
                     line("Email", email, systemImage: "envelope")
                 }
                 line("Next code", client.nextCode, systemImage: "number")
+                // The server's own sentences: which codes in use were passed over, and the day
+                // this client's sales count from.
+                if let note = client.nextCodeNote {
+                    footnote(note, identifier: "clientPage.nextCodeNote")
+                }
+                if let note = client.salesNote {
+                    footnote(note, identifier: "clientPage.salesNote")
+                }
             }
             AdaptiveStack {
                 Button("Edit client", action: onEdit)
@@ -74,6 +82,14 @@ struct ClientDetailsCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle(.flat)
+    }
+
+    private func footnote(_ text: String, identifier: String) -> some View {
+        Text(text)
+            .font(Typography.footnote)
+            .foregroundStyle(Palette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(identifier)
     }
 
     private func line(_ label: String, _ value: String, systemImage: String) -> some View {

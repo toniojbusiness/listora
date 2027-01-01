@@ -186,34 +186,66 @@ describe('deploy personal workflow', () => {
       .map(([, job]) => job.name);
     expect(ios.length).toBeGreaterThan(0);
     for (const name of ios) expect(waited).not.toContain(name);
+    // release-gate.test.ts runs this step against a fake GitHub; here, what it is made of.
     const run = step?.run ?? '';
-    expect(run).toContain('-f check_name="$check" -f filter=latest');
+    expect(run).toContain('-f check_name="$2" -f filter=latest');
+    expect(run).toContain('state=$(check_state "$SHA" "$check")');
     expect(run).toContain("'completed success') ;;");
     // A failed server check fails the job, so nothing deploys.
-    expect(run).toMatch(/completed\*\)\n.*\n\s*exit 1 ;;/);
-    // Main moved past the commit (CI cancels a superseded main run): skip, without failing.
-    expect(run).toMatch(/if \[ "\$head" != "\$SHA" \]; then\n.*\n\s*exit 0\n/);
+    expect(run).toMatch(/completed\*\)\n(.*\n){2}\s*exit 1 ;;/);
   });
 
-  it("deploys only the pushed commit, and only while it is still main's head", () => {
+  it("deploys only the run's own commit, whatever main has moved on to", () => {
     expect(deploy.needs).toBe('commit');
     expect(deploy.if).toBe("needs.commit.outputs.sha != ''");
     const run = pick.steps[0]?.run ?? '';
     expect(pick.steps[0]?.env?.['SHA']).toBe('${{ github.sha }}');
-    expect(run).toContain('gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha');
-    expect(run).toMatch(/if \[ "\$head" = "\$SHA" \]; then\n\s*echo "sha=\$SHA"/);
+    // The one commit it can hand to the deploy job, and its last line: every way out before it
+    // fails the job. release-gate.test.ts runs it through merges that overtake it.
+    expect(run.trim().endsWith('echo "sha=$SHA" >>"$GITHUB_OUTPUT"')).toBe(true);
+    expect(run.match(/GITHUB_OUTPUT/g)).toHaveLength(1);
+    expect(run).not.toContain('exit 0');
     const checkout = deploy.steps.find((step) => step.uses?.startsWith('actions/checkout@'));
     expect(checkout?.with?.['ref']).toBe('${{ needs.commit.outputs.sha }}');
+  });
+
+  it("reads what is live from the deployments of the deploy job's own environment", () => {
+    expect(pick.steps[0]?.env?.['ENVIRONMENT']).toBe(deploy.environment);
   });
 
   it('never runs two deploys at once, and never cancels one that started', () => {
     expect(personal.concurrency).toEqual({ group: 'deploy-personal', 'cancel-in-progress': false });
   });
 
+  it("is never left without a commit's server checks: CI ends them for every push to main", () => {
+    const { concurrency, jobs } = parse(
+      readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'),
+    ) as {
+      concurrency: Record<string, unknown>;
+      jobs: Record<string, { needs?: string | string[]; concurrency?: Record<string, unknown> }>;
+    };
+    // A pull request's newer run replaces its older one; a push's group is its own commit, so
+    // no later push cancels it.
+    expect(concurrency).toEqual({
+      group:
+        "${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}",
+      'cancel-in-progress': true,
+    });
+    // No job has a group of its own in which a newer commit's could cancel it.
+    const giveWay = Object.entries(jobs).filter(([, job]) => job.concurrency !== undefined);
+    expect(giveWay.map(([id]) => id)).toEqual([]);
+  });
+
   it('assumes the personal deploy role through OIDC in the personal environment, with no AWS keys', () => {
     expect(deploy.environment).toBe('personal');
     expect(personal.permissions).toEqual({ contents: 'read' });
-    expect(pick.permissions).toEqual({ contents: 'read', checks: 'read' });
+    // It reads the commit, its check runs, and the pull request merged as it: nothing else.
+    expect(pick.permissions).toEqual({
+      contents: 'read',
+      checks: 'read',
+      'pull-requests': 'read',
+      deployments: 'read',
+    });
     expect(deploy.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
     expect(personalSource).not.toMatch(/aws-access-key-id|aws-secret-access-key/);
     // The one secret is the owner's address, a secret only so the public log masks it.

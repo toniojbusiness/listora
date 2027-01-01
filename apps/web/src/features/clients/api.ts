@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 
-import type { ApiClient } from '../../api/client.ts';
+import { TYPED_REMOVAL, type ApiClient } from '../../api/client.ts';
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import { useClients } from '../../frame/Shell.tsx';
@@ -106,6 +106,7 @@ export function useChanged(): () => Promise<void> {
 /**
  * Moves the named items, in order, to a client or to the seller's own, and answers them as they
  * are now. `assignCodes` gives each item that has no code afterwards the client's next one.
+ * `typedRemoval`: the move takes codes away and she typed the word for it (MoveItemsDialog).
  */
 export async function moveItems(
   api: ApiClient,
@@ -114,12 +115,14 @@ export async function moveItems(
     readonly destination: Destination;
     readonly assignCodes: boolean;
     readonly idempotencyKey: string;
+    readonly typedRemoval?: boolean;
   },
 ): Promise<readonly ItemSummary[]> {
   const { destination } = options;
   const answer = unwrap(
     await api.POST('/v1/item-owners', {
       params: { header: { 'Idempotency-Key': options.idempotencyKey } },
+      ...(options.typedRemoval === true ? { headers: TYPED_REMOVAL } : {}),
       body: {
         itemIds: [...options.itemIds],
         owner:

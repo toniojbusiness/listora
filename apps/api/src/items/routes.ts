@@ -24,6 +24,7 @@ import { itemOwnerViews } from '../clients/views.ts';
 import { confirmRemoval } from '../confirm.ts';
 import { contractRoute, type RouteDependencies } from '../contract/routes.ts';
 import { isPgError, PG_ERROR } from '../db-errors.ts';
+import { ITEM_STANDS } from '../item-words.ts';
 import { ApiError, notFound, validationFailed } from '../errors.ts';
 import { lockHauls, settleHaul } from '../hauls/repository.ts';
 import { itemListingRows } from '../listings/repository.ts';
@@ -45,11 +46,11 @@ import {
 } from './details.ts';
 import {
   analysisBelongsToItem,
+  countItems,
   coverPhotoRows,
   deleteItem,
   findItem,
   findItemBySku,
-  hasLiveListing,
   hasSale,
   inFlightOperationMarketplaces,
   insertItem,
@@ -78,7 +79,9 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
     const limit = query.limit ?? DEFAULT_PAGE_SIZE;
     const sort = query.sort ?? DEFAULT_ITEM_SORT;
     const order = itemListOrder(sort, query);
-    const rows = await listItemRows(db, tenant, {
+    const cursorOf = (cursor: string | undefined) =>
+      cursor === undefined ? undefined : decodeSortCursor(cursor, order.name, order.terms);
+    const filter = {
       statuses: query.status,
       search: query.q,
       marketplace: query.marketplace,
@@ -87,13 +90,19 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
       clientId: query.clientId,
       pickupId: query.pickupId,
       attention: query.attention,
-      sort,
-      after:
-        query.cursor === undefined
-          ? undefined
-          : decodeSortCursor(query.cursor, order.name, order.terms),
-      limit,
-    });
+    };
+    // The count is one more statement, only for a request that asks for it: every other
+    // answer is what it was before `includeTotal` existed.
+    const [rows, total] = await Promise.all([
+      listItemRows(db, tenant, {
+        ...filter,
+        sort,
+        after: cursorOf(query.cursor),
+        until: cursorOf(query.until),
+        limit,
+      }),
+      query.includeTotal === true ? countItems(db, tenant, filter) : undefined,
+    ]);
     const page = rows.slice(0, limit);
     const ids = page.map((row) => row.id);
     const [covers, listingRows, owners, sales] = await Promise.all([
@@ -130,6 +139,7 @@ export function registerItemRoutes(app: FastifyInstance, deps: ItemRouteDependen
         ...(rows.length > limit && last
           ? { nextCursor: encodeSortCursor(order.name, last.sort_key) }
           : {}),
+        ...(total === undefined ? {} : { total }),
       },
     };
   });
@@ -288,15 +298,14 @@ async function assertDeletable(
   if (await hasSale(db, tenant, itemId)) {
     throw new ApiError(
       'invalid_state_transition',
-      'This item was sold, so Listora keeps it with the sale. Archive it instead.',
+      "This item sold, so Listora keeps it with its sale and can't delete it. It stays with your sold items, and nothing changes on your shops.",
     );
   }
   const working = await inFlightOperationMarketplaces(db, tenant, itemId);
   if (working.length > 0) {
     throw new ApiError(
       'invalid_state_transition',
-      `Listora is still working on this item on ${marketplaceNames(working)}. ` +
-        'Delete it once that is done, or cancel it.',
+      `Listora is still making a change to this item on ${marketplaceNames(working)}. Wait until that is done, then delete it.`,
     );
   }
   if (leaveListings) return;
@@ -304,8 +313,7 @@ async function assertDeletable(
   if (live.length > 0) {
     throw new ApiError(
       'invalid_state_transition',
-      `This item is still listed on ${marketplaceNames(live)}. End those listings first, or ` +
-        'remove it from Listora only and leave them up.',
+      `This item is still for sale on ${marketplaceNames(live)}. To take it off there too, end those listings first. To leave them for sale, choose Remove from Listora only.`,
     );
   }
 }
@@ -386,22 +394,24 @@ async function nextStatus(
     if (before !== 'draft' && before !== 'ready') {
       throw new ApiError(
         'invalid_state_transition',
-        'This item was listed, sold, or shipped before it was archived, so it stays archived.',
+        "This item was for sale, sold or shipped before it was hidden, so it can't be brought back. It stays hidden in Listora.",
       );
     }
     if (await hasSale(db, tenant, row.id)) {
       throw new ApiError(
         'invalid_state_transition',
-        'This item has been sold, so it stays archived.',
+        'This item sold, so it stays hidden in Listora.',
       );
     }
     return { status: requested, preArchiveStatus: null };
   }
   if (requested === 'archived') {
-    if (await hasLiveListing(db, tenant, row.id)) {
+    const live = await liveListingMarketplaces(db, tenant, row.id);
+    if (live.length > 0) {
+      const names = marketplaceNames(live);
       throw new ApiError(
         'invalid_state_transition',
-        'This item is live on a marketplace. End its listings before archiving it.',
+        `This item is still for sale on ${names}, so it can't be hidden in Listora yet. Hiding an item never takes it off ${names}. If you want it off ${names}, end the listing there first. If you want to keep selling it, leave it as it is.`,
       );
     }
     return { status: requested, preArchiveStatus: row.status };
@@ -411,7 +421,7 @@ async function nextStatus(
   }
   throw new ApiError(
     'invalid_state_transition',
-    `This item is ${row.status.replaceAll('_', ' ')}; its status now follows its listings and sales.`,
+    `This item is ${ITEM_STANDS[row.status]}, and Listora keeps track of that from its listings and sales. It can't be set by hand.`,
   );
 }
 
@@ -433,7 +443,7 @@ function assertHaulCostKept(row: InventoryItem, details: ItemDetailsInput): void
 export function versionConflict(): ApiError {
   return new ApiError(
     'version_conflict',
-    'This item was changed since you loaded it. Reload it and try again.',
+    'This item changed while you had it open. Pull down to refresh it, then make your change again.',
   );
 }
 
@@ -442,7 +452,7 @@ export function translateWriteError(error: unknown): unknown {
   if (error instanceof SkuAllocationError) {
     return new ApiError(
       'invalid_state_transition',
-      'This account has used all of its SKU numbers.',
+      'Listora has run out of item numbers for this account. Tell us through Help and contact in Settings.',
       {
         cause: error,
       },
@@ -451,7 +461,7 @@ export function translateWriteError(error: unknown): unknown {
   if (error instanceof ClientCodeAllocationError) {
     return new ApiError(
       'invalid_state_transition',
-      'This client has used all of its code numbers.',
+      'This client has used every code number there is. Tell us through Help and contact in Settings.',
       { cause: error },
     );
   }

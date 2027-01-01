@@ -532,7 +532,7 @@ describe('listings sold with no order (real Postgres)', () => {
           ? ''
           : questionWords(question, { itemId: vase, reason: 'sku' }, facts);
       expect(why).toBe(
-        'Its code line names this item. You marked this Depop listing as sold. Choose it if this is the same garment, and Listora asks you where it sold.',
+        "This listing has this item's code. You marked this Depop listing as sold. Tap it if this is the same garment, and Listora asks you where it sold.",
       );
       expect(why.length).toBeLessThanOrEqual(WHY_MAX_LENGTH);
 

@@ -112,7 +112,7 @@ struct OfflineSalesTests {
         let unseen = SaleDetailModel(saleID: "sale-2", service: service)
         await unseen.load()
         #expect(unseen.sale == nil)
-        #expect(unseen.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(unseen.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 
     @Test
@@ -128,7 +128,7 @@ struct OfflineSalesTests {
 
         await model.perform(.confirm)
 
-        #expect(model.notice == "Can't reach Listora. Check your connection.")
+        #expect(model.notice == "Can't reach Listora. Check that you are online.")
         // The sale is still shown, now from the saved copy.
         #expect(model.sale?.id == "sale-1")
         #expect(model.savedCopy != nil)

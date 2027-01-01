@@ -5,7 +5,7 @@
  *
  * 1. **By its SKU line.** A listing whose text ends with Listora's SKU line names its item (the
  *    SKU is the item's, or another listing of the item carries the same line): that item.
- * 2. **By its client code.** A listing that carries a client's code (client-code.ts) is the
+ * 2. **By its client code.** A listing that carries a client's code (listing-client-code.ts in @listora/db) is the
  *    item with that code: the seller wrote the same code on the item's listing elsewhere. The
  *    item's code is the one the seller set on it, else the one code its own listings carry in
  *    their text (`candidateCode`): an item the seller moved to its client by hand without typing
@@ -61,7 +61,11 @@ export interface MatchListing {
   photoHashes: readonly string[];
 }
 
-export type MatchReason = 'sku' | 'photo_and_title' | 'title' | 'photo' | 'near';
+/**
+ * What points to an item. `post` is never the match's: the listing came in after Listora's
+ * own post of the item to that shop did not go up (posts-not-up.ts).
+ */
+export type MatchReason = 'sku' | 'photo_and_title' | 'title' | 'photo' | 'near' | 'post';
 
 export type MatchResult =
   | { type: 'match'; itemId: string; match: 'sku' | 'code' | 'title_photos' }

@@ -141,6 +141,28 @@ describe('pack check (real Postgres)', () => {
     expect((await api.call('getPackCheckSettings', { token })).body).toEqual({ enabled: true });
   });
 
+  it('keeps one sticker size for the account, which starts at the default roll', async () => {
+    const read = async (as = token) => (await api.call('getStickerSettings', { token: as })).body;
+    expect(await read()).toEqual({ format: 'roll225x125', chosen: false });
+    const items = () => api.db.selectFrom('inventory_item').selectAll().orderBy('id').execute();
+    const before = await items();
+
+    const saved = await api.call('replaceStickerSettings', { token, body: { format: 'sheet30' } });
+    expect(saved.body).toEqual({ format: 'sheet30', chosen: true });
+    expect(await read()).toEqual({ format: 'sheet30', chosen: true });
+    // The default, once chosen, is a choice too.
+    await api.call('replaceStickerSettings', { token, body: { format: 'roll225x125' } });
+    expect(await read()).toEqual({ format: 'roll225x125', chosen: true });
+    expect(await items()).toEqual(before);
+
+    const refused = await api.call('replaceStickerSettings', {
+      token,
+      body: { format: 'poster' },
+    });
+    expect(refused.status).toBe(422);
+    expect(await read()).toEqual({ format: 'roll225x125', chosen: true });
+  });
+
   it('lists each order with its item, shelf, buyer, and label', async () => {
     const tee = await order({
       title: 'Shaka Wear Max Heavyweight Tee',
@@ -579,7 +601,7 @@ describe('pack check (real Postgres)', () => {
     const listed = await api.call('listPackOrders', { token });
     expect(listed.body.data.find((entry) => entry.saleId === unread.saleId)?.labelStatus).toEqual({
       tone: 'neutral',
-      label: 'Reading the label from Depop on your iPhone...',
+      label: 'Reading the label from Depop in the Listora app...',
     });
   });
 

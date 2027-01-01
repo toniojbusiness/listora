@@ -44,7 +44,10 @@ extension SignInModel {
     static func problem(for failure: APIFailure, codeStep: Bool) -> SignInProblem {
         switch failure.code {
         case "network_unavailable":
-            return SignInProblem(kind: .offline, message: "Can't reach Listora. Check your connection, then try again.")
+            return SignInProblem(
+                kind: .offline,
+                message: "Can't reach Listora. Check that you are online, then try again.",
+            )
         case "rate_limited":
             return SignInProblem(kind: .rateLimited, message: failure.message)
         case "invalid_code":

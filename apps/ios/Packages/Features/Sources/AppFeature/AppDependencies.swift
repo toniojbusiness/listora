@@ -64,6 +64,8 @@ public struct AppDependencies {
     public let gettingStarted: GettingStartedModel
     /// Pack check: the to-ship list, label scans, stickers, and slips (docs/features/pack-check.md).
     public let packCheck: PackCheckEnvironment
+    /// Scan a sticker: the one scanner Today, Inventory, and a sticker's link open.
+    public let stickerScanning = StickerScanning()
     /// Sync now, the pull to refresh, and the sync on opening the app, with its indicator
     /// (docs/features/sync.md).
     public let sync: SyncModel
@@ -114,7 +116,7 @@ public struct AppDependencies {
             apiClient: apiClient, accessTokens: accessTokens, listingCopy: listingCopy,
             saleScreens: Self.saleScreens(sales),
             taskDestination: tasks.taskScreen(itemID:operationID:onFinished:),
-            onSignIn: showSignIn, phoneWork: phone.runner,
+            onSignIn: showSignIn, phoneWork: phone.runner, defaults: defaults,
         )
         Self.wire(inventory, review, phone, packCheck)
         features = Self.makeFeatures(apiClient, inventory, tasks)
@@ -126,9 +128,11 @@ public struct AppDependencies {
         addItem.comparisons = phone.comparisons
         marketplaces = Self.makeMarketplaces(apiClient, accessTokens, phone)
         linkAccounts = Self.makeLinkAccounts(apiClient, phone, configuration)
-        today = Self.makeToday(apiClient, accessTokens, (inventory, sales), marketplaces, showSignIn)
+        today = Self.makeToday(apiClient, accessTokens, (inventory, sales), (marketplaces, phone), showSignIn)
+        stickerScanning.attach(to: inventory, today, tasks)
         settings = SettingsModels(apiClient, accessTokens, signIn, phone, profileDirectory, launchOptions)
         sync = Self.makeSync(apiClient, accessTokens, phone, (today, sales), linkAccounts)
+        Self.followChanges(of: inventory, sync, settings.imports, phone)
         gettingStarted = GettingStartedModel(defaults: defaults, showsNow: launchOptions.showsGettingStarted)
         business = Self.makeBusiness(
             (apiClient, accessTokens), showSignIn, (inventory, sales), today, (defaults, launchOptions),
@@ -145,7 +149,7 @@ public struct AppDependencies {
         _ launchOptions: DebugLaunchOptions,
     ) -> AddItemEnvironment {
         let review = shared.review
-        return AddItemEnvironment(
+        let addItem = AddItemEnvironment(
             dataDirectory: dataDirectory, apiClient: session.apiClient, accessTokens: session.accessTokens,
             tagReader: tagReader, signalReader: VisionPhotoSignalReader(), meter: shared.meter,
             reviewDestination: { request, onFinished in AnyView(review.flow(for: request, onFinished: onFinished)) },
@@ -155,6 +159,11 @@ public struct AppDependencies {
             transcriber: transcriber(for: launchOptions),
             scanHasNoSignal: launchOptions.scanHasNoSignal,
         )
+        // Edit on a saved item adds photos with the Add screen's camera, library, and upload.
+        review.photoAdder = PhotoAdding { [addItem] itemID, room, onFinished in
+            AnyView(addItem.savedItemPhotos(itemID: itemID, room: room, onFinished: onFinished))
+        }
+        return addItem
     }
 
     /// Marketplaces: each connection's health, and where its automated steps run.
@@ -191,7 +200,7 @@ public struct AppDependencies {
         _ apiClient: APIClient,
         _ accessTokens: AccessTokenStore,
         _ screens: (inventory: InventoryEnvironment, sales: SalesEnvironment),
-        _ marketplaces: MarketplacesModel,
+        _ shops: (marketplaces: MarketplacesModel, phone: PhoneExecutionEnvironment),
         _ showSignIn: @escaping @MainActor () -> Void,
     ) -> TodayEnvironment {
         TodayEnvironment(
@@ -199,8 +208,9 @@ public struct AppDependencies {
             accessTokens: accessTokens,
             itemDestination: { itemID in AnyView(screens.inventory.itemDetail(itemID: itemID)) },
             saleDestination: { saleID in AnyView(screens.sales.saleScreen(saleID: saleID)) },
-            marketplacesDestination: { AnyView(MarketplacesView(model: marketplaces)) },
+            marketplacesDestination: { AnyView(MarketplacesView(model: shops.marketplaces)) },
             onSignIn: showSignIn,
+            phoneWork: shops.phone.runner,
         )
     }
 
@@ -305,7 +315,10 @@ extension AppDependencies {
         packCheck.attach(to: inventory)
         packCheck.attach(to: review)
         inventory.reviewScreen = { request, onFinished in AnyView(review.flow(for: request, onFinished: onFinished)) }
+        inventory.editScreen = { itemID, onFinished in AnyView(review.editor(forItem: itemID, onFinished: onFinished)) }
         review.clientItemSheet = { item in inventory.clientItemSheet?(item) }
         inventory.phoneProgress = phone.runner
+        // A failed listing's details open only while nothing else is up over the app.
+        inventory.failedPosts.canPresent = { !PresentedOverApp.isAnything }
     }
 }

@@ -152,7 +152,7 @@ public final class InviteSignUpModel {
 
     static func problem(for failure: APIFailure) -> String {
         if failure.code == "network_unavailable" {
-            return "Can't reach Listora. Check your connection, then try again."
+            return "Can't reach Listora. Check that you are online, then try again."
         }
         return failure.message
     }

@@ -74,7 +74,7 @@ public final class ShareLinkModel {
         case .unsupported:
             listing = nil
             phase = .unsupported(
-                title: "Not a marketplace listing",
+                title: "Not a shop listing",
                 message: "Listora links listings from eBay, Depop, Poshmark, Mercari, and Vinted. "
                     + "Share a listing from one of them.",
             )
@@ -105,7 +105,7 @@ public final class ShareLinkModel {
     public func unavailableReason(for item: ItemMatch) -> String? {
         guard let listing else { return nil }
         if !item.acceptsLinks {
-            return "Sold or archived"
+            return "Sold or hidden in Listora"
         }
         if item.liveMarketplaces.contains(listing.marketplace.rawValue) {
             return "Already listed on \(listing.marketplace.displayName)"

@@ -81,7 +81,7 @@ struct TaskPresentationTests {
         #expect(presentation.steps(hasPhotos: false, hasFields: false, hasLink: false) == [.saleEmail])
         #expect(presentation.doneTitle == "Confirm - it sold")
         #expect(presentation.rejectTitle == nil)
-        #expect(presentation.dismissMessage == "Listora won't record the sale or delist the item anywhere.")
+        #expect(presentation.dismissMessage == "Listora won't record the sale or end the item's other listings.")
     }
 
     @Test

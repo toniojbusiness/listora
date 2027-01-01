@@ -1,3 +1,4 @@
+import { DELIST_SLA } from '@listora/auto-delist';
 import { jsonb, type ConnectionStatus, type Marketplace } from '@listora/db';
 import { useMarketplaceFeatures } from '@listora/marketplaces';
 import { sql } from 'kysely';
@@ -117,7 +118,7 @@ describe('the Today summary (real Postgres)', () => {
   });
 
   describe('delist', () => {
-    it('shows a delist that waits for the seller as urgent, and one Listora runs as high', async () => {
+    it('shows a delist that waits for the seller as urgent, and one Listora runs only once it takes too long', async () => {
       const accountId = await harness.account();
       const ebay = await harness.connection(accountId, 'ebay');
       const assisted = await harness.item(accountId, { status: 'listed', title: 'Assisted coat' });
@@ -137,17 +138,22 @@ describe('the Today summary (real Postgres)', () => {
         .where('listing_id', '=', poshmark)
         .execute();
 
-      const { cards } = await loadToday(harness.db, accountId, now());
-      const delists = cards.filter((card): card is DelistCard => card.kind === 'delist');
+      const delistsAt = async (at: Date) =>
+        (await loadToday(harness.db, accountId, at)).cards.filter(
+          (card): card is DelistCard => card.kind === 'delist',
+        );
+      // Listora ends the eBay listing by itself, so nothing about it is on Today yet.
+      expect((await delistsAt(now())).map((card) => card.item.id)).toEqual([assisted.id]);
+      const delists = await delistsAt(new Date(Date.now() + DELIST_SLA.realertAfterMs));
       expect(delists).toHaveLength(2);
       expect(delists[0]).toMatchObject({
         urgency: 'urgent',
         title: 'Assisted coat sold on Depop',
-        detail: 'Action needed - delist on Poshmark',
+        detail: 'Your turn: end the listing on Poshmark',
         status: { tone: 'action_needed' },
         remaining: ['poshmark'],
         saleId: first.saleId,
-        action: { label: 'Finish delisting', destination: 'item', itemId: assisted.id },
+        action: { label: 'Open item to finish', destination: 'item', itemId: assisted.id },
       });
       expect(delists[1]).toMatchObject({
         urgency: 'high',
@@ -162,6 +168,11 @@ describe('the Today summary (real Postgres)', () => {
       const item = await harness.item(accountId, { status: 'listed', title: 'Done dress' });
       await harness.listing(accountId, item.id, 'poshmark');
       await harness.sale(accountId, 'ebay', [{ itemId: item.id }]);
+      await harness.db
+        .updateTable('marketplace_operation')
+        .set({ status: 'needs_user_action' })
+        .where('account_id', '=', accountId)
+        .execute();
       expect(
         (await loadToday(harness.db, accountId, now())).cards.map((card) => card.kind),
       ).toContain('delist');
@@ -184,7 +195,7 @@ describe('the Today summary (real Postgres)', () => {
     await harness.connection(accountId, 'depop', { status: 'degraded' });
     await harness.connection(accountId, 'mercari', { mode: 'assisted', status: 'connected' });
     const { cards } = await loadToday(harness.db, accountId, now());
-    expect(cards.map((card) => card.title)).toEqual(['Reconnect eBay']);
+    expect(cards.map((card) => card.title)).toEqual(['Link eBay again']);
   });
 
   it("never shows Listora's own sale-check problems, which are the owner's to fix", async () => {
@@ -313,7 +324,7 @@ describe('the Today summary (real Postgres)', () => {
       ]);
       expect(cards[0]).toMatchObject({
         detail:
-          "A sale on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+          "If something sold on Depop since then, Listora doesn't know yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
         action: { label: 'Open Marketplaces', destination: 'marketplaces', connectionId: depop },
         connectionId: depop,
         marketplace: 'depop',
@@ -411,7 +422,7 @@ describe('the Today summary (real Postgres)', () => {
         useMarketplaceFeatures('all');
       });
       const { cards } = await loadToday(harness.db, accountId, now());
-      expect(cards.map((card) => card.title)).toEqual(['Reconnect Depop', 'Reconnect Poshmark']);
+      expect(cards.map((card) => card.title)).toEqual(['Link Depop again', 'Link Poshmark again']);
       expect(await unchecked(other)).toEqual([]);
 
       // An account in Test mode is shown every built read, eBay's too.

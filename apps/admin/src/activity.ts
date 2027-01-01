@@ -349,6 +349,8 @@ function timeline(entries: readonly ActivityEntry[]): string {
       lines.push(
         `    - ${step.name}${step.durationMs === null ? '' : ` (${duration(step.durationMs)})`}`,
       );
+      // What the script saw when it gave up there: the marketplace's own labels, as JSON.
+      if (step.seen !== undefined) lines.push(`      saw ${JSON.stringify(step.seen)}`);
     }
     const ids = [
       entry.operationId === null ? null : `operation ${entry.operationId}`,

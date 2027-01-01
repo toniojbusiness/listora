@@ -3,7 +3,7 @@
 // payout marked paid also changes what the sale's page, Today, and the client's page show.
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 
-import { newIdempotencyKey } from '../../api/client.ts';
+import { newIdempotencyKey, TYPED_REMOVAL } from '../../api/client.ts';
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import { sellerTimeZone } from '../../frame/time-zone.ts';
@@ -159,6 +159,7 @@ export function useMoneyActions() {
       unwrap(
         await api.DELETE('/v1/consignment/sales/{saleId}/site-payout', {
           params: { path: { saleId } },
+          headers: TYPED_REMOVAL,
         }),
       );
       await readAgain(queryClient);
@@ -196,12 +197,34 @@ export function useMoneyActions() {
       }
     },
 
+    /**
+     * Corrects a paid statement's day, its note, or both, without undoing the payout
+     * (`correctClientStatementPayout`). What is left out stays as it is; an empty note removes
+     * the note. The amount paid cannot change here.
+     */
+    async correctPayout(
+      clientId: string,
+      month: string,
+      change: { readonly paidOn?: string; readonly note?: string },
+    ): Promise<ClientStatement> {
+      const corrected = unwrap(
+        await api.PATCH('/v1/consignment/clients/{clientId}/statements/{month}/payout', {
+          params: { path: { clientId, month } },
+          body: { ...change, timeZone: sellerTimeZone() },
+        }),
+      );
+      queryClient.setQueryData(moneyKeys.statement(clientId, month), corrected);
+      await readAgain(queryClient);
+      return corrected;
+    },
+
     /** Undoes a payout marked by mistake: the statement is open again. */
     async undoPayout(clientId: string, month: string): Promise<void> {
       try {
         unwrap(
           await api.DELETE('/v1/consignment/clients/{clientId}/statements/{month}/payout', {
             params: { path: { clientId, month } },
+            headers: TYPED_REMOVAL,
           }),
         );
       } finally {
@@ -225,9 +248,30 @@ export function useMoneyActions() {
       await readAgain(queryClient);
     },
 
+    /** Changes a supplies purchase she opened, under the log's category (`replaceExpense`). */
+    async changeSupply(expenseId: string, purchase: SupplyPurchase): Promise<void> {
+      unwrap(
+        await api.PUT('/v1/expenses/{expenseId}', {
+          params: { path: { expenseId } },
+          body: {
+            incurredOn: purchase.incurredOn,
+            category: purchase.category,
+            amount: purchase.amount,
+            ...(purchase.description === undefined ? {} : { description: purchase.description }),
+          },
+        }),
+      );
+      await readAgain(queryClient);
+    },
+
     /** Removes a supplies purchase recorded by mistake (`deleteExpense`). */
     async deleteSupply(expenseId: string): Promise<void> {
-      unwrap(await api.DELETE('/v1/expenses/{expenseId}', { params: { path: { expenseId } } }));
+      unwrap(
+        await api.DELETE('/v1/expenses/{expenseId}', {
+          params: { path: { expenseId } },
+          headers: TYPED_REMOVAL,
+        }),
+      );
       await readAgain(queryClient);
     },
   };

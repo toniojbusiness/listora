@@ -127,8 +127,8 @@ export interface paths {
          * Get my listing layout
          * @description The seller's listing layout: how the item analysis writes the account's listing copy on
          *     Depop, Poshmark, and Vinted. An account that never saved its own layout gets Listora's
-         *     default, which shapes the Depop draft only, with `depopIsDefault` true, so Settings can show
-         *     it as the starting point.
+         *     default, which is used on Depop and Poshmark, with `depopIsDefault` true, so Settings can
+         *     show it as the starting point.
          */
         get: operations["getDescriptionStyle"];
         /**
@@ -160,7 +160,9 @@ export interface paths {
          *     to the items they leave. A list held to an owner (`ownership` or `clientId`) is that
          *     owner's page: in the pages' orders it keeps what is still for sale above what sold
          *     (`ItemSort`). A cursor continues only the list it was issued for; with another `sort`, or
-         *     for an owner's page where it was issued for every owner's items, it is `400`.
+         *     for an owner's page where it was issued for every owner's items, it is `400`. `until`
+         *     ends the answer at a place the list answered with before, and `includeTotal` adds how
+         *     many items there are in all.
          */
         get: operations["listItems"];
         put?: never;
@@ -1017,7 +1019,9 @@ export interface paths {
          * Replace a draft listing's variant
          * @description Only for `draft` listings; it changes nothing on the marketplace. A live listing is
          *     changed with `reviseListing` or `changeListingPrice` (`409 invalid_state_transition`
-         *     otherwise).
+         *     otherwise). A draft whose listing failed stays changeable while every try is known to
+         *     have left nothing on the shop (`FailedPost.canChange`), and the next try sends the
+         *     change; one that may have reached the shop is refused like a live listing.
          */
         put: operations["replaceListingDraft"];
         post?: never;
@@ -1166,6 +1170,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/failed-posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The listings that did not go through, each with its form as the shop got it
+         * @description Each listing whose newest change is a listing or a put back for sale that failed, on an
+         *     item that can still be listed, newest first. Each one carries the sentence the seller
+         *     already reads, how trying again sends it (`tryAgain`), and the shop's own form: every
+         *     field Listora fills there, in the form's order with the refused ones first, its value as
+         *     the next try sends it, and whether the shop kept it, refused it, or it is not known
+         *     (docs/features/failed-posts.md). Reading changes nothing. Filters combine with AND.
+         */
+        get: operations["listFailedPosts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/operations": {
         parameters: {
             query?: never;
@@ -1243,6 +1272,10 @@ export interface paths {
          * @description Only for `failed` operations. Queues the same operation again with a fresh set of
          *     attempts; its history keeps the failure. Its first step reads the listing back before
          *     sending anything, because an earlier attempt may have been applied.
+         *     A failed listing or put back for sale whose every try is known to have left nothing on
+         *     the shop is sent as the item and the listing are now, so a correction the seller saved
+         *     after the failure is what the shop gets; `422 validation_failed` when the shop's rules
+         *     refuse it as it is now. Any other retry sends what the operation was queued with.
          *     `409 invalid_state_transition` when the operation has not failed, or when a newer
          *     operation on the listing exists (retrying would undo it).
          */
@@ -1679,7 +1712,23 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Correct a recorded sale's figures
+         * @description The seller corrects what Listora recorded for a sale: what an item sold for, the day,
+         *     where it sold, the shipping the buyer paid, the fees, the label cost. Only the figures
+         *     sent change, and one sent as it already is changes nothing. Only Listora's record
+         *     changes: nothing is sent to a marketplace and no listing is touched. Each change is kept
+         *     in the sale's activity (what it was, what it is now), and the sale's `correctedFigures`
+         *     name it, so a later read of the marketplace leaves it as the seller set it.
+         *
+         *     `409 invalid_state_transition` for a canceled or returned sale, and for `marketplace` on
+         *     a sale Listora read from a marketplace. When the sale is on a client's statement that was
+         *     marked paid and the client's share would differ, the request changes nothing and is
+         *     answered `409 confirmation_required` with a sentence saying by how much; sent again with
+         *     the header `Listora-Confirm: remove` (the word the seller typed), it saves. The paid
+         *     statement itself stays as it was paid.
+         */
+        patch: operations["correctSale"];
         trace?: never;
     };
     "/v1/sales/{saleId}/confirm": {
@@ -1722,6 +1771,78 @@ export interface paths {
          *     records what the label cost outside the payout, for the profit; send `{}` without one.
          */
         post: operations["markSaleShipped"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales/{saleId}/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an order packed
+         * @description One tap on Pack: the order is packed, with nothing scanned, and moves on to be shipped
+         *     (`fulfillment.stage` `to_ship`). An order already packed stays as it was packed. Only
+         *     Listora's own record changes: the marketplace is told nothing.
+         */
+        post: operations["markSalePacked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales/{saleId}/unpack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo that an order is packed
+         * @description The order is to pack again, exactly as before it was packed. `409` once it shipped, and
+         *     for a package with a photo, which this would delete (`fulfillment.canUndoPack`). Only
+         *     Listora's own record changes.
+         */
+        post: operations["undoSalePacked"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/sales/{saleId}/unship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo that an order shipped
+         * @description The sale and its items go back to what they were before the seller marked it shipped,
+         *     packed or not. `409` for a sale that is not shipped, and for one its marketplace's own
+         *     order page said shipped (`fulfillment.canUndoShip`). Only Listora's own record changes.
+         */
+        post: operations["undoSaleShipped"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2468,6 +2589,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/pack-check/stickers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the sticker size
+         * @description The label size item stickers are printed and saved in, one per account, which the app and
+         *     the website both follow. It has nothing to do with whether Pack check is on.
+         */
+        get: operations["getStickerSettings"];
+        /**
+         * Choose the sticker size
+         * @description Stickers are made in this size from then on. No item changes.
+         */
+        put: operations["replaceStickerSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/pack-check/orders": {
         parameters: {
             query?: never;
@@ -2526,7 +2672,8 @@ export interface paths {
          * @description What a scanned shipping label (and optionally the item's sticker) means for the package
          *     being packed (`saleId`), or, without one, which order the label is for. Only reads:
          *     `packOrder` packs. At least one of `label` and `sticker` is needed (`422` otherwise);
-         *     an order that isn't the account's is `404`.
+         *     an order that isn't the account's is `404`. With `usePulls`, the label of an order whose
+         *     items were all pulled (`pullItem`) is a match by the pull, with no sticker scanned.
          */
         get: operations["checkPackScan"];
         put?: never;
@@ -2646,6 +2793,90 @@ export interface paths {
          * @description Deletes the package photo, to take another. An order without one is `404`.
          */
         delete: operations["removePackPhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pack-check/pulls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the sold items to pull from the shelves
+         * @description The To pull list: the items of the orders to pack that are still on the shelf, grouped by
+         *     storage bin in walking order (the bins by their code as people read it, the items in no
+         *     bin last), with how many are left and how many are pulled, so the seller gathers what
+         *     sold in one trip. While Pack check is off the list is empty and `summary` says how to
+         *     turn it on. Computed from the account's own data, with no marketplace call.
+         */
+        get: operations["listPullItems"];
+        put?: never;
+        /**
+         * Pull a sold item from the shelf
+         * @description A scan at the shelf: `code` is what the camera read from an item's sticker, or the item's
+         *     code as the seller typed it (`JR14`, `jr 14`, and `JR-014` are all `JR014`). When the item
+         *     sold and its order still waits to ship, records that the item is off the shelf for that
+         *     order (`pulled`); an order whose items are all pulled is ready to pack, and a client that
+         *     says so packs it with its label alone (`PackOrderPack.usePulls`). Every other answer
+         *     changes nothing and says why in the server's words: not sold, already pulled, already
+         *     packed or shipped, canceled or refunded, a bin's sticker, a code no item has, or Pack
+         *     check off. A pull records only that: it never changes the item, its code, its bin, its
+         *     listing, its price, the sale, or anything on a marketplace. Always `200`.
+         */
+        post: operations["pullItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pack-check/pulls/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check whether an item is one to pull
+         * @description What `pullItem` would answer for `code`, without recording anything: `to_pull` (with
+         *     `canPull`) where it would pull the item. For a screen that shows one item and offers to
+         *     mark it ready to pack. Only reads.
+         */
+        get: operations["checkPull"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/pack-check/orders/{saleId}/pulls/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Put a pulled item back
+         * @description "Put it back": ends the item's pull for the order, so the item is to pull again and the
+         *     order is no longer ready to pack. The record of the pull stays in the item's and the
+         *     sale's activity. An item that isn't pulled for that order is `404`; an order that is
+         *     packed already is `409 invalid_state_transition` (unpack it first).
+         */
+        delete: operations["putBackItem"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2806,6 +3037,30 @@ export interface paths {
          *     seller, its sales, the checks that saw them, and the delists they started.
          */
         get: operations["listItemActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/activity/removals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the listings Listora ended after a sale
+         * @description The history of automatic removals: one entry per listing Listora ended, or tried to end,
+         *     by itself because its item sold on another shop, newest first. Its title says what became
+         *     of the listing and on which shop, its detail which item sold where and why this listing
+         *     was the one to end (the code both listings carry, when that is what matched), and `at`
+         *     when it last changed: for an ended listing, when the shop confirmed it.
+         */
+        get: operations["listRemovalActivity"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4085,7 +4340,13 @@ export interface paths {
         delete: operations["undoClientStatementPayout"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Correct a paid statement's day or note
+         * @description The seller corrects the day she paid the client, or the payout's note, without undoing
+         *     the payout. The amount paid, the method, and the statement's lines stay as they were
+         *     paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+         */
+        patch: operations["correctClientStatementPayout"];
         trace?: never;
     };
     "/v1/consignment/payday": {
@@ -4493,16 +4754,15 @@ export interface components {
         /**
          * @description The seller's listing layout: how the item analysis writes the account's listing copy, as
          *     instructions for the model in the seller's words. A seller's own layout is used on Depop, on
-         *     Poshmark, and on Vinted, each as far as its form allows. Listora's default is the structure
-         *     that works on Depop (a title line with the size and a color emoji, an enthusiastic paragraph,
-         *     a bulleted spec list, a hedged condition sentence, and 4-5 hashtags with the brand first) and
-         *     shapes the Depop draft only. The schema and its `depop` fields keep the names they had when
-         *     the layout shaped the Depop draft only.
+         *     Poshmark, and on Vinted, each as far as its form allows. Listora's default (a title line with
+         *     the size and a color emoji, a lead, a styling suggestion, a details list, the condition with
+         *     every flaw, and 3 hashtags) is used on Depop and Poshmark. The schema and its `depop` fields
+         *     keep the names they had when the layout shaped the Depop draft only.
          */
         DescriptionStyle: {
             /**
              * @description The layout in use, written in Depop's terms: the seller's own, which Depop, Poshmark, and
-             *     Vinted listings follow, or Listora's default, which the Depop draft follows.
+             *     Vinted listings follow, or Listora's default, which Depop and Poshmark listings follow.
              */
             depop: string;
             /** @description True when `depop` is Listora's default, because the seller never saved their own. */
@@ -4818,6 +5078,12 @@ export interface components {
             saleStatus?: components["schemas"]["SaleStatus"];
             /** @description True while any of the sale's fees is an estimate; `netProceeds` and `profit` are estimates then. */
             feesEstimated?: boolean;
+            shipBy?: components["schemas"]["Timestamp"];
+            /**
+             * @description Where the item's order stands, and what the seller can do about it from the item's page:
+             *     pack it, say it shipped, or take either back. Absent as in `Sale.fulfillment`.
+             */
+            fulfillment?: components["schemas"]["SaleFulfillment"];
             soldAt: components["schemas"]["Timestamp"];
             salePrice: components["schemas"]["Money"];
             /** @description This item's share of the sale's `netProceeds`. */
@@ -4890,6 +5156,13 @@ export interface components {
             data: components["schemas"]["ItemSummary"][];
             /** @description Present when there are more results. */
             nextCursor?: string;
+            /**
+             * Format: int32
+             * @description How many items the request's filters and search leave in all, whatever the page
+             *     (`cursor`, `until`, and `limit` do not change it). Only in an answer asked for with
+             *     `includeTotal`.
+             */
+            total?: number;
         };
         /** @enum {string} */
         PhotoRole: "front" | "back" | "tag" | "flaw" | "detail";
@@ -5745,6 +6018,128 @@ export interface components {
             choices: components["schemas"]["MarketplaceCategory"][];
         };
         /**
+         * @description A `KnownFailedPostFieldKey`, or a field added after this client was built. Clients show a
+         *     field they do not know by its `label` and `value`.
+         */
+        FailedPostFieldKey: components["schemas"]["KnownFailedPostFieldKey"];
+        /**
+         * @description A field of a shop's listing form. `detail` is one of a form's smaller pickers (Depop's body
+         *     fit, length, style), which its `label` names.
+         * @enum {string}
+         */
+        KnownFailedPostFieldKey: "photos" | "title" | "description" | "category" | "size" | "brand" | "condition" | "colors" | "material" | "detail" | "original_price" | "price";
+        /** @description A `KnownFailedPostFieldState`, or a state added after this client was built. */
+        FailedPostFieldState: components["schemas"]["KnownFailedPostFieldState"];
+        /**
+         * @description What the failed try's record says of the field: `kept` (the shop's form showed it as
+         *     Listora filled it), `refused` (the shop marked it, emptied it, or kept changing it, or
+         *     Listora's own check refused it before anything was sent; `reason` says which), `unknown`
+         *     (nothing is recorded), or `changed` (the seller changed it since, so the next try sends a
+         *     value no try has sent yet). A client shows a state it does not know as `unknown`.
+         * @enum {string}
+         */
+        KnownFailedPostFieldState: "kept" | "refused" | "unknown" | "changed";
+        /** @description A `KnownFailedPostEditor`, or an editor added after this client was built. */
+        FailedPostEditor: components["schemas"]["KnownFailedPostEditor"];
+        /**
+         * @description The screen the seller already has that changes the field: `item` (the item's own details,
+         *     which every shop's listing of it follows), `listing` (this listing's own title,
+         *     description, price, and category for its shop), or `photos` (the item's photos). A client
+         *     that has no such screen, or does not know the value, shows the field without a way to
+         *     change it.
+         * @enum {string}
+         */
+        KnownFailedPostEditor: "item" | "listing" | "photos";
+        /** @description A `KnownFailedPostTryAgain`, or a way added after this client was built. */
+        FailedPostTryAgain: components["schemas"]["KnownFailedPostTryAgain"];
+        /**
+         * @description How trying again sends the listing: `retry` (`retryOperation` with the failed post's `id`),
+         *     `publish` (`publishListing`, for a listing Listora's own check refused), or `relist`
+         *     (`relistListing`, the same for a put back for sale). A client that does not know the
+         *     value offers no try.
+         * @enum {string}
+         */
+        KnownFailedPostTryAgain: "retry" | "publish" | "relist";
+        FailedPostPhoto: {
+            id: components["schemas"]["Id"];
+            /**
+             * Format: uri
+             * @description The listing image the shop gets.
+             */
+            url: string;
+        };
+        FailedPostField: {
+            key: components["schemas"]["FailedPostFieldKey"];
+            /** @description The field as the shop's form names it ("Category", "Colours"). */
+            label: string;
+            /**
+             * @description What the next try puts in the field, as the form shows it ("Women > Jeans", "$24.00");
+             *     absent when Listora fills nothing there.
+             */
+            value?: string;
+            /** @description The photos in posting order, the cover first; only on the `photos` field. */
+            photos?: components["schemas"]["FailedPostPhoto"][];
+            state: components["schemas"]["FailedPostFieldState"];
+            /** @description Why it was refused, in one plain sentence; only with `refused`. */
+            reason?: string;
+            /**
+             * @description Absent when the field cannot be changed now: the next try reads the shop first and
+             *     sends the listing as it was (`FailedPost.note` says so).
+             */
+            editor?: components["schemas"]["FailedPostEditor"];
+            /**
+             * @description Said before the seller changes a field that is the item's own while the item has a
+             *     listing on another shop: what the change means there.
+             */
+            alsoChanges?: string;
+        };
+        /** @description The item a listing that did not go through is of. */
+        FailedPostItem: {
+            id: components["schemas"]["Id"];
+            /** @description The code the seller knows the item by. */
+            sku: components["schemas"]["Sku"];
+            title?: string;
+            /**
+             * Format: uri
+             * @description The item's cover photo, small; absent until a photo is processed.
+             */
+            thumbnailUrl?: string;
+        };
+        /**
+         * @description A listing whose newest change, a listing or a put back for sale, failed. `id` is that
+         *     change's operation id; a later try that fails again keeps the id and moves `failedAt`, so
+         *     `id` with `failedAt` tells one failure from the next.
+         */
+        FailedPost: {
+            id: components["schemas"]["Id"];
+            listingId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            /** @description The shop's own name ("Depop"). */
+            shopName: string;
+            item: components["schemas"]["FailedPostItem"];
+            failedAt: components["schemas"]["Timestamp"];
+            /** @description What happened, in a few words ("Couldn't list it on Depop"). */
+            title: string;
+            /** @description The failure's sentence, the one the listing's row shows. */
+            message: string;
+            /** @description Present when the fields cannot be changed now, saying why and what trying again does. */
+            note?: string;
+            /**
+             * @description Whether a change the seller saves now is what the next try sends. False when an
+             *     earlier try may have reached the shop: the next try then reads the shop first and
+             *     sends the listing as it was.
+             */
+            canChange: boolean;
+            /** @description Absent when it cannot be tried again (its shop is read only). */
+            tryAgain?: components["schemas"]["FailedPostTryAgain"];
+            fields: components["schemas"]["FailedPostField"][];
+        };
+        FailedPostPage: {
+            data: components["schemas"]["FailedPost"][];
+            /** @description Present when there are more results. */
+            nextCursor?: string;
+        };
+        /**
          * @description A `KnownOperationKind`, or a kind added after this client was built. Clients describe
          *     an unknown kind generically using the operation's `statusDisplay`.
          */
@@ -6597,6 +6992,32 @@ export interface components {
             options: components["schemas"]["RelistOption"][];
             decidedAt?: components["schemas"]["Timestamp"];
         };
+        /**
+         * @description Where the order stands between its sale and its shipping (docs/features/today.md, "Sold
+         *     items"), in Listora's own record. Absent for an order with nothing to pack or ship: a
+         *     canceled or returned one, and one from the sales history that no longer waits.
+         */
+        SaleFulfillment: {
+            stage: components["schemas"]["FulfillmentStage"];
+            statusDisplay: components["schemas"]["StatusDisplay"];
+            packedAt?: components["schemas"]["Timestamp"];
+            shippedAt?: components["schemas"]["Timestamp"];
+            /** @description `markSalePacked` is allowed. Scanning is never needed for it. */
+            canPack: boolean;
+            /** @description `markSaleShipped` is allowed, packed or not. */
+            canShip: boolean;
+            /** @description `undoSalePacked` is allowed. */
+            canUndoPack: boolean;
+            /** @description `undoSaleShipped` is allowed. */
+            canUndoShip: boolean;
+        };
+        /** @description A `KnownFulfillmentStage`, or one added after this client was built. */
+        FulfillmentStage: components["schemas"]["KnownFulfillmentStage"];
+        /**
+         * @description `to_pack`: sold and not packed. `to_ship`: packed and not shipped. `completed`: shipped.
+         * @enum {string}
+         */
+        KnownFulfillmentStage: "to_pack" | "to_ship" | "completed";
         SaleShipment: {
             /** @description What the seller paid for the label outside the payout, when known. */
             shippingCost?: components["schemas"]["Money"];
@@ -6690,8 +7111,15 @@ export interface components {
              */
             roiBasisPoints?: number;
             detectionSource: components["schemas"]["SaleDetectionSource"];
+            /**
+             * @description The figures the seller corrected (`correctSale`), absent when there is none. On a sale
+             *     Listora read from a marketplace, every other figure is as the marketplace reported it;
+             *     fees she corrected are hers whatever each fee line's `source` says.
+             */
+            correctedFigures?: components["schemas"]["SaleFigure"][];
             status: components["schemas"]["SaleStatus"];
             shipBy?: components["schemas"]["Timestamp"];
+            fulfillment?: components["schemas"]["SaleFulfillment"];
             /** @description What the seller can do with the sale now, in display order. */
             availableActions: components["schemas"]["SaleAction"][];
             confirmedAt?: components["schemas"]["Timestamp"];
@@ -6706,6 +7134,48 @@ export interface components {
             doubleSales: components["schemas"]["DoubleSale"][];
             createdAt: components["schemas"]["Timestamp"];
             updatedAt: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description A `KnownSaleFigure`, or a figure added after this client was built. Clients ignore figures
+         *     they do not know.
+         */
+        SaleFigure: components["schemas"]["KnownSaleFigure"];
+        /**
+         * @description A figure of a sale the seller can correct (`correctSale`): `sale_price` (what an item sold
+         *     for), `sold_at` (the day), `marketplace` (where it sold), `shipping_charged` (the shipping
+         *     the buyer paid), `fees`, `shipping_cost` (the label cost).
+         * @enum {string}
+         */
+        KnownSaleFigure: "sale_price" | "sold_at" | "marketplace" | "shipping_charged" | "fees" | "shipping_cost";
+        /**
+         * @description The figures of a sale to correct (`correctSale`). Each one is optional: a figure left out
+         *     stays as it is.
+         */
+        SaleFigures: {
+            /** @description When it sold; never in the future. */
+            soldAt?: components["schemas"]["Timestamp"];
+            /**
+             * @description Where it sold. Only for a sale the seller marked sold herself (`detectionSource`
+             *     `manual`); the sale's items lose the link to their listing on the first marketplace,
+             *     and no listing changes.
+             */
+            marketplace?: components["schemas"]["KnownMarketplace"];
+            /** @description What an item of the sale sold for; an item left out keeps its price. */
+            items?: components["schemas"]["SaleItemPrice"][];
+            /** @description What the buyer paid for shipping. */
+            shippingCharged?: components["schemas"]["Money"];
+            /**
+             * @description The sale's fees as one amount, never more than what the buyer paid. They replace the
+             *     sale's fee lines with one line, and a marketplace's fees reported later do not
+             *     replace them.
+             */
+            fees?: components["schemas"]["Money"];
+            /** @description What the label cost outside the payout. */
+            shippingCost?: components["schemas"]["Money"];
+        };
+        SaleItemPrice: {
+            itemId: components["schemas"]["Id"];
+            salePrice: components["schemas"]["Money"];
         };
         SalePage: {
             data: components["schemas"]["Sale"][];
@@ -7645,7 +8115,79 @@ export interface components {
             /** @description Most urgent first. Empty when the seller is all caught up. */
             cards: components["schemas"]["TodayCard"][];
             money: components["schemas"]["TodayMoney"];
+            /**
+             * @description The sold orders by where they stand. A client that shows them leaves out the `ship`
+             *     cards, which say the same one item at a time.
+             */
+            orders?: components["schemas"]["TodayOrders"];
+            /**
+             * @description Listings still for sale after their item sold that Listora could not end by itself. A
+             *     client that shows them leaves out the `delist` cards. They hold up no order, and stay
+             *     after it shipped until they are settled.
+             */
+            issues?: components["schemas"]["TodayIssue"][];
         };
+        /**
+         * @description Every order to pack and to ship, soonest ship-by date first and then the one sold longest
+         *     ago, and the ones shipped within the last day, newest first (Sales keeps the rest).
+         */
+        TodayOrders: {
+            toPack: components["schemas"]["TodayOrder"][];
+            toShip: components["schemas"]["TodayOrder"][];
+            completed: components["schemas"]["TodayOrder"][];
+        };
+        /** @description One sold order, with only what packing it needs. */
+        TodayOrder: {
+            saleId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            soldAt: components["schemas"]["Timestamp"];
+            shipBy?: components["schemas"]["Timestamp"];
+            /** @description What the order's items sold for, together. */
+            salePrice: components["schemas"]["Money"];
+            items: components["schemas"]["TodayOrderItem"][];
+            fulfillment: components["schemas"]["SaleFulfillment"];
+        };
+        TodayOrderItem: {
+            id: components["schemas"]["Id"];
+            sku: components["schemas"]["Sku"];
+            /** @description The code the seller sees, when the item has one. */
+            clientCode?: string;
+            title?: string;
+            sizeLabel?: string;
+            /** Format: uri */
+            thumbnailUrl?: string;
+            location?: components["schemas"]["TodayLocation"];
+        };
+        /** @description One listing still for sale after its item sold. `title` and `detail` are the server's words. */
+        TodayIssue: {
+            /** @description Stable while the issue lasts. */
+            id: string;
+            item: components["schemas"]["TodayItem"];
+            saleId?: components["schemas"]["Id"];
+            soldOn?: components["schemas"]["Marketplace"];
+            listingId: components["schemas"]["Id"];
+            /** @description The shop it is still for sale on. */
+            marketplace: components["schemas"]["Marketplace"];
+            title: string;
+            detail: string;
+            statusDisplay: components["schemas"]["StatusDisplay"];
+            action: components["schemas"]["TodayIssueAction"];
+            /** @description What `retry` tries again (`retryOperation`). */
+            operationId?: components["schemas"]["Id"];
+            /** @description The task `open_task` opens. */
+            taskId?: components["schemas"]["Id"];
+        };
+        /**
+         * @description A `KnownTodayIssueAction`, or one added after this client was built, for which a client opens
+         *     the item.
+         */
+        TodayIssueAction: components["schemas"]["KnownTodayIssueAction"];
+        /**
+         * @description `retry`: `retryOperation` with `operationId`. `open_task`: the task `taskId`, which has the
+         *     steps or the question. `open_item`: the item's screen.
+         * @enum {string}
+         */
+        KnownTodayIssueAction: "retry" | "open_task" | "open_item";
         /**
          * @description The morning summary notification: once a day at `time` in `timeZone`, a push that sums up
          *     the Today screen (nothing is sent on a day with nothing to do). Until the app saves a time
@@ -7906,6 +8448,25 @@ export interface components {
         PackCheckSettingsReplace: {
             enabled: boolean;
         };
+        /** @description The label size item stickers are made in, in the app and on the website. */
+        StickerSettings: {
+            format: components["schemas"]["StickerFormat"];
+            /**
+             * @description Whether the seller chose it. False until then: `format` is the size a sticker is made in
+             *     meanwhile.
+             */
+            chosen: boolean;
+        };
+        StickerSettingsReplace: {
+            format: components["schemas"]["KnownStickerFormat"];
+        };
+        /** @description A `KnownStickerFormat`, or one added after this client was built. */
+        StickerFormat: components["schemas"]["KnownStickerFormat"];
+        /**
+         * @description A label roll of 2.25 x 1.25 in, a label roll of 2.125 x 1 in, or a letter sheet of 30.
+         * @enum {string}
+         */
+        KnownStickerFormat: "roll225x125" | "roll2125x1" | "sheet30";
         /** @description A `KnownLabelCarrier`, or one added after this client was built. */
         LabelCarrier: components["schemas"]["KnownLabelCarrier"];
         /**
@@ -7934,11 +8495,14 @@ export interface components {
         PackMatch: components["schemas"]["KnownPackMatch"];
         /**
          * @description How Listora knew the label was this order's: `sticker` (the label and the item's sticker
-         *     both match), `label` (the label's tracking number matches), or `photo` (a label Listora
-         *     didn't know, which the seller checked against the item's photo).
+         *     both match), `label` (the label's tracking number matches), `photo` (a label Listora
+         *     didn't know, which the seller checked against the item's photo), or `pull` (the label's
+         *     tracking number matches and every item of the order had been pulled from the shelf for it;
+         *     only for a client that packs with `usePulls`), or `hand` (the seller marked it packed with
+         *     one tap, `markSalePacked`: nothing was scanned).
          * @enum {string}
          */
-        KnownPackMatch: "sticker" | "label" | "photo";
+        KnownPackMatch: "sticker" | "label" | "photo" | "pull" | "hand";
         /** @description Where the item is kept, for example shelf `B-12`. */
         PackLocation: {
             code: string;
@@ -7965,6 +8529,32 @@ export interface components {
              * @description The item's cover photo, large, for the photo check.
              */
             photoUrl?: string;
+            /**
+             * @description When the item was pulled from the shelf for this order (`pullItem`). Absent while it is
+             *     still on the shelf.
+             */
+            pulledAt?: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description How far the order is pulled from the shelves: an order whose items are all pulled is ready
+         *     to pack, and a client that says so packs it with its label alone
+         *     (`PackOrderPack.usePulls`). `label` is the server's words; clients show it as given.
+         */
+        PackPulls: {
+            /**
+             * Format: int32
+             * @description How many of the order's items are pulled.
+             */
+            pulled: number;
+            /**
+             * Format: int32
+             * @description How many items the order has.
+             */
+            total: number;
+            /** @description Every item is pulled. */
+            ready: boolean;
+            /** @description `Ready to pack`, or `1 of 3 pulled`. */
+            label: string;
         };
         /** @description The order's shipping label. */
         PackLabel: {
@@ -8006,7 +8596,7 @@ export interface components {
         /** @description The order's package, once packed. */
         PackRecord: {
             packedAt: components["schemas"]["Timestamp"];
-            /** @description The label that went on the package. */
+            /** @description The label that went on the package; empty for one packed by `hand`. */
             trackingNumber: string;
             matchedBy: components["schemas"]["PackMatch"];
             stickerSku?: components["schemas"]["Sku"];
@@ -8054,6 +8644,11 @@ export interface components {
              *     nothing to say. Clients show it as given.
              */
             shippingNote?: string;
+            /**
+             * @description Absent while none of the order's items is pulled. Then `packStatus` says `Not packed`,
+             *     as it did before pulls; once an item is pulled it says the same words as `pulls.label`.
+             */
+            pulls?: components["schemas"]["PackPulls"];
             pack?: components["schemas"]["PackRecord"];
             packStatus: components["schemas"]["StatusDisplay"];
         };
@@ -8112,10 +8707,133 @@ export interface components {
              *     doesn't know, is this order's.
              */
             photoCheck?: boolean;
+            /**
+             * @description The client packs an order whose items were all pulled from the shelf with its label
+             *     alone: the package is then recorded as matched by the pull (`matchedBy` `pull`). The
+             *     label is checked exactly as without it: another order's, or one already on a package,
+             *     is refused. Left out, the order is packed as before pulls existed.
+             */
+            usePulls?: boolean;
         };
         PackPhotoAdd: {
             /** @description A JPEG uploaded through an upload session. */
             uploadFileId: components["schemas"]["Id"];
+        };
+        /** @description A `KnownPullScanVerdict`, or one added after this client was built. */
+        PullScanVerdict: components["schemas"]["KnownPullScanVerdict"];
+        /**
+         * @description `pulled`: the item sold and waits to ship, and this scan recorded it as off the shelf for
+         *     its order. `to_pull`: it sold and waits to ship and is still on the shelf (`checkPull`
+         *     only). `already_pulled`: it was pulled before. `put_back`: its pull was undone
+         *     (`putBackItem`). `packed`: its order is packed already. `not_sold`: it has not sold.
+         *     `shipped`: it shipped already. `canceled`: its sale was canceled, refunded, or returned.
+         *     `not_waiting`: it sold, and Listora has no order of it that waits to ship. `bin_sticker`: a
+         *     bin's sticker, not an item's. `unknown_code`: no item has this code. `off`: Pack check is
+         *     off. Only `pulled` and `put_back` changed anything. A verdict this client doesn't know:
+         *     show `headline` and `detail`, and offer nothing.
+         * @enum {string}
+         */
+        KnownPullScanVerdict: "pulled" | "to_pull" | "already_pulled" | "put_back" | "packed" | "not_sold" | "shipped" | "canceled" | "not_waiting" | "bin_sticker" | "unknown_code" | "off";
+        /**
+         * @description What a scan at the shelf means, in the server's words: `headline` is the large plain line
+         *     (`Sold on Depop on Dec 15. Ready to pack.`, `This one has not sold. Leave it on the
+         *     shelf.`), `tone` its color (`success` for an item to take, `failed` for one to leave).
+         *     Only `canPutBack` lets the app offer "Put it back" (`putBackItem`), and only `canPull` lets
+         *     it offer to pull the item (`pullItem`).
+         */
+        PullScan: {
+            verdict: components["schemas"]["PullScanVerdict"];
+            tone: components["schemas"]["StatusTone"];
+            headline: string;
+            /** @description The smaller line under the headline, when there is more to say. */
+            detail?: string;
+            /** @description The item the code names, when it names one. */
+            item?: components["schemas"]["PackItem"];
+            /** @description The order the item is in, while that order still waits to ship. */
+            order?: components["schemas"]["PackOrder"];
+            canPull: boolean;
+            canPutBack: boolean;
+        };
+        PullItemScan: {
+            /** @description What the camera read from the item's sticker, or the code the seller typed. */
+            code: string;
+        };
+        /**
+         * @description One sold item of an order that waits to be packed, and the order it is for: still on the
+         *     shelf in a bin's `items`, off it in `PullList.pulledItems` (`item.pulledAt` says when).
+         */
+        PullItem: {
+            item: components["schemas"]["PackItem"];
+            saleId: components["schemas"]["Id"];
+            marketplace: components["schemas"]["Marketplace"];
+            soldAt: components["schemas"]["Timestamp"];
+            /** @description The server's words, `Sold on Depop on Dec 15`. */
+            sold: string;
+            /**
+             * Format: int32
+             * @description How many items its order has.
+             */
+            orderItems: number;
+            /**
+             * Format: int32
+             * @description How many of them are pulled already.
+             */
+            orderPulled: number;
+        };
+        /** @description One storage bin's items to pull, or the items in no bin. */
+        PullBin: {
+            /** @description The bin's code, `B-12`. Absent for the items in no bin. */
+            code?: string;
+            /** @description Where the bin is, `Garage shelf 3`, when the seller said. */
+            label?: string;
+            /** @description The server's words, `Bin B-12` or `Not in a bin`. */
+            title: string;
+            /** @description By the code on their sticker. */
+            items: components["schemas"]["PullItem"][];
+        };
+        /**
+         * @description The To pull list: the sold items still on the shelf, by bin in walking order, with the
+         *     counts that go down as the seller scans, and the items already pulled, each of which can
+         *     be put back. `summary` and `pulledSummary` are the server's words; clients show them as
+         *     given.
+         */
+        PullList: {
+            /** @description Whether Pack check is on. While it is off the list is empty. */
+            enabled: boolean;
+            /** @description The bins by their code as people read it (`B-2` before `B-12`), then the items in no bin. */
+            bins: components["schemas"]["PullBin"][];
+            /**
+             * Format: int32
+             * @description How many items are still on the shelf.
+             */
+            toPull: number;
+            /**
+             * Format: int32
+             * @description How many items are pulled for orders that are not packed yet.
+             */
+            pulled: number;
+            /**
+             * Format: int32
+             * @description How many orders wait with every item pulled.
+             */
+            readyOrders: number;
+            /**
+             * @description `3 items to pull from 2 bins`, `Everything is pulled. 2 orders are ready to pack.`, or,
+             *     while Pack check is off, how to turn it on.
+             */
+            summary: string;
+            /**
+             * @description The items pulled for orders that are not packed yet, the one pulled last first: what
+             *     is off the shelf. Each can be put back (`putBackItem`). Empty while nothing is pulled,
+             *     and while Pack check is off.
+             */
+            pulledItems: components["schemas"]["PullItem"][];
+            /**
+             * @description The line over `pulledItems`: `2 items are off the shelf for their orders. Put one back
+             *     if it should stay on the shelf.`, or `Nothing is pulled yet.`
+             */
+            pulledSummary: string;
+            generatedAt: components["schemas"]["Timestamp"];
         };
         /** @description A `KnownActivitySource`, or one added after this client was built. */
         ActivitySource: components["schemas"]["KnownActivitySource"];
@@ -9675,6 +10393,26 @@ export interface components {
              */
             itemCount: number;
             /**
+             * Format: int32
+             * @description How many of them are still for sale: a draft, ready, or listed, and not given back to
+             *     the client. The first group of the client's page. The server always sends it and the
+             *     two fields after it; they are optional so that a copy of the clients an app saved on
+             *     the device before these fields existed still reads.
+             */
+            forSaleItemCount?: number;
+            /**
+             * Format: int32
+             * @description How many of them sold: sold, sold and still being ended elsewhere, or shipped. The
+             *     second group of the client's page. An item given back unsold, or hidden, is in neither
+             *     number, only in `itemCount`.
+             */
+            soldItemCount?: number;
+            /**
+             * @description The two numbers in the words the apps show as given where they used to count every
+             *     item: `8 for sale, 4 sold`.
+             */
+            itemsNote?: string;
+            /**
              * @description The code this client's next item takes, such as `JR045`: the one after the highest code
              *     on the client's items, or, when the seller set the next code (`nextCodeSet`), the first
              *     one not in use at or after the code she set. Never a code in use.
@@ -10329,8 +11067,17 @@ export interface components {
         SaleSplit: {
             saleId: components["schemas"]["Id"];
             lines: components["schemas"]["ConsignmentLine"][];
-            /** @description The payout the seller typed for the order, when they did. */
+            /**
+             * @description The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
+             *     the payout the fees she corrected come to.
+             */
             sitePayout?: components["schemas"]["Money"];
+            /**
+             * @description True when `sitePayout` is what the buyer paid less the fees the seller corrected
+             *     (`correctSale`), not a payout she typed: the app then says so, and does not call it a
+             *     payout she typed. Absent otherwise.
+             */
+            sitePayoutFromCorrection?: boolean;
             /** @description True while a line is from estimated fees; the app asks for the payout the site showed. */
             sitePayoutNeeded: boolean;
             /**
@@ -10457,6 +11204,21 @@ export interface components {
              */
             expectedTotal: components["schemas"]["Money"];
             note?: string;
+        };
+        /**
+         * @description Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+         *     its note, or both. What is left out stays as it is. The amount cannot be corrected.
+         */
+        StatementPayoutCorrection: {
+            /**
+             * Format: date
+             * @description The day the seller paid the client; never after today.
+             */
+            paidOn?: string;
+            /** @description The payout's note; an empty note removes it. */
+            note?: string;
+            /** @description The seller's IANA time zone, in which today is counted. */
+            timeZone: string;
         };
         /** @description What every client is owed for a month, by client number. */
         Payday: {
@@ -10976,6 +11738,12 @@ export interface components {
         /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
         SellerTimeZone: string;
         ClientUpdateSentId: components["schemas"]["Id"];
+        /**
+         * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+         *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+         *     setting keeps, and UTC until the app has saved one.
+         */
+        PullTimeZone: string;
     };
     requestBodies: never;
     headers: never;
@@ -11143,6 +11911,19 @@ export type ListingPage = components['schemas']['ListingPage'];
 export type ListingOperationAccepted = components['schemas']['ListingOperationAccepted'];
 export type MarketplaceCategory = components['schemas']['MarketplaceCategory'];
 export type MarketplaceCategories = components['schemas']['MarketplaceCategories'];
+export type FailedPostFieldKey = components['schemas']['FailedPostFieldKey'];
+export type KnownFailedPostFieldKey = components['schemas']['KnownFailedPostFieldKey'];
+export type FailedPostFieldState = components['schemas']['FailedPostFieldState'];
+export type KnownFailedPostFieldState = components['schemas']['KnownFailedPostFieldState'];
+export type FailedPostEditor = components['schemas']['FailedPostEditor'];
+export type KnownFailedPostEditor = components['schemas']['KnownFailedPostEditor'];
+export type FailedPostTryAgain = components['schemas']['FailedPostTryAgain'];
+export type KnownFailedPostTryAgain = components['schemas']['KnownFailedPostTryAgain'];
+export type FailedPostPhoto = components['schemas']['FailedPostPhoto'];
+export type FailedPostField = components['schemas']['FailedPostField'];
+export type FailedPostItem = components['schemas']['FailedPostItem'];
+export type FailedPost = components['schemas']['FailedPost'];
+export type FailedPostPage = components['schemas']['FailedPostPage'];
 export type OperationKind = components['schemas']['OperationKind'];
 export type KnownOperationKind = components['schemas']['KnownOperationKind'];
 export type OperationStatus = components['schemas']['OperationStatus'];
@@ -11231,6 +12012,9 @@ export type RelistDecision = components['schemas']['RelistDecision'];
 export type KnownRelistDecision = components['schemas']['KnownRelistDecision'];
 export type RelistOption = components['schemas']['RelistOption'];
 export type SaleRelist = components['schemas']['SaleRelist'];
+export type SaleFulfillment = components['schemas']['SaleFulfillment'];
+export type FulfillmentStage = components['schemas']['FulfillmentStage'];
+export type KnownFulfillmentStage = components['schemas']['KnownFulfillmentStage'];
 export type SaleShipment = components['schemas']['SaleShipment'];
 export type SaleRelistChoice = components['schemas']['SaleRelistChoice'];
 export type SaleRelistItemChoice = components['schemas']['SaleRelistItemChoice'];
@@ -11240,6 +12024,10 @@ export type FeeSource = components['schemas']['FeeSource'];
 export type FeeLine = components['schemas']['FeeLine'];
 export type SaleCreate = components['schemas']['SaleCreate'];
 export type Sale = components['schemas']['Sale'];
+export type SaleFigure = components['schemas']['SaleFigure'];
+export type KnownSaleFigure = components['schemas']['KnownSaleFigure'];
+export type SaleFigures = components['schemas']['SaleFigures'];
+export type SaleItemPrice = components['schemas']['SaleItemPrice'];
 export type SalePage = components['schemas']['SalePage'];
 export type ProfitGranularity = components['schemas']['ProfitGranularity'];
 export type KnownProfitGranularity = components['schemas']['KnownProfitGranularity'];
@@ -11317,6 +12105,12 @@ export type TodayCard = components['schemas']['TodayCard'];
 export type TodayMoneyPeriod = components['schemas']['TodayMoneyPeriod'];
 export type TodayMoney = components['schemas']['TodayMoney'];
 export type Today = components['schemas']['Today'];
+export type TodayOrders = components['schemas']['TodayOrders'];
+export type TodayOrder = components['schemas']['TodayOrder'];
+export type TodayOrderItem = components['schemas']['TodayOrderItem'];
+export type TodayIssue = components['schemas']['TodayIssue'];
+export type TodayIssueAction = components['schemas']['TodayIssueAction'];
+export type KnownTodayIssueAction = components['schemas']['KnownTodayIssueAction'];
 export type TodaySummarySettings = components['schemas']['TodaySummarySettings'];
 export type TodaySummarySettingsReplace = components['schemas']['TodaySummarySettingsReplace'];
 export type RefreshCadence = components['schemas']['RefreshCadence'];
@@ -11342,6 +12136,10 @@ export type PriceDropDefaultsBasis = components['schemas']['PriceDropDefaultsBas
 export type PriceDropDefaults = components['schemas']['PriceDropDefaults'];
 export type PackCheckSettings = components['schemas']['PackCheckSettings'];
 export type PackCheckSettingsReplace = components['schemas']['PackCheckSettingsReplace'];
+export type StickerSettings = components['schemas']['StickerSettings'];
+export type StickerSettingsReplace = components['schemas']['StickerSettingsReplace'];
+export type StickerFormat = components['schemas']['StickerFormat'];
+export type KnownStickerFormat = components['schemas']['KnownStickerFormat'];
 export type LabelCarrier = components['schemas']['LabelCarrier'];
 export type KnownLabelCarrier = components['schemas']['KnownLabelCarrier'];
 export type LabelFormat = components['schemas']['LabelFormat'];
@@ -11352,6 +12150,7 @@ export type PackMatch = components['schemas']['PackMatch'];
 export type KnownPackMatch = components['schemas']['KnownPackMatch'];
 export type PackLocation = components['schemas']['PackLocation'];
 export type PackItem = components['schemas']['PackItem'];
+export type PackPulls = components['schemas']['PackPulls'];
 export type PackLabel = components['schemas']['PackLabel'];
 export type PackLabelPrint = components['schemas']['PackLabelPrint'];
 export type PackLabelPrintRecord = components['schemas']['PackLabelPrintRecord'];
@@ -11364,6 +12163,13 @@ export type KnownPackScanVerdict = components['schemas']['KnownPackScanVerdict']
 export type PackScan = components['schemas']['PackScan'];
 export type PackOrderPack = components['schemas']['PackOrderPack'];
 export type PackPhotoAdd = components['schemas']['PackPhotoAdd'];
+export type PullScanVerdict = components['schemas']['PullScanVerdict'];
+export type KnownPullScanVerdict = components['schemas']['KnownPullScanVerdict'];
+export type PullScan = components['schemas']['PullScan'];
+export type PullItemScan = components['schemas']['PullItemScan'];
+export type PullItem = components['schemas']['PullItem'];
+export type PullBin = components['schemas']['PullBin'];
+export type PullList = components['schemas']['PullList'];
 export type ActivitySource = components['schemas']['ActivitySource'];
 export type KnownActivitySource = components['schemas']['KnownActivitySource'];
 export type ActivityOutcome = components['schemas']['ActivityOutcome'];
@@ -11578,6 +12384,7 @@ export type ClientStatementSummary = components['schemas']['ClientStatementSumma
 export type ClientStatementList = components['schemas']['ClientStatementList'];
 export type ClientStatement = components['schemas']['ClientStatement'];
 export type StatementPayment = components['schemas']['StatementPayment'];
+export type StatementPayoutCorrection = components['schemas']['StatementPayoutCorrection'];
 export type Payday = components['schemas']['Payday'];
 export type PaydayClient = components['schemas']['PaydayClient'];
 export type TakeHome = components['schemas']['TakeHome'];
@@ -11650,6 +12457,7 @@ export type ParameterStatementMonthPath = components['parameters']['StatementMon
 export type ParameterStatementMonthQuery = components['parameters']['StatementMonthQuery'];
 export type ParameterSellerTimeZone = components['parameters']['SellerTimeZone'];
 export type ParameterClientUpdateSentId = components['parameters']['ClientUpdateSentId'];
+export type ParameterPullTimeZone = components['parameters']['PullTimeZone'];
 export type $defs = Record<string, never>;
 export interface operations {
     getLiveness: {
@@ -11884,8 +12692,22 @@ export interface operations {
                 sort?: components["schemas"]["ItemSort"];
                 /** @description Opaque cursor from a previous page's `nextCursor`. Omit for the first page. */
                 cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Only items up to and including the place this cursor names: a `nextCursor` this list
+                 *     answered with before. With `cursor` it asks for the items between the two as they
+                 *     are now, so a client can read again a page it already shows, where it stands,
+                 *     without reading the list from the top. When more items are there now than `limit`,
+                 *     the answer has a `nextCursor` to go on from, with the same `until`. Like `cursor`,
+                 *     it belongs to the list it was issued for.
+                 */
+                until?: string;
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
+                /**
+                 * @description `true`: the answer also says how many items the filters leave in all (`total`).
+                 *     Without it the answer has no `total`, as before this parameter existed.
+                 */
+                includeTotal?: boolean;
             };
             header?: never;
             path?: never;
@@ -13362,6 +14184,35 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    listFailedPosts: {
+        parameters: {
+            query?: {
+                itemId?: components["schemas"]["Id"];
+                listingId?: components["schemas"]["Id"];
+                /** @description Opaque cursor from a previous page's `nextCursor`. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of listings that did not go through. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FailedPostPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     listOperations: {
         parameters: {
             query?: {
@@ -14041,6 +14892,39 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    correctSale: {
+        parameters: {
+            query: {
+                /** @description The seller's IANA time zone, for example `America/New_York`; days and months are counted in it. */
+                timeZone: components["parameters"]["SellerTimeZone"];
+            };
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaleFigures"];
+            };
+        };
+        responses: {
+            /** @description The sale as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     confirmSale: {
         parameters: {
             query?: never;
@@ -14115,6 +14999,114 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    markSalePacked: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sale, now packed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    undoSalePacked: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sale, to pack again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    undoSaleShipped: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                saleId: components["parameters"]["SaleId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sale, not shipped. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sale"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             default: components["responses"]["DefaultError"];
         };
     };
@@ -15240,6 +16232,53 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    getStickerSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickerSettings"];
+                };
+            };
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    replaceStickerSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StickerSettingsReplace"];
+            };
+        };
+        responses: {
+            /** @description The saved setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StickerSettings"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     listPackOrders: {
         parameters: {
             query?: never;
@@ -15302,6 +16341,12 @@ export interface operations {
                 sticker?: string;
                 /** @description The order being packed. */
                 saleId?: components["schemas"]["Id"];
+                /**
+                 * @description `true` from a client that packs an order whose items were all pulled from the shelf
+                 *     with its label alone (`PackOrderPack.usePulls`): the match is then `matchedBy` `pull`.
+                 *     A client that sends none is answered as before pulls existed.
+                 */
+                usePulls?: boolean;
             };
             header?: never;
             path?: never;
@@ -15518,6 +16563,144 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    listPullItems: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items to pull. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullList"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    pullItem: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header: {
+                /**
+                 * @description A unique client-generated key (use a UUID v4) per logical action, reused unchanged on
+                 *     every retry of that action. The server stores the first successful response for at
+                 *     least 24 hours: a retry with the same key and body gets that response again without
+                 *     repeating the action; the same key with a different body gets
+                 *     `422 idempotency_key_reused`; a retry while the first request is still running gets
+                 *     `409 idempotency_key_in_progress`. A request that failed changed nothing and is not
+                 *     stored, so retrying it with the same key runs it again.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PullItemScan"];
+            };
+        };
+        responses: {
+            /** @description What the scan means, and whether it pulled the item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullScan"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    checkPull: {
+        parameters: {
+            query: {
+                /** @description What the camera read from the item's sticker, or the code the seller typed. */
+                code: string;
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where the item stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullScan"];
+                };
+            };
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    putBackItem: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+                 *     on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+                 *     setting keeps, and UTC until the app has saved one.
+                 */
+                timeZone?: components["parameters"]["PullTimeZone"];
+            };
+            header?: never;
+            path: {
+                saleId: components["parameters"]["SaleId"];
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item, to pull again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PullScan"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     registerDevice: {
         parameters: {
             query?: never;
@@ -15695,6 +16878,33 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             404: components["responses"]["NotFound"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
+    listRemovalActivity: {
+        parameters: {
+            query?: {
+                /** @description Opaque cursor from a previous page's `nextCursor`. Omit for the first page. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the removals. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             default: components["responses"]["DefaultError"];
         };
     };
@@ -17659,6 +18869,37 @@ export interface operations {
             default: components["responses"]["DefaultError"];
         };
     };
+    correctClientStatementPayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clientId: components["parameters"]["ClientId"];
+                /** @description The statement's calendar month, `YYYY-MM`. */
+                month: components["parameters"]["StatementMonthPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatementPayoutCorrection"];
+            };
+        };
+        responses: {
+            /** @description The statement, with its payout as corrected. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientStatement"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            default: components["responses"]["DefaultError"];
+        };
+    };
     getPayday: {
         parameters: {
             query: {
@@ -17984,6 +19225,10 @@ export const prefillAnswerFieldValues: ReadonlyArray<FlattenedDeepRequired<compo
 export const knownListingStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingStatus"]> = ["draft", "queued", "publishing", "active", "ending", "ended", "sold", "error", "unknown", "needs_user_action"];
 export const knownListingActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingAction"]> = ["publish", "revise", "change_price", "end", "relist", "verify"];
 export const listingEndReasonValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["ListingEndReason"]> = ["sold_elsewhere", "not_available", "other"];
+export const knownFailedPostFieldKeyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostFieldKey"]> = ["photos", "title", "description", "category", "size", "brand", "condition", "colors", "material", "detail", "original_price", "price"];
+export const knownFailedPostFieldStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostFieldState"]> = ["kept", "refused", "unknown", "changed"];
+export const knownFailedPostEditorValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostEditor"]> = ["item", "listing", "photos"];
+export const knownFailedPostTryAgainValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFailedPostTryAgain"]> = ["retry", "publish", "relist"];
 export const knownOperationKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownOperationKind"]> = ["create", "revise", "price", "end", "relist", "mark_sold", "verify", "refresh"];
 export const knownOperationStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownOperationStatus"]> = ["queued", "running", "retrying", "verifying", "succeeded", "failed", "needs_user_action", "canceled"];
 export const knownOperationOriginTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownOperationOriginType"]> = ["user", "auto_delist", "reprice_rule", "auto_refresh"];
@@ -18011,8 +19256,10 @@ export const delistRunStatusValues: ReadonlyArray<FlattenedDeepRequired<componen
 export const knownDelistResultStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownDelistResultState"]> = ["pending", "verifying", "delisted", "user_confirmed", "needs_user_action", "failed", "canceled"];
 export const knownSaleActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleAction"]> = ["confirm", "mark_shipped", "cancel", "record_return"];
 export const knownRelistDecisionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownRelistDecision"]> = ["pending", "relisted", "declined"];
+export const knownFulfillmentStageValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFulfillmentStage"]> = ["to_pack", "to_ship", "completed"];
 export const knownFeeTypeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownFeeType"]> = ["marketplace", "payment", "shipping_label", "promotion", "tax", "other"];
 export const feeSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["FeeSource"]> = ["actual", "estimated"];
+export const knownSaleFigureValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownSaleFigure"]> = ["sale_price", "sold_at", "marketplace", "shipping_charged", "fees", "shipping_cost"];
 export const knownProfitGranularityValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownProfitGranularity"]> = ["day", "week", "month"];
 export const knownUserTaskKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownUserTaskKind"]> = ["list_manually", "delist_manually", "edit_manually", "confirm_sale", "reconnect", "review_match", "resolve_double_sale", "answer_offer"];
 export const userTaskStatusValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["UserTaskStatus"]> = ["open", "completed", "dismissed"];
@@ -18025,15 +19272,18 @@ export const knownSaleEmailStatusValues: ReadonlyArray<FlattenedDeepRequired<com
 export const knownTodayCardKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayCardKind"]> = ["delist", "ship", "sold_unrecorded", "reconnect", "sales_unchecked", "review_drafts", "give_back", "finish_listing", "pickup_heads_up"];
 export const knownTodayUrgencyValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayUrgency"]> = ["urgent", "high", "normal"];
 export const knownTodayDestinationValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayDestination"]> = ["item", "sale", "marketplaces", "drafts", "pickups"];
+export const knownTodayIssueActionValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownTodayIssueAction"]> = ["retry", "open_task", "open_item"];
 export const knownRefreshCadenceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownRefreshCadence"]> = ["off", "every_72_hours", "daily", "every_few_days", "weekly", "custom"];
 export const knownListingRefreshStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownListingRefreshState"]> = ["scheduled", "off", "unavailable"];
 export const knownPriceDropRuleScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPriceDropRuleScope"]> = ["item", "brand"];
 export const knownPlannedPriceDropStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPlannedPriceDropState"]> = ["scheduled", "at_floor", "last_failed", "unavailable"];
+export const knownStickerFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownStickerFormat"]> = ["roll225x125", "roll2125x1", "sheet30"];
 export const knownLabelCarrierValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelCarrier"]> = ["usps", "ups", "fedex", "dhl", "speedx", "other"];
 export const knownLabelFormatValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelFormat"]> = ["label", "qr_code"];
 export const knownLabelSourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownLabelSource"]> = ["marketplace", "scan"];
-export const knownPackMatchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackMatch"]> = ["sticker", "label", "photo"];
+export const knownPackMatchValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackMatch"]> = ["sticker", "label", "photo", "pull", "hand"];
 export const knownPackScanVerdictValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPackScanVerdict"]> = ["match", "found", "wrong_order", "already_packed", "sticker_mismatch", "unknown_label", "sticker_scanned", "not_a_label"];
+export const knownPullScanVerdictValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownPullScanVerdict"]> = ["pulled", "to_pull", "already_pulled", "put_back", "packed", "not_sold", "shipped", "canceled", "not_waiting", "bin_sticker", "unknown_code", "off"];
 export const knownActivitySourceValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownActivitySource"]> = ["listora", "cloud_browser", "iphone", "you", "marketplace"];
 export const knownActivityOutcomeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownActivityOutcome"]> = ["succeeded", "failed", "in_progress", "waiting", "info"];
 export const knownActivityKindValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["KnownActivityKind"]> = ["item", "operation", "browser_session", "sale_check", "order", "sale", "delist", "task", "package"];

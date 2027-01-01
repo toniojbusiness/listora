@@ -157,7 +157,7 @@ describe('mark sold and the sale lifecycle (real Postgres, fake eBay, operation 
       (await api.call('publishListing', { token, params: { listingId: draft.body.id } })).status,
     ).toBe(202);
     const ebay = await settled(draft.body.id);
-    expect(ebay.statusDisplay.label).toBe('Active (confirmed by eBay)');
+    expect(ebay.statusDisplay.label).toBe('For sale (confirmed by eBay)');
     const poshmark = await api.db
       .insertInto('marketplace_listing')
       .values({
@@ -273,7 +273,7 @@ describe('mark sold and the sale lifecycle (real Postgres, fake eBay, operation 
     expect(done.delistRuns[0]?.results[0]).toMatchObject({
       marketplace: 'ebay',
       state: 'delisted',
-      statusDisplay: { label: 'Delisted (confirmed by eBay)' },
+      statusDisplay: { label: 'Ended (confirmed by eBay)' },
     });
     const ebay = await api.call('getListing', { token, params: { listingId: ebayListingId } });
     expect(fake.listing(ebay.body.externalListingId ?? '')).toMatchObject({ status: 'Ended' });
@@ -373,7 +373,7 @@ describe('mark sold and the sale lifecycle (real Postgres, fake eBay, operation 
           marketplace: 'ebay',
           mode: 'api',
           statusDisplay: expect.objectContaining({
-            label: 'Delisted (confirmed by eBay)',
+            label: 'Ended (confirmed by eBay)',
           }) as object,
           canRelist: true,
         },
@@ -417,7 +417,7 @@ describe('mark sold and the sale lifecycle (real Postgres, fake eBay, operation 
     const live = await settled(ebayListingId);
     expect(live).toMatchObject({
       status: 'active',
-      statusDisplay: { label: 'Active (confirmed by eBay)' },
+      statusDisplay: { label: 'For sale (confirmed by eBay)' },
       latestOperation: { kind: 'relist', status: 'succeeded' },
     });
     const after = await api.call('getItem', { token, params: { itemId } });

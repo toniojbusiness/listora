@@ -269,6 +269,7 @@ export async function startLocalStack(options: LocalStackOptions): Promise<Local
       fakeDepop,
       db: database.db,
       apiProcess: api,
+      storageDir,
       ...(full === undefined ? {} : { full }),
     });
     closers.push(() => control.close());

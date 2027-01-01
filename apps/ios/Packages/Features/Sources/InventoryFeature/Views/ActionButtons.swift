@@ -13,7 +13,7 @@ struct ActionButtons: View {
     let isTesting: (MarketplaceRowState.Action) -> Bool
     let perform: (MarketplaceRowState.Action) -> Void
     let end: (EndReason) -> Void
-    @State private var isConfirmingEnd = false
+    @State private var endConfirmation: RemovalConfirmation?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
@@ -37,6 +37,12 @@ struct ActionButtons: View {
             }
         }
         .padding(.top, Spacing.xxs)
+        // On the buttons' container, not on the End button: that one sits inside a ViewThatFits.
+        .removalConfirmation($endConfirmation) { choice in
+            if let reason = InventoryRemovals.endReason(of: choice) {
+                end(reason)
+            }
+        }
     }
 
     /// The other actions, one slot each, never a ForEach: ViewThatFits builds the rows it measures
@@ -71,27 +77,16 @@ struct ActionButtons: View {
     @ViewBuilder
     private func button(_ action: MarketplaceRowState.Action) -> some View {
         if action == .end {
-            // The confirmation hangs off the End button itself, so it opens where it was tapped.
-            Button(action.title, systemImage: action.systemImage) { isConfirmingEnd = true }
-                .disabled(!isEnabled)
-                .accessibilityIdentifier("marketplace.\(row.id).action.\(action.identifier)")
-                .confirmationDialog(
-                    "End the \(row.name) listing?",
-                    isPresented: $isConfirmingEnd,
-                    titleVisibility: .visible,
-                ) {
-                    ForEach(EndReason.allCases) { reason in
-                        Button(reason.title, role: .destructive) { end(reason) }
-                            .accessibilityIdentifier("end.\(reason.rawValue)")
-                    }
-                    Button("Keep it listed", role: .cancel) {}
-                } message: {
-                    if row.listing?.mode.value1 == .api || row.listing?.mode.value1 == .automation {
-                        Text("Listora ends it on \(row.name) and shows it as delisted once \(row.name) confirms.")
-                    } else {
-                        Text("You end it in the \(row.name) app: Listora adds a task with a link to the listing.")
-                    }
-                }
+            // Ending a listing asks first, with the word typed (`RemovalConfirmation`).
+            Button(action.title, systemImage: action.systemImage) {
+                let mode = row.listing?.mode.value1
+                endConfirmation = InventoryRemovals.endListing(
+                    shop: row.name,
+                    listoraEndsIt: mode == .api || mode == .automation,
+                )
+            }
+            .disabled(!isEnabled)
+            .accessibilityIdentifier("marketplace.\(row.id).action.\(action.identifier)")
         } else {
             Button(action.title, systemImage: action.systemImage) { perform(action) }
                 .disabled(!isEnabled)

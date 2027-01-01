@@ -198,7 +198,7 @@ export function registerConnectionRoutes(
     if (started === undefined) {
       throw new ApiError(
         'not_found',
-        `No ${MARKETPLACE_NAMES[params.marketplace]} account is linked to Listora.`,
+        `${MARKETPLACE_NAMES[params.marketplace]} isn't linked to Listora, so there is nothing to unlink.`,
       );
     }
     request.log.info(
@@ -250,7 +250,7 @@ export function registerConnectionRoutes(
       if (!requested) {
         throw new ApiError(
           'invalid_state_transition',
-          `Listora has no ${name} sign-in to check. Link ${name} again.`,
+          `Listora is signed out of ${name}, so there is nothing to check. Link ${name} again in Link accounts.`,
         );
       }
       const state = await accountState(db, tenant.accountId);
@@ -266,7 +266,7 @@ export function registerConnectionRoutes(
     if (!canConnect(params.marketplace)) {
       throw new ApiError(
         'marketplace_action_unavailable',
-        `Listora can't check ${name} connections yet.`,
+        `Listora can't check ${name} for you yet.`,
       );
     }
     const connection = linked;
@@ -274,8 +274,8 @@ export function registerConnectionRoutes(
       throw new ApiError(
         'invalid_state_transition',
         connection?.mode !== 'api'
-          ? `Connect ${name} first.`
-          : `Listora can't check this ${name} connection. Reconnect ${name}.`,
+          ? `Link ${name} first, in Marketplaces.`
+          : `Listora can't check ${name} right now. Open Marketplaces and link ${name} again.`,
       );
     }
     await addJob(db, {
@@ -301,7 +301,7 @@ export function registerConnectionRoutes(
     if (linked?.mode !== 'automation') {
       throw new ApiError(
         'invalid_state_transition',
-        `${name} isn't linked by signing in, so there is nothing to run on your iPhone.`,
+        `${name} isn't linked by signing in, so Listora has nothing to do for it inside the app.`,
       );
     }
     const cloud = cloudAccessOf(params.marketplace);
@@ -333,7 +333,7 @@ export function registerConnectionRoutes(
       if (tenant.role !== 'owner') {
         throw new ApiError(
           'forbidden',
-          `Only the account's owner can change whether Listora may change your ${name} account.`,
+          `Only the owner of this Listora account can turn Read only on or off for ${name}.`,
         );
       }
       const linked = (await accountConnections(db, tenant.accountId)).get(params.marketplace);
@@ -365,7 +365,10 @@ export function registerConnectionRoutes(
               return result;
             });
       if (changed === undefined) {
-        throw new ApiError('not_found', `No ${name} account is linked to Listora.`);
+        throw new ApiError(
+          'not_found',
+          `${name} isn't linked to Listora yet. Link it first, in Link accounts.`,
+        );
       }
       request.log.info(
         {
@@ -404,8 +407,8 @@ export function registerConnectionRoutes(
         throw new ApiError(
           'marketplace_action_unavailable',
           assisted
-            ? `${name} has no account connection in Listora yet; Listora works with ${name} in assisted mode.`
-            : `Listora can't connect ${name} accounts yet.`,
+            ? `Listora can't link ${name} yet. It gets each step ready, and you finish it in the ${name} app.`
+            : `Listora can't link ${name} yet.`,
         );
       }
       const now = deps.now();
@@ -437,7 +440,10 @@ export function registerConnectionRoutes(
         params.authorizationId,
       );
       if (row === undefined) {
-        throw new ApiError('not_found', 'This connection attempt was not found.');
+        throw new ApiError(
+          'not_found',
+          'That sign-in to your shop is no longer waiting. Open Marketplaces and start again.',
+        );
       }
       const now = deps.now();
       let connection;

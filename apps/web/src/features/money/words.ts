@@ -137,6 +137,16 @@ export function blockerTitle(blocker: string | undefined): string {
 }
 
 /** A sale that came back after it was paid out: its amounts are negative. */
+/**
+ * What the split calls the payout kept for the sale: the one she typed, or, once she corrected
+ * the sale's fees instead, the payout those fees come to.
+ */
+export function sitePayoutLabel(split: { readonly sitePayoutFromCorrection?: boolean }): string {
+  return split.sitePayoutFromCorrection === true
+    ? 'Payout after the fees you corrected'
+    : 'Payout you typed';
+}
+
 export function isReturn(line: ConsignmentLine): boolean {
   return line.kind === 'return';
 }

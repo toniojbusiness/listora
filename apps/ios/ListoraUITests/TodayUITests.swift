@@ -75,6 +75,38 @@ final class TodayUITests: XCTestCase {
         keepScreenshot("All caught up")
     }
 
+    /// Thirty orders at once: each is on the page with its own buttons, the last one is a few swipes
+    /// away, and the marketplace issue above them has Retry. Their buttons pass the audit.
+    func testThirtyOrdersAreOnOnePageWithTheirButtons() throws {
+        let server = try StubAPIServer()
+        try server.start()
+        self.server = server
+        server.setToday(.manyOrders)
+        app.launchEnvironment = [
+            "LISTORA_RESET_LOCAL_DATA": "1",
+            "LISTORA_DEV_API_BASE_URL": server.baseURL,
+            "LISTORA_DEV_ACCESS_TOKEN": "stub-token",
+        ]
+        app.launchQuietly()
+
+        let first = app.buttons["today.order.\(StubAPIServer.orderSaleID(1)).pack"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10), "no orders")
+        XCTAssertTrue(app.staticTexts["31 things need you"].exists)
+        XCTAssertEqual(first.label, "Pack: Vintage denim jacket 1")
+        // The issue is above them, where thirty orders do not hide it.
+        let retry = app.buttons["today.issue.issue:\(StubAPIServer.issueOperationID).action"]
+        XCTAssertTrue(retry.isHittable, "no Retry on the issue")
+        XCTAssertEqual(retry.label, "Retry")
+        keepScreenshot("Thirty orders")
+        try app.performAccessibilityAudit(for: [.hitRegion, .elementDetection, .sufficientElementDescription])
+
+        let last = app.buttons["today.order.\(StubAPIServer.orderSaleID(30)).pack"]
+        for _ in 0 ..< 14 where !last.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(last.isHittable, "the last order is out of reach")
+    }
+
     /// The morning summary setting saves the seller's time with this device's time zone.
     func testTheMorningSummarySettingSavesWithTheDeviceTimeZone() throws {
         let server = try StubAPIServer()
@@ -112,9 +144,10 @@ final class TodayUITests: XCTestCase {
         XCTAssertEqual(json["timeZone"] as? String, TimeZone.current.identifier)
     }
 
-    /// Against the local stack (the real API computing the card): a sold item's ship card opens
-    /// its sale, and once the seller marks it shipped there the card is gone.
-    func testAShipCardOpensTheSaleAndLeavesOnceShipped() async throws {
+    /// Against the local stack (the real API working out where each order stands): a sold item is
+    /// packed from Today with one tap, the undo puts it back, and it is shipped from there too,
+    /// none of it opening the sale.
+    func testAnOrderIsPackedShippedAndTakenBackFromToday() async throws {
         let stack = try E2EStack.fromEnvironment()
         let sold = try await stack.seedSoldItem()
         app.launchEnvironment = [
@@ -125,36 +158,35 @@ final class TodayUITests: XCTestCase {
         ]
         app.launchQuietly()
 
-        let id = "ship:\(sold.saleItemId)"
-        let ship = card(id)
-        XCTAssertTrue(ship.waitForExistence(timeout: 15), "no ship card for the sold item")
-        XCTAssertTrue(ship.staticTexts["Ship Wrangler Western Shirt"].exists)
-        XCTAssertTrue(ship.staticTexts["B-12 · Garage shelf 3"].exists)
-        keepScreenshot("Ship card")
+        let order = "today.order.\(sold.saleId)"
+        let row = app.buttons[order]
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "no order for the sold item")
+        XCTAssertTrue(row.label.contains("Wrangler Western Shirt"), row.label)
+        XCTAssertTrue(row.label.contains("Bin B-12"), row.label)
+        XCTAssertFalse(card("ship:\(sold.saleItemId)").exists, "its ship card says it a second time")
+        let pack = app.buttons["\(order).pack"]
+        scroll(to: pack)
+        keepScreenshot("Order to pack")
 
-        let open = action(id)
-        scroll(to: open)
-        XCTAssertEqual(open.label, "Open sale")
-        open.tap()
-        XCTAssertTrue(app.navigationBars["Sale"].waitForExistence(timeout: 10), "the sale did not open")
+        pack.tap()
+        let undoPack = app.buttons["\(order).undoPack"]
+        XCTAssertTrue(undoPack.waitForExistence(timeout: 10), "not in To Ship")
+        XCTAssertFalse(pack.exists)
+        keepScreenshot("Order to ship")
+        scroll(to: undoPack)
+        undoPack.tap()
+        XCTAssertTrue(pack.waitForExistence(timeout: 10), "the undo did not put it back in To Pack")
 
-        // Mark shipped on the sale screen, as the seller would.
-        let markShipped = app.buttons["sale.action.markShipped"]
-        XCTAssertTrue(markShipped.waitForExistence(timeout: 10))
-        markShipped.tap()
-        let save = app.buttons["ship.save"]
-        XCTAssertTrue(save.waitForExistence(timeout: 5))
-        save.tap()
-        XCTAssertTrue(save.waitForNonExistence(timeout: 10))
-        let status = app.descendants(matching: .any)["sale.status"]
-        let shipped = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "label CONTAINS 'Shipped'"),
-            object: status,
-        )
-        XCTAssertEqual(XCTWaiter().wait(for: [shipped], timeout: 15), .completed, status.label)
-
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(ship.waitForNonExistence(timeout: 10), "the shipped sale's card is still there")
+        let ship = app.buttons["\(order).ship"]
+        scroll(to: ship)
+        ship.tap()
+        XCTAssertTrue(ship.waitForNonExistence(timeout: 10), "a shipped order is still to ship")
+        let completed = app.buttons["today.section.completed.toggle"]
+        XCTAssertTrue(completed.waitForExistence(timeout: 10), "no Completed")
+        scroll(to: completed)
+        completed.tap()
+        XCTAssertTrue(app.buttons["\(order).undoShip"].waitForExistence(timeout: 5), "no undo later")
+        keepScreenshot("Order completed")
     }
 
     // MARK: Helpers

@@ -140,7 +140,7 @@ describe('read-only connections in the API (real Postgres)', () => {
       expect(refused.error).toMatchObject({
         code: 'connection_read_only',
         message:
-          "Your Depop account is read only, so Listora won't change anything on it. To let Listora change it, turn off Read only for Depop in Link accounts.",
+          'Depop is set to Read only, so Listora changes nothing there. To let Listora change it, turn off Read only for Depop in Link accounts.',
         retryable: false,
       });
     }
@@ -170,7 +170,7 @@ describe('read-only connections in the API (real Postgres)', () => {
     expect(crossed.error).toMatchObject({
       code: 'connection_read_only',
       message:
-        "This item comes from your read-only Depop account, so Listora won't list it anywhere else. To list it elsewhere, turn off Read only for Depop in Link accounts.",
+        "This item comes from Depop, which is set to Read only, so Listora won't list it on your other shops. To list it there, turn off Read only for Depop in Link accounts.",
     });
     const other = await createInventoryItem(api.db, accountId, { title: 'Linen shirt' });
     const onShop = await api.call('createListing', {
@@ -303,7 +303,7 @@ describe('read-only connections in the API (real Postgres)', () => {
       expect(refused.error).toMatchObject({
         code: 'connection_read_only',
         message: expect.stringContaining(
-          'turn off Read only for Depop in Link accounts first',
+          'first turn off Read only for Depop in Link accounts',
         ) as unknown,
       });
       expect(await deletions()).toBe(before);

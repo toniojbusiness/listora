@@ -50,7 +50,7 @@ describe('auto-delist notifications', () => {
     expect(parsePushNotification(sold)).toEqual(sold);
     expect(sold).toMatchObject({
       urgency: 'time_sensitive',
-      body: "Levi's trucker jacket sold on eBay. Listora is delisting it on eBay. Tap to delist it on Depop and Mercari from your iPhone.",
+      body: "Levi's trucker jacket sold on eBay. Listora is ending its listing on eBay. Tap to open Listora, so it can end the listing on Depop and Mercari.",
       wakesApp: true,
     });
     expect(soldNotification(context, { listora: ['depop'], seller: [] })).not.toHaveProperty(
@@ -65,7 +65,7 @@ describe('auto-delist notifications', () => {
       }),
     ];
     expect(reminderNotification(context, open)).toMatchObject({
-      body: 'It sold on eBay 10 minutes ago. Open Listora on your iPhone to delist it on Depop.',
+      body: 'It sold on eBay 10 minutes ago. Open Listora, so it can end the listing on Depop.',
       wakesApp: true,
     });
   });
@@ -77,7 +77,7 @@ describe('auto-delist notifications', () => {
       accountId: 'account-1',
       category: 'item_sold',
       title: 'Sold on eBay',
-      body: "Levi's trucker jacket sold on eBay. Listora is delisting it on Depop. Delist it on Poshmark and Mercari now.",
+      body: "Levi's trucker jacket sold on eBay. Listora is ending its listing on Depop. End its listing on Poshmark and Mercari now, before it sells twice.",
       urgency: 'time_sensitive',
       threadId: 'item:item-1',
       data: { itemId: 'item-1', saleId: 'sale-1', delistRunId: 'run-1' },
@@ -92,14 +92,14 @@ describe('auto-delist notifications', () => {
     ];
     expect(reminderNotification(context, open)).toMatchObject({
       category: 'delist_reminder',
-      title: "Still listed: Levi's trucker jacket",
-      body: 'It sold on eBay 10 minutes ago. Delist it on Poshmark now. Delisting failed on Depop; open Listora to retry. Listora is still delisting it on Mercari.',
+      title: "Still for sale: Levi's trucker jacket",
+      body: "It sold on eBay 10 minutes ago. End its listing on Poshmark now, before it sells twice. Listora couldn't end its listing on Depop. Open Listora and tap Retry. Listora is still ending its listing on Mercari.",
     });
     expect(escalationNotification(context, open)).toMatchObject({
       category: 'delist_escalation',
-      title: "Double-sale risk: Levi's trucker jacket",
+      title: "It could sell twice: Levi's trucker jacket",
       body: expect.stringContaining(
-        'It sold on eBay 30 minutes ago and is still listed on Poshmark, Depop, and Mercari.',
+        'It sold on eBay 30 minutes ago and is still for sale on Poshmark, Depop, and Mercari.',
       ) as string,
     });
   });
@@ -113,12 +113,14 @@ describe('auto-delist notifications', () => {
     });
     expect(notification).toMatchObject({
       category: 'double_sale',
-      title: "Double sale: Levi's trucker jacket",
-      body: 'It sold on Depop after it sold on eBay. Cancel one of the orders; Listora has the steps.',
+      title: "Sold twice: Levi's trucker jacket",
+      body: 'It sold on Depop after it sold on eBay. One of the two orders has to be canceled. Open Listora for the steps.',
       data: { itemId: 'item-1', saleId: 'sale-1', taskId: 'task-1' },
     });
     expect(
       doubleSaleNotification({ ...context, earlierSoldOn: 'ebay', taskId: 'task-1' }).body,
-    ).toBe('It sold again on eBay. Cancel one of the orders; Listora has the steps.');
+    ).toBe(
+      'It sold again on eBay. One of the two orders has to be canceled. Open Listora for the steps.',
+    );
   });
 });

@@ -11,7 +11,7 @@ struct PhotoDetailView: View {
     let onReplaced: (String) -> Void
 
     @State private var isCropping = false
-    @State private var isConfirmingDelete = false
+    @State private var removal: RemovalConfirmation?
     @State private var isCleaning = false
     @State private var cleanupFailure: String?
     /// Changes each time a cleanup or its undo finishes, for the haptic.
@@ -65,7 +65,7 @@ struct PhotoDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Remove photo", systemImage: "trash", role: .destructive) {
-                        isConfirmingDelete = true
+                        removal = AddItemRemovals.removePhoto
                     }
                     .tint(Palette.danger.color)
                     .accessibilityIdentifier("photo.delete")
@@ -87,13 +87,9 @@ struct PhotoDetailView: View {
                     await model.crop(photo, to: rect)
                 }
             }
-            .confirmationDialog("Remove this photo?", isPresented: $isConfirmingDelete, titleVisibility: .visible) {
-                Button("Remove", role: .destructive) {
-                    model.deletePhoto(photo.id)
-                    dismiss()
-                }
-            } message: {
-                Text("It's removed from this draft, on this \(ThisDevice.name) and in Listora.")
+            .removalConfirmation($removal) { _ in
+                model.deletePhoto(photo.id)
+                dismiss()
             }
         }
     }

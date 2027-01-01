@@ -8,13 +8,13 @@ import UIKit
 /// print sheet picks the printer.
 struct StickerPrintView: View {
     let stickers: [StickerRequest]
+    let size: StickerSizeModel
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("packCheck.stickerFormat") private var formatID = StickerFormat.roll225x125.rawValue
     @State private var copies = 1
     @State private var printed = false
 
     private var format: StickerFormat {
-        StickerFormat(rawValue: formatID) ?? .roll225x125
+        size.format
     }
 
     var body: some View {
@@ -27,26 +27,7 @@ struct StickerPrintView: View {
                     }
                     VStack(alignment: .leading, spacing: Spacing.sm) {
                         SectionHeader("Label size")
-                        ForEach(StickerFormat.allCases) { option in
-                            Button { formatID = option.rawValue } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: Spacing.xxs) {
-                                        Text(option.name).font(Typography.body)
-                                        Text(option.detail)
-                                            .font(Typography.footnote)
-                                            .foregroundStyle(Palette.textSecondary)
-                                    }
-                                    Spacer()
-                                    if option == format {
-                                        Image(systemName: "checkmark").foregroundStyle(Palette.brand.color)
-                                    }
-                                }
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityAddTraits(option == format ? .isSelected : [])
-                            .accessibilityIdentifier("sticker.format.\(option.rawValue)")
-                        }
+                        StickerFormatPicker(size: size)
                         Stepper("Copies: \(copies)", value: $copies, in: 1 ... 30)
                             .font(Typography.body)
                             .accessibilityIdentifier("sticker.copies")
@@ -54,9 +35,9 @@ struct StickerPrintView: View {
                     .cardStyle(.flat)
                     Text(
                         (stickers.first?.kind == .bin
-                            ? "Stick it on the bin. Scanning it from an item's screen puts the item in this bin. "
-                            : "Stick it on the item's bag. When you pack, scanning it with the shipping label "
-                            + "makes sure the right item goes in the box. ")
+                            ? "Stick it on the bin. Scanning it from an item's screen puts the item in this bin, "
+                            + "and Scan a sticker, at the top of Today and Inventory, opens the bin. "
+                            : StickerPurpose.sentences + " Scan a sticker is at the top of Today and Inventory. ")
                             + "Printing uses AirPrint: your \(ThisDevice.name) shows the printers on your Wi-Fi.",
                     )
                     .font(Typography.footnote)
@@ -89,6 +70,7 @@ struct StickerPrintView: View {
             .background(Palette.background)
             .navigationTitle(stickers.count == 1 ? "Print sticker" : "Print \(stickers.count) stickers")
             .navigationBarTitleDisplayMode(.inline)
+            .task { await size.refresh() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }

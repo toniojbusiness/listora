@@ -133,7 +133,7 @@ struct ReviewFlowStepsTests {
         await model.save()
         #expect(!model.showsSaved)
         #expect(model.saved == nil)
-        #expect(model.actionError == "Can't reach Listora. Check your connection.")
+        #expect(model.actionError == "Can't reach Listora. Check that you are online.")
     }
 
     @Test
@@ -166,7 +166,7 @@ struct ReviewFlowStepsTests {
         await model.continueToCost()
         model.cost.amount = AmountEntry(cents: 1200)
         await model.continueToPrice()
-        #expect(model.pricing == .failed("Can't reach Listora. Check your connection."))
+        #expect(model.pricing == .failed("Can't reach Listora. Check that you are online."))
         await model.loadPricing()
         guard case .loaded = model.pricing else {
             Issue.record("pricing did not load on retry")

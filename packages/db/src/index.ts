@@ -10,22 +10,37 @@ export {
   allocateClientNumber,
   CLIENT_CODE_LETTERS_PATTERN,
   CLIENT_CODE_PATTERN,
+  clientCodeHistory,
   clientCodeHolders,
   clientCodeTaken,
+  closeCodeLineTasks,
+  codeLineTaskOf,
+  CORRECT_CODE_LINE,
   ClientCodeAllocationError,
+  followItemCodeChanges,
   followItemCodes,
   formatClientCode,
   leastUsedClientColor,
   listingCarriedCode,
+  listingsUnlikeTheirItems,
   MAX_CLIENT_CODE_NUMBER,
   MAX_CLIENT_NUMBER,
   MAX_CLIENTS,
   nextClientCodeOffers,
   nextClientCodes,
   parseClientCode,
+  REFERENCE_IN_TEXT,
+  setListingCodeLines,
   typedClientCode,
 } from './client-codes.ts';
-export type { ClientCodeHolder, ClientCodeOwner, NextClientCode } from './client-codes.ts';
+export type {
+  ClientCodeHistoryLine,
+  ClientCodeHolder,
+  ClientCodeOwner,
+  CodeLineTaskPayload,
+  ListingUnlikeItsItem,
+  NextClientCode,
+} from './client-codes.ts';
 export {
   ClientSalesFromError,
   listClientSalesFrom,
@@ -37,6 +52,8 @@ export type {
   ClientSalesFromRefusal,
   ClientSalesFromRequest,
 } from './client-sales-from.ts';
+export { listingClientCode, listingClientCodes } from './listing-client-code.ts';
+export type { ListingClientCode, ListingText } from './listing-client-code.ts';
 export { lockConnections } from './connection-locks.ts';
 export { createDatabase, createPool, inTransaction, parseSafeInteger } from './database.ts';
 export type { DatabaseOptions, DatabasePool, Db, DbExecutor, DbTransaction } from './database.ts';

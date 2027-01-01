@@ -126,7 +126,7 @@ struct MarkSoldView: View {
                 ListoraTextField(
                     "Order number (optional)",
                     text: $model.orderNumber,
-                    hint: "From the marketplace's order page. Listora then won't count the order twice.",
+                    hint: "From the shop's order page. Listora then won't count the order twice.",
                 )
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -138,7 +138,7 @@ struct MarkSoldView: View {
 
     private var saveBar: some View {
         VStack(spacing: Spacing.xs) {
-            Text(model.missing ?? "Listora delists it everywhere else and shows each result.")
+            Text(model.missing ?? "Listora ends its listings on your other shops and shows each result.")
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
                 .multilineTextAlignment(.center)

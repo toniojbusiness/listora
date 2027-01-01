@@ -15,6 +15,8 @@ struct PackSessionView: View {
     @State private var scanning: ScanTarget?
     @State private var takingPhoto = false
     @State private var printingSlip = false
+    /// The question before the order is unpacked or its package photo removed.
+    @State private var removal: RemovalConfirmation?
 
     var body: some View {
         NavigationStack {
@@ -49,6 +51,15 @@ struct PackSessionView: View {
                     .accessibilityIdentifier("pack.end")
                 }
             }
+            .removalConfirmation($removal) { choice in
+                Task {
+                    if choice.id == PackRemovals.unpack.id {
+                        await model.unpack()
+                    } else {
+                        await model.removePhoto()
+                    }
+                }
+            }
             .sheet(item: $scanning) { target in
                 CodeScannerView(target: target, source: environment.scanSource) { code in
                     Task {
@@ -78,12 +89,26 @@ struct PackSessionView: View {
         switch model.stage {
         case .scanLabel:
             VStack(spacing: Spacing.sm) {
+                if order.pulls?.ready == true {
+                    // Its items were pulled from the shelf for it: the label is all it needs.
+                    Banner(
+                        order.packStatus.label,
+                        message: "You pulled \(pulledItems(order)) from the shelf, so only the label is left to check.",
+                        tone: .success,
+                        identifier: "pack.pulled",
+                    )
+                }
                 Button { scanning = .label } label: {
                     Label("Scan the label", systemImage: "barcode.viewfinder")
                 }
                 .buttonStyle(ListoraButtonStyle(.primary))
                 .accessibilityIdentifier("pack.scanLabel")
-                if model.sticker == nil {
+                Button { Task { await model.packWithoutScanning() } } label: {
+                    Label("Pack without scanning", systemImage: "shippingbox")
+                }
+                .buttonStyle(ListoraButtonStyle(.secondary))
+                .accessibilityIdentifier("pack.withoutScanning")
+                if order.pulls?.ready != true, model.sticker == nil {
                     Button { scanning = .sticker } label: {
                         Label("Scan the item sticker first", systemImage: "qrcode.viewfinder")
                     }
@@ -114,6 +139,11 @@ struct PackSessionView: View {
         }
     }
 
+    /// "its item", "its 3 items".
+    private func pulledItems(_ order: PackOrder) -> String {
+        order.items.count == 1 ? "its item" : "its \(order.items.count) items"
+    }
+
     private func verdictActions(_ scan: PackScan) -> some View {
         VStack(spacing: Spacing.sm) {
             if scan.canPack {
@@ -122,7 +152,7 @@ struct PackSessionView: View {
                 }
                 .buttonStyle(ListoraButtonStyle(.primary))
                 .accessibilityIdentifier("pack.packed")
-                if model.sticker == nil {
+                if model.sticker == nil, model.current?.pulls?.ready != true {
                     Button { scanning = .sticker } label: {
                         Label("Scan the item sticker too", systemImage: "qrcode.viewfinder")
                     }
@@ -159,7 +189,7 @@ struct PackSessionView: View {
                     Text("Package photo kept for a claim")
                         .font(Typography.subheadline)
                     Spacer()
-                    Button("Remove") { Task { await model.removePhoto() } }
+                    Button("Remove") { removal = PackRemovals.removePhoto }
                         .buttonStyle(ListoraButtonStyle(.destructiveText, size: .compact))
                 }
                 .cardStyle(.flat)
@@ -186,7 +216,7 @@ struct PackSessionView: View {
             Button(model.unpacked.isEmpty ? "Done" : "Next order") { model.next() }
                 .buttonStyle(ListoraButtonStyle(.primary))
                 .accessibilityIdentifier("pack.next")
-            Button("Unpack this order") { Task { await model.unpack() } }
+            Button("Unpack this order") { removal = PackRemovals.unpack }
                 .buttonStyle(ListoraButtonStyle(.destructiveText))
                 .accessibilityIdentifier("pack.unpack")
         }
@@ -201,7 +231,7 @@ struct PackSessionView: View {
                     systemImage: "checkmark.seal",
                     tone: .success,
                     title: model.orders.count == 1 ? "Packed" : "All \(model.orders.count) orders packed",
-                    message: "Every label was checked against its order.",
+                    message: "Nothing is left to pack here.",
                 )
                 .accessibilityIdentifier("pack.summary.done")
             } else {
@@ -244,7 +274,8 @@ private struct OrderHeader: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             }
-            if let findIt = BinCode.findIt(order.items.map { $0.location?.code }) {
+            // Where the items still on the shelf are; one already pulled is no longer there.
+            if let findIt = BinCode.findIt(order.items.filter { $0.pulledAt == nil }.map { $0.location?.code }) {
                 Label(findIt, systemImage: "archivebox")
                     .font(Typography.emphasis)
                     .foregroundStyle(Palette.textPrimary)

@@ -155,7 +155,9 @@ describe('voice corrections (real Postgres)', () => {
     });
     expect(result.status).toBe(503);
     expect(result.error).toMatchObject({ code: 'service_unavailable', retryable: true });
-    expect(result.error.message).toContain('on your iPhone');
+    expect(result.error.message).toContain(
+      "Listora's AI is paused right now, so only simple corrections work. Edit the rest by hand.",
+    );
     expect(await usageEvents(itemId)).toEqual([]);
   });
 

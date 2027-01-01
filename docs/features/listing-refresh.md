@@ -69,7 +69,7 @@ worker test checks both against the adapters.
 ### Relisting on Depop
 
 An edit saved unchanged moves a Depop product's `updated_at`, but Depop does not show it as new
-(a live run on 2026-10-31 confirmed the save moved the time; the captain, who sells on Depop,
+(a live run on 2026-10-31 confirmed the save moved the time; the owner, who sells on Depop,
 confirmed it does not move the listing up: only a relist does). So Depop's refresh posts the
 listing again:
 
@@ -151,7 +151,7 @@ checks always have room and an account is never pushed toward the marketplace's 
 
 ### Live verification
 
-**Depop** (2026-10-31, the captain's test shop `tonioreign`, in a background tab of the Mac's
+**Depop** (2026-10-31, the owner's test shop `tonioreign`, in a background tab of the Mac's
 signed-in Chrome, with Listora's own phone runtime and Depop scripts, through the machine-wide
 Depop pacing; the shop's name was read before any write). The shop had no listings, so a clearly
 marked test listing was posted and left for 90 seconds. The refresh, with `refreshedAfter` the

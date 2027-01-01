@@ -48,7 +48,7 @@ struct PickupDetailModelTests {
     func `a first load that fails says why, and a later one keeps the pickup`() async throws {
         let failing = model(FakePickupsService())
         await failing.load()
-        #expect(failing.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(failing.phase == .failed(message: "Can't reach Listora. Check that you are online."))
 
         let model = try model(FakePickupsService(details: [.success(mixed())]))
         await model.load()

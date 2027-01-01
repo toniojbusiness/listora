@@ -48,6 +48,15 @@ protocol ConsignmentService: Sendable {
         payment: StatementPaymentRequest,
         idempotencyKey: String,
     ) async throws(APIFailure) -> ClientStatement
+    /// Corrects a paid statement's day, its note, or both (`correctClientStatementPayout`); what
+    /// is nil stays as it is, and an empty note removes the note. The amount cannot change.
+    func correctPayout(
+        clientID: String,
+        month: String,
+        paidOn: String?,
+        note: String?,
+        timeZone: String,
+    ) async throws(APIFailure) -> ClientStatement
     func undoPayout(clientID: String, month: String) async throws(APIFailure)
     func payday(month: String, timeZone: String) async throws(APIFailure) -> Payday
     func takeHome(month: String, timeZone: String) async throws(APIFailure) -> TakeHome
@@ -58,6 +67,9 @@ protocol ConsignmentService: Sendable {
         category: String,
         idempotencyKey: String,
     ) async throws(APIFailure) -> Expense
+    /// Replaces a purchase's day, what was bought, and what it cost (`replaceExpense`), under
+    /// the log's category.
+    func changeSupply(id: String, to purchase: SupplyPurchase, category: String) async throws(APIFailure) -> Expense
     func deleteSupply(id: String) async throws(APIFailure)
 }
 
@@ -181,6 +193,30 @@ struct APIConsignmentService: ConsignmentService {
         }
     }
 
+    func correctPayout(
+        clientID: String,
+        month: String,
+        paidOn: String?,
+        note: String?,
+        timeZone: String,
+    ) async throws(APIFailure) -> ClientStatement {
+        let output: Operations.CorrectClientStatementPayout.Output
+        do {
+            output = try await client.correctClientStatementPayout(
+                path: .init(clientId: clientID, month: month),
+                body: .json(.init(paidOn: paidOn, note: note, timeZone: timeZone)),
+            )
+        } catch {
+            throw APIFailure(error)
+        }
+        switch output {
+        case let .ok(response): return try decoded { try response.body.json }
+        case let .notFound(response): throw APIFailure(statusCode: 404, response: response)
+        case let .unprocessableContent(response): throw APIFailure(statusCode: 422, response: response)
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
     func undoPayout(clientID: String, month: String) async throws(APIFailure) {
         let output: Operations.UndoClientStatementPayout.Output
         do {
@@ -259,6 +295,29 @@ struct APIConsignmentService: ConsignmentService {
         }
         switch output {
         case let .created(response): return try decoded { try response.body.json }
+        case let .unprocessableContent(response): throw APIFailure(statusCode: 422, response: response)
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
+    func changeSupply(id: String, to purchase: SupplyPurchase, category: String) async throws(APIFailure) -> Expense {
+        let output: Operations.ReplaceExpense.Output
+        do {
+            output = try await client.replaceExpense(
+                path: .init(expenseId: id),
+                body: .json(.init(
+                    incurredOn: purchase.day,
+                    category: category,
+                    description: purchase.description,
+                    amount: .init(amountCents: purchase.amountCents, currency: .usd),
+                )),
+            )
+        } catch {
+            throw APIFailure(error)
+        }
+        switch output {
+        case let .ok(response): return try decoded { try response.body.json }
+        case let .notFound(response): throw APIFailure(statusCode: 404, response: response)
         case let .unprocessableContent(response): throw APIFailure(statusCode: 422, response: response)
         case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
         }

@@ -169,7 +169,7 @@ function flightScripts(rows: readonly string[]): string {
 
 /**
  * The header, drawn by the page's script: the Sell link, and the user menu (read on the
- * captain's session, 2026-10-26), whose items are buttons that are only there while it is open.
+ * owner's session, 2026-10-26), whose items are buttons that are only there while it is open.
  * "Your profile" opens the viewer's shop with the page's own navigation: the address changes,
  * and no page loads.
  */
@@ -324,17 +324,35 @@ ${badge}
   return appPage(`${firstLine(description)} | Depop`, view.viewer, main, {
     head: `<script type="application/ld+json" data-testid="meta__jsonLd">${scriptJson(structured)}</script>`,
     rows,
-    ...(own && product.status === 'ONSALE' ? { script: sellerControls(product.slug) } : {}),
+    ...(own && product.status === 'ONSALE'
+      ? { script: sellerControls(product.slug, product.seller) }
+      : {}),
   });
 }
 
-/** The seller's own Edit listing and Delete listing, and Delete listing's dialog. */
-function sellerControls(slug: string): string {
+/** A dialog's Close button, as Depop draws it: a button around a picture named "Close". */
+const CLOSE_BUTTON =
+  '<button type="button" data-action="close"><svg aria-label="Close" width="24" height="24"><title>Close</title></svg></button>';
+
+/**
+ * The seller's own Edit listing and Delete listing, and Delete listing's dialog, as Depop's own
+ * showed it on 2026-12-19: a Close button, the heading "Delete listing", its question, Cancel,
+ * and its own Delete listing, which goes busy while Depop deletes. Depop then leaves the
+ * listing for the seller's shop page (`shopPage`); a delete Depop does not make (2026-12-19: a
+ * click 31 seconds after the post deleted nothing) leaves the dialog as it was.
+ *
+ * Depop wraps each button's label in a span. The fake does not: the phone runtime's selectors
+ * read an element's whole text (phone/dom.ts), which is how the real dialog was clicked, while
+ * the browser runner's (Playwright's `:text-is`) take only the smallest element with the text,
+ * so a label in a span would be found on the phone and not by the runner.
+ */
+function sellerControls(slug: string, seller: string): string {
   const controls = `<a href="/products/edit/${escape(slug)}/">Edit listing</a> <button type="button">Delete listing</button>`;
   const dialog =
-    '<p>Are you sure you want to delete this listing? You will lose all the likes.</p>' +
-    '<button type="button" data-action="cancel">Cancel</button>' +
-    `<form method="post" action="/products/edit/${escape(slug)}/delete"><button type="submit">Delete listing</button></form>`;
+    `<div>${CLOSE_BUTTON}<span><h1>Delete listing</h1></span></div>` +
+    '<div><p>Are you sure you want to delete this listing? You will lose all the likes.</p>' +
+    '<div><button type="button" data-action="cancel">Cancel</button>' +
+    '<button type="button" data-action="confirm">Delete listing</button></div></div>';
   return `setTimeout(() => {
   const controls = document.getElementById('seller-controls');
   controls.innerHTML = ${scriptJson(controls)};
@@ -344,10 +362,46 @@ function sellerControls(slug: string): string {
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
     dialog.innerHTML = ${scriptJson(dialog)};
-    dialog.querySelector('[data-action="cancel"]').addEventListener('click', () => { dialog.remove(); });
+    for (const action of ['cancel', 'close']) {
+      dialog.querySelector('[data-action="' + action + '"]').addEventListener('click', () => { dialog.remove(); });
+    }
+    const confirm = dialog.querySelector('[data-action="confirm"]');
+    confirm.addEventListener('click', async () => {
+      confirm.disabled = true;
+      confirm.setAttribute('aria-busy', 'true');
+      const answer = await fetch(${scriptJson(`/products/edit/${slug}/delete`)}, { method: 'POST' }).catch(() => null);
+      confirm.disabled = false;
+      confirm.removeAttribute('aria-busy');
+      if (answer && answer.ok) window.location.assign(${scriptJson(`/${seller}/`)});
+    });
     document.body.append(dialog);
   });
 }, ${String(DRAW_MS)});`;
+}
+
+/**
+ * A seller's shop page (`/<username>/`), where Depop goes after a delete. The seller's own shows
+ * a dialog of Depop's about their account (2026-12-19: "Protect your account", with Close,
+ * Enable it now, and Remind me later), which Listora never answers: the fake notes any answer.
+ */
+export function shopPage(shop: string, viewer: string): string {
+  const dialog =
+    shop === viewer
+      ? `<aside role="dialog" aria-modal="true"><div>${CLOSE_BUTTON}</div>` +
+        '<h2>Protect your account</h2>' +
+        '<p>Get sent a verification code when you log in so only you can access your account</p>' +
+        '<button type="button" data-action="enable"><span>Enable it now</span></button>' +
+        '<button type="button" data-action="later"><span>Remind me later</span></button></aside>'
+      : '';
+  const script = `for (const button of document.querySelectorAll('aside[role="dialog"] button')) {
+  button.addEventListener('click', () => {
+    void fetch('/account/protect/', { method: 'POST', body: button.dataset.action });
+    button.closest('aside').remove();
+  });
+}`;
+  return appPage(`${shop} | Depop`, viewer, `<main><h1>@${escape(shop)}</h1>${dialog}</main>`, {
+    script,
+  });
 }
 
 /** The page a deleted product answers with, status 410 (seen on Depop, 2026-10-27). */
@@ -389,10 +443,59 @@ export interface ListingFormView {
    * seller's phone (2026-11-05 and -07): with Depop's own `words` under it, or none; with
    * `thenPosts`, Depop takes the submit a moment later anyway.
    */
-  marksOnPost?: { field: 'photos' | 'description'; words: string | null; thenPosts?: boolean };
+  marksOnPost?: FakeDepopMarksOnPost;
   /** The photos never show as added on this form (2026-11-07: 0 of 6 after 30 seconds). */
   photosStall?: boolean;
+  /** When and how Depop's own fill from the photos lands; once, with the photos, without it. */
+  photoFill?: FakeDepopPhotoFill;
+  /**
+   * How many times the form loses a description as soon as it is filled in: on 8 of the 18 real
+   * sell forms recorded on 2026-10-27 the description, filled first as the form was drawn, was
+   * empty the moment after and stayed so (`depop/recordings/`).
+   */
+  losesDescription?: number;
 }
+
+/**
+ * A Post that marks a field as needing a fix and sends nothing: `times` Posts in a row (default
+ * one); with `empties`, Depop empties the field as it marks it (a description Listora had
+ * filled was empty at Post on 2026-11-07, "This field is required").
+ */
+export interface FakeDepopMarksOnPost {
+  field: 'photos' | 'description';
+  words: string | null;
+  thenPosts?: boolean;
+  times?: number;
+  empties?: boolean;
+}
+
+/**
+ * Depop's own fill from the photos ("Item info added": its mark was on every one of a seller's
+ * 22 stopped posts of 2026-12-16 and -17, and a description was empty at Post on 2026-11-07):
+ * it lands `afterMs` after the photos show as added, `landings` times in all, `everyMs` apart.
+ * Each landing puts Depop's own category, brand, condition, and colour over what the form
+ * holds (`picks`), empties the description (`description`), both, or nothing at all (no
+ * suggestion for these photos: on Depop's own form on 2026-12-19 it set a colour and no brand).
+ * `again`: how many more times it lands, at once, when the seller picks another category than
+ * the one it set. What its fill does to a form Listora filled has not been watched on Depop's
+ * own form; this is the hardest it could be.
+ */
+export interface FakeDepopPhotoFill {
+  afterMs: number;
+  landings: number;
+  everyMs: number;
+  takes: readonly ('picks' | 'description')[];
+  again: number;
+}
+
+/** Depop's fill as it lands when nothing says otherwise: once, with the photos. */
+const PHOTO_FILL: FakeDepopPhotoFill = {
+  afterMs: 0,
+  landings: 1,
+  everyMs: 0,
+  takes: ['picks'],
+  again: 0,
+};
 
 /**
  * The listing form: the sell page (`/products/create/`), drawn by its script once the document
@@ -405,10 +508,12 @@ export interface ListingFormView {
  * the brand search offers Depop's brands; the condition is a list; the colours and the material
  * take several values, each shown with its own "Remove <value>" button. Photos show as added a
  * moment after they are picked, and on the sell page Depop then fills in item info from them,
- * only where a field is still empty, and marks it. "Boost your listing" is a switch, off unless
- * `boosted`. A submit without what the form needs marks those fields as needing a fix and sends
+ * over whatever the form holds (`FakeDepopPhotoFill`), and marks it. "Boost your listing" is a
+ * switch, off unless `boosted`. A submit without what the form needs marks those fields as
+ * needing a fix (an empty description with Depop's words, "This field is required") and sends
  * nothing; one before the photos are added gets Depop's message; Depop's own checks answer the
- * submit with the form and its message.
+ * submit with the form and its message. "Save as a draft" keeps the form as a draft, which
+ * Listora never asks for.
  */
 export function listingFormPage(view: ListingFormView): string {
   const { product } = view;
@@ -445,6 +550,7 @@ ${FAKE_DEPOP_DETAILS.map((detail, index) => `<div id="detail-${String(index)}-fi
 <input type="hidden" name="shipping" value="${escape(shipping ?? '')}">
 ${create ? '<label><input type="checkbox" id="post-another" name="postAnother"> Post and add another</label>' : ''}
 <button type="submit">${create ? 'Post' : 'Save changes'}</button>
+${create ? '<button type="submit" name="draft" value="1">Save as a draft</button>' : ''}
 </form>`;
   const current = {
     category: product?.category.join(' > ') ?? '',
@@ -467,6 +573,8 @@ ${create ? '<label><input type="checkbox" id="post-another" name="postAnother"> 
       script: formScript(create, form, current, {
         marksOnPost: view.marksOnPost ?? null,
         photosStall: view.photosStall === true,
+        photoFill: view.photoFill ?? PHOTO_FILL,
+        losesDescription: view.losesDescription ?? 0,
       }),
     },
   );
@@ -486,8 +594,10 @@ function formScript(
     details: Readonly<Record<string, readonly string[]>>;
   },
   faults: {
-    marksOnPost: NonNullable<ListingFormView['marksOnPost']> | null;
+    marksOnPost: FakeDepopMarksOnPost | null;
     photosStall: boolean;
+    photoFill: FakeDepopPhotoFill;
+    losesDescription: number;
   },
 ): string {
   return `(() => {
@@ -521,6 +631,13 @@ function formScript(
       $(name + '-toggle-button').addEventListener('click', () => {
         render();
         setOpen(name, !isOpen(name));
+        // Depop's category menu forgets its search once another picker is opened: it reads
+        // "No option" from then on, with the category still set (2026-12-18).
+        if (name !== 'group' && field('category').value !== '') {
+          const none = document.createElement('p');
+          none.textContent = 'No option';
+          $('group-menu').replaceChildren(none);
+        }
       });
     };
     const clearButton = (name, onClear) => {
@@ -593,9 +710,20 @@ function formScript(
 
     // The category: product types and categories searched for, in groups headed by department
     // and category.
+    // Depop's own fill from the photos (below): the category it set, and how often it still
+    // lands again when the seller picks another.
+    let landing = false;
+    let ownCategory = null;
+    let againLeft = faults.photoFill.again;
     const setCategory = (entry) => {
+      if (!landing && entry && ownCategory && entry !== ownCategory && againLeft > 0) {
+        againLeft -= 1;
+        setTimeout(() => { landItemInfo(1); }, 0);
+      }
       field('category').value = entry ? entry.path.join(' > ') : '';
-      $('group-input').value = entry ? entry.path[2] : '';
+      // A picked category reads as its product type after its department ("Women > Jeans"), as
+      // Depop's form words it since at least 2026-12-18; until 2026-10-27 it read "Jeans".
+      $('group-input').value = entry ? entry.path[0] + ' > ' + entry.path[2] : '';
       $('group-clear').replaceChildren(...(entry ? [clearButton('group', () => { setCategory(null); })] : []));
       setOpen('group', false);
       pickSize('');
@@ -673,7 +801,31 @@ function formScript(
     const colour = multi('colour', 'colour', 2, colours);
 
     // The photos: shown as added once Depop has them; on the sell page Depop then fills in item
-    // info from them where a field is still empty, and says so.
+    // info from them, over what the form holds, and says so.
+    const landItemInfo = (left) => {
+      const fill = faults.photoFill;
+      if (fill.takes.includes('picks')) {
+        const suggested = tree.find((entry) => entry.path.join(' > ') === itemInfo.category);
+        landing = true;
+        if (suggested) setCategory(suggested);
+        landing = false;
+        ownCategory = suggested || null;
+        // A category Depop set was never searched for: its menu is as on a new form.
+        const none = document.createElement('p');
+        none.textContent = 'No option';
+        $('group-menu').replaceChildren(none);
+        pickBrand(itemInfo.brand);
+        pickCondition(itemInfo.condition);
+        colour.picked.length = 0;
+        colour.add(itemInfo.colour);
+      }
+      if (fill.takes.includes('description')) $('description').value = '';
+      const mark = document.createElement('p');
+      mark.dataset.testid = 'Item info added';
+      mark.textContent = 'Item info added';
+      $('item-info').replaceChildren(mark);
+      if (left > 1) setTimeout(() => { landItemInfo(left - 1); }, fill.everyMs);
+    };
     let added = !create;
     const drawPhotos = () => {
       const input = document.createElement('input');
@@ -699,15 +851,9 @@ function formScript(
             return preview;
           }));
           added = true;
-          if (field('brand').value === '') pickBrand(itemInfo.brand);
-          if (field('condition').value === '') pickCondition(itemInfo.condition);
-          if (colour.picked.length === 0) colour.add(itemInfo.colour);
-          const suggested = tree.find((entry) => entry.path.join(' > ') === itemInfo.category);
-          if (field('category').value === '' && suggested) setCategory(suggested);
-          const mark = document.createElement('p');
-          mark.dataset.testid = 'Item info added';
-          mark.textContent = 'Item info added';
-          $('item-info').replaceChildren(mark);
+          const { afterMs, landings } = faults.photoFill;
+          if (afterMs === 0) landItemInfo(landings);
+          else setTimeout(() => { landItemInfo(landings); }, afterMs);
         }, ${String(DRAW_MS)});
       });
       $('photos').append(input);
@@ -715,13 +861,31 @@ function formScript(
     if (create) setTimeout(drawPhotos, ${String(DRAW_MS)});
     else drawPhotos();
 
+    // A description typed again is no longer marked; one the form loses is empty a moment later.
+    $('description').addEventListener('input', () => {
+      $('description').setAttribute('aria-invalid', 'false');
+      $('error-description').textContent = '';
+      if (faults.losesDescription > 0) {
+        faults.losesDescription -= 1;
+        setTimeout(() => { $('description').value = ''; }, 0);
+      }
+    });
+
     // What the form needs before it sends anything.
     form.addEventListener('submit', (event) => {
+      // A draft is kept as it is.
+      if (event.submitter && event.submitter.name === 'draft') return;
       const missing = [];
-      if (field('description').value.trim() === '') missing.push($('description'));
+      if (field('description').value.trim() === '') {
+        missing.push($('description'));
+        $('error-description').textContent = 'This field is required';
+      }
       if (field('category').value === '') missing.push($('group-input'));
       const entry = leaf();
       if (entry && entry.sizes.length > 0 && field('size').value === '') missing.push($('variants-input'));
+      // Depop's form asks for a brand: on 2026-12-19 a Post of a form with an empty brand box
+      // was answered by marking that box, twice, and nothing was posted. Its list has "Other".
+      if (field('brand').value === '') missing.push($('brand-input'));
       if (field('condition').value === '') missing.push($('condition-input'));
       if (field('price').value.trim() === '') missing.push($('priceAmount__input'));
       const photos = $('upload-input__input');
@@ -733,9 +897,11 @@ function formScript(
       }
       const mark = faults.marksOnPost;
       if (mark !== null) {
-        faults.marksOnPost = null;
+        mark.times = (mark.times || 1) - 1;
+        if (mark.times === 0) faults.marksOnPost = null;
         event.preventDefault();
         const marked = mark.field === 'photos' ? $('upload-input__input') : $('description');
+        if (mark.empties && mark.field === 'description') marked.value = '';
         marked.setAttribute('aria-invalid', 'true');
         const words = $(marked.getAttribute('aria-errormessage'));
         if (words && mark.words !== null) words.textContent = mark.words;

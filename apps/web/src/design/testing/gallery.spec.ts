@@ -204,15 +204,41 @@ test('a dialog fits a phone, and its content scrolls under its heading and butto
   await expect(page.getByRole('region', { name: 'Notifications' })).toContainText('Client 1 saved');
 });
 
-test('a question is asked before a deletion, and its toast can undo it', async ({ page }) => {
+test('a removal asks first and waits for the word "remove"; its toast can undo it', async ({
+  page,
+}) => {
   await openGallery(page, 'light', DESKTOP);
   await page.getByRole('button', { name: 'Delete client' }).click();
   const question = page.getByRole('alertdialog', { name: 'Delete Client 1?' });
   await expect(question).toBeVisible();
-  await expect(question).toContainText('This cannot be undone.');
-  // The focus starts on the answer that changes nothing.
-  await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused();
-  await question.getByRole('button', { name: 'Delete client' }).click();
+  await expect(question).toContainText('Nothing changes on your shops.');
+  // The keyboard starts in the box for the word, and the button that deletes is off.
+  const word = question.getByLabel('Type the word remove to go ahead');
+  await expect(word).toBeFocused();
+  const goAhead = question.getByRole('button', { name: 'Delete client' });
+  await expect(goAhead).toBeDisabled();
+  // Pictured as it is asked, in light and dark, and scanned, once it has come in.
+  await expect(question).toHaveCSS('opacity', '1');
+  const browser = page.context().browser()?.browserType().name() ?? 'browser';
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: `${PICTURES_DIR}removal-question-${scheme}-${browser}.png` });
+    expect(await scan(page), `the removal question in ${scheme}`).toEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  // Enter does nothing before the word is there; Escape closes it and deletes nothing.
+  await word.fill('remov');
+  await word.press('Enter');
+  await expect(question).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(question).toBeHidden();
+  await expect(page.getByText('Client 1 deleted')).toHaveCount(0);
+  // Asked again, the word is asked for again; typed in capitals, the button works.
+  await page.getByRole('button', { name: 'Delete client' }).click();
+  await expect(word).toHaveValue('');
+  await word.fill('Remove');
+  await expect(goAhead).toBeEnabled();
+  await goAhead.click();
   await expect(question).toBeHidden();
   const toasts = page.getByRole('region', { name: 'Notifications' });
   await expect(toasts).toContainText('Client 1 deleted');

@@ -40,13 +40,13 @@ listing prices of $0 or less are refused.
 - The batch rapid review (`BatchReviewView`) lists a missing clothing size under "Check these" but
   still approves without it, to keep one tap per item; such an item gets its size on the item
   screen before it can be listed.
-- Today has no card for a failed listing change ("Publish failed"); it shows only on the item
+- Today has no card for a failed listing change ("Couldn't list it"); it shows only on the item
   screen.
 - When Today's reload fails or hangs, it keeps the last cards (by design) with no sign that they
   may be out of date; a canceled sale's "Ship" card stays until the next successful load.
 - An assisted Mercari, Poshmark, or Depop task copies the title, description, and price, but not
   the brand, size, condition, or category the marketplace's form also asks for.
-- After a canceled sale, the sale's delist section still says "Delisted everywhere" after the
+- After a canceled sale, the sale's delist section still says "Ended on all your other shops" after the
   seller relisted.
 - "Check these (N)" counts the rows in the section, so it does not drop as the seller fixes them,
   while Next (N) does.

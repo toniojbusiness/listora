@@ -1,7 +1,8 @@
 // An item's page: its photos, where it stands, each marketplace listing's status in the
 // server's own words, its cost and profit as the server sends them, its details (which Edit
 // changes), and everything that happened to it. Listing, ending, and repricing stay in the app:
-// this page changes the item's details and nothing on a marketplace.
+// this page changes the item's details. The one thing it sends to a marketplace is a listing
+// that did not go through, again, from that listing's details (docs/features/failed-posts.md).
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
@@ -34,8 +35,14 @@ import {
   type IconName,
 } from '../../design/index.ts';
 import { ExternalLink, safeExternalUrl } from '../../frame/ExternalLink.tsx';
+import { didNotGoThrough } from './failed-listings.ts';
+import { FailedListingDialog } from './FailedListingDialog.tsx';
+import { FailedListings } from './FailedListings.tsx';
 import { ItemEditDialog } from './ItemEditDialog.tsx';
 import { ItemPhotos } from './ItemPhotos.tsx';
+import { ItemPhotosDialog } from './ItemPhotosDialog.tsx';
+import { SoldItem } from './SoldItem.tsx';
+import { measurementTitle, measurementValue, orderedMeasurements } from './measurements.ts';
 import {
   RETURNED_REASON,
   activitySource,
@@ -62,7 +69,14 @@ import './items.css';
 const ACTIVITY_PAGE_SIZE = 10;
 
 /** One marketplace the item is on: how Listora works with it, and its status as the server words it. */
-function ListingCard({ listing }: { readonly listing: Listing }) {
+function ListingCard({
+  listing,
+  onCheck,
+}: {
+  readonly listing: Listing;
+  /** Opens the details of a listing that did not go through. */
+  readonly onCheck: (listingId: string) => void;
+}) {
   const name = marketplaceName(listing.marketplace);
   const lastChange = lastChangeLine(listing);
   // Only an address a link from data may open is offered: anything else is not shown as one.
@@ -83,6 +97,17 @@ function ListingCard({ listing }: { readonly listing: Listing }) {
             <StatusBadge status={listing.statusDisplay} showDetail />
           </div>
           {lastChange === null ? null : <p className="items-note">{lastChange}</p>}
+          {didNotGoThrough(listing) ? (
+            <div>
+              <Button
+                onClick={() => {
+                  onCheck(listing.id);
+                }}
+              >
+                Check details
+              </Button>
+            </div>
+          ) : null}
           {address === undefined ? null : (
             <p>
               <ExternalLink href={address} className="items-link">
@@ -96,14 +121,42 @@ function ListingCard({ listing }: { readonly listing: Listing }) {
   );
 }
 
-function Marketplaces({ item }: { readonly item: Item }) {
+function Marketplaces({
+  item,
+  folded,
+  onCheck,
+}: {
+  readonly item: Item;
+  /** Starts folded away, with a button that shows it. */
+  readonly folded: boolean;
+  readonly onCheck: (listingId: string) => void;
+}) {
   const note = item.returnedOn === undefined ? noListingsNote(item) : RETURNED_REASON;
+  const [open, setOpen] = useState(!folded);
   return (
     <Section
       title="Marketplaces"
-      detail="A change shows as done only once the marketplace confirms it, or you do."
+      {...(open
+        ? { detail: 'A change shows as done only once the marketplace confirms it, or you do.' }
+        : {})}
+      {...(folded
+        ? {
+            action: (
+              <Button
+                variant="tertiary"
+                aria-expanded={open}
+                aria-label={open ? 'Hide marketplaces' : 'Show marketplaces'}
+                onClick={() => {
+                  setOpen((shown) => !shown);
+                }}
+              >
+                {open ? 'Hide' : 'Show'}
+              </Button>
+            ),
+          }
+        : {})}
     >
-      {item.listings.length === 0 ? (
+      {!open ? null : item.listings.length === 0 ? (
         <div className="items-marketplace">
           <Card variant="flat">
             <Stack gap="xxs">
@@ -116,7 +169,7 @@ function Marketplaces({ item }: { readonly item: Item }) {
       ) : (
         <ul className="items-marketplaces" aria-label="Marketplaces">
           {item.listings.map((listing) => (
-            <ListingCard key={listing.id} listing={listing} />
+            <ListingCard key={listing.id} listing={listing} onCheck={onCheck} />
           ))}
         </ul>
       )}
@@ -201,6 +254,12 @@ function Details({ item }: { readonly item: Item }) {
             </Fact>
             {details.brand === undefined ? null : <Fact label="Brand">{details.brand}</Fact>}
             <Fact label="Size">{details.sizeLabel ?? 'Not set'}</Fact>
+            {/* The measurements belong with the size: a buyer reads them as the size. */}
+            {orderedMeasurements(details.measurements, details.category).map((measurement) => (
+              <Fact key={measurement.name} label={measurementTitle(measurement.name)}>
+                {measurementValue(measurement)}
+              </Fact>
+            ))}
             {details.condition === undefined ? null : (
               <Fact label="Condition">{conditionLabel(details.condition)}</Fact>
             )}
@@ -340,6 +399,9 @@ export function ItemPage() {
   });
   // Each opening of the form starts from the item as it is then.
   const [editing, setEditing] = useState({ open: false, opened: 0 });
+  const [editingPhotos, setEditingPhotos] = useState({ open: false, opened: 0 });
+  // The details of a listing of this item that did not go through.
+  const [checking, setChecking] = useState({ listingId: '', open: false });
 
   if (item.isPending) {
     return (
@@ -387,6 +449,18 @@ export function ItemPage() {
       <div className="items-item">
         <div className="items-item-photos">
           <ItemPhotos photos={shown.photos} />
+          {shown.photos.length === 0 ? null : (
+            <div>
+              <Button
+                icon="photo"
+                onClick={() => {
+                  setEditingPhotos((current) => ({ open: true, opened: current.opened + 1 }));
+                }}
+              >
+                Edit photos
+              </Button>
+            </div>
+          )}
         </div>
         <Stack gap="lg">
           <div className="items-item-head">
@@ -406,12 +480,40 @@ export function ItemPage() {
               <Money amount={shown.details.listPrice} size="priceLarge" />
             )}
           </div>
-          <Marketplaces item={shown} />
+          {isSold(shown) ? <SoldItem item={shown} /> : null}
+          {/* Once it sold, its listings are no longer what the page is for: they are folded away. */}
+          <Marketplaces
+            key={isSold(shown) ? 'sold' : 'for-sale'}
+            item={shown}
+            folded={isSold(shown)}
+            onCheck={(listingId) => {
+              setChecking({ listingId, open: true });
+            }}
+          />
           <CostAndProfit item={shown} />
           <Details item={shown} />
         </Stack>
       </div>
       <Activity itemId={shown.id} />
+      <FailedListings />
+      {checking.listingId === '' ? null : (
+        <FailedListingDialog
+          key={checking.listingId}
+          listingId={checking.listingId}
+          open={checking.open}
+          onClose={() => {
+            setChecking((current) => ({ ...current, open: false }));
+          }}
+        />
+      )}
+      <ItemPhotosDialog
+        key={`photos-${String(editingPhotos.opened)}`}
+        item={shown}
+        open={editingPhotos.open}
+        onClose={() => {
+          setEditingPhotos((current) => ({ ...current, open: false }));
+        }}
+      />
       <ItemEditDialog
         key={editing.opened}
         item={shown}

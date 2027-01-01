@@ -187,7 +187,7 @@ export async function completeAuthorization(
 
   if (authorizationState(row, now()) === 'expired') {
     return fail(deps.db, row, 'marketplace_authorization_failed', {
-      message: `The ${name} sign-in took too long. Connect ${name} again.`,
+      message: `The ${name} sign-in took too long, so ${name} is not linked. Open Marketplaces and tap Connect ${name} to try again.`,
       reason: 'expired',
       log,
       now: now(),
@@ -201,8 +201,8 @@ export async function completeAuthorization(
       denied ? 'marketplace_authorization_denied' : 'marketplace_authorization_failed',
       {
         message: denied
-          ? `You didn't allow Listora to use your ${name} account, so nothing changed.`
-          : `${name} didn't finish the sign-in. Connect ${name} again.`,
+          ? `You didn't let Listora into your ${name} shop, so nothing changed. To link it after all, open Marketplaces and tap Connect ${name}.`
+          : `${name} didn't finish the sign-in, so it is not linked. Open Marketplaces and tap Connect ${name} to try again.`,
         reason: denied ? 'denied' : 'marketplace_error',
         log,
         now: now(),
@@ -212,7 +212,7 @@ export async function completeAuthorization(
   const oauth = deps.oauth[input.marketplace];
   if (input.code === undefined || input.code === '' || oauth === undefined) {
     return fail(deps.db, row, 'marketplace_authorization_failed', {
-      message: `${name} didn't finish the sign-in. Connect ${name} again.`,
+      message: `${name} didn't finish the sign-in, so it is not linked. Open Marketplaces and tap Connect ${name} to try again.`,
       reason: oauth === undefined ? 'no_oauth_client' : 'no_code',
       log,
       now: now(),
@@ -220,7 +220,7 @@ export async function completeAuthorization(
   }
   if (deps.sealer === undefined) {
     return fail(deps.db, row, 'marketplace_authorization_failed', {
-      message: `Listora can't store ${name} access right now. Try again later.`,
+      message: `Listora had a problem of its own and couldn't link ${name}. Wait a few minutes, then open Marketplaces and tap Connect ${name}.`,
       reason: 'no_token_vault',
       log,
       now: now(),
@@ -234,7 +234,7 @@ export async function completeAuthorization(
       message:
         exchanged.type === 'rejected'
           ? exchanged.message
-          : `${name} couldn't be reached to finish connecting. Connect ${name} again.`,
+          : `Listora couldn't reach ${name} to finish linking it. Open Marketplaces and tap Connect ${name} to try again.`,
       reason: exchanged.code,
       log,
       now: now(),
@@ -244,7 +244,7 @@ export async function completeAuthorization(
   const identity = await oauth.identify(grant.tokens.accessToken, { signal, now: now() });
   if (identity.type !== 'identified') {
     return fail(deps.db, row, 'marketplace_authorization_failed', {
-      message: `${name} couldn't confirm which account you signed in to. Connect ${name} again.`,
+      message: `${name} didn't say which shop you signed in to, so it is not linked. Open Marketplaces and tap Connect ${name} to try again.`,
       reason: identity.code,
       log,
       now: now(),
@@ -318,7 +318,7 @@ export async function completeAuthorization(
   if ('vaultFailure' in stored) {
     log.error({ err: stored.vaultFailure }, 'could not seal the tokens of a new grant');
     return fail(deps.db, row, 'marketplace_authorization_failed', {
-      message: `Listora can't store ${name} access right now. Try again later.`,
+      message: `Listora had a problem of its own and couldn't link ${name}. Wait a few minutes, then open Marketplaces and tap Connect ${name}.`,
       reason: 'token_vault_unavailable',
       log,
       now: now(),
@@ -329,7 +329,7 @@ export async function completeAuthorization(
     return fail(deps.db, row, 'marketplace_authorization_failed', {
       message: `You signed in to a different ${name} account${
         identity.displayName === null ? '' : ` (${identity.displayName})`
-      } than the one connected to Listora${connected === null ? '' : ` (${connected})`}. Sign in to that account to reconnect it.`,
+      } than the one linked to Listora${connected === null ? '' : ` (${connected})`}. Sign in to that one to link it again.`,
       reason: 'different_account',
       log,
       now: now(),

@@ -364,7 +364,7 @@ describe('backups (real Postgres)', () => {
         'Client share %': '40',
         'Client share': '36.00',
         'Your share': '54.00',
-        'Fees from': 'The marketplace',
+        'Fees from': 'The shop',
         Statement: '2026-11',
         'Paid on': '2026-12-01',
       });

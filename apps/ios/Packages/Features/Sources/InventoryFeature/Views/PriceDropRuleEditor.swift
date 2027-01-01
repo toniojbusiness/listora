@@ -8,7 +8,7 @@ import SwiftUI
 /// under Coming up a day before it runs.
 struct PriceDropRuleEditor: View {
     @State private var model: PriceDropRuleEditorModel
-    @State private var confirmsDelete = false
+    @State private var removal: RemovalConfirmation?
     @Environment(\.dismiss) private var dismiss
 
     init(model: PriceDropRuleEditorModel) {
@@ -58,7 +58,7 @@ struct PriceDropRuleEditor: View {
                     Toggle("Price drops on", isOn: $model.enabled)
                         .tint(Palette.brand.color)
                         .accessibilityIdentifier("priceDropRule.enabled")
-                    Button("Delete rule", role: .destructive) { confirmsDelete = true }
+                    Button("Delete rule", role: .destructive) { removal = InventoryRemovals.deletePriceDropRule }
                         .accessibilityIdentifier("priceDropRule.delete")
                 }
             }
@@ -93,16 +93,12 @@ struct PriceDropRuleEditor: View {
                 .accessibilityIdentifier("priceDropRule.save")
             }
         }
-        .confirmationDialog("Delete this rule?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-            Button("Delete rule", role: .destructive) {
-                Task {
-                    if await model.delete() {
-                        dismiss()
-                    }
+        .removalConfirmation($removal) { _ in
+            Task {
+                if await model.delete() {
+                    dismiss()
                 }
             }
-        } message: {
-            Text("Its planned drops stop. A drop already sent still finishes.")
         }
         .task { await model.loadDefaults() }
     }

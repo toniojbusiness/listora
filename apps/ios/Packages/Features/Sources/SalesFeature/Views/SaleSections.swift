@@ -3,7 +3,7 @@ import DesignSystem
 import ListoraAPI
 import SwiftUI
 
-/// "Relist it?" after a cancel or return: the item's listings, each relistable one a choice.
+/// "Put it back for sale?" after a cancel or return: the item's listings, each relistable one a choice.
 struct RelistSection: View {
     let sale: Sale
     let model: SaleDetailModel
@@ -11,10 +11,11 @@ struct RelistSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             SectionHeader(
-                "Relist it?",
+                "Put it back for sale?",
                 subtitle: sale.pendingRelists.isEmpty
                     ? nil
-                    : "The sale was \(sale.status.label.lowercased()). Listora relists only where you choose.",
+                    : "The sale was \(sale.status.label.lowercased()). "
+                    + "Listora puts it back for sale only where you choose.",
             )
             VStack(alignment: .leading, spacing: Spacing.md) {
                 ForEach(sale.items.filter { $0.relist != nil }, id: \.itemId) { item in
@@ -31,7 +32,7 @@ struct RelistSection: View {
                         .buttonStyle(.listoraPrimary)
                         .disabled(chosen == 0 || model.isSending)
                         .accessibilityIdentifier("relist.confirm")
-                        Button("Don't relist") { Task { await model.declineRelist() } }
+                        Button("Don't put back for sale") { Task { await model.declineRelist() } }
                             .buttonStyle(.listora(.tertiary, size: .compact))
                             .disabled(model.isSending)
                             .accessibilityIdentifier("relist.decline")
@@ -60,12 +61,12 @@ struct RelistSection: View {
                         .foregroundStyle(Palette.textSecondary)
                 }
             case .relisted:
-                Text("Relisting. Each marketplace's status is on the item.")
+                Text("Putting it back for sale. Each item shows where it stands on each shop.")
                     .font(Typography.subheadline)
                     .foregroundStyle(Palette.textPrimary)
                     .accessibilityIdentifier("relist.done")
             case .declined:
-                Text("You chose not to relist it.")
+                Text("You chose not to put it back for sale.")
                     .font(Typography.subheadline)
                     .foregroundStyle(Palette.textSecondary)
                     .accessibilityIdentifier("relist.done")
@@ -87,10 +88,13 @@ struct RelistSection: View {
             }
             Spacer(minLength: Spacing.sm)
             if option.canRelist {
-                ChoiceChip("Relist", isSelected: chosen) { model.toggle(listingID: option.listingId, of: itemID) }
-                    .accessibilityIdentifier("relist.option.\(option.marketplace.id)")
+                ChoiceChip("Put back for sale", isSelected: chosen) { model.toggle(
+                    listingID: option.listingId,
+                    of: itemID,
+                ) }
+                .accessibilityIdentifier("relist.option.\(option.marketplace.id)")
             } else if option.mode.value1 == .assisted {
-                Text("Relist in the \(name) app")
+                Text("Put back for sale in the \(name) app")
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
             }
@@ -109,7 +113,7 @@ struct DelistSection: View {
     var body: some View {
         ForEach(sale.delistRuns, id: \.id) { run in
             VStack(alignment: .leading, spacing: Spacing.xs) {
-                SectionHeader("Other marketplaces", subtitle: run.statusDisplay.label)
+                SectionHeader("Other shops", subtitle: run.statusDisplay.label)
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     if run.results.isEmpty {
                         Text("It wasn't listed anywhere else.")
@@ -147,8 +151,8 @@ struct DelistSection: View {
     }
 }
 
-/// "Sold 23 s ago · 1 of 3 delisted", counting each second while the delists run, then
-/// "Delisted everywhere in 41 s".
+/// "Sold 23 s ago · 1 of 3 other listings ended", counting each second while the delists run,
+/// then "Ended on all your other shops in 41 s".
 struct DelistTimingLine: View {
     let run: Components.Schemas.DelistRun
     let identifier: String
@@ -207,7 +211,7 @@ struct MoneySection: View {
                         fee.description ?? fee._type.label,
                         fee.amount,
                         negative: true,
-                        note: fee.source == .estimated ? "Estimated" : "From \(sale.marketplace.name)",
+                        note: SaleFigureWords.feeNote(fee, of: sale),
                     )
                 }
                 if let payout = sale.netProceeds {
@@ -254,7 +258,9 @@ struct MoneySection: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("sale.profit")
         } else {
-            Text("Add the item's cost to see the profit.")
+            Text(sale.cost == nil
+                ? "Add the item's cost to see the profit."
+                : "The profit shows here once the fees are known.")
                 .font(Typography.subheadline)
                 .foregroundStyle(Palette.textSecondary)
         }
@@ -346,46 +352,11 @@ struct MoneyRow: View {
     }
 }
 
-/// "Mark shipped", with what the label cost when the seller bought it outside the marketplace.
-struct ShipSaleView: View {
-    let ship: (Int64?) -> Void
-    @State private var labelCents: Int?
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                PriceField(
-                    "Label cost (optional)",
-                    minorUnits: $labelCents,
-                    hint: "Only a label you paid for outside the marketplace. "
-                        + "One the marketplace deducted is already a fee.",
-                )
-                .padding(Spacing.md)
-            }
-            .background(Palette.background)
-            .bottomActionBar {
-                Button("Mark shipped", systemImage: "shippingbox") { ship(labelCents.map(Int64.init)) }
-                    .buttonStyle(.listoraPrimary)
-                    .accessibilityIdentifier("ship.save")
-            }
-            .navigationTitle("Mark shipped")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
 /// The relist button's title for the number of listings chosen.
 private func relistTitle(_ chosen: Int) -> String {
     switch chosen {
-    case 0: "Choose where to relist"
-    case 1: "Relist on 1 marketplace"
-    default: "Relist on \(chosen) marketplaces"
+    case 0: "Choose where to put back for sale"
+    case 1: "Put back for sale on 1 shop"
+    default: "Put back for sale on \(chosen) shops"
     }
 }

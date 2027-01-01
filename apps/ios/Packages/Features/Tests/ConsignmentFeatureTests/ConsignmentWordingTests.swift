@@ -114,4 +114,20 @@ struct ConsignmentWordingTests {
         #expect(Components.Schemas.ClientPayoutMethod(label: "Venmo", handle: "@jane").text == "Venmo @jane")
         #expect(Components.Schemas.ClientPayoutMethod(label: "Zelle").text == "Zelle")
     }
+
+    @Test
+    func `the split's payout is called typed, or what her corrected fees come to, as the server says`() {
+        var split = SaleSplit(
+            saleId: "sale-1",
+            lines: [line()],
+            sitePayout: usd(8000),
+            sitePayoutNeeded: false,
+            sitePayoutAllowed: true,
+        )
+        #expect(split.sitePayoutLabel == "Payout you typed")
+        split.sitePayoutFromCorrection = false
+        #expect(split.sitePayoutLabel == "Payout you typed")
+        split.sitePayoutFromCorrection = true
+        #expect(split.sitePayoutLabel == "Payout after the fees you corrected")
+    }
 }

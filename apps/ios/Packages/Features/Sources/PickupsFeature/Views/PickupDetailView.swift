@@ -7,10 +7,10 @@ import SwiftUI
 struct PickupDetailView: View {
     private let environment: PickupsEnvironment
     @State private var model: PickupDetailModel
-    @State private var confirming: PickupItemContent?
+    @State private var asking: PickupRemovals.Ask?
     @State private var changesDay = false
     @State private var newDay = Date()
-    @State private var confirmsDelete = false
+    @State private var deletion: RemovalConfirmation?
     @Environment(\.dismiss) private var dismiss
 
     init(environment: PickupsEnvironment, pickupID: String, clientID: String) {
@@ -33,7 +33,7 @@ struct PickupDetailView: View {
                             }
                             if pickup.isEmpty {
                                 Button("Delete pickup", systemImage: "trash", role: .destructive) {
-                                    confirmsDelete = true
+                                    deletion = PickupRemovals.deletePickup
                                 }
                             }
                         } label: {
@@ -45,33 +45,15 @@ struct PickupDetailView: View {
             }
             .task { await model.load() }
             .sheet(isPresented: $changesDay) { daySheet }
-            .confirmationDialog("Delete this pickup?", isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("Delete pickup", role: .destructive) {
-                    Task {
-                        if await model.delete() {
-                            dismiss()
-                        }
+            .removalConfirmation($deletion) { _ in
+                Task {
+                    if await model.delete() {
+                        dismiss()
                     }
                 }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Nothing came in it, so nothing else changes.")
             }
-            .confirmationDialog(
-                confirming.map { "Give \($0.code ?? $0.name) back?" } ?? "",
-                isPresented: Binding(get: { confirming != nil }, set: {
-                    if !$0 {
-                        confirming = nil
-                    }
-                }),
-                titleVisibility: .visible,
-                presenting: confirming,
-            ) { item in
-                Button("Returned") { Task { await model.returnItem(item) } }
-                    .accessibilityIdentifier("pickups.confirmReturn")
-                Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                Text("Listora records today as the day it went back and takes its listings down.")
+            .removalConfirmation(for: $asking, asking: PickupRemovals.confirmation) { ask, _ in
+                Task { await model.returnItem(ask.item) }
             }
     }
 
@@ -149,10 +131,8 @@ struct PickupDetailView: View {
             isBusy: model.returns.busyItemID == item.id,
             destination: environment.itemDestination,
         ) { item in
-            switch action {
-            case .giveBack: confirming = item
-            case .takeDown: Task { await model.returnItem(item) }
-            case nil: break
+            if let action {
+                asking = PickupRemovals.Ask(item: item, action: action)
             }
         }
     }

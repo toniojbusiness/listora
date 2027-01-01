@@ -106,7 +106,7 @@ export interface OfferRules {
 
 /**
  * The marketplaces whose offers Listora reads and answers, and their rules. Not Mercari yet: its
- * website showed the captain's session no page of the offers buyers make (2026-10-27), and its
+ * website showed the owner's session no page of the offers buyers make (2026-10-27), and its
  * sellers answer offers in its app (docs/features/offers.md, open items).
  */
 export type OfferMarketplace = Extract<Marketplace, 'poshmark' | 'depop' | 'vinted'>;

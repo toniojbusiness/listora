@@ -83,8 +83,9 @@ Listing copy
   - depop: the listing (below), in the listing style. It fits in ${String(DEPOP_COPY_LENGTH)} characters
     together with its ${String(LISTING_HASHTAGS)} hashtags (lowercase, without the #, in hashtags and never in the
     description); no email addresses. The title is a short headline.
-  - poshmark: fashion copy (brand, style, fit, how to wear it); title at most
-    ${String(LIMITS.poshmark.title)} characters, description at most ${String(POSHMARK_DRAFT_LENGTH)}.
+  - poshmark: the same listing as depop's. Its title is the listing's title line without the
+    emoji, at most ${String(LIMITS.poshmark.title)} characters. Leave its description empty (""): Listora makes it from
+    the depop variant. Only a seller's own style ("Listing style") has you write it.
   - mercari: plain, factual copy; title at most ${String(LIMITS.mercari.title)} characters,
     description at most ${String(LIMITS.mercari.description)}.
 
@@ -117,12 +118,13 @@ The listing
     never drop a detail or a flaw.
 
 Listing style
-- The default style below shapes the depop variant only.
+- The default style below shapes the depop variant, and with it Poshmark's listing.
 - The request's "depopStyle", when it has one, is the seller's own style, and their layout on
   every site: follow it instead of the default in the depop variant, and write the poshmark
-  variant and the item's own title and description (Vinted's) in it too, in place of the
-  fashion copy and the neutral copy. The poshmark variant is then the same listing, held to
-  what the listing is. Each takes the layout as far as its own form allows:
+  variant, its description included (at most ${String(POSHMARK_DRAFT_LENGTH)} characters), and the item's own title
+  and description (Vinted's) in it too, in place of the neutral copy. The poshmark variant is
+  the same listing, held to what the listing is. Each takes the layout as far as its own form
+  allows:
   - depop has no title field: the style's title line is the first line of the description,
     and the hashtags go in "hashtags", never in the description.
   - poshmark and the item's own copy have a title field: the style's title line, without
@@ -188,9 +190,14 @@ export const LISTING_OPENINGS = [
 
 /** The opening of one photo set's listing: the same one whenever that set is analyzed. */
 export function listingOpening(photoSetHash: string): string {
+  return pickByHash(LISTING_OPENINGS, photoSetHash);
+}
+
+/** One of `choices` for a photo set: the same one every time. */
+export function pickByHash<T>(choices: readonly [T, ...T[]], photoSetHash: string): T {
   let hash = 0;
   for (const character of photoSetHash) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return LISTING_OPENINGS[hash % LISTING_OPENINGS.length] ?? LISTING_OPENINGS[0];
+  return choices[hash % choices.length] ?? choices[0];
 }
 
 /** One image of the request and what it shows. */

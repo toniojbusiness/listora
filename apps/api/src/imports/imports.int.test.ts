@@ -48,7 +48,7 @@ describe('listing imports (real Postgres)', () => {
       ['vinted', false],
     ]);
     expect(before.body.marketplaces[0]?.unavailableReason).toBe(
-      'Link Depop in Listora first, so it can read your listings.',
+      'Link Depop first, in Link accounts, so Listora can read your listings.',
     );
     expect(await start('depop')).toMatchObject({
       status: 409,
@@ -104,7 +104,7 @@ describe('listing imports (real Postgres)', () => {
         marketplace: 'depop',
         status: 'reading',
         runsOn: 'cloud',
-        progress: 'Reading your Depop listings in the cloud',
+        progress: 'Reading your Depop listings',
         counts: { read: 0, imported: 0, merged: 0, alreadyListed: 0, needsYou: 0, failed: 0 },
       },
     });
@@ -113,7 +113,7 @@ describe('listing imports (real Postgres)', () => {
     const during = await api.call('listListingImports', { token });
     expect(during.body.marketplaces[0]).toMatchObject({
       canStart: false,
-      unavailableReason: 'Listora is importing your Depop listings now.',
+      unavailableReason: 'Listora is already reading your Depop listings.',
       latest: { id: started.body.id, status: 'reading' },
     });
     // Another account sees none of it.
@@ -203,7 +203,7 @@ describe('listing imports (real Postgres)', () => {
               sku: item.sku,
               title: 'Floral maxi dress',
               reason: 'photo',
-              why: 'A photo looks the same. Choose it if this is the same garment: the listing joins it. Nothing changes on Depop.',
+              why: 'A photo looks the same. Tap it if this is the same garment. Nothing changes on Depop.',
             },
           ],
         },
@@ -222,7 +222,7 @@ describe('listing imports (real Postgres)', () => {
       body: {
         status: 'finished',
         counts: { merged: 1, needsYou: 0 },
-        summary: 'From Depop: 1 joined to items you have',
+        summary: 'From Depop: 1 matched to items you already have',
       },
     });
     expect(await answer({ answer: 'skip' })).toMatchObject({
@@ -233,7 +233,7 @@ describe('listing imports (real Postgres)', () => {
     const shown = await api.call('getItem', { token, params: { itemId: item.id } });
     expect(shown.body.status).toBe('listed');
     const depop = shown.body.listings.find((found) => found.marketplace === 'depop');
-    expect(depop?.statusDisplay.label).toBe('Active (confirmed by Depop)');
+    expect(depop?.statusDisplay.label).toBe('For sale (confirmed by Depop)');
     expect(depop?.externalUrl).toBe('https://www.depop.com/products/seller-floral-dress/');
   });
 });

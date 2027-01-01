@@ -97,7 +97,7 @@ describe('loadAutomationSettings', () => {
       for (const kind of ['actionDelayMs', 'keystrokeDelayMs', 'sessionGapMs'] as const) {
         expect(pacing[kind][0]).toBeGreaterThanOrEqual(PACING_FLOOR[kind][0]);
       }
-      // The captain's call (2026-10-28): 0.3 s before each action.
+      // The owner's call (2026-10-28): 0.3 s before each action.
       expect(pacing.actionDelayMs).toEqual(PACING_FLOOR.actionDelayMs);
     }
     // A few seconds between sessions.

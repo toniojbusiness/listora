@@ -55,21 +55,21 @@ export function describeExecution(
 ): ExecutionView | undefined {
   if (connection.mode !== 'automation') return undefined;
   if (connection.runs_on === 'cloud')
-    return { location: 'cloud', label: "Runs in Listora's cloud", cloud };
+    return { location: 'cloud', label: 'Listora works on it for you, day and night', cloud };
   const device =
     connection.phone_device_id === null ? undefined : state.devices.get(connection.phone_device_id);
   const waiting = state.waiting.get(connection.id);
   if (device === undefined) {
     return {
       location: 'phone',
-      label: 'Link it on your iPhone to run it there',
+      label: 'Link it in the Listora app to start',
       ...(waiting === undefined ? {} : { waiting }),
       cloud,
     };
   }
   return {
     location: 'phone',
-    label: 'Runs on your iPhone',
+    label: 'Listora works on it while the app is open',
     device,
     ...(waiting === undefined ? {} : { waiting }),
     cloud,

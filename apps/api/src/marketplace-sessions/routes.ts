@@ -78,7 +78,7 @@ export function registerMarketplaceSessionRoutes(
     const marketplace = sessionMarketplace(params.marketplace);
     const rows = await sessionRows(db, tenant, deps.profiles, [marketplace]);
     if (!linkable(rowFor(rows, marketplace), await loadFeatureGate(db, tenant.accountId))) {
-      throw notFound('Marketplace session');
+      throw notFound('Shop sign-in');
     }
     return {
       status: 200,
@@ -96,13 +96,10 @@ export function registerMarketplaceSessionRoutes(
     const name = marketplaceName(marketplace);
     const linked = await sessionRows(db, tenant, deps.profiles, [marketplace]);
     if (!linkable(rowFor(linked, marketplace), await loadFeatureGate(db, tenant.accountId))) {
-      throw notFound('Marketplace session');
+      throw notFound('Shop sign-in');
     }
     if (deps.vault === undefined) {
-      throw new ApiError(
-        'marketplace_action_unavailable',
-        `Listora can't link ${name} accounts yet.`,
-      );
+      throw new ApiError('marketplace_action_unavailable', `Listora can't link ${name} yet.`);
     }
     // The device that links it runs its automated steps when they run on the phone.
     let deviceId: string | null = null;
@@ -139,7 +136,7 @@ export function registerMarketplaceSessionRoutes(
       if (error instanceof ConnectionModeConflictError) {
         throw new ApiError(
           'marketplace_action_unavailable',
-          `${name} is connected through its API, so there is nothing to sign in to.`,
+          `${name} is linked from Marketplaces, not by signing in here. Open Marketplaces to link it.`,
           { cause: error },
         );
       }
@@ -177,7 +174,7 @@ async function importLinkedListings(
  * eBay and Depop until their APIs are connected (an API connection answers `409`).
  */
 function sessionMarketplace(marketplace: Marketplace): AutomatedMarketplace {
-  if (!isAutomatedMarketplace(marketplace)) throw notFound('Marketplace session');
+  if (!isAutomatedMarketplace(marketplace)) throw notFound('Shop sign-in');
   return marketplace;
 }
 

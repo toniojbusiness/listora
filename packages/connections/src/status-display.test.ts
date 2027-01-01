@@ -55,9 +55,9 @@ describe('describeConnection', () => {
       status: 'not_connected',
       statusDisplay: {
         tone: 'neutral',
-        label: 'Not connected',
+        label: 'Not linked',
         detail:
-          'Connect your eBay account so Listora can list, update, and end your items there, and confirm every change with eBay.',
+          'Link eBay so Listora can list, update, and end your listings there for you, and check each change with eBay.',
       },
       actions: ['connect'],
     });
@@ -66,7 +66,7 @@ describe('describeConnection', () => {
   it('says "coming soon" and offers nothing when this environment cannot connect', () => {
     expect(describeEbay(undefined, false)).toMatchObject({
       status: 'not_connected',
-      statusDisplay: { label: 'Coming soon', detail: "Listora can't connect to eBay yet." },
+      statusDisplay: { label: 'Coming soon', detail: "Listora can't link eBay yet." },
       actions: [],
     });
   });
@@ -87,7 +87,7 @@ describe('describeConnection', () => {
         tone: 'neutral',
         label: 'Not linked',
         detail:
-          'Listora works with Poshmark in assisted mode: it prepares each listing and change, and you finish it in the Poshmark app, then confirm it.',
+          "Listora gets each Poshmark listing and change ready, and you finish it in the Poshmark app, then tell Listora it's done.",
       },
       actions: [],
     });
@@ -98,7 +98,7 @@ describe('describeConnection', () => {
       status: 'connected',
       statusDisplay: {
         tone: 'success',
-        label: 'Connected',
+        label: 'Linked',
         detail: 'Signed in as listora_seller.',
       },
       actions: [],
@@ -116,20 +116,20 @@ describe('describeConnection', () => {
       status: 'connected',
       statusDisplay: {
         tone: 'action_needed',
-        label: 'Reconnect within 30 days',
+        label: 'Link again within 30 days',
         detail:
-          "Listora's eBay access ends on November 23, 2026. Reconnect eBay before then to keep your listings in sync.",
+          'eBay signs Listora out on November 23, 2026. Link eBay again before then, so Listora can keep checking your sales and updating your listings.',
       },
       actions: ['reconnect'],
     });
     expect(
       describeEbay(row({ refresh_expires_at: new Date(NOW.getTime() + 31 * DAY) })).statusDisplay
         .label,
-    ).toBe('Connected');
+    ).toBe('Linked');
     expect(
       describeEbay(row({ refresh_expires_at: new Date(NOW.getTime() + 3_600_000) })).statusDisplay
         .label,
-    ).toBe('Reconnect within 1 day');
+    ).toBe('Link again within 1 day');
   });
 
   it('shows a degraded connection as a problem Listora keeps checking', () => {
@@ -146,7 +146,7 @@ describe('describeConnection', () => {
       status: 'degraded',
       statusDisplay: {
         tone: 'checking',
-        label: 'Connection problem',
+        label: "Can't reach it right now",
         detail: 'eBay had a problem. Try again soon. Listora keeps checking.',
       },
       actions: ['check', 'reconnect'],
@@ -170,7 +170,7 @@ describe('describeConnection', () => {
       statusDisplay: {
         tone: 'checking',
         label: 'Checking...',
-        detail: 'Listora is checking your eBay connection now.',
+        detail: 'Listora is checking that it can still get into eBay.',
       },
       actions: [],
       attention: 'connection_problem',
@@ -179,7 +179,7 @@ describe('describeConnection', () => {
     expect(
       describeEbay(row({ ...degraded, check_requested_at: new Date(NOW.getTime() - 120_000) }))
         .statusDisplay.label,
-    ).toBe('Connection problem');
+    ).toBe("Can't reach it right now");
     // Never finished (the job was lost): after 10 minutes it stops saying Checking.
     expect(
       describeEbay(
@@ -189,7 +189,7 @@ describe('describeConnection', () => {
           check_requested_at: new Date(NOW.getTime() - 11 * 60_000),
         }),
       ).statusDisplay.label,
-    ).toBe('Connection problem');
+    ).toBe("Can't reach it right now");
     // Only a connection that holds its grant is checked.
     expect(
       describeEbay(
@@ -201,7 +201,7 @@ describe('describeConnection', () => {
           check_requested_at: NOW,
         }),
       ).statusDisplay.label,
-    ).toBe('Reconnect needed');
+    ).toBe('Signed out');
   });
 
   it('warns 30 days before a Depop grant (one year) ends, and not before', () => {
@@ -221,15 +221,15 @@ describe('describeConnection', () => {
       status: 'connected',
       statusDisplay: {
         tone: 'action_needed',
-        label: 'Reconnect within 30 days',
+        label: 'Link again within 30 days',
         detail:
-          "Listora's Depop access ends on November 23, 2026. Reconnect Depop before then to keep your listings in sync.",
+          'Depop signs Listora out on November 23, 2026. Link Depop again before then, so Listora can keep checking your sales and updating your listings.',
       },
       actions: ['reconnect'],
       attention: 'expiring',
     });
     expect(depop(31)).toMatchObject({
-      statusDisplay: { tone: 'success', label: 'Connected' },
+      statusDisplay: { tone: 'success', label: 'Linked' },
       actions: [],
     });
     expect(depop(31).attention).toBeUndefined();
@@ -250,7 +250,7 @@ describe('describeConnection', () => {
       status: 'reauth_required',
       statusDisplay: {
         tone: 'action_needed',
-        label: 'Reconnect needed',
+        label: 'Signed out',
         detail: 'eBay no longer accepts it.',
       },
       actions: ['reconnect'],
@@ -258,8 +258,9 @@ describe('describeConnection', () => {
     expect(describeEbay(row({ refresh_expires_at: NOW }))).toMatchObject({
       status: 'reauth_required',
       statusDisplay: {
-        label: 'Reconnect needed',
-        detail: "Listora's eBay access expired. Reconnect eBay to keep your listings in sync.",
+        label: 'Signed out',
+        detail:
+          "Listora is signed out of eBay, so it can't check your sales or update your listings there. Link eBay again.",
       },
     });
   });
@@ -279,7 +280,7 @@ describe('describeConnection', () => {
       status: 'revoked',
       statusDisplay: {
         tone: 'action_needed',
-        label: 'Access removed',
+        label: 'Signed out',
         detail: 'You removed Listora.',
       },
       actions: ['reconnect'],

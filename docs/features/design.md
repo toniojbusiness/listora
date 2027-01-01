@@ -195,6 +195,7 @@ same on every screen. The table with each style's use is in `Typography.swift`.
 | `SkeletonPhotoTile`, `SkeletonList`         | A photo grid cell that is loading; a screen of placeholders shaped like its rows, read once by VoiceOver. Screens load with these, not spinners                                           |
 | `celebration(trigger:)`                     | The sold celebration (above)                                                                                                                                                              |
 | `Banner`, `toast(_:)`                       | Inline status message with Retry or dismiss; a passing confirmation                                                                                                                       |
+| `RemovalConfirmation`                       | The one question before a removal: what will happen, and the word "remove" typed before it goes ahead ([removals.md](removals.md))                                                        |
 | `BottomActionBar`, `bottomActionBar(_:)`    | The pinned bar for a screen's main actions                                                                                                                                                |
 | `solidBarEdges()`                           | A hard edge under the navigation bar (iOS 26), so content never shows through; set once at the root                                                                                       |
 | `ClientMark`, `ClientColorSwatch`           | A client's color as a dot or a round monogram of their code letters (neutral for Everyone and My own); one shade in the color picker, ringed and checked when chosen                      |
@@ -234,7 +235,9 @@ are in [design/hangtag-screens/](design/hangtag-screens/).
   - **Today**: each card is a tag lying on its side, threaded on one string down the left
     through every eyelet, most urgent first. Urgency is a stamp ("Urgent", "Soon"), and a card
     with no item photo has its mark stamped on the tag instead of an icon tile. This week's money
-    is ruled, not boxed.
+    is ruled, not boxed. The sold orders above them are plain rows in one card per section, so
+    thirty stay short: `StepButtons` holds each order's buttons, stacked at the row's end on an
+    iPad and under the words on an iPhone ([today.md](today.md#sold-items)).
   - **Inventory**: in the grid, each item's photo hangs on a tag from the row's rail; the title,
     the price in Fraunces, and the SKU in SF Mono stay on the page under it. The list is ruled.
   - **The item**: its photos hang on a tag, and its marketplaces are beads on one string, the
@@ -428,8 +431,8 @@ actions, quick filters, and Needs you are in [inventory.md](inventory.md).
 | Saved     | Only Done: listing the new item meant Inventory, finding it, opening it, and List.                                 | List it now opens the item with List everywhere.                                                                                                             |
 | Activity  | "Your iPhone ran “price” on Mercari" showed the script's name.                                                     | "Your iPhone changed the price on Mercari".                                                                                                                  |
 
-The listing statuses stay the server's honest vocabulary ("Active (confirmed by eBay)",
-"Delist failed - Retry"): each already says what is happening and what to do, and every screen
+The listing statuses stay the server's honest vocabulary ("For sale (confirmed by eBay)",
+"Couldn't end the listing. Tap Retry."): each already says what is happening and what to do, and every screen
 and the morning summary share it ([operations.md](operations.md)).
 
 ## UI audit (before design system v2)

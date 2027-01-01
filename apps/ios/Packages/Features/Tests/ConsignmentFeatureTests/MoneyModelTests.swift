@@ -107,6 +107,34 @@ struct MoneyModelTests {
     }
 
     @Test
+    func `a purchase she opened is changed under the log's category, and the take-home follows`() async {
+        let service = FakeConsignmentService()
+        let model = model(service)
+        await model.load()
+        _ = await model.addSupply(
+            SupplyPurchase(day: "2026-12-10", description: "Invented tape", amountCents: 800),
+            idempotencyKey: "key-1",
+        )
+        let id = model.supplies?.entries.first?.id ?? ""
+        let changed = SupplyPurchase(day: "2026-12-09", description: "Invented tape, two rolls", amountCents: 1400)
+        #expect(await model.changeSupply(id: id, to: changed) == nil)
+        #expect(service.calls.contains(.changeSupply(id, changed, category: "Supplies")))
+        #expect(model.supplies?.entries.map(\.description) == ["Invented tape, two rolls"])
+        #expect(model.supplies?.entries.map(\.incurredOn) == ["2026-12-09"])
+        // The take-home follows: $54.00 less the $14.00 it now cost.
+        #expect(model.takeHome?.takeHome == usd(4000))
+        // Refused, it says why in the server's words and the purchase stays as it was.
+        service.fail(
+            "changeSupply",
+            with: refusal(.validationFailed, "incurredOn must not be after today", status: 422),
+        )
+        let later = SupplyPurchase(day: "2026-12-30", description: nil, amountCents: 100)
+        #expect(await model.changeSupply(id: id, to: later) == "incurredOn must not be after today")
+        #expect(model.supplies?.total == usd(1400))
+        #expect(!model.isSavingSupply)
+    }
+
+    @Test
     func `removing a purchase takes it off the log and gives the take-home back`() async {
         let service = FakeConsignmentService()
         let model = model(service)

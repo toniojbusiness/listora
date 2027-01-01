@@ -380,7 +380,7 @@ describe('Vinted sale checks and auto-delist (real Postgres, headless Chromium)'
     expect(told).toEqual([
       expect.objectContaining({
         title: 'Order canceled on Vinted',
-        body: 'Vinted canceled the order of Invented bomber jacket, so it no longer counts as sold. Open it to choose whether to relist it, and where.',
+        body: 'Vinted canceled the order of Invented bomber jacket, so it no longer counts as sold. Open it to choose whether to put it back for sale, and where.',
       }),
     ]);
 

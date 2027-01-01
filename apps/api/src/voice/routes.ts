@@ -68,11 +68,11 @@ function guardMessage(error: AiGuardError): string {
   const { reason } = error;
   switch (reason.kind) {
     case 'kill_switch':
-      return 'AI is paused right now, so Listora can only use corrections it understands on your iPhone. Edit the rest by hand.';
+      return "Listora's AI is paused right now, so only simple corrections work. Edit the rest by hand.";
     case 'account_blocked':
-      return 'AI is turned off for this account, so Listora can only use corrections it understands on your iPhone. Contact support.';
+      return 'The AI is turned off for this account, so only simple corrections work. Tell us through Help and contact in Settings.';
     case 'daily_budget':
-      return "Today's AI budget for this account is used up, so Listora can only use corrections it understands on your iPhone until tomorrow.";
+      return "Today's AI allowance for this account is used up, so only simple corrections work until it starts again, within a day. Edit the rest by hand.";
     case 'quota':
       return "Your plan's AI limit is reached.";
     default:

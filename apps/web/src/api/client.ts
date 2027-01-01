@@ -33,6 +33,18 @@ export function newIdempotencyKey(): string {
 }
 
 /**
+ * The header a removal's request carries once the seller typed the word in the removal's
+ * question (`RemovalDialog`): `Listora-Confirm: remove`, the API's `CONFIRM_HEADER`. The API
+ * removes an item, a shop's link, a client, or the account, or ends a listing, only for a
+ * request that carries it; one without it changes nothing and is answered with what it would
+ * do (docs/features/shop-removal.md, "Before anything is removed"). Only a call made from that
+ * question's own button sends it:
+ *
+ *     api.DELETE('/v1/clients/{clientId}', { params, headers: TYPED_REMOVAL })
+ */
+export const TYPED_REMOVAL = { 'Listora-Confirm': 'remove' } as const;
+
+/**
  * The client, signed in as the session's seller. Each request:
  *
  * - carries the session's bearer token, renewed first when it is about to run out;

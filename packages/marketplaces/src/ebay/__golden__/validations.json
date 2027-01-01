@@ -17,7 +17,7 @@
     {
       "field": "variant.title",
       "code": "invalid",
-      "message": "eBay titles can't contain HTML."
+      "message": "eBay titles can't contain web page code, such as <b>."
     }
   ],
   "blankDescription": [

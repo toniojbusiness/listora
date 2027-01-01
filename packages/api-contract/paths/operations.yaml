@@ -87,6 +87,10 @@
       Only for `failed` operations. Queues the same operation again with a fresh set of
       attempts; its history keeps the failure. Its first step reads the listing back before
       sending anything, because an earlier attempt may have been applied.
+      A failed listing or put back for sale whose every try is known to have left nothing on
+      the shop is sent as the item and the listing are now, so a correction the seller saved
+      after the failure is what the shop gets; `422 validation_failed` when the shop's rules
+      refuse it as it is now. Any other retry sends what the operation was queued with.
       `409 invalid_state_transition` when the operation has not failed, or when a newer
       operation on the listing exists (retrying would undo it).
     parameters:

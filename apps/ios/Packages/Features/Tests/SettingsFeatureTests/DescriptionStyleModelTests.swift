@@ -43,6 +43,22 @@ struct DescriptionStyleModelTests {
     }
 
     @Test
+    func `the screen says her own layout is the same on Poshmark, and leaves Listora's layouts to the server`() {
+        let words = DescriptionStyleModel.explained
+        #expect(words.contains(
+            "A layout of your own is used on Depop, Poshmark, and Vinted, so a listing reads the same on each of them.",
+        ))
+        // Where each of Listora's layouts is used is the server's to say, in its summary: the
+        // screen does not say it of the default in words of its own.
+        #expect(words.contains("Each of Listora's layouts below says where it is used."))
+        #expect(!words.contains("Depop drafts only"))
+        #expect(!words.contains("default"))
+        // The measurements go under the size, and the shops are shops.
+        #expect(words.contains("adds your measurements under the size and the item's code itself."))
+        #expect(!words.contains("site"))
+    }
+
+    @Test
     func `starts the editor from Listora's default, with nothing to save`() async {
         let service = FakeService()
         let model = DescriptionStyleModel(service: service)

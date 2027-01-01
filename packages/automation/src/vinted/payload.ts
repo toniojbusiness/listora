@@ -166,7 +166,7 @@ export function validateVintedPayload(payload: VintedListingPayload): Validation
     issues.push({
       field: 'variant.description',
       code: 'too_long',
-      message: `Vinted descriptions can be at most ${String(descriptionMax)} characters here (Listora adds a SKU line to the ${String(limits.descriptionMaxLength)} Vinted allows).`,
+      message: `Vinted descriptions can be at most ${String(descriptionMax)} characters here (Listora adds a line with the item's code to the ${String(limits.descriptionMaxLength)} Vinted allows).`,
     });
   }
   const cents = payload.price.amountCents;

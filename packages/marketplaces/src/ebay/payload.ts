@@ -184,7 +184,7 @@ export function validateEbayPayload(payload: EbayListingPayload): ValidationIssu
   } else if (payload.title !== payload.title.trim()) {
     issue('variant.title', 'untrimmed', "eBay titles can't start or end with a space.");
   } else if (/<[a-z!/]/i.test(payload.title)) {
-    issue('variant.title', 'invalid', "eBay titles can't contain HTML.");
+    issue('variant.title', 'invalid', "eBay titles can't contain web page code, such as <b>.");
   }
 
   if (payload.descriptionHtml.trim() === '') {

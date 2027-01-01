@@ -20,7 +20,7 @@ export function unlinkedOperationError(marketplace: Marketplace): OperationError
   const name = MARKETPLACE_NAMES[marketplace];
   return {
     code: UNLINKED_REASON,
-    message: `${name} was unlinked before Listora could confirm this change, so Listora doesn't know whether it went through on ${name}.`,
+    message: `${name} was unlinked before Listora could confirm this change, so Listora doesn't know whether it went through. Check the listing in the ${name} app.`,
   };
 }
 

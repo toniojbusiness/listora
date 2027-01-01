@@ -55,11 +55,11 @@ struct MarketplacesModelTests {
         )
         let model = MarketplacesModel(service: FakeConnectionsService(lists: [.failure(unauthenticated)]))
         await model.load()
-        #expect(model.phase == .failed(message: "Sign in to see your marketplaces."))
+        #expect(model.phase == .failed(message: "Sign in to see your shops."))
 
         let offline = MarketplacesModel(service: FakeConnectionsService(lists: [.failure(.networkUnavailable)]))
         await offline.load()
-        #expect(offline.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(offline.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 
     @Test
@@ -83,7 +83,7 @@ struct MarketplacesModelTests {
         #expect(opened.map(\.0.absoluteString) == ["https://auth.ebay.com/oauth2/authorize?state=abc"])
         #expect(opened.map(\.1) == ["listora"])
         #expect(service.readIDs == [attemptID])
-        #expect(model.notice == .init(tone: .success, message: "eBay is connected as listora_seller."))
+        #expect(model.notice == .init(tone: .success, message: "eBay is linked as listora_seller."))
         #expect(model.connecting == nil)
         #expect(model.rows.first?.statusLabel == "Connected")
         #expect(service.listCalls == 2)
@@ -101,7 +101,7 @@ struct MarketplacesModelTests {
         let row = try #require(model.rows.first)
         await model.connect(row) { _, _ in throw WebAuthenticationCanceled() }
 
-        #expect(model.notice == .init(tone: .info, message: "eBay wasn't connected: you closed the sign-in."))
+        #expect(model.notice == .init(tone: .info, message: "eBay wasn't linked: you closed the sign-in."))
         #expect(service.readIDs.isEmpty)
         #expect(model.rows.first?.statusLabel == "Not connected")
     }
@@ -143,7 +143,7 @@ struct MarketplacesModelTests {
         await model.connect(row) { _, _ in try #require(URL(string: "listora://connections/ebay")) }
 
         #expect(service.readIDs == [attemptID])
-        #expect(model.notice == .init(tone: .failure, message: "eBay didn't finish connecting. Try again."))
+        #expect(model.notice == .init(tone: .failure, message: "eBay didn't finish linking. Try again."))
     }
 
     @Test
@@ -214,7 +214,7 @@ struct MarketplacesModelTests {
         try await model.move(#require(model.rows.first), toPhone: false)
         #expect(toCloud.moves == ["depop:cloud"])
         #expect(model.rows.first?.execution?.text == "Runs in Listora's cloud")
-        #expect(model.notice == .init(tone: .success, message: "Depop runs in Listora's cloud now."))
+        #expect(model.notice == .init(tone: .success, message: "Listora now works on Depop for you, day and night."))
         #expect(trigger.reasons.isEmpty)
         #expect(model.moving == nil)
 

@@ -220,6 +220,11 @@ export function SalesPage() {
                 to="/reports"
                 subtitle="Your year by month and marketplace, and CSV files for taxes"
               />
+              <ListRow
+                title="Ended after a sale"
+                to="/sales/ended-listings"
+                subtitle="What Listora ended on your other shops, when, and why"
+              />
             </List>
           </Card>
         </Stack>

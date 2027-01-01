@@ -22,10 +22,17 @@ public final class TodayEnvironment {
     /// cards about a pickup (docs/features/pickups.md). Until the app sets it, those cards have
     /// no button.
     public var pickupsDestination: (@MainActor (_ clientID: String) -> AnyView)?
+    /// A task's own screen, shown over Today by an issue that waits for the seller: the item, the
+    /// task, and what runs once it is done. Until the app sets it, the issue opens the item.
+    public var taskDestination: (@MainActor (_ itemID: String, _ taskID: String, @escaping @MainActor () -> Void)
+        -> AnyView)?
     /// Syncs the linked marketplaces on a pull to refresh (docs/features/sync.md).
     public weak var sync: (any MarketplaceSync)?
     /// The header's Sync now button.
     public var syncButton: (@MainActor () -> AnyView)?
+    /// The header's Scan a sticker button (docs/features/pack-check.md): the camera reads an
+    /// item's or a bin's sticker and opens it.
+    public var scanButton: (@MainActor () -> AnyView)?
 
     public convenience init(
         apiClient: APIClient,
@@ -34,9 +41,12 @@ public final class TodayEnvironment {
         saleDestination: @escaping @MainActor (String) -> AnyView,
         marketplacesDestination: @escaping @MainActor () -> AnyView,
         onSignIn: @escaping @MainActor () -> Void = {},
+        phoneWork: (any PhoneWorkTrigger)? = nil,
     ) {
         self.init(
-            service: APITodayService(client: apiClient.client),
+            service: APITodayService(client: apiClient.client) { [weak phoneWork] in
+                phoneWork?.runPhoneWork(.userAction)
+            },
             isSignedIn: { accessTokens.grant != nil },
             onSignIn: onSignIn,
             itemDestination: itemDestination,

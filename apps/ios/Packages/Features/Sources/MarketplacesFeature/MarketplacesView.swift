@@ -58,7 +58,7 @@ public struct MarketplacesView: View {
         }
         .scrollDisabled(true)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading marketplaces")
+        .accessibilityLabel("Loading shops")
     }
 
     private var list: some View {
@@ -74,7 +74,7 @@ public struct MarketplacesView: View {
                     .transition(.rise)
                 }
                 HowItWorksCard()
-                SectionHeader("Your marketplaces")
+                SectionHeader("Your shops")
                     .padding(.top, Spacing.xs)
                 ForEach(model.rows) { row in
                     MarketplaceRowView(
@@ -126,17 +126,17 @@ private struct HowItWorksCard: View {
         VStack(alignment: .leading, spacing: Spacing.md) {
             point(
                 "API",
-                "Listora makes each change through the marketplace's API and checks it there.",
+                "Listora makes each change on the shop directly and checks it there.",
                 systemImage: "link",
             )
             point(
-                "Automation",
-                "Listora makes each change on the marketplace's website in your linked session and checks it there.",
+                "Listora does it",
+                "Listora makes each change on the shop's website, signed in as you, and checks it there.",
                 systemImage: "safari",
             )
             point(
                 "Assisted",
-                "Listora prepares each step, and you finish it in the marketplace's app.",
+                "Listora prepares each step, and you finish it in the shop's app.",
                 systemImage: "hand.tap",
             )
         }
@@ -214,7 +214,9 @@ struct MarketplaceRowView: View {
                         .accessibilityIdentifier("marketplaces.\(row.id).runsOn")
                     Spacer(minLength: 0)
                     if let move = execution.move {
-                        Button(move == .toCloud ? "Run in the cloud" : "Run on this \(ThisDevice.name)") {
+                        Button(move == .toCloud ? "Let Listora work on it day and night" :
+                            "Run on this \(ThisDevice.name)")
+                        {
                             onMove(move == .toPhone)
                         }
                         .buttonStyle(.listoraTertiary)

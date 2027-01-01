@@ -72,7 +72,7 @@ struct SummarySettingsView: View {
                     }
                     .cardStyle(.flat)
                     Text(
-                        "One notification a day with what needs you, like items to ship and delists. "
+                        "One notification a day with what needs you, like items to ship and listings to end. "
                             + "Nothing is sent on a day you're all caught up.",
                     )
                     .font(Typography.footnote)

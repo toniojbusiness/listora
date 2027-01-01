@@ -180,7 +180,7 @@ export interface AutomationProfile {
 
 /**
  * The pace of a practiced seller: 0.3 s before each action (the floor, `PACING_FLOOR`; the
- * captain's call, 2026-10-28, on the efficiency audit: at 0.45 to 1.1 s pacing was about half
+ * owner's call, 2026-10-28, on the efficiency audit: at 0.45 to 1.1 s pacing was about half
  * of a listing), a quick typist's keystrokes, and a few seconds between sessions
  * (docs/features/phone-execution.md, "Speed"). Still never faster than a person can act.
  */

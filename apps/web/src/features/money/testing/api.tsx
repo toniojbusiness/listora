@@ -11,6 +11,8 @@ export interface Sent {
   readonly path: string;
   readonly query: URLSearchParams;
   readonly key: string | null;
+  /** The word typed in a removal's question (`Listora-Confirm`), when the request carries it. */
+  readonly typedRemoval: string | null;
   readonly body: unknown;
 }
 
@@ -56,6 +58,7 @@ export async function openMoney(path: string, answer: Answer): Promise<MoneyApp>
         path: url.pathname,
         query: url.searchParams,
         key: request.headers.get('idempotency-key'),
+        typedRemoval: request.headers.get('listora-confirm'),
         body: text === '' ? undefined : (JSON.parse(text) as unknown),
       };
       sent.push(one);

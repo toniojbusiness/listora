@@ -24,7 +24,7 @@ enum InventoryFilter: String, CaseIterable, Identifiable, Sendable {
         case .ready: "Ready to list"
         case .listed: "Listed"
         case .sold: "Sold"
-        case .archived: "Archived"
+        case .archived: "Hidden"
         }
     }
 

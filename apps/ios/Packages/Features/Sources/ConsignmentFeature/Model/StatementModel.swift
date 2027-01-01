@@ -18,7 +18,7 @@ final class StatementModel {
     /// A payout, an undo, or a typed payout on its way to the server.
     private(set) var isSaving = false
     private let service: any ConsignmentService
-    private let calendar: Calendar
+    let calendar: Calendar
     private let now: @MainActor () -> Date
     private let isSignedIn: @MainActor () -> Bool
     /// One key per payment as filled in, so a retry after a lost answer pays once.
@@ -129,6 +129,32 @@ final class StatementModel {
             if error.knownCode == .versionConflict || error.knownCode == .invalidStateTransition {
                 await load()
             }
+            return error.message
+        }
+    }
+
+    /// Corrects a paid statement's day and note without undoing the payout: only what differs
+    /// from the payout is sent, and the amount stays as it was paid. Returns why it was refused,
+    /// in the server's words, or nil once the statement shows the correction (or nothing differed).
+    func correctPayout(paidOn: String, note: String) async -> String? {
+        guard !isSaving, let payout = statement?.payout else { return nil }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let day = paidOn == payout.paidOn ? nil : paidOn
+        let words = trimmed == (payout.note ?? "") ? nil : trimmed
+        guard day != nil || words != nil else { return nil }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            statement = try await service.correctPayout(
+                clientID: clientID,
+                month: month,
+                paidOn: day,
+                note: words,
+                timeZone: timeZone,
+            )
+            savedCopy = nil
+            return nil
+        } catch {
             return error.message
         }
     }

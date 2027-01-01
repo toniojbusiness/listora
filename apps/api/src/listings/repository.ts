@@ -4,7 +4,7 @@
  */
 import type { ListingVariant } from '@listora/api-contract';
 import {
-  followItemCodes,
+  followItemCodeChanges,
   jsonb,
   type ConnectionMode,
   type ConnectionStatus,
@@ -16,7 +16,7 @@ import {
   type MarketplaceListingTable,
   type MarketplaceOperationTable,
 } from '@listora/db';
-import { listingIsReadOnly, REFUSED_CONTENT_ERROR } from '@listora/operations';
+import { listingIsReadOnly, mayBeOnMarketplace, REFUSED_CONTENT_ERROR } from '@listora/operations';
 import { listingSoldUnrecorded } from '@listora/sales';
 import { sql, type NotNull, type Selectable } from 'kysely';
 
@@ -261,29 +261,29 @@ export async function latestOperations(
 }
 
 /**
- * Whether the listing has an operation that may have reached the marketplace: canceled ones and
- * ones Listora refused before sending (`REFUSED_CONTENT_ERROR`) don't count.
+ * Whether the listing may be on its marketplace from a change Listora made or is making:
+ * canceled ones don't count, nor do failed ones that left nothing there for certain (one Listora
+ * refused before sending, `REFUSED_CONTENT_ERROR`, and one whose every send says the marketplace
+ * took nothing, `mayBeOnMarketplace`). A change still under way counts: it may reach it yet.
  */
-export async function hasSentOperations(
+export async function mayBeOnShop(
   db: DbExecutor,
   tenant: Tenant,
   listingId: string,
 ): Promise<boolean> {
-  const row = await db
+  const operations = await db
     .selectFrom('marketplace_operation')
-    .select('id')
+    .select(['id', 'account_id', 'status', 'error_code'])
     .where('account_id', '=', tenant.accountId)
     .where('listing_id', '=', listingId)
     .where('status', '<>', 'canceled')
-    .where((eb) =>
-      eb.or([
-        eb('status', '<>', 'failed'),
-        eb('error_code', 'is distinct from', REFUSED_CONTENT_ERROR),
-      ]),
-    )
-    .limit(1)
-    .executeTakeFirst();
-  return row !== undefined;
+    .execute();
+  for (const operation of operations) {
+    if (operation.status !== 'failed') return true;
+    if (operation.error_code === REFUSED_CONTENT_ERROR) continue;
+    if (await mayBeOnMarketplace(db, operation)) return true;
+  }
+  return false;
 }
 
 /**
@@ -364,20 +364,21 @@ export async function insertDraftListing(
 }
 
 /**
- * Brings the reference of these items' listings that were never posted in step with the items'
- * codes, after a code changed (docs/features/clients.md, "The code in a listing"). A listing is
- * never posted while it is a `draft` no marketplace listing was ever named for, and none of its
- * operations but canceled ones exists (a canceled one never reached the marketplace). Every
- * other listing keeps the reference it was posted with, whatever happens to the item's code:
- * that line is how the scripts find it again, so changing it could post the item twice.
+ * Brings the code Listora stores for these items' listings in step with the items' codes,
+ * after a code changed (docs/features/clients.md, "When an item's code changes"; `from` is the
+ * code each item had before). A listing that was never posted follows; so does one whose code
+ * is Listora's own record (kept in the shop's SKU field, or of a listing she posted by hand).
+ * A listing whose text on the shop shows the old code keeps it, and she gets a task to correct
+ * it there. A listing with a change under way is left as it is: the scripts find it again by
+ * the line it was sent with.
  */
 export async function followItemReferences(
   trx: DbTransaction,
   tenant: Tenant,
-  itemIds: readonly string[],
+  changes: readonly { itemId: string; from: string | null }[],
 ): Promise<void> {
   // The rule is @listora/db's, so the worker's sort of imported items applies the same one.
-  await followItemCodes(trx, tenant.accountId, itemIds);
+  await followItemCodeChanges(trx, tenant.accountId, changes);
 }
 
 /**

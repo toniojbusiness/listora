@@ -1,0 +1,4 @@
+/* A code is a few characters: its field stays as wide as a line of reading, not the page. */
+.pulls-form {
+  max-width: var(--layoutReadableWidth);
+}

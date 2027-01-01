@@ -82,6 +82,31 @@ export async function itemSummarySales(
   );
 }
 
+/** The newest sale of a sold item that stands; none for an item that is not sold. */
+export async function standingSaleId(
+  db: DbExecutor,
+  tenant: Tenant,
+  item: InventoryItem,
+): Promise<string | undefined> {
+  if (!SOLD_ITEM_STATUSES.includes(item.status)) return undefined;
+  const row = await db
+    .selectFrom('sale_item')
+    .innerJoin('sale', (join) =>
+      join
+        .onRef('sale.account_id', '=', 'sale_item.account_id')
+        .onRef('sale.id', '=', 'sale_item.sale_id'),
+    )
+    .select('sale.id')
+    .where('sale_item.account_id', '=', tenant.accountId)
+    .where('sale_item.item_id', '=', item.id)
+    .where('sale.status', 'not in', UNDONE_SALE_STATUSES)
+    .orderBy('sale.sold_at', 'desc')
+    .orderBy('sale.id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  return row?.id;
+}
+
 /** The summary with its sale, when its item sold and the sale is among `sales`. */
 export function withSale(
   summary: ItemSummary,

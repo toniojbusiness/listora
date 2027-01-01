@@ -793,7 +793,7 @@ describe('consignment money (real Postgres)', () => {
       const final = await put(reported.saleId, 36_00);
       expect(final.status).toBe(409);
       expect(final.error.message).toBe(
-        "The marketplace reported this sale's fees itself, so its split is already final.",
+        "The shop reported this sale's fees itself, so its split is already final.",
       );
 
       const mine = await item('Invented tee', { ownership: 'own' });
@@ -1128,6 +1128,83 @@ describe('consignment money (real Postgres)', () => {
         expect(owner).toBe(sam.id);
         expect((await statement(sam.id, '2026-11')).body.totals.clientTotal).toEqual(usd(36_00));
       }
+    });
+  });
+
+  describe("a paid statement's day and note", () => {
+    const correctPayout = (
+      clientId: string,
+      month: string,
+      body: Record<string, unknown>,
+      as = token,
+    ) =>
+      api.call('correctClientStatementPayout', {
+        token: as,
+        params: { clientId, month },
+        body: { ...ZONE, ...body },
+      });
+
+    it('are corrected without undoing the payout; the amount, the method, and the lines stay', async () => {
+      const ada = await client('Ada Vale');
+      await soldItem(ada.id, 'Invented lamp', '2026-11-12T15:00:00Z', 100_00, 10_00);
+      const paid = await pay(ada.id, '2026-11', 36_00, { note: 'Venmo sent' });
+      expect(paid.status).toBe(201);
+
+      const corrected = await correctPayout(ada.id, '2026-11', {
+        paidOn: '2026-12-03',
+        note: '  Paid by check   1042 ',
+      });
+      expect(corrected.status).toBe(200);
+      expect(corrected.body.payout).toEqual({
+        ...paid.body.payout,
+        paidOn: '2026-12-03',
+        note: 'Paid by check 1042',
+      });
+      // Each line is as it was paid; the day it names is the corrected one.
+      expect(corrected.body.lines).toEqual(
+        paid.body.lines.map((line) => ({
+          ...line,
+          ...(line.paidWith === undefined
+            ? {}
+            : { paidWith: { ...line.paidWith, paidOn: '2026-12-03' } }),
+        })),
+      );
+      expect(corrected.body.totals).toEqual(paid.body.totals);
+      expect(corrected.body.status).toBe('paid');
+
+      // Only what is sent changes; an empty note removes the note.
+      const day = await correctPayout(ada.id, '2026-11', { paidOn: '2026-12-04' });
+      expect(day.body.payout).toMatchObject({ paidOn: '2026-12-04', note: 'Paid by check 1042' });
+      const noNote = await correctPayout(ada.id, '2026-11', { note: '' });
+      expect(noNote.status).toBe(200);
+      expect(noNote.body.payout).toEqual({
+        paidOn: '2026-12-04',
+        amount: usd(36_00),
+        method: paid.body.payout?.method,
+        markedAt: paid.body.payout?.markedAt,
+      });
+      // The statement is still the one she paid: reading it again says the same.
+      expect((await statement(ada.id, '2026-11')).body).toEqual(noNote.body);
+    });
+
+    it('refuse a day after today, a month that is not paid, and another account', async () => {
+      const bea = await client('Bea Lund');
+      await soldItem(bea.id, 'Invented vase', '2026-11-14T15:00:00Z', 100_00, 10_00);
+      const open = await correctPayout(bea.id, '2026-11', { note: 'Too early' });
+      expect(open.status).toBe(404);
+      expect((await pay(bea.id, '2026-11', 36_00)).status).toBe(201);
+
+      const future = await correctPayout(bea.id, '2026-11', { paidOn: '2026-12-14' });
+      expect(future.status).toBe(422);
+      expect(fieldsOf(future)).toEqual(['paidOn']);
+      const nothing = await correctPayout(bea.id, '2026-11', {});
+      expect(nothing.status).toBe(422);
+      const stranger = await correctPayout(bea.id, '2026-11', { note: 'Not mine' }, strangerToken);
+      expect(stranger.status).toBe(404);
+      expect((await statement(bea.id, '2026-11')).body.payout).toMatchObject({
+        paidOn: '2026-12-05',
+        amount: usd(36_00),
+      });
     });
   });
 

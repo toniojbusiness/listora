@@ -43,7 +43,13 @@ from the app
   only. Adapters run **scripts**: named steps, each with its own timeout, where only the step
   that submits a change `mutates`. Scripts reach the page only through `PageDriver`, which paces
   every action and inspects the page after it, so the safety rules hold whatever a script does.
-  `read` runs a script that may not mutate (form input refuses). A failed run leaves one
+  `read` runs a script that may not mutate (form input refuses). A step's timeout holds by the
+  clock, not only by its timer: every action checks it, and a wait gets no more than the step
+  has left, so a step whose timer came late (the iPhone app's hidden page is paused with the
+  app; a step with 120 seconds ran 148.8 on 2026-12-16) acts no more once its time is over. A
+  stopped run's report (its screenshot and the page's evidence) has 10 seconds of its own
+  (`REPORT_LIMIT_MS`), so a page that stopped answering no longer holds it for one wait per
+  read (984 seconds for a step with 120, 2026-11-07). A failed run leaves one
   screenshot of the viewport with every form field and the profile's private elements blacked
   out, in private storage under `automation/<account>/`, deleted after 14 days or with the
   account; a page off the marketplace's origins is never kept. The browser is honest about what

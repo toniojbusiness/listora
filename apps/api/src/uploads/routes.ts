@@ -39,7 +39,7 @@ export function registerUploadRoutes(app: FastifyInstance, deps: UploadRouteDepe
 
   contractRoute(app, deps, 'getUploadSession', async ({ tenant, db, params }) => {
     const session = await findUploadSession(db, tenant, params.sessionId);
-    if (!session) throw notFound('Upload session');
+    if (!session) throw notFound('Upload');
     return {
       status: 200,
       body: await uploadSessionView(db, deps.storage, tenant, session, {

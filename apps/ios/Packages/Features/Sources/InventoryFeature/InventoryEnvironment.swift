@@ -23,6 +23,30 @@ public struct SaleScreens {
     }
 }
 
+/// One item's place in the pulling stage (Pack check's, docs/features/pack-check.md, "Pulling"),
+/// which the item's screen keeps while it shows a sold item: "Ready to pack" for an item that
+/// sold and waits to ship, and "Put it back" once it is pulled. It has nothing to show for any
+/// other item, or while Pack check is off.
+@MainActor
+public struct ItemPulling {
+    /// Whether there is anything to show.
+    let isShown: @MainActor () -> Bool
+    /// Reads where the item stands. It only reads.
+    let load: @MainActor () async -> Void
+    /// The server's sentence, with the button that fits it.
+    let row: @MainActor () -> AnyView
+
+    public init(
+        isShown: @escaping @MainActor () -> Bool,
+        load: @escaping @MainActor () async -> Void,
+        row: @escaping @MainActor () -> AnyView,
+    ) {
+        self.isShown = isShown
+        self.load = load
+        self.row = row
+    }
+}
+
 /// Opens the task an assisted listing waits on (the task inbox's screen, from `AppDependencies`):
 /// the item, the operation, and what to do once the task is done or dismissed.
 public typealias TaskDestination = @MainActor (
@@ -45,6 +69,8 @@ public final class InventoryEnvironment {
     let service: any InventoryService
     let listingCopy: ListingCopyStore
     let detailTiming: DetailTiming
+    /// Where the list's choices and her place are kept on the device.
+    let defaults: UserDefaults
     /// Whether a session exists; signed out, the inventory never calls the API.
     let isSignedIn: @MainActor () -> Bool
     /// Opens the sign-in, for a signed-out screen's Sign in button.
@@ -56,9 +82,15 @@ public final class InventoryEnvironment {
     /// Reviews a draft item, also one that is not a draft on this iPhone (made on another device,
     /// or before a reinstall); without one, the item screen offers no "Review item".
     public var reviewScreen: ItemReviewScreen?
+    /// Edit, for an item that is already saved (the review feature's editor): the item's id, and
+    /// what hears whether a change was saved. Without it, the item screen offers no Edit.
+    public var editScreen: (@MainActor (String, @escaping @MainActor (Bool) -> Void) -> AnyView)?
     /// Prints the item's sticker (Pack check's, docs/features/pack-check.md); without it, the
     /// item screen offers no "Print sticker".
     public var stickerScreen: (@MainActor (StickerRequest) -> AnyView)?
+    /// Saves an item's sticker as a file from a list (``StickerSaving``); without it, the lists
+    /// offer no "Save sticker".
+    public var stickerSaving: StickerSaving?
     /// Putting the item in a storage bin (docs/features/storage-bins.md): scan the bin's sticker or
     /// pick one; its second argument hears the bin once Listora has it. Without it, the item
     /// screen only shows the bin.
@@ -66,6 +98,9 @@ public final class InventoryEnvironment {
     /// Whether Pack check is on: the item screen then shows "Print sticker" near its top, and
     /// offers the sticker once the item is listed.
     public var isPackCheckOn: @MainActor () -> Bool = { false }
+    /// A sold item's place in the pulling stage, by the item's system code (``ItemPulling``).
+    /// Without it, the item screen shows nothing of pulling.
+    public var pulling: (@MainActor (_ sku: String) -> ItemPulling)?
     /// The marketplace work this iPhone runs now, for the item screen's progress; without it,
     /// the screen shows only the server's status.
     public weak var phoneProgress: (any PhoneWorkProgressSource)?
@@ -85,16 +120,27 @@ public final class InventoryEnvironment {
     /// moving it to another client or to the seller's own, and the way on to the item screen);
     /// without it a card opens the item screen.
     public var clientItemSheet: (@MainActor (Components.Schemas.ItemSummary) -> AnyView)?
+    /// Scan a sticker (docs/features/pack-check.md), at the top of the list beside its search:
+    /// the camera reads an item's or a bin's sticker and opens it. Until the app sets it, the
+    /// list has no such button.
+    public var scanButton: (@MainActor () -> AnyView)?
     /// Counts up when a client page's items changed or the seller pulled the page down (the
     /// Clients feature's count), and the page's items are read again; without it they are read
     /// when the page appears.
     public var clientItemsRevision: (@MainActor () -> Int)?
+    /// Whether something is changing her items without the list's doing: a check of her shops,
+    /// an import, a change this device is making on a shop. When it ends, the list reads the
+    /// rows on screen again. Without it the list reads them when it appears.
+    public var isChangingItems: (@MainActor () -> Bool)?
     /// A filter for the list to apply when it next appears (the Today card for drafts).
     private var requestedFilter: InventoryFilter?
     /// An item to open, with List everywhere, when the list next appears (List it now).
     private var requestedItem: String?
     /// How many items need the seller, for the Inventory tab's badge.
     public let attention: InventoryAttention
+    /// The listings that did not go through, read while the app is open, and what opens of
+    /// them by itself (docs/features/failed-posts.md).
+    public let failedPosts: FailedPostsModel
 
     /// `phoneWork` runs at once the listing changes queued for this phone.
     public convenience init(
@@ -105,6 +151,7 @@ public final class InventoryEnvironment {
         taskDestination: TaskDestination? = nil,
         onSignIn: @escaping @MainActor () -> Void = {},
         phoneWork: (any PhoneWorkTrigger)? = nil,
+        defaults: UserDefaults = .standard,
     ) {
         self.init(
             service: APIInventoryService(client: apiClient.client) { [weak phoneWork] in
@@ -115,6 +162,7 @@ public final class InventoryEnvironment {
             onSignIn: onSignIn,
             saleScreens: saleScreens,
             taskDestination: taskDestination,
+            defaults: defaults,
         )
         refreshService = APIListingRefreshService(client: apiClient.client)
         priceDropService = APIPriceDropService(client: apiClient.client)
@@ -128,15 +176,18 @@ public final class InventoryEnvironment {
         onSignIn: @escaping @MainActor () -> Void = {},
         saleScreens: SaleScreens? = nil,
         taskDestination: TaskDestination? = nil,
+        defaults: UserDefaults = .standard,
     ) {
         self.service = service
         self.listingCopy = listingCopy
         self.detailTiming = detailTiming
+        self.defaults = defaults
         self.isSignedIn = isSignedIn
         self.onSignIn = onSignIn
         self.saleScreens = saleScreens
         self.taskDestination = taskDestination
         attention = InventoryAttention(service: service, isSignedIn: isSignedIn)
+        failedPosts = FailedPostsModel(service: service, isSignedIn: isSignedIn)
     }
 
     /// Settings > Listing refresh, for Settings' navigation stack; nil without a refresh service,
@@ -170,8 +221,30 @@ public final class InventoryEnvironment {
     }
 
     /// The item screen, for another tab's navigation stack (a Today card opens it).
+    /// What opens when listings fail while the app is open: one listing's details, or the
+    /// short list of several (``FailedPostsModel/Presentation``).
+    public func failedPostsScreen(
+        _ presentation: FailedPostsModel.Presentation,
+        onClose: @escaping @MainActor () -> Void,
+    ) -> some View {
+        FailedPostsSheet(environment: self, posts: presentation.posts, onClose: onClose)
+    }
+
     public func itemDetail(itemID: String) -> some View {
         ItemDetailView(environment: self, itemID: itemID)
+    }
+
+    /// The item a scanned sticker names by its system code (docs/features/pack-check.md, "Scan a
+    /// sticker"), to open its screen; nil when the account has no item with that code.
+    public func itemID(forSKU sku: String) async throws(APIFailure) -> String? {
+        do {
+            return try await service.item(sku: sku).id
+        } catch {
+            if error.statusCode == 404 {
+                return nil
+            }
+            throw error
+        }
     }
 
     /// Forgets the seller's inventory layout and order, back to the photo grid, newest added first,
@@ -179,7 +252,14 @@ public final class InventoryEnvironment {
     public static func resetLocalData(defaults: UserDefaults) {
         defaults.removeObject(forKey: InventoryLayout.storageKey)
         defaults.removeObject(forKey: ItemSort.storageKey)
+        defaults.removeObject(forKey: InventoryPlace.storageKey)
         defaults.removeObject(forKey: ClientInventoryLayout.storageKey)
+    }
+
+    /// Forgets the search, the filters, and the place kept for the next launch: they are the
+    /// person's who signed out.
+    public func signedOut() {
+        defaults.removeObject(forKey: InventoryPlace.storageKey)
     }
 
     /// Shows the drafts the next time the inventory appears.
@@ -206,7 +286,13 @@ public final class InventoryEnvironment {
 
     /// The Inventory tab's list, or with a `scope` the items of a client's page.
     func makeListModel(scope: ClientScope? = nil) -> InventoryListModel {
-        InventoryListModel(service: service, isSignedIn: isSignedIn, scope: scope)
+        InventoryListModel(
+            service: service,
+            isSignedIn: isSignedIn,
+            defaults: defaults,
+            scope: scope,
+            keepsPlace: scope == nil,
+        )
     }
 
     /// "Post all of Client 1's ready items to...": the choice of one marketplace, then List all
@@ -231,6 +317,17 @@ public final class InventoryEnvironment {
     /// The List flow, with `marketplace` (the row the seller tapped List on) selected.
     func makeListingFlow(item: Item, marketplace: String? = nil) -> ListingFlowModel {
         ListingFlowModel(item: item, service: service, listingCopy: listingCopy, marketplace: marketplace)
+    }
+
+    /// The review of one marketplace's listing alone, saved and not sent: for correcting a
+    /// listing that did not go through (docs/features/failed-posts.md).
+    func makeListingCorrection(item: Item, marketplace: String) -> ListingFlowModel {
+        ListingFlowModel(item: item, service: service, listingCopy: listingCopy, correcting: marketplace)
+    }
+
+    /// The details of a listing that did not go through, read when they open.
+    func makeFailedPostDetails(listingID: String) -> FailedPostDetailsModel {
+        FailedPostDetailsModel(listingID: listingID, service: service)
     }
 }
 

@@ -239,7 +239,15 @@ SaleSplit:
         $ref: '#/ConsignmentLine'
     sitePayout:
       $ref: './common.yaml#/Money'
-      description: The payout the seller typed for the order, when they did.
+      description: |
+        The payout the seller typed for the order, when they did; or, with `sitePayoutFromCorrection`,
+        the payout the fees she corrected come to.
+    sitePayoutFromCorrection:
+      type: boolean
+      description: |
+        True when `sitePayout` is what the buyer paid less the fees the seller corrected
+        (`correctSale`), not a payout she typed: the app then says so, and does not call it a
+        payout she typed. Absent otherwise.
     sitePayoutNeeded:
       type: boolean
       description: True while a line is from estimated fees; the app asks for the payout the site showed.
@@ -439,6 +447,28 @@ StatementPayment:
       type: string
       minLength: 1
       maxLength: 500
+StatementPayoutCorrection:
+  type: object
+  additionalProperties: false
+  minProperties: 2
+  description: |
+    Corrects a paid statement's payout (`correctClientStatementPayout`): the day it was paid,
+    its note, or both. What is left out stays as it is. The amount cannot be corrected.
+  required: [timeZone]
+  properties:
+    paidOn:
+      type: string
+      format: date
+      description: The day the seller paid the client; never after today.
+    note:
+      type: string
+      maxLength: 500
+      description: The payout's note; an empty note removes it.
+    timeZone:
+      type: string
+      minLength: 1
+      maxLength: 64
+      description: The seller's IANA time zone, in which today is counted.
 Payday:
   type: object
   description: What every client is owed for a month, by client number.

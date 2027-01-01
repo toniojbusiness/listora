@@ -16,6 +16,9 @@ private struct CaughtUpTodayService: TodayService {
         return Today(generatedAt: Date(), cards: [], money: .init(thisWeek: period, lastWeek: period))
     }
 
+    func take(_: OrderStep, saleID _: String, idempotencyKey _: String) async throws(APIFailure) {}
+    func retry(operationID _: String, idempotencyKey _: String) async throws(APIFailure) {}
+
     func summarySettings() async throws(APIFailure) -> SummarySettings {
         SummarySettings(enabled: true, time: "08:00")
     }

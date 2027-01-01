@@ -60,8 +60,12 @@ export {
 export {
   ConfirmDialog,
   Dialog,
+  REMOVAL_WORD,
+  RemovalDialog,
+  isRemovalWord,
   type ConfirmDialogProps,
   type DialogProps,
+  type RemovalDialogProps,
 } from './components/Dialog.tsx';
 export {
   Checkbox,

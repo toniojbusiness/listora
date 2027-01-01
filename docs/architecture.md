@@ -576,8 +576,8 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
   contract does not count); `iOS checks` sums them up. The three UI test shards run once a night
   on `main`, not per pull request (the installed app rule in the README).
   A push to `main` whose tree already passed as a pull request's head runs only the build.
-  The Linux backend check runs on every non-draft pull request, as parallel jobs (static checks,
-  unit tests, two integration shards) that `Backend check (Linux)` sums up.
+  The Linux backend check runs on every non-draft pull request, as parallel jobs (lint, static
+  checks, unit tests, four integration shards) that `Backend check (Linux)` sums up.
 
 ## 8. Feature docs
 
@@ -608,7 +608,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/auth.md](features/auth.md)                               | Sign-in drivers, the Cognito user pool, account deletion                                                                                                                   |
 | [features/invites.md](features/invites.md)                         | Invite-based sign-up: invites, redemption, revoking, separate accounts                                                                                                     |
 | [features/profile.md](features/profile.md)                         | Profile and settings: the avatar, names, the photo, diagnostics, the API                                                                                                   |
-| [features/description-style.md](features/description-style.md)     | The seller's listing layout: Listora's default on Depop, their own on three sites                                                                                          |
+| [features/description-style.md](features/description-style.md)     | The seller's listing layout: Listora's default on two sites, their own on three                                                                                            |
 | [features/measurements.md](features/measurements.md)               | Garment measurements on the review, written into Depop, Poshmark, and Vinted descriptions                                                                                  |
 | [features/infra.md](features/infra.md)                             | Hosting and deploys                                                                                                                                                        |
 | [features/costs.md](features/costs.md)                             | The personal environment's monthly cost                                                                                                                                    |
@@ -622,6 +622,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/hauls.md](features/hauls.md)                             | Hauls: one price for many items, each item's share, the leftover cents                                                                                                     |
 | [features/design.md](features/design.md)                           | The iPhone app's design system, screenshots, and UI audit                                                                                                                  |
 | [features/inventory.md](features/inventory.md)                     | The Inventory tab, the item screen, the listing flow and its API                                                                                                           |
+| [features/removals.md](features/removals.md)                       | The one question before a removal: the word "remove" typed, in the app and on the web                                                                                      |
 | [features/sales.md](features/sales.md)                             | Mark as sold, the sale lifecycle, relisting by choice, fees, profit and ROI                                                                                                |
 | [features/sorting.md](features/sorting.md)                         | Sorting Inventory and Sales on the server, keyset paging, the kept choice                                                                                                  |
 | [features/email-sales.md](features/email-sales.md)                 | Sale emails: forwarding address, SES ingest, DKIM/SPF, parsers, matching                                                                                                   |
@@ -635,6 +636,7 @@ columns read as numbers (throwing above `Number.MAX_SAFE_INTEGER`) and `date` co
 | [features/pack-check.md](features/pack-check.md)                   | Pack check: the to-ship list, label scans, the duplicate-print guard, stickers                                                                                             |
 | [features/voice.md](features/voice.md)                             | Spoken corrections on the review, common values, and "Next to check"                                                                                                       |
 | [features/marketplace-prefill.md](features/marketplace-prefill.md) | Each marketplace's form pre-filled on the review, and its one-tap questions                                                                                                |
+| [features/failed-posts.md](features/failed-posts.md)               | A listing that did not go through: its form as the shop got it, what the record says of each field, and what Try again sends                                               |
 | [features/imports.md](features/imports.md)                         | Importing existing listings as items, the match, questions, List on the others                                                                                             |
 | [features/security.md](features/security.md)                       | The security review: findings, severities, fixes, and follow-ups                                                                                                           |
 | [features/performance.md](features/performance.md)                 | Latency, idle cost, AI cost per item, and the API benchmark at 2,000 items                                                                                                 |

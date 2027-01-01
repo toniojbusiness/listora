@@ -177,7 +177,7 @@ struct Sidebar: View {
                         .font(Typography.emphasis)
                         .foregroundStyle(Palette.textPrimary)
                         .lineLimit(1)
-                    Text(profile.needsAttention ? "A marketplace needs attention" : "Profile and settings")
+                    Text(profile.needsAttention ? "A shop needs you" : "Profile and settings")
                         .font(Typography.caption)
                         .foregroundStyle(profile.needsAttention ? Palette.warning : Palette.textSecondary)
                         .lineLimit(2)
@@ -202,7 +202,7 @@ struct Sidebar: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Profile and settings")
-        .accessibilityValue(profile.needsAttention ? "A marketplace connection needs attention" : "")
+        .accessibilityValue(profile.needsAttention ? "A shop needs you to link it again" : "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("sidebar.settings")
     }

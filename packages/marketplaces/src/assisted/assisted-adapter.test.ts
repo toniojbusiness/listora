@@ -86,7 +86,7 @@ describe('AssistedAdapter', () => {
     ).toMatchObject({
       type: 'rejected',
       code: 'not_supported',
-      message: "Listora can't mark listings sold on Poshmark.",
+      message: "Listora can't mark listings sold on Poshmark. Do it in the Poshmark app.",
     });
   });
 

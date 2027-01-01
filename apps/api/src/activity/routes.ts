@@ -1,5 +1,6 @@
 import {
   loadActivity,
+  loadRemovals,
   loadSaleExplanation,
   type ActivityEntry,
   type ActivityFilter,
@@ -18,14 +19,16 @@ import {
   activityEntryView,
   type ActivityUrls,
   decodeActivityCursor,
+  decodeRemovalCursor,
   encodeActivityCursor,
+  encodeRemovalCursor,
   saleExplanationView,
 } from './views.ts';
 
 /**
  * The seller's activity timeline (docs/features/activity.md): `listItemActivity` and
- * `listOperationActivity`, newest first, and `getSaleExplanation`, how a sale was found and what
- * it started. Only what the seller did or can act on: Listora's own diagnostics (browser
+ * `listOperationActivity`, newest first, `listRemovalActivity`, the listings Listora ended by
+ * itself after a sale, and `getSaleExplanation`, how a sale was found and what it started. Only what the seller did or can act on: Listora's own diagnostics (browser
  * sessions, sale checks, step timings) are the operator's (`admin activity`).
  */
 export interface ActivityRouteDependencies extends RouteDependencies {
@@ -78,8 +81,26 @@ export function registerActivityRoutes(
 
   contractRoute(app, deps, 'listOperationActivity', async ({ tenant, db, params, query }) => {
     const operation = await findOperation(db, tenant, params.operationId);
-    if (!operation) throw notFound('Operation');
+    if (!operation) throw notFound('Change');
     return page(db, { accountId: tenant.accountId, operationId: operation.id }, query);
+  });
+
+  contractRoute(app, deps, 'listRemovalActivity', async ({ tenant, db, query }) => {
+    const limit = query.limit ?? DEFAULT_PAGE_SIZE;
+    const removals = await loadRemovals(db, {
+      accountId: tenant.accountId,
+      ...(query.cursor === undefined ? {} : { after: decodeRemovalCursor(query.cursor) }),
+      limit: limit + 1,
+    });
+    const shown = removals.slice(0, limit);
+    const last = shown.at(-1);
+    return {
+      status: 200,
+      body: {
+        data: shown.map(({ entry }) => activityEntryView(entry, { photoUrls: new Map() })),
+        ...(removals.length > limit && last ? { nextCursor: encodeRemovalCursor(last.after) } : {}),
+      },
+    };
   });
 
   contractRoute(app, deps, 'getSaleExplanation', async ({ tenant, db, params }) => {

@@ -145,6 +145,13 @@ extension ClientItem {
             client: ownership == .client ? item.client.map(ClientReference.init) : nil,
             code: item.clientCode,
             returnedOn: item.returnedOn,
+            sale: item.sale.map {
+                .init(
+                    priceCents: $0.salePrice.amountCents,
+                    currency: $0.salePrice.currency.rawValue,
+                    soldAt: $0.soldAt,
+                )
+            },
         )
     }
 }

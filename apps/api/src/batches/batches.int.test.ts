@@ -307,12 +307,14 @@ describe('item batches (real Postgres)', () => {
       state: 'failed',
       statusDisplay: {
         tone: 'failed',
-        label: "Couldn't start the analysis - Retry",
-        detail: 'AI analysis is paused right now. Try again later.',
+        label: "Couldn't start the AI. Tap Retry.",
+        detail:
+          "Listora's AI is paused right now. Fill in the details by hand, or try again in an hour.",
       },
       problem: {
         code: 'ai_unavailable',
-        message: 'AI analysis is paused right now. Try again later.',
+        message:
+          "Listora's AI is paused right now. Fill in the details by hand, or try again in an hour.",
         retryable: true,
       },
     });
@@ -354,7 +356,7 @@ describe('item batches (real Postgres)', () => {
       expect(await api.batchJobs.runAll()).toEqual(['blocked']);
       expect(await stateOf(batchId, itemId)).toMatchObject({
         state: 'failed',
-        statusDisplay: { tone: 'action_needed', label: "Paused - your plan's limit is reached" },
+        statusDisplay: { tone: 'action_needed', label: "Paused: your plan's limit is reached" },
         problem: { code: 'quota_exceeded', retryable: false },
       });
     } finally {
@@ -376,7 +378,7 @@ describe('item batches (real Postgres)', () => {
     const failed = await stateOf(batchId, itemId);
     expect(failed).toMatchObject({
       state: 'failed',
-      statusDisplay: { tone: 'failed', label: 'Photo failed - replace it' },
+      statusDisplay: { tone: 'failed', label: "A photo didn't work. Replace it." },
       problem: { code: 'photo_failed', retryable: false },
     });
     expect(failed.problem?.message).toBeTruthy();

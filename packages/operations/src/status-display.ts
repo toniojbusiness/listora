@@ -90,12 +90,12 @@ export function isRetryableFailure(
 
 /** "Publishing...", while a step runs or waits. */
 const IN_PROGRESS = {
-  create: 'Publishing',
+  create: 'Listing it',
   revise: 'Updating',
-  price: 'Updating price',
-  end: 'Delisting',
-  relist: 'Relisting',
-  mark_sold: 'Marking sold',
+  price: 'Changing the price',
+  end: 'Ending the listing',
+  relist: 'Putting it back for sale',
+  mark_sold: 'Marking it sold',
   verify: 'Checking',
   refresh: 'Refreshing',
 } as const satisfies Record<OperationKind, string>;
@@ -136,52 +136,52 @@ export function relistMode(
  */
 function inProgress(kind: OperationKind, relist: RelistMode | undefined): string {
   if (kind !== 'relist' || relist === undefined) return IN_PROGRESS[kind];
-  return relist === 'reactivate' ? 'Reactivating' : 'Relisting (new listing)';
+  return relist === 'reactivate' ? 'Putting it back for sale' : 'Posting it again as a new listing';
 }
 
 /** "Delist failed - Retry". */
 const FAILED = {
-  create: 'Publish',
-  revise: 'Update',
-  price: 'Price change',
-  end: 'Delist',
-  relist: 'Relist',
-  mark_sold: 'Mark sold',
-  verify: 'Check',
-  refresh: 'Refresh',
+  create: "Couldn't list it",
+  revise: "Couldn't update it",
+  price: "Couldn't change the price",
+  end: "Couldn't end the listing",
+  relist: "Couldn't put it back for sale",
+  mark_sold: "Couldn't mark it sold",
+  verify: "Couldn't check it",
+  refresh: "Couldn't refresh it",
 } as const satisfies Record<OperationKind, string>;
 
 /** "Action needed - delist on Poshmark". */
 const USER_STEP = {
-  create: 'list',
-  revise: 'edit',
+  create: 'list it',
+  revise: 'update it',
   price: 'change the price',
-  end: 'delist',
-  relist: 'relist',
-  mark_sold: 'delist',
-  verify: 'check',
-  refresh: 'refresh',
+  end: 'end the listing',
+  relist: 'put it back for sale',
+  mark_sold: 'end the listing',
+  verify: 'check it',
+  refresh: 'refresh it',
 } as const satisfies Record<OperationKind, string>;
 
 /** "You delisted it on Poshmark." */
 const USER_DONE = {
   create: 'listed it',
-  revise: 'edited it',
+  revise: 'updated it',
   price: 'changed the price',
-  end: 'delisted it',
-  relist: 'relisted it',
-  mark_sold: 'delisted it',
+  end: 'ended the listing',
+  relist: 'put it back for sale',
+  mark_sold: 'ended the listing',
   verify: 'checked it',
   refresh: 'refreshed it',
 } as const satisfies Record<OperationKind, string>;
 
 /** "Delisted (confirmed by eBay)": what a succeeded operation made true, in its history. */
 const RESULT = {
-  create: 'Published',
+  create: 'Listed',
   revise: 'Updated',
   price: 'Price changed',
-  end: 'Delisted',
-  relist: 'Relisted',
+  end: 'Ended',
+  relist: 'Back for sale',
   mark_sold: 'Marked sold',
   verify: 'Checked',
   refresh: 'Refreshed',
@@ -276,12 +276,12 @@ function describeUnsettled(
     (wait.running || !retryLater)
   ) {
     const doing = operation.status === 'verifying' ? 'Checking' : doingNow;
-    if (wait.running) return { tone: 'in_progress', label: `${doing} on your iPhone...` };
+    if (wait.running) return { tone: 'in_progress', label: `${doing} in the Listora app...` };
     // What the seller can do, not how long the work has waited (that is the support views').
     return {
       tone: 'in_progress',
-      label: `${doing}... open Listora on your iPhone`,
-      detail: `Open Listora on your iPhone to finish this on ${name}.`,
+      label: `${doing}... waiting for the Listora app`,
+      detail: `This runs in the Listora app where you linked ${name}. Keep Listora open there and it finishes.`,
     };
   }
   switch (operation.status) {
@@ -300,11 +300,11 @@ function describeUnsettled(
         ? { tone: 'checking', label: `In ${name}'s review`, ...detail }
         : { tone: 'checking', label: 'Checking...', ...detail };
     case 'needs_user_action':
-      return { tone: 'action_needed', label: `Action needed - ${USER_STEP[kind]} on ${name}` };
+      return { tone: 'action_needed', label: `Your turn: ${USER_STEP[kind]} on ${name}` };
     case 'failed':
       return isRetryableFailure(operation.errorCode, kind)
-        ? { tone: 'failed', label: `${FAILED[kind]} failed - Retry`, ...detail }
-        : { tone: 'failed', label: `${FAILED[kind]} failed`, ...detail };
+        ? { tone: 'failed', label: `${FAILED[kind]}. Tap Retry.`, ...detail }
+        : { tone: 'failed', label: FAILED[kind], ...detail };
     case 'succeeded':
     case 'canceled':
       throw new Error(`a ${operation.status} operation is settled`);
@@ -350,9 +350,9 @@ function describeSuccess(
 function confirmedState(status: ListingStatus): string {
   switch (status) {
     case 'active':
-      return 'Active';
+      return 'For sale';
     case 'ended':
-      return 'Delisted';
+      return 'Ended';
     case 'sold':
       return 'Sold';
     case 'draft':
@@ -375,21 +375,21 @@ function describeUnverified(status: ListingStatus): StatusDisplay {
       return { tone: 'neutral', label: 'Not listed' };
     case 'queued':
     case 'publishing':
-      return { tone: 'in_progress', label: 'Publishing...' };
+      return { tone: 'in_progress', label: 'Listing it...' };
     case 'active':
-      return { tone: 'neutral', label: 'Active' };
+      return { tone: 'neutral', label: 'For sale' };
     case 'ending':
-      return { tone: 'in_progress', label: 'Delisting...' };
+      return { tone: 'in_progress', label: 'Ending the listing...' };
     case 'ended':
       return { tone: 'neutral', label: 'Ended' };
     case 'sold':
       return { tone: 'neutral', label: 'Sold' };
     case 'error':
-      return { tone: 'failed', label: 'Failed - Retry' };
+      return { tone: 'failed', label: "Didn't go through. Tap Retry." };
     case 'unknown':
       return { tone: 'checking', label: 'Checking...' };
     case 'needs_user_action':
-      return { tone: 'action_needed', label: 'Action needed' };
+      return { tone: 'action_needed', label: 'Your turn' };
     default:
       return assertNever(status, 'listing status');
   }

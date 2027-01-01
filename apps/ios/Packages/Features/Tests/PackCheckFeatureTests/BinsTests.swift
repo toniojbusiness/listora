@@ -258,7 +258,7 @@ struct BinsTests {
         let sticker = StickerRequest(binCode: "b-12", label: "Garage shelf 3")
         #expect(sticker.code == "LISTORA-BIN:B-12")
         #expect(sticker.id == "bin:B-12")
-        #expect(StickerRequest(sku: "AJ-000184", title: nil, locationCode: "B-12").code == "LISTORA:AJ-000184")
+        #expect(StickerRequest(sku: "AJ-000184", title: nil, locationCode: "B-12").code == "listora://item/AJ-000184")
         let pdf = StickerSheet.pdf([sticker], format: .roll225x125)
         #expect(!pdf.isEmpty)
     }

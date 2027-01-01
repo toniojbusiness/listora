@@ -9,6 +9,7 @@ import SwiftUI
 struct EditProfileView: View {
     @Bindable var model: ProfileModel
     @State private var pickedPhoto: PhotosPickerItem?
+    @State private var removingPhoto: RemovalConfirmation?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -84,9 +85,10 @@ struct EditProfileView: View {
                 .buttonStyle(.listora(.secondary, size: .compact))
                 .accessibilityIdentifier("profile.choosePhoto")
                 if model.photo != nil {
-                    Button("Remove", role: .destructive) { model.removePhoto() }
+                    Button("Remove", role: .destructive) { removingPhoto = SettingsRemovals.removeProfilePhoto }
                         .buttonStyle(.listora(.destructiveText, size: .compact))
                         .accessibilityIdentifier("profile.removePhoto")
+                        .removalConfirmation($removingPhoto) { _ in model.removePhoto() }
                 }
             }
             Text("Your photo stays on this \(ThisDevice.name).")

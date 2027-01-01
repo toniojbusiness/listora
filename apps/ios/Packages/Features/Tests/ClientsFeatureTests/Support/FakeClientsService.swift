@@ -16,12 +16,16 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
     /// Items a page of `items` holds.
     var pageSize = ClientsLimits.pageSize
     var directoryFailure: APIFailure?
+    /// False answers the clients as a server (or a copy saved on the device) from before the
+    /// two numbers did: with no `itemsNote`.
+    var sendsItemsNote = true
     var itemsFailure: APIFailure?
     var saveFailure: APIFailure?
     var codeFailure: APIFailure?
     /// The move call (1 for the first) that fails, with what it fails with.
     var moveFailure: (call: Int, failure: APIFailure)?
-    /// Runs inside `directory`, before it answers: a test changes the world mid-read with it.
+    /// Runs inside `directory`, after it read and before it answers: a test changes the world
+    /// mid-read with it, one call at a time (the fake is not made for calls that overlap).
     var duringDirectory: (@Sendable () async -> Void)?
     /// Runs inside `suggestedLetters`, before it answers.
     var duringSuggestion: (@Sendable () async -> Void)?
@@ -34,6 +38,11 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
     private(set) var replaced: [ClientDetails] = []
     private(set) var moves: [Move] = []
     private(set) var codesSet: [(itemID: String, code: String?)] = []
+    /// Each `setNextCode` call: the client, and the code typed (nil to follow the items again).
+    fileprivate(set) var nextCodesSet: [(clientID: String, code: String?)] = []
+    /// The code each client's next code was set to.
+    fileprivate var nextCodeSet: [String: String] = [:]
+    var nextCodeFailure: APIFailure?
     private(set) var suggestionsAsked: [String] = []
     /// The clients' signed agreements, which have a fake of their own.
     let agreements = FakeAgreementService()
@@ -71,13 +80,18 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
     /// Adds an item, the newest first as the server lists them. A client's item with `coded`
     /// takes that client's next code.
     @discardableResult
-    func seedItem(_ title: String, owner: ItemDestination? = nil, coded: Bool = true) -> ClientItem {
-        var item = ClientItem(id: "item-\(items.count + 1)", title: title, priceCents: 1200)
+    func seedItem(
+        _ title: String,
+        owner: ItemDestination? = nil,
+        coded: Bool = true,
+        status: String = "ready",
+    ) -> ClientItem {
+        var item = ClientItem(id: "item-\(items.count + 1)", title: title, status: status, priceCents: 1200)
         switch owner {
         case let .client(id):
             item = owned(item, by: id, code: coded ? takeNextCode(of: id) : nil)
         case .own:
-            item = ClientItem(id: item.id, title: title, priceCents: 1200, ownership: .own)
+            item = ClientItem(id: item.id, title: title, status: status, priceCents: 1200, ownership: .own)
         case nil:
             break
         }
@@ -93,15 +107,18 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
 
     func directory() async throws(APIFailure) -> ClientDirectory {
         directoryCalls += 1
-        await duringDirectory?()
-        if let directoryFailure {
-            throw directoryFailure
-        }
-        return ClientDirectory(
+        // Read before `duringDirectory` runs: an answer on its way is as old as its read, so a
+        // change made meanwhile is not in it.
+        let answer = ClientDirectory(
             clients: clients.map(current),
             unsortedItemCount: items.count { $0.ownership == .unsorted },
             ownItemCount: items.count { $0.ownership == .own },
         )
+        await duringDirectory?()
+        if let directoryFailure {
+            throw directoryFailure
+        }
+        return answer
     }
 
     func create(_ details: ClientDetails, idempotencyKey: String) async throws(APIFailure) -> Client {
@@ -255,23 +272,6 @@ final class FakeClientsService: ClientsService, @unchecked Sendable {
         return current(saved)
     }
 
-    /// The client with their item count and next code as they are now.
-    private func current(_ client: Client) -> Client {
-        Client(
-            id: client.id,
-            number: client.number,
-            name: client.name,
-            codeLetters: client.codeLetters,
-            colorName: client.colorName,
-            phone: client.phone,
-            email: client.email,
-            updateCadence: client.updateCadence,
-            payout: client.payout,
-            itemCount: items.count { $0.client?.id == client.id },
-            nextCode: ClientRules.formatCode(letters: client.codeLetters, number: nextCodeNumbers[client.id] ?? 1),
-        )
-    }
-
     private func takeNextCode(of clientID: String) -> String? {
         guard let client = clients.first(where: { $0.id == clientID }) else { return nil }
         let number = nextCodeNumbers[clientID] ?? 1
@@ -301,9 +301,18 @@ extension FakeClientsService {
         case .own, .unsorted:
             items
         case .clients, .client:
+            // As the server (`itemListOrder`): each client's items for sale first, then the sold.
             items.enumerated().sorted { left, right in
-                let first = (left.element.client?.number ?? .max, left.element.code == nil ? 1 : 0)
-                let second = (right.element.client?.number ?? .max, right.element.code == nil ? 1 : 0)
+                let first = (
+                    left.element.client?.number ?? .max,
+                    left.element.isSold ? 1 : 0,
+                    left.element.code == nil ? 1 : 0,
+                )
+                let second = (
+                    right.element.client?.number ?? .max,
+                    right.element.isSold ? 1 : 0,
+                    right.element.code == nil ? 1 : 0,
+                )
                 if first != second {
                     return first < second
                 }
@@ -340,5 +349,51 @@ extension FakeClientsService {
 
     func agreementFile(clientID: String, pageID: String) async throws(APIFailure) -> Data {
         try await agreements.agreementFile(clientID: clientID, pageID: pageID)
+    }
+}
+
+/// The next code: as the server answers it, and as the seller sets it (`setClientNextCode`).
+extension FakeClientsService {
+    /// The client with their item count and next code as they are now.
+    private func current(_ client: Client) -> Client {
+        Client(
+            id: client.id,
+            number: client.number,
+            name: client.name,
+            codeLetters: client.codeLetters,
+            colorName: client.colorName,
+            phone: client.phone,
+            email: client.email,
+            updateCadence: client.updateCadence,
+            payout: client.payout,
+            itemCount: items.count { $0.client?.id == client.id },
+            itemsNote: sendsItemsNote ? itemsNote(of: client) : nil,
+            // As the server answers it: the code she set, unless an item has it or a later one.
+            nextCode: max(
+                nextCodeSet[client.id] ?? "",
+                ClientRules.formatCode(letters: client.codeLetters, number: nextCodeNumbers[client.id] ?? 1),
+            ),
+            nextCodeSet: nextCodeSet[client.id],
+        )
+    }
+
+    /// The client's two numbers in the server's words: what is still for sale (a draft, ready,
+    /// or listed, and not given back), and what sold.
+    private func itemsNote(of client: Client) -> String {
+        let theirs = items.filter { $0.client?.id == client.id }
+        let forSale = theirs.count { ["draft", "ready", "listed"].contains($0.status) && $0.returnedOn == nil }
+        return "\(forSale) for sale, \(theirs.count { $0.isSold }) sold"
+    }
+
+    func setNextCode(clientID: String, to code: String?) async throws(APIFailure) -> Client {
+        nextCodesSet.append((clientID, code))
+        if let nextCodeFailure {
+            throw nextCodeFailure
+        }
+        guard let client = clients.first(where: { $0.id == clientID }) else {
+            throw Self.failure(404, "not_found", "Client was not found.")
+        }
+        nextCodeSet[clientID] = code
+        return current(client)
     }
 }

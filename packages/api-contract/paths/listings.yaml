@@ -186,7 +186,9 @@
     description: |
       Only for `draft` listings; it changes nothing on the marketplace. A live listing is
       changed with `reviseListing` or `changeListingPrice` (`409 invalid_state_transition`
-      otherwise).
+      otherwise). A draft whose listing failed stays changeable while every try is known to
+      have left nothing on the shop (`FailedPost.canChange`), and the next try sends the
+      change; one that may have reached the shop is refused like a live listing.
     requestBody:
       required: true
       content:
@@ -381,5 +383,39 @@
               $ref: '../components/schemas/listings.yaml#/MarketplaceCategories'
       '404':
         $ref: '../components/responses.yaml#/NotFound'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
+/v1/failed-posts:
+  get:
+    tags: [listings]
+    operationId: listFailedPosts
+    summary: The listings that did not go through, each with its form as the shop got it
+    description: |
+      Each listing whose newest change is a listing or a put back for sale that failed, on an
+      item that can still be listed, newest first. Each one carries the sentence the seller
+      already reads, how trying again sends it (`tryAgain`), and the shop's own form: every
+      field Listora fills there, in the form's order with the refused ones first, its value as
+      the next try sends it, and whether the shop kept it, refused it, or it is not known
+      (docs/features/failed-posts.md). Reading changes nothing. Filters combine with AND.
+    parameters:
+      - name: itemId
+        in: query
+        schema:
+          $ref: '../components/schemas/common.yaml#/Id'
+      - name: listingId
+        in: query
+        schema:
+          $ref: '../components/schemas/common.yaml#/Id'
+      - $ref: '../components/parameters.yaml#/Cursor'
+      - $ref: '../components/parameters.yaml#/Limit'
+    responses:
+      '200':
+        description: A page of listings that did not go through.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/listings.yaml#/FailedPostPage'
+      '400':
+        $ref: '../components/responses.yaml#/BadRequest'
       default:
         $ref: '../components/responses.yaml#/DefaultError'

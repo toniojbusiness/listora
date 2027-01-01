@@ -216,7 +216,7 @@ struct ScanCheckoutView: View {
             if let failure = checkout.failure {
                 Banner(
                     "Couldn't check out",
-                    message: "\(failure) Nothing was recorded; check out again to retry.",
+                    message: "\(failure) Nothing was recorded. Check out again.",
                     tone: .failed,
                     systemImage: "exclamationmark.triangle.fill",
                     identifier: "scanCheckout.failure",

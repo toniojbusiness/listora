@@ -6,7 +6,7 @@ trees, the size from that category's own list, and the condition, brand, colours
 their forms show. An in-between item (a unisex tee) gets the marketplace's own convention as a
 pre-selected choice the seller can change. Only when Listora's mapping can't settle a field, and
 the cheap AI isn't sure either, does the review ask, as one tap on a ranked short list, before the
-seller lists. So a listing never stops on "Action needed" for something the review could have
+seller lists. So a listing never stops on "Your turn" for something the review could have
 asked. eBay's categories come from its own taxonomy ([ebay.md](ebay.md)) and are not part of this.
 
 | Where                                                                      | What                                                                     |
@@ -125,7 +125,7 @@ lists.
 
 ## Live check (read-only, 2026-10-27)
 
-On the captain's real inventory, with no posting and no database: Listora's three items, the
+On the owner's real inventory, with no posting and no database: Listora's three items, the
 seller's 11 real Mercari listings (with the category the seller chose there), and 7 kinds the
 inventory has none of yet, with the real Haiku 5.5. 21 items, 7 AI calls, **$0.00335 in all:
 $0.00016 per item on average, $0.0005 for an item that needed the AI, $0 for the 14 clothing

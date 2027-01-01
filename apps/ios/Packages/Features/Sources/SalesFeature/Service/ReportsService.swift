@@ -29,6 +29,8 @@ protocol ReportsService: Sendable {
     func export(_ export: ReportExport, year: Int, timeZone: String) async throws(APIFailure) -> CsvExport
     func expenses(year: Int) async throws(APIFailure) -> [Expense]
     func addExpense(_ expense: ExpenseWrite, idempotencyKey: String) async throws(APIFailure) -> Expense
+    /// Replaces an expense's day, what it was for, note, and miles or amount (`replaceExpense`).
+    func changeExpense(id: String, to expense: ExpenseWrite) async throws(APIFailure) -> Expense
     func deleteExpense(id: String) async throws(APIFailure)
     func setMileageRate(year: Int, tenthCentsPerMile: Int) async throws(APIFailure) -> MileageRate
 }
@@ -119,6 +121,26 @@ struct APIReportsService: ReportsService {
             } catch {
                 throw APIFailure(error)
             }
+        case let .unprocessableContent(response): throw APIFailure(statusCode: 422, response: response)
+        case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
+        }
+    }
+
+    func changeExpense(id: String, to expense: ExpenseWrite) async throws(APIFailure) -> Expense {
+        let output: Operations.ReplaceExpense.Output
+        do {
+            output = try await client.replaceExpense(path: .init(expenseId: id), body: .json(expense))
+        } catch {
+            throw APIFailure(error)
+        }
+        switch output {
+        case let .ok(response):
+            do {
+                return try response.body.json
+            } catch {
+                throw APIFailure(error)
+            }
+        case let .notFound(response): throw APIFailure(statusCode: 404, response: response)
         case let .unprocessableContent(response): throw APIFailure(statusCode: 422, response: response)
         case let .default(statusCode, response): throw APIFailure(statusCode: statusCode, response: response)
         }

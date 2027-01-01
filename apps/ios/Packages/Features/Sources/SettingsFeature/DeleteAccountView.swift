@@ -5,7 +5,7 @@ import SwiftUI
 /// then the result, including the marketplaces whose access the seller must still remove.
 struct DeleteAccountView: View {
     @Bindable var model: AccountDeletionModel
-    @State private var isConfirming = false
+    @State private var deletion: RemovalConfirmation?
 
     var body: some View {
         ScrollView {
@@ -28,23 +28,17 @@ struct DeleteAccountView: View {
             if case .deleted = model.phase {
                 EmptyView()
             } else {
-                Button("Delete my account", systemImage: "trash", role: .destructive) { isConfirming = true }
-                    .buttonStyle(.listora(.destructive, size: .large))
-                    .loading(model.phase == .deleting)
-                    .disabled(model.phase == .deleting)
-                    .accessibilityIdentifier("account.delete")
-                    .confirmationDialog(
-                        "Delete your Listora account?",
-                        isPresented: $isConfirming,
-                        titleVisibility: .visible,
-                    ) {
-                        Button("Delete my account", role: .destructive) { Task { await model.delete() } }
-                            .accessibilityIdentifier("account.delete.confirm")
-                        Button("Keep my account", role: .cancel) {}
-                    } message: {
-                        Text("This can't be undone.")
-                    }
+                Button("Delete my account", systemImage: "trash", role: .destructive) {
+                    deletion = SettingsRemovals.deleteAccount
+                }
+                .buttonStyle(.listora(.destructive, size: .large))
+                .loading(model.phase == .deleting)
+                .disabled(model.phase == .deleting)
+                .accessibilityIdentifier("account.delete")
             }
+        }
+        .removalConfirmation($deletion) { _ in
+            Task { await model.delete() }
         }
         .onDisappear {
             if case .failed = model.phase {
@@ -60,8 +54,8 @@ struct DeleteAccountView: View {
                 .font(Typography.body)
                 .foregroundStyle(Palette.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Listings that are live stay on the marketplaces: end them there if you want them gone. Listora "
-                + "asks each connected marketplace to remove its access.")
+            Text("Listings that are for sale stay on the shops: end them there if you want them gone. Listora "
+                + "asks each linked shop to sign it out.")
                 .font(Typography.subheadline)
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -81,11 +75,11 @@ struct DeleteAccountView: View {
             )
             if !revokeManually.isEmpty {
                 VStack(alignment: .leading, spacing: Spacing.xs) {
-                    Text("Remove Listora's access on these marketplaces")
+                    Text("Sign Listora out on these shops")
                         .font(Typography.headline)
                         .foregroundStyle(Palette.textPrimary)
                         .accessibilityAddTraits(.isHeader)
-                    Text("They hadn't confirmed it yet. Open each one's connected apps settings and remove Listora.")
+                    Text("They hadn't confirmed it yet. Open each one's linked apps settings and remove Listora.")
                         .font(Typography.subheadline)
                         .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)

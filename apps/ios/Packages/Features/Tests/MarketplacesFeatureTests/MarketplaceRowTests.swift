@@ -93,7 +93,7 @@ struct MarketplaceRowTests {
             connect: "none",
         ))
         #expect(row.mode == .automation)
-        #expect(row.modeLabel == "Automation")
+        #expect(row.modeLabel == "Listora does it")
         #expect(!row.usesAPI)
     }
 

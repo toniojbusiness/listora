@@ -1,6 +1,6 @@
 // The supplies log of a month: each purchase with its day and what was bought, oldest first;
-// Add for a new one, Delete for one recorded by mistake. A purchase is an expense under the
-// log's category, so it also shows in Reports' expenses.
+// Add for a new one, Edit to change one, Delete for one recorded by mistake. A purchase is an
+// expense under the log's category, so it also shows in Reports' expenses.
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 
@@ -9,7 +9,7 @@ import {
   Banner,
   Button,
   Card,
-  ConfirmDialog,
+  RemovalDialog,
   ErrorState,
   IconButton,
   List,
@@ -43,6 +43,7 @@ export function SuppliesPage() {
   const actions = useMoneyActions();
   const [adding, setAdding] = useState(false);
   const [formKey, setFormKey] = useState(0);
+  const [editing, setEditing] = useState<Expense>();
   const [deleting, setDeleting] = useState<Expense>();
   const [removing, setRemoving] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -132,6 +133,15 @@ export function SuppliesPage() {
                       trailing={
                         <Row gap="xs">
                           {entry.amount === undefined ? null : <Money amount={entry.amount} />}
+                          <Button
+                            variant="tertiary"
+                            aria-label={`Edit ${entry.description ?? entry.category}, ${shortDayText(entry.incurredOn, year)}`}
+                            onClick={() => {
+                              setEditing(entry);
+                            }}
+                          >
+                            Edit
+                          </Button>
                           <IconButton
                             icon="delete"
                             label={`Delete ${entry.description ?? entry.category}, ${shortDayText(entry.incurredOn, year)}`}
@@ -155,14 +165,25 @@ export function SuppliesPage() {
             }}
             supplies={log}
           />
+          {editing === undefined ? null : (
+            <AddSupplyDialog
+              key={editing.id}
+              open
+              onClose={() => {
+                setEditing(undefined);
+              }}
+              supplies={log}
+              editing={editing}
+            />
+          )}
         </>
       )}
-      <ConfirmDialog
+      <RemovalDialog
         open={deleting !== undefined}
         title="Delete this purchase?"
-        message="It is taken out of the supplies log, your take-home, and Reports' expenses. Use this for one recorded by mistake."
+        message="It is taken out of the supplies log, your take-home, and Reports' expenses, for good. Use this for one recorded by mistake."
         confirmLabel="Delete purchase"
-        destructive
+        keepLabel="Keep it"
         busy={removing}
         onConfirm={() => {
           if (deleting !== undefined) remove(deleting);

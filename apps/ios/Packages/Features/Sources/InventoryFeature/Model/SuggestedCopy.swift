@@ -38,17 +38,9 @@ struct SuggestedCopy: Equatable, Sendable {
         return SuggestedCopy(
             title: edited?.title ?? suggested?.title ?? item.details.title ?? "",
             description: MeasurementCopy.marketplaces.contains(marketplace)
-                ? MeasurementCopy.written(measurements(of: item), into: description)
+                ? MeasurementCopy.written(item.orderedMeasurements, into: description)
                 : description,
             priceCents: item.details.listPrice.map { Int($0.amountCents) },
         )
-    }
-
-    /// The item's measurements in the order the description lists them.
-    private static func measurements(of item: Item) -> [ItemMeasurement] {
-        let measurements = (item.details.measurements ?? []).map {
-            ItemMeasurement(name: $0.name, value: $0.value, unit: $0.unit == .cm ? .centimeters : .inches)
-        }
-        return ItemMeasurement.ordered(measurements, category: item.details.category)
     }
 }

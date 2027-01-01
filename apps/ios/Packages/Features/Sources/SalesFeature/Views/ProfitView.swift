@@ -298,7 +298,7 @@ struct ProfitSummaryCard: View {
 
     /// The whole profit's own note; a seller with clients gets the server's instead.
     static func estimateNote(_ summary: Components.Schemas.ProfitSummary) -> String? {
-        summary.feesEstimated ? "Some fees are estimated until the marketplace reports them." : nil
+        summary.feesEstimated ? "Some fees are estimated until the shop reports them." : nil
     }
 }
 

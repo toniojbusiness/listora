@@ -57,7 +57,7 @@ Every marketplace write is a `marketplace_operation` row whose state machine the
      took whose listing it then holds back for its review (`inReview` on the read, code
      `in_review`): Vinted reviews every new upload, usually for a minute, sometimes for days.
      The listing shows "In Vinted's review", never as listed, and a delist the marketplace won't
-     take during its review waits for it ("Delisting... after Vinted's review").
+     take during its review waits for it ("Ending the listing... after Vinted's review").
    - `pendingUser` (assisted, or an automated step that met a check automation must not pass)
      → `needs_user_action` until the user confirms (`confirmOperationByUser`), or `failed` when
      the user dismisses the task (`dismissOperationByUser`, with a Retry that makes a new task;
@@ -74,7 +74,15 @@ Every marketplace write is a `marketplace_operation` row whose state machine the
    scheduled refresh gets three ([listing-refresh.md](listing-refresh.md)), so
    one a marketplace won't confirm waits for its next interval. Retry (`retryOperation`) gives a
    failed operation a fresh set of attempts; it
-   is refused once a newer operation exists on the listing, since it would undo that one. Try
+   is refused once a newer operation exists on the listing, since it would undo that one. A
+   failed listing or put back for sale that left nothing on the shop goes again as the item and
+   the listing are now, so what the seller corrected is what is sent
+   ([failed-posts.md](failed-posts.md#what-try-again-sends)); any other retry sends what the
+   operation was queued with.
+   Withdrawing (`withdrawOperation`) ends a failed or waiting operation for good, so it can
+   never be retried: only when the seller says a listing she posted herself is the item's
+   ([imports.md](imports.md#a-post-that-did-not-go-up)); a failed one is queued and canceled in
+   one step, since a failed operation can only be queued, and no attempt runs in between. Try
    now (`tryOperationNow`, also the admin's `operation-try-now`) runs a waiting operation's next
    attempt at once: only a `retrying` or `verifying` one, which keeps its status, attempts, and
    error, and whose attempt runs exactly as it would have later (a retry reads the listing back
@@ -164,16 +172,16 @@ an urgent task. A `delist_run` gathers the per-marketplace results. If anything 
 delisted or confirmed after 10 minutes, Listora alerts the user again, and after 30 minutes it
 escalates the alert. A second sale opens a double-sale incident.
 
-**Status vocabulary** shown to users: `Active (confirmed by eBay)`, `Delisting...`,
-`Delist failed - Retry`, `Checking...`, `Action needed - delist on Poshmark`,
-`Done (you confirmed)`, and for a step the phone runs, `Delisting... open Listora on your
-iPhone` and `Delisting on your iPhone...`. A label says what the seller can do, never Listora's
-internals: a retry shows as the work in progress (`Delisting...`, with Try now in the app),
+**Status vocabulary** shown to users: `For sale (confirmed by eBay)`, `Ending the listing...`,
+`Couldn't end the listing. Tap Retry.`, `Checking...`, `Your turn: end the listing on Poshmark`,
+`Done (you confirmed)`, and for a step the phone runs, `Ending the listing... waiting for the
+Listora app` and `Ending the listing in the Listora app...`. A label says what the seller can do, never Listora's
+internals: a retry shows as the work in progress (`Ending the listing...`, with Try now in the app),
 without its attempt count, its last error, or when it is next tried, and a wait for the phone
 without how long it has waited; those stay in the operation's record for the support views. A
 retry before its time is never shown as a wait for the phone. A relist says what it does where Listora
-knows (`relistMode`): `Reactivating...` brings back the listing Listora ended (Mercari activates
-it, Poshmark puts it back for sale), and `Relisting (new listing)...` posts a new one (Depop,
+knows (`relistMode`): `Putting it back for sale...` brings back the listing Listora ended (Mercari activates
+it, Poshmark puts it back for sale), and `Posting it again as a new listing...` posts a new one (Depop,
 whose End deletes, and any listing whose id a read-back cleared because the marketplace removed
 it; the executor sends such a relist as the marketplace's create, after the same checks).
 Assisted listings never show "confirmed by <marketplace>".
@@ -187,7 +195,7 @@ in [inventory.md](inventory.md).
 
 ## Following a change
 
-The item screen shows a change as it runs (`Delisting...`, `Delist failed - Retry`) without
+The item screen shows a change as it runs (`Ending the listing...`, `Couldn't end the listing. Tap Retry.`) without
 reading the item on a timer. Every new or updated operation notifies the Postgres channel
 `item_change` with its listing's item id (trigger `marketplace_operation_item_change_notify`,
 migration `20261029022519_item_change_notify`). While one of the item's changes runs or waits,

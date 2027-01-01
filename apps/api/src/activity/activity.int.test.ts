@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { createInventoryItem, jsonb } from '@listora/db';
+import { recordSale } from '@listora/sales';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -236,6 +237,130 @@ describe('activity (real Postgres)', () => {
       params: { operationId: randomUUID() },
     });
     expect(missing.status).toBe(404);
+  });
+
+  it('serves the listings Listora ended after a sale: what, where, when, and which code matched, only to their owner', async () => {
+    const email = 'activity.removals@example.com';
+    const seller = await api.signIn(email);
+    const { accountId: account } = await api.tenantOf(email);
+    /** An item that sells on eBay while it is for sale on Depop and Mercari. */
+    const sells = async (title: string, code: string | null) => {
+      const item = await createInventoryItem(api.db, account, { title, status: 'listed' });
+      const [ebay, depop] = await api.db
+        .insertInto('marketplace_listing')
+        .values(
+          (['ebay', 'depop'] as const).map((marketplace) => ({
+            account_id: account,
+            item_id: item.id,
+            marketplace,
+            external_listing_id: `${marketplace}-${item.id}`,
+            external_sku: code,
+            status: 'active' as const,
+          })),
+        )
+        .returning('id')
+        .execute();
+      const sale = await recordSale(
+        api.db,
+        {
+          accountId: account,
+          marketplace: 'ebay',
+          externalOrderId: `order-${item.id}`,
+          soldAt: ago(5),
+          currency: 'USD',
+          shippingChargedCents: 0,
+          detectionSource: 'poll',
+          inboundEventId: null,
+          shipBy: null,
+          lines: [{ itemId: item.id, listingId: ebay?.id ?? '', quantity: 1, priceCents: 4500 }],
+        },
+        { adapters: () => undefined },
+      );
+      if (sale.type !== 'recorded') throw new Error(sale.type);
+      return { itemId: item.id, listingId: depop?.id ?? '', saleId: sale.saleId };
+    };
+    const jacket = await sells('Denim jacket', 'JR044');
+    const skirt = await sells('Plaid skirt', null);
+    const ended = new Date(Date.now() + MINUTE);
+    // Depop's own page confirms the jacket's end; the skirt's could not be ended.
+    const settles = async (
+      listingId: string,
+      result:
+        | { status: 'succeeded'; success_evidence: 'read_back' }
+        | { status: 'failed'; error_code: string; error_message: string },
+      at: Date,
+    ) => {
+      const operation = await api.db
+        .updateTable('marketplace_operation')
+        .set(result)
+        .where('listing_id', '=', listingId)
+        .returning('id')
+        .executeTakeFirstOrThrow();
+      await api.db
+        .insertInto('operation_event')
+        .values({
+          account_id: account,
+          operation_id: operation.id,
+          from_status: 'running',
+          to_status: result.status,
+          detail: jsonb({}),
+          created_at: at,
+        })
+        .execute();
+    };
+    await settles(jacket.listingId, { status: 'succeeded', success_evidence: 'read_back' }, ended);
+    await settles(
+      skirt.listingId,
+      { status: 'failed', error_code: 'refused', error_message: 'Depop did not take it.' },
+      new Date(ended.getTime() + MINUTE),
+    );
+
+    const first = await api.call('listRemovalActivity', { token: seller, query: { limit: 1 } });
+    expect(first.status).toBe(200);
+    expect(first.body.data).toMatchObject([
+      {
+        kind: 'delist',
+        outcome: 'failed',
+        marketplace: 'depop',
+        title: "Couldn't end it on Depop",
+        detail: 'Plaid skirt sold on eBay. It is a listing of the item that sold.',
+        itemId: skirt.itemId,
+        saleId: skirt.saleId,
+      },
+    ]);
+    const second = await api.call('listRemovalActivity', {
+      token: seller,
+      query: { limit: 1, cursor: first.body.nextCursor ?? '' },
+    });
+    expect(second.body.nextCursor).toBeUndefined();
+    expect(second.body.data).toMatchObject([
+      {
+        outcome: 'succeeded',
+        source: 'listora',
+        title: 'Ended on Depop',
+        detail: 'Denim jacket sold on eBay. It has the same code as what sold: JR044.',
+        at: ended.toISOString(),
+        itemId: jacket.itemId,
+      },
+    ]);
+    // The item's own Activity, which the installed app shows, says why too.
+    const item = await api.call('listItemActivity', {
+      token: seller,
+      params: { itemId: jacket.itemId },
+    });
+    expect(item.body.data).toContainEqual(
+      expect.objectContaining({
+        title: 'End the Depop listing after the sale',
+        detail: 'It has the same code as what sold: JR044.',
+      }),
+    );
+
+    expect((await api.call('listRemovalActivity', { token })).body.data).toEqual([]);
+    const badCursor = await api.call('listRemovalActivity', {
+      token: seller,
+      query: { cursor: 'nope' },
+    });
+    expect(badCursor.status).toBe(400);
   });
 
   it('explains how a sale was found', async () => {

@@ -97,9 +97,9 @@ export async function importMarketplaces(
       (connection.status === 'connected' || connection.status === 'degraded');
     const running = newest !== undefined && newest.status !== 'finished';
     const unavailableReason = !linked
-      ? `Link ${name} in Listora first, so it can read your listings.`
+      ? `Link ${name} first, in Link accounts, so Listora can read your listings.`
       : running
-        ? `Listora is importing your ${name} listings now.`
+        ? `Listora is already reading your ${name} listings.`
         : null;
     return {
       marketplace,
@@ -188,8 +188,12 @@ export async function importQuestions(
           ...(item.client_code === null ? {} : { clientCode: item.client_code }),
           ...(item.title === null ? {} : { title: item.title }),
           ...(cover === null ? {} : { coverPhotoUrl: cover }),
-          // The contract has no word for a near match; the server's words under it say it.
-          reason: candidate.reason === 'near' ? 'photo_and_title' : candidate.reason,
+          // The contract has no word for a near match, or for a post that did not go up; the
+          // server's words under it say it.
+          reason:
+            candidate.reason === 'near' || candidate.reason === 'post'
+              ? 'photo_and_title'
+              : candidate.reason,
           why: questionWords(entry, candidate, facts),
         },
       ];
@@ -243,7 +247,7 @@ function questionView(
 }
 
 type Reason = MatchReason;
-const REASONS: readonly Reason[] = ['sku', 'photo_and_title', 'photo', 'title', 'near'];
+const REASONS: readonly Reason[] = ['sku', 'photo_and_title', 'photo', 'title', 'near', 'post'];
 
 function candidatesOf(entry: EntryRow): { itemId: string; reason: Reason }[] {
   return (entry.candidates as unknown[]).flatMap((candidate) => {

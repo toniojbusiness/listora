@@ -103,7 +103,7 @@ struct MarketplacesHealthModelTests {
         await model.check(row)
         #expect(service.checkKeys.count == 1)
         #expect(model.rows.first?.statusLabel == "Connected")
-        #expect(model.notice == .init(tone: .success, message: "eBay is connected."))
+        #expect(model.notice == .init(tone: .success, message: "eBay is linked."))
         #expect(model.requestingCheck == nil)
         #expect(service.listCalls == 3)
     }

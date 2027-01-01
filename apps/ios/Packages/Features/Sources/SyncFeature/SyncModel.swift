@@ -131,21 +131,21 @@ public final class SyncModel: MarketplaceSync {
             // A server from before Sync: say so, without a Try again that can't help.
             show(Line(
                 id: Self.listora,
-                text: "Sync now isn't on Listora's server yet. Your sales are still checked as before.",
+                text: "Sync now isn't ready on Listora yet. Your sales are still checked as before.",
                 kind: .found,
             ))
             return
         } catch {
             results[Self.listora] = Line(
                 id: Self.listora,
-                text: "Listora couldn't be reached to sync. Check your connection and try again.",
+                text: "Couldn't reach Listora to check your shops. Check that you are online and try again.",
                 kind: .failed,
             )
             return
         }
         statuses = answered
         if answered.isEmpty {
-            show(Line(id: Self.listora, text: "Link a marketplace to sync it.", kind: .found))
+            show(Line(id: Self.listora, text: "Link a shop first, then check it.", kind: .found))
         }
         for status in answered {
             if status.state == .syncing {

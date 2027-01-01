@@ -208,7 +208,7 @@ final class BulkActionModel: Identifiable {
             if item.isReturned {
                 return [outcome(item, nil, .skipped, Formatting.returnedReason)]
             }
-            return await perform(on: item, allowing: .relist, nothing: "No ended listing to relist.") {
+            return await perform(on: item, allowing: .relist, nothing: "No ended listing to put back for sale.") {
                 .relist(listingID: $0.id)
             }
         case let .changePrice(adjustment):

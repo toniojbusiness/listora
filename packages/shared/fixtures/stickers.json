@@ -1,0 +1,133 @@
+{
+  "about": "The item sticker and where its saved file goes, stated once (docs/features/pack-check.md, \"Item stickers\" and \"Saving a sticker as a file\"). The iPad app's maker (StickerSheet, StickerFilePlace) and the website's (apps/web/src/features/items/stickers) are each held to this file by their own tests, so the two cannot drift apart. Sizes are in points, 72 to the inch.",
+  "formats": [
+    {
+      "id": "roll225x125",
+      "name": "Label roll, 2.25 × 1.25 in",
+      "sticker": { "width": 162, "height": 90 },
+      "page": { "width": 162, "height": 90 },
+      "perPage": 1
+    },
+    {
+      "id": "roll2125x1",
+      "name": "Label roll, 2.125 × 1 in",
+      "sticker": { "width": 153, "height": 72 },
+      "page": { "width": 153, "height": 72 },
+      "perPage": 1
+    },
+    {
+      "id": "sheet30",
+      "name": "Letter sheet, 30 per page",
+      "sticker": { "width": 189, "height": 72 },
+      "page": { "width": 612, "height": 792 },
+      "perPage": 30,
+      "columns": 3,
+      "origin": { "x": 13.5, "y": 36 },
+      "pitch": { "width": 198, "height": 72 }
+    }
+  ],
+  "defaultFormat": "roll225x125",
+  "stickers": [
+    {
+      "note": "a client's item in a bin",
+      "sku": "AJ-000184",
+      "clientCode": "JR008",
+      "bin": "B-12",
+      "title": "Shaka Wear tee",
+      "qr": "listora://item/AJ-000184",
+      "words": ["JR008", "Bin B-12", "Shaka Wear tee"],
+      "never": ["AJ-000184"],
+      "webFile": "stickers/web-JR008"
+    },
+    {
+      "note": "the seller's own item, in no bin",
+      "sku": "AJ-000185",
+      "clientCode": null,
+      "bin": null,
+      "title": "Silk scarf",
+      "qr": "listora://item/AJ-000185",
+      "words": ["Silk scarf"],
+      "never": ["AJ-000185", "Bin"],
+      "webFile": "stickers/web-own"
+    }
+  ],
+  "folders": { "root": "Listora Stickers", "ownStock": "My stock", "otherCodes": "Other codes" },
+  "files": [
+    { "clientCode": "JR008", "sku": "AJ-000184", "folder": "JR", "file": "8.pdf" },
+    { "clientCode": "JR009", "sku": "AJ-000186", "folder": "JR", "file": "9.pdf" },
+    { "clientCode": "JR010", "sku": "AJ-000187", "folder": "JR", "file": "10.pdf" },
+    { "clientCode": "TW025", "sku": "AJ-000188", "folder": "TW", "file": "25.pdf" },
+    { "clientCode": "TW008", "sku": "AJ-000189", "folder": "TW", "file": "8.pdf" },
+    { "clientCode": "JR1000", "sku": "AJ-000190", "folder": "JR", "file": "1000.pdf" },
+    { "clientCode": "ABCD100", "sku": "AJ-000191", "folder": "ABCD", "file": "100.pdf" },
+    { "clientCode": "jr008", "sku": "AJ-000192", "folder": "JR", "file": "8.pdf" },
+    { "clientCode": "JR000", "sku": "AJ-000193", "folder": "JR", "file": "0.pdf" },
+    { "clientCode": null, "sku": "AJ-000185", "folder": "My stock", "file": "AJ-000185.pdf" },
+    { "clientCode": "  ", "sku": "AJ-000194", "folder": "My stock", "file": "AJ-000194.pdf" },
+    { "clientCode": "JR-8/A", "sku": "AJ-000195", "folder": "Other codes", "file": "JR-8-A.pdf" },
+    { "clientCode": null, "sku": "../a:b", "folder": "My stock", "file": "-a-b.pdf" },
+    { "clientCode": null, "sku": "", "folder": "My stock", "file": "sticker.pdf" }
+  ],
+  "secondCopy": { "clientCode": "JR008", "sku": "AJ-000184", "copy": 2, "file": "8 (2).pdf" },
+  "codeOrder": {
+    "given": [
+      { "clientCode": null, "sku": "AJ-000200" },
+      { "clientCode": "TW002", "sku": "AJ-000201" },
+      { "clientCode": "JR010", "sku": "AJ-000202" },
+      { "clientCode": "JR9A", "sku": "AJ-000203" },
+      { "clientCode": "JR009", "sku": "AJ-000204" },
+      { "clientCode": "TW001", "sku": "AJ-000205" },
+      { "clientCode": null, "sku": "AJ-000030" },
+      { "clientCode": "JR1000", "sku": "AJ-000206" },
+      { "clientCode": "JR008", "sku": "AJ-000207" }
+    ],
+    "ordered": [
+      "Listora Stickers/JR/8.pdf",
+      "Listora Stickers/JR/9.pdf",
+      "Listora Stickers/JR/10.pdf",
+      "Listora Stickers/JR/1000.pdf",
+      "Listora Stickers/TW/1.pdf",
+      "Listora Stickers/TW/2.pdf",
+      "Listora Stickers/Other codes/JR9A.pdf",
+      "Listora Stickers/My stock/AJ-000030.pdf",
+      "Listora Stickers/My stock/AJ-000200.pdf"
+    ]
+  },
+  "batches": [
+    {
+      "note": "two clients",
+      "codes": ["TW001", "JR008", "JR009", "TW002", "JR010"],
+      "sentence": "Saved 5 stickers: 3 in JR, 2 in TW.",
+      "day": "2026-12-22",
+      "combined": "5 stickers - JR, TW - 2026-12-22"
+    },
+    {
+      "note": "one client",
+      "codes": ["JR008", "JR009"],
+      "sentence": "Saved 2 stickers in JR.",
+      "day": "2026-12-22",
+      "combined": "2 stickers - JR - 2026-12-22"
+    },
+    {
+      "note": "one sticker",
+      "codes": ["JR008"],
+      "sentence": "Saved 1 sticker in JR.",
+      "day": "2027-01-05",
+      "combined": "1 sticker - JR - 2027-01-05"
+    },
+    {
+      "note": "a client's and the seller's own",
+      "codes": ["JR008", null],
+      "sentence": "Saved 2 stickers: 1 in JR, 1 in My stock.",
+      "day": "2026-12-22",
+      "combined": "2 stickers - JR, My stock - 2026-12-22"
+    },
+    {
+      "note": "more folders than a name can list",
+      "codes": ["AB001", "CD001", "EF001", "GH001", "IJ001", "KL001", null],
+      "sentence": "Saved 7 stickers: 1 in AB, 1 in CD, 1 in EF, 1 in GH, 1 in IJ, 1 in KL, 1 in My stock.",
+      "day": "2026-12-22",
+      "combined": "7 stickers - AB, CD, EF, GH and 3 more - 2026-12-22"
+    }
+  ]
+}

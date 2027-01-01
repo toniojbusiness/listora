@@ -1,0 +1,8 @@
+/* The buttons of a sold order: side by side where there is room, wrapping on a narrow page. */
+
+.order-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacingXs);
+}

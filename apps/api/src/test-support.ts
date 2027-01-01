@@ -71,7 +71,7 @@ import {
   type PhotoProcessingDependencies,
   type PhotoProcessingOutcome,
 } from '@listora/photos';
-import { createLogger, sha256Hex, type Logger } from '@listora/shared';
+import { createLogger, internalNameProblems, sha256Hex, type Logger } from '@listora/shared';
 import { LocalDiskStorage } from '@listora/storage';
 import { createScratchDatabase, type ScratchDatabase } from '@listora/testing';
 import type { ApiError, ErrorResponse } from '@listora/api-contract';
@@ -682,6 +682,14 @@ export async function createTestApi(
       );
     }
     const error = (body as Partial<ErrorResponse> | undefined)?.error;
+    // The words of an error are the seller's to read (docs/features/wording.md): none shows an
+    // internal name, whatever was filled into it.
+    const leaked = error === undefined ? [] : internalNameProblems(error.message);
+    if (leaked.length > 0) {
+      throw new Error(
+        `${operationId} answered ${String(response.statusCode)} in words that ${leaked.join(', and ')}: ${error?.message ?? ''}`,
+      );
+    }
     return {
       status: response.statusCode,
       body: body as SuccessBody<K>,

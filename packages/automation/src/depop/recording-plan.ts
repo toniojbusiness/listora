@@ -40,11 +40,26 @@ const ref = (slug: string) => ({
   externalUrl: null,
 });
 
-/** One shape of the sell form: a product type of a department with its size list. */
+/**
+ * What the read-back does on a recorded form that lost its description. On 8 of the 18 forms
+ * recorded on 2026-10-27 the description, filled first as the form was drawn, was empty from
+ * the moment after and stayed so, and the script of that day called the form filled. Today's
+ * script reads the form back and fills the description again, which those recordings hold no
+ * page for (docs/features/depop-automation.md, "Filling the form").
+ */
+const DESCRIPTION_LOST = [
+  'the script filled textarea#description where the recording had no more actions',
+] as const;
+
+/**
+ * One shape of the sell form: a product type of a department with its size list. `lost`: the
+ * recorded form is one that lost its description (`DESCRIPTION_LOST`).
+ */
 function shape(
   name: string,
   categoryRef: string,
   item: Partial<ListingContent['item']>,
+  lost = false,
 ): RecordingPlanEntry {
   const content = sampleListingContent({
     item: { colors: ['blue'], materials: ['100% cotton'], ...item },
@@ -55,6 +70,7 @@ function shape(
     page: 'sell-form',
     mode: 'form',
     content,
+    ...(lost ? { divergesBy: DESCRIPTION_LOST } : {}),
     script: () => (step) =>
       step('fill in the listing', { mutates: false, timeScale: 4 }, async (page) => {
         await openSellForm(page, site);
@@ -144,38 +160,61 @@ export const depopRecordingPlan: RecordingPlan = {
       department: 'men',
       ...sized('M'),
     }),
-    shape('men-shoes', 'Men > Footwear > Sneakers', { department: 'men', ...sized('10.5', 'us') }),
+    shape(
+      'men-shoes',
+      'Men > Footwear > Sneakers',
+      { department: 'men', ...sized('10.5', 'us') },
+      true,
+    ),
     shape('men-underwear', 'Men > Underwear > Boxers and briefs', {
       department: 'men',
       ...sized('XL'),
     }),
     shape('men-accessories', 'Men > Accessories > Belts', { department: 'men', ...unsized }),
     shape('women-tops', 'Women > Tops > T-shirts', { department: 'women', ...sized('S') }),
-    shape('women-bottoms', 'Women > Bottoms > Jeans', {
-      department: 'women',
-      ...sized('8', 'numeric'),
-    }),
+    shape(
+      'women-bottoms',
+      'Women > Bottoms > Jeans',
+      { department: 'women', ...sized('8', 'numeric') },
+      true,
+    ),
     shape('women-dresses', 'Women > Dresses > Casual dresses', {
       department: 'women',
       ...sized('4', 'numeric'),
     }),
-    shape('women-outerwear', 'Women > Coats and jackets > Coats', {
-      department: 'women',
-      ...sized('M'),
-    }),
+    shape(
+      'women-outerwear',
+      'Women > Coats and jackets > Coats',
+      { department: 'women', ...sized('M') },
+      true,
+    ),
     shape('women-shoes', 'Women > Footwear > Boots', { department: 'women', ...sized('8', 'us') }),
     shape('women-underwear', 'Women > Underwear > Bras', { department: 'women', ...sized('34B') }),
-    shape('women-bags', 'Women > Accessories > Bags', { department: 'women', ...unsized }),
-    shape('kids-clothing', 'Kids > Tops > T-shirts', {
-      department: 'kids',
-      ...sized('8', 'numeric'),
-    }),
-    shape('kids-shoes', 'Kids > Footwear > Sneakers', { department: 'kids', ...sized('11', 'us') }),
-    shape('kids-accessories', 'Kids > Accessories > Hats and caps', {
-      department: 'kids',
-      ...unsized,
-    }),
-    shape('home', 'Everything else > Home > Home accessories', { department: null, ...unsized }),
+    shape('women-bags', 'Women > Accessories > Bags', { department: 'women', ...unsized }, true),
+    shape(
+      'kids-clothing',
+      'Kids > Tops > T-shirts',
+      { department: 'kids', ...sized('8', 'numeric') },
+      true,
+    ),
+    shape(
+      'kids-shoes',
+      'Kids > Footwear > Sneakers',
+      { department: 'kids', ...sized('11', 'us') },
+      true,
+    ),
+    shape(
+      'kids-accessories',
+      'Kids > Accessories > Hats and caps',
+      { department: 'kids', ...unsized },
+      true,
+    ),
+    shape(
+      'home',
+      'Everything else > Home > Home accessories',
+      { department: null, ...unsized },
+      true,
+    ),
     shape('makeup', 'Everything else > Beauty > Makeup', {
       department: 'women',
       ...unsized,

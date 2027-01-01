@@ -8,9 +8,10 @@
  * (`DESCRIPTION_STYLE_LAYOUTS`) as starting points: picking one other than the default saves
  * its instructions as the seller's own layout, theirs to edit from then on.
  *
- * The default shapes the Depop draft only. A seller's own layout is used on every site that
- * takes one: the Depop draft, the Poshmark draft, and the item's own title and description,
- * which a Vinted listing starts from. A layout is written once, in Depop's terms (the title
+ * The default shapes the listing on Depop and on Poshmark, whose draft is made from Depop's
+ * (`listingVariants`). A seller's own layout is used on every site that takes one: the Depop
+ * draft, the Poshmark draft, and the item's own title and description, which a Vinted listing
+ * starts from. A layout is written once, in Depop's terms (the title
  * line inside the description, hashtags named apart), and the system prompt says how each of
  * the other sites takes it (`ITEM_ANALYSIS_SYSTEM`, "Listing style"). Whatever the layout, a
  * listing is held to the listing rules (`listing-rules.ts`). The field that holds a layout is
@@ -48,8 +49,8 @@ export const DEFAULT_DEPOP_DESCRIPTION_STYLE = `Write the description in these p
    "• Material: …" (as the tag gives it, with its percentages: "95% cotton / 5% elastane")
    "• Color: …"
    then up to three lines for facts worth a line each (the origin, "Made in USA"; a feature).
-   Listora adds the seller's measurements to the end of this list itself, so never write or
-   guess a measurement.
+   Listora adds the seller's measurements under the size itself, so never write or guess a
+   measurement.
 5. The condition, in a sentence or two, said to the buyer: the condition in plain words,
    then every flaw named plainly with where it is, then a pointer to the photos ("Please
    review the photos."). With no flaw to name, say so honestly ("No flaws visible in the
@@ -96,8 +97,8 @@ export const DETAILS_LIST_DEPOP_DESCRIPTION_STYLE = `Write the description in th
    "• Size: …" (spelled out: Small, Medium, Large, One Size; numeric sizes as they are)
    "• Material: …" (as the tag gives it, with its percentages: "100% cotton")
    "• Condition: …" (the condition in a few words, then each flaw and where it is)
-   The list ends there. Listora adds the seller's measurements to the end of this list itself,
-   one line each, so never write or guess a measurement.
+   The list ends there. Listora adds the seller's measurements under the size itself, one line
+   each, so never write or guess a measurement.
 Hashtags: exactly 3, lowercase: the brand, the item type, and the style or era.
 Never write an item code or a SKU: Listora adds the item's code on its own line itself.
 Tone: clear and warm; never mention shipping, bundles, or offers. Aim for 350 to 600
@@ -114,6 +115,25 @@ A relaxed utility shirt in a soft olive green cotton. It has a point collar, a f
 • Condition: Preowned, with light fading along the collar
 
 Hashtags for it: madewell, utilityshirt, casual`;
+
+/**
+ * Texts Listora's layouts had before, each with the layout's text now. A seller who picked one
+ * has it saved word for word, and theirs is still Listora's while they have not edited it: it is
+ * read as the text now (`loadDescriptionStyle`), so Settings still shows the layout as chosen.
+ * Their row is not touched, and an edited text is theirs and never matches.
+ */
+const FORMER_LAYOUT_TEXTS: ReadonlyMap<string, string> = new Map([
+  [
+    // Until 2026-12-31: the measurements have gone under the size since 2026-12-18.
+    DETAILS_LIST_DEPOP_DESCRIPTION_STYLE.replace(
+      `Listora adds the seller's measurements under the size itself, one line
+   each, so never write or guess a measurement.`,
+      `Listora adds the seller's measurements to the end of this list itself,
+   one line each, so never write or guess a measurement.`,
+    ),
+    DETAILS_LIST_DEPOP_DESCRIPTION_STYLE,
+  ],
+]);
 
 /** A layout Listora offers in Settings as a starting point for the seller's own. */
 export interface DescriptionStyleLayout {
@@ -134,7 +154,7 @@ export const DESCRIPTION_STYLE_LAYOUTS: readonly DescriptionStyleLayout[] = [
     name: "Listora's default",
     summary:
       'A title line with the size and a color emoji, a lively lead, a styling idea, a details ' +
-      'list, the condition with every flaw, and 3 hashtags. Used on Depop only.',
+      'list, the condition with every flaw, and 3 hashtags. Used on Depop and Poshmark.',
     depop: DEFAULT_DEPOP_DESCRIPTION_STYLE,
   },
   {
@@ -151,8 +171,8 @@ export const DESCRIPTION_STYLE_LAYOUTS: readonly DescriptionStyleLayout[] = [
 export interface DescriptionStyle {
   /**
    * The seller's own listing layout, written in Depop's terms and used on Depop, Poshmark, and
-   * Vinted (the item's own copy). `null` means Listora's default, on Depop only. The name is
-   * the stored field's.
+   * Vinted (the item's own copy). `null` means Listora's default, on Depop and Poshmark. The
+   * name is the stored field's.
    */
   readonly depop: string | null;
 }
@@ -167,7 +187,8 @@ export async function loadDescriptionStyle(
     .select('depop')
     .where('account_id', '=', accountId)
     .executeTakeFirst();
-  return { depop: row?.depop ?? null };
+  if (row === undefined) return { depop: null };
+  return { depop: FORMER_LAYOUT_TEXTS.get(row.depop) ?? row.depop };
 }
 
 /**

@@ -168,7 +168,7 @@ function take(
   if (refused === undefined) return;
   // Once per run of refusals, without the address (personal data): the kind is enough to tune.
   if (refused.first) request.log.warn({ rateLimit: kind }, 'request rate limited');
-  throw new ApiError('rate_limited', 'Too many requests. Try again in a moment.', {
+  throw new ApiError('rate_limited', 'That was a lot at once. Wait a moment, then try again.', {
     retryAfterSeconds: refused.retryAfterSeconds,
   });
 }

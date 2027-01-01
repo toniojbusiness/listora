@@ -95,7 +95,7 @@ struct PickItemStep: View {
                     .padding(.vertical, Spacing.xs)
                 }
             }
-            Text("Listora records the sale and delists it everywhere else.")
+            Text("Listora records the sale and ends its listings on your other shops.")
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
         }

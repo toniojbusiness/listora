@@ -6,7 +6,7 @@ import SwiftUI
 /// items can be deleted here.
 struct ClientEditorView: View {
     @Bindable var model: ClientEditorModel
-    @State private var confirmsDelete = false
+    @State private var deletion: RemovalConfirmation?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -82,6 +82,18 @@ struct ClientEditorView: View {
                     tone: .actionNeeded,
                     identifier: "clients.editor.lettersClash",
                 )
+            }
+            if let editing = model.editing {
+                ListoraTextField("Next code", hint: model.nextCodeHint, error: model.nextCodeError) {
+                    TextField(
+                        "Next code",
+                        text: $model.nextCode,
+                        prompt: Text(editing.nextCode).foregroundStyle(Palette.textSecondary),
+                    )
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("clients.editor.nextCode")
+                }
             }
         }
     }
@@ -176,26 +188,17 @@ struct ClientEditorView: View {
                     .font(Typography.footnote)
                     .foregroundStyle(Palette.textSecondary)
                 Button("Delete client") {
-                    confirmsDelete = true
+                    deletion = ClientRemovals.deleteClient(model.title)
                 }
                 .buttonStyle(.listora(.destructiveText, size: .compact))
                 .loading(model.isDeleting)
                 .accessibilityIdentifier("clients.editor.delete")
-                .confirmationDialog(
-                    "Delete \(model.title)?",
-                    isPresented: $confirmsDelete,
-                    titleVisibility: .visible,
-                ) {
-                    Button("Delete client", role: .destructive) {
-                        Task {
-                            if await model.delete() {
-                                dismiss()
-                            }
+                .removalConfirmation($deletion) { _ in
+                    Task {
+                        if await model.delete() {
+                            dismiss()
                         }
                     }
-                    Button("Keep", role: .cancel) {}
-                } message: {
-                    Text("This can't be undone.")
                 }
             }
         }

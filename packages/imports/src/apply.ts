@@ -39,10 +39,12 @@ import { sql, type Selectable } from 'kysely';
 
 import { listingsTheReadDidNotShow } from '@listora/automation';
 import {
+  closeCodeLineTasks,
   createInventoryItem,
   inTransaction,
   jsonb,
   lockConnections,
+  REFERENCE_IN_TEXT,
   type Db,
   type DbTransaction,
   type ItemStatus,
@@ -51,6 +53,9 @@ import {
   type ListingImportEntryTable,
   type ListingImportMatch,
   type ListingImportOutcome,
+  listingClientCode,
+  type ListingClientCode,
+  type ListingText,
 } from '@listora/db';
 import { MARKETPLACE_NAMES, type ListedListing } from '@listora/marketplaces';
 import { remoteSnapshot, syncItemListedStatus, UNFINISHED_STATUSES } from '@listora/operations';
@@ -58,7 +63,6 @@ import { graphilePhotoJobs, storageKeys, type PhotoJobQueue } from '@listora/pho
 import type { Logger } from '@listora/shared';
 import type { ObjectStorage } from '@listora/storage';
 
-import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import {
   importedItem,
   importedListingColumns,
@@ -66,8 +70,10 @@ import {
   type ImportedItem,
   type ImportedListingColumns,
 } from './details.ts';
-import { openDoubleCandidates, openJoinReview } from './double-pairs.ts';
-import { codeHolders, MAX_CANDIDATES, matchListing, type MatchCandidate } from './match.ts';
+import { openDoubleCandidates, openJoinReview, pairWithHeldListing } from './double-pairs.ts';
+import { codeHolders, matchListing, MAX_CANDIDATES, type MatchCandidate } from './match.ts';
+import { postsItMayBe, postsNotUp } from './posts-not-up.ts';
+import { nearlySameWords, sameWords } from './words.ts';
 import { ownerAudit, ownerByCode } from './owner.ts';
 import { importedPhoto, type ImportedPhoto, type ImportPhotoFetcher } from './photos.ts';
 import { listedListing } from './read-entry.ts';
@@ -183,21 +189,26 @@ async function decide(
   // A listing Listora holds without its id on the shop (heldWithoutShopId): the read listing
   // that carries its code line, or the code of its item, is that listing. Exactly one such
   // listing takes the shop's id and is settled as the listing Listora already has; several are
-  // the seller's to tell apart. Never a second item, and nothing of the item changes.
-  if (existing === undefined && listing.fromList !== true) {
+  // the seller's to tell apart. Never a second item, and nothing of the item changes. Not
+  // when she already said it is an item of its own: that answer stands.
+  if (existing === undefined && listing.fromList !== true && !current.new_item) {
+    const columns = importedListingColumns(entry.marketplace, listing);
     const held = await heldWithoutShopId(trx, entry, {
       line: listing.details.sku,
-      code: listingClientCode(importedListingColumns(entry.marketplace, listing))?.code ?? null,
+      code: listingClientCode(columns)?.code ?? null,
+      text: columns.description,
     });
     const [only] = held;
-    if (held.length === 1 && only !== undefined) {
+    if (held.length === 1 && only !== undefined && only.by !== 'near') {
       await recogniseHeldListing(trx, entry, listing, only, { actor: 'marketplace' });
       existing = { id: only.id, item_id: only.item_id, shop_unlinked_at: null };
-    } else if (held.length > 1) {
+    } else if (held.length > 0) {
+      // Several it could be, or one whose words are only nearly the shop's: she says which.
+      const byCode = held.some((row) => row.by === 'code_line' || row.by === 'item_code');
       await settle(trx, entry, 'needs_you', {
         candidates: [...new Set(held.map((row) => row.item_id))]
           .slice(0, MAX_CANDIDATES)
-          .map((itemId) => ({ itemId, reason: 'sku' })),
+          .map((itemId) => ({ itemId, reason: byCode ? 'sku' : 'title' })),
       });
       return 'settled';
     }
@@ -228,6 +239,16 @@ async function decide(
       });
       return 'settled';
     }
+    // Its item may be a second copy made of a listing Listora held without its shop id.
+    await pairWithHeldListing(
+      trx,
+      entry.account_id,
+      entry.marketplace,
+      existing,
+      listing.description === null
+        ? null
+        : importedListingColumns(entry.marketplace, listing).description,
+    );
     const firsts = await openDoubleCandidates(trx, entry.account_id, existing.item_id);
     if (firsts.length > 0) {
       await settle(trx, entry, 'needs_you', {
@@ -349,6 +370,26 @@ async function decide(
       await settle(trx, entry, 'needs_you', { candidates: result.candidates });
       return 'settled';
     case 'new': {
+      // Listora's own post of an item to this shop did not go up shortly before this listing
+      // came in: it may be that garment, posted by her since (posts-not-up.ts). Never a new
+      // item by itself then, which would be the garment a second time: she says. Not when she
+      // already said it is an item of its own, or its code is another item's.
+      if (!current.new_item && !ownItem) {
+        const posts = postsItMayBe(await postsNotUp(trx, entry.account_id, entry.marketplace), {
+          itemId: null,
+          itemCreatedAt: null,
+          clientCode: code?.code ?? null,
+          cameIn: entry.created_at,
+        });
+        if (posts.length > 0) {
+          await settle(trx, entry, 'needs_you', {
+            candidates: posts
+              .slice(0, MAX_CANDIDATES)
+              .map((post) => ({ itemId: post.itemId, reason: 'post' })),
+          });
+          return 'settled';
+        }
+      }
       if (photos === null && listing.details.photoUrls.length > 0) return 'needs_photos';
       if (listing.details.photoUrls.length > 0 && (photos ?? []).length === 0) {
         await settle(trx, entry, 'failed', {
@@ -517,6 +558,10 @@ async function refreshHeldListing(
     .where('account_id', '=', entry.account_id)
     .where('id', '=', listingId)
     .execute();
+  // The shop no longer shows the code a task asked her to correct there: the task is done.
+  if ('external_sku' in words) {
+    await closeCodeLineTasks(trx, entry.account_id, listingId, words.external_sku ?? null);
+  }
   if (Object.keys(words).length > 0) {
     await audit(
       trx,
@@ -554,15 +599,6 @@ interface StoredWords {
   description: string | null;
   external_sku: string | null;
 }
-
-/**
- * The marketplaces whose listings carry Listora's reference as the last line of their text
- * (`SKU: JR044`, adapter/sku-line.ts in @listora/automation), and whose list of listings shows
- * the whole text: there the line the shop shows is the listing's reference, and a text
- * without one has none. Poshmark keeps Listora's reference in its own SKU field, which no list
- * shows, so a Poshmark text without a line says nothing of it.
- */
-const REFERENCE_IN_TEXT: ReadonlySet<EntryRow['marketplace']> = new Set(['depop']);
 
 /**
  * The stored words of a held listing that the seller changed on the shop, with what the shop
@@ -622,17 +658,22 @@ function listingItem(trx: DbTransaction, entry: EntryRow, listingId: string) {
 export interface HeldWithoutShopId {
   id: string;
   item_id: string;
-  /** How the read listing names it: by the listing's own code line, or by its item's code. */
-  by: 'code_line' | 'item_code';
+  /**
+   * How the read listing names it: by the listing's own code line, by its item's code, by
+   * having the very words Listora holds for it (`words`), or by having nearly those words
+   * (`near`), which is never enough to settle it without the seller.
+   */
+  by: 'code_line' | 'item_code' | 'words' | 'near';
 }
 
 /**
  * The listings Listora holds on the import's marketplace without their id there, which a read
  * listing with this code line or this client code may be (docs/features/imports.md, "A listing
  * Listora holds without its id"). Such a row says its item is for sale on the shop, but names
- * no listing there: it came from an earlier server's copy with no id. It is one of these when
- * its own stored code line is the line the read listing shows, or its item has the code the
- * read listing carries.
+ * no listing there: she posted it by hand and confirmed it, so Listora never had its id. It is
+ * one of these when its own stored code is the code the read listing shows, however the shop
+ * writes it (a `SKU:` line, a code on a line of its own, a code set apart in the title); or,
+ * when no held listing stores that code, when its item has the code the read listing shows.
  *
  * Only a row that could be that listing: `active` or `unknown`, of an item she still has for
  * sale (one that sold is hers to answer about, as ever), of no shop (a copied row) or of the
@@ -643,9 +684,8 @@ export interface HeldWithoutShopId {
 export async function heldWithoutShopId(
   trx: DbTransaction,
   entry: Pick<EntryRow, 'account_id' | 'marketplace' | 'import_id'>,
-  named: { line: string | null; code: string | null; itemId?: string },
+  named: { line: string | null; code: string | null; text?: string | null; itemId?: string },
 ): Promise<HeldWithoutShopId[]> {
-  if (named.line === null && named.code === null && named.itemId === undefined) return [];
   const { connection_id: connectionId } = await importConnection(trx, entry);
   const rows = await trx
     .selectFrom('marketplace_listing as listing')
@@ -654,7 +694,13 @@ export async function heldWithoutShopId(
         .onRef('item.account_id', '=', 'listing.account_id')
         .onRef('item.id', '=', 'listing.item_id'),
     )
-    .select(['listing.id', 'listing.item_id', 'listing.external_sku', 'item.client_code'])
+    .select([
+      'listing.id',
+      'listing.item_id',
+      'listing.external_sku',
+      'listing.description',
+      'item.client_code',
+    ])
     .where('listing.account_id', '=', entry.account_id)
     .where('listing.marketplace', '=', entry.marketplace)
     .where('listing.status', 'in', ['active', 'unknown'])
@@ -686,16 +732,41 @@ export async function heldWithoutShopId(
     .orderBy('listing.id')
     .forUpdate('listing')
     .execute();
-  return rows.flatMap((row): HeldWithoutShopId[] => {
-    if (named.itemId !== undefined) return [{ id: row.id, item_id: row.item_id, by: 'item_code' }];
-    if (named.line !== null && row.external_sku === named.line) {
-      return [{ id: row.id, item_id: row.item_id, by: 'code_line' }];
-    }
-    if (named.code !== null && row.client_code === named.code) {
-      return [{ id: row.id, item_id: row.item_id, by: 'item_code' }];
-    }
-    return [];
-  });
+  if (named.itemId !== undefined) {
+    return rows.map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
+  }
+  // The code the shop shows, however it writes it: as the `SKU:` line that ends its text, or as
+  // a code on a line of its own or set apart in its title (listing-client-code.ts in @listora/db).
+  const shown = new Set([named.line, named.code].filter((code) => code !== null));
+  // A held listing that stores that very code is the listing: it went up under it. Only when
+  // none does is it the held listing of the item that has the code now.
+  const byLine = rows.filter((row) => row.external_sku !== null && shown.has(row.external_sku));
+  // Several held listings can store one code: one went up under it, and its item was given
+  // another code since, while another item took that code and went up under it too. The code
+  // alone does not say which of them a shop listing is. The text does, when the shop's text is
+  // the text exactly one of them holds (she posted it by hand from Listora's own words);
+  // otherwise they are all named, and the seller says which it is.
+  const sameText =
+    byLine.length > 1 ? byLine.filter((row) => sameWords(row.description, named.text)) : [];
+  const stored = sameText.length === 1 ? sameText : byLine;
+  if (stored.length > 0) {
+    return stored.map((row) => ({ id: row.id, item_id: row.item_id, by: 'code_line' }));
+  }
+  const byItem = rows.filter((row) => named.code !== null && row.client_code === named.code);
+  if (byItem.length > 0) {
+    return byItem.map((row) => ({ id: row.id, item_id: row.item_id, by: 'item_code' }));
+  }
+  // The shop's text shows no code that names one. A listing she posted by hand from Listora's
+  // own words has those words: the held listing with the very same words is it. One whose
+  // words are only nearly the same may be it, and is hers to say.
+  const sameAs = rows.filter((row) => sameWords(row.description, named.text));
+  if (sameAs.length > 0) {
+    return sameAs.map((row) => ({ id: row.id, item_id: row.item_id, by: 'words' }));
+  }
+  return rows
+    .filter((row) => nearlySameWords(row.description, named.text))
+    .slice(0, MAX_CANDIDATES)
+    .map((row) => ({ id: row.id, item_id: row.item_id, by: 'near' }));
 }
 
 /**
@@ -889,7 +960,7 @@ const FOR_SALE = ['draft', 'ready', 'listed'] as const;
 /**
  * The items a listing the import read may be: every item of the account that is not archived,
  * each with its SKU, client code, the codes its own listings carry in their stored text (the
- * same reader, client-code.ts), its title, brand, its listings' SKU lines, its photos' hashes,
+ * same reader, listing-client-code.ts in @listora/db), its title, brand, its listings' SKU lines, its photos' hashes,
  * and where it stands on the import's marketplace (`CandidateStanding`).
  */
 export async function matchCandidates(

@@ -61,7 +61,7 @@ describe('shared listing links (real Postgres)', () => {
         marketplace: 'poshmark',
         mode: 'assisted',
         status: 'active',
-        statusDisplay: { tone: 'success', label: 'Active (you confirmed)' },
+        statusDisplay: { tone: 'success', label: 'For sale (you confirmed)' },
         verification: { method: 'user_confirmation' },
         externalListingId: '64f1a2b3c4d5e6f7a8b9c0d1',
         // The canonical URL: no tracking query.
@@ -88,7 +88,7 @@ describe('shared listing links (real Postgres)', () => {
           marketplace: 'poshmark',
           mode: 'assisted',
           status: 'active',
-          statusDisplay: { tone: 'success', label: 'Active (you confirmed)' },
+          statusDisplay: { tone: 'success', label: 'For sale (you confirmed)' },
         },
       ]);
 
@@ -126,7 +126,7 @@ describe('shared listing links (real Postgres)', () => {
         expect(response.status).toBe(201);
         expect(response.body.mode).toBe('assisted');
         expect(response.body.verification?.method).toBe('user_confirmation');
-        expect(response.body.statusDisplay.label).toBe('Active (you confirmed)');
+        expect(response.body.statusDisplay.label).toBe('For sale (you confirmed)');
         expect(response.body.statusDisplay.label).not.toMatch(/confirmed by/i);
       }
     });
@@ -144,7 +144,9 @@ describe('shared listing links (real Postgres)', () => {
       const again = await link(second.id, url);
       expect(again.status).toBe(409);
       expect(again.error.code).toBe('already_exists');
-      expect(again.error.message).toBe('This Poshmark listing is already linked to an item.');
+      expect(again.error.message).toBe(
+        'This Poshmark listing already belongs to another item in Listora.',
+      );
     });
 
     it('links a listing id once per account, whatever URL shape names it', async () => {
@@ -156,7 +158,9 @@ describe('shared listing links (real Postgres)', () => {
 
       const duplicate = await link(second.id, 'https://mercari.com/item/m22222222222?ref=share');
       expect(duplicate.status).toBe(409);
-      expect(duplicate.error.message).toBe('This Mercari listing is already linked to an item.');
+      expect(duplicate.error.message).toBe(
+        'This Mercari listing already belongs to another item in Listora.',
+      );
 
       // Another account is a different seller: the same URL is theirs to link.
       const theirs = await createItem('Their pant', otherToken);
@@ -186,7 +190,7 @@ describe('shared listing links (real Postgres)', () => {
       expect(duplicate.status).toBe(409);
       expect(duplicate.error).toMatchObject({
         code: 'already_exists',
-        message: 'This eBay listing is already linked to an item.',
+        message: 'This eBay listing already belongs to another item in Listora.',
       });
     });
 
@@ -213,10 +217,14 @@ describe('shared listing links (real Postgres)', () => {
         created.body.id,
         'https://www.depop.com/products/janedoe-scarf-b2/',
       );
-      expect(second.error.message).toBe(`${String(code)} already has a live Depop listing.`);
+      expect(second.error.message).toBe(
+        `${String(code)} already has a Depop listing that is for sale.`,
+      );
       const other = await createItem();
       const taken = await link(other.id, 'https://www.depop.com/products/janedoe-scarf-a1/');
-      expect(taken.error.message).toBe(`This Depop listing is already linked to ${String(code)}.`);
+      expect(taken.error.message).toBe(
+        `This Depop listing already belongs to ${String(code)} in Listora.`,
+      );
       for (const message of [second.error.message, taken.error.message]) {
         expect(message).not.toContain(created.body.sku);
       }
@@ -231,7 +239,7 @@ describe('shared listing links (real Postgres)', () => {
       expect(second.status).toBe(409);
       expect(second.error).toMatchObject({
         code: 'already_exists',
-        message: 'This item already has a live Depop listing.',
+        message: 'This item already has a Depop listing that is for sale.',
       });
 
       // Other marketplaces are independent, and the item stays listed.
@@ -267,7 +275,7 @@ describe('shared listing links (real Postgres)', () => {
       expect(closet.error.code).toBe('validation_failed');
       expect(fieldsOf(closet)).toEqual(['url']);
       expect(closet.error.message).toBe(
-        'This is not a Poshmark listing. Share the listing itself.',
+        "This link doesn't open one Poshmark listing. Open the listing in Poshmark and share that page.",
       );
 
       const elsewhere = await link(item.id, 'https://example.com/itm/266512345678');
@@ -279,6 +287,13 @@ describe('shared listing links (real Postgres)', () => {
     });
 
     it('refuses an item that is sold, shipped, archived, or being delisted', async () => {
+      // Where the item stands, in the seller's words: never the stored status.
+      const stands = {
+        archived: 'hidden in Listora',
+        sold: 'sold',
+        shipped: 'sold and shipped',
+        sold_pending_delist: 'sold',
+      } as const;
       for (const status of ['archived', 'sold', 'shipped', 'sold_pending_delist'] as const) {
         const item = await createItem();
         await api.db
@@ -290,7 +305,7 @@ describe('shared listing links (real Postgres)', () => {
         expect(response.status).toBe(409);
         expect(response.error.code).toBe('invalid_state_transition');
         expect(response.error.message).toBe(
-          `This item is ${status.replaceAll('_', ' ')}, so a listing cannot be linked to it.`,
+          `This item is ${stands[status]}, so a listing can't be added to it.`,
         );
       }
     });
@@ -349,7 +364,7 @@ describe('shared listing links (real Postgres)', () => {
         marketplace: 'mercari',
         mode: 'assisted',
         status: 'active',
-        statusDisplay: { tone: 'success', label: 'Active (you confirmed)' },
+        statusDisplay: { tone: 'success', label: 'For sale (you confirmed)' },
         externalUrl: url,
       });
       expect(item.listings).toEqual([listing]);
@@ -371,7 +386,9 @@ describe('shared listing links (real Postgres)', () => {
 
       const again = await importListing(url, 'Nike windbreaker');
       expect(again.status).toBe(409);
-      expect(again.error.message).toBe('This Depop listing is already linked to an item.');
+      expect(again.error.message).toBe(
+        'This Depop listing already belongs to another item in Listora.',
+      );
       expect(await countItems()).toBe(before);
     });
 

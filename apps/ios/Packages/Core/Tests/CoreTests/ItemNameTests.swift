@@ -34,13 +34,13 @@ struct ItemNameTests {
     }
 
     @Test
-    func `a sticker prints the item's client code, and its QR code holds the system code`() {
+    func `a sticker prints the item's client code, and its QR code holds the link with the system code`() {
         let coded = StickerRequest(sku: "AJ-000184", title: "Silk scarf", locationCode: "B-12", clientCode: "JR044")
         #expect(coded.printedCode == "JR044")
-        #expect(coded.code == "LISTORA:AJ-000184")
+        #expect(coded.code == "listora://item/AJ-000184")
         let plain = StickerRequest(sku: "AJ-000185", title: nil, locationCode: nil)
         #expect(plain.printedCode == nil)
-        #expect(plain.code == "LISTORA:AJ-000185")
+        #expect(plain.code == "listora://item/AJ-000185")
         #expect(StickerRequest(binCode: "b-12", label: "Garage").printedCode == "B-12")
     }
 }

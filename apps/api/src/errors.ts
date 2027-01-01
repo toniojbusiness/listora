@@ -88,17 +88,73 @@ export class ApiError extends Error {
   }
 }
 
+/** What the seller calls the thing a field holds, by the last part of the field's path. */
+const FIELD_NAMES: Readonly<Record<string, string>> = {
+  amount: 'The amount',
+  businessName: 'The business name',
+  category: 'The category',
+  code: 'The code',
+  codeLetters: 'The letters',
+  cost: 'The cost',
+  description: 'The description',
+  email: 'The email address',
+  floorPrice: 'The lowest price',
+  incurredOn: 'The day',
+  itemCount: 'The number of items',
+  listPrice: 'The price',
+  miles: 'The miles',
+  month: 'The month',
+  name: 'The name',
+  phone: 'The phone number',
+  price: 'The price',
+  returnedOn: 'The day',
+  soldAt: 'The sold date',
+  timeZone: 'The time zone',
+  title: 'The title',
+  total: 'The total',
+  upc: 'The barcode',
+};
+
+/** How a field's message starts when it says what the value must be: "must be at most 80". */
+const SAYS_WHAT_FITS = /^(?:must|may|is|was|has|can|needs|only) /;
+
+const GENERIC_MISFIT = "Something you typed doesn't fit. Check what you typed, then try again.";
+
+/**
+ * The one sentence the app shows for a refused request, from its first problem: the problem's
+ * own words when they are a sentence, the thing's name and what fits when the seller knows the
+ * thing by a name ("The price must be more than zero."), and else a sentence that names nothing
+ * of the app's inner parts.
+ */
+function misfitSentence(fieldErrors: readonly FieldError[]): string {
+  const [first] = fieldErrors;
+  if (first === undefined) return GENERIC_MISFIT;
+  if (/^[A-Z].*[.?!]$/.test(first.message)) return first.message;
+  const parts = first.field
+    .replaceAll(/\[\d+\]/g, '')
+    .split('.')
+    .filter((part) => part !== 'amountCents' && part !== 'currency');
+  const name = FIELD_NAMES[parts.at(-1) ?? ''];
+  return name !== undefined && SAYS_WHAT_FITS.test(first.message)
+    ? `${name} ${first.message}.`
+    : GENERIC_MISFIT;
+}
+
 /** `422 validation_failed` with one entry per problem. */
 export function validationFailed(fieldErrors: readonly FieldError[], message?: string): ApiError {
-  return new ApiError(
-    'validation_failed',
-    message ?? 'Some fields are invalid. Fix them and try again.',
-    { fieldErrors },
-  );
+  return new ApiError('validation_failed', message ?? misfitSentence(fieldErrors), {
+    fieldErrors,
+  });
 }
 
 export function notFound(what: string): ApiError {
-  return new ApiError('not_found', `${what} was not found.`);
+  const which = /^(?:The|A|An) /.test(what)
+    ? what.charAt(0).toLowerCase() + what.slice(1)
+    : `that ${what.toLowerCase()}`;
+  return new ApiError(
+    'not_found',
+    `Listora can't find ${which}. It may have been removed. Go back and pull down to refresh.`,
+  );
 }
 
 export function errorBody(error: ApiError, requestId: string): ErrorResponse {
@@ -144,7 +200,13 @@ export function registerErrorHandling(app: FastifyInstance): void {
   });
 
   app.setNotFoundHandler((request, reply) =>
-    sendError(reply, new ApiError('not_found', 'There is no such endpoint.')),
+    sendError(
+      reply,
+      new ApiError(
+        'not_found',
+        "The app asked for something Listora doesn't have. Close the app, open it again, and try once more.",
+      ),
+    ),
   );
 }
 
@@ -152,20 +214,36 @@ function toApiError(error: FastifyError): ApiError {
   if (error instanceof ApiError) return error;
   switch (error.code) {
     case 'FST_ERR_CTP_BODY_TOO_LARGE':
-      return new ApiError('payload_too_large', 'The request body is too large.');
+      return new ApiError(
+        'payload_too_large',
+        'That is too much to send at once. Try again with less text or fewer photos.',
+      );
     case 'FST_ERR_CTP_INVALID_MEDIA_TYPE':
-      return new ApiError('invalid_request', 'Send the request body as application/json.');
+      return new ApiError(
+        'invalid_request',
+        "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
+      );
     case 'FST_ERR_CTP_EMPTY_JSON_BODY':
     case 'FST_ERR_CTP_INVALID_JSON_BODY':
-      return new ApiError('invalid_request', 'The request body is not valid JSON.');
+      return new ApiError(
+        'invalid_request',
+        "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
+      );
     default:
       break;
   }
   // Fastify's body parser reports malformed JSON as a plain 400 SyntaxError.
   if (error.statusCode !== undefined && error.statusCode >= 400 && error.statusCode < 500) {
-    return new ApiError('invalid_request', 'The request is malformed.');
+    return new ApiError(
+      'invalid_request',
+      "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
+    );
   }
-  return new ApiError('internal_error', 'Something went wrong on our side. Try again.', {
-    cause: error,
-  });
+  return new ApiError(
+    'internal_error',
+    "Something went wrong on Listora's side, not yours. Wait a minute, then try again.",
+    {
+      cause: error,
+    },
+  );
 }

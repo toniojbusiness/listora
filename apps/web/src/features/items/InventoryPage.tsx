@@ -1,16 +1,16 @@
 // The inventory: every item as a photo wall or a list, with a search, the quick filters, whose
 // items, which marketplace, and the order. The server searches, filters, and sorts, so each
 // covers every item and not only the ones loaded. Each listing's status is the server's own
-// words, in full.
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { useEffect, useMemo, useState, type SyntheticEvent } from 'react';
-import { useSearchParams } from 'react-router';
+// words, in full. More items load as she scrolls, the page says how many are loaded and how
+// many there are, and opening an item and coming back leaves her where she was
+// (inventory-list.ts).
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import { NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router';
 
-import { unwrap } from '../../api/problem.ts';
-import { useApi } from '../../app-context.tsx';
 import {
   BrightTag,
   Button,
+  CheckRow,
   ChoiceChips,
   CodeChip,
   EmptyState,
@@ -31,11 +31,11 @@ import {
   clientColorNamed,
 } from '../../design/index.ts';
 import { useClients } from '../../frame/Shell.tsx';
+import { shownPrice, soldLabel } from '../clients/items.ts';
+import { useInventoryList } from './inventory-list.ts';
 import {
   MAX_SEARCH_LENGTH,
   isFiltered,
-  itemsQueryKey,
-  listItemsQuery,
   ownerOf,
   ownerValue,
   paramsOf,
@@ -43,10 +43,14 @@ import {
   unfiltered,
   type InventoryQuery,
 } from './query.ts';
+import { HeldPlace } from './HeldPlace.tsx';
+import { FailedListings } from './FailedListings.tsx';
+import { SaveStickerButton, SaveStickersDialog, StickerSizeField } from './StickerSaving.tsx';
 import {
   MARKETPLACE_IDS,
   SHOW_FILTERS,
   SORTS,
+  countLabel,
   isSold,
   itemTitle,
   marketplaceName,
@@ -89,9 +93,13 @@ function ListingLines({ item }: { readonly item: ItemSummary }) {
   );
 }
 
-/** Whose it is (a client's code in their color), its price, and where it stands. */
+/**
+ * Whose it is (a client's code in their color), its price, and where it stands; a sold item's say
+ * what it sold for and the day it sold, as on its client's page.
+ */
 function ItemTags({ item }: { readonly item: ItemSummary }) {
   const owner = ownerLabel(item);
+  const price = shownPrice(item);
   return (
     <>
       {item.clientCode !== undefined ? (
@@ -99,14 +107,14 @@ function ItemTags({ item }: { readonly item: ItemSummary }) {
       ) : owner === null ? null : (
         <BrightTag client={colorOf(item) ?? undefined}>{owner}</BrightTag>
       )}
-      {item.listPrice === undefined ? null : (
+      {price === undefined ? null : (
         <BrightTag ink>
-          <Money amount={item.listPrice} size="inherit" />
+          <Money amount={price} size="inherit" />
         </BrightTag>
       )}
       {isSold(item) ? (
         <BrightTag tone="success" icon="check">
-          Sold
+          {soldLabel(item)}
         </BrightTag>
       ) : (
         <BrightTag>{standingLabel(item)}</BrightTag>
@@ -115,7 +123,11 @@ function ItemTags({ item }: { readonly item: ItemSummary }) {
   );
 }
 
-function Wall({ items }: { readonly items: readonly ItemSummary[] }) {
+interface ItemsProps {
+  readonly items: readonly ItemSummary[];
+}
+
+function Wall({ items }: ItemsProps) {
   return (
     <PhotoWall
       label="Items"
@@ -138,6 +150,7 @@ function Wall({ items }: { readonly items: readonly ItemSummary[] }) {
             aspectRatio={photo === undefined ? undefined : photo.width / photo.height}
             clientColor={colorOf(item)}
             overlay={attention === null ? undefined : <StatusBadge status={attention} />}
+            action={<SaveStickerButton item={item} variant="outlined" />}
             tags={
               <>
                 <ItemTags item={item} />
@@ -153,7 +166,7 @@ function Wall({ items }: { readonly items: readonly ItemSummary[] }) {
   );
 }
 
-function Rows({ items }: { readonly items: readonly ItemSummary[] }) {
+function Rows({ items }: ItemsProps) {
   return (
     <List label="Items">
       {items.map((item) => {
@@ -171,9 +184,42 @@ function Rows({ items }: { readonly items: readonly ItemSummary[] }) {
               </span>
             }
             subtitle={<ListingLines item={item} />}
+            trailing={<SaveStickerButton item={item} />}
           />
         );
       })}
+    </List>
+  );
+}
+
+/** The items as rows to tick, for a change to several at once (Save stickers). */
+function TickRows({
+  items,
+  ticked,
+  onTick,
+}: {
+  readonly items: readonly ItemSummary[];
+  readonly ticked: ReadonlySet<string>;
+  readonly onTick: (itemId: string, ticked: boolean) => void;
+}) {
+  return (
+    <List label="Items to choose">
+      {items.map((item) => (
+        <CheckRow
+          key={item.id}
+          title={itemTitle(item.title)}
+          checked={ticked.has(item.id)}
+          onChange={(checked) => {
+            onTick(item.id, checked);
+          }}
+          leading={<Thumbnail src={item.coverPhoto?.urls?.thumbnail} />}
+          above={
+            <span className="items-row-tags">
+              <ItemTags item={item} />
+            </span>
+          }
+        />
+      ))}
     </List>
   );
 }
@@ -220,8 +266,83 @@ function Nothing({
   );
 }
 
+/** How far under the window's edge the end of the list is when the next page is asked for. */
+const LOAD_AHEAD = '1200px';
+
+/**
+ * The end of the loaded items. Coming near it loads the next page, so there is no button to
+ * press; a browser that cannot tell when it comes near gets the button.
+ */
+function MoreItems({
+  loaded,
+  loading,
+  onReach,
+}: {
+  /** How many items are loaded: each page loaded looks again at where the end is. */
+  readonly loaded: number;
+  readonly loading: boolean;
+  readonly onReach: () => void;
+}) {
+  const end = useRef<HTMLDivElement>(null);
+  const watches = typeof IntersectionObserver !== 'undefined';
+  useEffect(() => {
+    const element = end.current;
+    if (element === null || !watches) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) onReach();
+      },
+      { rootMargin: `0px 0px ${LOAD_AHEAD} 0px` },
+    );
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [watches, onReach, loaded]);
+  return (
+    <div className="items-more" ref={end}>
+      {watches ? (
+        <p className="items-note" role="status">
+          Loading more items
+        </p>
+      ) : (
+        <Button loading={loading} onClick={onReach}>
+          Show more items
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Where she was in the inventory, by the history entry she left it from. */
+const places = new Map<string, number>();
+
+/**
+ * Keeps her place: how far down she is goes with the history entry, and coming back to that
+ * entry (Back from an item) scrolls there again, once the items it had are drawn.
+ */
+function useKeptPlace(drawn: boolean): void {
+  const { key } = useLocation();
+  const cameBack = useNavigationType() === NavigationType.Pop;
+  const restored = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!cameBack || !drawn || restored.current === key) return;
+    restored.current = key;
+    const place = places.get(key);
+    if (place !== undefined) window.scrollTo(0, place);
+  }, [key, cameBack, drawn]);
+  useEffect(() => {
+    const keep = (): void => {
+      places.set(key, window.scrollY);
+    };
+    window.addEventListener('scroll', keep, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', keep);
+    };
+  }, [key]);
+}
+
 export function InventoryPage() {
-  const api = useApi();
   const [params, setParams] = useSearchParams();
   const query = useMemo(() => queryOf(params), [params]);
   const clients = useClients();
@@ -230,6 +351,11 @@ export function InventoryPage() {
   const show = (next: InventoryQuery): void => {
     setParams(paramsOf(next), { replace: true });
   };
+
+  // Choosing several items, for Save stickers: which are ticked, and whether its dialog is open.
+  const [choosing, setChoosing] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [savingStickers, setSavingStickers] = useState(false);
 
   // What is typed is asked of the server a moment after the last key, or at once on Enter.
   const [typed, setTyped] = useState(query.search);
@@ -249,50 +375,48 @@ export function InventoryPage() {
     };
   }, [typed, query, setParams]);
 
-  const items = useInfiniteQuery({
-    queryKey: itemsQueryKey(query),
-    initialPageParam: undefined as string | undefined,
-    queryFn: async ({ pageParam, signal }) =>
-      unwrap(
-        await api.GET('/v1/items', {
-          params: { query: listItemsQuery(query, pageParam) },
-          signal,
-        }),
-      ),
-    getNextPageParam: (last) => last.nextCursor,
-    // The items shown stay while the next search or order is read.
-    placeholderData: keepPreviousData,
-  });
-
-  const shown = useMemo(() => {
-    // An item added meanwhile can push one onto the next page too: each is shown once.
-    const byId = new Map<string, ItemSummary>();
-    for (const page of items.data?.pages ?? []) {
-      for (const item of page.data) {
-        if (!byId.has(item.id)) byId.set(item.id, item);
-      }
-    }
-    return [...byId.values()];
-  }, [items.data]);
+  const results = useRef<HTMLDivElement>(null);
+  const items = useInventoryList(query, results);
+  const { shown } = items;
+  useKeptPlace(shown.length > 0);
+  const count = countLabel(shown.length, items.total, items.hasMore);
 
   const clear = (): void => {
     setTyped('');
     show(unfiltered(query));
   };
   const other = query.layout === 'wall' ? 'list' : 'wall';
+  // Only what is shown can be ticked: a search or a filter since leaves no hidden item chosen.
+  const chosen = shown.filter((item) => ticked.has(item.id));
+  const stopChoosing = (): void => {
+    setChoosing(false);
+    setTicked(new Set());
+  };
 
   return (
     <Page
       title="Inventory"
       actions={
-        <IconButton
-          icon={other}
-          variant="outlined"
-          label={other === 'list' ? 'Show as list' : 'Show as photo wall'}
-          onClick={() => {
-            show({ ...query, layout: other });
-          }}
-        />
+        <>
+          {shown.length === 0 ? null : (
+            <Button
+              onClick={() => {
+                if (choosing) stopChoosing();
+                else setChoosing(true);
+              }}
+            >
+              {choosing ? 'Done' : 'Select'}
+            </Button>
+          )}
+          <IconButton
+            icon={other}
+            variant="outlined"
+            label={other === 'list' ? 'Show as list' : 'Show as photo wall'}
+            onClick={() => {
+              show({ ...query, layout: other });
+            }}
+          />
+        </>
       }
     >
       <Stack gap="md">
@@ -363,6 +487,9 @@ export function InventoryPage() {
               </option>
             ))}
           </SelectField>
+          <div className="items-sticker-size">
+            <StickerSizeField />
+          </div>
         </form>
         <ChoiceChips
           label="Show"
@@ -378,33 +505,81 @@ export function InventoryPage() {
             label="Loading your items"
             shape={query.layout === 'wall' ? 'wall' : 'rows'}
           />
-        ) : items.isError && shown.length === 0 ? (
-          <ErrorState
-            problem={items.error}
-            onRetry={() => {
-              void items.refetch();
-            }}
-          />
+        ) : items.error !== null && shown.length === 0 ? (
+          <ErrorState problem={items.error} onRetry={items.retry} />
         ) : shown.length === 0 ? (
           <Nothing query={query} onClear={clear} />
         ) : (
-          <div className="items-results" aria-busy={items.isPlaceholderData}>
-            {query.layout === 'wall' ? <Wall items={shown} /> : <Rows items={shown} />}
-            {items.hasNextPage ? (
-              <div className="items-more">
-                <Button
-                  loading={items.isFetchingNextPage}
-                  onClick={() => {
-                    void items.fetchNextPage();
+          <div className="items-results" aria-busy={items.isStale} ref={results}>
+            {count === null ? null : <p className="items-count">{count}</p>}
+            {choosing ? (
+              <>
+                <div className="items-choosing" role="group" aria-label="Chosen items">
+                  <p className="items-choosing-count" role="status">
+                    {chosen.length === 0
+                      ? 'Tick the items to choose them'
+                      : `${String(chosen.length)} chosen`}
+                  </p>
+                  <Button
+                    onClick={() => {
+                      setTicked(
+                        chosen.length === shown.length
+                          ? new Set()
+                          : new Set(shown.map((item) => item.id)),
+                      );
+                    }}
+                  >
+                    {chosen.length === shown.length ? 'Choose none' : 'Choose all shown'}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    icon="download"
+                    disabled={chosen.length === 0}
+                    onClick={() => {
+                      setSavingStickers(true);
+                    }}
+                  >
+                    Save stickers
+                  </Button>
+                </div>
+                <TickRows
+                  items={shown}
+                  ticked={ticked}
+                  onTick={(itemId, isTicked) => {
+                    const next = new Set(ticked);
+                    if (isTicked) next.add(itemId);
+                    else next.delete(itemId);
+                    setTicked(next);
                   }}
-                >
-                  Show more items
-                </Button>
-              </div>
+                />
+              </>
+            ) : query.layout === 'wall' ? (
+              <HeldPlace items={shown}>
+                <Wall items={shown} />
+              </HeldPlace>
+            ) : (
+              <HeldPlace items={shown}>
+                <Rows items={shown} />
+              </HeldPlace>
+            )}
+            {items.hasMore ? (
+              <MoreItems
+                loaded={shown.length}
+                loading={items.isLoadingMore}
+                onReach={items.loadMore}
+              />
             ) : null}
           </div>
         )}
       </Stack>
+      <SaveStickersDialog
+        open={savingStickers}
+        items={chosen}
+        onClose={() => {
+          setSavingStickers(false);
+        }}
+      />
+      <FailedListings />
     </Page>
   );
 }

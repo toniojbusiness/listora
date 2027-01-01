@@ -78,7 +78,7 @@ export function describeBatchItem(facts: BatchItemFacts): BatchItemStatus {
         message: failedPhoto.failureReason ?? PHOTO_FAILED_MESSAGE,
         retryable: false,
       },
-      { tone: 'failed', label: 'Photo failed - replace it' },
+      { tone: 'failed', label: "A photo didn't work. Replace it." },
     );
   }
   if (!facts.submitted) {
@@ -109,7 +109,10 @@ export function describeBatchItem(facts: BatchItemFacts): BatchItemStatus {
         message: analysis.errorMessage ?? 'The analysis stopped without a reason. Try again.',
         retryable,
       },
-      { tone: 'failed', label: retryable ? 'Analysis failed - Retry' : 'Analysis failed' },
+      {
+        tone: 'failed',
+        label: retryable ? "The AI couldn't read it. Tap Retry." : "The AI couldn't read it",
+      },
     );
   }
   return {
@@ -122,15 +125,13 @@ export function describeBatchItem(facts: BatchItemFacts): BatchItemStatus {
 function startErrorDisplay(error: BatchItemProblem): StatusDisplay {
   switch (error.code) {
     case 'ai_budget_exceeded':
-      return { tone: 'action_needed', label: "Paused - today's AI budget is used up" };
+      return { tone: 'action_needed', label: "Paused: today's AI allowance is used up" };
     case 'quota_exceeded':
-      return { tone: 'action_needed', label: "Paused - your plan's limit is reached" };
+      return { tone: 'action_needed', label: "Paused: your plan's limit is reached" };
     default:
       return {
         tone: 'failed',
-        label: error.retryable
-          ? "Couldn't start the analysis - Retry"
-          : "Couldn't start the analysis",
+        label: error.retryable ? "Couldn't start the AI. Tap Retry." : "Couldn't start the AI",
       };
   }
 }

@@ -214,7 +214,7 @@ describe('automated operations (real Postgres)', () => {
       mode: 'automation',
     });
     expect(await harness.listing(listing.id)).toMatchObject({ status: 'active' });
-    expect(await statusOf(listing, created)).toBe('Active (confirmed by Mercari)');
+    expect(await statusOf(listing, created)).toBe('For sale (confirmed by Mercari)');
 
     // A later change on the listing takes the same way.
     const priced = await harness.enqueue(listing, 'price', { priceCents: 3900 });
@@ -248,7 +248,7 @@ describe('automated operations (real Postgres)', () => {
       .execute();
     expect(tasks).toEqual([{ kind: 'list_manually', status: 'open' }]);
     expect(harness.fake.listings('mercari', listing.id)).toEqual([]);
-    expect(await statusOf(listing, created)).toBe('Action needed - list on Mercari');
+    expect(await statusOf(listing, created)).toBe('Your turn: list it on Mercari');
 
     const userId = await harness.addMember(`owner-${created.id}`);
     await confirmOperationByUser(harness.db, {
@@ -281,7 +281,7 @@ describe('automated operations (real Postgres)', () => {
     });
     expect(handovers).toBe(0);
     expect(automated.calls).toBe(calls);
-    expect(await statusOf(listing, ended)).toBe('Action needed - delist on Mercari');
+    expect(await statusOf(listing, ended)).toBe('Your turn: end the listing on Mercari');
     await worker.stop();
   });
 

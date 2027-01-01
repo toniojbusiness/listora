@@ -125,7 +125,11 @@ export function contractRoute<K extends OperationId>(
 
       const path = spec.validatePath(request.params);
       // A malformed id names nothing that could exist.
-      if (!path.ok) throw new ApiError('not_found', 'The requested resource was not found.');
+      if (!path.ok)
+        throw new ApiError(
+          'not_found',
+          "Listora can't find that. It may have been removed. Go back and pull down to refresh.",
+        );
       const key = spec.idempotent ? idempotencyKey(request) : undefined;
       const query = spec.validateQuery(request.query);
       if (!query.ok) throw validationFailed(query.errors);
@@ -133,7 +137,10 @@ export function contractRoute<K extends OperationId>(
       if (spec.validateBody) {
         if (request.body === undefined) {
           if (spec.bodyRequired) {
-            throw new ApiError('invalid_request', 'This request needs a JSON body.');
+            throw new ApiError(
+              'invalid_request',
+              "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
+            );
           }
         } else {
           const validated = spec.validateBody(request.body);
@@ -179,13 +186,13 @@ function idempotencyKey(request: FastifyRequest): string {
   if (typeof value !== 'string' || value === '') {
     throw new ApiError(
       'invalid_request',
-      'This request needs an Idempotency-Key header (a new UUID per action, reused on retries).',
+      "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
     );
   }
   if (value.length > MAX_IDEMPOTENCY_KEY_LENGTH) {
     throw new ApiError(
       'invalid_request',
-      'The Idempotency-Key header is longer than 255 characters.',
+      "Listora couldn't read what the app sent. Close the app, open it again, and try once more.",
     );
   }
   return value;

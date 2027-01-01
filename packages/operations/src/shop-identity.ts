@@ -29,7 +29,7 @@ export const SHOP_CHANGED_ERROR = 'shop_changed';
 /** What the seller is told about such a change. */
 export function shopChangedMessage(marketplace: Marketplace): string {
   const name = MARKETPLACE_NAMES[marketplace];
-  return `Your ${name} login is for another shop than the one this listing is on, so Listora didn't change it. Listora will find the listing again when you link its shop.`;
+  return `Listora is signed in to a different ${name} shop than the one this listing is on, so it changed nothing. Link the shop this listing is on in Link accounts, and Listora finds the listing again.`;
 }
 
 export interface RecordedSeller {

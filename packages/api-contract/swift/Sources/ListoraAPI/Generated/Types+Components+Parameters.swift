@@ -116,5 +116,12 @@ extension Components {
         public typealias SellerTimeZone = Swift.String
         /// - Remark: Generated from `#/components/parameters/ClientUpdateSentId`.
         public typealias ClientUpdateSentId = Components.Schemas.Id
+        /// The seller's IANA time zone, for example `America/New_York`: the day an item sold is named
+        /// on their calendar (`Sold on Depop on Dec 15`). Left out, the zone the morning summary's
+        /// setting keeps, and UTC until the app has saved one.
+        ///
+        ///
+        /// - Remark: Generated from `#/components/parameters/PullTimeZone`.
+        public typealias PullTimeZone = Swift.String
     }
 }

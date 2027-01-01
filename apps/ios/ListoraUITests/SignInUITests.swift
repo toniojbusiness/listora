@@ -72,7 +72,7 @@ final class SignInUITests: XCTestCase {
         app.buttons["signIn.signIn"].tap()
         let skipGuide = app.buttons["gettingStarted.skip"]
         XCTAssertTrue(skipGuide.waitForExistence(timeout: 10), "the first sign-in shows the getting-started guide")
-        XCTAssertTrue(app.staticTexts["Link your marketplaces"].exists)
+        XCTAssertTrue(app.staticTexts["Link your shops"].exists)
         skipGuide.tap()
         let tabBar = app.shell
         XCTAssertTrue(tabBar.waitForExistence(timeout: 10), "signing in shows the tabs")

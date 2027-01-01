@@ -25,7 +25,7 @@ public struct LinkAccountsView: View {
                     }
                 }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Loading your marketplaces")
+                .accessibilityLabel("Loading your shops")
             case let .failed(error) where model.links.isEmpty:
                 loadFailure(error)
             case .loading, .loaded, .failed:
@@ -67,8 +67,8 @@ public struct LinkAccountsView: View {
                     }
                 } footer: {
                     Text(
-                        "You sign in on each marketplace's own page. Listora keeps the sign-in "
-                            + "session to list and update your items, never your password.",
+                        "You sign in on each shop's own page. Listora stays signed in "
+                            + "to list and update your items, and never keeps your password.",
                     )
                 }
                 .listRowBackground(Palette.surface.color)
@@ -113,7 +113,7 @@ private struct LinkAccountRow: View {
     let link: MarketplaceLink
     let installationID: String
     let progress: LinkAccountsModel.LinkProgress?
-    /// "Last synced 5 minutes ago".
+    /// "Last checked 5 minutes ago".
     let lastSynced: String?
     let onLink: () -> Void
     let onCheckAgain: () -> Void
@@ -128,6 +128,17 @@ private struct LinkAccountRow: View {
     /// The confirmation before Listora may change a read-only account again.
     @Binding var confirmingWritable: Bool
     let onConfirmWritable: () -> Void
+
+    /// The unlink question while this row's Unlink waits for its answer.
+    private var unlinkConfirmation: Binding<RemovalConfirmation?> {
+        Binding {
+            confirmingUnlink ? link.unlinkConfirmation : nil
+        } set: { shown in
+            if shown == nil {
+                confirmingUnlink = false
+            }
+        }
+    }
 
     private var busy: Bool {
         progress == .sending || progress == .requestingCheck || progress == .unlinking
@@ -248,17 +259,7 @@ private struct LinkAccountRow: View {
                     // A text-only button: line its text up with the row's, not its padding.
                     .padding(.leading, -Spacing.sm)
                     .accessibilityIdentifier("linkAccounts.unlink.\(link.marketplace)")
-                    .confirmationDialog(
-                        "Unlink \(link.name)?",
-                        isPresented: $confirmingUnlink,
-                        titleVisibility: .visible,
-                    ) {
-                        Button("Unlink \(link.name)", role: .destructive, action: onConfirmUnlink)
-                            .accessibilityIdentifier("linkAccounts.confirmUnlink")
-                        Button("Cancel", role: .cancel) { confirmingUnlink = false }
-                    } message: {
-                        Text(link.unlinkMessage)
-                    }
+                    .removalConfirmation(unlinkConfirmation) { _ in onConfirmUnlink() }
             }
         }
         .padding(.vertical, Spacing.xxs)
@@ -291,8 +292,8 @@ private struct LinkAccountRow: View {
             Button("Keep read only", role: .cancel) { confirmingWritable = false }
         } message: {
             Text(
-                "Listora can then list, update, and delist items on this \(link.name) account, "
-                    + "including the delists after a sale elsewhere.",
+                "Listora can then list, update, and end listings on this \(link.name) shop, "
+                    + "including ending them after a sale elsewhere.",
             )
         }
     }

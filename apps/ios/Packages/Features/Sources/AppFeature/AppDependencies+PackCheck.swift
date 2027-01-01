@@ -7,6 +7,49 @@ import PhoneExecutionFeature
 import ReviewFeature
 import SalesFeature
 import SwiftUI
+import TasksFeature
+import TodayFeature
+
+/// Scan a sticker (docs/features/pack-check.md): one scanner for the whole app, opened by the
+/// button at the top of Today and Inventory, and by the link on a sticker the iPad's own Camera
+/// read (`listora://item/<SKU>`).
+@MainActor
+@Observable
+public final class StickerScanning {
+    public struct Opening: Identifiable, Equatable {
+        public let id = UUID()
+        /// The sticker already read (the Camera's link); nil starts at the camera.
+        public let scan: StickerScan?
+    }
+
+    /// The scanner on screen; nil while it is closed.
+    public var opening: Opening?
+
+    public func open(_ scan: StickerScan? = nil) {
+        opening = Opening(scan: scan)
+    }
+
+    /// The button at the top of Today and Inventory, and the tasks Today's marketplace issues open over it.
+    func attach(to inventory: InventoryEnvironment, _ today: TodayEnvironment, _ tasks: TasksEnvironment) {
+        today.taskDestination = { itemID, taskID, onFinished in
+            tasks.taskScreen(itemID: itemID, taskID: taskID, onFinished: onFinished)
+        }
+        let button: @MainActor () -> AnyView = { [self] in AnyView(ScanStickerButton { [self] in open() }) }
+        inventory.scanButton = button
+        today.scanButton = button
+    }
+}
+
+extension AppDependencies {
+    /// The scanner: Pack check's camera, and Inventory's item for the sticker it reads.
+    func stickerScanScreen(_ opening: StickerScanning.Opening) -> some View {
+        packCheck.stickerLookup(
+            opening: opening.scan,
+            findItem: { [inventory] sku async throws(APIFailure) in try await inventory.itemID(forSKU: sku) },
+            itemScreen: { [inventory] itemID in AnyView(inventory.itemDetail(itemID: itemID)) },
+        )
+    }
+}
 
 /// The Sales tab, and Pack check's place in the app (docs/features/pack-check.md): Sales > Pack
 /// orders, a sale's "Pack this order", the item screen's sticker, and storage bins.
@@ -69,12 +112,23 @@ extension PackCheckEnvironment {
         )
     }
 
-    /// The item screen's "Print sticker" (near the top while Pack check is on), and its offer
-    /// after listing while Pack check is on.
+    /// The item screen's "Print sticker" (near the top while Pack check is on), its offer after
+    /// listing while Pack check is on, and its "Ready to pack" for an item that sold and waits to
+    /// ship; the lists' "Save sticker"; and the item's screen for Pull items, which opens the item
+    /// a scan named.
     func attach(to inventory: InventoryEnvironment) {
         inventory.stickerScreen = { [self] request in AnyView(stickerScreen(request)) }
+        inventory.stickerSaving = StickerSaving(
+            save: { [stickerSaving] source in await stickerSaving.save(source) },
+            saveAll: { [stickerSaving] sources in stickerSaving.saveAll(sources) },
+        )
         inventory.isPackCheckOn = { [settings] in settings.isEnabled }
         inventory.binPicker = { [self] request, onDone in AnyView(binPicker(request, onDone: onDone)) }
+        inventory.pulling = { [self] sku in
+            let pull = itemPull(sku: sku)
+            return ItemPulling(isShown: { pull.isShown }, load: { await pull.load() }, row: { AnyView(pull.row()) })
+        }
+        itemScreen = { [weak inventory] itemID in AnyView(inventory?.itemDetail(itemID: itemID)) }
     }
 
     /// Storage bins (docs/features/storage-bins.md) for a saved item and a batch's or run's saved

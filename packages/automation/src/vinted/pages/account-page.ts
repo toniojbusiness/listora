@@ -11,7 +11,7 @@
  * member's `id` and `login`.
  *
  * A session Vinted signed out does not always go to the chooser's own address first: on the
- * captain's phone (2026-11-05 to 11-08), the settings page was drawn for a visitor, with the
+ * owner's phone (2026-11-05 to 11-08), the settings page was drawn for a visitor, with the
  * header's "Sign up | Log in" button (`header--login-button`) and the chooser over it, and the
  * wait for the user menu ran the step out of time, shown as a timeout instead of "link Vinted
  * again". So the wait ends at either header: the visitor's stops the run as signed out.
@@ -28,7 +28,7 @@ export const ACCOUNT_PAGE = {
   userMenu: 'header [data-testid="user-menu-button"]',
   /**
    * What Vinted draws for a visitor instead: the header's "Sign up | Log in" button, or the
-   * sign-up and sign-in chooser's "Log in" switch (read in the page evidence of the captain's
+   * sign-up and sign-in chooser's "Log in" switch (read in the page evidence of the owner's
    * phone, 2026-11-08).
    */
   signedOut:

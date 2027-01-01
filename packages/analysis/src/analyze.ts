@@ -10,6 +10,7 @@ import type { AnalysisResult } from '@listora/api-contract';
 import { assertNever } from '@listora/shared';
 
 import type { AnalysisInput } from './input.ts';
+import { rewriteWeakListing, type RewriteOutcome } from './listing-rewrite.ts';
 import { decodeAnalysisAnswer, ITEM_ANALYSIS_OUTPUT } from './output-schema.ts';
 import { buildAnalysisRequest } from './prompt.ts';
 import { buildAnalysisResult } from './result.ts';
@@ -30,6 +31,11 @@ export interface AnalyzeOptions {
   readonly tier: AiTier;
   /** For an escalation: the standard analysis it re-checks. */
   readonly firstAnalysis?: AnalysisResult;
+  /**
+   * Whether a listing that does not read alive is written once more (`listing-rewrite.ts`);
+   * on by default. The eval, which scores the facts a rewrite never changes, turns it off.
+   */
+  readonly rewriteWeakListing?: boolean;
   readonly signal?: AbortSignal;
 }
 
@@ -38,9 +44,11 @@ export interface AnalysisOutcome {
   /** Whether the result is worth a premium identification without the user asking for it. */
   readonly autoEscalate: boolean;
   readonly model: string;
-  /** Provider calls made, failed ones included. */
+  /** Calls made for the analysis itself, failed ones included; a rewrite is not one of them. */
   readonly attempts: number;
-  /** Metered cost of every call made, in micro-dollars. */
+  /** What came of the listing's one rewrite, which most listings do not need. */
+  readonly rewrite: RewriteOutcome;
+  /** Metered cost of every call made, the rewrite's included, in micro-dollars. */
   readonly costMicros: number;
 }
 
@@ -73,7 +81,8 @@ export class AnalysisFailedError extends Error {
  * the plan quota, and metering apply to every attempt. An answer that does not match the
  * schema is rejected and the call is sent once more; a second bad answer, or any other
  * failure, throws `AnalysisFailedError`. Nothing here retries a provider outage: that is the
- * caller's decision, made visible to the user.
+ * caller's decision, made visible to the user. A listing that does not read alive is written
+ * once more before the result is returned, with one small text call that can fail nothing.
  */
 export async function analyzeItem(
   client: AiClient,
@@ -106,8 +115,23 @@ export async function analyzeItem(
         ...(options.signal === undefined ? {} : { signal: options.signal }),
       });
       costMicros += answer.costMicros;
+      const decoded = decodeAnalysisAnswer(answer.output, {
+        ownStyle: input.depopStyle !== undefined,
+      });
+      const written =
+        options.rewriteWeakListing === false
+          ? { output: decoded, rewrite: 'not_needed' as const, costMicros: 0 }
+          : await rewriteWeakListing(client, decoded, {
+              accountId: input.accountId,
+              userId: input.userId,
+              itemId: input.itemId,
+              photoSetHash: input.photoSetHash,
+              ...(input.depopStyle === undefined ? {} : { ownLayout: input.depopStyle }),
+              ...(options.signal === undefined ? {} : { signal: options.signal }),
+            });
+      costMicros += written.costMicros;
       const { result, autoEscalate } = buildAnalysisResult(
-        decodeAnalysisAnswer(answer.output, { ownStyle: input.depopStyle !== undefined }),
+        written.output,
         input,
         request.tagFacts,
         options.tier,
@@ -117,6 +141,7 @@ export async function analyzeItem(
         autoEscalate,
         model: answer.model,
         attempts,
+        rewrite: written.rewrite,
         costMicros,
       };
     } catch (error) {
@@ -147,19 +172,22 @@ export function analysisFailure(error: unknown): {
       case 'kill_switch':
         return {
           code: 'ai_unavailable',
-          message: 'AI analysis is paused right now. Try again later.',
+          message:
+            "Listora's AI is paused right now. Fill in the details by hand, or try again in an hour.",
           retryable: true,
         };
       case 'account_blocked':
         return {
           code: 'ai_account_blocked',
-          message: 'AI analysis is turned off for this account. Contact support.',
+          message:
+            'The AI is turned off for this account. Tell us through Help and contact in Settings.',
           retryable: false,
         };
       case 'daily_budget':
         return {
           code: 'ai_budget_exceeded',
-          message: `Today's AI budget for this account is used up. Try again after ${reason.resetsAt.toISOString()}.`,
+          message:
+            "Today's AI allowance for this account is used up. It starts again within a day. Until then, fill in the details by hand.",
           retryable: true,
         };
       case 'quota':
@@ -192,7 +220,7 @@ function callFailure(
   switch (code) {
     case 'invalid_output':
       return {
-        message: 'The AI gave an unusable answer twice in a row. Try again.',
+        message: "The AI's answer made no sense twice in a row. Try again.",
         retryable: true,
       };
     case 'truncated':
@@ -207,7 +235,7 @@ function callFailure(
     case 'timeout':
     case 'connection':
       return {
-        message: 'The AI service is busy or unreachable. Try again in a few minutes.',
+        message: 'The AI is busy right now. Try again in a few minutes.',
         retryable: true,
       };
     case 'aborted':
@@ -220,7 +248,11 @@ function callFailure(
     case 'auth':
     case 'bad_request':
     case 'unknown':
-      return { message: 'The analysis failed. Try again later.', retryable };
+      return {
+        message:
+          "The AI couldn't read this item. Try again in a few minutes, or fill in the details by hand.",
+        retryable,
+      };
     default:
       return assertNever(code);
   }

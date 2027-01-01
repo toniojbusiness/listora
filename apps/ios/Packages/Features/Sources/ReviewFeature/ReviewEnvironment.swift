@@ -8,6 +8,8 @@ import SwiftUI
 @MainActor
 public final class ReviewEnvironment {
     let service: any ReviewService
+    /// The changes Edit makes to a saved item's photos.
+    let photos: any ItemPhotoEditing
     let meter: InteractionMeter
     let listingCopy: ListingCopyStore
     let recentSources: RecentPurchaseSources
@@ -22,6 +24,9 @@ public final class ReviewEnvironment {
     /// same one, so there is one way to move an item; without it the review offers no move. It
     /// answers nil where the clients' screens are not there.
     public var clientItemSheet: ClientItemSheet?
+    /// "Add photos" for a saved item, in its Edit (the Add Item feature's, from
+    /// `AppDependencies`); without it Edit moves and removes photos but adds none.
+    public var photoAdder: PhotoAdding?
 
     public convenience init(
         apiClient: APIClient,
@@ -32,6 +37,7 @@ public final class ReviewEnvironment {
     ) {
         self.init(
             service: APIReviewService(client: apiClient.client),
+            photos: APIItemPhotos(client: apiClient.client),
             meter: meter,
             listingCopy: listingCopy,
             recentSources: RecentPurchaseSources(defaults: defaults),
@@ -41,6 +47,7 @@ public final class ReviewEnvironment {
 
     init(
         service: any ReviewService,
+        photos: any ItemPhotoEditing = NoItemPhotos(),
         meter: InteractionMeter,
         listingCopy: ListingCopyStore,
         recentSources: RecentPurchaseSources,
@@ -48,6 +55,7 @@ public final class ReviewEnvironment {
         timing: ReviewTiming = .standard,
     ) {
         self.service = service
+        self.photos = photos
         self.meter = meter
         self.listingCopy = listingCopy
         self.recentSources = recentSources
@@ -69,6 +77,16 @@ public final class ReviewEnvironment {
         ReviewFlowView(environment: self, request: request, onFinished: onFinished)
             .environment(\.binPicking, binPicker)
             .environment(\.clientItemSheet, clientItemSheet)
+    }
+
+    /// Edit, for an item that is already saved (the item screen's Edit): its photos, details,
+    /// measurements, list price, and cost. `onFinished` hears whether a change was saved.
+    public func editor(forItem itemID: String, onFinished: @escaping @MainActor (Bool) -> Void) -> some View {
+        ItemEditView(
+            model: ItemEditModel(itemID: itemID, service: service, photos: photos),
+            onFinished: onFinished,
+        )
+        .environment(\.photoAdding, photoAdder)
     }
 
     /// The rapid review of a batch's items (docs/features/batch.md): `onEvent` hears of each saved
@@ -107,11 +125,25 @@ public struct BinPicking: Sendable {
     }
 }
 
+/// The sheet another feature provides (Add Item's, from `AppDependencies`) to add photos to an
+/// item that is already saved: the item, how many more photos it can take, and what to do when
+/// the seller is done, with how many were added.
+public struct PhotoAdding: Sendable {
+    let screen: @MainActor @Sendable (String, Int, @escaping @MainActor @Sendable (Int) -> Void) -> AnyView
+
+    public init(
+        screen: @escaping @MainActor @Sendable (String, Int, @escaping @MainActor @Sendable (Int) -> Void) -> AnyView,
+    ) {
+        self.screen = screen
+    }
+}
+
 /// The item sheet another feature provides (the Clients feature's, from `AppDependencies`), for
 /// an item as the lists name it; nil when there is none to show.
 public typealias ClientItemSheet = @MainActor (Components.Schemas.ItemSummary) -> AnyView?
 
 extension EnvironmentValues {
     @Entry var binPicking: BinPicking?
+    @Entry var photoAdding: PhotoAdding?
     @Entry var clientItemSheet: ClientItemSheet?
 }

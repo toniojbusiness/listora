@@ -160,12 +160,12 @@ export function offerReadErrorMessage(code: string, marketplace: Marketplace): s
     case 'captcha':
     case 'bot_check':
     case 'login_challenge':
-      return `${name} asked to check it's you, so Listora couldn't read your offers. Link ${name} again.`;
+      return `${name} asked to check it's you, so Listora couldn't read your offers. Link ${name} again in Link accounts.`;
     case 'session_rejected':
     case 'no_session':
-      return `${name} signed Listora out, so it couldn't read your offers. Link ${name} again.`;
+      return `${name} signed Listora out, so it couldn't read your offers. Link ${name} again in Link accounts.`;
     case 'stopped_for_check':
-      return `${name} wants you to complete a check in Listora on your iPhone before it reads your offers.`;
+      return `${name} wants to check it's you before Listora reads your offers. Keep the Listora app open and finish the check it shows.`;
     case 'element_missing':
       return `Listora couldn't read your offers on ${name}'s offers page.`;
     case 'rate_limited':

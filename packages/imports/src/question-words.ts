@@ -5,18 +5,31 @@
  * the item stands, and what choosing it does.
  */
 import { listingsTheReadDidNotShow, SOLD_ELSEWHERE_EVENT_LIKE } from '@listora/automation';
-import type { DbExecutor, ListingImportEntryTable, Marketplace } from '@listora/db';
+import {
+  type DbExecutor,
+  type ListingImportEntryTable,
+  type Marketplace,
+  listingClientCode,
+  type ListingText,
+} from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import { isReadOnlyMarketplace, listingIsReadOnly } from '@listora/operations';
 import { sql, type Selectable } from 'kysely';
 
-import { listingClientCode, type ListingText } from './client-code.ts';
 import { importedListingColumns } from './details.ts';
 import { carriesAnotherCode, type MatchReason } from './match.ts';
+import { postsNotUp } from './posts-not-up.ts';
 import { listedListing } from './read-entry.ts';
 
-/** Where an item a question names stands on the question's marketplace. */
-export type QuestionStanding = 'free' | 'unseen' | 'listed_there' | 'sold';
+/**
+ * Where an item a question names stands on the question's marketplace. `held`: the listing it
+ * has there is one Listora holds without its id on the shop (she posted it herself and
+ * confirmed it), so the question's listing may be that very listing, and choosing the item
+ * makes the two one (`recogniseHeldListing`, `joinSecondCopy`). `not_up`: the record it has
+ * there is of a post that did not go up (posts-not-up.ts), so it has no listing there, and
+ * the question's listing may be the one she then posted herself.
+ */
+export type QuestionStanding = 'free' | 'unseen' | 'listed_there' | 'held' | 'not_up' | 'sold';
 
 export interface CandidateFacts {
   reason: MatchReason;
@@ -44,12 +57,23 @@ export interface CandidateFacts {
 }
 
 const POINTS: Readonly<Record<MatchReason, string>> = {
-  sku: 'Its code line names this item',
+  sku: "This listing has this item's code",
   photo_and_title: 'A photo and the title look the same',
   photo: 'A photo looks the same',
   title: 'The title is the same or nearly',
   near: 'The title and a photo are close',
+  post: "It came in after its post didn't go up",
 };
+
+/**
+ * What points to an item whose own post to the shop did not go up, with that said: the post
+ * itself when that is the reason, else the reason and the post.
+ */
+function afterPost(reason: MatchReason, name: string): string {
+  return reason === 'post'
+    ? `This ${name} listing came in after Listora's post of this item did not go up`
+    : `${POINTS[reason]}, and Listora's post of this item to ${name} did not go up`;
+}
 
 /** The longest sentence the contract takes (`ListingImportCandidate.why`). */
 export const WHY_MAX_LENGTH = 200;
@@ -67,37 +91,52 @@ export function candidateWhy(facts: CandidateFacts): string {
   const points =
     other === undefined
       ? POINTS[facts.reason]
-      : `It looks the same, but its own listing says ${other.item}, not ${other.listing}`;
+      : `It looks the same, but this item's listing says ${other.item} and this one ${other.listing}`;
   if (facts.soldListing && facts.soldElsewhere === true) {
     // No sale to record: the listing joins the item, and what follows depends on the item.
     const marked = `${points}. You marked this ${name} listing as sold.`;
     switch (facts.standing) {
       case 'sold':
-        return `${marked} It already sold. Choose it if this is the same garment.`;
+        return `${marked} This item is sold in Listora too. Tap it if this is the same garment.`;
       // It got a listing there since she was asked: this one is an earlier listing of it.
       case 'listed_there':
+      case 'held':
+      case 'not_up':
       case 'unseen':
-        return `${marked} It has a ${name} listing now, so tap Don't import if this is an earlier listing of it.`;
+        return `${marked} This item has a newer ${name} listing. If this is an older listing of the same garment, tap Don't import.`;
       case 'free':
-        return `${marked} Choose it if this is the same garment, and Listora asks you where it sold.`;
+        return `${marked} Tap it if this is the same garment, and Listora asks you where it sold.`;
     }
   }
   if (facts.soldListing) {
     return facts.readOnly
-      ? `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. ${name} is read only, so end its other listings yourself.`
-      : `${points}. This ${name} listing sold. Choose it, and Listora records the sale on it. It ends no other listing: a task asks you first.`;
+      ? `${points}. This ${name} listing sold. Tap it to record the sale on this item. ${name} is set to Read only, so end its other listings yourself.`
+      : `${points}. This ${name} listing sold. Tap it to record the sale on this item. No other listing is ended: a task asks you first.`;
   }
   switch (facts.standing) {
     case 'sold':
       return facts.readOnly
-        ? `${points}. It already sold. Choose it if this is the same garment, and end this listing yourself: ${name} is read only.`
-        : `${points}. It already sold. Choose it if this is the same garment. The listing stays for sale: a task asks you whether to end it.`;
+        ? `${points}. This item already sold. Tap it if it's the same garment, then end this listing yourself: ${name} is on Read only.`
+        : `${points}. This item already sold. Tap it if it's the same garment. The listing stays for sale: a task asks whether to end it.`;
     case 'listed_there':
-      return `${points}. It already has a ${name} listing that is still up.`;
+      return `${points}. But this item already has a ${name} listing for sale. If this is a second listing of it, tap Don't import.`;
+    // The listing it has there has no id on the shop: this one may be it, and choosing the
+    // item gives that record the shop's id.
+    case 'held':
+      return other === undefined
+        ? `${points}. You posted this item on ${name} yourself, and this may be that listing. Tap it if it is: no second listing is made. Nothing changes on ${name}.`
+        : // Two codes: said short, so the words fit.
+          `${points}. You posted this item on ${name} yourself. Tap it only if this is that listing.`;
+    // The record it has there is of a post that did not go up: it has no listing there, and
+    // this may be the one she then posted herself. Choosing the item closes that record.
+    case 'not_up':
+      return other === undefined
+        ? `${afterPost(facts.reason, name)}. Tap it if you posted it yourself and this is it: no second item is made. Nothing changes on ${name}.`
+        : `${points}. Its ${name} post did not go up. Tap it only if this is that garment.`;
     case 'unseen':
-      return `${points}. Listora is checking whether its ${name} listing is gone, so it can't join this one yet.`;
+      return `${points}. Listora is still checking whether this item's earlier ${name} listing is gone. Answer this a little later.`;
     case 'free':
-      return `${points}. Choose it if this is the same garment: the listing joins it. Nothing changes on ${name}.`;
+      return `${points}. Tap it if this is the same garment. Nothing changes on ${name}.`;
   }
 }
 
@@ -128,24 +167,32 @@ export function doubleWhy(facts: DoubleFacts): string {
   const points = POINTS[facts.reason];
   if (facts.review === true) {
     // Asked once more: what yes keeps, what no gives back, and that neither touches the shop.
-    return `You said this ${name} listing is this item. Choose it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on ${name}.`;
+    return `You said this ${name} listing is this item. Tap it to keep them as one item. Tap It's a different item, and the listing gets its own item back. Nothing changes on ${name}.`;
   }
   if (facts.soldListing) {
     const marked = `${points}. You marked this ${name} listing as sold.`;
     return facts.standing === 'sold'
-      ? `${marked} This item sold too. Choose it if they are one garment: Listora counts it once. Nothing changes on your shops.`
-      : `${marked} Choose it if they are one garment: Listora makes them one item and asks you where it sold.`;
+      ? `${marked} This item sold too. Tap it if they are one garment, and Listora counts the sale once. Nothing changes on your shops.`
+      : `${marked} Tap it if they are one garment. Listora makes them one item and asks you where it sold.`;
   }
   switch (facts.standing) {
     case 'sold':
       return facts.readOnly
-        ? `${points}. It already sold. Choose it if this ${name} listing is the same garment, and end the listing yourself: ${name} is read only.`
-        : `${points}. It already sold. Choose it if this ${name} listing is the same garment. It stays for sale: a task asks you whether to end it.`;
+        ? `${points}. This item already sold. Tap it if this ${name} listing is the same garment, then end the listing yourself: ${name} is set to Read only.`
+        : `${points}. This item already sold. Tap it if this ${name} listing is the same garment. The listing stays for sale: a task asks whether to end it.`;
     case 'listed_there':
     case 'unseen':
-      return `${points}. It has a ${name} listing of its own, so tap It's a different item.`;
+      return `${points}. But this item has a ${name} listing of its own, so tap It's a different item.`;
+    // The listing it has there has no id on the shop, so it is no listing of its own: the
+    // second copy was made of that very listing when the shop was read.
+    case 'held':
+      return `${points}. You posted this item on ${name} yourself, and this may be that listing. Tap it if it is, and Listora makes the two one item. Nothing changes on ${name}.`;
+    // The record it has there is of a post that did not go up, so it is no listing of its
+    // own either: the second copy may be the listing she then posted herself.
+    case 'not_up':
+      return `${afterPost(facts.reason, name)}. Tap it if you posted it yourself and this is it: they become one item. Nothing changes on ${name}.`;
     case 'free':
-      return `${points}. Choose it if they are one garment: Listora makes them one item, and this listing stays for sale on ${name}.`;
+      return `${points}. Listora has this ${name} listing as a separate item. Tap this one if they are one garment, and Listora makes them one item. Nothing changes on ${name}.`;
   }
 }
 
@@ -269,7 +316,14 @@ export async function questionFacts(
       .execute(),
     db
       .selectFrom('marketplace_listing')
-      .select(['id', 'item_id'])
+      .select([
+        'id',
+        'item_id',
+        'status',
+        'external_listing_id',
+        'pending_external_listing_id',
+        'shop_unlinked_at',
+      ])
       .where('account_id', '=', question.accountId)
       .where('item_id', 'in', [...itemIds])
       .where('marketplace', '=', read.marketplace)
@@ -293,6 +347,25 @@ export async function questionFacts(
           connectionId: read.connection_id,
         });
   const liveOf = new Map(live.map((listing) => [listing.item_id, listing.id]));
+  // The record of a post that did not go up: its item has no listing there.
+  const notUp = new Set(
+    live.some((listing) => listing.status === 'draft')
+      ? (await postsNotUp(db, question.accountId, read.marketplace)).map((post) => post.listingId)
+      : [],
+  );
+  // A listing Listora holds without its id on the shop (`heldWithoutShopId` in apply.ts): its
+  // item has no listing there that the question's listing could be a second one of.
+  const held = new Set(
+    live
+      .filter(
+        (listing) =>
+          (listing.status === 'active' || listing.status === 'unknown') &&
+          listing.external_listing_id === null &&
+          listing.pending_external_listing_id === null &&
+          listing.shop_unlinked_at === null,
+      )
+      .map((listing) => listing.id),
+  );
   const fromReadOnly = new Set(readOnlyOf.map((row) => row.item_id));
   const soldElsewhere = await db
     .selectFrom('listing_import_entry as entry')
@@ -327,9 +400,13 @@ export async function questionFacts(
           ? 'sold'
           : listingId === undefined
             ? 'free'
-            : absent.has(listingId)
-              ? 'unseen'
-              : 'listed_there';
+            : held.has(listingId)
+              ? 'held'
+              : notUp.has(listingId)
+                ? 'not_up'
+                : absent.has(listingId)
+                  ? 'unseen'
+                  : 'listed_there';
         const listingCodes = [
           ...new Set(
             (item.listingTexts ?? []).flatMap((text) => {

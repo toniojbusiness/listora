@@ -2,6 +2,14 @@ import type { MarketplaceSales, RelistOption, SaleCreate } from '@listora/api-co
 import { loadDelistRuns } from '@listora/auto-delist';
 import { inTransaction, MARKETPLACES, type DbExecutor, type DbTransaction } from '@listora/db';
 import {
+  loadFulfillments,
+  packByHand,
+  PackHasPhotoError,
+  PackOrderClosedError,
+  PackOrderNotFoundError,
+  undoPack,
+} from '@listora/pack-check';
+import {
   changeSale,
   finishInboundEvent,
   recordInboundEvent,
@@ -10,6 +18,7 @@ import {
   SaleNotFoundError,
   SaleStateError,
   type SaleAction,
+  undoShipped,
 } from '@listora/sales';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -42,7 +51,7 @@ import { saleView, type RelistOptions } from './views.ts';
 const SOLD_AT_FUTURE_TOLERANCE_MS = 5 * 60_000;
 
 /** What a sale's view needs besides its rows: the listings' adapters and the photos' URLs. */
-type SaleViewContext = ListingViewContext & { urls: PublicUrls };
+export type SaleViewContext = ListingViewContext & { urls: PublicUrls };
 
 /**
  * The sales feed (`listSales`, `getSale`), the seller's sales in total and per marketplace
@@ -206,6 +215,31 @@ export function registerSaleRoutes(app: FastifyInstance, deps: ApiRouteContext):
     }
     return lifecycle(db, tenant, params.saleId, 'mark_shipped', cost?.amountCents);
   });
+  // Pack and the two undos (docs/features/today.md, "Sold items"): Listora's own record only.
+  contractRoute(app, deps, 'markSalePacked', async ({ tenant, db, params }) => {
+    await packCommand(() =>
+      inTransaction(db, (trx) =>
+        packByHand(trx, tenant.accountId, { saleId: params.saleId, userId: tenant.userId }),
+      ),
+    );
+    return { status: 200, body: await oneSaleView(db, tenant, params.saleId, views) };
+  });
+  contractRoute(app, deps, 'undoSalePacked', async ({ tenant, db, params }) => {
+    await packCommand(() =>
+      inTransaction(db, (trx) => undoPack(trx, tenant.accountId, params.saleId)),
+    );
+    return { status: 200, body: await oneSaleView(db, tenant, params.saleId, views) };
+  });
+  contractRoute(app, deps, 'undoSaleShipped', async ({ tenant, db, params }) => {
+    await saleCommand(() =>
+      undoShipped(db, {
+        accountId: tenant.accountId,
+        saleId: params.saleId,
+        userId: tenant.userId,
+      }),
+    );
+    return { status: 200, body: await oneSaleView(db, tenant, params.saleId, views) };
+  });
   contractRoute(app, deps, 'cancelSale', ({ tenant, db, params }) =>
     lifecycle(db, tenant, params.saleId, 'cancel'),
   );
@@ -251,10 +285,10 @@ export function registerSaleRoutes(app: FastifyInstance, deps: ApiRouteContext):
           [
             {
               field: `${field}.listingIds`,
-              message: 'can only name listings Listora can relist now',
+              message: 'can only name listings Listora can put back for sale now',
             },
           ],
-          "Listora can't relist that listing now.",
+          "Listora can't put that listing back for sale right now. Open the item and try from there.",
         );
       }
       await saleCommand(() =>
@@ -315,10 +349,10 @@ async function checkedLines(db: DbExecutor, tenant: Tenant, body: SaleCreate) {
           [
             {
               field: `${field}.listingId`,
-              message: "is not this item's listing on the marketplace",
+              message: "is not this item's listing on that shop",
             },
           ],
-          "That listing isn't this item's listing on the marketplace it sold on.",
+          "That listing isn't this item's listing on the shop it sold on.",
         );
       }
     }
@@ -338,6 +372,19 @@ async function checkedLines(db: DbExecutor, tenant: Tenant, body: SaleCreate) {
   return lines;
 }
 
+/** Runs a packing command, answering its refusals as the contract's errors. */
+async function packCommand(command: () => Promise<void>): Promise<void> {
+  try {
+    await command();
+  } catch (error) {
+    if (error instanceof PackOrderNotFoundError) throw notFound('Sale');
+    if (error instanceof PackOrderClosedError || error instanceof PackHasPhotoError) {
+      throw new ApiError('invalid_state_transition', error.message, { cause: error });
+    }
+    throw error;
+  }
+}
+
 /** Runs a lifecycle command, answering its refusals as the contract's errors. */
 async function saleCommand<T>(command: () => Promise<T>): Promise<T> {
   try {
@@ -351,7 +398,12 @@ async function saleCommand<T>(command: () => Promise<T>): Promise<T> {
   }
 }
 
-async function oneSaleView(db: DbExecutor, tenant: Tenant, saleId: string, views: SaleViewContext) {
+export async function oneSaleView(
+  db: DbExecutor,
+  tenant: Tenant,
+  saleId: string,
+  views: SaleViewContext,
+) {
   const sale = await findSale(db, tenant, saleId);
   if (!sale) throw notFound('Sale');
   const [view] = await saleViews(db, tenant, [sale], views);
@@ -366,11 +418,12 @@ export async function saleViews(
   views: SaleViewContext,
 ) {
   const saleIds = sales.map((sale) => sale.id);
-  const [items, fees, runs, doubleSales] = await Promise.all([
+  const [items, fees, runs, doubleSales, fulfillments] = await Promise.all([
     saleItemRows(db, tenant, saleIds),
     feeLineRows(db, tenant, saleIds),
     loadDelistRuns(db, tenant.accountId, { saleIds }),
     doubleSaleRows(db, tenant, { saleIds }),
+    loadFulfillments(db, tenant.accountId, saleIds, new Date()),
   ]);
   const allItems = [...items.values()].flat();
   const [options, covers] = await Promise.all([
@@ -392,6 +445,7 @@ export async function saleViews(
       doubleSales.filter((task) => task.sale_id === sale.id),
       options,
       thumbnails,
+      fulfillments.get(sale.id),
     ),
   );
 }

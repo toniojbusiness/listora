@@ -186,6 +186,7 @@ describe('operations', () => {
       ({ op }) => responseSchema(op, '200')?.properties?.['nextCursor'],
     );
     expect(paged.map(({ op }) => op.operationId).sort()).toEqual([
+      'listFailedPosts',
       'listHauls',
       'listItemActivity',
       'listItems',
@@ -193,6 +194,7 @@ describe('operations', () => {
       'listOperationActivity',
       'listOperationEvents',
       'listOperations',
+      'listRemovalActivity',
       'listSales',
       'listTasks',
     ]);

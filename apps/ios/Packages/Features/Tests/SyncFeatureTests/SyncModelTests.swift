@@ -94,7 +94,11 @@ struct SyncModelTests {
         let model = model()
         await model.syncNow()
         #expect(model.lines == [
-            line("listora", "Listora couldn't be reached to sync. Check your connection and try again.", .failed),
+            line(
+                "listora",
+                "Couldn't reach Listora to check your shops. Check that you are online and try again.",
+                .failed,
+            ),
         ])
         #expect(trigger.reasons.isEmpty)
         model.dismiss(model.lines[0])
@@ -107,7 +111,7 @@ struct SyncModelTests {
         let model = model()
         await model.syncNow()
         #expect(model.lines == [line(
-            "listora", "Sync now isn't on Listora's server yet. Your sales are still checked as before.", .found,
+            "listora", "Sync now isn't ready on Listora yet. Your sales are still checked as before.", .found,
         )])
         #expect(trigger.reasons.isEmpty)
         await sleeps.pass(.seconds(6))
@@ -133,7 +137,7 @@ struct SyncModelTests {
         await service.answerRequest([])
         let model = model()
         await model.syncNow()
-        #expect(model.lines == [line("listora", "Link a marketplace to sync it.", .found)])
+        #expect(model.lines == [line("listora", "Link a shop first, then check it.", .found)])
     }
 
     @Test

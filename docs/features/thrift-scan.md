@@ -65,7 +65,7 @@ Code:
 
 The call weighs what an item pays out against what it likely costs where the household sources
 ([What it costs](#what-it-costs)). At the bins that cost is about a dollar or two, so a clearly
-valuable item is a Grab even when the exact model is unsure (the captain, 2026-11-04: "a $100
+valuable item is a Grab even when the exact model is unsure (the owner, 2026-11-04: "a $100
 dress was a 'maybe' that is an instant 'grab'"). The real cost is known only at the haul's
 checkout ([hauls.md](hauls.md)).
 
@@ -208,7 +208,7 @@ the ratio when under the low end (no change).
 ## Prices after the facts
 
 The card gives a price only once it has what that judgement needs, never from the first look
-alone (the captain, 2026-11-02: "a price should be given after we have the information needed to
+alone (the owner, 2026-11-02: "a price should be given after we have the information needed to
 make that judgement ... i prioritize correctness over quickness"). The read still answers in
 about 1.4 s, and the card says at once what the item is; the prices and the verdict follow when
 what they rest on is in (`apps/api/src/scans/pricing.ts`, `research-runner.ts`, `wait.ts`):
@@ -247,7 +247,7 @@ what they rest on is in (`apps/api/src/scans/pricing.ts`, `research-runner.ts`, 
 
 ## The card
 
-Easy to follow at a glance, the way a friend who checked would say it (the captain and Tristin,
+Easy to follow at a glance, the way a friend who checked would say it (the owner and the seller,
 2026-11-02, from her ChatGPT answers at the bins: "GRAB - this is actually a solid Depop-style
 sweater ... Verdict: KEEP IT"):
 
@@ -576,13 +576,13 @@ less often than 64% is no better than grabbing everything.
   `calibrated`, so the data could not settle it. It was dropped the same day
   ([clear grabs](#results-2026-11-05-clear-grabs)).
 - The set is every one a sale, cheap mall brands at a $13.50 median; it says how well Grab picks
-  items that pay, not whether a Leave would have sold. The $100 dress of the captain's report is
+  items that pay, not whether a Leave would have sold. The $100 dress of the owner's report is
   a unit test with invented fixtures (`call.test.ts`, "grabs a clearly valuable dress on an
   unsure read").
 
 ### Results, 2026-11-05: clear grabs
 
-After the rule above went live the captain reported: "we are still saying maybe for clear
+After the rule above went live the owner reported: "we are still saying maybe for clear
 grabs". **The live scans** (read-only, both household accounts, every scan from the rule's
 deploy to 2026-11-05 20:37 UTC): 7 scans, all Maybe, none a Grab.
 
@@ -864,7 +864,7 @@ The call's other signals (`call.signals`), each with what it rests on:
 
 ### Speed
 
-The plan's targets (p50 over 30 scans on the captain's iPhone, cellular, a real store):
+The plan's targets (p50 over 30 scans on the owner's iPhone, cellular, a real store):
 identification within 2.5 s, active time 3 s a skipped item and 4 s a kept one. They are
 measured three ways:
 
@@ -949,7 +949,7 @@ most added (when no card used to stay two seconds); a repeat of the same exact m
 days, or of a brand within the week, costs nothing more.
 
 The streaming the plan names ("identity fields come first") is not needed for the target: the
-whole answer is now 1.4 s at the server. The live test on the captain's iPhone measures the rest:
+whole answer is now 1.4 s at the server. The live test on the owner's iPhone measures the rest:
 the camera's capture, the upload on cellular, and the card. The iPhone's part needs a new app
 build; the server's applies with a deploy.
 
@@ -1075,7 +1075,7 @@ summary (M4).
 
 The card gains a row per marketplace whose comparisons are on (`market_comps`, per marketplace,
 [verified-features.md](verified-features.md)): what listings like the item ask in the
-marketplace's public search, read on the seller's iPhone within seconds of the read. The captain
+marketplace's public search, read on the seller's iPhone within seconds of the read. The owner
 approved reading the public, logged-out search results from the seller's iPhone within budgets,
 stopping at any check (2026-10-31); eBay, Poshmark, Mercari, and Vinted have their own readers
 (below).
@@ -1088,7 +1088,7 @@ time, the most relevant first: `GET /presentation/api/v1/search/products/?what=<
 &country=us&currency=USD&from=in_country_search`, answering each product's brand, Depop product
 type (`attributes.product_type`), sizes, description, status, and price, and the search's
 `total_count`. **Depop shows a visitor no sold listings**: its search has no sold filter, and its
-pages ask for similar items with `hide_sold_products=true`. So, by the captain's call through
+pages ask for similar items with `hide_sold_products=true`. So, by the owner's call through
 firstmate (2026-10-31), the reader never sends a request Depop's own pages do not send, and:
 
 - **Depop's numbers are asking prices** of close matches for sale, always shown under
@@ -1203,7 +1203,7 @@ Marketplace sold prices arrive with the eBay reader ("eBay" below).
 
 eBay's row is the card's first market sold prices: what close matches sold for on eBay, and
 eBay's own sold pace. Its comparisons are behind their own gate (`market_comps` on eBay,
-[verified-features.md](verified-features.md)), hidden from sellers until the captain's live test.
+[verified-features.md](verified-features.md)), hidden from sellers until the owner's live test.
 
 ### What eBay shows a visitor
 
@@ -1285,7 +1285,7 @@ the rest go only to items the AI prices at $25 or more at the high end
   warm-up, the security check). **No recorded real page yet**: recording eBay's public search
   logged out from the Mac's Chrome (2026-10-31) met a bot check on its first page load, and it
   was not tried again. The results page's selectors (`EBAY_SEARCH_PAGE`, eBay's current `s-card`
-  layout and its earlier `s-item` one) are Listora's model of the page until the captain's live
+  layout and its earlier `s-item` one) are Listora's model of the page until the owner's live
   test reads the real one; a page that differs fails the read ("Couldn't check eBay"), never
   counts anything wrong.
 - `apps/api/src/scans/comparisons.int.test.ts`: eBay's read handed out, the call on its sold
@@ -1293,7 +1293,7 @@ the rest go only to items the AI prices at $25 or more at the high end
   pricier items.
 - iPhone: `ScanComparisonRowTests.swift` (eBay's row under its sold label).
 
-**The phone needs a new app build** for eBay's comparisons. Live test: the captain on his phone at
+**The phone needs a new app build** for eBay's comparisons. Live test: the owner on his phone at
 a store, logged out, eBay only, in Test mode (the gate stays off for sellers). It decides whether
 eBay lets a logged-out iPhone read its search at all: the Mac's recorder met eBay's bot check, and
 a check on the phone pauses eBay's comparisons for the day ("eBay prices paused today").
@@ -1306,7 +1306,7 @@ says "Not enough similar listings".
 
 Poshmark's row is what close matches sold for on Poshmark lately, and how fast they sold. Its
 comparisons are behind their own gate (`market_comps` on Poshmark,
-[verified-features.md](verified-features.md)), hidden from sellers until the captain's live test.
+[verified-features.md](verified-features.md)), hidden from sellers until the owner's live test.
 
 ### What Poshmark shows a visitor
 
@@ -1402,14 +1402,14 @@ No new column: Poshmark's read fills `market_comparison.stats` and `for_sale_tot
 
 **The phone needs a new app build** for Poshmark's comparisons: the reader is in the bundled
 phone runtime, and the app's page read (`MarketplacePage.pageData`) now takes a dotted path. Live
-test: the captain on his phone at a store, logged out, Poshmark only, in Test mode (the gate
+test: the owner on his phone at a store, logged out, Poshmark only, in Test mode (the gate
 stays off for sellers).
 
 ## Mercari (M3)
 
 Mercari's row is another of the card's market sold prices: what close matches sold for on Mercari,
 and how fast its latest sales came. Its comparisons are behind their own gate (`market_comps` on
-Mercari, [verified-features.md](verified-features.md)), hidden from sellers until the captain's
+Mercari, [verified-features.md](verified-features.md)), hidden from sellers until the owner's
 live test.
 
 ### What Mercari shows a visitor
@@ -1489,7 +1489,7 @@ the AI prices at $25 or more at the high end (`COMPARISON_LIMITS.mercari.saveFor
   recorded real page yet**: recording Mercari's public search logged out (2026-11-02, from a
   headless Chrome with a fresh profile, through `market-pace.sh mercari`) met a bot check on its
   first page load, and it was not tried again. The search page's selectors and its data are
-  Listora's model until the captain's live test reads the real one; a page that differs fails
+  Listora's model until the owner's live test reads the real one; a page that differs fails
   the read ("Couldn't check Mercari"), a page without its data reads prices without dates, and
   neither counts anything wrong.
 - `apps/api/src/scans/comparisons.int.test.ts`: Mercari's read handed out, the call on its sold
@@ -1498,7 +1498,7 @@ the AI prices at $25 or more at the high end (`COMPARISON_LIMITS.mercari.saveFor
 - iPhone: `ScanComparisonRowTests.swift` (Mercari's row under its sold label, with its pace).
 
 **The phone needs a new app build** for Mercari's comparisons (the runtime bundle and the lane's
-origins). Live test: the captain on his phone at a store, logged out, Mercari only, in Test mode
+origins). Live test: the owner on his phone at a store, logged out, Mercari only, in Test mode
 (the gate stays off for sellers). It decides whether Mercari lets a logged-out iPhone read its
 search at all (the Mac's recorder met Mercari's bot check, and a check on the phone pauses
 Mercari's comparisons for the day), and whether the search page carries its results' dates.
@@ -1515,8 +1515,8 @@ Mercari's comparisons for the day), and whether the search page carries its resu
 
 Vinted's row is like Depop's: what close matches ask in Vinted's public search, under the asking
 label, never sold prices. Its comparisons are behind their own gate (`market_comps` on Vinted,
-[verified-features.md](verified-features.md)), hidden from sellers until the captain's live test
-on the iPhone. The captain holds Vinted's written permission for these reads
+[verified-features.md](verified-features.md)), hidden from sellers until the owner's live test
+on the iPhone. The owner holds Vinted's written permission for these reads
 ([vinted.md](vinted.md)).
 
 ### What Vinted shows a visitor
@@ -1600,7 +1600,7 @@ checks, and its read-only pace (0.6 to 1.5 s before each action).
 - iPhone: `ScanComparisonRowTests.swift` (Vinted's row under the asking label, never sold).
 
 **The phone needs a new app build** for Vinted's comparisons (the runtime bundle, the lane's
-origins, and Vinted among the compared marketplaces). Live test: the captain on his phone at a
+origins, and Vinted among the compared marketplaces). Live test: the owner on his phone at a
 store, logged out, Vinted only, in Test mode (the gate stays off for sellers). It decides whether
 Vinted lets a logged-out iPhone read its search (DataDome runs on its pages; a check on the phone
 pauses Vinted's comparisons for the day).
@@ -1670,7 +1670,7 @@ store: a hint to check, where the photos always win, as an escalation checks `fi
   shot on the server); `ScanTests.swift` (Keep records the run and the read's name);
   `ThriftScanUITests.testAKeptScanIsShotWithRealPhotosThenReviewed` end to end on the local stack.
 
-**The phone needs a new app build** for M6. Live test: the captain lists a run's draft on
+**The phone needs a new app build** for M6. Live test: the owner lists a run's draft on
 `tonioreign`.
 
 **Follow-ups.** Start each draft's analysis in the background as soon as its real photos are on
@@ -1922,17 +1922,17 @@ reads every shot as the same shirt); the iPhone simulator scans with the debug f
   snapping a tag's brand to the kit's brands would help it the same way.
 - **Re-run the backtest** as sales accumulate, and on shots taken at a store (M2), before showing
   the call to sellers.
-- **M2 live test** (the captain, Test mode, a real store, 30 or more scans): the speed targets
+- **M2 live test** (the owner, Test mode, a real store, 30 or more scans): the speed targets
   above on cellular, then `thrift_scan` into `VERIFIED_APP_FEATURES` with its evidence.
-- **M3 live test** (the captain, Test mode, the captain's iPhone at a store): Depop's comparison
+- **M3 live test** (the owner, Test mode, the owner's iPhone at a store): Depop's comparison
   row within 4 s of the shutter, the budgets and the pause tuned on evidence, then
   `market_comps` on Depop into `VERIFIED_FEATURES`. The eBay and Mercari readers are built, each
   behind its own gate and live test; Poshmark's follows as its own PR and gate.
-- **M4 live test** (the captain's own trip, Test mode): check a run out at the register and
+- **M4 live test** (the owner's own trip, Test mode): check a run out at the register and
   compare the haul's shares and the summary with the receipt.
 - **Mileage** from checkout is also the trip's mileage expense, priced in Reports at the year's
   rate ([expenses.md](expenses.md)).
-- **M5 live test** (the captain, Test mode, airplane mode at a store): scans with no signal get
+- **M5 live test** (the owner, Test mode, airplane mode at a store): scans with no signal get
   the instant read, keep and end the run, then turn signal on and see the cards read late and
   the kept ones saved as drafts.
 - **Duplicates against the household's own photos.** The offline warning of unsold items rests
@@ -1949,7 +1949,7 @@ reads every shot as the same shirt); the iPhone simulator scans with the debug f
 - **No own-history basis on live scans**: none of the 46 live scans to 2026-11-04 rested on the
   household's own sales, even on the account with 68 of them. Worth checking whether the read's
   category paths match the sales' or `ownSalesMarketplaces` leaves them out.
-- **Later milestones:** upgrading a run's drafts (M6) is built; its live test is the captain
+- **Later milestones:** upgrading a run's drafts (M6) is built; its live test is the owner
   listing a run's draft on `tonioreign`.
 
 ## Data

@@ -208,11 +208,11 @@ extension FullStackUITests {
         try require(waitForAbsence(of: publish, timeout: 15), "the listing sheet did not close")
     }
 
-    /// Every marketplace's listing reads "Active (confirmed by ...)": eBay and Depop from their
+    /// Every marketplace's listing reads "For sale (confirmed by ...)": eBay and Depop from their
     /// APIs, Poshmark and Mercari once this iPhone has run them.
     func waitForActiveEverywhere() throws {
         for marketplace in Self.marketplaces {
-            let label = "Active (confirmed by \(name(marketplace)))"
+            let label = "For sale (confirmed by \(name(marketplace)))"
             try require(
                 waitForLabel(of: scrolledTo(status(marketplace)), label, timeout: 240),
                 "\(marketplace): \(statusLabel(marketplace))",
@@ -245,7 +245,15 @@ extension FullStackUITests {
     /// The marketplace's status on the item screen, scrolled into view first (rows below the
     /// fold may not be built yet).
     func statusLabel(_ marketplace: String) -> String {
-        scrolledTo(status(marketplace)).label
+        openShops()
+        return scrolledTo(status(marketplace)).label
+    }
+
+    /// A sold item's shops are folded away under one row: opened, once, to read them.
+    func openShops() {
+        let toggle = app.buttons["item.shops.toggle"].firstMatch
+        guard toggle.exists, !toggle.label.hasPrefix("Hide") else { return }
+        scrolledTo(toggle).tap()
     }
 
     func element(_ identifier: String) -> XCUIElement {

@@ -54,12 +54,44 @@ struct RemoteImageTests {
         // The server holds the photo, so the prefetch is still on the way when the views ask.
         CountingPhotoServer.hold(url)
         loader.prefetch([url])
+        try await Self.wait("the prefetch never asked for the photo") { CountingPhotoServer.requests(for: url) == 1 }
         let first = loader.download(url, priority: .userInitiated)
         let second = loader.download(url, priority: .userInitiated)
         CountingPhotoServer.release(url)
         #expect(await first.value == jpeg)
         #expect(await second.value == jpeg)
         #expect(CountingPhotoServer.requests(for: url) == 1)
+    }
+
+    @Test
+    func `a list that asks again for all of its photos pays only for the new ones`() async throws {
+        let first = try #require(URL(string: "https://photos.listora.test/\(UUID().uuidString)/thumbnail.jpg"))
+        let second = try #require(URL(string: "https://photos.listora.test/\(UUID().uuidString)/thumbnail.jpg"))
+        let jpeg = try Data(contentsOf: Self.writeJPEG(width: 400, height: 300))
+        CountingPhotoServer.serve(jpeg, at: first)
+        CountingPhotoServer.serve(jpeg, at: second)
+        let (loader, _) = Self.cachingLoader()
+
+        loader.prefetch([first])
+        try await Self.wait("the first photo was never fetched") { loader.isOnDisk(first) }
+        // The list grew by a page and asks for everything it holds.
+        loader.prefetch([first, second])
+        try await Self.wait("the new photo was never fetched") { loader.isOnDisk(second) }
+        #expect(CountingPhotoServer.requests(for: first) == 1)
+        #expect(CountingPhotoServer.requests(for: second) == 1)
+
+        // A photo already looked at is not looked at again, whatever became of it: one the
+        // server could not serve then is left to the view that shows it.
+        let late = try #require(URL(string: "https://photos.listora.test/\(UUID().uuidString)/thumbnail.jpg"))
+        loader.prefetch([late])
+        try await Self.wait("the missing photo was never asked for") { CountingPhotoServer.requests(for: late) == 1 }
+        CountingPhotoServer.serve(jpeg, at: late)
+        loader.prefetch([first, second, late])
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(CountingPhotoServer.requests(for: late) == 1)
+        #expect(CountingPhotoServer.requests(for: first) == 1)
+        #expect(await loader.image(for: RemoteImageRequest(url: late, pixelWidth: 216, pixelHeight: 216)) != nil)
+        #expect(CountingPhotoServer.requests(for: late) == 2)
     }
 
     @Test
@@ -99,6 +131,14 @@ struct RemoteImageTests {
     }
 
     /// A loader with a disk cache of its own, configured as the app's is.
+    /// Waits, up to five seconds, until `condition` holds.
+    private static func wait(_ failure: String, until condition: () -> Bool) async throws {
+        for _ in 0 ..< 250 where !condition() {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(condition(), "\(failure)")
+    }
+
     private static func cachingLoader() -> (RemoteImageLoader, URLCache) {
         let directory = FileManager.default.temporaryDirectory
             .appending(path: UUID().uuidString, directoryHint: .isDirectory)

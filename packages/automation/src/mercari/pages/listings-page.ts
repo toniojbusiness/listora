@@ -20,7 +20,7 @@ import {
 } from './common.ts';
 
 /**
- * Read on the captain's verified session (2026-10-27, its active and sold tabs): the tab is a
+ * Read on the owner's verified session (2026-10-27, its active and sold tabs): the tab is a
  * table (`[data-testid="Listings"]`) of `tr[data-testid="ListingRow"]` rows, each with its
  * listing's link (`a[data-testid="ItemLink"]`, the title as its text) and price (`ItemPrice`).
  * A sold row shows no sold time, only the day it last changed, in its "Updated" column

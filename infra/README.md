@@ -373,7 +373,7 @@ and fails fast, naming the missing or invalid key without printing its value.
 ## Deploying the personal environment
 
 The personal environment deploys with one script, `scripts/deploy-personal.sh`, which deploys
-only to the captain's account, pinned in the script as `EXPECTED_ACCOUNT` (any other account is
+only to the owner's account, pinned in the script as `EXPECTED_ACCOUNT` (any other account is
 refused; `<account>` below stands for it). While the pin is twelve zeros, which no account
 has, the account does not exist yet and every deploy is refused: write its 12 digits on that
 one line and commit ([The first deploy into a new account](#the-first-deploy-into-a-new-account)).
@@ -609,8 +609,56 @@ GitHub, so no deploy depends on a Mac's AWS sign-in or Docker. It runs for every
 that commit (`Detect changed areas`, `Backend check (Linux)`, and
 `Application image build and smoke test (Linux)`; the iPhone checks test nothing that ships with
 the server, so they never hold a deploy back), fails without deploying when one of them fails,
-deploys the commit unless `main` has moved past it (the newer commit's run deploys that), and runs one
-deploy at a time without ever cancelling one that started. Its one deploy step is
+and then deploys that commit.
+
+**Releases keep landing while merges keep coming.** The runs go one at a time, in the order of
+the pushes, and one that has started is never cancelled. A run releases its own commit also
+when `main` has moved on meanwhile; the next run releases the newer commit after it. One run
+waits behind the running one, and a newer run takes its place (GitHub shows the replaced one as
+cancelled; its commit is part of the newer one). So with merges two minutes apart and no pull
+request proof, the first is live about 17 minutes after its merge (its checks, then the
+deploy), and the newest about 7 minutes after that. Before 2026-12-17 a run gave up as soon as
+`main` moved, for the newer commit's run to deploy, and CI cancelled the checks of a commit
+`main` had moved past: while merges kept coming every run was overtaken before its checks
+ended, and seven runs in a row ended green without deploying anything. Two rules follow:
+
+- **A run is green only when it released its commit.** It fails, and says why on its summary
+  page ("Nothing released: ..."), when a server check failed for the commit, and when the
+  commit is older than the one that is live. The second can only happen to a run started again
+  long after its push: what is live is the commit of the environment's newest successful
+  deployment on GitHub, and the gate refuses a commit that is not newer than it.
+- **CI ends the server checks of every push to `main`.** Its concurrency group is the commit
+  for a push (a pull request's is still its branch, so a new push replaces its run).
+
+**When the server checks have passed for a commit.** Either in `main`'s own CI run for it, or in
+the run of the pull request merged as it, when that run tested the same files changed from the
+same commit. CI's `server` job, `Server checks (Linux)`, is the proof: it passes only when the
+three server checks passed, and then writes a notice, `tree <tree> on <commit>`, of the tree its
+run checked out and that tree's first parent. A pull request's run checks out GitHub's merge of
+the branch into `main`; the gate (the `Pick the commit` job) reads the tree and the first parent
+of the commit on `main` and asks the head of the pull request merged as that commit for that
+check, passed, with exactly that notice. So:
+
+- the match is on the files, not on a name: a squash merge gives the commit on `main` another
+  id than anything the pull request ran on, and the tree is the same only when every file is;
+- when `main` had not moved between the pull request's run and the merge, the notice is this
+  commit's, and the deploy starts within the minute instead of after `main`'s run (about 10
+  minutes);
+- when `main` had moved, the pull request tested other files or the same change on another
+  commit, the notice says so, and the gate waits for `main`'s run, as it always did;
+- a change that never passed is never released: a failed, cancelled, or unfinished check is not
+  a proof, nor is a passed one without the notice or a notice on another check, a re-run counts
+  by its newest result, and only the pull request merged as this very commit is asked;
+- nothing is released from a red `main`: a server check that has failed in `main`'s own run for
+  the commit stops the deploy first, whatever the pull request showed;
+- the migration order rule holds: the static job of every run checks its migrations against
+  the first parent of the commit it checked out, the commit in the notice, so the pull request's
+  run made the comparison `main`'s run makes, with the commit before this one. (It also checks
+  them against the base branch as it is when the job runs, which after the merge holds the
+  change itself; that comparison alone would let a re-run after the merge pass.)
+
+`infra/src/release-gate.test.ts` runs the gate's own shell against a fake GitHub for each of
+these, and CI's naming step in a real repository. Its one deploy step is
 `scripts/deploy-personal.sh --ci`: the full deploy, with the same checks, health check, smoke
 test, and rollback, using the AWS credentials of the role the job assumes through OIDC (no AWS
 keys exist in GitHub). With `--ci` the script:

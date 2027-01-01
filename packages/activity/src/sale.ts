@@ -248,7 +248,7 @@ async function saleDelists(
               status: task.status,
               result:
                 task.status === 'open'
-                  ? `Waiting for you to delist it on ${MARKETPLACE_NAMES[task.marketplace]}.`
+                  ? `Waiting for you to end the listing on ${MARKETPLACE_NAMES[task.marketplace]}.`
                   : task.status === 'done'
                     ? 'Done (you confirmed).'
                     : 'You dismissed it.',
@@ -274,18 +274,18 @@ function delistResult(
     case 'succeeded':
       return evidence === 'user_confirmation'
         ? 'Done (you confirmed).'
-        : `Delisted (confirmed by ${name}).`;
+        : `Ended (confirmed by ${name}).`;
     case 'failed':
-      return `Delist failed: ${error ?? 'it failed.'}`;
+      return `Couldn't end the listing: ${error ?? 'it did not go through.'}`;
     case 'needs_user_action':
-      return `Waiting for you to delist it on ${name}.`;
+      return `Waiting for you to end the listing on ${name}.`;
     case 'canceled':
       return 'Canceled.';
     case 'queued':
     case 'running':
     case 'retrying':
     case 'verifying':
-      return `Delisting on ${name}...`;
+      return `Ending the listing on ${name}...`;
     default:
       return assertNever(status, 'operation status');
   }

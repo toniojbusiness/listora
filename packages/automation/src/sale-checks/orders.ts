@@ -663,7 +663,7 @@ export function canceledOrderNotification(input: {
       : [
           `${name} refunded the buyer for ${what} after it shipped, so Listora recorded it as returned.`,
         ];
-  if (input.relist) parts.push('Open it to choose whether to relist it, and where.');
+  if (input.relist) parts.push('Open it to choose whether to put it back for sale, and where.');
   return {
     accountId: input.accountId,
     category: 'sale_canceled',

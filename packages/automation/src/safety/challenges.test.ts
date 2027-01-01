@@ -155,7 +155,7 @@ describe('challengeMessage', () => {
     ] as const) {
       const message = challengeMessage(kind, 'Poshmark');
       expect(message, kind).toContain('Poshmark');
-      expect(message.toLowerCase(), kind).toContain('log in to poshmark again');
+      expect(message.toLowerCase(), kind).toContain('link poshmark again');
     }
   });
 });

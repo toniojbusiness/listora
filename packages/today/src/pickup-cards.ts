@@ -80,8 +80,8 @@ function giveBackCard(fact: PickupFact, clock: PickupClock): GiveBackCard {
     title: `Give back ${items(count)} to ${clientLabel(fact)}`,
     detail:
       count === 1
-        ? `Its 90 days ${ended}. Mark it returned when you hand it back, and its listing comes down.`
-        : `Their 90 days ${ended}. Mark each one returned when you hand it back, and its listing comes down.`,
+        ? `Its 90 days ${ended}. When you hand it back, mark it returned, and Listora ends its listings.`
+        : `Their 90 days ${ended}. As you hand each one back, mark it returned, and Listora ends its listings.`,
     action: action('Open Give back list', fact),
     pickup: pickupRef(fact, clock, count),
   };
@@ -125,8 +125,8 @@ function headsUpCard(fact: PickupFact, clock: PickupClock): PickupHeadsUpCard {
   const when = clock.daysLeft === 1 ? 'tomorrow' : `in ${String(clock.daysLeft)} days`;
   const advice =
     count === 1
-      ? "1 hasn't sold. Drop its price or push it once more."
-      : `${String(count)} haven't sold. Drop the price or push them once more.`;
+      ? "1 hasn't sold. Drop its price or share it once more."
+      : `${String(count)} haven't sold. Drop their prices or share them once more.`;
   const notListed =
     unlisted === 0 ? '' : ` ${unlisted === 1 ? '1 is' : `${String(unlisted)} are`} not listed yet.`;
   return {

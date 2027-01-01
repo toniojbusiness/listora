@@ -27,7 +27,7 @@ struct ProfileButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Profile and settings")
-        .accessibilityValue(needsAttention ? "A marketplace connection needs attention" : "")
+        .accessibilityValue(needsAttention ? "A shop needs you to link it again" : "")
         .accessibilityIdentifier("settings.open")
     }
 }

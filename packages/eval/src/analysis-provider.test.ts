@@ -132,7 +132,7 @@ describe('AnalysisEvalProvider', () => {
       {
         caseId: corpusCase.id,
         message: expect.stringMatching(
-          /^invalid_output: The AI gave an unusable answer twice in a row\. Try again\. \(AI call failed \(invalid_output\): .*variants/s,
+          /^invalid_output: The AI's answer made no sense twice in a row\. Try again\. \(AI call failed \(invalid_output\): .*variants/s,
         ) as unknown,
       },
     ]);

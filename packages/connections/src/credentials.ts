@@ -178,7 +178,9 @@ export class ConnectionTokens {
           } catch (error) {
             // The new token is lost, but the refresh token still works: the next call refreshes.
             log.error({ err: error }, 'could not seal a refreshed access token');
-            return unavailable(`Listora can't use its ${name} access right now. Try again soon.`);
+            return unavailable(
+              `Listora had a problem of its own getting into ${name}. Wait a few minutes, then try again.`,
+            );
           }
           await trx
             .updateTable('marketplace_connection')
@@ -237,7 +239,9 @@ export class ConnectionTokens {
       return {
         type: 'reauth_required',
         code: row.status === 'revoked' ? 'authorization_revoked' : 'reauth_required',
-        message: row.last_error ?? `Reconnect ${name} to continue.`,
+        message:
+          row.last_error ??
+          `Listora is signed out of ${name}. Open Marketplaces and link ${name} again.`,
       };
     }
     if (row.token_ciphertext === null) return NOT_CONNECTED;
@@ -245,11 +249,13 @@ export class ConnectionTokens {
       return {
         type: 'reauth_required',
         code: 'grant_expired',
-        message: `Listora's ${name} access expired. Reconnect ${name}.`,
+        message: `Listora is signed out of ${name}. Open Marketplaces and link ${name} again.`,
       };
     }
     if (this.#deps.oauth[row.marketplace] === undefined) {
-      return unavailable(`Listora can't connect to ${name} yet.`);
+      return unavailable(
+        `Listora can't link ${name} yet. Make changes in the ${name} app for now.`,
+      );
     }
     return undefined;
   }
@@ -295,10 +301,12 @@ export class ConnectionTokens {
         "could not open a connection's tokens",
       );
       if (error.kind === 'unavailable') {
-        return unavailable(`Listora can't use its ${name} access right now. Try again soon.`);
+        return unavailable(
+          `Listora had a problem of its own getting into ${name}. Wait a few minutes, then try again.`,
+        );
       }
       // The stored tokens are unreadable for good: only connecting again gives new ones.
-      const message = `Listora can't read its saved ${name} access. Reconnect ${name}.`;
+      const message = `Listora is signed out of ${name}. Open Marketplaces and link ${name} again.`;
       await recordHealth(
         db,
         row.id,
@@ -319,7 +327,7 @@ export class ConnectionTokens {
 const NOT_CONNECTED: AccessTokenResult = {
   type: 'reauth_required',
   code: 'not_connected',
-  message: 'Connect the marketplace account to continue.',
+  message: 'This shop is not linked to Listora yet. Open Marketplaces and link it first.',
 };
 
 function unavailable(message: string): AccessTokenResult {

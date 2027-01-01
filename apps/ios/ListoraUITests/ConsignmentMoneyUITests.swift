@@ -41,13 +41,13 @@ final class ConsignmentMoneyUITests: XCTestCase {
         // The supplies log takes a purchase, and the take-home is the server's figure.
         let what = "Poly mailers \(seed.client.codeLetters)"
         try addSupply(what: what, amount: "12.00")
-        try require(app.staticTexts[what].waitForExistence(timeout: 15), "the purchase is not in the log")
+        try changeSupply(what, toAmount: "14.00")
         try shot("supplies")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let takeHome = try await stack.takeHome()
         try require(element("money.takeHome").waitForExistence(timeout: 15))
         try requireLabel(of: "money.takeHome", contains: dollars(takeHome.takeHome.amountCents))
-        try require(takeHome.supplies.amountCents >= 1200, "the server's take-home leaves the supplies out")
+        try require(takeHome.supplies.amountCents >= 1400, "the server's take-home leaves the changed supplies out")
         try require(takeHome.sellerShare.amountCents >= 4950, "the server's take-home leaves the seller's share out")
         try shot("money")
     }
@@ -224,6 +224,31 @@ final class ConsignmentMoneyUITests: XCTestCase {
         try require(save.isEnabled, "the purchase can't be saved")
         save.tap()
         try require(save.waitForNonExistence(timeout: 15), label(of: "supply.failure"))
+    }
+
+    /// Taps the purchase in the log, which opens it to change, corrects what it cost, and saves:
+    /// the log then shows the new amount.
+    private func changeSupply(_ what: String, toAmount amount: String) throws {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", what)).firstMatch
+        try require(row.waitForExistence(timeout: 15), "the purchase is not in the log")
+        // A tap while the Add sheet is still closing is dropped: tap until the purchase opens.
+        let save = app.buttons["supply.save"]
+        if !row.tap(until: save, timeout: 5) {
+            try shot("supplies - the purchase did not open")
+        }
+        try require(save.exists, "the purchase did not open to change")
+        try require(save.label == "Save changes", save.label)
+        try require(!save.isEnabled, "Save changes is on with nothing changed")
+        try require(element("supply.editNote").exists, "the sheet does not say what a change does")
+        try shot("supplies-edit")
+        let amountField = app.textFields["Amount"]
+        try require(amountField.tapForFocus(), "the amount field did not take the keyboard")
+        amountField.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 8) + amount)
+        try require(save.wait(until: NSPredicate(format: "isEnabled == true")), "Save changes stayed off")
+        save.tap()
+        try require(save.waitForNonExistence(timeout: 15), label(of: "supply.failure"))
+        let changed = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", what, amount))
+        try require(changed.firstMatch.waitForExistence(timeout: 15), "the log does not show the changed amount")
     }
 
     // MARK: Reading the screen

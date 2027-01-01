@@ -199,7 +199,7 @@ struct BackupBuilderTests {
         await #expect(throws: BackupFailure.api(.networkUnavailable)) {
             try await builder.build(.small, into: scratch.folder("out"))
         }
-        #expect(BackupFailure.api(.networkUnavailable).message == "Can't reach Listora. Check your connection.")
+        #expect(BackupFailure.api(.networkUnavailable).message == "Can't reach Listora. Check that you are online.")
         #expect(scratch.files(in: "out").isEmpty)
     }
 

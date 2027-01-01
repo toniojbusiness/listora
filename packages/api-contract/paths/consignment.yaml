@@ -237,6 +237,33 @@
         $ref: '../components/responses.yaml#/ValidationFailed'
       default:
         $ref: '../components/responses.yaml#/DefaultError'
+  patch:
+    tags: [consignment]
+    operationId: correctClientStatementPayout
+    summary: Correct a paid statement's day or note
+    description: |
+      The seller corrects the day she paid the client, or the payout's note, without undoing
+      the payout. The amount paid, the method, and the statement's lines stay as they were
+      paid. `404` for a month with no paid statement; `422` for a `paidOn` after today.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '../components/schemas/consignment.yaml#/StatementPayoutCorrection'
+    responses:
+      '200':
+        description: The statement, with its payout as corrected.
+        content:
+          application/json:
+            schema:
+              $ref: '../components/schemas/consignment.yaml#/ClientStatement'
+      '404':
+        $ref: '../components/responses.yaml#/NotFound'
+      '422':
+        $ref: '../components/responses.yaml#/ValidationFailed'
+      default:
+        $ref: '../components/responses.yaml#/DefaultError'
   delete:
     tags: [consignment]
     operationId: undoClientStatementPayout

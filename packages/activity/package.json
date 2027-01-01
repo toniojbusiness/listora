@@ -8,8 +8,10 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@listora/auto-delist": "*",
     "@listora/db": "*",
     "@listora/marketplaces": "*",
+    "@listora/operations": "*",
     "@listora/shared": "*",
     "kysely": "^0.29.7"
   },

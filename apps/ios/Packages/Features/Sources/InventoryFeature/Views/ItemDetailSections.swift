@@ -92,7 +92,7 @@ struct MoneySection: View {
                 LabeledRow(
                     "Profit at list price",
                     value: Formatting.money(cents: price.amountCents - cost.amountCents),
-                    note: "Before marketplace fees and shipping",
+                    note: "Before shop fees and shipping",
                 )
                 .accessibilityIdentifier("item.profit")
             }
@@ -113,5 +113,23 @@ extension Components.Schemas.ItemCondition {
         case .preOwnedGood: "Pre-owned, good"
         case .preOwnedFair: "Pre-owned, fair"
         }
+    }
+}
+
+/// The item's screen while it loads: its photo, its title, and two sections, in outline.
+struct ItemLoadingView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.md) {
+                SkeletonBlock(height: 240, cornerRadius: Radius.large)
+                SkeletonBlock(width: 220, height: 22)
+                SkeletonRow().cardStyle()
+                SkeletonRow().cardStyle()
+            }
+            .padding(Spacing.md)
+        }
+        .scrollDisabled(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading item")
     }
 }

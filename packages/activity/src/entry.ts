@@ -3,7 +3,7 @@
  * item, a listing, a sale, or a marketplace connection, from the record that keeps it. Its
  * words are the seller's; its ids and references are what an operator searches with.
  */
-import type { Marketplace } from '@listora/db';
+import type { JsonObject, Marketplace } from '@listora/db';
 
 /** Who did it. */
 export const ACTIVITY_SOURCES = [
@@ -42,7 +42,10 @@ export const ACTIVITY_KINDS = [
   'delist',
   /** A task for the seller (`user_task`). */
   'task',
-  /** A package Pack check packed, and its photo (`sale_pack`). */
+  /**
+   * A package Pack check packed, and its photo (`sale_pack`); and, before it, each of its items
+   * pulled from the shelf or put back (`sale_item_pull`).
+   */
   'package',
 ] as const;
 export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
@@ -51,6 +54,12 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 export interface ActivityStep {
   name: string;
   durationMs: number | null;
+  /**
+   * What the session's script saw when it gave up on the change at this step
+   * (`automation_run.steps`): the marketplace's own labels and the state of its page, for an
+   * operator. The seller's activity never carries it (apps/api/src/activity/views.ts).
+   */
+  seen?: JsonObject;
 }
 
 export interface ActivityEntry {

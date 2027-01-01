@@ -11,7 +11,12 @@
  * alerts and the support views, never to Today. What Today does say is the fact the seller can
  * act on, whatever its cause: a shop's sales were last checked more than a day ago.
  */
-import { DONE_STATES, type DelistResultState, type DelistRunView } from '@listora/auto-delist';
+import {
+  DELIST_SLA,
+  DONE_STATES,
+  type DelistResultState,
+  type DelistRunView,
+} from '@listora/auto-delist';
 import type { Marketplace } from '@listora/db';
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import type { StatusDisplay } from '@listora/operations';
@@ -211,13 +216,18 @@ export function shipUrgency(fact: Pick<ShipFact, 'shipBy' | 'soldAt'>, now: Date
 // Delist --------------------------------------------------------------------------------------
 
 /**
- * A card for a delist run that is not done everywhere, from its computed truth (never the stored
- * status); none for a completed run or one whose sale was canceled or returned.
+ * A card for a delist run that Listora could not finish by itself, from its computed truth (never
+ * the stored status): one that needs the seller, or one still under way when the seller is
+ * alerted again (`DELIST_SLA.realertAfterMs`), since the item can sell a second time meanwhile.
+ * None while Listora ends the listings as it should, and none once they are ended: a removal
+ * that works is no task of the seller's. None for a run whose sale was canceled or returned.
  */
-export function delistCard(run: DelistRunView, item: TodayItemRef): DelistCard | null {
+export function delistCard(run: DelistRunView, item: TodayItemRef, now: Date): DelistCard | null {
   if (run.status === 'completed') return null;
   if (run.saleStatus === 'canceled' || run.saleStatus === 'returned') return null;
   const needsSeller = run.status === 'attention_needed';
+  const late = now.getTime() - run.startedAt.getTime() >= DELIST_SLA.realertAfterMs;
+  if (!needsSeller && !late) return null;
   return {
     kind: 'delist',
     id: `delist:${run.id}`,
@@ -225,7 +235,7 @@ export function delistCard(run: DelistRunView, item: TodayItemRef): DelistCard |
     title: `${itemLabel(item)} sold on ${MARKETPLACE_NAMES[run.soldOn]}`,
     detail: run.display.label,
     action: {
-      label: needsSeller ? 'Finish delisting' : 'View delisting',
+      label: needsSeller ? 'Open item to finish' : 'Open item',
       destination: 'item',
       itemId: item.id,
       saleId: null,
@@ -270,7 +280,7 @@ export function soldUnrecordedCard(fact: SoldUnrecordedFact): SoldUnrecordedCard
     id: `sold_unrecorded:${fact.listingId}`,
     urgency: 'high',
     title: `Where did ${itemLabel(fact.item)} sell?`,
-    detail: `${name} shows its listing as sold, but Listora has no sale for it. Open it and tap Mark as sold to say where it sold. If it didn't sell, relist it on ${name}.`,
+    detail: `${name} shows this listing as sold, but Listora has no sale for it. Open the item and tap Mark as sold to say where it sold. If it didn't sell, put it back for sale on ${name}.`,
     action: {
       label: 'Open item',
       destination: 'item',
@@ -300,13 +310,13 @@ export function reconnectCard(fact: ConnectionFact): ReconnectCard {
     kind: 'reconnect',
     id: `reconnect:${fact.id}`,
     urgency: 'high',
-    title: `Reconnect ${name}`,
+    title: `Link ${name} again`,
     detail:
       fact.status === 'revoked'
-        ? `Listora's access to ${name} was removed. Reconnect so Listora can keep your listings there in sync.`
-        : `${name} stopped accepting Listora's access. Reconnect so Listora can keep your listings there in sync.`,
+        ? `Listora is signed out of ${name}, so it can't check your sales or update your listings there. Open Marketplaces and link ${name} again.`
+        : `${name} signed Listora out, so it can't check your sales or update your listings there. Open Marketplaces and link ${name} again.`,
     action: {
-      label: 'Reconnect',
+      label: 'Open Marketplaces',
       destination: 'marketplaces',
       itemId: null,
       saleId: null,
@@ -361,7 +371,7 @@ export function salesUncheckedCard(fact: SaleCheckFact, now: Date): SalesUncheck
     detail:
       fact.lastCheckedAt === null
         ? `Your ${name} sales aren't in Listora yet. ${next}`
-        : `A sale on ${name} since then isn't in Listora yet. ${next}`,
+        : `If something sold on ${name} since then, Listora doesn't know yet. ${next}`,
     action: {
       label: 'Open Marketplaces',
       destination: 'marketplaces',
@@ -399,8 +409,8 @@ export function reviewDraftsCard(fact: DraftsFact): ReviewDraftsCard | null {
     title: fact.count === 1 ? '1 draft to review' : `${String(fact.count)} drafts to review`,
     detail:
       fact.count === 1
-        ? "Check its details and price, and it's ready to list everywhere."
-        : "Check their details and prices, and they're ready to list everywhere.",
+        ? "Check its details and price, and it's ready to list on your shops."
+        : "Check their details and prices, and they're ready to list on your shops.",
     action: {
       label: 'Review drafts',
       destination: 'drafts',

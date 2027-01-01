@@ -364,7 +364,7 @@ describe('pickups and the 90-day clock (real Postgres)', () => {
         urgency: 'high',
         title: 'Give back 2 items to Client 1',
         detail:
-          'Their 90 days end today. Mark each one returned when you hand it back, and its listing comes down.',
+          'Their 90 days end today. As you hand each one back, mark it returned, and Listora ends its listings.',
         action: { label: 'Open Give back list', destination: 'pickups', clientId: jane.id },
         pickup: {
           pickupId: day90.id,
@@ -384,7 +384,7 @@ describe('pickups and the 90-day clock (real Postgres)', () => {
         pickup: { pickupId: day74.id, itemCount: 1 },
       });
       expect(cards[2]).toMatchObject({
-        detail: "1 hasn't sold. Drop its price or push it once more. 1 is not listed yet.",
+        detail: "1 hasn't sold. Drop its price or share it once more. 1 is not listed yet.",
         pickup: { pickupId: day75.id, daysLeft: 15, itemCount: 1 },
       });
     });
@@ -543,7 +543,7 @@ describe('pickups and the 90-day clock (real Postgres)', () => {
           outcome: 'left_up',
           statusDisplay: { tone: 'action_needed', label: 'Still up on Depop' },
           message: expect.stringMatching(
-            /^Your Depop account is read only, so Listora won't change anything on it\..* Until then, take this listing down in the Depop app\.$/,
+            /^Depop is set to Read only, so Listora changes nothing there\..* Until then, take this listing down in the Depop app\.$/,
           ) as string,
         },
       ]);
@@ -668,7 +668,7 @@ describe('pickups and the 90-day clock (real Postgres)', () => {
         kind: 'give_back',
         title: 'Give back 1 item to Client 3',
         detail:
-          'Its 90 days ended 3 days ago. Mark it returned when you hand it back, and its listing comes down.',
+          'Its 90 days ended 3 days ago. When you hand it back, mark it returned, and Listora ends its listings.',
       });
     });
   });

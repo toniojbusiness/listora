@@ -71,6 +71,11 @@
   color: var(--textSecondary);
 }
 
+/* What a removal will do is the thing to read, so it is in the page's main ink. */
+.ds-dialog-message-removal {
+  color: var(--textPrimary);
+}
+
 .ds-dialog-actions {
   display: flex;
   flex-wrap: wrap;

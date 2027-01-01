@@ -4,8 +4,10 @@ import ListoraAPI
 import SwiftUI
 
 /// The seller's items and their status on every marketplace, with search and filters, as a grid
-/// of large photos or as a list (``InventoryLayout``). The items are read from the server each
-/// time the screen appears and on pull to refresh, so a newly saved item shows up right away.
+/// of large photos or as a list (``InventoryLayout``). More items load as she scrolls, and what
+/// is loaded stays: each time the screen appears, on pull to refresh, back from the background,
+/// and when a check of her shops or an import ends, the rows on screen and the top of the list
+/// are read again in place, so a change shows and her place is kept (``InventoryListModel``).
 /// The quick filters stay under the search field, on the screen's own background, so the items
 /// scroll out of sight beneath them. `header` is the first thing in the list, under the quick
 /// filters, and scrolls away with it, so it never covers an item: the app's banners (a
@@ -20,6 +22,8 @@ public struct InventoryView<Header: View>: View {
     @State private var bulk: BulkSheet?
     @State private var posting: ClientPostingModel?
     @AppStorage(InventoryLayout.storageKey) private var layout = InventoryLayout.standard
+    /// Whether the items have scrolled up under the quick filters and the bar.
+    @State private var itemsUnderBar = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     public init(
@@ -36,12 +40,7 @@ public struct InventoryView<Header: View>: View {
     public var body: some View {
         NavigationStack(path: $path) {
             content
-                .safeAreaInset(edge: .top, spacing: 0) {
-                    if model.phase != .signedOut {
-                        QuickFilters(model: model, attention: environment.attention)
-                            .background(Palette.background)
-                    }
-                }
+                .quickFilters(model, attention: environment.attention, itemsUnderBar: itemsUnderBar && showsList)
                 .background(Palette.background)
                 .navigationTitle(model.isSelecting ? selectionTitle : "Inventory")
                 .navigationBarTitleDisplayMode(model.isSelecting ? .inline : .large)
@@ -56,7 +55,7 @@ public struct InventoryView<Header: View>: View {
                 .tabRailHidden(model.isSelecting)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if model.isSelecting {
-                        SelectionBar(chosen: model.selection.count) { kind in
+                        SelectionBar(model, in: environment) { kind in
                             bulk = BulkSheet(
                                 kind: kind,
                                 model: environment.makeBulkAction(items: model.selectedItems),
@@ -113,6 +112,7 @@ public struct InventoryView<Header: View>: View {
                     await model.load()
                     await environment.attention.refresh()
                 }
+                .readsAgain(model, after: environment.isChangingItems)
         }
     }
 
@@ -126,14 +126,8 @@ public struct InventoryView<Header: View>: View {
         .accessibilityIdentifier("inventory.layout")
     }
 
-    /// One column at accessibility sizes, so titles and statuses keep their full width; otherwise
-    /// as many columns of at least 150 points as fit (two on every iPhone).
-    private var gridColumns: [GridItem] {
-        if dynamicTypeSize.isAccessibilitySize {
-            [GridItem(.flexible())]
-        } else {
-            [GridItem(.adaptive(minimum: 150), spacing: Spacing.md, alignment: .top)]
-        }
+    private var grid: InventoryGrid {
+        InventoryGrid(isAccessibilitySize: dynamicTypeSize.isAccessibilitySize)
     }
 
     private var content: some View {
@@ -164,6 +158,13 @@ public struct InventoryView<Header: View>: View {
             }
         }
         .refreshable { await model.load() }
+        .keepsPlace(in: model)
+        // While the large title folds away the items only follow it up; then they slide under the bar.
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top > 1
+        } action: { _, under in
+            itemsUnderBar = under
+        }
         // Every loaded page's photos are fetched at once (about 50 KB each), so scrolling finds
         // them on disk instead of starting each download as its item comes into view.
         .task(id: model.items.count) {
@@ -197,7 +198,10 @@ public struct InventoryView<Header: View>: View {
             }
             switch layout {
             case .grid:
-                LazyVGrid(columns: gridColumns, alignment: .leading, spacing: Spacing.lg) {
+                LazyVGrid(columns: grid.columns, alignment: .leading, spacing: Spacing.lg) {
+                    ForEach(0 ..< model.scroll.leadingGaps, id: \.self) { _ in
+                        Color.clear.accessibilityHidden(true)
+                    }
                     ForEach(model.items, id: \.id) { item in
                         link(to: item) { InventoryGridCell(
                             item: item,
@@ -208,6 +212,10 @@ public struct InventoryView<Header: View>: View {
                     if model.isLoadingMore {
                         SkeletonPhotoTile()
                     }
+                }
+                .scrollTargetLayout()
+                .onGeometryChange(for: Int.self) { [grid] in grid.count(in: $0.size.width) } action: {
+                    model.scroll.columns = $0
                 }
             case .list:
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -222,6 +230,8 @@ public struct InventoryView<Header: View>: View {
                         SkeletonRow().cardStyle(.ruled, padding: Spacing.sm)
                     }
                 }
+                .scrollTargetLayout()
+                .onAppear { model.scroll.columns = 1 }
                 .frame(maxWidth: Layout.readableWidth)
                 .frame(maxWidth: .infinity)
             }
@@ -248,6 +258,9 @@ extension InventoryView {
                     .accessibilityIdentifier("inventory.selectDone")
             }
         } else {
+            if model.phase != .signedOut, let scanButton = environment.scanButton {
+                ToolbarItem(placement: .topBarLeading) { scanButton() }
+            }
             // Only with items to lay out, or to choose from.
             if !model.items.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -262,8 +275,9 @@ extension InventoryView {
         }
     }
 
-    /// An item's cell or row, opening the item (or, while selecting, choosing it), and loading the
-    /// next page when the last one appears. A long press starts selecting with the item.
+    /// An item's cell or row, opening the item (or, while selecting, choosing it). The list
+    /// hears when it is on screen (``InventoryListModel/rowAppeared(_:)``). A long press starts
+    /// selecting with the item.
     private func link(to item: ItemSummary, @ViewBuilder label: () -> some View) -> some View {
         Group {
             if model.isSelecting {
@@ -281,11 +295,9 @@ extension InventoryView {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("inventory.row.\(item.sku)")
-        .task {
-            if item.id == model.items.last?.id {
-                await model.loadMore()
-            }
-        }
+        .saveStickerButton(for: item, in: environment, place: layout == .grid ? .onPhoto : .inRow)
+        .onScreen(in: model, itemID: item.id)
+        .reportsPlace(in: model, itemID: item.id)
     }
 }
 
@@ -300,7 +312,7 @@ extension InventoryView {
             EmptyStateView(
                 systemImage: "person.crop.circle.badge.questionmark",
                 title: "Sign in to see your inventory",
-                message: "Your items and their status on every marketplace show up here once you sign in.",
+                message: "Your items and where each one stands on every shop show up here once you sign in.",
                 action: .init("Sign in", systemImage: "person.crop.circle", handler: environment.onSignIn),
             )
             .accessibilityIdentifier("inventory.signedOut")
@@ -322,7 +334,7 @@ extension InventoryView {
         switch layout {
         case .grid:
             ScrollView {
-                LazyVGrid(columns: gridColumns, spacing: Spacing.lg) {
+                LazyVGrid(columns: grid.columns, spacing: Spacing.lg) {
                     ForEach(0 ..< 6, id: \.self) { _ in
                         SkeletonPhotoTile()
                     }
@@ -360,24 +372,17 @@ extension InventoryView {
             EmptyStateView(
                 systemImage: "hanger",
                 title: "No items yet",
-                message: "Create an item once, and see where it's listed and what sold on every marketplace.",
+                message: "Create an item once, and see where it's listed and what sold on every shop.",
                 steps: [
                     "Take photos of the item",
                     "Check the details Listora suggests",
-                    "List it on your marketplaces",
+                    "List it on your shops",
                 ],
                 action: .init("Add item", systemImage: "camera.fill", handler: onAddItem),
             )
             .accessibilityIdentifier("inventory.empty")
         }
     }
-}
-
-/// An item in the navigation path.
-struct ItemRoute: Hashable {
-    let itemID: String
-    /// Opens List everywhere once the item has loaded (List it now, after saving it).
-    var listsEverywhere = false
 }
 
 extension InventoryView where Header == EmptyView {

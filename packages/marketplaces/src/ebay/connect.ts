@@ -112,8 +112,7 @@ export class EbayConnectClient implements MarketplaceOAuthClient {
         return {
           type: 'reauth_required',
           code: 'grant_revoked',
-          message:
-            "eBay no longer accepts Listora's access (it was revoked or expired). Reconnect eBay.",
+          message: 'eBay signed Listora out. Open Marketplaces and link eBay again.',
         };
       case 'failed':
         return { type: 'unavailable', ...answer.failure };
@@ -150,7 +149,7 @@ export class EbayConnectClient implements MarketplaceOAuthClient {
       return {
         type: 'unauthorized',
         code: 'access_token_rejected',
-        message: "eBay did not accept Listora's access token.",
+        message: "eBay didn't let Listora in. Open Marketplaces and link eBay again.",
       };
     }
     if (result.status !== 200) {
@@ -242,7 +241,8 @@ function tokenAnswer(
       type: 'failed',
       failure: {
         code: 'client_rejected',
-        message: "eBay refused Listora's app credentials. Listora has to fix this.",
+        message:
+          'eBay refused Listora itself, not your shop. Listora has to fix this, and nothing is wrong on your side.',
       },
     };
   }
@@ -253,11 +253,14 @@ function httpFailure(result: Extract<HttpResult, { type: 'response' }>): OAuthFa
   if (result.status === 429) {
     return {
       code: 'rate_limited',
-      message: 'eBay is limiting requests right now. Try again soon.',
+      message: 'eBay is busy right now. Try again in a few minutes.',
     };
   }
   if (result.status >= 500) {
-    return { code: 'marketplace_error', message: 'eBay had a problem. Try again soon.' };
+    return {
+      code: 'marketplace_error',
+      message: 'eBay had a problem. Try again in a few minutes.',
+    };
   }
   return { code: 'unexpected_response', message: 'eBay sent an unexpected answer. Try again.' };
 }
@@ -265,7 +268,7 @@ function httpFailure(result: Extract<HttpResult, { type: 'response' }>): OAuthFa
 function unreachable(result: Exclude<HttpResult, { type: 'response' }>): OAuthFailure {
   return {
     code: result.code === 'timeout' ? 'timeout' : 'unreachable',
-    message: 'Listora could not reach eBay. Try again soon.',
+    message: "Listora couldn't reach eBay. Try again in a few minutes.",
   };
 }
 

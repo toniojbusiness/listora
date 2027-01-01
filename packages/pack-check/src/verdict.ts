@@ -4,7 +4,9 @@
  * optionally the item's sticker, while packing one order (or with no order chosen, to find the
  * label's order), and the answer is one of:
  *
- * - `match`: the label is this order's: green, and Pack records it.
+ * - `match`: the label is this order's: green, and Pack records it. By the item's sticker, by
+ *   the label alone, or, for a client that says it packs pulled orders so, by the label of an
+ *   order whose items were all pulled from the shelf for it (pulls.ts).
  * - `found`: with no order chosen, the label's order (or the sticker's), to pack next.
  * - `wrong_order`: the label is another order's: a red stop.
  * - `already_packed`: the label went on a package already (a second print): when, and on which.
@@ -26,6 +28,8 @@ export interface VerdictOrder {
   description: string;
   /** The SKUs of the order's items. */
   skus: readonly string[];
+  /** Whether every item of the order was pulled from the shelf for it (pulls.ts). */
+  pulled: boolean;
 }
 
 /** A label already packed: when, and on which order's package. */
@@ -52,10 +56,16 @@ export interface ScanFacts {
   packed: PackedLabel | null;
   /** The open order the sticker's item is in, if any. */
   stickerOrder: VerdictOrder | null;
+  /**
+   * Whether the client packs an order whose items were all pulled with its label alone: only
+   * then does the pull stand in for the item's sticker (`matchedBy` `pull`). A client that
+   * doesn't say so is answered as before pulls existed.
+   */
+  usePulls: boolean;
 }
 
 export type ScanVerdict =
-  | { verdict: 'match'; order: VerdictOrder; matchedBy: 'sticker' | 'label' }
+  | { verdict: 'match'; order: VerdictOrder; matchedBy: 'sticker' | 'label' | 'pull' }
   | { verdict: 'found'; order: VerdictOrder; matchedBy: 'sticker' | 'label' }
   | { verdict: 'wrong_order'; order: VerdictOrder; expected: VerdictOrder }
   | { verdict: 'already_packed'; packed: PackedLabel; expected: VerdictOrder | null }
@@ -109,9 +119,12 @@ export function scanVerdict(facts: ScanFacts): ScanVerdict {
     };
   }
   const matchedBy = stickerSku === null ? 'label' : 'sticker';
-  return expected === null
-    ? { verdict: 'found', order: own, matchedBy }
-    : { verdict: 'match', order: own, matchedBy };
+  if (expected === null) return { verdict: 'found', order: own, matchedBy };
+  // Every item of the order is off the shelf for it already: the label is all it needs.
+  if (stickerSku === null && facts.usePulls && own.pulled) {
+    return { verdict: 'match', order: own, matchedBy: 'pull' };
+  }
+  return { verdict: 'match', order: own, matchedBy };
 }
 
 /** The contract's `StatusTone` values a verdict uses. */
@@ -134,7 +147,9 @@ export function verdictWords(verdict: ScanVerdict, now: Date): VerdictWords {
         detail:
           verdict.matchedBy === 'sticker'
             ? 'The label and the item sticker match this order. Tap Packed.'
-            : 'The label matches this order. Check the item against the photo, then tap Packed.',
+            : verdict.matchedBy === 'pull'
+              ? `The label matches this order, and you pulled ${verdict.order.skus.length === 1 ? 'its item' : `all ${String(verdict.order.skus.length)} of its items`} from the shelf for it. Tap Packed.`
+              : 'The label matches this order. Check the item against the photo, then tap Packed.',
       };
     case 'found':
       return {

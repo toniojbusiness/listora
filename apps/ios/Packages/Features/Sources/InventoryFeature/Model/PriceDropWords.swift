@@ -43,7 +43,7 @@ enum PriceDropWords {
             let when = drop.at.map { $0 <= now ? "soon" : moment($0, now: now) } ?? "soon"
             return "Drops from \(Formatting.money(drop.price)) to \(next), \(when)"
         case .atFloor: return "At its lowest price, \(Formatting.money(drop.price))"
-        case .lastFailed: return "Paused: its last price change failed. Retry it on the item."
+        case .lastFailed: return "Paused: its last price change didn't go through. Open the item and tap Retry."
         case .unavailable: return "Listora can't change this price here."
         case nil: return drop.state.value2 ?? ""
         }

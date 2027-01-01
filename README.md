@@ -181,11 +181,14 @@ do not run CI, so one commit never runs twice. Its jobs:
 | Job                                               | Runner             | When it does real work                                             |
 | ------------------------------------------------- | ------------------ | ------------------------------------------------------------------ |
 | `Detect changed areas`                            | Linux              | Always; decides whether the iOS, web, and image jobs do real work  |
+| `Backend lint (Linux)`                            | Linux              | Always                                                             |
 | `Backend static checks (Linux)`                   | Linux              | Always                                                             |
 | `Backend unit tests (Linux)`                      | Linux              | Always                                                             |
-| `Backend integration tests (Linux, shard N of 2)` | Linux, two of them | Always                                                             |
+| `Backend integration tests (Linux, shard N of 4)` | Linux, four shards | Always                                                             |
 | `Backend check (Linux)`                           | Linux              | Always; passes when every backend job passed                       |
-| `Web app (Linux)`                                 | Linux              | Every push to `main`; a pull request only when a web input changed |
+| `Server checks (Linux)`                           | Linux              | Always; passes when every server check passed, and says its files  |
+| `Web app browser tests (Linux, <browser>)`        | Linux, three jobs  | Every push to `main`; a pull request only when a web input changed |
+| `Web app (Linux)`                                 | Linux              | With the browser tests; passes when every browser's job passed     |
 | `Application image build and smoke test (Linux)`  | Linux              | Only when an image input changed; otherwise a passing no-op        |
 | `iOS lint (Linux)`                                | Linux              | Only when an iOS input changed; otherwise skipped                  |
 | `iOS / Build (macOS)`                             | macOS              | Only when an iOS input changed, after the lint passed              |
@@ -202,7 +205,9 @@ So on a pull request the iOS jobs run only when app source changed (`apps/ios/**
 hand-written part of the `ListoraAPI` Swift package), and then only the build and the unit and
 package tests. The Swift files `npm run contract:generate` writes, and the OpenAPI spec they come
 from, do not count as app source: a server change that adds a field to the contract regenerates
-them, and before this rule that alone started the whole iOS run. The three UI test shards have
+them, and before this rule that alone started the whole iOS run. Neither does the phone runtime
+`npm run phone:bundle` writes into the app (Phone runtime, below): on 2026-12-17 two server
+changes each waited 20 to 28 minutes for the macOS build and tests because they rebuilt it. The three UI test shards have
 left the pull request: `iOS nightly` (`.github/workflows/ios-nightly.yml`) runs the build, the
 unit and package tests, and the UI shards once a night on `main` and when started by hand, so
 every iOS test still runs every night and none was removed or loosened. Start it by hand on the
@@ -217,41 +222,84 @@ that the app's source no longer compiles against, is found the next night instea
 pull request (the generated Swift itself is still compiled and tested on Linux by every
 pull request, in `npm run contract:check`). When the app can ship again, undo it in `ci.yml`:
 count `packages/api-contract/**` and `packages/e2e/**` as iOS inputs again in the `changes` job,
-and pass `ui: true` where it calls `ios-tests.yml`. The pull request that added this rule shows
-each line it changed.
+take the phone runtime's exclusion out of its `ios_app` filter, and pass `ui: true` where it
+calls `ios-tests.yml`. The pull requests that added this rule show each line they changed.
 
 The backend check is `npm run check` split into jobs that run side by side, so its result takes
 about the longest of them instead of all of them in a row (about 18 minutes in one job before,
-October 2026). The static job checks the migration order (`scripts/check-migration-order.sh`:
-every migration a pull request adds sorts after the newest on its base branch, and on `main`
-after the newest before the push; [architecture.md](docs/architecture.md#6-data-model)), then
-runs `npm run check:static` (format, lint, type check, the API contract check with the Swift
-that comes with the runner image, and the infra synth). The unit job runs `npm run test:unit`.
+October 2026; about 10 with two integration shards, whose slower one held 22 minutes of test
+files, until December 2026; about 6 since). The lint job runs the first two parts of
+`npm run check:static`, the format check and the lint (eslint alone takes over two minutes),
+and the static job the rest, so the two end with the longer half instead of the sum. The static job checks the migration order (`scripts/check-migration-order.sh`:
+every migration a pull request adds sorts after the newest on its base branch, on `main`
+after the newest before the push, and in every run after the newest on the first parent of the
+commit it checked out; [architecture.md](docs/architecture.md#6-data-model)), then
+runs the type check, the API contract check with the Swift
+that comes with the runner image, and the infra synth. The unit job runs `npm run test:unit`.
 Each integration shard installs PostgreSQL 18 from the PGDG apt repository, runs
 `scripts/dev-db.sh` (with `PG_BIN_DIR=/usr/lib/postgresql/18/bin`) and
-`scripts/dev-browser.sh --with-deps` (headless Chromium and its system libraries), then its half
-of the test files, `npm run test:integration -- --shard=<n>/2`. `Backend check (Linux)` sums them
+`scripts/dev-browser.sh --with-deps` (headless Chromium and its system libraries), then its
+quarter of the test files, `npm run test:integration -- --shard=<n>/4` (vitest gives each shard
+the same number of files, in an order that depends only on their paths). `Backend check (Linux)` sums them
 up, and is the server check Deploy personal waits for. Every job installs with
 `.github/actions/npm-ci` (Node from `.nvmrc`, then `npm ci`).
 
-`Web app (Linux)` runs the web app's tests (`npm run test:web`), builds it with the bundle guard
-(`npm run web:build`), then runs its browser tests on Chromium, WebKit, and Firefox against the local stack
-(`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). The web app's lint, type
+**The server checks run once (December 2026).** The server checks are `Detect changed areas`,
+`Backend check (Linux)`, and the image job. `Server checks (Linux)` sums them up and, when all
+passed, writes a notice that says what the run tested, `tree <tree> on <commit>`: the tree of
+the commit every job checked out (its files, whatever the commit is called) and the commit that
+tree changes, its first parent. A pull request's run checks out GitHub's merge of the branch
+into `main`, so its notice holds the files `main` gets if the pull request is merged before
+`main` moves, on the commit `main` is at. When it is merged, Deploy personal asks the pull
+request for that check, passed, with the notice of the tree and parent of the new commit on
+`main`: found, the same files changed from the same commit already passed every server check,
+and the deploy starts without waiting for `main`'s run to repeat them (about 10 minutes sooner;
+of the 15 pull requests merged before this rule, 10 were merged before `main` moved). When
+`main` had moved between the pull request's run and the merge, the merged files are not the
+ones that were tested, the notice says another tree or commit, and the deploy waits for
+`main`'s run as before. (The notice was the job's name for one day: a run cancelled before it
+had a name left a check called by its unread expression, cancelled, that no later run replaced
+in the pull request's list of checks.) `main`'s own run still runs every job, and a server check that fails
+there stops the deploy, whatever the pull request showed
+([infra/README.md](infra/README.md#deploying-from-github)).
+
+The web job runs the web app's tests (`npm run test:web`), builds it with the bundle guard
+(`npm run web:build`), and runs its browser tests on Chromium, WebKit, and Firefox against the local stack
+(`npm run e2e:web`; [docs/features/web.md](docs/features/web.md)). It is one job per browser,
+`Web app browser tests (Linux, <browser>)`, side by side, each with its own local stack and
+`npm run e2e:web -- --project <browser>`; the unit tests and the guarded build run once, beside
+Chromium. `Web app (Linux)` sums them up. The same 60 browser tests take about 6 minutes on
+Chromium, 9 on WebKit, and 10 on Firefox; one after another in one job they took 22 to 26, so
+the web job took about 26 minutes and takes about 13 (December 2026). The web app's lint, type
 check, and format check are part of the static job. On a pull request it runs only when the
 change touches a web input (the `web` filter in the `changes` job): `apps/web/**`,
-`packages/api-contract/**` (the contract its pages call), `packages/e2e/**` (the local stack its
-browser tests start), `package.json`, `package-lock.json`, or `.github/workflows/ci.yml`.
-Otherwise it is skipped, so a server change does not wait about 25 minutes for the browsers.
-Every push to `main` runs it whatever changed, because a change to the API can break the pages
-that call it: `main` shows that within the half hour.
+`package.json`, `package-lock.json`, or `.github/workflows/ci.yml`.
+Otherwise it is skipped, so a server change does not wait for the browsers.
+The server the pages call is not a web input, and since December 2026 neither are the API
+contract (`packages/api-contract/**`) and the local stack the browser tests start
+(`packages/e2e/**`): the static job compiles the pages against the contract's regenerated types
+on every pull request, and a server change that breaks a page at run time is found the same way
+whichever server package it is in.
+Every push to `main` runs the web job whatever changed, because a change to the API can break the pages
+that call it: `main` shows that within the quarter hour.
 
 **Cache rule.** The repository's Actions caches share 10 GB, past which GitHub evicts the least
 recently used. So only pushes to `main` save a cache, and pull requests restore `main`'s: the npm
 downloads (keyed by the lockfile), headless Chromium (keyed by the pinned `playwright-core`
 version, not the whole lockfile), the web tests' Chromium, WebKit, and Firefox (the same key, in a family
-of its own), the API contract's SwiftPM builds, and the iOS jobs' caches below. After each push to `main`, `Prune superseded caches` deletes every `main` entry but the
+of its own), the packages apt downloads (below), the API contract's SwiftPM builds, and the iOS jobs' caches below. After each push to `main`, `Prune superseded caches` deletes every `main` entry but the
 newest of each family (the key without its last part), so the caches stay near one entry each
 (10.6 GB and evicting before, October 2026).
+
+**Downloaded apt packages.** The integration shards and the web jobs install PostgreSQL 18 and
+the browsers' system libraries with apt (20 MB and 23 MB for a shard, 222 MB for a web job),
+normally in seconds. The runner's Ubuntu mirror is sometimes a thousand times slower (about
+60 kB/s): on 2026-12-16 the web job twice spent its whole 40 minutes downloading them and never
+ran a test. `.github/actions/apt-archives` makes apt keep its downloads in a directory the
+Actions cache holds and restores the ones an earlier run downloaded, so an install fetches only
+what the mirror has changed since; apt checks every file against the mirror's index before it
+uses it. One entry a week for the shards and one for the web jobs, saved by `main`. The install
+steps also stop after 10 minutes instead of using up the job's time.
 
 The image job runs `scripts/container-smoke.sh`: it builds the application and runner images,
 checks that the runner image's browser starts, runs the schema migrations, and starts the
@@ -311,13 +359,15 @@ every test competed for the runner's three cores with the simulator, the app, an
 Pass `IOS_UI_CAPTURE=screenRecording` for a video of each test.
 
 **Phone runtime.** The bundled phone runtime
-(`apps/ios/Packages/Features/Sources/PhoneExecutionFeature/Resources/phone-runtime.js`, which
-`packages/automation/src/phone` builds; the backend check tests that code through the runtime)
-is app source like any other file in `apps/ios`: a change to it runs the build and the unit and
-package tests, which include the phone execution package tests (`PhoneExecutionFeatureTests`)
-and the app's `PhoneMarketplacePageIntegrationTests`. `PhoneExecutionUITests`, the third set of
-tests that reads the bundle, runs with the other UI tests in the nightly. (Before the installed
-app rule, a change to this file alone ran those three sets in a job of their own.)
+(`apps/ios/Packages/Features/Sources/PhoneExecutionFeature/Resources/phone-runtime.js`) lies in
+`apps/ios` but is not app source: `npm run phone:bundle` writes it from
+`packages/automation/src/phone`, and the backend check tests that code through the runtime and
+fails while the file is stale. So under the installed app rule a change to this file starts no
+macOS job on a pull request, alone or beside server code; a change to any other file of
+`apps/ios` still does. The three sets of app tests that read the bundle (the phone execution
+package tests `PhoneExecutionFeatureTests`, the app's `PhoneMarketplacePageIntegrationTests`,
+and `PhoneExecutionUITests`) run in the nightly, and with the build and unit jobs of any pull
+request that changes app source.
 
 **Tested tree rule.** A push to `main` whose tree is exactly the head of the pull request it
 merged (the pull request was up to date with `main`), and whose `iOS checks` passed on that head,
@@ -328,7 +378,7 @@ A merge of a pull request that was behind `main` gets a tree no run has tested, 
 iOS job its change needs. Pushes to `main` were about a third of all macOS minutes (October 2026).
 
 The build and unit jobs run only when the change touches app source or a file the build and the
-unit tests read: `apps/ios/**` except Markdown, `packages/api-contract/swift/**` except the
+unit tests read: `apps/ios/**` except Markdown and the phone runtime, `packages/api-contract/swift/**` except the
 generated files in `Sources/ListoraAPI/Generated/` (so the `ListoraAPI` package's manifest, pins,
 generator configuration, and tests), `packages/shared/fixtures/listing-urls.json` (the listing
 URL fixtures the iOS parser is tested against), `Makefile`, `scripts/ios-*`,
@@ -343,30 +393,59 @@ inputs changed, and one build serves every iOS test job. `iOS checks` and the im
 report a result every time, so they can be required checks; they fail, rather than passing, when
 change detection fails. When a build starts reading a new file, add it to its filter.
 
+**Queue rule (December 2026).** GitHub cancels a job that no runner took about 15 minutes after
+it was queued ("The job was not acquired by Runner of type hosted even after multiple
+attempts"), and the run fails without anything of the change having run. It happens to the macOS
+jobs when several runs want one (three times to one pull request's build on 2026-12-16, each
+seen and started again by hand, about two hours in all; the same night to the full-stack suite).
+`Retry jobs no runner took` (`.github/workflows/retry-unclaimed-jobs.yml`) runs when a run of
+`CI`, `iOS nightly`, or `Full-stack E2E` ends failed: it finds the jobs that were cancelled with
+no runner, no step, and that message, and starts them again with the jobs that wait for them. A
+job that ran and failed is not started again, a run a newer push replaced is not looked at, and
+after a run's third attempt it stops and says so. It runs from `main`'s copy of the file and
+executes nothing from the run it looks at.
+
+**A check that stays "in progress".** Seen once (2026-12-17): every job of a pull request's run
+had passed and the run itself read `completed`, `success`, but GitHub left one job's check at
+`in_progress` beside `conclusion: success`, so the pull request showed a check still running, and
+the whole run was started again (84 minutes). No workflow can close a check GitHub left open.
+Read the run instead of the job: `gh run view <run-id> --json status,conclusion`. The summary
+checks (the server checks' one, `Backend check (Linux)`, `iOS checks`) pass only when each job
+they sum up ended in success, and they read the job's result, not its check: when they have
+passed, the pull request is green whatever one job's check still shows. Do not start the run
+again: that repeats every job, the web and macOS ones included.
+
 Which jobs do real work, by change:
 
-| Change on a pull request                  | Real work                                           |
-| ----------------------------------------- | --------------------------------------------------- |
-| iOS only (`apps/ios/**`)                  | changes, backend, iOS lint, build, and unit tests   |
-| Backend only (`apps/api/src/**`)          | changes, backend                                    |
-| Backend with a change to the API contract | changes, backend, web, image (the bundled contract) |
-| Web only (`apps/web/**`)                  | changes, backend, web                               |
-| Infra (`infra/**`, `Dockerfile`)          | changes, backend, image                             |
-| Docs only                                 | changes, backend                                    |
-| Draft pull request                        | nothing until ready for review                      |
+| Change on a pull request                  | Real work                                         |
+| ----------------------------------------- | ------------------------------------------------- |
+| iOS only (`apps/ios/**`)                  | changes, backend, iOS lint, build, and unit tests |
+| Backend only (`apps/api/src/**`)          | changes, backend                                  |
+| Backend with a change to the API contract | changes, backend, image (the bundled contract)    |
+| Backend that rebuilds the phone runtime   | changes, backend                                  |
+| Web only (`apps/web/**`)                  | changes, backend, web                             |
+| Infra (`infra/**`, `Dockerfile`)          | changes, backend, image                           |
+| Docs only                                 | changes, backend                                  |
+| Draft pull request                        | nothing until ready for review                    |
 
-A backend-only pull request has its result in about 10 minutes (the longer integration shard;
-December 2026), all of it on Linux runners, which never queue. A push to `main` adds the web
-job to the same list.
+A backend-only pull request has its result in about 6 minutes (the slowest integration shard;
+about 10 with two shards, December 2026), all of it on Linux runners, which seldom queue. A push
+to `main` adds the web job to the same list.
 
 Open a pull request as a draft while you are still pushing to it, and mark it ready once it is
 done: every push to a ready pull request starts a full run, and a run cancelled by the next push
 still spent its macOS minutes (24% of all macOS minutes in October 2026).
 
-A new push cancels the run it supersedes, on a pull request and on `main` alike: the newest
-`main` commit contains every earlier merge, so its full run covers them, and the shared macOS
-runners are not spent on commits already behind. The latest `main` commit always gets a full
-result. Every job has a `timeout-minutes` limit.
+A new push to a pull request cancels the run it supersedes. A push to `main` cancels nothing:
+every merged commit gets its own server checks to the end,
+because Deploy personal releases a commit only when its own checks passed. (The web job of the
+commit before used to give way; as three jobs of about ten minutes it runs to the end too, so
+a commit of `main` never shows a web result that was only cut short.) Until December 2026
+a push to `main` cancelled the whole run of the commit before; with merges a few minutes apart
+no commit's checks ever ended, each release run gave up for the next one, and nothing reached
+the live server for half an hour while every run read green
+([infra/README.md](infra/README.md#deploying-from-github)). Every job has a `timeout-minutes`
+limit.
 
 The full-stack end-to-end suite is separate: `.github/workflows/e2e-full.yml` runs
 `make e2e-full` on a macOS runner nightly and when started by hand, never on a pull request

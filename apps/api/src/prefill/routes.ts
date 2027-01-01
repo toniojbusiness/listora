@@ -81,7 +81,7 @@ export function registerPrefillRoutes(app: FastifyInstance, deps: PrefillRouteDe
               message: body.field === 'kids_gender' ? 'must be left out' : 'is required',
             },
           ],
-          'Say which marketplace the answer is for.',
+          'Say which shop the answer is for.',
         );
       }
       if (marketplace !== null && !isPrefillMarketplace(marketplace)) {
@@ -108,7 +108,7 @@ export function registerPrefillRoutes(app: FastifyInstance, deps: PrefillRouteDe
         const field = fields.find((entry) => entry.key === body.field);
         if (field?.source !== 'you' || field.value?.value !== value) {
           throw validationFailed(
-            [{ field: 'value', message: 'is not one the marketplace offers here' }],
+            [{ field: 'value', message: 'is not one the shop offers here' }],
             'That choice isn’t offered for this item. Pick one from the list.',
           );
         }

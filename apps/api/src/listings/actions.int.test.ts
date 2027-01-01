@@ -185,7 +185,7 @@ describe('listing actions through the operation engine and the fake eBay (real P
     expect(response.status).toBe(409);
     expect(response.error).toMatchObject({
       code: 'marketplace_not_connected',
-      message: 'Connect your eBay account first, in Settings > Marketplaces.',
+      message: 'Link eBay first: open Marketplaces in Settings.',
     });
   });
 
@@ -206,19 +206,19 @@ describe('listing actions through the operation engine and the fake eBay (real P
     expect(published.status).toBe(202);
     expect(published.body.listing.statusDisplay).toEqual({
       tone: 'in_progress',
-      label: 'Publishing...',
+      label: 'Listing it...',
     });
     expect(published.body.listing.availableActions).toEqual([]);
     expect(published.body.operation).toMatchObject({ kind: 'create', status: 'queued' });
     const active = await settled(draft.id);
     expect(active).toMatchObject({
       status: 'active',
-      statusDisplay: { tone: 'success', label: 'Active (confirmed by eBay)' },
+      statusDisplay: { tone: 'success', label: 'For sale (confirmed by eBay)' },
       verification: { method: 'marketplace_api' },
       latestOperation: {
         kind: 'create',
         status: 'succeeded',
-        statusDisplay: { label: 'Published (confirmed by eBay)' },
+        statusDisplay: { label: 'Listed (confirmed by eBay)' },
       },
     });
     expect(active.externalListingId).toMatch(/^\d{12}$/);
@@ -238,9 +238,9 @@ describe('listing actions through the operation engine and the fake eBay (real P
       body: { price: { amountCents: 3900, currency: 'USD' } },
     });
     expect(repriced.status).toBe(202);
-    expect(repriced.body.listing.statusDisplay.label).toBe('Updating price...');
+    expect(repriced.body.listing.statusDisplay.label).toBe('Changing the price...');
     const priced = await settled(draft.id);
-    expect(priced.statusDisplay.label).toBe('Active (confirmed by eBay)');
+    expect(priced.statusDisplay.label).toBe('For sale (confirmed by eBay)');
     expect(priced.latestOperation?.statusDisplay.label).toBe('Price changed (confirmed by eBay)');
     expect(priced.variant?.price.amountCents).toBe(3900);
 
@@ -255,10 +255,13 @@ describe('listing actions through the operation engine and the fake eBay (real P
       body: { reason: 'not_available' },
     });
     expect(ending.status).toBe(202);
-    expect(ending.body.listing.statusDisplay.label).toBe('Delisting...');
+    expect(ending.body.listing.statusDisplay.label).toBe('Ending the listing...');
     const failed = await settled(draft.id);
     expect(failed.status).toBe('active');
-    expect(failed.statusDisplay).toMatchObject({ tone: 'failed', label: 'Delist failed - Retry' });
+    expect(failed.statusDisplay).toMatchObject({
+      tone: 'failed',
+      label: "Couldn't end the listing. Tap Retry.",
+    });
     expect(failed.latestOperation).toMatchObject({
       kind: 'end',
       status: 'failed',
@@ -276,7 +279,7 @@ describe('listing actions through the operation engine and the fake eBay (real P
     const ended = await settled(draft.id);
     expect(ended).toMatchObject({
       status: 'ended',
-      statusDisplay: { tone: 'success', label: 'Delisted (confirmed by eBay)' },
+      statusDisplay: { tone: 'success', label: 'Ended (confirmed by eBay)' },
     });
     expect(fake.listing(active.externalListingId ?? '')).toMatchObject({ status: 'Ended' });
     expect((await item(ready.id)).body.status).toBe('ready');
@@ -297,19 +300,21 @@ describe('listing actions through the operation engine and the fake eBay (real P
     // A retry of a settled operation is refused.
     const again = await api.call('retryOperation', { token, params: { operationId } });
     expect(again.status).toBe(409);
-    expect(again.error.message).toBe('Only a failed change can be retried; this one is done.');
+    expect(again.error.message).toBe(
+      "Only a change that didn't go through can be tried again. This one is done.",
+    );
     // So is Try now, which only moves a waiting attempt to now (engine.int.test.ts).
     const tried = await api.call('tryOperationNow', { token, params: { operationId } });
     expect(tried.status).toBe(409);
     expect(tried.error.message).toBe(
-      'Only a change waiting to try again can be tried now; this one is done.',
+      'Only a change that is waiting to try again can be tried now. This one is done.',
     );
 
     // Relist: a new eBay listing id, active again.
     const relisting = await api.call('relistListing', { token, params: { listingId: draft.id } });
     expect(relisting.status).toBe(202);
     const relisted = await settled(draft.id);
-    expect(relisted.statusDisplay.label).toBe('Active (confirmed by eBay)');
+    expect(relisted.statusDisplay.label).toBe('For sale (confirmed by eBay)');
     expect(relisted.externalListingId).not.toBe(active.externalListingId);
 
     // Every operation of the item, newest first.
@@ -320,7 +325,7 @@ describe('listing actions through the operation engine and the fake eBay (real P
       'price',
       'create',
     ]);
-    expect(operations.body.data[1]?.statusDisplay.label).toBe('Delisted (confirmed by eBay)');
+    expect(operations.body.data[1]?.statusDisplay.label).toBe('Ended (confirmed by eBay)');
   });
 
   it('relists a listing the marketplace removed as a new listing', async () => {
@@ -345,10 +350,10 @@ describe('listing actions through the operation engine and the fake eBay (real P
     const relisting = await api.call('relistListing', { token, params: { listingId: draft.id } });
 
     expect(relisting.status).toBe(202);
-    expect(relisting.body.listing.statusDisplay.label).toBe('Relisting (new listing)...');
+    expect(relisting.body.listing.statusDisplay.label).toBe('Posting it again as a new listing...');
     expect(relisting.body.listing.latestOperation?.kind).toBe('relist');
     const relisted = await settled(draft.id);
-    expect(relisted.statusDisplay.label).toBe('Active (confirmed by eBay)');
+    expect(relisted.statusDisplay.label).toBe('For sale (confirmed by eBay)');
     expect(relisted.externalListingId).not.toBe(active.externalListingId);
   });
 
@@ -420,7 +425,7 @@ describe('listing actions through the operation engine and the fake eBay (real P
 
     // No Retry of content that can only fail again; publishing again is offered instead.
     const refused = await api.call('getListing', { token, params: { listingId: draft.id } });
-    expect(refused.body.statusDisplay).toMatchObject({ tone: 'failed', label: 'Publish failed' });
+    expect(refused.body.statusDisplay).toMatchObject({ tone: 'failed', label: "Couldn't list it" });
     expect(refused.body.latestOperation?.error?.retryable).toBe(false);
     expect(refused.body.availableActions.map((available) => available.action)).toEqual(['publish']);
 
@@ -434,7 +439,7 @@ describe('listing actions through the operation engine and the fake eBay (real P
     const again = await api.call('publishListing', { token, params: { listingId: draft.id } });
     expect(again.status).toBe(202);
     const live = await settled(draft.id);
-    expect(live.statusDisplay.label).toBe('Active (confirmed by eBay)');
+    expect(live.statusDisplay.label).toBe('For sale (confirmed by eBay)');
     expect(live.variant?.title).toBe('Fixed title');
   });
 

@@ -23,6 +23,7 @@ import {
 } from '@listora/operations';
 import { assertNever } from '@listora/shared';
 
+import { failureSentence } from '../failed-posts/words.ts';
 import { listingRefreshView } from '../listing-refresh/views.ts';
 import { operationView } from '../operations/views.ts';
 import type { Tenant } from '../tenancy.ts';
@@ -119,7 +120,14 @@ export function listingStatusDisplay(
         kind: operation.kind,
         status: operation.status,
         attempts: operation.attempts,
-        errorMessage: operation.error_message,
+        // With where to check a field the failure names, when the item's own screen changes it.
+        errorMessage: failureSentence({
+          marketplace: row.marketplace,
+          kind: operation.kind,
+          status: operation.status,
+          errorCode: operation.error_code,
+          errorMessage: operation.error_message,
+        }),
         errorCode: operation.error_code,
         successEvidence: operation.success_evidence,
         phoneWait: phoneWait ?? null,
@@ -135,19 +143,19 @@ export function listingStatusDisplay(
     case 'draft':
       return { tone: 'neutral', label: 'Draft' };
     case 'queued':
-      return { tone: 'in_progress', label: 'Queued' };
+      return { tone: 'in_progress', label: 'Waiting to be listed' };
     case 'publishing':
-      return { tone: 'in_progress', label: 'Publishing...' };
+      return { tone: 'in_progress', label: 'Listing it...' };
     case 'active':
       if (verification?.method === 'marketplace_api') {
-        return { tone: 'success', label: `Active (confirmed by ${name})` };
+        return { tone: 'success', label: `For sale (confirmed by ${name})` };
       }
       if (verification?.method === 'user_confirmation') {
-        return { tone: 'success', label: 'Active (you confirmed)' };
+        return { tone: 'success', label: 'For sale (you confirmed)' };
       }
       return checking;
     case 'ending':
-      return { tone: 'in_progress', label: 'Ending...' };
+      return { tone: 'in_progress', label: 'Ending the listing...' };
     case 'ended':
       // The user's confirmation that a listing was live says nothing about it having ended.
       return verification?.method === 'marketplace_api'
@@ -161,11 +169,11 @@ export function listingStatusDisplay(
         label: row.marked_sold_at === null ? `Sold on ${name}` : `Marked as sold on ${name}`,
       };
     case 'error':
-      return { tone: 'failed', label: 'Failed - Retry' };
+      return { tone: 'failed', label: "Didn't go through. Tap Retry." };
     case 'unknown':
       return checking;
     case 'needs_user_action':
-      return { tone: 'action_needed', label: `Action needed on ${name}` };
+      return { tone: 'action_needed', label: `Your turn on ${name}` };
     default:
       return assertNever(row.status);
   }

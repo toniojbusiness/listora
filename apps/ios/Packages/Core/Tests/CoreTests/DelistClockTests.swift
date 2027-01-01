@@ -10,7 +10,7 @@ struct DelistClockTests {
         let text = DelistClock.text(
             startedAt: sold, completedAt: nil, done: 1, total: 3, now: sold.addingTimeInterval(23.7),
         )
-        #expect(text == "Sold 23 s ago · 1 of 3 delisted")
+        #expect(text == "Sold 23 s ago · 1 of 3 other listings ended")
     }
 
     @Test
@@ -19,13 +19,13 @@ struct DelistClockTests {
             startedAt: sold, completedAt: sold.addingTimeInterval(41.2), done: 3, total: 3,
             now: sold.addingTimeInterval(500),
         )
-        #expect(text == "Delisted everywhere in 41 s")
+        #expect(text == "Ended on all your other shops in 41 s")
         // A completion time with a listing still open (a stale read) is not "everywhere".
         #expect(
             DelistClock.text(
                 startedAt: sold, completedAt: sold.addingTimeInterval(41), done: 2, total: 3,
                 now: sold.addingTimeInterval(65),
-            ) == "Sold 1 min 5 s ago · 2 of 3 delisted",
+            ) == "Sold 1 min 5 s ago · 2 of 3 other listings ended",
         )
     }
 

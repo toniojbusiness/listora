@@ -87,7 +87,7 @@ history, reads up to 25 closet pages. The closet doesn't say whether a sale ship
 **Source.** Poshmark's listing form holds Poshmark's whole catalog in its page state
 (`$_listing_editor.catalogMeta`, with `catalogDisplayGroupingData` for its display groups, and
 the conditions in `featureSettings.featureSettingsV3.web_resell_v2_guest.conditions`). Listora
-keeps it as versioned data, `data/catalog.json`, read on the captain's session on 2026-10-27
+keeps it as versioned data, `data/catalog.json`, read on the owner's session on 2026-10-27
 (Poshmark's catalog says it last changed on 2026-10-12): 6 departments (Women, Men, Kids, Home,
 Pets, Electronics), 114 categories, 633 subcategories, and every category's size sets with their
 US sizes (46 distinct sets). Names are the ones the form shows.
@@ -105,7 +105,7 @@ node packages/automation/src/poshmark/data/refresh.ts --from dump.json
 Then run `npx vitest run packages/automation/src/poshmark`: `mapping.test.ts` fails when the
 canonical map names a place the new catalog no longer has, or the counts changed.
 
-**The form.** Every category has the same form (read on the captain's session, 2026-10-27, for
+**The form.** Every category has the same form (read on the owner's session, 2026-10-27, for
 every category of every department): photos, title, description, the category (department,
 category, optional subcategory with a "None"), the size, the condition, the brand, up to two
 colors, style tags, the original and listing prices (the Listing Price dialog with Automate
@@ -196,7 +196,7 @@ Listora's own test listings:
   id shows the SKU the listing was listed with, which names it as surely as a lookup by SKU
   does, without loading the listing form to find the seller or a closet page: the create returns
   the id, and the operation's read-back reads the listing by it. The closet can lag minutes
-  behind a new listing (3 to 20 minutes on the captain's closet, 2026-10-27), so finding it by
+  behind a new listing (3 to 20 minutes on the owner's closet, 2026-10-27), so finding it by
   its SKU there (the closet searched by title, each candidate's edit form, whose data holds the
   SKU at `$_listing_editor.post.seller_private_info.sku`) is only the fallback when the form
   named no id or its edit form showed another SKU. The edit form's SKU check on a listing just
@@ -211,11 +211,11 @@ Listora's own test listings:
   change (2026-10-27). Listora lists underwear on Poshmark only new with tags, and refuses it
   otherwise before anything is sent.
 - **Relist** (phone): a listing Poshmark removed is listed again as a new listing.
-- **Change price, End, and Relist back to For Sale** (Mac, the captain's signed-in browser,
+- **Change price, End, and Relist back to For Sale** (Mac, the owner's signed-in browser,
   2026-10-27): Update opens the same share step a new listing's Next does, and its List This
   Item saves the change.
 - **Poshmark's review after a change** (Mac, 2026-10-27): after a change Poshmark reviews the
-  listing (`status: "for_review"` in its record), and on the captain's account the review lasted
+  listing (`status: "for_review"` in its record), and on the owner's account the review lasted
   over 40 minutes after a price change. Its page still embeds the listing with the change for
   its seller, but a buyer gets the 404 page (`PostRemovedError`, `post_info.status`
   `for_review`). So a listing under review can still be ended, repriced, revised, and relisted,
@@ -231,13 +231,13 @@ Listora's own test listings:
   the listing asked for.
 - **Deleting** a listing (by hand, for Listora's test listings): its page's Not For Sale dialog
   has "Delete Listing?" and then Delete, after which the page answers 404 with `archived`.
-- **A women's dress, the whole cycle** (Mac, the captain's session, 2026-10-27, normal pacing):
+- **A women's dress, the whole cycle** (Mac, the owner's session, 2026-10-27, normal pacing):
   a Free People maxi dress (size `M`, Like New, Orange and Cream) listed as
   `Women > Dresses > Maxi` in 88 seconds and confirmed in 5; Change price 31 + 5, End 36 + 5,
   Relist 32 + 4 (the same listing, back For Sale), and End again 29 + 5. Its page showed the
   category, size, condition, colors, and brand Listora sent. Deleted after (the edit page's Delete
   Listing, then Yes): the page answers 404 and the read reads it as gone for good.
-- **Women's jeans, shorts, and a skirt, the whole cycle** (Mac, the captain's session in a
+- **Women's jeans, shorts, and a skirt, the whole cycle** (Mac, the owner's session in a
   background tab, 2026-10-27, one session at a time, paced machine-wide): Abercrombie straight
   jeans (`27/4S`, filed as `Women > Jeans > Straight Leg`, size `27`), Abercrombie shorts (`0`,
   `Women > Shorts`, size `0`), and a Wrangler denim maxi skirt (`S`, `Women > Skirts > Maxi`,
@@ -247,7 +247,7 @@ Listora's own test listings:
   after its title field (the price step now waits up to 15 s for it, as the fake's edit page
   does), and Update's own page load cut short the read that followed it (the phone runtime
   now reads again on the new page; [phone-execution.md](phone-execution.md)).
-- **End, relist, and price from the edit form alone** (Mac, the captain's session, 2026-10-27,
+- **End, relist, and price from the edit form alone** (Mac, the owner's session, 2026-10-27,
   the same listing, main's scripts and then these, one after the other; the Mac was under heavy
   load from other work, so the steps they share varied by up to twice their time): Change price
   38.7 s then 29.0 s, End 37.5 s then 27.9 s (and 52.0 s once while the load peaked), Relist

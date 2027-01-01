@@ -208,12 +208,19 @@ struct E2EStack {
         return try JSONDecoder().decode([DepopOfferAnswer].self, from: data)
     }
 
+    /// The word the seller types before a removal, and the header a request carries it in
+    /// (`Listora-Confirm: remove`): the API ends a listing or unlinks a shop only with it, so a
+    /// test that asks the API itself sends it, as the app does after its question.
+    static let typedRemovalHeader = "Listora-Confirm"
+    static let typedRemoval = "remove"
+
     /// Unlinks the marketplace through the API (`disconnectConnection`), so a test starts with
     /// nothing linked there and no work waiting for a phone; nothing to unlink is fine.
     func unlink(_ marketplace: String) async throws {
         var request = URLRequest(url: apiURL.appending(path: "v1/connections/\(marketplace)"))
         request.httpMethod = "DELETE"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue(Self.typedRemoval, forHTTPHeaderField: Self.typedRemovalHeader)
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         XCTAssertTrue([200, 404].contains(status), String(bytes: data, encoding: .utf8) ?? "")
@@ -228,13 +235,15 @@ struct E2EStack {
         return try JSONDecoder().decode(SavedListing.self, from: data)
     }
 
-    /// Ends the listing through the API (`endListing`), as the item screen's End listing does.
+    /// Ends the listing through the API (`endListing`), as the item screen's End listing does once
+    /// the word is typed.
     func endListing(id: String) async throws {
         var request = URLRequest(url: apiURL.appending(path: "v1/listings/\(id)/end"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue(UUID().uuidString, forHTTPHeaderField: "Idempotency-Key")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(Self.typedRemoval, forHTTPHeaderField: Self.typedRemovalHeader)
         request.httpBody = try JSONSerialization.data(withJSONObject: ["reason": "not_available"])
         let (data, response) = try await URLSession.shared.data(for: request)
         XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 202, String(bytes: data, encoding: .utf8) ?? "")

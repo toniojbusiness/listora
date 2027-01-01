@@ -21,6 +21,7 @@ import {
 import { sampleListingContent } from '@listora/marketplaces/testing';
 import { createLogger } from '@listora/shared';
 
+import { CORRECTED_FEES_DESCRIPTION, correctSale } from '../correct.ts';
 import { checkSaleFees, SALE_FEES_TASK } from '../fees.ts';
 import { recordInboundEvent } from '../inbound.ts';
 import { pollEbayConnectionOrders, scheduleEbayOrderPolls } from './poll.ts';
@@ -392,6 +393,45 @@ describe('eBay order sync', () => {
     expect(sources.map((line) => line.source)).toEqual(['estimated', 'estimated']);
   });
 
+  it('leaves fees the seller corrected as she set them, whatever eBay reports later', async () => {
+    const { ebayId } = await listedItem();
+    const order = fake.sell(ebayId);
+    await pollEbayConnectionOrders(deps(), { connectionId }, signal());
+    const [sale] = await sales(order.orderId);
+    if (sale === undefined) throw new Error('no sale');
+    const corrected = await correctSale(db, {
+      accountId,
+      saleId: sale.id,
+      userId: null,
+      feesCents: 500,
+    });
+    expect(corrected.changes).toEqual([{ figure: 'fees', itemId: null, was: 652, is: 500 }]);
+    const lines = () =>
+      db
+        .selectFrom('fee_line')
+        .select(['amount_cents', 'source', 'description'])
+        .where('sale_id', '=', sale.id)
+        .execute();
+    const hers = [{ amount_cents: 500, source: 'actual', description: CORRECTED_FEES_DESCRIPTION }];
+    expect(await lines()).toEqual(hers);
+
+    // eBay has the order's fees ready: the check stops without asking, and hers stay.
+    expect(
+      await checkSaleFees(
+        { db, adapters, logger },
+        { accountId, saleId: sale.id, check: '1' },
+        signal(),
+      ),
+    ).toEqual({ type: 'kept_corrected' });
+    expect(await lines()).toEqual(hers);
+    const row = await db
+      .selectFrom('sale')
+      .select('corrected_figures')
+      .where('id', '=', sale.id)
+      .executeTakeFirstOrThrow();
+    expect(row.corrected_figures).toEqual(['fees']);
+  });
+
   it('ignores an order with no Listora listing, and fails one it cannot read for reconnect', async () => {
     const { ebayId } = await listedItem();
     await db.deleteFrom('marketplace_listing').where('external_listing_id', '=', ebayId).execute();
@@ -416,7 +456,9 @@ describe('eBay order sync', () => {
     }
     expect(await event(stored.id)).toMatchObject({
       result: 'failed',
-      error_message: expect.stringContaining('Reconnect eBay') as string,
+      error_message: expect.stringContaining(
+        "eBay signed Listora out, so Listora couldn't read this order. Open Marketplaces and link eBay again. Listora records the sale once you do.",
+      ) as string,
     });
   });
 

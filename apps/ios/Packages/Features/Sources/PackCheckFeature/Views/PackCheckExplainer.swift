@@ -19,16 +19,17 @@ struct PackCheckExplainer: View {
                 "printer",
                 "The label and its stickers, together",
                 "When it sells, Pack orders shows the order. Print label and stickers prints the "
-                    + "marketplace's shipping label with that order's stickers in one go, so they always "
-                    + "match. Where Listora can't get a marketplace's label, Open label takes you to the "
+                    + "shop's shipping label with that order's stickers in one go, so they always "
+                    + "match. Where Listora can't get a shop's label, Open label takes you to the "
                     + "order there to print it.",
             )
             step(
                 3,
                 "barcode.viewfinder",
-                "Scan both when you pack",
-                "Scan the label's barcode, then the item's sticker. Green means it's this order's "
-                    + "package. A red stop means the label is another order's, or one you already used.",
+                "Scan when you want to check",
+                "You can pack any order with one tap, without scanning. When you aren't sure, scan the "
+                    + "label's barcode, then the item's sticker. Green means it's this order's package. A "
+                    + "red stop means the label is another order's, or one you already used.",
             )
             step(
                 4,
@@ -37,7 +38,7 @@ struct PackCheckExplainer: View {
                 "Listora remembers which label went on which package, and asks before it prints a "
                     + "label again, so a printer that prints twice never ships one buyer two packages.",
             )
-            Text("Pack check only reads your marketplaces. It never changes a listing or an order.")
+            Text("Pack check only reads your shops. It never changes a listing or an order.")
                 .font(Typography.footnote)
                 .foregroundStyle(Palette.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

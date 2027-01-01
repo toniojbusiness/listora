@@ -1,6 +1,6 @@
 /**
  * Offers (docs/features/offers.md) from marketplace data Listora has only seen empty: the
- * captain's Poshmark, Mercari, and Depop accounts had no offer when their pages were read
+ * owner's Poshmark, Mercari, and Depop accounts had no offer when their pages were read
  * (2026-10-27). So an offer's record is read by field names that say what a value is
  * (`offer_id`, the buyer's `username`, `expires_at`), and nothing else: a value is never taken
  * by its position or its look. A record that names no offer id or no amount is a shape Listora

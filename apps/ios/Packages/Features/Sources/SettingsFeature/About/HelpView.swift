@@ -11,22 +11,22 @@ struct HelpView: View {
     static let topics: [(question: String, answer: String)] = [
         (
             "How do I list an item?",
-            "Tap Add, take the guided photos, and check what Listora read. Then choose the marketplaces "
+            "Tap Add, take the guided photos, and check what Listora read. Then choose the shops "
                 + "and list it everywhere at once.",
         ),
         (
             "What happens when something sells?",
-            "Listora records the sale and takes the item down on your other marketplaces. Today shows "
-                + "what to ship and any delist that still needs you.",
+            "Listora records the sale and ends the item's listings on your other shops. Today shows "
+                + "what to ship and any listing that still needs ending.",
         ),
         (
-            "A marketplace says to sign in again",
-            "Open Linked marketplaces and tap Relink next to it. You sign in on the marketplace's own "
+            "A shop says to sign in again",
+            "Open Linked shops and tap Relink next to it. You sign in on the shop's own "
                 + "page; Listora never sees your password.",
         ),
         (
             "A change didn't go through",
-            "Listora shows a change as done only once the marketplace confirms it. Anything that failed "
+            "Listora shows a change as done only once the shop confirms it. Anything that didn't go through "
                 + "says why and has Retry.",
         ),
     ]

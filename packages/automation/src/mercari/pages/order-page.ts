@@ -2,7 +2,7 @@
  * A sale's order page (`/transaction/order_status/<item id>/`, the sold tab's "View order"), for
  * Pack check's label reads (docs/features/pack-check.md, "Reading labels").
  *
- * Read on the captain's account (2026-10-27, its one sale, delivered and complete): the page is
+ * Read on the owner's account (2026-10-27, its one sale, delivered and complete): the page is
  * drawn after load; its order summary (`OrderSummary`) names the item, and its buyer block
  * (`UserInfoAndChat`) the buyer, by the name they gave Mercari (`UserNameLink`). The shipping
  * block shows the carrier and class (`CarrierBlock`) and a "View tracking" link to the help

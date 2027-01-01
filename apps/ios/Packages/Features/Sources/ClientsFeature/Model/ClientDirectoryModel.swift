@@ -62,6 +62,17 @@ public final class ClientDirectoryModel {
         clients.first { $0.id == id }
     }
 
+    /// What a scope's items read as. A client's are two numbers, for sale and sold, in the
+    /// server's words ("8 for sale, 4 sold"), since "12 items" said nothing of what was left to
+    /// sell; every other scope's are counted ("12 items").
+    public func itemsText(in scope: ClientScope) -> String {
+        if case let .client(reference) = scope, let note = client(id: reference.id)?.itemsNote {
+            return note
+        }
+        let count = itemCount(in: scope)
+        return count == 1 ? "1 item" : "\(count) items"
+    }
+
     /// Every item the scope holds, as the directory counts them.
     public func itemCount(in scope: ClientScope) -> Int {
         switch scope {

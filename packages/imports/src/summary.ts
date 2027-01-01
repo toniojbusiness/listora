@@ -2,7 +2,7 @@
  * What the app says about an import (docs/features/imports.md), in the seller's words, from its
  * counts: where it is ("Reading your Depop listings on your iPhone... 48 so far", "Importing 12
  * of 42") and what it did, each kind by its count, so nothing arrives unseen: "From Depop: 12 new
- * items, 4 joined to items you have, 3 need your answer, 180 already in Listora".
+ * items, 4 matched to items you already have, 3 need your answer, 180 already in Listora".
  */
 import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 
@@ -20,13 +20,13 @@ export function importWords(row: ListingImportRow): ImportWords {
   const settled = row.imported + row.merged + row.already_listed + row.needs_you + row.failed;
   switch (row.status) {
     case 'reading': {
-      const where = row.host === 'phone' ? 'on your iPhone' : 'in the cloud';
+      const where = row.host === 'phone' ? ' in the Listora app' : '';
       const sofar = row.listings_read === 0 ? '' : `... ${String(row.listings_read)} so far`;
-      return { progress: `Reading your ${name} listings ${where}${sofar}`, summary: null };
+      return { progress: `Reading your ${name} listings${where}${sofar}`, summary: null };
     }
     case 'importing':
       return {
-        progress: `Importing ${String(Math.min(settled, row.listings_read))} of ${String(row.listings_read)}`,
+        progress: `Importing ${String(Math.min(settled, row.listings_read))} of ${String(row.listings_read)} listings`,
         summary: summary(row, name),
       };
     case 'finished':
@@ -57,7 +57,7 @@ export function importFindings(
   if (row.imported > 0) {
     parts.push(`${String(row.imported)} new item${row.imported === 1 ? '' : 's'}`);
   }
-  if (row.merged > 0) parts.push(`${String(row.merged)} joined to items you have`);
+  if (row.merged > 0) parts.push(`${String(row.merged)} matched to items you already have`);
   if (row.needs_you > 0) {
     parts.push(`${String(row.needs_you)} need${row.needs_you === 1 ? 's' : ''} your answer`);
   }

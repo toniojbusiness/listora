@@ -14,8 +14,10 @@ struct StatementView: View {
     let onChanged: @MainActor () -> Void
     @State private var model: StatementModel
     @State private var paying = false
-    @State private var confirmingUndo = false
+    @State private var undoing: RemovalConfirmation?
     @State private var typingPayout: PayoutTarget?
+    /// The paid statement's payout, open to correct its day or note.
+    @State private var editingPayout: EditedPayout?
     @State private var notice: String?
 
     init(
@@ -80,6 +82,9 @@ struct StatementView: View {
                 }
             }
         }
+        .sheet(item: $editingPayout) { edited in
+            PayoutEditSheet(model: model, payout: edited.payout, onSaved: onChanged)
+        }
         .sheet(item: $typingPayout) { target in
             SitePayoutSheet(marketplaceName: target.marketplaceName, current: nil) { cents in
                 let refusal = await model.setPayout(saleID: target.saleID, cents: cents)
@@ -118,7 +123,7 @@ struct StatementView: View {
                 "Couldn't refresh",
                 message: message,
                 tone: .failed,
-                action: .init("Retry") { Task { await model.load() } },
+                action: .init("Try again") { Task { await model.load() } },
             )
         }
         if let message = statement.payBlockerMessage {
@@ -208,30 +213,33 @@ struct StatementView: View {
                         .foregroundStyle(Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                Button("Undo payout") { confirmingUndo = true }
+                // The day and the note can be corrected; never from a saved copy.
+                Button("Edit day or note") { editingPayout = EditedPayout(payout: payout) }
+                    .buttonStyle(.listora(.secondary, size: .compact))
+                    .disabled(model.isSaving || model.savedCopy != nil)
+                    .accessibilityIdentifier("statement.payout.edit")
+                Button("Undo payout") { undoing = MoneyRemovals.undoPayout }
                     .buttonStyle(.listora(.destructiveText, size: .compact))
                     .disabled(model.isSaving)
                     .accessibilityIdentifier("statement.undo")
-                    .confirmationDialog(
-                        "Undo this payout?",
-                        isPresented: $confirmingUndo,
-                        titleVisibility: .visible,
-                    ) {
-                        Button("Undo payout", role: .destructive) {
-                            Task {
-                                notice = await model.undoPayout()
-                                onChanged()
-                            }
+                    .removalConfirmation($undoing) { _ in
+                        Task {
+                            notice = await model.undoPayout()
+                            onChanged()
                         }
-                        .accessibilityIdentifier("statement.undo.confirm")
-                        Button("Keep it", role: .cancel) {}
-                    } message: {
-                        Text("The statement is open again and follows the sales as they are now. "
-                            + "Use this for a payout marked by mistake.")
                     }
             }
             .cardStyle()
         }
+    }
+}
+
+/// A payout open in the edit sheet.
+private struct EditedPayout: Identifiable {
+    let payout: StatementPayout
+
+    var id: String {
+        payout.paidOn
     }
 }
 

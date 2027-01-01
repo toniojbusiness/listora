@@ -71,7 +71,7 @@ struct OfflinePickupsTests {
 
         await model.returnItem(item)
 
-        #expect(model.returns.failureMessage == "Can't reach Listora. Check your connection.")
+        #expect(model.returns.failureMessage == "Can't reach Listora. Check that you are online.")
         // The list is still there, now from the saved copy.
         #expect(model.giveBack.map(\.code) == ["JR001"])
         #expect(model.savedCopy != nil)
@@ -86,6 +86,6 @@ struct OfflinePickupsTests {
         await model.load()
 
         #expect(model.savedCopy == nil)
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 }

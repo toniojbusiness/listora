@@ -218,7 +218,7 @@ public struct SettingsView: View {
                     NavigationLink(value: SettingsDestination.notifications) {
                         ListRow(
                             "Notifications",
-                            subtitle: "The morning summary, and asking before delisting",
+                            subtitle: "The morning summary, and asking before ending listings",
                             systemImage: "bell",
                         )
                     }
@@ -228,7 +228,7 @@ public struct SettingsView: View {
                     NavigationLink(value: SettingsDestination.saleEmails) {
                         ListRow(
                             "Sale emails",
-                            subtitle: saleEmailsSummary?.text ?? "Catch sales from your marketplaces' emails",
+                            subtitle: saleEmailsSummary?.text ?? "Catch sales from your shops' emails",
                             systemImage: "envelope",
                         )
                     }
@@ -253,6 +253,16 @@ public struct SettingsView: View {
                         )
                     }
                     .accessibilityIdentifier("settings.storageBins")
+                }
+                if screens.stickers != nil {
+                    NavigationLink(value: SettingsDestination.stickers) {
+                        ListRow(
+                            "Stickers",
+                            subtitle: "The label size, and where saved stickers go",
+                            systemImage: "qrcode",
+                        )
+                    }
+                    .accessibilityIdentifier("settings.stickers")
                 }
                 descriptionStyleRow
             } header: {
@@ -335,7 +345,7 @@ extension SettingsView {
                 EditProfileView(model: profile)
             }
         case .linkAccounts, .marketplaces, .imports, .listingRefresh, .priceDrops, .notifications, .saleEmails,
-             .packCheck, .storageBins:
+             .packCheck, .storageBins, .stickers:
             screens.screen(for: destination)
         case let .business(business):
             screens.business.screen(for: business)

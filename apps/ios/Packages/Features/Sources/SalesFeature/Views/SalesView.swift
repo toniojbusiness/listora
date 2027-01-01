@@ -41,6 +41,9 @@ public struct SalesView<Settings: View>: View {
                 .navigationDestination(for: ProfitRoute.self) { _ in
                     ProfitView(model: environment.makeProfitModel(), onSignIn: environment.onSignIn)
                 }
+                .navigationDestination(for: EndedListingsRoute.self) { _ in
+                    EndedListingsView(environment: environment)
+                }
                 .navigationDestination(for: ReportsRoute.self) { _ in
                     ReportsView(model: environment.makeReportsModel(), onSignIn: environment.onSignIn)
                 }
@@ -107,7 +110,7 @@ public struct SalesView<Settings: View>: View {
                 EmptyStateView(
                     systemImage: "dollarsign.circle",
                     title: "No sales yet",
-                    message: "When an item sells, Listora delists it everywhere else and shows the sale and "
+                    message: "When an item sells, Listora ends its listings on your other shops and shows the sale and "
                         + "its profit here. Sold somewhere Listora doesn't see? Open the item and tap Mark as sold.",
                     action: onOpenInventory.map { .init("Go to Inventory", systemImage: "hanger", handler: $0) },
                 )
@@ -155,13 +158,23 @@ public struct SalesView<Settings: View>: View {
                 NavigationLink(value: ReportsRoute()) {
                     ListRow(
                         "Reports and exports",
-                        subtitle: "Your year by month and marketplace, and CSV files for taxes",
+                        subtitle: "Your year by month and shop, and CSV files for taxes",
                         systemImage: "doc.text",
                     )
                     .cardStyle(.flat)
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("sales.reports")
+                NavigationLink(value: EndedListingsRoute()) {
+                    ListRow(
+                        "Ended after a sale",
+                        subtitle: "What Listora ended on your other shops, when, and why",
+                        systemImage: "tag.slash",
+                    )
+                    .cardStyle(.flat)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("sales.endedListings")
                 SortMenu(selection: $model.sort, options: SaleSort.allCases, title: \.title)
                     .accessibilityIdentifier("sales.sort")
                 ForEach(model.sales, id: \.id) { sale in
@@ -193,6 +206,8 @@ struct SaleRoute: Hashable {
 struct ProfitRoute: Hashable {}
 
 struct ReportsRoute: Hashable {}
+
+struct EndedListingsRoute: Hashable {}
 
 /// The way into the profit dashboard, above the sales.
 private struct ProfitEntryRow: View {

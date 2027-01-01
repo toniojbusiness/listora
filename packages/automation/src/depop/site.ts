@@ -24,7 +24,7 @@ export const DEPOP_SITE_URL = 'https://www.depop.com';
 export const DEPOP_API_URL = 'https://webapi.depop.com';
 
 /**
- * Depop's pacing: 0.3 seconds before each action, the floor (`PACING_FLOOR`; the captain's
+ * Depop's pacing: 0.3 seconds before each action, the floor (`PACING_FLOOR`; the owner's
  * call, 2026-10-28), still a person's pace.
  */
 export const DEPOP_PACING: PacingSettings = {

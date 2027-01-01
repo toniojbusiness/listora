@@ -24,7 +24,7 @@ enum LabelFileError: Error, Equatable {
     func message(marketplace: String) -> String {
         switch self {
         case .notLinked:
-            "Listora can download \(marketplace) labels only on the iPhone or iPad you linked \(marketplace) on. "
+            "Listora can download \(marketplace) labels only on the iPad or iPhone you linked \(marketplace) on. "
                 + "Open the label on \(marketplace) instead."
         case .signedOut:
             "\(marketplace) asked you to sign in again. Link it again in Link accounts, or open the label on "
@@ -32,7 +32,7 @@ enum LabelFileError: Error, Equatable {
         case .notALabel:
             "\(marketplace) didn't send a label Listora can print. Open the label on \(marketplace) instead."
         case .unavailable:
-            "Listora couldn't get the label from \(marketplace). Check your connection and try again."
+            "Listora couldn't get the label from \(marketplace). Check that you are online and try again."
         }
     }
 }

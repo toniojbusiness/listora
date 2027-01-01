@@ -23,7 +23,9 @@ marketplace call is involved.
 - **By hand**, from Reports > Expenses > Add: miles or money spent, a day in the year shown, what
   it was for, and an optional note (`createExpense`). An expense is exactly one of miles and an
   amount of at least 1 cent in USD; both or neither is `422`. Swipe to delete
-  (`deleteExpense`); `replaceExpense` changes one. Each change shows only once the server answered,
+  (`deleteExpense`). A tap on an expense opens it to change (`replaceExpense`): the same sheet,
+  filled in, with Save off until something differs, and a line that the change is in her Listora
+  records and reports only. Each change shows only once the server answered,
   and the report and the list are read again; a failure says why and nothing changed.
 - **A mileage row stores miles, never dollars.** The deduction is the year's miles at the year's
   rate, so a rate changed later reprices the whole year. The rate is in tenths of a cent per mile
@@ -50,7 +52,8 @@ with no box: Mileage ("43 miles, 2 trips · 72.5¢ a mile, IRS rate") and its de
 spend category, Total expenses in Fraunces, and Profit after expenses (red when negative). A
 number the server left out reads "Not known yet" with why. The header's Rate opens the year's
 rate in cents a mile (the IRS rate for the year as a hint). "Add or review expenses" opens the
-year's ruled list, with Add and swipe to delete. The Export section adds "Expenses in <year>".
+year's ruled list, with Add, a tap to change one, and swipe to delete. The Export section adds
+"Expenses in <year>".
 The checkout sheet adds "Other trip spend (optional)" and, once it has an amount, "What it was
 for" ("Trip spend" when left empty).
 
@@ -63,7 +66,8 @@ Nothing needs a credential. `packages/sales/src/expenses.test.ts` covers the mat
 choice, rounding, categories, a year without a rate), `apps/api/src/expenses/expenses.int.test.ts`
 the API on a real Postgres (miles and money, the checks, the rate, the report and the CSV, other
 accounts), `apps/api/src/sourcing-runs/sourcing-runs.int.test.ts` the checkout's expenses (and a
-bad spend refusing the whole checkout), and `ReportsModelTests` and `ScanCheckoutTests` the app's
+bad spend refusing the whole checkout), and `ReportsModelTests`, `ExpenseFormTests` (a new
+expense, one opened as it is, what Save sends once it changed), and `ScanCheckoutTests` the app's
 side against fakes.
 
 ## Data

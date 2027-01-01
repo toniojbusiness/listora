@@ -15,8 +15,15 @@
   min-width: 0;
 }
 
+/* The sticker size's names are long ("Label roll, 2.25 × 1.25 in"): two columns show them whole. */
+.items-sticker-size {
+  grid-column: span 2;
+  min-width: 0;
+}
+
 @media (max-width: 40rem) {
-  .items-search {
+  .items-search,
+  .items-sticker-size {
     grid-column: 1 / -1;
   }
 }
@@ -26,6 +33,12 @@
   gap: var(--spacingLg);
 }
 
+/* The page keeps her place itself when items come or go above it (HeldPlace.tsx), in every
+   browser alike: the browser's own way of doing it would move the page a second time. */
+.items-held {
+  overflow-anchor: none;
+}
+
 .items-results[aria-busy='true'] {
   opacity: 0.6;
 }
@@ -33,6 +46,13 @@
 .items-more {
   display: flex;
   justify-content: center;
+}
+
+/* "120 of 456 items": quiet, above the items. */
+.items-count {
+  margin: 0;
+  font: var(--typeFootnote);
+  color: var(--textSecondary);
 }
 
 /* A quiet line: what an item on no marketplace says, how Listora works with a marketplace. */
@@ -88,6 +108,8 @@
 .items-item-photos {
   position: sticky;
   top: var(--spacingMd);
+  display: grid;
+  gap: var(--spacingSm);
   min-width: 0;
 }
 
@@ -188,6 +210,57 @@
   object-fit: cover;
 }
 
+/* Edit photos: one photo to a row, its place, and under it what can be done with it. */
+.items-photo-edits {
+  display: grid;
+  gap: var(--spacingSm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.items-photo-edits[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.items-photo-edit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--spacingXs) var(--spacingSm);
+  align-items: center;
+  padding-bottom: var(--spacingSm);
+  border-bottom: 1px solid var(--separator);
+}
+
+.items-photo-edit:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.items-photo-edit-photo {
+  display: grid;
+  grid-row: span 2;
+  align-self: start;
+}
+
+.items-photo-edit-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+  align-items: center;
+}
+
+/* The only photo has nothing under its name: the name stands level with the photo's middle. */
+.items-photo-edit-name:last-child {
+  grid-row: span 2;
+}
+
+.items-photo-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+}
+
 /* The marketplaces an item is on. */
 .items-marketplaces {
   display: grid;
@@ -267,4 +340,107 @@
 .items-activity-icon[data-tone='danger'] {
   background: var(--dangerSoft);
   color: var(--danger);
+}
+
+/* A listing that did not go through: its shop's form, field by field. */
+.items-failed-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacingSm);
+}
+
+.items-failed-fields,
+.items-failed-list,
+.items-failed-photos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.items-failed-fields,
+.items-failed-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingSm);
+}
+
+.items-failed-field p,
+.items-failed-field h3,
+.items-failed-item p {
+  margin: 0;
+}
+
+.items-failed-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingXs);
+  padding: var(--spacingMd);
+  border: 1px solid var(--separator);
+  border-radius: var(--radiusMedium);
+  background: var(--surface);
+}
+
+.items-failed-field[data-refused='true'] {
+  border-color: var(--danger);
+  background: var(--dangerSoft);
+}
+
+.items-failed-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacingSm);
+  flex-wrap: wrap;
+}
+
+.items-failed-value {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.items-failed-reason {
+  color: var(--danger);
+}
+
+.items-failed-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingXs);
+}
+
+.items-failed-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacingSm);
+  width: 100%;
+  padding: var(--spacingSm);
+  border: 1px solid var(--danger);
+  border-radius: var(--radiusMedium);
+  background: var(--dangerSoft);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.items-failed-row-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacingXxs);
+  min-width: 0;
+}
+
+/* Choosing several items: how many are ticked, and what to do with them, above the rows. */
+.items-choosing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacingSm);
+  align-items: center;
+  margin-block-end: var(--spacingSm);
+}
+
+.items-choosing-count {
+  flex: 1 1 12rem;
+  margin: 0;
+  font: var(--typeHeadline);
 }

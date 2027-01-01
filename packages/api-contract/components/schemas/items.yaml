@@ -438,6 +438,13 @@ ItemSaleSummary:
     feesEstimated:
       type: boolean
       description: True while any of the sale's fees is an estimate; `netProceeds` and `profit` are estimates then.
+    shipBy:
+      $ref: './common.yaml#/Timestamp'
+    fulfillment:
+      $ref: './sales.yaml#/SaleFulfillment'
+      description: |
+        Where the item's order stands, and what the seller can do about it from the item's page:
+        pack it, say it shipped, or take either back. Absent as in `Sale.fulfillment`.
     soldAt:
       $ref: './common.yaml#/Timestamp'
     salePrice:
@@ -550,3 +557,11 @@ ItemPage:
     nextCursor:
       type: string
       description: Present when there are more results.
+    total:
+      type: integer
+      format: int32
+      minimum: 0
+      description: |
+        How many items the request's filters and search leave in all, whatever the page
+        (`cursor`, `until`, and `limit` do not change it). Only in an answer asked for with
+        `includeTotal`.

@@ -50,6 +50,25 @@
   max-width: calc(100% - 2 * var(--spacingXs));
 }
 
+/* The card's own button, in the photo's bottom corner: a box of the photo's shape laid over the
+   photo, with the button at its end. It is over the title's link, which covers the whole card,
+   so pressing the button does not open the card; the rest of the box lets a click through. */
+.ds-photo-card-action {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 1;
+  display: grid;
+  place-items: end;
+  aspect-ratio: var(--ds-photo-ratio, 0.8);
+  padding: var(--spacingXs);
+  pointer-events: none;
+}
+
+.ds-photo-card-action > * {
+  pointer-events: auto;
+}
+
 /* A stripe of the client's color. The code tag beside it says whose in words. */
 .ds-photo-card-stripe {
   flex: none;

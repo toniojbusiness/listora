@@ -127,7 +127,12 @@ passes only when the script acts as it did on the marketplace and gets the same 
 
 When a script changes on purpose (a new step, another selector), its replay diverges ("the script
 clicked X where the recording clicked Y"): re-record the entries it touches
-(`--only <entry>`). `replay.int.test.ts` proves the machinery on a local page with scripts of its
+(`--only <entry>`). One kind of divergence is kept instead, named on the plan's entry
+(`divergesBy`): a recording of a real page the script of its day misread. Eight of Depop's 18
+sell forms (2026-10-27) lost the description filled first, as the form was drawn, and that
+day's script called them filled; today's script reads the form back and fills the description
+again, where the recording has no page for it. The test holds those entries to exactly that
+divergence until they are recorded again. `replay.int.test.ts` proves the machinery on a local page with scripts of its
 own, on both hosts: a changed page fails, a different action is caught, a check stops the replay,
 and the tab guard blocks a photo upload while the page's own reads go through.
 
@@ -155,10 +160,10 @@ details a revise removes, which a recording of an unsent form cannot).
 - Recordings cover what the seller's own account shows. A seller with no sales yet records
   empty sold items, and a page only another account state shows (a listing under review, a
   sold listing's page) is still covered by the fakes alone. Depop's `sold` entry (the receipts
-  read from the selling hub) is the captain's: the hub page recorded 2026-10-27 with the receipts
+  read from the selling hub) is the owner's: the hub page recorded 2026-10-27 with the receipts
   API's empty answer his session gave 2026-10-28, put together because that Chrome then held
   another seller's shop, whose sales are never recorded (the repository is public); re-record it
-  (`--only sold`) once the captain's Depop is signed in there again. That seller's receipts were
+  (`--only sold`) once the owner's Depop is signed in there again. That seller's receipts were
   read read-only instead ([depop-automation.md](depop-automation.md#live-verification)), and the
   tests use invented receipts in their real shape. An entry about one of the seller's
   listings (`listing`, `edit`) is skipped when the seller has none for sale: the first

@@ -50,6 +50,10 @@ actor FakeReviewService: ReviewService {
     /// Nil answers a create with the haul it describes.
     var createHaulAnswers: [Result<Schemas.Haul, APIFailure>]?
     private(set) var haulCreates: [Schemas.HaulCreate] = []
+    /// What each `replaceHaul` sent, in order.
+    private(set) var haulReplaces: [Schemas.HaulReplace] = []
+    /// A failure the next `replaceHaul` answers with, once.
+    private var replaceHaulFailure: APIFailure?
     /// The item as the haul changes left it (its share as its cost), which `item(id:)` then
     /// answers like the server would.
     private var haulItem: Schemas.Item?
@@ -223,36 +227,6 @@ actor FakeReviewService: ReviewService {
         return haul
     }
 
-    func replaceHaul(haulID: String, with replace: Schemas.HaulReplace) async throws(APIFailure) -> Schemas.Haul {
-        calls.append(.replaceHaul(haulID: haulID, count: replace.itemCount))
-        guard let old = haulList.first(where: { $0.id == haulID }) else {
-            throw APIFailure.server(404, "not_found", "Haul not found.")
-        }
-        let haul = Fixtures.haul(
-            id: haulID,
-            totalCents: replace.total.amountCents,
-            count: replace.itemCount,
-            added: old.itemsAdded,
-            source: replace.purchaseSource,
-        )
-        haulList = haulList.map { $0.id == haulID ? haul : $0 }
-        if latestItem?.haul?.id == haulID {
-            joined(haul, place: 0)
-        }
-        return haul
-    }
-
-    /// The item in the haul at `place`, with its share as its cost, as the server leaves it.
-    private func joined(_ haul: Schemas.Haul, place: Int) {
-        var item = latestItem ?? Fixtures.item()
-        let total = haul.total.amountCents
-        let count = Int64(haul.itemCount)
-        item.haul = haul
-        item.details.cost = Fixtures.usd(total / count + (Int64(place) < total % count ? 1 : 0))
-        item.version += 1
-        haulItem = item
-    }
-
     func usage() async throws(APIFailure) -> Schemas.Usage {
         calls.append(.usage)
         return try next(&usageAnswers)
@@ -320,5 +294,50 @@ extension FakeReviewService {
             clientAnswers.removeFirst()
         }
         return try first.get()
+    }
+}
+
+/// Changing a haul, and what it leaves of the item in it.
+extension FakeReviewService {
+    func failNextReplaceHaul(_ failure: APIFailure) {
+        replaceHaulFailure = failure
+    }
+
+    func replaceHaul(haulID: String, with replace: Schemas.HaulReplace) async throws(APIFailure) -> Schemas.Haul {
+        calls.append(.replaceHaul(haulID: haulID, count: replace.itemCount))
+        haulReplaces.append(replace)
+        if let failure = replaceHaulFailure {
+            replaceHaulFailure = nil
+            throw failure
+        }
+        guard let old = haulList.first(where: { $0.id == haulID }) else {
+            throw APIFailure.server(404, "not_found", "Haul not found.")
+        }
+        let haul = Fixtures.haul(
+            id: haulID,
+            totalCents: replace.total.amountCents,
+            count: replace.itemCount,
+            added: old.itemsAdded,
+            source: replace.purchaseSource,
+            day: replace.purchaseDate,
+        )
+        haulList = haulList.map { $0.id == haulID ? haul : $0 }
+        if latestItem?.haul?.id == haulID {
+            joined(haul, place: 0)
+        }
+        return haul
+    }
+
+    /// The item in the haul at `place`, with its share as its cost, as the server leaves it.
+    private func joined(_ haul: Schemas.Haul, place: Int) {
+        var item = latestItem ?? Fixtures.item()
+        let total = haul.total.amountCents
+        let count = Int64(haul.itemCount)
+        item.haul = haul
+        item.details.cost = Fixtures.usd(total / count + (Int64(place) < total % count ? 1 : 0))
+        item.details.purchaseDate = haul.purchaseDate ?? item.details.purchaseDate
+        item.details.purchaseSource = haul.purchaseSource ?? item.details.purchaseSource
+        item.version += 1
+        haulItem = item
     }
 }

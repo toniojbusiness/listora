@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { jsonb, type JsonObject, type OperationStatus } from '@listora/db';
 
-import { mayHaveSentBefore } from './history.ts';
+import { mayBeOnMarketplace, mayHaveSentBefore } from './history.ts';
 import { createEngineHarness, type EngineHarness } from './test-support.ts';
 import type { OperationRow } from './transitions.ts';
 
@@ -124,6 +124,36 @@ describe('mayHaveSentBefore (real Postgres)', () => {
       withHistory([{ recorded: retried({ step: 'send', targets }) }]);
     expect(await mayHaveSentBefore(harness.db, await each(nothing, nothing))).toBe(false);
     expect(await mayHaveSentBefore(harness.db, await each(nothing, some))).toBe(true);
+  });
+
+  it('takes a script\'s own "not yet" as nothing on the marketplace for what a retry sends, while the next step still reads the listing back first', async () => {
+    // Depop marked the form at Post and stayed on it (`form_not_ready`), then refused it.
+    const op = await withHistory([
+      {
+        recorded: retried({
+          step: 'send',
+          outcome: { type: 'transient', code: 'form_not_ready' },
+          excerpt: { script: 'create', steps: ['post'], mutated: true, result: 'not_yet' },
+        }),
+      },
+      { recorded: retried({ step: 'send', outcome: { type: 'rejected', code: 'form_refused' } }) },
+    ]);
+    expect(await mayHaveSentBefore(harness.db, op)).toBe(true);
+    expect(await mayBeOnMarketplace(harness.db, op)).toBe(false);
+
+    // A send that stopped at its post step without the script's own answer may have posted.
+    const stopped = await withHistory([
+      {
+        recorded: retried({
+          step: 'send',
+          outcome: { type: 'unknown', code: 'step_timeout' },
+          excerpt: { script: 'create', steps: ['post'], mutated: true },
+        }),
+      },
+    ]);
+    expect(await mayBeOnMarketplace(harness.db, stopped)).toBe(true);
+    // Before the first send, and after a refusal alone, nothing is there.
+    expect(await mayBeOnMarketplace(harness.db, await withHistory([]))).toBe(false);
   });
 
   it('never counts a verify operation’s check as a send', async () => {

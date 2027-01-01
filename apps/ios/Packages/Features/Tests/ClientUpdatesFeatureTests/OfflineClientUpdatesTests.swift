@@ -114,7 +114,7 @@ struct OfflineClientUpdatesTests {
         await model.markSent()
 
         #expect(model.unlogged == .other)
-        #expect(model.notice == .failure("Couldn't log it as sent: Can't reach Listora. Check your connection."))
+        #expect(model.notice == .failure("Couldn't log it as sent: Can't reach Listora. Check that you are online."))
     }
 
     @Test
@@ -126,6 +126,6 @@ struct OfflineClientUpdatesTests {
         await model.load()
 
         #expect(model.savedCopy == nil)
-        #expect(model.phase == .failed(message: "Can't reach Listora. Check your connection."))
+        #expect(model.phase == .failed(message: "Can't reach Listora. Check that you are online."))
     }
 }

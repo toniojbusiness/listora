@@ -12,7 +12,7 @@ struct AllMarketplacesActions: View {
     let relistAll: (([MarketplaceRowState]) -> Void)?
     let endAll: ((EndReason, [MarketplaceRowState]) -> Void)?
     var listEverywhere: (() -> Void)?
-    @State private var isConfirmingEnd = false
+    @State private var endConfirmation: RemovalConfirmation?
 
     /// The marketplaces the item is not on yet and can be listed on from here.
     nonisolated static func listableCount(_ rows: [MarketplaceRowState]) -> Int {
@@ -61,6 +61,11 @@ struct AllMarketplacesActions: View {
                 HStack(spacing: Spacing.xs) { buttons(showsRelist, relistable, showsEnd, endable) }
                 VStack(spacing: Spacing.xs) { buttons(showsRelist, relistable, showsEnd, endable) }
             }
+            .removalConfirmation($endConfirmation) { choice in
+                if let reason = InventoryRemovals.endReason(of: choice) {
+                    endAll?(reason, endable)
+                }
+            }
         }
     }
 
@@ -80,24 +85,13 @@ struct AllMarketplacesActions: View {
             .disabled(!isEnabled)
             .accessibilityIdentifier("marketplaces.relistAll")
         }
-        if showsEnd, let endAll {
-            Button("End all (\(endable.count))", systemImage: "xmark.circle") { isConfirmingEnd = true }
-                .buttonStyle(.listora(.destructive, size: .compact))
-                .disabled(!isEnabled)
-                .accessibilityIdentifier("marketplaces.endAll")
-                .confirmationDialog(
-                    "End the listing on \(endable.map(\.name).joined(separator: ", "))?",
-                    isPresented: $isConfirmingEnd,
-                    titleVisibility: .visible,
-                ) {
-                    ForEach(EndReason.allCases) { reason in
-                        Button(reason.title, role: .destructive) { endAll(reason, endable) }
-                            .accessibilityIdentifier("endAll.\(reason.rawValue)")
-                    }
-                    Button("Keep them listed", role: .cancel) {}
-                } message: {
-                    Text("Listora ends each one and shows it as delisted once that marketplace confirms.")
-                }
+        if showsEnd, endAll != nil {
+            Button("End all (\(endable.count))", systemImage: "xmark.circle") {
+                endConfirmation = InventoryRemovals.endAll(shops: endable.map(\.name))
+            }
+            .buttonStyle(.listora(.destructive, size: .compact))
+            .disabled(!isEnabled)
+            .accessibilityIdentifier("marketplaces.endAll")
         }
     }
 }

@@ -15,7 +15,8 @@ import SwiftUI
 /// The items come from the server each time the section appears, each time the page's items
 /// changed or the page was pulled down (`InventoryEnvironment.clientItemsRevision`), and when the
 /// item sheet closes, in the scope's order (everyone's by client and code, a client's by code),
-/// a page at a time as the wall is scrolled.
+/// a page at a time as the wall is scrolled. What is loaded stays loaded: a later read puts the
+/// rows on screen back in their place (``InventoryListModel``).
 struct ClientInventorySection: View {
     private let environment: InventoryEnvironment
     private let scope: ClientScope
@@ -38,6 +39,9 @@ struct ClientInventorySection: View {
                 PostAllButton(client: client, needsInternet: model.savedCopy != nil) {
                     posting = environment.makeClientPosting(client: client)
                 }
+            }
+            if environment.offersStickerSaving, !model.items.isEmpty {
+                SaveClientStickersButton(environment: environment, scope: scope)
             }
             content
         }
@@ -64,9 +68,16 @@ struct ClientInventorySection: View {
         .accessibilityIdentifier("clientInventory")
     }
 
+    /// How many items there are ("50 of 120 items" while there are more to scroll to), and when
+    /// they were read, for a saved copy.
+    private var subtitle: String? {
+        let words = [model.countLabel, model.savedCopy?.lastUpdated()].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
+
     private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: Spacing.sm) {
-            SectionHeader("Items", subtitle: model.savedCopy?.lastUpdated())
+            SectionHeader("Items", subtitle: subtitle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !model.items.isEmpty {
                 Button {
@@ -170,6 +181,7 @@ struct ClientInventorySection: View {
             clientColor: item.clientColor,
         ) {
             PhotoView(url: item.coverPhoto?.urls?.thumbnail, cornerRadius: 0)
+                .overlay(alignment: .bottomTrailing) { SaveStickerSlot().padding(Spacing.xxs) }
         } tags: {
             ForEach(ItemCardTags.tags(
                 for: item,
@@ -181,16 +193,13 @@ struct ClientInventorySection: View {
         }
     }
 
-    /// A card or row that opens the item, and loads the next page when the last one appears.
+    /// A card or row that opens the item; the list hears when it is on screen.
     private func link(to item: ItemSummary, @ViewBuilder label: () -> some View) -> some View {
         Button { open(item) } label: { label() }
             .buttonStyle(.plain)
             .accessibilityIdentifier("clientInventory.item.\(item.sku)")
-            .task {
-                if item.id == model.items.last?.id {
-                    await model.loadMore()
-                }
-            }
+            .saveStickerButton(for: item, in: environment, place: layout == .wall ? .onPhoto : .inRow)
+            .onScreen(in: model, itemID: item.id)
     }
 }
 
@@ -306,7 +315,7 @@ struct ClientItemRow: View {
 
     @ViewBuilder
     private var price: some View {
-        if let price = item.listPrice {
+        if let price = item.shownPrice {
             Text(Formatting.money(price))
                 .font(Typography.number)
                 .foregroundStyle(Palette.textPrimary)
@@ -331,6 +340,7 @@ struct ClientItemRow: View {
             Spacer(minLength: Spacing.sm)
             codeTag
             price
+            SaveStickerSlot()
         }
     }
 
@@ -350,6 +360,7 @@ struct ClientItemRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            SaveStickerSlot()
         }
     }
 
@@ -367,10 +378,8 @@ struct ClientItemRow: View {
     }
 
     private var standing: String {
-        if item.isSold {
-            return "Sold"
-        }
-        return item.standingLabel
+        // "Sold Dec 7", as on the item's card.
+        item.isSold ? item.soldLabel() : item.standingLabel
     }
 }
 

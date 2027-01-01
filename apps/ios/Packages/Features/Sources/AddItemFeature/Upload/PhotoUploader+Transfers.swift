@@ -65,7 +65,7 @@ extension PhotoUploader {
         let retryable = statusCode >= 500 || [403, 408, 429].contains(statusCode)
         let message = retryable
             ? "The photo upload was interrupted."
-            : "The storage server refused this photo (HTTP \(statusCode))."
+            : "Listora couldn't take this photo. Try again."
         return APIFailure(statusCode: statusCode, code: "upload_failed", message: message, retryable: retryable)
     }
 }

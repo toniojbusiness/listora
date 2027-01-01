@@ -3,10 +3,11 @@ import SwiftUI
 
 /// Settings > Listing layout: the instructions Listora's AI follows when it writes the seller's
 /// listings. The seller picks one of Listora's layouts to start from, which fills the editor, and
-/// makes the instructions theirs there. Their own layout is used on Depop, Poshmark, and Vinted;
-/// Listora's default shapes the Depop drafts only. Save keeps the layout on the server; picking
-/// Listora's default and saving goes back to it. (The type and its identifiers keep the name
-/// "description style", as the API does.)
+/// makes the instructions theirs there. Their own layout is used on Depop, Poshmark, and Vinted,
+/// which the screen says; where each of Listora's layouts is used is in that layout's summary,
+/// in the server's words. Save keeps the layout on the server; picking Listora's default and
+/// saving goes back to it. (The type and its identifiers keep the name "description style", as
+/// the API does.)
 struct DescriptionStyleView: View {
     @Bindable var model: DescriptionStyleModel
     @Environment(\.dismiss) private var dismiss
@@ -59,14 +60,9 @@ struct DescriptionStyleView: View {
 
     @ViewBuilder
     private var editor: some View {
-        Text(
-            "How Listora writes your listings: the layout, the tone, the hashtags. A layout of your own is used "
-                + "on Depop, Poshmark, and Vinted; Listora's default shapes your Depop drafts only. New drafts "
-                + "follow it; items already analyzed keep their copy. Listora always names every flaw, keeps to "
-                + "each site's limits, and adds your measurements and the item's code itself.",
-        )
-        .font(Typography.subheadline)
-        .foregroundStyle(Palette.textSecondary)
+        Text(DescriptionStyleModel.explained)
+            .font(Typography.subheadline)
+            .foregroundStyle(Palette.textSecondary)
         if !model.layouts.isEmpty {
             layoutPicker
         }

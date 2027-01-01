@@ -25,6 +25,30 @@ export async function listPhotoRows(
     .execute();
 }
 
+/** Several items' photos, each in display order, keyed by item id (none for an item without). */
+export async function photoRowsByItem(
+  db: DbExecutor,
+  tenant: Tenant,
+  itemIds: readonly string[],
+): Promise<Map<string, PhotoRow[]>> {
+  const byItem = new Map<string, PhotoRow[]>();
+  if (itemIds.length === 0) return byItem;
+  const rows = await db
+    .selectFrom('photo')
+    .selectAll()
+    .where('account_id', '=', tenant.accountId)
+    .where('item_id', 'in', itemIds)
+    .orderBy('item_id')
+    .orderBy('position')
+    .execute();
+  for (const row of rows) {
+    const own = byItem.get(row.item_id) ?? [];
+    own.push(row);
+    byItem.set(row.item_id, own);
+  }
+  return byItem;
+}
+
 export interface NewPhoto {
   itemId: string;
   position: number;

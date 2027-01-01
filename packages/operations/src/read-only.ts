@@ -42,7 +42,7 @@ export const READ_ONLY_ERROR = 'connection_read_only';
 /** What the seller is told when a change is refused on a read-only connection. */
 export function readOnlyMessage(marketplace: Marketplace): string {
   const name = MARKETPLACE_NAMES[marketplace];
-  return `Your ${name} account is read only, so Listora won't change anything on it. To let Listora change it, turn off Read only for ${name} in Link accounts.`;
+  return `${name} is set to Read only, so Listora changes nothing there. To let Listora change it, turn off Read only for ${name} in Link accounts.`;
 }
 
 /**
@@ -51,7 +51,7 @@ export function readOnlyMessage(marketplace: Marketplace): string {
  */
 export function readOnlyUnlinkMessage(marketplace: Marketplace): string {
   const name = MARKETPLACE_NAMES[marketplace];
-  return `Your ${name} account is read only, so Listora won't unlink it. To unlink it, turn off Read only for ${name} in Link accounts first.`;
+  return `${name} is set to Read only, so Listora won't unlink it. To unlink it, first turn off Read only for ${name} in Link accounts.`;
 }
 
 /**
@@ -144,7 +144,7 @@ export async function readOnlySource(
 /** What the seller is told when an item from a read-only account would go to another marketplace. */
 export function readOnlyItemMessage(source: Marketplace): string {
   const name = MARKETPLACE_NAMES[source];
-  return `This item comes from your read-only ${name} account, so Listora won't list it anywhere else. To list it elsewhere, turn off Read only for ${name} in Link accounts.`;
+  return `This item comes from ${name}, which is set to Read only, so Listora won't list it on your other shops. To list it there, turn off Read only for ${name} in Link accounts.`;
 }
 
 /** The listing's marketplace and whether it is read only; `undefined` when there is no listing. */

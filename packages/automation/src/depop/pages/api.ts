@@ -1,7 +1,7 @@
 /**
  * The reads Depop's own pages make from its web API (`webapi.depop.com`), made the same way, in
  * the page with the session's token (`PageDriver.apiGet`): faster than loading a page, and they
- * carry what the pages no longer show, Depop's last change time (read on the captain's session,
+ * carry what the pages no longer show, Depop's last change time (read on the owner's session,
  * 2026-10-27, from the requests the edit page and the selling hub make):
  *
  * - `GET /presentation/api/v1/products/by-slug/<slug>/edit-listing/`: the seller's own product,

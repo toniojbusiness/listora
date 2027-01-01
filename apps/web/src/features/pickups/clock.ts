@@ -4,7 +4,7 @@
 import type { components } from '@listora/api-contract/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { newIdempotencyKey } from '../../api/client.ts';
+import { newIdempotencyKey, TYPED_REMOVAL } from '../../api/client.ts';
 import { unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import { sellerTimeZone } from '../../frame/time-zone.ts';
@@ -120,6 +120,8 @@ export function useDeletePickup() {
       unwrap(
         await api.DELETE('/v1/clients/{clientId}/pickups/{pickupId}', {
           params: { path: { clientId: input.clientId, pickupId: input.pickupId } },
+          // Asked for with the word typed (PickupPage.tsx).
+          headers: TYPED_REMOVAL,
         }),
       );
     },

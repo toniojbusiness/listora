@@ -85,7 +85,7 @@ struct ActivityRowContent: Equatable, Identifiable {
     private static func source(_ entry: ActivityEntry) -> String {
         switch entry.source.value1 {
         case .you: "You"
-        case .marketplace: entry.marketplace.map { marketplaceName($0) } ?? "The marketplace"
+        case .marketplace: entry.marketplace.map { marketplaceName($0) } ?? "The shop"
         case .listora, .iphone, .cloudBrowser, nil: "Listora"
         }
     }
@@ -119,7 +119,7 @@ struct ActivityRowContent: Equatable, Identifiable {
         case .poshmark: "Poshmark"
         case .mercari: "Mercari"
         case .vinted: "Vinted"
-        case nil: marketplace.value2 ?? "The marketplace"
+        case nil: marketplace.value2 ?? "The shop"
         }
     }
 }

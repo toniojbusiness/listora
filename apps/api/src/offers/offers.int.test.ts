@@ -142,7 +142,7 @@ describe('offers (real Postgres)', () => {
     expect(first.body).toMatchObject({
       action: 'accept',
       status: 'queued',
-      statusText: 'Accepting on your iPhone...',
+      statusText: 'Accepting in the Listora app...',
       offerAmount: usd(3000),
     });
     const again = await answer(
@@ -175,7 +175,7 @@ describe('offers (real Postgres)', () => {
       offerAmount: usd(3000),
       counter: usd(3500),
     });
-    expect(sent.body.statusText).toBe('Countering at $35 on your iPhone...');
+    expect(sent.body.statusText).toBe('Countering at $35 in the Listora app...');
     await api.db
       .updateTable('offer_response')
       .set({

@@ -24,7 +24,7 @@ public struct RemoteImageRequest: Hashable, Sendable {
 /// Only a photo the server served is kept: an error (a thumbnail asked for just before it was
 /// made answers 404) is never cached, so the next view that shows the photo asks again.
 /// Unchecked: its state is an NSCache and a URLSession, both thread-safe, and the downloads on
-/// the way, behind a lock.
+/// the way and the photos already prefetched, behind a lock.
 public final class RemoteImageLoader: @unchecked Sendable {
     public static let shared = RemoteImageLoader()
 
@@ -32,6 +32,8 @@ public final class RemoteImageLoader: @unchecked Sendable {
     private let memory = NSCache<NSString, UIImage>()
     private let lock = NSLock()
     private var downloads: [URL: Task<Data?, Never>] = [:]
+    /// The photos ``prefetch(_:)`` was already asked for.
+    private var prefetched: Set<URL> = []
 
     public init(configuration: URLSessionConfiguration = RemoteImageLoader.defaultConfiguration()) {
         session = URLSession(configuration: configuration, delegate: ServedPhotosOnly(), delegateQueue: nil)
@@ -79,9 +81,18 @@ public final class RemoteImageLoader: @unchecked Sendable {
     /// Downloads `urls` into the disk cache, so their views show them without waiting for the
     /// network: the thumbnails of a page of items before the seller scrolls to them, or an item's
     /// photos before they are swiped to. Photos already cached or on the way are skipped.
+    ///
+    /// A list asks for all of its photos again each time it grows, so a photo is looked at once
+    /// (the rest of a long list costs a set lookup each), and the disk cache is asked off the
+    /// caller's thread: asking it reads the disk, and for 600 photos that held the main thread
+    /// for 65 ms each time a page loaded (docs/features/performance.md, "The Inventory list").
     public func prefetch(_ urls: [URL]) {
-        for url in urls where !isOnDisk(url) {
-            _ = download(url, priority: .utility)
+        let new = lock.withLock { urls.filter { prefetched.insert($0).inserted } }
+        guard !new.isEmpty else { return }
+        Task.detached(priority: .utility) { [self] in
+            for url in new where !isOnDisk(url) {
+                _ = download(url, priority: .utility)
+            }
         }
     }
 

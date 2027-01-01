@@ -65,7 +65,7 @@ struct LabelPrintModelTests {
         // The label's page, then the two stickers on one label-size page.
         #expect(job.pageCount == 2)
         // The sticker page holds both items' QR codes.
-        #expect(try qrCodes(on: #require(job.page(at: 1))) == ["LISTORA:AJ-000184", "LISTORA:AJ-000185"])
+        #expect(try qrCodes(on: #require(job.page(at: 1))) == ["listora://item/AJ-000184", "listora://item/AJ-000185"])
         #expect(await Array(service.labelPrints.values) == ["9400111899223197428490"])
         #expect(changed.first?.label?.printed?.label == "Label printed just now")
         #expect(model.printedBefore == "Label printed just now")
@@ -97,7 +97,7 @@ struct LabelPrintModelTests {
         )
         await model.print()
         guard case let .failed(message) = model.stage else { Issue.record("not failed: \(model.stage)"); return }
-        #expect(message.contains("only on the iPhone or iPad you linked Depop on"))
+        #expect(message.contains("only on the iPad or iPhone you linked Depop on"))
         #expect(printer.jobs.isEmpty)
         #expect(await service.labelPrints.isEmpty)
         #expect(model.labelPage?.absoluteString == "https://www.depop.com/sellinghub/sold-items/")

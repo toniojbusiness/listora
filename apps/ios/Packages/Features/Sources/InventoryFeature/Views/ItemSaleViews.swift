@@ -1,3 +1,4 @@
+import APIClient
 import Core
 import DesignSystem
 import ListoraAPI
@@ -30,23 +31,121 @@ extension Item {
         return Formatting.returned(on: returnedOn)
     }
 
-    /// Not sold or archived: a sale Listora did not see can be recorded.
+    /// Not sold or archived: a sale Listora did not see can be recorded. So can the sale of an
+    /// item that reads Sold with no sale (``isSoldWithNoSale``).
     var canBeMarkedSold: Bool {
         switch status.value1 {
         case .draft, .ready, .listed: true
-        case .soldPendingDelist, .sold, .shipped, .archived, nil: false
+        case .soldPendingDelist, .sold, .shipped: saleSummary == nil
+        case .archived, nil: false
+        }
+    }
+
+    /// Sold, with no sale recorded: a listing she marked as sold on its shop by hand
+    /// (docs/features/sales.md, "A sold item with no sale"). It counts for nothing until a sale
+    /// says where it sold and for how much.
+    var isSoldWithNoSale: Bool {
+        isSold && saleSummary == nil
+    }
+}
+
+/// After a cancel or return, the question whether to put the item back for sale; once sold, the
+/// sale and the ending of its other listings; and, for a sold item that waits to ship, its place
+/// in the pulling stage: "Ready to pack" once it is off the shelf for its order (so an item
+/// opened by its sticker is marked from its own screen), then "Put it back".
+struct ItemSaleBanners: View {
+    let item: Item
+    let environment: InventoryEnvironment
+    /// The sold item's place in the pulling stage, once the item's screen read it.
+    let pulling: ItemPulling?
+    let model: ItemDetailModel
+    @Binding var openSale: SaleLink?
+    @Binding var markingSold: MarkSoldRequest?
+    /// Opens the task a listing waits on, by its operation.
+    let openTask: (String) -> Void
+
+    var body: some View {
+        if let prompt = item.relistPrompt, environment.saleScreens != nil {
+            Banner(
+                "The sale was \(prompt.saleStatus.value1 == .returned ? "returned" : "canceled"). "
+                    + "Put it back for sale?",
+                message: "Listora puts it back for sale only where you choose.",
+                tone: .actionNeeded,
+                action: .init("Choose", identifier: "item.relistPrompt.open") {
+                    openSale = SaleLink(id: prompt.saleId)
+                },
+                identifier: "item.relistPrompt",
+            )
+        }
+        if let summary = item.saleSummary {
+            SoldSection(item: item, summary: summary, model: model) {
+                if environment.saleScreens != nil {
+                    openSale = SaleLink(id: summary.saleId)
+                }
+            }
+            StillForSaleBanners(item: item, model: model, openTask: openTask)
+        } else if item.isSoldWithNoSale, environment.saleScreens != nil {
+            // Sold, and in none of her numbers: saying where it sold is what this screen is for.
+            MarkSoldButton(item: item, request: $markingSold)
+        }
+        if item.isSold, let pulling, pulling.isShown() {
+            // Nothing for an item that shipped, and while Pack check is off.
+            pulling.row()
         }
     }
 }
 
-/// Where and for how much the item sold, its profit and ROI, and the delist everywhere else.
+/// What a sold item's screen leads with (docs/features/today.md, "The sold item's page"): where its
+/// order stands, what to pull and where it is kept, and the buttons that move it on or take a step
+/// back; then where and for how much it sold, and the ending of its other listings.
 struct SoldSection: View {
+    let item: Item
     let summary: Components.Schemas.ItemSaleSummary
-    let run: Components.Schemas.DelistRun?
+    let model: ItemDetailModel
     let open: () -> Void
+
+    private var run: Components.Schemas.DelistRun? {
+        item.delistRun
+    }
 
     var body: some View {
         DetailSection(title: "Sold") {
+            if let order = summary.fulfillment {
+                VStack(alignment: .leading, spacing: Spacing.xs) {
+                    FlowLayout(spacing: Spacing.xs, lineSpacing: Spacing.xxs) {
+                        StatusBadge(order.statusDisplay.label, tone: StatusTone(order.statusDisplay.tone))
+                            .accessibilityIdentifier("item.fulfillment")
+                        if let shipBy = summary.shipBy, order.stage.value1 != .completed {
+                            let day = shipBy.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                            Text("Ship by \(day)")
+                                .font(Typography.subheadline)
+                                .foregroundStyle(Palette.textSecondary)
+                        }
+                    }
+                    Label(findIt, systemImage: "archivebox")
+                        .font(Typography.emphasis)
+                        .foregroundStyle(Palette.textPrimary)
+                        .accessibilityIdentifier("item.findIt")
+                }
+                if !order.steps.isEmpty {
+                    StepButtons(
+                        order.steps.map { step in
+                            .init(
+                                step,
+                                title: step.title,
+                                label: step.label(for: item.details.title ?? "this item"),
+                                isUndo: step.isUndo,
+                                identifier: "item.order.\(step.rawValue)",
+                            )
+                        },
+                        running: model.takingStep,
+                        isEnabled: model.busyMarketplace == nil,
+                    ) { step in
+                        Task { await model.take(step) }
+                    }
+                }
+                Divider()
+            }
             Button(action: open) {
                 VStack(alignment: .leading, spacing: Spacing.sm) {
                     HStack(alignment: .firstTextBaseline) {
@@ -78,8 +177,14 @@ struct SoldSection: View {
         }
     }
 
+    /// "JR044 · Bin B-12", or its code alone while it is in no bin.
+    private var findIt: String {
+        let code = item.clientCode ?? item.sku
+        return item.storageLocation.map { "\(code) · Bin \($0.code)" } ?? code
+    }
+
     private var soldOn: String {
-        let marketplace = summary.soldOn.map { Formatting.marketplaceName($0.id) } ?? "a marketplace"
+        let marketplace = summary.soldOn.map { Formatting.marketplaceName($0.id) } ?? "a shop"
         return "On \(marketplace), \(summary.soldAt.formatted(date: .abbreviated, time: .omitted))"
     }
 
@@ -89,8 +194,51 @@ struct SoldSection: View {
     }
 }
 
-/// "Sold 23 s ago · 1 of 3 delisted", counting each second while the delists run, then
-/// "Delisted everywhere in 41 s".
+/// A short warning for each listing still for sale after the item sold that Listora could not end,
+/// with Retry or the task that has the steps. It holds up neither packing nor shipping.
+private struct StillForSaleBanners: View {
+    let item: Item
+    let model: ItemDetailModel
+    let openTask: (String) -> Void
+
+    var body: some View {
+        ForEach(results, id: \.operationId) { result in
+            let shop = result.marketplace.value1?.rawValue ?? result.marketplace.value2 ?? ""
+            Banner(
+                "Still for sale on \(Formatting.marketplaceName(shop))",
+                message: result.statusDisplay.detail ?? result.statusDisplay.label,
+                tone: .actionNeeded,
+                action: action(for: result, shop: shop),
+                identifier: "item.issue.\(shop)",
+            )
+        }
+    }
+
+    private var results: [Components.Schemas.DelistResult] {
+        (item.delistRun?.results ?? []).filter { result in
+            switch result.state.value1 {
+            case .failed, .needsUserAction, .canceled: true
+            case .pending, .verifying, .delisted, .userConfirmed, nil: false
+            }
+        }
+    }
+
+    private func action(for result: Components.Schemas.DelistResult, shop: String) -> Banner.Action? {
+        switch result.state.value1 {
+        case .failed:
+            .init("Retry", identifier: "item.issue.\(shop).retry") {
+                Task { await model.retry(operationID: result.operationId, marketplace: shop) }
+            }
+        case .needsUserAction:
+            .init("Open task", identifier: "item.issue.\(shop).task") { openTask(result.operationId) }
+        default:
+            nil
+        }
+    }
+}
+
+/// "Sold 23 s ago · 1 of 3 other listings ended", counting each second while the delists run,
+/// then "Ended on all your other shops in 41 s".
 private struct DelistTiming: View {
     let run: Components.Schemas.DelistRun
 

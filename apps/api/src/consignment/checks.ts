@@ -20,7 +20,7 @@ export interface SellerDay {
 export function sellerDay(timeZone: string, now: Date): SellerDay {
   if (!isTimeZone(timeZone)) {
     throw validationFailed([
-      { field: 'timeZone', message: 'must be an IANA time zone, for example America/New_York' },
+      { field: 'timeZone', message: 'must be a time zone, for example America/New_York' },
     ]);
   }
   const today = dayIn(timeZone, now);

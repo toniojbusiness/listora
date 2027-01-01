@@ -22,8 +22,10 @@ scanner and sticker printing), the item screen's Bin row (`InventoryFeature`), t
   no bin).
 - **Bin stickers.** The same AirPrint sheet and label sizes as item stickers
   ([pack-check.md](pack-check.md#item-stickers)): a QR code holding `LISTORA-BIN:<code>`, "BIN",
-  the code large, and where it is. An item sticker holds `LISTORA:<SKU>`, so neither scan is
-  ever taken for the other.
+  the code large, and where it is. An item sticker holds `listora://item/<SKU>` (or, printed
+  before that link, `LISTORA:<SKU>`), so neither scan is ever taken for the other. Scan a
+  sticker, at the top of Today and Inventory, opens the bin from its sticker
+  ([pack-check.md](pack-check.md#scan-a-sticker)).
 - **Put an item in a bin.** The item screen's Details has a Bin row ("Put in a bin", or
   "B-12 · Garage shelf 3"). It opens the picker: Scan bin sticker first (the phone over the bin),
   then the bins to tap, New bin, and "Take out of bin B-12". A scanned code no bin has yet offers
@@ -37,6 +39,10 @@ scanner and sticker printing), the item screen's Bin row (`InventoryFeature`), t
   B-12". Pack check's to-ship cards and its packing session show the same line, and item
   stickers print "Bin B-12" (they said "Shelf" before). Today's ship card already showed the
   bin.
+- **Pull by bin.** Pack check's To pull list groups the sold items still on the shelf by bin, in
+  the order the bins list, so one trip gathers them; scanning an item's sticker there marks it
+  ready to pack and never moves it out of its bin
+  ([pack-check.md](pack-check.md#pulling)).
 
 ## The rules
 

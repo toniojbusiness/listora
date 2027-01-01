@@ -121,11 +121,14 @@ describe('the listing joins migration, on joins made before it (real Postgres)',
     // Back to the schema before the migrations of this change, and forward again.
     const before = await untouched();
     const migrator = new SchemaMigrator(harness.db);
-    const taken = [await migrator.migrateDown(), await migrator.migrateDown()].flat();
-    expect(taken.map((name) => name.replace(/^\d+_/, ''))).toEqual([
-      'removal_confirmation',
-      'listing_joins',
-    ]);
+    // Whatever was applied after them is taken back first, one migration at a time.
+    const taken: string[] = [];
+    while (taken.at(-1) !== 'listing_joins') {
+      const reverted = await migrator.migrateDown();
+      if (reverted.length === 0) throw new Error('listing_joins was never applied');
+      taken.push(...reverted.map((name) => name.replace(/^\d+_/, '')));
+    }
+    expect(taken.slice(-2)).toEqual(['removal_confirmation', 'listing_joins']);
     await migrator.migrateToLatest();
 
     const joins = await harness.db

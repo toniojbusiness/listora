@@ -163,17 +163,30 @@ what this item sold for, and where (`itemSummarySales`, `apps/api/src/items/sold
 | Check codes                  | as a client's page                                 | By code on the device, sold or not, as meant                                 | By code, sold or not, as meant (`byCode`)                  |
 | What a sold item's card says | `ItemSummary.sale`                                 | Its code, its list price, "Sold": it does not read `sale`                    | Its code, what it sold for, "Sold Dec 7"                   |
 
-So on the iPad two things wait for the next app install: Everyone's client groups keeping the
-server's order (`EveryoneModel.groups` cutting the list without `linedUp`, which stays for Check
-codes), and a sold card saying what the item sold for and when (`ItemCardTags` and
-`ClientItem` reading `ItemSummary.sale`).
+The iPad app installed on 2026-12-28 has both of the older build's differences put right:
+Everyone's client groups keep the server's order (`EveryoneModel.groups` cuts the list without
+`linedUp`, which stays for Check codes), and a sold card says what the item sold for and when
+(`ItemCardTags`, `ItemSummary.shownPrice` and `soldLabel`, and `ClientItem.sale` read
+`ItemSummary.sale`): "Sold Dec 7" with the sale's price, or "Sold" with the list price while no
+sale is recorded. A row of the page's plain list says the same, and so does the website's
+Inventory. A client's page also shows the server's sentence about the day its sales count from
+(`Client.salesNote`), as the website's does.
 
-**The counts.** "12 items" under a client's name, beside a client in the side list, and beside
-Everyone and My own is every item the owner has in Listora, sold and given back ones included
-(`Client.itemCount`, `ownItemCount`, `unsortedItemCount`): it is not a count of stock, and it is
-also what says a client still has items and cannot be deleted. "Post all of Client 1's ready
-items" counts only ready and listed items that were not given back (the server's `status`
-filter), so nothing sold is ever offered or counted there.
+**The counts.** A client's items read as two numbers, "8 for sale, 4 sold", under the client's
+name on their page, beside the client in the side list, and over their group in Everyone. The
+server counts them by the rules the page is ordered by (`clientItemCounts`: `isStock` for what
+is still for sale, `SOLD_ITEM_STATUSES` for what sold), so they are the sizes of the page's
+first two groups, and sends them as `Client.forSaleItemCount`, `Client.soldItemCount`, and the
+words `Client.itemsNote`, which the apps show as given. An item given back unsold, or hidden,
+is in neither number. The three fields are optional in the contract, though the server always
+sends them: the app keeps a copy of the clients on the device, and a copy saved before they
+existed must still read; without them a client's items read "12 items", as before.
+
+"12 items" beside Everyone and My own, and `Client.itemCount`, is still every item the owner has
+in Listora, sold and given back ones included (`ownItemCount`, `unsortedItemCount`): it is not a
+count of stock, and it is also what says a client still has items and cannot be deleted. "Post
+all of Client 1's ready items" counts only ready and listed items that were not given back (the
+server's `status` filter), so nothing sold is ever offered or counted there.
 
 ## Codes
 
@@ -287,9 +300,11 @@ client, `setClientNextCode` in the API (`PUT /v1/clients/{clientId}/next-code`).
 - A code in other letters, text that is no code, and a number outside 1 to 999999 are `422`
   with a sentence for the field.
 
-The installed iPad build (`a4e732bd`) shows the next code and has no field to set it; its
-field is for the next app install. Until then the seller sets a number on the iPad the way she
-always could: by typing a code on an item.
+The installed iPad build (`a4e732bd`) shows the next code and has no field to set it. The app's
+Edit client has the field now (`ClientEditorModel.nextCode`, `ClientRules.nextCode`, saved by
+`setClientNextCode` in a call of its own, after the details), with the same words under it as
+the website's; it reaches her with the next app install. Until then the seller sets a number on
+the iPad the way she always could: by typing a code on an item.
 
 ### Where a next code comes from
 
@@ -347,6 +362,44 @@ client's items, the next number, and every code number by where it is held:
 It is a read in a read-only transaction, and it prints kinds and numbers only: no title, text,
 name, price, or letters.
 
+### Listings whose stored code is not their item's
+
+Found on the live account on 2026-12-16 with the read above: one client had codes 1 to 14 on
+its items and a next code of 21. Codes 15 to 20 were on no item: each was the stored code of the
+listings (one per shop) of six of the client's own items, which had 9 to 14. The stickers on
+the garments read 9 to 14, so the items are right and the listings' stored codes are out of
+date. Listings a re-read reaches correct themselves
+([imports.md](imports.md#a-listing-she-changed-on-the-shop)); for the rest, and where the code
+sits where no read shows it (Poshmark's own SKU field), two operator commands in
+`apps/admin/src/client-codes.ts`:
+
+- `npm run admin -- client-codes listings --account <account id> --client 2` (a read): for
+  each listing of the client's items whose stored code is not its item's code, how the listing
+  came to be and what was read of it: when its row was made and with how many others in the
+  same second (a copy makes many at once), the changes Listora made on the shop for it and
+  their outcome, the imports that named it, when it was last read, whether the stored text is
+  what that read showed, whether the stored code is in either text, and what its item's history
+  says of its code. Kinds, numbers, and times only.
+- `npm run admin -- client-codes set-listing-codes --account <account id> --client 2 --actor
+<name> --reason <text>` says what it would do and writes nothing (a read-only transaction).
+  With `--confirm` it sets the stored code (`external_sku`) of each of those listings to its
+  own item's code (`setListingCodeLines` in `packages/db/src/client-codes.ts`). Only that one
+  column of those rows changes, each with a `listing.code_line_set` line in its item's history
+  naming who asked and why. No item, no client, no other listing, no change on a shop.
+
+**A stored code is corrected only on a listing proven to be its item's garment**
+(`listingProof`), since the codes are printed on the garments. Each line of the plan says PASS
+or FAIL and why, and `--confirm` changes only the rows that pass:
+
+- **Depop**: the text the shop showed for the listing at the last read names the item's code.
+- **Any other shop**: the shop's text names the item's code; or Listora posted the listing from
+  this very item (a create or relist of it that succeeded); or the item's own history shows it
+  had the code the listing stores, so the listing went up as this item.
+- Never a listing whose id on the shop another listing row has too, one that stores a code
+  another item has (it may be that item's), or one with a change under way.
+
+A draft that was never posted is not one of these: it follows its item's code by itself.
+
 ### The code in a listing
 
 The marketplace scripts write a reference line into each listing's text and look for it to find
@@ -363,15 +416,47 @@ the listing again, so that a post whose answer was lost is never posted twice
   marketplace listing was ever named for and that has no operation but canceled ones,
   `followItemReferences` brings its reference in step whenever the item's code changes or the
   item changes hands.
-- **A listing that was posted keeps its line**, whatever happens to the item's code afterwards.
-  Changing it would make the scripts look for a line that is not on the marketplace and could
-  post the item a second time. Listings posted before this change keep the reference they went
-  up with (their Listora listing id) and still match.
-- **The line follows the shop.** Listora never rewrites a posted listing's line by itself, but
-  when the seller changes or takes out the code line in the shop's own app, the listing Listora
-  holds takes the line the shop shows the next time her listings are read
-  ([imports.md](imports.md#a-listing-she-changed-on-the-shop)). The old code is then no
-  listing's, and free again.
+- **A listing that was posted keeps the line the shop shows.** Listora never rewrites a
+  listing's text on a shop because an item's code changed. Listings posted before client codes
+  keep the reference they went up with (their Listora listing id) and still match.
+- **The line follows the shop.** When the seller changes or takes out the code line in the
+  shop's own app, the listing Listora holds takes the line the shop shows the next time her
+  listings are read ([imports.md](imports.md#a-listing-she-changed-on-the-shop)). The old code
+  is then no listing's, and free again.
+
+### When an item's code changes
+
+The seller types another code on an item, or the item loses its code with its owner
+(`setItemClientCode`, `setItemsOwner`). The code Listora stores for the item's listings
+follows where that stored code is Listora's own record, in the same transaction
+(`followItemCodeChanges` in `packages/db/src/client-codes.ts`; only a listing that still stores
+exactly the code the item had is looked at):
+
+- **A listing that was never posted** follows, as ever.
+- **A listing whose code only Listora's record names** follows at once: one on a shop whose
+  text does not show the code (Poshmark, where Listora keeps it in the shop's own SKU field),
+  one that is sold or ended, and one she posted by hand and confirmed, of which Listora has no
+  id on the shop and no read. The old code is no listing's any more and is free for the
+  client's next item.
+- **A listing whose text on the shop shows the old code** keeps it, since Listora stores what
+  the shop shows: a Depop listing with its id on the shop (`REFERENCE_IN_TEXT`), and any
+  listing whose text ended with that code line at the last read. She gets **one task** for it,
+  "Change the code on Depop", that says which code the description still shows, which code the
+  item has now, and that Listora changes nothing on the shop (`CORRECT_CODE_LINE`, an
+  `edit_manually` task with no change of Listora's behind it; worded in
+  `apps/api/src/tasks/views.ts`). It is one task per listing however often the code changes.
+  It closes by itself when a read of the listing shows another line or none
+  (`closeCodeLineTasks`), when her item takes the code the shop shows, or on her Done. Until a
+  read shows the change the old code stays in use, and the client's page says so
+  (`nextCodeNote`).
+- **A listing with a change under way** (an unfinished change, an id no read-back confirmed,
+  or a posting that did not succeed and may have reached the shop) is left as it is: the
+  scripts find it again by the line it was sent with.
+
+This closes what happened on a live account on 2026-12-16: six items were created with the
+next codes 15 to 20 and posted, then given 9 to 14 by hand. Their listings kept 15 to 20, so
+the next code read 21. With this rule the same sequence ends at the right next code with no
+operator step (`apps/api/src/clients/code-change-follows.int.test.ts`).
 
 The listing's stored content (`ItemSnapshot.sku`, `content.ts`) carries the same code, `client_code
 ?? sku`. Only the dormant Depop API adapter reads it, to name a listing `JR044-D1`; see the open
@@ -404,9 +489,9 @@ or shows no code when the item has none. The system code is on none of them.
   in the installed iPad build, which sends what she typed; no stored code changes
   (`apps/api/src/items/code-search.int.test.ts`).
 - **Stickers and slips.** An item's sticker prints its client code in words, when it has one,
-  with the bin and title; its QR code still holds `LISTORA:<SKU>`, so every sticker already
-  printed scans as before. The packing slip prints the client code under an item's title, or
-  no code.
+  with the bin and title; its QR code still holds the system code (`listora://item/<SKU>`, or
+  `LISTORA:<SKU>` on one printed before that link), so every sticker already printed scans as
+  before. The packing slip prints the client code under an item's title, or no code.
 - **Sentences.** A refusal that named an item by its SKU names it by its client code, or says
   "This item": "JR044 already has a Depop listing.", "This item is sold, so it can't be
   listed.", "This Depop listing is already linked to an item." Pack check and the sale
@@ -665,8 +750,6 @@ commit the result; never merge generated files by hand.
   keeps a sold item in its code's place within its client's group, and a sold card shows the
   list price and "Sold" without the sale's price and day
   ([The order of a page](#the-order-of-a-page) says what the app needs).
-- **The item counts.** "12 items" counts sold and given-back items too. Saying "3 for sale, 9
-  sold" needs the counts split in `Client` and `listClients` and new words in both apps.
 - **The unused column.** `client.next_code_number` is no longer read or written
   ([The next code](#the-next-code)). Drop it in a migration of its own once no server from
   before 2026-12-16 can still be running.

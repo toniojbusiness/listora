@@ -127,7 +127,7 @@ export async function checkConnectionHealth(
             : {
                 status: 'reauth_required',
                 code: 'account_changed',
-                message: `${name} now reports a different account for Listora's access. Reconnect ${name}.`,
+                message: `${name} now answers for a different shop than the one you linked. Open Marketplaces and link ${name} again.`,
               };
         break;
       case 'unauthorized':
@@ -139,7 +139,7 @@ export async function checkConnectionHealth(
         update = {
           status: 'reauth_required',
           code: identity.code,
-          message: `${name} no longer accepts Listora's access. Reconnect ${name}.`,
+          message: `${name} signed Listora out. Open Marketplaces and link ${name} again.`,
         };
         break;
       case 'unavailable':

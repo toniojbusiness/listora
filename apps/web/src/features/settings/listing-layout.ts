@@ -27,6 +27,7 @@ export function canSaveLayout(style: DescriptionStyle, draft: string): boolean {
 /** What the layout is for, in the iPad's words. */
 export const LAYOUT_EXPLAINED =
   'How Listora writes your listings: the layout, the tone, the hashtags. A layout of your own is ' +
-  "used on Depop, Poshmark, and Vinted; Listora's default shapes your Depop drafts only. New " +
-  'drafts follow it; items already analyzed keep their copy. Listora always names every flaw, ' +
-  "keeps to each site's limits, and adds your measurements and the item's code itself.";
+  'used on Depop, Poshmark, and Vinted, so a listing reads the same on each of them. Each of ' +
+  "Listora's layouts below says where it is used. New drafts follow it; items already analyzed " +
+  "keep their copy. Listora always names every flaw, keeps to each shop's limits, and adds your " +
+  "measurements under the size and the item's code itself.";

@@ -11,6 +11,7 @@ import {
   type TestInfo,
 } from '@playwright/test';
 
+import { typeRemove } from './support/removal.ts';
 import { askForTheCode } from './support/sign-in.ts';
 import {
   requireStack,
@@ -279,7 +280,9 @@ test('New pickup shows 90 days left; its day moves; an empty pickup is deleted',
   // Nothing came in it, so it can be deleted; then it is gone from her pickups.
   await page.getByRole('button', { name: 'Delete pickup' }).click();
   const question = page.getByRole('alertdialog', { name: 'Delete this pickup?' });
-  await expect(question).toContainText('Nothing came in it, so nothing else changes.');
+  await expect(question).toContainText('Nothing came in it, so no item changes.');
+  await expect(question.getByRole('button', { name: 'Delete pickup' })).toBeDisabled();
+  await typeRemove(question);
   await question.getByRole('button', { name: 'Delete pickup' }).click();
   await expect(
     page.getByRole('heading', { level: 1, name: `Client ${String(client.number)}'s pickups` }),

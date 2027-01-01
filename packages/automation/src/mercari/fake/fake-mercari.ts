@@ -1061,7 +1061,7 @@ const MERCARI_CONDITION_NAMES: Readonly<Record<number, string>> = Object.fromEnt
 
 function itemData(item: FakeMercariItem, origin: string): string {
   // The item's condition, size, brand, and categories are references to records of their own,
-  // as in Mercari's Apollo cache (read on the captain's listing, 2026-10-27).
+  // as in Mercari's Apollo cache (read on the owner's listing, 2026-10-27).
   const ref = (key: string) => ({ __ref: key });
   const condition = MERCARI_CONDITION_NAMES[item.conditionId] ?? 'Good';
   const records: Record<string, unknown> = {

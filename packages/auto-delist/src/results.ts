@@ -149,14 +149,14 @@ export function describeDelistResult(input: {
   const name = MARKETPLACE_NAMES[input.marketplace];
   const state = delistResultState(input.operation);
   if (state === 'delisted') {
-    const done = input.operation.kind === 'mark_sold' ? 'Marked sold' : 'Delisted';
+    const done = input.operation.kind === 'mark_sold' ? 'Marked sold' : 'Ended';
     return { tone: 'success', label: `${done} (confirmed by ${name})` };
   }
   if (state === 'canceled') {
     return {
       tone: 'action_needed',
-      label: 'Delist canceled',
-      detail: `Listora stopped delisting it on ${name}. Check the listing there.`,
+      label: 'Listing not ended',
+      detail: `Listora stopped before it ended the listing on ${name}, so it may still be for sale there. Open ${name} and end it yourself.`,
     };
   }
   return describeListingStatus({
@@ -178,12 +178,18 @@ export function summarizeDelistRun(
   const where = (states: readonly DelistResultState[]): string =>
     listNames(results.filter((result) => states.includes(result.state)).map((r) => r.marketplace));
   if (results.every((result) => isDone(result.state))) {
-    return { status: 'completed', display: { tone: 'success', label: 'Delisted everywhere' } };
+    return {
+      status: 'completed',
+      display: { tone: 'success', label: 'Ended on all your other shops' },
+    };
   }
   if (results.some((result) => result.state === 'failed')) {
     return {
       status: 'attention_needed',
-      display: { tone: 'failed', label: `Delist failed on ${where(['failed'])} - Retry` },
+      display: {
+        tone: 'failed',
+        label: `Couldn't end the listing on ${where(['failed'])}. Tap Retry on the item.`,
+      },
     };
   }
   if (results.some((result) => result.state === 'needs_user_action')) {
@@ -191,14 +197,14 @@ export function summarizeDelistRun(
       status: 'attention_needed',
       display: {
         tone: 'action_needed',
-        label: `Action needed - delist on ${where(['needs_user_action'])}`,
+        label: `Your turn: end the listing on ${where(['needs_user_action'])}`,
       },
     };
   }
   if (results.some((result) => result.state === 'canceled')) {
     return {
       status: 'attention_needed',
-      display: { tone: 'action_needed', label: `Delist canceled on ${where(['canceled'])}` },
+      display: { tone: 'action_needed', label: `Listing not ended on ${where(['canceled'])}` },
     };
   }
   const onPhone = results.filter(
@@ -211,13 +217,16 @@ export function summarizeDelistRun(
       status: 'in_progress',
       display: {
         tone: 'in_progress',
-        label: `Waiting on your iPhone to delist on ${listNames(onPhone.map((result) => result.marketplace))}`,
+        label: `Keep Listora open to end the listing on ${listNames(onPhone.map((result) => result.marketplace))}`,
       },
     };
   }
   return {
     status: 'in_progress',
-    display: { tone: 'in_progress', label: `Delisting on ${where(['pending', 'verifying'])}...` },
+    display: {
+      tone: 'in_progress',
+      label: `Ending the listing on ${where(['pending', 'verifying'])}...`,
+    },
   };
 }
 

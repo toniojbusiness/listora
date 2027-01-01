@@ -25,7 +25,17 @@ import { useEveryoneSections } from './sections.ts';
 
 import './clients.css';
 
-function GroupHeader({ group }: { readonly group: EveryoneGroup }) {
+/**
+ * A group's heading. A client's group says the server's two numbers (`8 for sale, 4 sold`, in
+ * `note`); My own counts its items.
+ */
+function GroupHeader({
+  group,
+  note,
+}: {
+  readonly group: EveryoneGroup;
+  readonly note: string | undefined;
+}) {
   const { client } = group;
   return (
     <Row gap="xs">
@@ -38,17 +48,23 @@ function GroupHeader({ group }: { readonly group: EveryoneGroup }) {
         {client === undefined ? 'My own' : `${clientLabel(client)} - ${client.name}`}
       </h2>
       <span className="ds-type-metadata ds-text-secondary">
-        {countOf(group.items.length, 'item')}
+        {note ?? countOf(group.items.length, 'item')}
       </span>
     </Row>
   );
 }
 
-function Group({ group }: { readonly group: EveryoneGroup }) {
+function Group({
+  group,
+  note,
+}: {
+  readonly group: EveryoneGroup;
+  readonly note?: string | undefined;
+}) {
   const { client } = group;
   return (
     <Stack gap="xs">
-      <GroupHeader group={group} />
+      <GroupHeader group={group} note={note} />
       <ItemLines
         label={client === undefined ? 'My own items' : `${clientLabel(client)}'s items`}
         items={group.items}
@@ -130,7 +146,13 @@ export function EveryonePage() {
             {(list) => (
               <Stack gap="lg">
                 {clientGroups.map((group) => (
-                  <Group key={group.client?.id ?? 'own'} group={group} />
+                  <Group
+                    key={group.client?.id ?? 'own'}
+                    group={group}
+                    note={
+                      directory.clients.find((client) => client.id === group.client?.id)?.itemsNote
+                    }
+                  />
                 ))}
                 {list.isCutShort ? (
                   <p className="clients-text ds-type-footnote ds-text-secondary">
@@ -144,7 +166,7 @@ export function EveryonePage() {
             {(list) =>
               ownGroup === undefined ? null : (
                 <Stack gap="xs">
-                  <GroupHeader group={ownGroup} />
+                  <GroupHeader group={ownGroup} note={undefined} />
                   <ItemLines
                     label="My own items"
                     items={ownGroup.items}

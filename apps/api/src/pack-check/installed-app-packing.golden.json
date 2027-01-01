@@ -1,0 +1,704 @@
+[
+  {
+    "step": "Settings: turn Pack check on",
+    "status": 200,
+    "body": {
+      "enabled": true
+    }
+  },
+  {
+    "step": "Pack orders: the list",
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "saleId": "<id 1>",
+          "marketplace": "depop",
+          "orderNumber": "7000002",
+          "soldAt": "<time>",
+          "shipBy": "<time>",
+          "description": "the Denim jacket., M",
+          "buyerFirstName": "Dana",
+          "items": [
+            {
+              "itemId": "<id 2>",
+              "sku": "<code 1>",
+              "description": "Denim jacket., M",
+              "title": "Denim jacket.",
+              "sizeLabel": "M"
+            }
+          ],
+          "label": {
+            "trackingNumber": "9400111899223197420001",
+            "carrier": "usps",
+            "source": "marketplace"
+          },
+          "labelStatus": {
+            "tone": "neutral",
+            "label": "USPS •••• 0001 (from Depop)"
+          },
+          "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+          "packStatus": {
+            "tone": "neutral",
+            "label": "Not packed"
+          }
+        },
+        {
+          "saleId": "<id 3>",
+          "marketplace": "depop",
+          "orderNumber": "7000001",
+          "soldAt": "<time>",
+          "shipBy": "<time>",
+          "description": "the Wool scarf., M",
+          "buyerFirstName": "Sarah",
+          "items": [
+            {
+              "itemId": "<id 4>",
+              "sku": "<code 2>",
+              "description": "Wool scarf., M",
+              "title": "Wool scarf.",
+              "sizeLabel": "M"
+            }
+          ],
+          "label": {
+            "trackingNumber": "9400111899223197428490",
+            "carrier": "usps",
+            "source": "marketplace",
+            "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+          },
+          "labelStatus": {
+            "tone": "neutral",
+            "label": "USPS •••• 8490 (from Depop)"
+          },
+          "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+          "packStatus": {
+            "tone": "neutral",
+            "label": "Not packed"
+          }
+        }
+      ],
+      "generatedAt": "<time>"
+    }
+  },
+  {
+    "step": "Pack orders: ask for labels",
+    "status": 200,
+    "body": {
+      "orders": 0,
+      "marketplaces": []
+    }
+  },
+  {
+    "step": "Pack orders: the list again",
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "saleId": "<id 1>",
+          "marketplace": "depop",
+          "orderNumber": "7000002",
+          "soldAt": "<time>",
+          "shipBy": "<time>",
+          "description": "the Denim jacket., M",
+          "buyerFirstName": "Dana",
+          "items": [
+            {
+              "itemId": "<id 2>",
+              "sku": "<code 1>",
+              "description": "Denim jacket., M",
+              "title": "Denim jacket.",
+              "sizeLabel": "M"
+            }
+          ],
+          "label": {
+            "trackingNumber": "9400111899223197420001",
+            "carrier": "usps",
+            "source": "marketplace"
+          },
+          "labelStatus": {
+            "tone": "neutral",
+            "label": "USPS •••• 0001 (from Depop)"
+          },
+          "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+          "packStatus": {
+            "tone": "neutral",
+            "label": "Not packed"
+          }
+        },
+        {
+          "saleId": "<id 3>",
+          "marketplace": "depop",
+          "orderNumber": "7000001",
+          "soldAt": "<time>",
+          "shipBy": "<time>",
+          "description": "the Wool scarf., M",
+          "buyerFirstName": "Sarah",
+          "items": [
+            {
+              "itemId": "<id 4>",
+              "sku": "<code 2>",
+              "description": "Wool scarf., M",
+              "title": "Wool scarf.",
+              "sizeLabel": "M"
+            }
+          ],
+          "label": {
+            "trackingNumber": "9400111899223197428490",
+            "carrier": "usps",
+            "source": "marketplace",
+            "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+          },
+          "labelStatus": {
+            "tone": "neutral",
+            "label": "USPS •••• 8490 (from Depop)"
+          },
+          "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+          "packStatus": {
+            "tone": "neutral",
+            "label": "Not packed"
+          }
+        }
+      ],
+      "generatedAt": "<time>"
+    }
+  },
+  {
+    "step": "Order 1: scan its label",
+    "status": 200,
+    "body": {
+      "verdict": "match",
+      "tone": "success",
+      "headline": "This label is for the Wool scarf., M.",
+      "detail": "The label matches this order. Check the item against the photo, then tap Packed.",
+      "trackingNumber": "9400111899223197428490",
+      "order": {
+        "saleId": "<id 3>",
+        "marketplace": "depop",
+        "orderNumber": "7000001",
+        "soldAt": "<time>",
+        "shipBy": "<time>",
+        "description": "the Wool scarf., M",
+        "buyerFirstName": "Sarah",
+        "items": [
+          {
+            "itemId": "<id 4>",
+            "sku": "<code 2>",
+            "description": "Wool scarf., M",
+            "title": "Wool scarf.",
+            "sizeLabel": "M"
+          }
+        ],
+        "label": {
+          "trackingNumber": "9400111899223197428490",
+          "carrier": "usps",
+          "source": "marketplace",
+          "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+        },
+        "labelStatus": {
+          "tone": "neutral",
+          "label": "USPS •••• 8490 (from Depop)"
+        },
+        "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+        "packStatus": {
+          "tone": "neutral",
+          "label": "Not packed"
+        }
+      },
+      "canPack": true,
+      "canPhotoCheck": false
+    }
+  },
+  {
+    "step": "Order 1: scan its item's sticker too",
+    "status": 200,
+    "body": {
+      "verdict": "match",
+      "tone": "success",
+      "headline": "This label is for the Wool scarf., M.",
+      "detail": "The label and the item sticker match this order. Tap Packed.",
+      "trackingNumber": "9400111899223197428490",
+      "order": {
+        "saleId": "<id 3>",
+        "marketplace": "depop",
+        "orderNumber": "7000001",
+        "soldAt": "<time>",
+        "shipBy": "<time>",
+        "description": "the Wool scarf., M",
+        "buyerFirstName": "Sarah",
+        "items": [
+          {
+            "itemId": "<id 4>",
+            "sku": "<code 2>",
+            "description": "Wool scarf., M",
+            "title": "Wool scarf.",
+            "sizeLabel": "M"
+          }
+        ],
+        "label": {
+          "trackingNumber": "9400111899223197428490",
+          "carrier": "usps",
+          "source": "marketplace",
+          "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+        },
+        "labelStatus": {
+          "tone": "neutral",
+          "label": "USPS •••• 8490 (from Depop)"
+        },
+        "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+        "packStatus": {
+          "tone": "neutral",
+          "label": "Not packed"
+        }
+      },
+      "canPack": true,
+      "canPhotoCheck": false
+    }
+  },
+  {
+    "step": "Order 1: Packed",
+    "status": 200,
+    "body": {
+      "saleId": "<id 3>",
+      "marketplace": "depop",
+      "orderNumber": "7000001",
+      "soldAt": "<time>",
+      "shipBy": "<time>",
+      "description": "the Wool scarf., M",
+      "buyerFirstName": "Sarah",
+      "items": [
+        {
+          "itemId": "<id 4>",
+          "sku": "<code 2>",
+          "description": "Wool scarf., M",
+          "title": "Wool scarf.",
+          "sizeLabel": "M"
+        }
+      ],
+      "label": {
+        "trackingNumber": "9400111899223197428490",
+        "carrier": "usps",
+        "source": "marketplace",
+        "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+      },
+      "labelStatus": {
+        "tone": "neutral",
+        "label": "USPS •••• 8490 (from Depop)"
+      },
+      "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+      "pack": {
+        "packedAt": "<time>",
+        "trackingNumber": "9400111899223197428490",
+        "matchedBy": "sticker",
+        "stickerSku": "<code 2>",
+        "labelMismatch": false
+      },
+      "packStatus": {
+        "tone": "success",
+        "label": "Packed just now (label and sticker matched)"
+      }
+    }
+  },
+  {
+    "step": "Order 2: scan the second copy of the first label",
+    "status": 200,
+    "body": {
+      "verdict": "already_packed",
+      "tone": "failed",
+      "headline": "This label was already used.",
+      "detail": "It went on the package for the Wool scarf., M just now. If your printer printed it twice, throw this copy away.",
+      "trackingNumber": "9400111899223197428490",
+      "expectedOrder": {
+        "saleId": "<id 1>",
+        "marketplace": "depop",
+        "orderNumber": "7000002",
+        "soldAt": "<time>",
+        "shipBy": "<time>",
+        "description": "the Denim jacket., M",
+        "buyerFirstName": "Dana",
+        "items": [
+          {
+            "itemId": "<id 2>",
+            "sku": "<code 1>",
+            "description": "Denim jacket., M",
+            "title": "Denim jacket.",
+            "sizeLabel": "M"
+          }
+        ],
+        "label": {
+          "trackingNumber": "9400111899223197420001",
+          "carrier": "usps",
+          "source": "marketplace"
+        },
+        "labelStatus": {
+          "tone": "neutral",
+          "label": "USPS •••• 0001 (from Depop)"
+        },
+        "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+        "packStatus": {
+          "tone": "neutral",
+          "label": "Not packed"
+        }
+      },
+      "packedOrder": {
+        "saleId": "<id 3>",
+        "marketplace": "depop",
+        "orderNumber": "7000001",
+        "soldAt": "<time>",
+        "shipBy": "<time>",
+        "description": "the Wool scarf., M",
+        "buyerFirstName": "Sarah",
+        "items": [
+          {
+            "itemId": "<id 4>",
+            "sku": "<code 2>",
+            "description": "Wool scarf., M",
+            "title": "Wool scarf.",
+            "sizeLabel": "M"
+          }
+        ],
+        "label": {
+          "trackingNumber": "9400111899223197428490",
+          "carrier": "usps",
+          "source": "marketplace",
+          "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+        },
+        "labelStatus": {
+          "tone": "neutral",
+          "label": "USPS •••• 8490 (from Depop)"
+        },
+        "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+        "pack": {
+          "packedAt": "<time>",
+          "trackingNumber": "9400111899223197428490",
+          "matchedBy": "sticker",
+          "stickerSku": "<code 2>",
+          "labelMismatch": false
+        },
+        "packStatus": {
+          "tone": "success",
+          "label": "Packed just now (label and sticker matched)"
+        }
+      },
+      "canPack": false,
+      "canPhotoCheck": false
+    }
+  },
+  {
+    "step": "Order 2: Packed anyway is refused",
+    "status": 409,
+    "body": {
+      "error": {
+        "code": "pack_refused",
+        "message": "This label was already used. It went on the package for the Wool scarf., M just now. If your printer printed it twice, throw this copy away.",
+        "retryable": false,
+        "requestId": "<id 5>"
+      }
+    }
+  },
+  {
+    "step": "Order 2: scan a sticker where the label goes",
+    "status": 200,
+    "body": {
+      "verdict": "sticker_scanned",
+      "tone": "action_needed",
+      "headline": "That's an item sticker.",
+      "detail": "Scan the barcode on the shipping label.",
+      "order": {
+        "saleId": "<id 3>",
+        "marketplace": "depop",
+        "orderNumber": "7000001",
+        "soldAt": "<time>",
+        "shipBy": "<time>",
+        "description": "the Wool scarf., M",
+        "buyerFirstName": "Sarah",
+        "items": [
+          {
+            "itemId": "<id 4>",
+            "sku": "<code 2>",
+            "description": "Wool scarf., M",
+            "title": "Wool scarf.",
+            "sizeLabel": "M"
+          }
+        ],
+        "label": {
+          "trackingNumber": "9400111899223197428490",
+          "carrier": "usps",
+          "source": "marketplace",
+          "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+        },
+        "labelStatus": {
+          "tone": "neutral",
+          "label": "USPS •••• 8490 (from Depop)"
+        },
+        "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+        "pack": {
+          "packedAt": "<time>",
+          "trackingNumber": "9400111899223197428490",
+          "matchedBy": "sticker",
+          "stickerSku": "<code 2>",
+          "labelMismatch": false
+        },
+        "packStatus": {
+          "tone": "success",
+          "label": "Packed just now (label and sticker matched)"
+        }
+      },
+      "canPack": false,
+      "canPhotoCheck": false
+    }
+  },
+  {
+    "step": "Order 2: scan its label",
+    "status": 200,
+    "body": {
+      "verdict": "match",
+      "tone": "success",
+      "headline": "This label is for the Denim jacket., M.",
+      "detail": "The label matches this order. Check the item against the photo, then tap Packed.",
+      "trackingNumber": "9400111899223197420001",
+      "order": {
+        "saleId": "<id 1>",
+        "marketplace": "depop",
+        "orderNumber": "7000002",
+        "soldAt": "<time>",
+        "shipBy": "<time>",
+        "description": "the Denim jacket., M",
+        "buyerFirstName": "Dana",
+        "items": [
+          {
+            "itemId": "<id 2>",
+            "sku": "<code 1>",
+            "description": "Denim jacket., M",
+            "title": "Denim jacket.",
+            "sizeLabel": "M"
+          }
+        ],
+        "label": {
+          "trackingNumber": "9400111899223197420001",
+          "carrier": "usps",
+          "source": "marketplace"
+        },
+        "labelStatus": {
+          "tone": "neutral",
+          "label": "USPS •••• 0001 (from Depop)"
+        },
+        "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+        "packStatus": {
+          "tone": "neutral",
+          "label": "Not packed"
+        }
+      },
+      "canPack": true,
+      "canPhotoCheck": false
+    }
+  },
+  {
+    "step": "Order 2: Packed",
+    "status": 200,
+    "body": {
+      "saleId": "<id 1>",
+      "marketplace": "depop",
+      "orderNumber": "7000002",
+      "soldAt": "<time>",
+      "shipBy": "<time>",
+      "description": "the Denim jacket., M",
+      "buyerFirstName": "Dana",
+      "items": [
+        {
+          "itemId": "<id 2>",
+          "sku": "<code 1>",
+          "description": "Denim jacket., M",
+          "title": "Denim jacket.",
+          "sizeLabel": "M"
+        }
+      ],
+      "label": {
+        "trackingNumber": "9400111899223197420001",
+        "carrier": "usps",
+        "source": "marketplace"
+      },
+      "labelStatus": {
+        "tone": "neutral",
+        "label": "USPS •••• 0001 (from Depop)"
+      },
+      "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+      "pack": {
+        "packedAt": "<time>",
+        "trackingNumber": "9400111899223197420001",
+        "matchedBy": "label",
+        "labelMismatch": false
+      },
+      "packStatus": {
+        "tone": "success",
+        "label": "Packed just now (label matched)"
+      }
+    }
+  },
+  {
+    "step": "Order 1: its sale's screen",
+    "status": 200,
+    "body": {
+      "saleId": "<id 3>",
+      "marketplace": "depop",
+      "orderNumber": "7000001",
+      "soldAt": "<time>",
+      "shipBy": "<time>",
+      "description": "the Wool scarf., M",
+      "buyerFirstName": "Sarah",
+      "items": [
+        {
+          "itemId": "<id 4>",
+          "sku": "<code 2>",
+          "description": "Wool scarf., M",
+          "title": "Wool scarf.",
+          "sizeLabel": "M"
+        }
+      ],
+      "label": {
+        "trackingNumber": "9400111899223197428490",
+        "carrier": "usps",
+        "source": "marketplace",
+        "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+      },
+      "labelStatus": {
+        "tone": "neutral",
+        "label": "USPS •••• 8490 (from Depop)"
+      },
+      "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+      "pack": {
+        "packedAt": "<time>",
+        "trackingNumber": "9400111899223197428490",
+        "matchedBy": "sticker",
+        "stickerSku": "<code 2>",
+        "labelMismatch": false
+      },
+      "packStatus": {
+        "tone": "success",
+        "label": "Packed just now (label and sticker matched)"
+      }
+    }
+  },
+  {
+    "step": "Pack orders: the list after packing",
+    "status": 200,
+    "body": {
+      "data": [
+        {
+          "saleId": "<id 1>",
+          "marketplace": "depop",
+          "orderNumber": "7000002",
+          "soldAt": "<time>",
+          "shipBy": "<time>",
+          "description": "the Denim jacket., M",
+          "buyerFirstName": "Dana",
+          "items": [
+            {
+              "itemId": "<id 2>",
+              "sku": "<code 1>",
+              "description": "Denim jacket., M",
+              "title": "Denim jacket.",
+              "sizeLabel": "M"
+            }
+          ],
+          "label": {
+            "trackingNumber": "9400111899223197420001",
+            "carrier": "usps",
+            "source": "marketplace"
+          },
+          "labelStatus": {
+            "tone": "neutral",
+            "label": "USPS •••• 0001 (from Depop)"
+          },
+          "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+          "pack": {
+            "packedAt": "<time>",
+            "trackingNumber": "9400111899223197420001",
+            "matchedBy": "label",
+            "labelMismatch": false
+          },
+          "packStatus": {
+            "tone": "success",
+            "label": "Packed just now (label matched)"
+          }
+        },
+        {
+          "saleId": "<id 3>",
+          "marketplace": "depop",
+          "orderNumber": "7000001",
+          "soldAt": "<time>",
+          "shipBy": "<time>",
+          "description": "the Wool scarf., M",
+          "buyerFirstName": "Sarah",
+          "items": [
+            {
+              "itemId": "<id 4>",
+              "sku": "<code 2>",
+              "description": "Wool scarf., M",
+              "title": "Wool scarf.",
+              "sizeLabel": "M"
+            }
+          ],
+          "label": {
+            "trackingNumber": "9400111899223197428490",
+            "carrier": "usps",
+            "source": "marketplace",
+            "fileUrl": "<local>/presentation/api/v1/receipts/7000001/label/"
+          },
+          "labelStatus": {
+            "tone": "neutral",
+            "label": "USPS •••• 8490 (from Depop)"
+          },
+          "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+          "pack": {
+            "packedAt": "<time>",
+            "trackingNumber": "9400111899223197428490",
+            "matchedBy": "sticker",
+            "stickerSku": "<code 2>",
+            "labelMismatch": false
+          },
+          "packStatus": {
+            "tone": "success",
+            "label": "Packed just now (label and sticker matched)"
+          }
+        }
+      ],
+      "generatedAt": "<time>"
+    }
+  },
+  {
+    "step": "Order 2: Unpack this order",
+    "status": 200,
+    "body": {
+      "saleId": "<id 1>",
+      "marketplace": "depop",
+      "orderNumber": "7000002",
+      "soldAt": "<time>",
+      "shipBy": "<time>",
+      "description": "the Denim jacket., M",
+      "buyerFirstName": "Dana",
+      "items": [
+        {
+          "itemId": "<id 2>",
+          "sku": "<code 1>",
+          "description": "Denim jacket., M",
+          "title": "Denim jacket.",
+          "sizeLabel": "M"
+        }
+      ],
+      "label": {
+        "trackingNumber": "9400111899223197420001",
+        "carrier": "usps",
+        "source": "marketplace"
+      },
+      "labelStatus": {
+        "tone": "neutral",
+        "label": "USPS •••• 0001 (from Depop)"
+      },
+      "labelPageUrl": "https://www.depop.com/sellinghub/sold-items/",
+      "packStatus": {
+        "tone": "neutral",
+        "label": "Not packed"
+      }
+    }
+  }
+]

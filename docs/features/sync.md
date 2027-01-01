@@ -295,13 +295,14 @@ without internal codes:
   listings..." (also while the check of the listings the import no longer showed waits or runs);
 - `synced`: what the last reads found: "52 sales found" (the first check, which reads the sales
   history), "2 new sales" or "No new sales", then ", 1 offer waiting" and what the newest read
-  of the listings brought, each kind by its count: ", 3 new items, 2 joined to items you have,
-  1 needs your answer" ([imports.md](imports.md#one-garment-one-item));
-- `failed`: what the last sync could not read: "Couldn't check sales. Sync again to try
-  again." (or "offers"), a check the marketplace asked for ("Asked to check it's you. Sync again
-  with Listora open to finish the check."), and what the seller can do when it is theirs to fix
+  of the listings brought, each kind by its count: ", 3 new items, 2 matched to items you already
+  have, 1 needs your answer" ([imports.md](imports.md#one-garment-one-item));
+- `failed`: what the last sync could not read: "Couldn't check your sales. A new sale there
+  isn't in Listora yet. Tap Try again." (or "offers"), a check the marketplace asked for
+  ("Asked to check it's you. Keep Listora open and tap Try again to finish the check."), and
+  what the seller can do when it is theirs to fix
   ([What a sync could not read](#what-a-sync-could-not-read));
-- `not_synced`: "Not synced yet";
+- `not_synced`: "Not checked yet";
 - `lastSyncedAt`: when a sale check or offer read last got through.
 
 ### What a sync could not read
@@ -311,17 +312,17 @@ whatever stopped it, and a shop that had to be linked again was not in the answe
 line was gone, and with it its "Last synced". Now the line names what the seller can fix
 (`sellerFix`, `relinkWords`), and still nothing of a fault that is Listora's own:
 
-| What stopped the read                                                                                  | The line (after "Depop: ")                                                                               |
-| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| The shop waits to be linked again (`reauth_required`, `revoked`) after its sign-in was ended           | "Signed out, so its sales aren't being checked. Link Depop again."                                       |
-| The shop waits to be linked again for another reason (a check Listora must not pass, access removed)   | "Needs linking again, so its sales aren't being checked. Link Depop again."                              |
-| A check the marketplace wants the seller to complete, with the shop still linked (`stopped_for_check`) | "Couldn't check sales. Depop asked to check it's you. Sync again with Listora open to finish the check." |
-| No sign-in to read with on a shop still linked (`no_session`, `session_rejected`)                      | "Couldn't check sales. Listora is signed out of Depop. Link Depop again."                                |
-| A check Listora must not pass on a shop still linked (`captcha`, `bot_check`, `login_challenge`)       | "Couldn't check sales. Depop asked to check it's you. Link Depop again."                                 |
-| Anything else: a page Listora could not read, a timeout, its browser, the marketplace's own error      | "Couldn't check sales. Sync again to try again."                                                         |
+| What stopped the read                                                                                  | The line (after "Depop: ")                                                                                           |
+| ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| The shop waits to be linked again (`reauth_required`, `revoked`) after its sign-in was ended           | "Listora is signed out, so your sales there aren't being checked. Link Depop again in Link accounts."                |
+| The shop waits to be linked again for another reason (a check Listora must not pass, access removed)   | "It has to be linked again, so your sales there aren't being checked. Link Depop again in Link accounts."            |
+| A check the marketplace wants the seller to complete, with the shop still linked (`stopped_for_check`) | "Couldn't check your sales. Depop asked to check it's you. Keep Listora open and tap Try again to finish the check." |
+| No sign-in to read with on a shop still linked (`no_session`, `session_rejected`)                      | "Couldn't check your sales. Listora is signed out of Depop. Link Depop again in Link accounts."                      |
+| A check Listora must not pass on a shop still linked (`captcha`, `bot_check`, `login_challenge`)       | "Couldn't check your sales. Depop asked to check it's you. Link Depop again in Link accounts."                       |
+| Anything else: a page Listora could not read, a timeout, its browser, the marketplace's own error      | "Couldn't check your sales. A new sale there isn't in Listora yet. Tap Try again."                                   |
 
-- **Which read.** The line says what was not read: "Couldn't check sales", "Couldn't check
-  offers", or, for a read of the listings that stopped partway at something the seller can fix,
+- **Which read.** The line says what was not read: "Couldn't check your sales", "Couldn't check
+  your offers", or, for a read of the listings that stopped partway at something the seller can fix,
   "Couldn't read all your listings", each followed by the same words for what to do. A read of
   the listings that stopped at a fault of Listora's own says what it brought, as before; the
   import's own screen says the rest ([imports.md](imports.md)).
@@ -341,7 +342,9 @@ line was gone, and with it its "Last synced". Now the line names what the seller
 - **The installed app** shows it with no change: it puts the marketplace's name before the
   server's words and keeps a `failed` line, with Try again, until the next sync. Its Sync code
   at commit `a4e732bd` was given the answer for a signed-out shop and showed "Depop: Signed
-  out, so its sales aren't being checked. Link Depop again."
+  out, so your sales there aren't being checked. Link Depop again." (the words of that day; they now
+  read "Depop: Listora is signed out, so your sales there aren't being checked. Link Depop
+  again in Link accounts.")
 - **On Today**, a working shop whose sales were last checked more than a day ago has a card
   ([today.md](today.md#sales-not-checked-for-a-day)), and a shop to link again its `reconnect`
   card.

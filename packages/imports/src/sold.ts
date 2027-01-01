@@ -82,6 +82,9 @@ import {
   type JsonObject,
   type ListingStatus,
   type SaleStatus,
+  listingClientCode,
+  type ListingClientCode,
+  type ListingText,
 } from '@listora/db';
 import type { ListedListing } from '@listora/marketplaces';
 import { remoteSnapshot } from '@listora/operations';
@@ -98,7 +101,6 @@ import {
   recount,
   type ImportApplyDependencies,
 } from './apply.ts';
-import { listingClientCode, type ListingClientCode, type ListingText } from './client-code.ts';
 import {
   IMPORTED_TITLE_LIMIT,
   importedItem,

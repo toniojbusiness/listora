@@ -7,7 +7,8 @@ import UIKit
 /// One packing session at the table: one order, or a batch of them in turn. For each order the
 /// seller scans the shipping label (and, for an exact match, the item's sticker); the server says
 /// what the label is for, and only a match can be packed. A label already on a package, or
-/// another order's, is a red stop. At the end, the orders still not packed are named so none is
+/// another order's, is a red stop. An order can also be packed with nothing scanned. At the end, the orders still not
+/// packed are named so none is
 /// forgotten. Nothing here changes anything on a marketplace.
 @MainActor
 @Observable
@@ -136,6 +137,28 @@ final class PackSessionModel {
             // The server refused (another phone packed it, the label went on another package):
             // the check shows why.
             await check(label: label, saleID: order.saleId)
+        }
+    }
+
+    /// Packs the current order with nothing scanned: scanning is only a check, never a step she has
+    /// to take.
+    func packWithoutScanning() async {
+        guard case .scanLabel = stage, let order = current else { return }
+        stage = .packing
+        error = nil
+        let attempt = "\(order.saleId)|by hand"
+        let key = packKeys[attempt] ?? UUID().uuidString
+        packKeys[attempt] = key
+        do {
+            if let packed = try await service.packWithoutScanning(saleID: order.saleId, idempotencyKey: key) {
+                update(packed)
+            }
+            packKeys[attempt] = nil
+            stage = .packed
+            Haptics.play(.success)
+        } catch {
+            self.error = error.message
+            stage = .scanLabel
         }
     }
 

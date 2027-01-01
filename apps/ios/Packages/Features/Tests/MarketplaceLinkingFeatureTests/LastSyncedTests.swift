@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import MarketplaceLinkingFeature
 
-/// "Last synced" on Link accounts (docs/features/sync.md): when a read of each marketplace last got
+/// "Last checked" on Link accounts (docs/features/sync.md): when a read of each marketplace last got
 /// through, as the sync says, read again each time the screen loads.
 @MainActor
 struct LastSyncedTests {
@@ -22,9 +22,9 @@ struct LastSyncedTests {
         model.sync = sync
         await model.load()
         let depop = try #require(model.links.first)
-        #expect(model.lastSynced(depop) == "Last synced 5 minutes ago")
+        #expect(model.lastSynced(depop) == "Last checked 5 minutes ago")
         sync.lastSynced["depop"] = now.addingTimeInterval(-10)
-        #expect(model.lastSynced(depop) == "Last synced just now")
+        #expect(model.lastSynced(depop) == "Last checked just now")
         sync.lastSynced = [:]
         #expect(model.lastSynced(depop) == nil)
         // Loading the screen reads each marketplace's sync again.

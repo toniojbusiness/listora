@@ -5,9 +5,13 @@
  * 410 Gone as the one authoritative absence, error mapping, and health, with a session Depop
  * rejected falling back to the user's task. No traffic goes to Depop.
  */
+import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 
+import { beforeEach, onTestFailed } from 'vitest';
+
 import { describeAdapterConformance } from '@listora/marketplaces/conformance';
+import { createLogger } from '@listora/shared';
 
 import { automationProfile, standInProfile } from '../profiles.ts';
 import { PlaywrightBrowserRunner } from '../runner/browser-runner.ts';
@@ -22,8 +26,38 @@ const closed = await FakeDepopSite.start();
 const unreachableUrl = closed.url;
 await closed.close();
 
+/**
+ * Where each run of a test stopped (its step, and why), kept to show when the test fails: the
+ * suite's own message only says the outcome was not the one expected. On 2026-12-21 its refresh
+ * answered `unknown` once on GitHub and passed 24 times of 24 on a Mac, and nothing said which
+ * step had stopped.
+ */
+const stopped: string[] = [];
+const runnerLogger = createLogger({
+  service: 'automation-test',
+  level: 'warn',
+  destination: new Writable({
+    write(chunk: Buffer, _encoding, done) {
+      for (const line of chunk.toString('utf8').split('\n')) {
+        if (!line.includes('automation script stopped')) continue;
+        const { script, step, failure, code, challenge, reason, mutated } = JSON.parse(
+          line,
+        ) as Record<string, unknown>;
+        stopped.push(JSON.stringify({ script, step, failure, code, challenge, reason, mutated }));
+      }
+      done();
+    },
+  }),
+});
+beforeEach(() => {
+  stopped.length = 0;
+  onTestFailed(() => {
+    process.stderr.write(`runs that stopped in this test: ${stopped.join(' ') || 'none'}\n`);
+  });
+});
+
 const runner = new PlaywrightBrowserRunner({
-  logger: silentLogger,
+  logger: runnerLogger,
   screenshots: new MemoryScreenshotStore(),
   stepTimeoutMs: DEPOP_STEP_TIMEOUT_MS,
 });

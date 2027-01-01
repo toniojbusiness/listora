@@ -230,3 +230,30 @@ test('the side list has Inventory, which opens it', async () => {
   expect(await screen.findByRole('link', { name: 'Invented Wool Coat' })).toBeDefined();
   expect(window.location.pathname).toBe('/items');
 });
+
+test('a sold card says what the item sold for and the day it sold, as on the iPad', async () => {
+  const soldAt = `${String(new Date().getFullYear())}-06-07T18:00:00Z`;
+  await itemsApp('/items', (_request, url) =>
+    url.pathname === '/v1/items'
+      ? Response.json({
+          data: [
+            summaryFixture('item-1', {
+              title: 'Sold coat',
+              status: 'sold',
+              sale: { soldAt, salePrice: { amountCents: 4200, currency: 'USD' }, soldOn: 'depop' },
+            }),
+            summaryFixture('item-2', { title: 'Sold scarf', status: 'sold' }),
+          ],
+        })
+      : undefined,
+  );
+  const wall = await screen.findByRole('list', { name: 'Items' });
+  const card = (title: string) =>
+    within(within(wall).getByRole('link', { name: title }).closest<HTMLElement>('article') ?? wall);
+  expect(card('Sold coat').getByText('$42.00')).toBeDefined();
+  expect(card('Sold coat').getByText('Sold Jun 7')).toBeDefined();
+  expect(card('Sold coat').queryByText('$48.00')).toBeNull();
+  // No sale is recorded for this one: its list price, and no day.
+  expect(card('Sold scarf').getByText('$48.00')).toBeDefined();
+  expect(card('Sold scarf').getByText('Sold')).toBeDefined();
+});

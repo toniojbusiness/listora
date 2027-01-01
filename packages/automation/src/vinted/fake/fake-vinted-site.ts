@@ -92,7 +92,7 @@ export type FakeVintedFault =
   /**
    * The session is invalidated, and the page is drawn for a visitor instead (200): the header's
    * "Sign up | Log in" button and the sign-in chooser over the page, whose own scripts then move
-   * the address to the chooser's, as the captain's phone met it (2026-11-08); with `stays`, the
+   * the address to the chooser's, as the owner's phone met it (2026-11-08); with `stays`, the
    * address stays the page's own.
    */
   | { type: 'signed_out'; stays?: boolean }

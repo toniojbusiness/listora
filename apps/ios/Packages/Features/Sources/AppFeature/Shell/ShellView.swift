@@ -15,6 +15,9 @@ struct ShellView<Screen: View>: View {
     /// What waits in a tab: the rail's and the sidebar's badge.
     let badge: @MainActor (AppTab) -> Int
     let onOpenSettings: @MainActor () -> Void
+    /// What shows over the screens and above the rail, whichever tab or client page is open (the
+    /// short note once a sticker is saved).
+    var overScreens: AnyView?
     @ViewBuilder let screen: @MainActor (AppTab) -> Screen
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -80,6 +83,7 @@ struct ShellView<Screen: View>: View {
                 clientPage(clients)
             }
         }
+        .overlay { overScreens }
     }
 
     /// The page of the sidebar's chosen row. Each row's page is its own, so one client's place

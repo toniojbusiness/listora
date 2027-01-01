@@ -177,8 +177,12 @@ describe('today (real Postgres)', () => {
       },
     });
     expect(cards[1]).toMatchObject({
-      title: 'Reconnect eBay',
-      action: { label: 'Reconnect', destination: 'marketplaces', connectionId: connection.id },
+      title: 'Link eBay again',
+      action: {
+        label: 'Open Marketplaces',
+        destination: 'marketplaces',
+        connectionId: connection.id,
+      },
       connection: {
         connectionId: connection.id,
         marketplace: 'ebay',
@@ -265,7 +269,7 @@ describe('today (real Postgres)', () => {
           urgency: 'high',
           title: 'Depop sales were last checked 2 days ago',
           detail:
-            "A sale on Depop since then isn't in Listora yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
+            "If something sold on Depop since then, Listora doesn't know yet. Tap Sync now to check again, or open Marketplaces to see if Depop needs you.",
           action: {
             label: 'Open Marketplaces',
             destination: 'marketplaces',
@@ -398,7 +402,7 @@ describe('today (real Postgres)', () => {
           {
             marketplace: 'depop',
             state: 'not_synced',
-            statusText: 'Not synced yet',
+            statusText: 'Not checked yet',
             lastSyncedAt: new Date(api.clock.now - 3 * DAY - HOUR).toISOString(),
             readOnly: false,
           },

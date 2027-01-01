@@ -8,8 +8,8 @@ import SwiftUI
 struct PickupsContent: View {
     let environment: PickupsEnvironment
     let model: PickupClockModel
-    /// The item the seller tapped "Returned" on, until they confirm.
-    @State private var confirming: PickupItemContent?
+    /// The item the seller tapped "Returned" or "Take down" on, until they confirm.
+    @State private var asking: PickupRemovals.Ask?
 
     private var showsClient: Bool {
         model.clientID == nil
@@ -47,21 +47,8 @@ struct PickupsContent: View {
             }
             pickups
         }
-        .confirmationDialog(
-            confirming.map { "Give \($0.code ?? $0.name) back?" } ?? "",
-            isPresented: Binding(get: { confirming != nil }, set: {
-                if !$0 {
-                    confirming = nil
-                }
-            }),
-            titleVisibility: .visible,
-            presenting: confirming,
-        ) { item in
-            Button("Returned") { Task { await model.returnItem(item) } }
-                .accessibilityIdentifier("pickups.confirmReturn")
-            Button("Cancel", role: .cancel) {}
-        } message: { _ in
-            Text("Listora records today as the day it went back and takes its listings down.")
+        .removalConfirmation(for: $asking, asking: PickupRemovals.confirmation) { ask, _ in
+            Task { await model.returnItem(ask.item) }
         }
     }
 
@@ -81,11 +68,9 @@ struct PickupsContent: View {
                     isBusy: model.returns.busyItemID == item.id,
                     destination: environment.itemDestination,
                 ) { item in
-                    switch action {
-                    case .giveBack: confirming = item
-                    // The item is already given back: this only tries its listings again.
-                    case .takeDown: Task { await model.returnItem(item) }
-                    case nil: break
+                    // Giving back ends the item's listings, and Take down tries that again.
+                    if let action {
+                        asking = PickupRemovals.Ask(item: item, action: action)
                     }
                 }
             }

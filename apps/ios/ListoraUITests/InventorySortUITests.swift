@@ -23,6 +23,11 @@ final class InventorySortUITests: XCTestCase {
         try require(sort.waitForExistence(timeout: 15), "no Sort control")
         XCTAssertEqual(sort.value as? String, "Recently added")
         try require(row(cheapest.sku).waitForExistence(timeout: 15), "the seeded items are not in the inventory")
+        // The screen's name is drawn over the list, not only named to VoiceOver: on an iPad the
+        // quick filters' background was painted over it, and a blank band stood in its place.
+        let title = app.navigationBars["Inventory"].staticTexts["Inventory"].firstMatch
+        try require(title.waitForExistence(timeout: 5), "Inventory has no title")
+        XCTAssertGreaterThan(title.contrastInside(), 0.4, "nothing is drawn where Inventory's title stands")
 
         sort.tap()
         let byPrice = app.buttons["Price: high to low"]

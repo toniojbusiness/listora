@@ -33,6 +33,7 @@ import type { PhotoSource } from '../adapter/photos.ts';
 import type { AutomationSessions } from '../adapter/sessions.ts';
 import { standInProfile, type AutomationProfile } from '../profiles.ts';
 import type { DepopSite } from './pages/common.ts';
+import type { FillWaits } from './pages/listing-form.ts';
 import {
   buildDepopAutomationPayload,
   validateDepopAutomationPayload,
@@ -52,8 +53,8 @@ export interface DepopAutomationAdapterOptions {
    * origin becomes the profile's). Defaults to Depop itself.
    */
   siteUrl?: string;
-  /** Tests only: how long Depop's form gets to show the photos as added. */
-  photosWaitMs?: number;
+  /** Tests only: how long the sell form's fill waits for Depop. */
+  waits?: FillWaits;
 }
 
 export function createDepopAutomationAdapter(
@@ -73,7 +74,7 @@ export function createDepopAutomationAdapter(
     scripts: createDepopScripts({
       site,
       photos: options.photos,
-      ...(options.photosWaitMs === undefined ? {} : { photosWaitMs: options.photosWaitMs }),
+      ...(options.waits === undefined ? {} : { waits: options.waits }),
     }),
     scriptSet: { name: 'depop', marketplace: 'depop', siteUrl },
     // A read carries Depop's own last change time (pages/api.ts).

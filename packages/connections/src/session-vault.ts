@@ -30,6 +30,7 @@ import {
   type DbTransaction,
   type Marketplace,
 } from '@listora/db';
+import { MARKETPLACE_NAMES } from '@listora/marketplaces';
 import type { Logger } from '@listora/shared';
 
 import { notifyConnectionBroken } from './notifications.ts';
@@ -218,7 +219,7 @@ export class SessionVault {
         { ...key, version: row.credential_version },
         {
           kind: 'session_unreadable',
-          message: `Listora can't use the saved ${row.marketplace} login. Log in again to keep automating.`,
+          message: `Listora can't use its saved sign-in for ${MARKETPLACE_NAMES[row.marketplace]} any more. Tap Relink and sign in again.`,
         },
       );
       return null;
@@ -230,7 +231,7 @@ export class SessionVault {
         { ...key, version: row.credential_version },
         {
           kind: 'session_rejected',
-          message: `The ${row.marketplace} login has expired. Log in again to keep automating.`,
+          message: `Listora's sign-in to ${MARKETPLACE_NAMES[row.marketplace]} ran out. Tap Relink and sign in again.`,
         },
       );
       return null;

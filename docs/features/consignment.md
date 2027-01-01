@@ -97,6 +97,14 @@ like Reports' year).
   changed profile, or new terms leave it as it was paid. The request carries the total the
   seller saw (`expectedTotal`); if the statement changed since, the answer is
   `409 version_conflict` and nothing is paid, so the amount paid is always the amount shown.
+  The day it was paid and its note can be corrected afterwards without undoing the payout
+  (`correctClientStatementPayout`, `PATCH` on the payout: the same rules for the day as paying,
+  an empty note removes it); the amount, the method, and the lines cannot. A sale on a paid
+  statement can still have its figures corrected ([sales.md](sales.md#correcting-a-sale)): the
+  statement stays as it was paid, and the seller is told by how much the client's share differs
+  before she confirms with the typed word. On the website a paid statement's page has "Edit day
+  or note" beside "Undo payout" (`PayoutEditDialog`): the amount is shown and has no field, and
+  only the day or the note that differs is sent.
 - **What stops a payout** (`payBlocker`, with a sentence the app shows as given): no line; a
   line still from estimated fees; a total of zero or less, which carries to the next statement.
 - **Paid in order.** A month on or before the client's latest paid month is closed: `paid`
@@ -219,7 +227,10 @@ line per sold item, `consignment_statement_line_sale_item_key`).
   `createExpense` under the category `Supplies`. `getSuppliesLog` reads a month's expenses of
   that category, whatever its case (`categorySpendRows`): the entries, their total, the days
   supplies were bought on, and, over the year up to the month's end, the last restock day and
-  the average gap between restock days.
+  the average gap between restock days. In the app a tap on a purchase, and on the website the
+  Edit beside it, opens it to change (`replaceExpense`, kept under the same category): the Add
+  form filled in, "Save changes" off until something differs, and a line that the change is in
+  her Listora records and take-home only.
 - **Take-home** (`getTakeHome`, `takeHome`): what the seller keeps of the clients' items sold
   in the month, plus the profit of the seller's own and unsorted items (their net less their
   cost), minus the month's supplies. A sale counts in the month it sold, paid out or not; the
@@ -281,7 +292,9 @@ iPhone, and later the web.
   it asks for the day (today to start with, never later) and an optional note, and sends the
   total as shown, so a statement that changed meanwhile is refused, read again, and shows its
   new total. A retry of the same payment reuses its Idempotency-Key. A paid statement shows how
-  and when it was paid and offers "Undo payout", which asks first. A line opens its sale.
+  and when it was paid and offers "Edit day or note" (`PayoutEditSheet`: the amount is shown and
+  stays as it was paid, and only the day or the note that differs is sent, an emptied note
+  removing it) and "Undo payout", which asks first. A line opens its sale.
 - **A client's page** (the `money` section of `ClientPageSections`): for one client, what they
   are owed now and their statements, newest first; for "Everyone", this month's owed total and
   take-home with the way to Money; nothing for the seller's own and unsorted items.

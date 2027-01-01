@@ -91,7 +91,7 @@ struct AgreementDraftModelTests {
         draft.add([AgreementSample.photo(), AgreementSample.photo(), AgreementSample.photo()])
         service.uploadFailure = (call: 2, failure: FakeClientsService.offline)
         #expect(await !draft.save())
-        #expect(draft.failure == "Can't reach Listora. Check your connection.")
+        #expect(draft.failure == "Can't reach Listora. Check that you are online.")
         #expect(service.saves.isEmpty)
         #expect(savedPages.all.isEmpty)
 
@@ -122,7 +122,7 @@ struct AgreementDraftModelTests {
         draft.add([AgreementSample.photo(), AgreementSample.photo()])
         service.saveFailure = FakeClientsService.offline
         #expect(await !draft.save())
-        #expect(draft.failure == "Can't reach Listora. Check your connection.")
+        #expect(draft.failure == "Can't reach Listora. Check that you are online.")
         let firstKeys = service.uploadKeys
 
         // The pages waited too long unsaved, and the server deleted one.

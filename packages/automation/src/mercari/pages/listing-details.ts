@@ -4,7 +4,7 @@
  * item page is drawn from.
  *
  * The listing page holds the item's photos, brand, size, condition, and category beside what a
- * read-back uses (read on the captain's own listing, 2026-10-27): `photos` (each with its
+ * read-back uses (read on the owner's own listing, 2026-10-27): `photos` (each with its
  * `imageUrl`), and `itemCondition`, `itemSize`, `brand`, and `itemCategoryHierarchy` (top level
  * first) as references to the page's other records (`{ "__ref": "ItemDetailItemSize:4" }`, the
  * Apollo cache Mercari's app draws from), each with its `name`. Every one is read leniently: a

@@ -76,7 +76,7 @@ export type DepopFormPick = { field: string; values: string[] };
 /**
  * Words of a listing's name to Depop's values of an item specific, by the value's name; the
  * first that names one wins where the form takes one value. Only values the live form offers
- * (read on the captain's session, 2026-10-27: its Fit list has no "tapered" or "relaxed").
+ * (read on the owner's session, 2026-10-27: its Fit list has no "tapered" or "relaxed").
  */
 const NAME_WORDS: Readonly<Record<string, readonly (readonly [RegExp, string])[]>> = {
   'dress-length': [

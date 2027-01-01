@@ -7,7 +7,7 @@
 // is saved until Save.
 import { useEffect, useRef, useState } from 'react';
 
-import { newIdempotencyKey } from '../../api/client.ts';
+import { newIdempotencyKey, TYPED_REMOVAL } from '../../api/client.ts';
 import { ApiProblem, problemWords, unwrap } from '../../api/problem.ts';
 import { useApi } from '../../app-context.tsx';
 import {
@@ -16,7 +16,7 @@ import {
   ChoiceChips,
   CLIENT_COLORS,
   ClientColorPicker,
-  ConfirmDialog,
+  RemovalDialog,
   Dialog,
   Section,
   Stack,
@@ -356,7 +356,11 @@ export function ClientEditor({
     setFailure(undefined);
     try {
       unwrap(
-        await api.DELETE('/v1/clients/{clientId}', { params: { path: { clientId: editing.id } } }),
+        await api.DELETE('/v1/clients/{clientId}', {
+          params: { path: { clientId: editing.id } },
+          // The word she typed in the question: the API deletes a client only with it.
+          headers: TYPED_REMOVAL,
+        }),
       );
       setConfirmsDelete(false);
       onDeleted?.();
@@ -550,13 +554,12 @@ export function ClientEditor({
           )}
         </Stack>
       </Dialog>
-      <ConfirmDialog
+      <RemovalDialog
         open={open && confirmsDelete}
         title={`Delete ${title}?`}
-        message="This can't be undone."
+        message={`${title} has no items, so no item changes. Their details and their pickups leave Listora for good, and their number is never given to another client. Nothing changes on your shops.`}
         confirmLabel="Delete client"
-        cancelLabel="Keep"
-        destructive
+        keepLabel="Keep the client"
         busy={busy === 'deleting'}
         onConfirm={() => {
           void remove();

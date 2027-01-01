@@ -139,8 +139,8 @@ test('an item shows its photos, standing, listing in the server words, money, an
   // The profit before a sale is the price less the cost, which the browser does not work out.
   expect(main.textContent).not.toContain('Profit at list price');
 
-  expect(main.textContent).toContain('SizeM');
-  expect(main.textContent).toContain('ConditionPre-owned, good');
+  // The measurement stands right under the size, before the condition.
+  expect(main.textContent).toContain('SizeMLength30"ConditionPre-owned, good');
   expect(main.textContent).toContain('ColorsNavy blue');
   expect(main.textContent).toContain('Picked upDec 3');
   expect(
@@ -154,6 +154,38 @@ test('an item shows its photos, standing, listing in the server words, money, an
   expect(activity.textContent).toContain('Listed on eBay');
   expect(activity.textContent).toContain('eBay confirmed the listing.');
   expect(activity.textContent).toContain('eBay · Dec 1');
+});
+
+test('measurements stand under the size in the order a buyer reads them, as on the iPad', async () => {
+  const details = itemFixture().details;
+  const api = itemApi(
+    itemFixture({
+      details: {
+        ...details,
+        category: 'clothing/tops/t_shirts',
+        // Saved length first: a top reads pit to pit, then length.
+        measurements: [
+          { name: 'length', value: 27.5, unit: 'in' },
+          { name: 'sleeve_length', value: 60, unit: 'cm' },
+          { name: 'pit_to_pit', value: 21, unit: 'in' },
+        ],
+      },
+    }),
+  );
+  await itemsApp('/items/item-1', api.route);
+  await screen.findByRole('heading', { level: 1, name: 'Invented Wool Coat' });
+  expect(screen.getByRole('main').textContent).toContain(
+    'SizeMPit to pit21"Length27.5"Sleeve length60 cmCondition',
+  );
+  // Showing them reads the item and sends nothing.
+  expect(api.replaced).toEqual([]);
+});
+
+test('an item with no measurements has none under its size', async () => {
+  const api = itemApi(itemFixture({ details: without(itemFixture().details, 'measurements') }));
+  await itemsApp('/items/item-1', api.route);
+  await screen.findByRole('heading', { level: 1, name: 'Invented Wool Coat' });
+  expect(screen.getByRole('main').textContent).toContain('SizeMConditionPre-owned, good');
 });
 
 test('a listing whose address is not one a link may open has no link', async () => {

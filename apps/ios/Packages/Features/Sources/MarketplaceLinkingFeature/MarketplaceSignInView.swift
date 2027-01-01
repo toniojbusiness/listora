@@ -52,7 +52,7 @@ struct MarketplaceSignInView: View {
                         if model.rule != nil {
                             EmailedLinkSteps(model: model)
                         }
-                        Text("Sign in on \(link.name)'s page. Listora keeps the sign-in session, never your password.")
+                        Text("Sign in on \(link.name)'s page. Listora stays signed in, and never keeps your password.")
                             .font(Typography.caption)
                             .foregroundStyle(Palette.textSecondary)
                             .multilineTextAlignment(.center)

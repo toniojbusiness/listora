@@ -3,7 +3,7 @@
  * change (the same form, filled in). Every selector the adapter uses on it is here, so a change
  * to Poshmark's form is fixed in this one file.
  *
- * Read in Poshmark's own public listing-editor code (2026-10-26) and on the captain's real
+ * Read in Poshmark's own public listing-editor code (2026-10-26) and on the owner's real
  * session (from the evidence of runs that stopped there): the form's text inputs are named by
  * their validation names (`data-vv-name`: `title`, `description`, `originalPrice`,
  * `listingPrice`, `sku`), the photos input is `#img-file-input`, and a new listing is published in
@@ -41,7 +41,7 @@ export const FORM_SELECTORS = {
   photos: 'input#img-file-input[type="file"]',
   /**
    * The photos section of a new listing's form, which names the listing the form makes in
-   * `data-et-prop-listing_id` (read on the captain's session, 2026-10-27).
+   * `data-et-prop-listing_id` (read on the owner's session, 2026-10-27).
    */
   newListing: '[data-et-name="listingEditorImageSection"][data-et-prop-listing_id]',
   title: 'input[data-vv-name="title"]',
@@ -51,7 +51,7 @@ export const FORM_SELECTORS = {
   /** The listing price, as the form a seller's session shows names it. */
   listingPrice: 'input[data-vv-name="listingPrice"]',
   /**
-   * The Listing Price dialog the price field opens (read on the captain's session, 2026-10-26):
+   * The Listing Price dialog the price field opens (read on the owner's session, 2026-10-26):
    * the price again, Automate Offers (on by default, and then a lowest price is required), the
    * original price, and Done. Listora sets no automatic offers, so it turns them off. This is the
    * dialog while it shows (`modal--in`); it stays in the page once closed.
@@ -78,7 +78,7 @@ export const FORM_SELECTORS = {
   /**
    * Once a category is chosen (an edit form, or a form filled in again), the picker opens on that
    * category's department, with "All Categories" to go back to the departments (read on the
-   * captain's session, 2026-10-27).
+   * owner's session, 2026-10-27).
    */
   allCategories: '.listing-editor__category-container a.dropdown__menu__item[data-et-name="all"]',
   /**
@@ -105,7 +105,7 @@ export const FORM_SELECTORS = {
   condition: (title: string) =>
     `div[data-et-name="listing_condition"] > div.fw--med:text-is("${quote(title)}")`,
   /**
-   * The color picker (read on the captain's session, 2026-10-27): its selector, a tile per color
+   * The color picker (read on the owner's session, 2026-10-27): its selector, a tile per color
    * whose circle is the button and holds a checkmark once the color is chosen, and Done.
    */
   colorSelector: '[data-et-name="color"]',
@@ -166,7 +166,7 @@ export async function openForm(page: PageDriver, url: string): Promise<boolean> 
 /**
  * The id of the listing a new listing's form makes, or `null` when the form doesn't name it.
  * Poshmark gives the listing its id when the form opens, and the listing keeps it once listed
- * (read on the captain's session, 2026-10-27: a new listing's id dates from its form's opening,
+ * (read on the owner's session, 2026-10-27: a new listing's id dates from its form's opening,
  * not from its List). So right after List the new listing is read on its own page, not looked
  * for in the closet, which can lag minutes behind.
  */
@@ -369,7 +369,7 @@ export async function setPrice(
   originalCents: number | null = null,
 ): Promise<void> {
   // On an edit page the price section is drawn a moment after the title field the form is
-  // opened by (seen on the captain's session, 2026-10-27: none yet 6 s after the edit page
+  // opened by (seen on the owner's session, 2026-10-27: none yet 6 s after the edit page
   // opened, there a moment later), so it gets a moment to come.
   if (!(await appears(page, FORM_SELECTORS.listingPrice, PRICE_DRAWS_MS))) {
     await expectField(page, FORM_SELECTORS.listingPrice, 'listing price field');
@@ -470,7 +470,7 @@ async function refusal(page: PageDriver): Promise<{ type: 'refused'; message: st
 
 /**
  * Waits for where Poshmark goes once it saved the listing: the listing's page, or (read on the
- * captain's session, 2026-10-26: after List on a new listing) the seller's closet.
+ * owner's session, 2026-10-26: after List on a new listing) the seller's closet.
  */
 async function saved(page: PageDriver): Promise<{ type: 'saved'; path: string }> {
   await page.waitForPath(/^\/(listing|closet)\//);
@@ -479,7 +479,7 @@ async function saved(page: PageDriver): Promise<{ type: 'saved'; path: string }>
 
 /** The seller's private SKU on the edit form (only its seller sees it). */
 export async function privateSku(page: PageDriver): Promise<string | null> {
-  // Read on the captain's session (2026-10-26 and 27): the form's field has no value attribute
+  // Read on the owner's session (2026-10-26 and 27): the form's field has no value attribute
   // (Vue sets the field's value itself), and the edit form's data holds it at
   // `$_listing_editor.post.seller_private_info.sku`. The field's value comes first: that data
   // is about 6 MB, which took the phone over 30 seconds to read.

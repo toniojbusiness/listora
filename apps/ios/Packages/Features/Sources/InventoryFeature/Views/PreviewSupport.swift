@@ -5,11 +5,15 @@ import ListoraAPI
 
 /// An inventory with nothing in it, for SwiftUI previews.
 private struct EmptyInventoryService: InventoryService {
-    func items(_: InventoryQuery, cursor _: String?) async throws(APIFailure) -> ItemPage {
+    func items(_: InventoryQuery, page _: ItemPageRequest) async throws(APIFailure) -> ItemPage {
         ItemPage(items: [], nextCursor: nil)
     }
 
     func item(id _: String) async throws(APIFailure) -> Item {
+        throw .networkUnavailable
+    }
+
+    func item(sku _: String) async throws(APIFailure) -> Item {
         throw .networkUnavailable
     }
 
@@ -84,8 +88,16 @@ private struct EmptyInventoryService: InventoryService {
         throw .networkUnavailable
     }
 
+    func take(_: OrderStep, saleID _: String, idempotencyKey _: String) async throws(APIFailure) {
+        throw .networkUnavailable
+    }
+
     func tryNow(operationID _: String, idempotencyKey _: String) async throws(APIFailure) -> Operation {
         throw .networkUnavailable
+    }
+
+    func failedPosts(itemID _: String?, listingID _: String?) async throws(APIFailure) -> [FailedPost] {
+        []
     }
 }
 

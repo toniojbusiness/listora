@@ -30,6 +30,9 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     private var _categories: Schemas.MarketplaceCategories?
     private var _onPerform: (@Sendable (ListingRequest) -> Void)?
     private var _changes: [Schemas.ItemChangeWaitResult] = []
+    private var _failedPosts: [Schemas.FailedPost] = []
+    /// The list the fake pages through, when it has one (``list``), and what was asked of it.
+    let listReads = FakeListReads()
 
     private func locked<T>(_ body: () -> T) -> T {
         lock.lock()
@@ -120,13 +123,15 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         }
     }
 
-    func items(_ query: InventoryQuery, cursor: String?) async throws(APIFailure) -> ItemPage {
+    func items(_ query: InventoryQuery, page: ItemPageRequest) async throws(APIFailure) -> ItemPage {
         locked {
             _queries.append(query)
-            _cursors.append(cursor)
+            _cursors.append(page.cursor)
         }
-        try record("items\(cursor.map { ":\($0)" } ?? "")")
-        return locked { _pages.isEmpty ? ItemPage(items: [], nextCursor: nil) : _pages.removeFirst() }
+        listReads.asked(page)
+        try record("items\(page.cursor.map { ":\($0)" } ?? "")")
+        return listReads.list?.page(page)
+            ?? locked { _pages.isEmpty ? ItemPage(items: [], nextCursor: nil) : _pages.removeFirst() }
     }
 
     /// Items by id, for the calls about several items; any other id answers ``item``.
@@ -146,9 +151,23 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
         set { locked { _categories = newValue } }
     }
 
+    /// Fails only when ``failingCall`` is `"item"`: a failure scripted for another call passes it by.
     func item(id: String) async throws(APIFailure) -> Schemas.Item {
-        locked { _calls.append("item") }
+        if failingCall == "item" {
+            try record("item")
+        } else {
+            locked { _calls.append("item") }
+        }
         return locked { _itemsByID[id] ?? _item }
+    }
+
+    /// The item with this system code among ``itemsByID`` and ``item``; `404` when none has it.
+    func item(sku: String) async throws(APIFailure) -> Schemas.Item {
+        try record("itemBySKU:\(sku)")
+        guard let found = locked({ (Array(_itemsByID.values) + [_item]).first { $0.sku == sku } }) else {
+            throw APIFailure(statusCode: 404, code: "not_found", message: "Item not found.", retryable: false)
+        }
+        return found
     }
 
     func deleteItem(id: String, leavingListings: Bool) async throws(APIFailure) {
@@ -290,5 +309,22 @@ final class FakeInventoryService: InventoryService, @unchecked Sendable {
     func tryNow(operationID: String, idempotencyKey _: String) async throws(APIFailure) -> Schemas.Operation {
         try record("tryNow:\(operationID)")
         return Fixtures.operation(status: .retrying, label: "Delisting...", tone: .inProgress)
+    }
+
+    /// The listings that did not go through, as the server lists them now (newest first).
+    var failedPostList: [Schemas.FailedPost] {
+        get { locked { _failedPosts } }
+        set { locked { _failedPosts = newValue } }
+    }
+
+    func failedPosts(itemID _: String?, listingID: String?) async throws(APIFailure) -> [Schemas.FailedPost] {
+        try record("failedPosts:\(listingID ?? "all")")
+        return locked { _failedPosts.filter { listingID == nil || $0.listingId == listingID } }
+    }
+}
+
+extension FakeInventoryService {
+    func take(_ step: OrderStep, saleID: String, idempotencyKey _: String) async throws(APIFailure) {
+        try record("take:\(step.rawValue):\(saleID)")
     }
 }

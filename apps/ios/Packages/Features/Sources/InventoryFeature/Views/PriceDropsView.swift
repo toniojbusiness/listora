@@ -123,7 +123,7 @@ struct PriceDropsView: View {
     private var explanation: some View {
         Section {
             Text(
-                "Each drop is a price change on the marketplace, shown as done only once Listora reads the "
+                "Each drop is a price change on the shop, shown as done only once Listora reads the "
                     + "new price back. Listora changes a few prices a day per shop, one at a time, and never "
                     + "goes below a rule's lowest price or the item's own. Depop, Poshmark, and Mercari "
                     + "listings drop; eBay listings don't yet. A listing's days start again after any price "

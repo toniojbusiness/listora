@@ -56,13 +56,13 @@ each sold item:
    on a read-only connection: it gets no delist, no task, and no word in the push
    ([read-only.md](read-only.md)). **A delist is automatic only where the listing that sold
    and the one to end are certainly one garment** (Listora posted them, their item was made
-   from them, or they joined by Listora's SKU or her code), and never after a sale from her
-   sales history. A listing that joined on her "same item" answer or by its looks gets a task
-   that asks her whether to end it instead, and only her tap ends it
+   from them, or they joined by Listora's SKU or her code, and their SKUs do not differ; or both
+   show exactly the same SKU, which no other item has), and never after a sale from her sales history. Any other listing gets a
+   task that asks her whether to end it instead, and only her tap ends it
    ([shop-removal.md](shop-removal.md#certainly-one-garment)).
 6. **Push.** One time-sensitive notification: "Levi's trucker jacket sold on eBay. Listora is
    delisting it on Depop. Delist it on Mercari and Poshmark now." Delists that run on the phone
-   add "Tap to delist it on Depop from your iPhone.": tapping opens the app, which runs them, and
+   add "Tap to open Listora, so it can end the listing on Depop.": tapping opens the app, which runs them, and
    the notification also asks iOS to wake the app at once, which iOS may not do. A delist is
    claimed only once the phone's read-back confirms it. A run with nothing to delist is
    completed at once, the item is `sold`, and nothing is pushed.
@@ -71,6 +71,40 @@ Each step is idempotent (the run is unique per sale and item, and each delist's 
 key is `auto_delist:<run>:<listing>`), so recording a sale again changes nothing. The audit
 log records `item.sold` (with the delists), `item.delisted`, and `item.double_sale`.
 
+## The seller's rules for automatic removal
+
+What she asked for on 2026-12-31, line by line, and where each holds. "SKU" is her word for the
+code on a listing ([shop-removal.md](shop-removal.md#the-same-sku) says what counts as one).
+
+| Her rule                                                                 | Holds                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A sale on one shop ends the item's listings on all others without asking | Yes, in the transaction that records the sale ([the fan-out](#the-fan-out)). Where a shop has no working link (assisted), Listora cannot act there, so it is her task                                                                                                            |
+| An exact, non-empty SKU match is enough                                  | Yes, however the two listings joined their item (`garmentEvidence`). Until 2026-12-31 a pair joined on her "same item" answer asked her even with the same code                                                                                                                  |
+| Only an exact, non-empty SKU match                                       | With one exception: where one or both listings show no SKU, two listings that are certainly their item's by how they came to be on it (Listora posted them, the item was made from one, or they joined by code) are still ended by themselves, since Listora itself made the tie |
+| The matching listings belong to the same inventory item                  | Yes: only listings of the item that sold are looked at, and the guard checks it again                                                                                                                                                                                            |
+| Never on title, photos, brand, size, or description alone                | Yes: a pair that joined by its looks, or on her answer, with no matching SKU asks her                                                                                                                                                                                            |
+| A SKU that is missing, on two different items, or different asks her     | Yes, and the task says which of the three it is. A different SKU, or one on two items, asks even about listings Listora posted, unless the two are the item's own client code and system code. For a missing one, see the third row                                              |
+| Temporary failures retry by themselves                                   | Yes: seven attempts over about nine hours, at once for an unknown result, and a wait for the app for 24 hours ([operations.md](operations.md))                                                                                                                                   |
+| An alert only when it could not be done                                  | Yes: Today has a card only once a delist needs her, or is still under way after 10 minutes ([today.md](today.md)), and so do the reminders ([SLA](#sla-re-alerts))                                                                                                               |
+| Done only when the shop confirms it                                      | Yes: `delisted` needs a read-back; one she ended herself says so (`user_confirmed`)                                                                                                                                                                                              |
+| A history of automatic removals                                          | Yes: [below](#the-history-of-removals)                                                                                                                                                                                                                                           |
+| Removals that worked are no task on Today                                | Yes: none while Listora ends them, none after                                                                                                                                                                                                                                    |
+
+No listing, join, item, or open question changed when the rule came: it applies from the next
+recorded sale on (`shop-removal.int.test.ts`, "changes nothing she has when it lands").
+
+## The history of removals
+
+`listRemovalActivity` (`GET /v1/activity/removals`, `loadRemovals` in `@listora/activity`) lists
+every listing Listora ended, or tried to end, by itself after a sale, newest first (Sales > Ended
+after a sale, in the app and on the website), as activity entries: "Ended on Depop", with "Denim jacket sold on eBay. It has the same code as what sold:
+JR044." and when the shop confirmed it. A listing ended for how the two joined says "It is a
+listing of the item that sold." One that failed or waits for her is there too and says so. The
+item's own Activity, which the installed app shows, gives the same reason on the step that
+queued the end. The reason is what the guard found when it let the end through: it is kept on the
+item's `item.sold` line (`delists[].sku`) for as long as the item is, and on the operation's first
+step (`garment`). A listing ended before 2026-12-31 has no reason.
+
 ## The delist run's truth
 
 `loadDelistRuns` (`results.ts`) computes every run from its operations and their tasks each
@@ -78,19 +112,19 @@ time it is read; the API and the SLA job both use it. Per listing:
 
 | State               | When                                          | Label                                                              |
 | ------------------- | --------------------------------------------- | ------------------------------------------------------------------ |
-| `delisted`          | The operation succeeded by a read-back        | `Delisted (confirmed by eBay)`, `Marked sold (confirmed by Depop)` |
+| `delisted`          | The operation succeeded by a read-back        | `Ended (confirmed by eBay)`, `Marked sold (confirmed by Depop)`    |
 | `user_confirmed`    | The seller confirmed an assisted delist       | `Done (you confirmed)`                                             |
-| `pending`           | Queued, running, or waiting to retry          | `Delisting...`                                                     |
+| `pending`           | Queued, running, or waiting to retry          | `Ending the listing...`                                            |
 | `verifying`         | Its outcome is unknown and is being read back | `Checking...`                                                      |
-| `needs_user_action` | The seller has to delist it                   | `Action needed - delist on Poshmark`                               |
-| `failed`            | It failed; the reason and Retry are shown     | `Delist failed - Retry` (Retry is `retryOperation`)                |
-| `canceled`          | Listora stopped delisting it                  | `Delist canceled`, with "check the listing there"                  |
+| `needs_user_action` | The seller has to delist it                   | `Your turn: end the listing on Poshmark`                           |
+| `failed`            | It failed; the reason and Retry are shown     | `Couldn't end the listing. Tap Retry.` (Retry is `retryOperation`) |
+| `canceled`          | Listora stopped delisting it                  | `Listing not ended`, with "check the listing there"                |
 
 Only `delisted` and `user_confirmed` count as done. The run is `completed` when every listing
 is done (or there was nothing to delist), `attention_needed` (`needs_attention` in the API)
 when one failed, waits for the seller, or was canceled, and otherwise `in_progress`. Its label
-names the most urgent part: `Delist failed on Depop - Retry`, `Action needed - delist on
-Poshmark and Mercari`, `Delisting on Depop...`, or `Delisted everywhere`.
+names the most urgent part: `Couldn't end the listing on Depop. Tap Retry on the item.`,
+`Your turn: end the listing on Poshmark and Mercari`, `Ending the listing on Depop...`, or `Ended on all your other shops`.
 
 ## Speed
 
@@ -124,9 +158,9 @@ there:
 **Measured** three ways: the trust metric `DelistEverywhereLatency` (from the recorded sale to
 the last delist confirmed, one sample per sale, [observability.md](observability.md)), the SLA
 job's log line `delist run completed` (`delistedInMs`, and each listing's `doneInMs`), and in the
-app: the sale screen's "Other marketplaces" card and the item's Sold section count up from the
-sale ("Sold 23 s ago · 1 of 3 delisted"), then say how long it took ("Delisted everywhere in
-41 s"), and the sale screen shows each delist the iPhone works on, step by step ("Deactivating",
+app: the sale screen's "Other shops" card and the item's Sold section count up from the
+sale ("Sold 23 s ago · 1 of 3 other listings ended"), then say how long it took ("Ended on all
+your other shops in 41 s"), and the sale screen shows each delist the iPhone works on, step by step ("Deactivating",
 "Step 2 of 2", about how long it has left).
 
 ## SLA re-alerts

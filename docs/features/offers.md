@@ -9,7 +9,7 @@ after fees, never on its own, and it is shown as done only once a read of the of
 marketplace shows it.
 
 Poshmark, Depop, and Vinted are read and answered (Vinted's in its conversations,
-[vinted.md](vinted.md#offers-m7)). Mercari is not yet: its website showed the captain's
+[vinted.md](vinted.md#offers-m7)). Mercari is not yet: its website showed the owner's
 session no page of the offers buyers make (below). Sellers see only what passed live
 ([verified-features.md](verified-features.md)). Today that is Depop's offer reads. Poshmark's
 and Vinted's offers and every answer from Listora are hidden: nothing reads them, an offer shows
@@ -39,7 +39,7 @@ refused.
   (opening the app, Sync now, a pull to refresh on Today or Sales, at most once every 2 minutes,
   [sync.md](sync.md)). Live reads on the Mac
   (recordings, below) go through the machine-wide pace (`market-pace.sh`).
-- **What each marketplace's pages show** (read on the captain's sessions, 2026-10-27, which had
+- **What each marketplace's pages show** (read on the owner's sessions, 2026-10-27, which had
   no offer, so an offer's own record is read by field names that say what each value is, and a
   record naming no offer id, amount, or whose turn it is stops the read as a page Listora doesn't
   know; an offer is never guessed):
@@ -183,7 +183,7 @@ Migration `20261028083845_marketplace_offers`:
 
 ## Open items
 
-- **Mercari.** Its website showed the captain's session no page of the offers buyers make
+- **Mercari.** Its website showed the owner's session no page of the offers buyers make
   (`/mypage/offers/`, `/mypage/notifications/`, and `/us/notifications/` are 404, and My Page and
   the seller dashboard link none); its sellers answer offers in its app. Read them once a session
   shows where (the header's notifications, `dropdownHeaderQuery`, are a lead).

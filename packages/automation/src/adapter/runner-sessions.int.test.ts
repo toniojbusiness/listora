@@ -162,7 +162,7 @@ describe('RunnerSessions (real Postgres, headless Chromium)', () => {
       .where('id', '=', connection.id)
       .executeTakeFirstOrThrow();
     expect(connectionRow).toMatchObject({ status: 'reauth_required', token_ciphertext: null });
-    expect(connectionRow.last_error).toContain('CAPTCHA');
+    expect(connectionRow.last_error).toContain('check you are a person');
     const tasks = await database.db
       .selectFrom('user_task')
       .select(['kind', 'status'])

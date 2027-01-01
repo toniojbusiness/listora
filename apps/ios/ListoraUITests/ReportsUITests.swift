@@ -53,6 +53,68 @@ final class ReportsUITests: XCTestCase {
         keepScreenshot("Reports exports")
     }
 
+    /// An expense is added by hand, then opened from its row, which says Edit, and changed: the
+    /// list shows the change once the server has it.
+    func testAnExpenseIsAddedThenOpenedFromItsRowAndChanged() async throws {
+        let stack = try E2EStack.fromEnvironment()
+        // Sales shows the way to Reports once there is a sale.
+        let item = try await stack.seedReadyItem()
+        try await stack.recordSale(itemID: item.id, marketplace: "mercari", priceCents: 4500)
+        launch(signedInTo: stack)
+        app.areaButton("Sales").tap()
+        let entry = app.buttons["sales.reports"]
+        scrollTo(entry)
+        try require(entry.tap(until: app.staticTexts["reports.year"]), "Reports did not open")
+        // The year is read before its expenses show under it.
+        let revenue = app.descendants(matching: .any)["reports.revenue"]
+        try require(revenue.waitForExistence(timeout: 15), "the year's report did not load")
+        let open = app.descendants(matching: .any)["reports.expenses.open"].firstMatch
+        for _ in 0 ..< 8 where !(open.exists && open.isHittable) {
+            app.swipeUp(velocity: .slow)
+        }
+        if !open.exists {
+            keepScreenshot("Reports - no way to the expenses")
+        }
+        try require(open.exists, "Reports has no way to the year's expenses")
+        let add = app.buttons["expenses.add"]
+        try require(open.tap(until: add), "the year's expenses did not open")
+
+        // Miles driven, with a note of its own, so the row is this test's.
+        let note = "Trip \(Int.random(in: 1000 ... 9999))"
+        add.tap()
+        let miles = app.textFields["addExpense.miles"]
+        try require(miles.waitForExistence(timeout: 10), "Add expense did not open")
+        try require(miles.tapForFocus(), "the miles field did not take the keyboard")
+        miles.typeText("31")
+        try require(app.textFields["addExpense.note"].typeChecked(note), "could not type the note")
+        let save = app.buttons["addExpense.save"]
+        save.tap()
+        try require(save.waitForNonExistence(timeout: 15), "the expense was not added")
+
+        // Its row says Edit, and a tap opens the expense as it is, with nothing to save yet.
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", note)).firstMatch
+        try require(row.waitForExistence(timeout: 15), "the expense is not in the list")
+        XCTAssertTrue(row.label.contains("31 mi"), row.label)
+        XCTAssertTrue(row.label.contains("Edit"), row.label)
+        try require(row.tap(until: save, timeout: 5), "the expense did not open to change")
+        XCTAssertEqual(save.label, "Save")
+        XCTAssertFalse(save.isEnabled, "Save is on with nothing changed")
+        XCTAssertEqual(miles.value as? String, "31")
+        keepScreenshot("Edit expense")
+
+        // The miles are corrected and saved; the list shows them.
+        try require(miles.tapForFocus(), "the miles field did not take the keyboard")
+        miles.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4) + "34")
+        try require(save.wait(until: NSPredicate(format: "isEnabled == true")), "Save stayed off after a change")
+        save.tap()
+        try require(save.waitForNonExistence(timeout: 15), "the change was not saved")
+        let changed = app.buttons.matching(
+            NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", note, "34 mi"),
+        ).firstMatch
+        try require(changed.waitForExistence(timeout: 15), "the list does not show the changed miles")
+        keepScreenshot("Expenses")
+    }
+
     // MARK: Helpers
 
     /// The year's revenue, as the API reports it (`getYearReport`).

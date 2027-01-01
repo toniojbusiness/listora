@@ -215,7 +215,7 @@ export async function requestOfferAnswer(
     if (offer.read_only) {
       throw new OfferAnswerRefusedError(
         'unavailable',
-        `Listora only reads this ${name} account, so it can't answer its offers. Answer this one in ${name}.`,
+        `${name} is set to Read only, so Listora can't answer offers there. Answer this one in the ${name} app.`,
       );
     }
     const answers = offerActions(offer.marketplace, await loadFeatureGate(trx, input.accountId));
@@ -260,8 +260,8 @@ export async function requestOfferAnswer(
       throw new OfferAnswerRefusedError(
         'unavailable',
         usable
-          ? `Listora answers ${name} offers from your iPhone. Answer this one in ${name}.`
-          : `Link ${name} again in Listora to answer offers, or answer this one in ${name}.`,
+          ? `Listora answers ${name} offers while the app is open where you linked ${name}. Answer this one in the ${name} app.`
+          : `Listora is signed out of ${name}. Link ${name} again in Link accounts, or answer this one in the ${name} app.`,
       );
     }
     const price = input.action === 'counter' ? (counterCents ?? 0) : offer.amount_cents;
@@ -387,7 +387,7 @@ export async function refuseOfferAnswer(
       error_code: reason,
       error_message:
         reason === 'read_only'
-          ? `Listora only reads this ${name} account, so it can't answer its offers. Answer this one in ${name}.`
+          ? `${name} is set to Read only, so Listora can't answer offers there. Answer this one in the ${name} app.`
           : `Answer this offer in ${name}.`,
       retryable: false,
       finished_at: sql<Date>`now()`,

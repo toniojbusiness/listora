@@ -12,6 +12,9 @@
  *   marketplace that has not recorded them yet, or fails for a while, is asked again later (2
  *   minutes, then 10, 1 hour, 6 hours, and 24 hours); after that, or when the marketplace will
  *   not report them, the sale keeps its estimate.
+ * - **Hers once she corrects them.** Fees the seller corrected (`correctSale`, named in
+ *   `sale.corrected_figures`) are never replaced: the check stops, whatever the marketplace
+ *   reports later.
  */
 import { accountConnections } from '@listora/connections';
 import {
@@ -148,7 +151,9 @@ export type SaleFeesOutcome =
   /** Not reported yet, or a temporary failure: another check is queued. */
   | { type: 'rescheduled'; check: number; runAt: Date }
   /** The sale keeps its estimate: the marketplace won't report fees, or the checks ran out. */
-  | { type: 'kept_estimate'; reason: string };
+  | { type: 'kept_estimate'; reason: string }
+  /** The seller corrected the fees, so they stay hers and the marketplace is not asked. */
+  | { type: 'kept_corrected' };
 
 /** One fee check (the `sale_fees` job). */
 export async function checkSaleFees(
@@ -161,12 +166,15 @@ export async function checkSaleFees(
   const check = Number(payload.check);
   const sale = await db
     .selectFrom('sale')
-    .select(['id', 'account_id', 'marketplace', 'external_order_id'])
+    .select(['id', 'account_id', 'marketplace', 'external_order_id', 'corrected_figures'])
     .where('account_id', '=', payload.accountId)
     .where('id', '=', payload.saleId)
     .executeTakeFirst();
   if (sale?.external_order_id === null || sale === undefined) {
     return { type: 'kept_estimate', reason: 'the sale or its order id is gone' };
+  }
+  if (sale.corrected_figures.includes('fees')) {
+    return { type: 'kept_corrected' };
   }
   const connection = await apiConnection(db, sale.account_id, sale.marketplace);
   const adapter = adapters(sale.marketplace);
@@ -182,8 +190,21 @@ export async function checkSaleFees(
         // Without a line, the sale would show no payout at all; the estimate stays.
         return { type: 'kept_estimate', reason: 'the marketplace reported no fees' };
       }
-      // Adapters report US dollars only (USD is the one currency Listora records).
-      await replaceWithActualFees(db, sale.account_id, sale.id, answer.fees);
+      // Adapters report US dollars only (USD is the one currency Listora records). Under the
+      // sale's lock: fees she corrected while the marketplace was being asked stay hers.
+      const replaced = await inTransaction(db, async (trx) => {
+        const now = await trx
+          .selectFrom('sale')
+          .select('corrected_figures')
+          .where('account_id', '=', sale.account_id)
+          .where('id', '=', sale.id)
+          .forUpdate()
+          .executeTakeFirst();
+        if (now === undefined || now.corrected_figures.includes('fees')) return false;
+        await replaceWithActualFees(trx, sale.account_id, sale.id, answer.fees);
+        return true;
+      });
+      if (!replaced) return { type: 'kept_corrected' };
       log.info({ fees: answer.fees.length }, 'recorded the actual fees of a sale');
       return { type: 'recorded', fees: answer.fees.length };
     }

@@ -32,7 +32,7 @@ assisted adapters' `pendingUser` outcome ([marketplaces.md](marketplaces.md#adap
      `linkItemListing` on an item with an open list task for that marketplace completes that
      task with the shared URL instead of linking a second listing.
    - `dismissTask` gives up: the operation **fails** (`dismissed_by_user`, through
-     `dismissOperationByUser`), so the listing shows "Publish failed - Retry" (or "Delist
+     `dismissOperationByUser`), so the listing shows "Couldn't list it. Tap Retry." (or "Delist
      failed - Retry"), and Retry runs the step again, which makes a new task. A dismissed task is
      never counted as done.
 4. Every completion and dismissal is in the item's history (`task.completed`, `task.dismissed`,

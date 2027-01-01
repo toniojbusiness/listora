@@ -54,8 +54,8 @@ enum StickerFormat: String, CaseIterable, Identifiable, Sendable {
 /// a bin's QR code (`LISTORA-BIN:<code>`), code, and where it is.
 enum StickerSheet {
     /// Avery 5160's layout: 3 columns of 10, from the sheet's top left corner.
-    private static let sheetOrigin = CGPoint(x: 13.5, y: 36)
-    private static let sheetPitch = CGSize(width: 198, height: 72)
+    static let sheetOrigin = CGPoint(x: 13.5, y: 36)
+    static let sheetPitch = CGSize(width: 198, height: 72)
 
     static func pdf(_ stickers: [StickerRequest], format: StickerFormat) -> Data {
         let bounds = CGRect(origin: .zero, size: format.pageSize)
@@ -134,6 +134,11 @@ enum StickerSheet {
         return font.lineHeight
     }
 
+    /// The context every QR code is drawn with. Making one costs far more than drawing a code
+    /// with it, which several hundred stickers at once would pay each time; one context draws the
+    /// same pixels, and is safe to use from any thread.
+    private static let qrContext = CIContext()
+
     /// A sharp QR code of `text`, `side` points square.
     static func qrImage(_ text: String, side: CGFloat) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
@@ -143,7 +148,7 @@ enum StickerSheet {
         // Scaled by whole pixels at print resolution, so every module stays square and crisp.
         let scale = max(1, (side * 4 / output.extent.width).rounded(.down))
         let scaled = output.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        guard let image = CIContext().createCGImage(scaled, from: scaled.extent) else { return nil }
+        guard let image = qrContext.createCGImage(scaled, from: scaled.extent) else { return nil }
         return UIImage(cgImage: image)
     }
 }

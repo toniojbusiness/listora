@@ -115,7 +115,7 @@ describe('analyzeItem', () => {
     const error = await failure(analyzeItem(ai, input, { tier: 'standard' }));
     expect(error).toMatchObject({
       code: 'invalid_output',
-      message: 'The AI gave an unusable answer twice in a row. Try again.',
+      message: "The AI's answer made no sense twice in a row. Try again.",
       retryable: true,
       attempts: MAX_ANALYSIS_ATTEMPTS,
     });
@@ -153,7 +153,9 @@ describe('analyzeItem', () => {
     const broke = client({ dailyBudgetMicros: 0 });
     const budget = await failure(analyzeItem(broke.ai, input, { tier: 'standard' }));
     expect(budget.code).toBe('ai_budget_exceeded');
-    expect(budget.message).toContain('2026-10-25T00:00:00.000Z');
+    expect(budget.message).toContain(
+      "Today's AI allowance for this account is used up. It starts again within a day. Until then, fill in the details by hand.",
+    );
   });
 
   it('uses up one plan unit per successful analysis: ai_items, or premium_identifications', async () => {
@@ -192,7 +194,8 @@ describe('analysisFailure', () => {
     expect(analysisFailure(new AiGuardError({ kind: 'kill_switch' })).code).toBe('ai_unavailable');
     expect(analysisFailure(new AiGuardError({ kind: 'account_blocked' }))).toEqual({
       code: 'ai_account_blocked',
-      message: 'AI analysis is turned off for this account. Contact support.',
+      message:
+        'The AI is turned off for this account. Tell us through Help and contact in Settings.',
       retryable: false,
     });
   });

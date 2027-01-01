@@ -196,10 +196,12 @@ seller marked as sold comes in with what Depop still shows of it. Code:
 - **Where it sold and for how much.** A sale recorded on the item says it: `createSale` (Mark as
   sold) takes the marketplace, the price, and the day, as for any item, and from then on it is a
   sale like any other, on the client's statement by its own day. Nothing else is needed on the
-  server, and no double sale is opened, since the item had no sale. The apps do not offer it
-  yet: the iPad app shows Mark as sold only on an item that is not sold, so the button for
-  these arrives with the next app build. A garment that also sold on Poshmark needs none, since
-  its Poshmark sale is recorded on it.
+  server, and no double sale is opened, since the item had no sale. The app's item screen offers
+  Mark as sold on such an item (`Item.isSoldWithNoSale`), with a line that says the item is in
+  none of her numbers until the sale is recorded, and the form starts on the shop she marked it
+  sold on; the installed iPad build (`a4e732bd`) shows the button only on an item that is not
+  sold, so this arrives with the next app install. A garment that also sold on Poshmark needs
+  none, since its Poshmark sale is recorded on it.
 
 Tests: `apps/worker/src/sold-outside.int.test.ts` (processes, the fake Depop and Poshmark, the
 phone runtime at the installed app's version: marked before linking, the catch-up for a shop
@@ -227,9 +229,10 @@ items' audit log.
 
 - **Confirm** (`confirmSale`) records `confirmed_at`.
 - **Ship** (`markSaleShipped`) records `shipped_at`, the label cost the seller paid outside the
-  payout (`shippingCost`, optional), and moves the items to `shipped`. On the sale's screen it
-  is the main step, except while Pack check is on and the order is not packed yet: then "Pack
-  this order" comes first ([pack-check.md](pack-check.md#on-the-sales-screen)).
+  payout (`shippingCost`, optional), and moves the items to `shipped`. The app and the website call
+  it Already Shipped, with one tap and no label cost: Edit adds that
+  ([today.md](today.md#sold-items)). **Undo** (`undoSaleShipped`) gives the sale and its items back
+  exactly what they were, for a shipping the seller recorded herself.
 - **Cancel** (`cancelSale`, before shipping) and **return** (`recordSaleReturn`, once confirmed
   or shipped). The sale no longer stands, so:
   - its delists that reached no marketplace yet are canceled (`cancelUnsentDelists` in
@@ -245,7 +248,7 @@ items' audit log.
 While a decision is `pending`, the sale's item carries `relist.options`: the item's newest
 listing on each marketplace with its honest status and `canRelist`, which is true only where the
 item screen would offer Relist (an ended or sold listing Listora wrote, with nothing running, in
-API mode). `getItem` adds `relistPrompt`, and the app asks "Relist it?". `decideSaleRelist`
+API mode). `getItem` adds `relistPrompt`, and the app asks "Put it back for sale?". `decideSaleRelist`
 records the answer per item: the listings to relist, each queued as a `relist` operation with
 the listing actions' own checks (`relistListing` in `apps/api/src/listings/actions.ts`), or
 none (`declined`). A listing that is not offered is `422`; a second answer is `409`. Assisted
@@ -276,6 +279,71 @@ tax, other), each `estimated` or `actual`:
   lines with one actual line, "Fees, from the payout you typed"
   ([consignment.md](consignment.md#estimated-fees)); the marketplace's own fees, reported
   later, replace it in turn.
+- **Hers once she corrects them.** Fees the seller corrects ([Correcting a sale](#correcting-a-sale))
+  become one actual line, "Fees, as you corrected them", and are never replaced: the `sale_fees`
+  job stops for a sale whose `corrected_figures` name `fees`, and checks again under the sale's
+  lock before it writes, so fees corrected while the marketplace was being asked stay hers.
+
+## Correcting a sale
+
+`correctSale` (`PATCH /v1/sales/{saleId}`, `correctSale` in `@listora/sales`) lets the seller
+correct what Listora recorded for a sale that stands: what each item sold for, the day, the
+shipping the buyer paid, the fees as one amount, the label cost, and where it sold. Only the
+figures sent change. It changes Listora's record only: nothing is sent to a shop, and no
+listing is ended, put back, or made.
+
+- **Only what differs is a change.** A figure sent as it already is changes nothing and leaves
+  no line in the history.
+- **The history keeps every change.** Each one is an `audit_log` row (`item.sale_corrected`,
+  with the figure, what it was, and what it is now), shown in the sale's activity in plain
+  words: "You changed what it sold for from $45.00 to $42.00", "You changed the day it sold from
+  Dec 10, 2026 to Dec 8, 2026" (the day as the seller counts days), "You set the label cost to
+  $5.25". A figure of the whole sale is kept on its first item, so the history says it once.
+- **Which figures are hers.** `sale.corrected_figures` (and `Sale.correctedFigures`) names the
+  figures she corrected. On a sale Listora read from a shop every other figure is as the shop
+  reported it, and the screens say so.
+- **The money follows by itself.** The payout, the profit, her take-home, and a client's split
+  are worked out on read, so they are the corrected figures' at once. An estimate is worked out
+  again from the corrected price, day, and shop; fees the shop reported stay the shop's; a
+  payout she typed stays what she typed, and the fees become what is left of what the buyer
+  paid now (a price under that payout is refused until she corrects the fees too). Fees she
+  corrects on a client's sale count as entered by her, as a typed payout does: the split then
+  shows the payout her fees come to and says which she did (`SaleSplit.sitePayoutFromCorrection`,
+  from the sale's fee line: "Payout after the fees you corrected", where a payout she typed
+  reads "Payout you typed").
+- **The day keeps the listing's.** A listing the sale marked sold ended at the sale's time,
+  which is how a cancel or return gives it back ([The lifecycle](#the-lifecycle)); it moves
+  with the corrected day.
+- **Where it sold.** Only on a sale she marked sold herself. The sale's items lose the link to
+  their listing on the shop it was first recorded on, and the listings stay exactly as they
+  are; a later report of the sale by the shop it really sold on meets it as the same order. A
+  sale Listora read from a shop sold where the shop says (`409`).
+- **A canceled or returned sale** keeps its figures (`409`).
+- **A sale on a paid statement.** A paid statement never changes
+  ([consignment.md](consignment.md#statements)). When a correction would change a
+  client's share of a sale on one, the request changes nothing and is answered
+  `409 confirmation_required` with a sentence saying by how much ("... their share of it comes
+  to $40.00, not the $36.00 you paid them: $4.00 more. The paid statement stays as it is, so
+  settle the difference with them yourself."); sent again with `Listora-Confirm: remove`, the
+  word she typed, it saves. The difference then shows where a paid sale that changed later
+  already does: the profit dashboard's "after payout" amount and Reports' "Changed after
+  payout" row ([profit.md](profit.md), [reports.md](reports.md)).
+
+It is safe to run while she works: it takes the sale's items' locks, then the sale's, as a typed
+payout does, and changes only that sale's rows.
+
+On the website a sale that stands has **Edit** on its page (`apps/web/src/features/sales`:
+`SaleEditDialog`, `correction.ts`). The form opens as the sale is, Save is off until something
+differs, and only what she changed is sent; the day keeps the time of day it sold. It says that
+only Listora's record changes, and on a sale Listora read from a shop that where it sold stays.
+The page adds no amounts up: a sale with one fee line opens with it, one with several opens
+with the fees field empty, which leaves them as they are, and anything that depends on a sum
+(fees above what the buyer paid) is the server's to refuse, shown in its words. A sale on a paid
+statement is asked in the server's sentence with the typed confirmation, and only the request
+from that question's button carries the word. The page then says whose the figures are ("eBay
+reported what it sold for and the day. You corrected the fees."), a fee she corrected reads
+"Corrected by you", and a History section lists the sale's changes in the server's words,
+newest first (`getSaleExplanation`, read only for a sale with a corrected figure).
 
 ## Payout, profit, and ROI
 
@@ -301,18 +369,34 @@ of its latest sale that stands.
 
 ## On the iPhone
 
-- **Item screen.** "Mark as sold" (for a draft, ready, or listed item) opens the form: where it
+- **Item screen.** "Mark as sold" (for a draft, ready, or listed item, and for a sold item with
+  no sale) opens the form: where it
   sold (the marketplaces it is listed on first), what each item sold for (the list price to start
   with; "Add item" adds bundle items), the shipping the buyer paid, the day, and an optional order
   number. It keeps one Idempotency-Key per filled-in form, so a lost answer never records two
-  sales. A sold item shows a "Sold" card with its profit, ROI, and the delist run's status; after
-  a cancel or return it shows "Relist it?".
-- **Sale screen.** The header and status, "Relist it?" with one choice per relistable listing,
-  the delist on every other marketplace as the server words it (it keeps reading the server while
-  a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
+  sales. A sold item leads with its order (where it stands, where to find it, Pack and Already
+  Shipped), then its profit, ROI, and the delist run's status
+  ([today.md](today.md#the-sold-items-page)); after a cancel or return it shows "Put it back for
+  sale?".
+- **Sale screen.** The header and status, "Put it back for sale?" with one choice per relistable
+  listing, the delist on each other shop as the server words it, under "Other shops" (it keeps
+  reading the server while a delist runs), the fees with "Estimated" or "From <marketplace>", payout, label, cost, profit,
   and ROI, "How Listora found it" (which check saw the sale, where and when, and each delist's
   result and when it settled; [activity.md](activity.md)), and the actions the sale allows
-  (cancel and return ask first).
+  (cancel and return ask first). **Edit**, in the top bar of a sale that stands and was read
+  from the server, opens the sale's figures to correct ([Correcting a sale](#correcting-a-sale),
+  `SaleEditModel`, `SaleEditView`): what each item sold for (one field each for a bundle), the
+  shipping the buyer paid, the day (the time of day stays the sale's), the fees as one amount
+  with a line saying whose they are now (Listora's estimate, the shop's, or hers), the label
+  cost, and, on a sale she marked sold herself, where it sold; a sale Listora read from a shop
+  says where it sold stays. It opens as the sale is, Save is off until something differs, and
+  only what she changed is sent. It says that only Listora's record changes. A sale on a paid
+  statement is answered with the server's sentence about the difference, asked in the typed
+  confirmation; the same Save then carries the word. Under the money the screen says whose the
+  figures are: "Depop reported what it sold for and the day. You corrected the fees."; a fee
+  she corrected reads "Corrected by you" where a shop's reads "From Depop"; and once a figure
+  was corrected a History section lists the sale's changes in the server's words, with when,
+  newest first (`SaleHistorySection`, the `item` entries of `getSaleExplanation`).
 - **Sales tab.** All your sales on a price tag (Hang Tag, [design.md](design.md)): the total
   across every marketplace in Fraunces, how many sales and items since when, and each marketplace
   on the tag's string, a bead each with its own sales and revenue (a marketplace without a sale
@@ -321,15 +405,19 @@ of its latest sale that stands.
   its sold item's photo (the item's thumbnail, `SaleItem.thumbnailUrl`; the marketplace's initial
   until it has one), price and profit ("Est. profit" while fees are estimated; "Before split"
   for a sale with a client's item, whose profit is the whole sale's and not yet what the seller
-  keeps), and the way to the profit dashboard ([profit.md](profit.md)) and to the year's reports
-  and CSV exports ([reports.md](reports.md)).
+  keeps), and the way to the profit dashboard ([profit.md](profit.md)), to the year's reports
+  and CSV exports ([reports.md](reports.md)), and to "Ended after a sale": every listing Listora
+  ended on another shop by itself, when, and why
+  ([auto-delist.md](auto-delist.md#the-history-of-removals)).
 
 ## Local development
 
 Nothing needs a credential. The fake eBay serves the Finances API's `getTransactions` (13.6% of
 the item price and shipping plus the per-order fee), and the fake Depop the order fee breakdown.
 The local stack's control endpoint seeds an item live on eBay (`POST /items/listed`), which
-`SaleFlowUITests` marks sold on Depop, cancels, and relists on eBay. The fake Depop site sells
+`SaleFlowUITests` marks sold on Depop, cancels, and relists on eBay; `SaleCorrectionUITests`
+corrects the fees of a client's sale that is already on a paid statement, with the typed word,
+and then the paid statement's note. The fake Depop site sells
 listings with Depop's own receipts (an accepted offer, a bundle, shipped or not, canceled) and
 lets the seller mark one as sold elsewhere (`FakeDepopSite.sell`, `sellBundle`, `markAsSold`).
 
@@ -346,6 +434,10 @@ that got photos meanwhile), `apps/api/src/sales/summary.int.test.ts` (with each 
 thumbnail), and the app's `SalesSummaryTests` and `SalesModelsTests`.
 
 ## Data
+
+Migration `20261217203000_sale_corrected_figures`: `sale.corrected_figures`, the figures the
+seller corrected (`SALE_FIGURES`), empty for every sale until she corrects one. One column with
+a constant default: no row is rewritten.
 
 Migration `20261025123116_sale_lifecycle`:
 
@@ -378,9 +470,9 @@ for every listing that exists. Down drops the columns.
 
 ## Open items
 
-- A sold item with no sale gets its sale through `createSale`, which no app offers for it yet:
-  the iPad app shows Mark as sold only on an item that is not sold, and the web app has no Mark
-  as sold. The next app build should offer it on a sold item with no sale.
+- A sold item with no sale gets its sale through `createSale`: the app offers it from the next
+  app install (above), and the website on the item's page. `Item.saleSummary` has the sale of every
+  sold item with one, also a sale from her history, so an item without it truly has none.
 - A listing marked as sold after the one read, of a garment Listora never had (listed and
   marked as sold on Depop between two syncs), is not read: the read runs once.
 - Depop's fees come as one line; its receipt detail splits them (payment processing, the Boost

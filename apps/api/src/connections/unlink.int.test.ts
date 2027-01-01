@@ -212,11 +212,11 @@ describe('unlinking a marketplace in the API (real Postgres)', () => {
       expect.objectContaining({
         kind: 'operation',
         operationId: priced,
-        title: 'Change the price on Depop (unlinked account)',
+        title: 'Change the price on Depop (shop no longer linked)',
       }),
     );
     expect(await loadActivity(api.db, { accountId, itemId: imported.id, limit: 50 })).toEqual([
-      expect.objectContaining({ title: 'Item removed with an unlinked account' }),
+      expect.objectContaining({ title: 'Item removed when its shop was unlinked' }),
     ]);
 
     const sessions = await api.call('listMarketplaceSessions', { token });

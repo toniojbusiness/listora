@@ -112,7 +112,7 @@ public final class MarketplacesModel {
             try await apply(service.health())
             phase = .loaded
         } catch {
-            phase = .failed(message: error.isUnauthenticated ? "Sign in to see your marketplaces." : error.message)
+            phase = .failed(message: error.isUnauthenticated ? "Sign in to see your shops." : error.message)
             if error.isUnauthenticated {
                 attention = nil
             }
@@ -154,7 +154,7 @@ public final class MarketplacesModel {
             guard let current = rows.first(where: { $0.id == row.id }) else { return }
             if current.statusLabel != checking.statusLabel {
                 notice = current.tone == .success
-                    ? ConnectionNotice(tone: .success, message: "\(row.name) is connected.")
+                    ? ConnectionNotice(tone: .success, message: "\(row.name) is linked.")
                     : nil
                 return
             }
@@ -176,7 +176,7 @@ public final class MarketplacesModel {
             notice = ConnectionNotice(
                 tone: .success,
                 message: toPhone ? "\(row.name) runs on this \(ThisDevice.name) now." :
-                    "\(row.name) runs in Listora's cloud now.",
+                    "Listora now works on \(row.name) for you, day and night.",
             )
             if toPhone {
                 phoneWork?.runPhoneWork(.userAction)
@@ -236,7 +236,7 @@ public final class MarketplacesModel {
         do {
             callback = try await authenticate(url, attempt.callbackUrlScheme)
         } catch is WebAuthenticationCanceled {
-            notice = ConnectionNotice(tone: .info, message: "\(row.name) wasn't connected: you closed the sign-in.")
+            notice = ConnectionNotice(tone: .info, message: "\(row.name) wasn't linked: you closed the sign-in.")
             return
         } catch {
             notice = ConnectionNotice(tone: .failure, message: "The \(row.name) sign-in didn't finish. Try again.")
@@ -265,16 +265,16 @@ public final class MarketplacesModel {
         switch result.status {
         case .completed:
             let account = result.connection?.displayName.map { " as \($0)" } ?? ""
-            return ConnectionNotice(tone: .success, message: "\(name) is connected\(account).")
+            return ConnectionNotice(tone: .success, message: "\(name) is linked\(account).")
         case .failed:
             return ConnectionNotice(
                 tone: .failure,
-                message: result.failure?.message ?? "\(name) wasn't connected. Try again.",
+                message: result.failure?.message ?? "\(name) wasn't linked. Try again.",
             )
         case .expired:
             return ConnectionNotice(tone: .failure, message: "The \(name) sign-in took too long. Try again.")
         case .pending:
-            return ConnectionNotice(tone: .failure, message: "\(name) didn't finish connecting. Try again.")
+            return ConnectionNotice(tone: .failure, message: "\(name) didn't finish linking. Try again.")
         }
     }
 }

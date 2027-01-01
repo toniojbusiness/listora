@@ -95,6 +95,25 @@ Client codes (docs/features/clients.md, "Where a next code comes from"):
                        in a listing's text only; with the highest number on its items and the
                        next one. Without --account, --letters reads every account's client with
                        those letters. A read: numbers only, no title, text, name, or price
+  client-codes listings [--account ID] --client N | --letters XX
+                       for each listing of the client's items whose stored code is not its
+                       item's code: how the listing came to be (when it was made, the changes
+                       Listora made on the shop for it and their outcome, the imports that
+                       named it), when it was last read and whether the stored text is what
+                       that read showed, and what its item's history says of its code. A read:
+                       numbers, kinds, and times only
+  client-codes items --account ID --client N [--from M]
+                       how each item of the client came to be, from the code number M on: when
+                       it was made, what its history says of its code and owner (made by her or
+                       by an import, on which shop), and each of its listings (shop, stored
+                       code number, whether Listora has its id on the shop, when its row was
+                       made, the postings Listora made for it, the imports that named it). A
+                       read: numbers, kinds, and times only
+  client-codes set-listing-codes --account ID --client N --actor <name> --reason <text>
+                        [--confirm]
+                       set the stored code of each of those listings to its own item's code,
+                       and nothing else: prints each listing's code number before and after.
+                       Without --confirm it only says what it would do and writes nothing
 
 Account import (docs/features/account-import.md):
   import-copy check --run ID --account ID [--manifest SHA256]
@@ -113,6 +132,17 @@ Imports (docs/features/imports.md, "Measuring doubles"):
                        for the items imports made new on each shop since T, how many carry a
                        code and how close each one's nearest item on another shop is, by photos,
                        title, and text; a read, counts only
+  import-ties --account ID --since T [--marketplace M]
+                       what ties the items imports made since T to the listings Listora holds
+                       with no id on the shop (a listing she posted by hand): how many find
+                       exactly one held listing, none, and more than one, by words, code, price,
+                       size, photos, and time, alone and two together; a read, counts only
+  import-posts --account ID [--marketplace M]
+                       what the tie of a post that did not go up would ask: the items whose own
+                       post to a shop failed or waits for her by hand and that have no listing
+                       there, the listings of items imports made that came in within a week
+                       after, and for how many she would be asked, with how many items offered;
+                       a read, counts only
 
 Options:
   --day YYYY-MM-DD    a UTC day (for client-sales-from: a day on the seller's calendar)
@@ -232,7 +262,7 @@ export type Command =
       readonly change: { readonly actor: string; readonly reason: string };
     }
   | {
-      readonly name: 'client-codes';
+      readonly name: 'client-codes' | 'client-codes-listings';
       /** Every account when undefined, which only goes with `letters`. */
       readonly accountId: string | undefined;
       /** "Client 2": the client's number in the account. */
@@ -240,6 +270,22 @@ export type Command =
       /** The capitals the client's codes start with. */
       readonly letters: string | undefined;
       readonly json: boolean;
+    }
+  | {
+      readonly name: 'client-codes-items';
+      readonly accountId: string;
+      readonly clientNumber: number;
+      /** Only items whose code number is at least this. */
+      readonly from: number;
+      readonly json: boolean;
+    }
+  | {
+      readonly name: 'client-codes-set-listing-codes';
+      readonly accountId: string;
+      readonly clientNumber: number;
+      /** False: say what would change and write nothing. */
+      readonly confirm: boolean;
+      readonly change: { readonly actor: string; readonly reason: string };
     }
   | {
       readonly name: 'import-copy-queue';
@@ -253,6 +299,22 @@ export type Command =
       readonly name: 'import-copy-status';
       readonly runId: string;
       readonly accountId: string;
+      readonly json: boolean;
+    }
+  | {
+      readonly name: 'import-ties';
+      readonly accountId: string;
+      /** Items imports made from this moment on. */
+      readonly since: Date;
+      /** The shop to measure; every shop when undefined. */
+      readonly marketplace: Marketplace | undefined;
+      readonly json: boolean;
+    }
+  | {
+      readonly name: 'import-posts';
+      readonly accountId: string;
+      /** The shop to measure; every shop when undefined. */
+      readonly marketplace: Marketplace | undefined;
       readonly json: boolean;
     }
   | {
@@ -301,6 +363,7 @@ const OPTIONS = {
   shop: { type: 'string' },
   client: { type: 'string' },
   letters: { type: 'string' },
+  from: { type: 'string' },
   'time-zone': { type: 'string' },
   'when-added': { type: 'boolean' },
   run: { type: 'string' },
@@ -562,17 +625,59 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
       };
     }
     case 'client-codes': {
-      expectArgs('client-codes', action === undefined ? rest : [action, ...rest], 0);
-      allowOnly('client-codes', values, ['account', 'client', 'letters', 'json']);
+      if (
+        action !== undefined &&
+        action !== 'listings' &&
+        action !== 'items' &&
+        action !== 'set-listing-codes'
+      ) {
+        throw new UsageError(
+          'client-codes takes listings, items, or set-listing-codes, or neither',
+        );
+      }
+      expectArgs(command, rest, 0);
       const account = optionalAccount(values);
       const client = typeof values.client === 'string' ? values.client : undefined;
+      if (client !== undefined && !/^[1-9][0-9]{0,5}$/.test(client)) {
+        throw new UsageError('--client must be the number of the client, such as 2');
+      }
+      if (action === 'items') {
+        allowOnly(command, values, ['account', 'client', 'from', 'json']);
+        if (account === undefined) throw new UsageError('--account is required: the account id');
+        if (client === undefined) {
+          throw new UsageError('--client is required: the number of the client, such as 2');
+        }
+        const from = typeof values.from === 'string' ? values.from : '1';
+        if (!/^[1-9][0-9]{0,5}$/.test(from)) {
+          throw new UsageError('--from must be a code number, such as 15');
+        }
+        return {
+          name: 'client-codes-items',
+          accountId: account,
+          clientNumber: Number(client),
+          from: Number(from),
+          json: values.json === true,
+        };
+      }
+      if (action === 'set-listing-codes') {
+        allowOnly(command, values, ['account', 'client', 'actor', 'reason', 'confirm']);
+        if (account === undefined) throw new UsageError('--account is required: the account id');
+        if (client === undefined) {
+          throw new UsageError('--client is required: the number of the client, such as 2');
+        }
+        return {
+          name: 'client-codes-set-listing-codes',
+          accountId: account,
+          clientNumber: Number(client),
+          confirm: values.confirm === true,
+          change: parseChange(values),
+        };
+      }
+      allowOnly(command, values, ['account', 'client', 'letters', 'json']);
       const letters =
         typeof values.letters === 'string' ? values.letters.trim().toUpperCase() : undefined;
       if ((client === undefined) === (letters === undefined)) {
-        throw new UsageError('client-codes needs --client N or --letters XX, one of them');
-      }
-      if (client !== undefined && !/^[1-9][0-9]{0,5}$/.test(client)) {
-        throw new UsageError('--client must be the number of the client, such as 2');
+        throw new UsageError(`${command} needs --client N or --letters XX, one of them`);
       }
       if (client !== undefined && account === undefined) {
         throw new UsageError('--client needs --account: client numbers are per account');
@@ -581,7 +686,7 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
         throw new UsageError("--letters must be the 2 to 4 letters of the client's codes");
       }
       return {
-        name: 'client-codes',
+        name: action === 'listings' ? 'client-codes-listings' : 'client-codes',
         accountId: account,
         clientNumber: client === undefined ? undefined : Number(client),
         letters,
@@ -636,6 +741,35 @@ export function parseCommand(argv: readonly string[], now: Date = new Date()): C
       }
       return {
         name: 'import-doubles',
+        accountId: account,
+        since,
+        marketplace: optionalMarketplace(values),
+        json: values.json === true,
+      };
+    }
+    case 'import-posts': {
+      expectArgs('import-posts', action === undefined ? rest : [action, ...rest], 0);
+      allowOnly('import-posts', values, ['account', 'marketplace', 'json']);
+      const account = optionalAccount(values);
+      if (account === undefined) throw new UsageError('--account is required: the account id');
+      return {
+        name: 'import-posts',
+        accountId: account,
+        marketplace: optionalMarketplace(values),
+        json: values.json === true,
+      };
+    }
+    case 'import-ties': {
+      expectArgs('import-ties', action === undefined ? rest : [action, ...rest], 0);
+      allowOnly('import-ties', values, ['account', 'since', 'marketplace', 'json']);
+      const account = optionalAccount(values);
+      if (account === undefined) throw new UsageError('--account is required: the account id');
+      const since = optionalTime(values, 'since');
+      if (since === undefined) {
+        throw new UsageError('--since is required: the moment the imports to measure began');
+      }
+      return {
+        name: 'import-ties',
         accountId: account,
         since,
         marketplace: optionalMarketplace(values),

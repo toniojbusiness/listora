@@ -3,14 +3,17 @@
  * on a listing's edit page (`/products/edit/<slug>/`). Filling it changes nothing; only
  * submitting it does.
  *
- * The form, in the order the script fills it: the description (the whole listing text: copy,
+ * The form, in the order the script fills it: first the photos (one file input, in posting
+ * order, the first the cover), because Depop then fills the form from them itself, over what it
+ * holds; then, once Depop's fill is in, the description (the whole listing text: copy,
  * Listora's SKU line, hashtags; Depop listings have no title), the category (searched for, and
  * picked in its group, headed by department and category), size (from the product type's size
  * list), brand (typed into Depop's brand search and picked from its suggestions; without an
- * exact suggestion the listing is posted without a brand, since the form takes only brands from
- * its own list), condition, colours and material, the price in dollars and cents, Boost off, and
- * last the photos (one file input, in posting order, the first the cover), so Depop's own fill
- * from them finds Listora's values in place (docs/features/depop-automation.md, "Filling the
+ * exact suggestion, and without one of Depop's own from the photos, Depop's "Other", since the
+ * form takes only brands from its own list and asks for one), condition, colours and material,
+ * the price in dollars and cents, and Boost off.
+ * Every field is then read back, and one Depop emptied or changed is filled again, until the
+ * form shows them all on two looks in a row (docs/features/depop-automation.md, "Filling the
  * form"). Shipping is left as the seller set it up on Depop: the form starts with the seller's
  * own shipping choice, and a seller with none gets Depop's own message asking for one (a
  * rejection the user can fix).
@@ -38,7 +41,7 @@ import {
  * `textarea#description`, the price `#priceAmount__input`, and its pickers as comboboxes, each
  * an input, a toggle button, and a menu of options (`#group-` for the category, `#brand-`,
  * `#condition-`, `#colour-`, `#variants-` for the size, `#attributes.material-`, ...). Confirmed
- * on every form shape on the captain's session (2026-10-27).
+ * on every form shape on the owner's session (2026-10-27).
  */
 export const LISTING_FORM = {
   /** The form is there once its description field is. */
@@ -62,13 +65,19 @@ export const LISTING_FORM = {
   clearBrand: 'button[data-testid="brandButton__clear"]',
   clearCategory: 'button[data-testid="groupButton__clear"]',
   /**
+   * Read on the captain's session (2026-10-26), and on every one of a seller's stopped posts
+   * (2026-12-16 and -17): once photos are added, Depop fills in item info from them itself (a
+   * category, a brand, a condition, a colour), and says so with this mark.
+   */
+  itemInfoAdded: '[data-testid="Item info added"]',
+  /**
    * "Boost your listing" (an extra 12% fee when it sells): Listora never turns it on. Read on
-   * the captain's session (2026-10-27): the form's only switch.
+   * the owner's session (2026-10-27): the form's only switch.
    */
   boost: 'input[data-testid="switch"][type="checkbox"]',
   /**
    * An added photo, once Depop has it: its preview from Depop's own image server (read on the
-   * captain's session, 2026-10-27, about 3 seconds after adding three).
+   * owner's session, 2026-10-27, about 3 seconds after adding three).
    */
   photoPreview: 'div[role="button"] > img[src]',
 } as const;
@@ -117,43 +126,145 @@ export async function openSellForm(page: PageDriver, site: DepopSite): Promise<v
   await awaitElement(page, LISTING_FORM.form, 'sell page', FORM);
 }
 
+/** A field of the form Listora fills. */
+export type FilledField =
+  'description' | 'category' | 'size' | 'brand' | 'condition' | 'details' | 'price' | 'boost';
+
+const EVERY_FIELD: readonly FilledField[] = [
+  'description',
+  'category',
+  'size',
+  'brand',
+  'condition',
+  'details',
+  'price',
+  'boost',
+];
+
+/** What Listora filled in, as the form has to show it until it is submitted. */
+export interface Filled {
+  payload: DepopAutomationPayload;
+  /** The whole listing text: the copy, the SKU line, the hashtags, exactly as Listora holds them. */
+  text: string;
+  /**
+   * The brand the form shows for Listora's: its own, Depop's from the photos put back, or
+   * Depop's "Other" (`NO_BRAND`); `''` when the box is left as it is (Depop's own from the
+   * photos, or nothing Depop's list offers); `null` while it isn't picked.
+   */
+  brand: string | null;
+  /** A new listing: Depop fills its form from the photos, and a brand of Depop's own may stay. */
+  fresh: boolean;
+}
+
+/** How long the fill waits for Depop; shorter in tests only. */
+export interface FillWaits {
+  /** How long Depop gets to show the photos as added (`PHOTOS_MS`). */
+  photosMs?: number;
+  /** How long Depop gets to fill the form from the photos (`ITEM_INFO_MS`). */
+  itemInfoMs?: number;
+  /** How long the form is left alone between two looks at it (`SETTLE_MS`). */
+  settleMs?: number;
+}
+
+/** How long Depop gets to take the photos (it uploads them to its image server first). */
+export const PHOTOS_MS = 30_000;
 /**
- * Fills the whole form from the payload, with the SKU line in the text. `photos` are uploaded
- * in the order given; `null` leaves the listing's photos as they are (an edit).
+ * How long Depop gets, once the photos show as added, to fill the form from them ("Item info
+ * added") before Listora fills it anyway; a fill that lands later is found by the read-back.
+ */
+export const ITEM_INFO_MS = 15_000;
+/**
+ * How long the form is left alone between two looks at it: before a field Depop changed is
+ * filled again (its fill gets to finish), and before the look that confirms the form kept
+ * everything.
+ */
+export const SETTLE_MS = 1_500;
+/** How many times the form is filled in one step: once, and twice more for what Depop changed. */
+export const FILLS = 3;
+
+/**
+ * Fills the whole form from the payload, with the SKU line in the text, and returns what it
+ * filled. `photos` are uploaded in the order given; `null` leaves the listing's photos as they
+ * are (an edit).
+ *
+ * The photos come first. Depop fills the form from them itself (its mark "Item info added": a
+ * category, a brand, a condition, a colour), a while after they show as added and over what
+ * the form holds; on every one of a seller's 22 stopped posts (2026-12-16 and -17) the mark was
+ * there a moment after the photos, which then went last. (Those posts stopped at "no longer
+ * shows the category" for another reason, the Category box's words: `namesCategory`.) And the
+ * form loses what it is given before it is ready: on 8 of 18 recorded real
+ * forms the description, filled first as the form was drawn, was empty the moment after
+ * (2026-10-27), which Depop refuses at Post ("Description: This field is required",
+ * 2026-11-07). So Listora fills the form after Depop's fill, reads every field back, and fills
+ * again what the form emptied or changed since, until two looks in a row show them all.
  */
 export async function fillListing(
   page: PageDriver,
   payload: DepopAutomationPayload,
   sku: string,
   photos: readonly UploadFile[] | null,
-  photosWaitMs = PHOTOS_MS,
-): Promise<void> {
+  waits: FillWaits = {},
+): Promise<Filled> {
   await awaitElement(page, LISTING_FORM.form, FORM, FORM);
-  await page.fill(LISTING_FORM.description, depopListingText(payload, sku));
-  let brand = await fillPicks(page, payload);
-  await fillPrice(page, payload.price.amountCents);
-  // Depop's own SKU field stays empty: Depop takes a SKU once only, even after the listing is
-  // deleted (a relist under it is refused), so Listora finds its listings by the SKU line.
-  await noBoost(page);
   if (photos !== null) {
-    // Last: Depop fills in item info from the photos ("Item info added"), and its fill takes
-    // only fields still empty, so Listora's are in place first. Drawn with the rest of the
-    // form, a moment after its description field.
+    // Drawn with the rest of the form, a moment after its description field.
     await awaitElement(page, LISTING_FORM.photos, FORM, 'photo input');
     await page.upload(LISTING_FORM.photos, photos);
-    await photosAdded(page, photos.length, photosWaitMs);
-    await lookAgain(page, PHOTO_FILL_MS);
-    // Depop's fill may still have taken a field over: Listora's values are put back once.
-    if ((await mismatch(page, payload, brand)) !== null) brand = await fillPicks(page, payload);
+    await photosAdded(page, photos.length, waits.photosMs ?? PHOTOS_MS);
+    await appears(page, LISTING_FORM.itemInfoAdded, waits.itemInfoMs ?? ITEM_INFO_MS);
   }
-  await expectPicked(page, payload, brand);
+  const filled: Filled = {
+    payload,
+    text: depopListingText(payload, sku),
+    brand: null,
+    fresh: photos !== null,
+  };
+  await keepFilled(page, filled, EVERY_FIELD, waits.settleMs ?? SETTLE_MS);
   await expectComplete(page);
+  return filled;
 }
 
-/** How long Depop gets to fill in item info from the photos once they are added. */
-const PHOTO_FILL_MS = 1_500;
-/** How long Depop gets to take the photos (it uploads them to its image server first). */
-export const PHOTOS_MS = 30_000;
+/**
+ * Fills again, on a form Depop marked after a Post and sent nothing of, every field it marked
+ * and every field it no longer shows as Listora filled it, so the same run can post once more.
+ */
+export async function refillListing(
+  page: PageDriver,
+  filled: Filled,
+  marked: readonly MarkedField[],
+  photos: number,
+  waits: FillWaits = {},
+): Promise<void> {
+  // Still the form: a Post Depop took after all opened another page.
+  await expectElement(page, LISTING_FORM.form, FORM, FORM);
+  // Depop marks the photos while it is still taking them.
+  await photosAdded(page, photos, waits.photosMs ?? PHOTOS_MS);
+  const again = new Set<FilledField>(await notKept(page, filled));
+  for (const field of marked) {
+    const own = field.id === null ? undefined : MARKED_FIELDS[field.id];
+    if (own !== undefined) again.add(own);
+  }
+  // A marked field that still shows Listora's value is emptied first: a field set to what it
+  // already shows tells Depop's form nothing.
+  if (again.has('description')) await page.fill(LISTING_FORM.description, '');
+  if (again.has('price')) await page.fill(LISTING_FORM.price, '');
+  await keepFilled(
+    page,
+    filled,
+    EVERY_FIELD.filter((field) => again.has(field)),
+    waits.settleMs ?? SETTLE_MS,
+  );
+}
+
+/** The fields Listora fills, by the id of the element Depop marks for each. */
+const MARKED_FIELDS: Readonly<Record<string, FilledField>> = {
+  description: 'description',
+  'group-input': 'category',
+  'variants-input': 'size',
+  'brand-input': 'brand',
+  'condition-input': 'condition',
+  priceAmount__input: 'price',
+};
 
 /**
  * The form never showed every photo as added in time (`PHOTOS_MS`). Nothing was sent: the script
@@ -168,6 +279,132 @@ export class PhotosNotAddedError extends PageChangedError {
   }
 }
 
+/**
+ * Depop changed fields Listora filled each time they were filled again (`FILLS`). Nothing was
+ * sent, and the form itself is as Listora knows it, so a later try can go through.
+ */
+export class FieldsNotKeptError extends PageChangedError {
+  readonly fields: readonly FilledField[];
+  /** What the script saw at each look that found a field changed (`FormSeen`). */
+  readonly seen: FormSeen;
+
+  constructor(filled: Filled, fields: readonly FilledField[], seen: FormSeen) {
+    super(
+      `Depop's ${FORM} no longer shows ${fields.map((field) => shownAs(filled, field)).join(', ')}.`,
+    );
+    this.name = 'FieldsNotKeptError';
+    this.fields = fields;
+    this.seen = seen;
+  }
+}
+
+/**
+ * What the script saw of a form that did not keep what it filled, for the failed run's record
+ * (`ScriptSeen`, adapter/script-call.ts) and an operator's read of it: Depop's own category
+ * labels and the state of its Category box, never the listing's text, price, or photos. A
+ * `form_not_kept` is the script's own answer, so the run keeps no page evidence for it; on a
+ * seller's five posts of 2026-12-18 the record held neither the category Listora picked nor
+ * what the box showed instead.
+ *
+ * A type, not an interface: it travels as a script's notes (`ScriptSeen`, any JSON object).
+ */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+export type FormSeen = {
+  /** The category Listora picked, department first, as the form names it. */
+  category: string[];
+  /** One look for each read-back that found a field changed, in order. */
+  looks: FormLook[];
+};
+
+/** The form at one read-back that found a field changed (a type, as `FormSeen` is). */
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
+export type FormLook = {
+  /** The fill this look followed: 1 to `FILLS`. */
+  fill: number;
+  /**
+   * The fields filled since the look before, in order, so the last is the pick just before this
+   * look; none when the form changed while it was only left alone (`SETTLE_MS`).
+   */
+  filled: FilledField[];
+  /**
+   * In a fill made again: the Category box's words right after each of its picks, so a pick
+   * that changes the box (the category's own, or the size's after it) shows.
+   */
+  boxAfter: { field: FilledField; box: string }[];
+  /** The fields the form did not show as Listora filled them. */
+  changed: FilledField[];
+  /** The Category box's words. */
+  box: string;
+  /** A category is set: the box has its clear button. */
+  set: boolean;
+  /** The category menu: `No option` (nothing searched since it was drawn), or its groups. */
+  menu: string;
+  /** The options the menu marks as picked. */
+  picked: string[];
+  /** Depop's mark "Item info added": its own fill from the photos has run. */
+  itemInfoAdded: boolean;
+};
+
+/** The Category box's words, as the read-back reads them. */
+async function categoryBox(page: PageDriver): Promise<string> {
+  return (await page.value(combo('group').input))?.trim() ?? '';
+}
+
+/** Depop's labels are short; one that is not is cut, so a look stays small. */
+const LABEL_MAX = 80;
+
+/** The form at a read-back that found `changed` (`FormLook`). Only reads. */
+async function lookAt(
+  page: PageDriver,
+  fill: number,
+  filled: readonly FilledField[],
+  boxAfter: readonly { field: FilledField; box: string }[],
+  changed: readonly FilledField[],
+): Promise<FormLook> {
+  const menu = (await page.texts(CATEGORY_MENU_ENTRIES)).map((entry) =>
+    entry.replace(/\s+/g, ' ').trim(),
+  );
+  return {
+    fill,
+    filled: [...filled],
+    boxAfter: [...boxAfter],
+    changed: [...changed],
+    box: (await categoryBox(page)).slice(0, LABEL_MAX),
+    set: await page.exists(LISTING_FORM.clearCategory),
+    menu:
+      menu.length === 1 && menu[0] === NO_OPTION
+        ? NO_OPTION
+        : `${String(await page.count(CATEGORY_GROUPS))} group(s)`,
+    picked: (await page.texts(CATEGORY_PICKED))
+      .slice(0, 5)
+      .map((option) => option.trim().slice(0, LABEL_MAX)),
+    itemInfoAdded: await page.exists(LISTING_FORM.itemInfoAdded),
+  };
+}
+
+/** A field with the value Listora filled, for a stopped run's reason (`the category "Jeans"`). */
+function shownAs(filled: Filled, field: FilledField): string {
+  const { payload } = filled;
+  switch (field) {
+    case 'description':
+      return 'the description';
+    case 'category':
+      return `the category "${payload.category?.[2] ?? ''}"`;
+    case 'size':
+      return `the size "${payload.size ?? ''}"`;
+    case 'brand':
+      return `the brand "${filled.brand ?? payload.brand ?? ''}"`;
+    case 'condition':
+      return `the condition "${payload.condition?.label ?? ''}"`;
+    case 'details':
+      return `the ${(payload.details ?? []).map((detail) => `${detail.field} "${detail.values.join(', ')}"`).join(', ')}`;
+    case 'price':
+      return 'the price';
+    case 'boost':
+      return '"Boost your listing" off';
+  }
+}
+
 /** Waits until Depop shows every photo as added: Post refuses a form whose photos are still going. */
 async function photosAdded(page: PageDriver, count: number, waitMs: number): Promise<void> {
   if (!(await appears(page, `${LISTING_FORM.photoPreview} >> nth=${String(count - 1)}`, waitMs))) {
@@ -178,18 +415,125 @@ async function photosAdded(page: PageDriver, count: number, waitMs: number): Pro
   }
 }
 
-/** The category and every picker the payload fills; the brand the form then shows. */
-async function fillPicks(page: PageDriver, payload: DepopAutomationPayload): Promise<string> {
-  if (payload.category === null) throw new Error('a listing without a category passed validation');
-  await pickCategory(page, payload.category);
-  if (payload.size !== null) await pickSize(page, payload.size);
-  const brand = await pickBrand(page, payload.brand);
-  if (payload.condition === null) {
-    throw new Error('a listing without a condition passed validation');
+/**
+ * Fills `fields`, then reads every field back and fills again any the form no longer shows as
+ * Listora filled it, until two looks in a row, `settleMs` apart, show them all (an edit, which
+ * Depop doesn't fill itself, needs one). A fill that stopped at a part of the form it didn't
+ * find is filled again only when a field it had just filled is changed too: then Depop's own
+ * fill cut it short (its category took the size list from under a pick). Otherwise the form is
+ * not as Listora knows it, and the failure stands, as does the last fill's. A form never kept
+ * ends with what each read-back that found a field changed saw (`FormSeen`).
+ */
+async function keepFilled(
+  page: PageDriver,
+  filled: Filled,
+  fields: readonly FilledField[],
+  settleMs: number,
+): Promise<void> {
+  let missing = fields;
+  let seenKept = false;
+  // What each look that found a field changed saw (`FormSeen`): only for a form never kept.
+  const looks: FormLook[] = [];
+  for (let fills = 0; ;) {
+    // What was filled since the look before, and the box after each pick of a fill made again.
+    const done: FilledField[] = [];
+    const boxAfter: { field: FilledField; box: string }[] = [];
+    if (missing.length > 0) {
+      if (fills === FILLS) {
+        throw new FieldsNotKeptError(filled, missing, {
+          category: [...(filled.payload.category ?? [])],
+          looks,
+        });
+      }
+      // What changed them is Depop's own fill: it gets to finish first.
+      if (fills > 0) await lookAgain(page, settleMs);
+      fills += 1;
+      seenKept = false;
+      try {
+        // The first fill is every post's: only a fill made again notes the box after each pick.
+        await fillFields(page, filled, missing, done, fills > 1 ? boxAfter : null);
+      } catch (thrown) {
+        if (!(thrown instanceof PageChangedError) || fills === FILLS) throw thrown;
+        missing = await notKept(page, filled);
+        if (!done.some((field) => missing.includes(field))) throw thrown;
+        looks.push(await lookAt(page, fills, done, boxAfter, missing));
+        continue;
+      }
+    } else {
+      if (seenKept || !filled.fresh) return;
+      seenKept = true;
+      await lookAgain(page, settleMs);
+    }
+    missing = await notKept(page, filled);
+    if (missing.length > 0) looks.push(await lookAt(page, fills, done, boxAfter, missing));
   }
-  await pick(page, 'condition', payload.condition.label, `condition "${payload.condition.label}"`);
-  for (const detail of payload.details ?? []) await pickAll(page, detail.field, detail.values);
-  return brand;
+}
+
+/**
+ * Fills these fields, in the form's order, noting each one in `done` as it is filled; a new
+ * category takes its size and details with it. With `boxAfter`, the Category box's words are
+ * read right after each field and noted there (`FormLook`).
+ */
+async function fillFields(
+  page: PageDriver,
+  filled: Filled,
+  fields: readonly FilledField[],
+  done: FilledField[],
+  boxAfter: { field: FilledField; box: string }[] | null,
+): Promise<void> {
+  const { payload } = filled;
+  const has = (field: FilledField): boolean => fields.includes(field);
+  const filledIn = async (field: FilledField): Promise<void> => {
+    done.push(field);
+    if (boxAfter !== null) {
+      boxAfter.push({ field, box: (await categoryBox(page)).slice(0, LABEL_MAX) });
+    }
+  };
+  if (has('description')) {
+    await page.fill(LISTING_FORM.description, filled.text);
+    await filledIn('description');
+  }
+  if (has('category')) {
+    if (payload.category === null) {
+      throw new Error('a listing without a category passed validation');
+    }
+    await pickCategory(page, payload.category);
+    await filledIn('category');
+  }
+  if (payload.size !== null && (has('category') || has('size'))) {
+    await pickSize(page, payload.size);
+    await filledIn('size');
+  }
+  if (has('brand')) {
+    filled.brand = await pickBrand(page, payload.brand, filled.fresh);
+    await filledIn('brand');
+  }
+  if (has('condition')) {
+    if (payload.condition === null) {
+      throw new Error('a listing without a condition passed validation');
+    }
+    await pick(
+      page,
+      'condition',
+      payload.condition.label,
+      `condition "${payload.condition.label}"`,
+    );
+    await filledIn('condition');
+  }
+  if (has('category') || has('details')) {
+    for (const detail of payload.details ?? []) await pickAll(page, detail.field, detail.values);
+    await filledIn('details');
+  }
+  if (has('price')) {
+    await fillPrice(page, payload.price.amountCents);
+    await filledIn('price');
+  }
+  // Depop's own SKU field stays empty: Depop takes a SKU once only, even after the listing is
+  // deleted (a relist under it is refused), so Listora finds its listings by the SKU line.
+  if (has('boost')) {
+    await noBoost(page);
+    await filledIn('boost');
+  }
 }
 
 /** Turns "Boost your listing" off when Depop drew it on. */
@@ -202,56 +546,58 @@ async function checked(page: PageDriver): Promise<boolean> {
   return page.exists(`${LISTING_FORM.boost}:checked`);
 }
 
+/** A text field's value as the form holds it: every line break as `\n`, as a page keeps them. */
+function fieldText(value: string | null): string {
+  return (value ?? '').replace(/\r\n?/g, '\n');
+}
+
 /**
- * The first pick the form no longer shows (one Depop's own fill took over), in words, or
- * `null`. `brand` is the brand Listora picked, `''` for none.
+ * The fields the form no longer shows as Listora filled them (ones Depop's own fill emptied or
+ * took over), in the form's order: the description to the letter, each pick by what its picker
+ * shows (the category in Depop's own words for it, `namesCategory`), the price as an amount,
+ * and "Boost your listing" off.
  */
-async function mismatch(
-  page: PageDriver,
-  payload: DepopAutomationPayload,
-  brand: string,
-): Promise<string | null> {
+async function notKept(page: PageDriver, filled: Filled): Promise<FilledField[]> {
+  const { payload } = filled;
   const shown = async (name: string) => (await page.value(combo(name).input))?.trim() ?? '';
-  // Without a brand of Listora's, one Depop filled in from the photos is its own suggestion, as
-  // a seller filling the form by hand gets it, and stays.
-  if (brand !== '' && (await shown('brand')) !== brand) return `the brand "${brand}"`;
-  const type = payload.category?.[2];
-  if (type !== undefined && (await shown('group')) !== type) return `the category "${type}"`;
-  if (payload.size !== null && (await shown('variants')) !== payload.size) {
-    return `the size "${payload.size}"`;
+  const missing: FilledField[] = [];
+  if (fieldText(await page.value(LISTING_FORM.description)) !== fieldText(filled.text)) {
+    missing.push('description');
+  }
+  if (payload.category !== null && !namesCategory(await shown('group'), payload.category)) {
+    missing.push('category');
+  }
+  if (payload.size !== null && (await shown('variants')) !== payload.size) missing.push('size');
+  // Without a brand of Listora's, one Depop filled in from the photos of a new listing is its
+  // own suggestion, as a seller filling the form by hand gets it, and stays.
+  if (
+    filled.brand === null ||
+    ((payload.brand !== null || !filled.fresh) && (await shown('brand')) !== filled.brand)
+  ) {
+    missing.push('brand');
   }
   if (payload.condition !== null && (await shown('condition')) !== payload.condition.label) {
-    return `the condition "${payload.condition.label}"`;
+    missing.push('condition');
   }
   for (const detail of payload.details ?? []) {
     const picked = await pickedValues(page, detail.field);
     if (picked.length !== detail.values.length || detail.values.some((v) => !picked.includes(v))) {
-      return `the ${detail.field} "${detail.values.join(', ')}"`;
+      missing.push('details');
+      break;
     }
   }
-  return null;
-}
-
-/**
- * The form still shows what Listora picked, and "Boost your listing" is off, just before the
- * step that submits it.
- */
-async function expectPicked(
-  page: PageDriver,
-  payload: DepopAutomationPayload,
-  brand: string,
-): Promise<void> {
-  const missing = await mismatch(page, payload, brand);
-  if (missing !== null) throw changed(FORM, `no longer shows ${missing}`);
-  if ((await page.exists(LISTING_FORM.boost)) && (await checked(page))) {
-    throw changed(FORM, 'keeps "Boost your listing" on');
+  const price = (await page.value(LISTING_FORM.price))?.trim() ?? '';
+  if (price === '' || Math.round(Number(price) * 100) !== payload.price.amountCents) {
+    missing.push('price');
   }
+  if ((await page.exists(LISTING_FORM.boost)) && (await checked(page))) missing.push('boost');
+  return missing;
 }
 
 /**
  * Picks exactly these values in one of the form's multi-value pickers (colours, material),
  * leaving out any other value it had (one Depop filled in from the photos). Read on the
- * captain's session (2026-10-27): each picked value shows in the picker with its own "Remove
+ * owner's session (2026-10-27): each picked value shows in the picker with its own "Remove
  * <value>" button, and its option in the menu no longer takes a click.
  */
 async function pickAll(page: PageDriver, name: string, values: readonly string[]): Promise<void> {
@@ -263,7 +609,7 @@ async function pickAll(page: PageDriver, name: string, values: readonly string[]
   for (const value of values) {
     if ((await pickedValues(page, name)).includes(value)) continue;
     if (!(await page.exists(box.open))) await page.click(box.toggle);
-    await awaitElement(page, box.anyOption, FORM, `${name} options`);
+    await awaitOptions(page, box.anyOption, `${name} options`);
     if (!(await page.exists(box.option(value)))) {
       throw changed(FORM, `offers no ${name} "${value}"`);
     }
@@ -320,12 +666,16 @@ export async function fillPrice(page: PageDriver, cents: number): Promise<void> 
 
 /** A field Depop marked as needing a fix after a submit. */
 export interface MarkedField {
+  /** The marked element's id (`description`, `group-input`), when it has one. */
+  id: string | null;
   /** The field's label ("Description", "Add a photo"), else its id. */
   name: string;
   /** Depop's own message for it, when it gave one. */
   words: string | null;
   /** The photos field: Depop marks it while it is still taking the photos. */
   photos: boolean;
+  /** The field holds nothing now: one Listora filled was emptied by Depop. */
+  empty: boolean;
 }
 
 export type Submitted =
@@ -364,7 +714,7 @@ export async function submitListing(page: PageDriver, button: 'post' | 'save'): 
     const slug = slugFromPath(path);
     if (slug !== null) return { type: 'posted', slug };
     if (button === 'post' && DONE_PAGE.test(path)) {
-      // Read on the captain's session (2026-10-26): after Post, Depop opens "Done - Depop" under
+      // Read on the owner's session (2026-10-26): after Post, Depop opens "Done - Depop" under
       // the sell page's path, with "List another item". It names the product in its path or
       // links to it, so the new listing is known at once.
       const named = DONE_PAGE.exec(path)?.[1];
@@ -411,10 +761,13 @@ async function markedFields(page: PageDriver): Promise<MarkedField[]> {
     const error = errors[index] ?? null;
     const label = id === null ? null : await page.text(`label[for="${cssString(id)}"]`);
     const words = error === null ? null : await page.text(`[id="${cssString(error)}"]`);
+    const value = id === null ? null : await page.value(`[id="${cssString(id)}"]`);
     fields.push({
+      id,
       name: clean(label) ?? clean(labels[index] ?? null) ?? id ?? 'a field',
       words: clean(words),
       photos: id === 'upload-input__input' || error === LISTING_FORM.photosError,
+      empty: id !== null && (value ?? '').trim() === '',
     });
   }
   return fields;
@@ -435,7 +788,7 @@ async function messages(page: PageDriver): Promise<string[]> {
 }
 
 /**
- * Picks the category. Read on the captain's session (2026-10-26): the category picker is one
+ * Picks the category. Read on the owner's session (2026-10-26): the category picker is one
  * searchable list (`ul#group-menu`) of groups, each headed by its department and category
  * ("Men > Tops", "Women > Tops", "Kids > Tops", "Everything else > Home") and holding that
  * category's product types as options ("T-shirts"). The product type is searched for, then
@@ -456,7 +809,7 @@ async function pickCategory(page: PageDriver, path: readonly string[]): Promise<
   for (const search of [type, category]) {
     await page.fill(box.input, '');
     await page.type(box.input, search);
-    await awaitElement(page, box.anyOption, FORM, 'category options');
+    await awaitOptions(page, box.anyOption, 'category options');
     const headers = (await page.texts(CATEGORY_GROUP_HEADERS)).map((text) =>
       text.replace(/\s+/g, ' ').trim(),
     );
@@ -472,9 +825,46 @@ async function pickCategory(page: PageDriver, path: readonly string[]): Promise<
   throw changed(FORM, `has no category group "${group}"`);
 }
 
+/**
+ * Whether the Category box's words name this category (department, category, product type, as
+ * the form names them). Depop words a picked category as its product type, after its
+ * department since at least 2026-12-18: on its own form a pick of Jeans in the group "Women >
+ * Bottoms" read "Women > Jeans" from the moment after the click, through every later pick. On
+ * 2026-10-27 (the 18 recorded forms) the same box read the product type alone ("Jeans"), which
+ * is what the read-back compared it with: from the change on it called every picked category
+ * changed, so every post ended as "Depop kept changing the category" (a seller's 22 stopped
+ * posts of 2026-12-16 and -17, and her 5 of 2026-12-18), with the form holding Listora's
+ * category the whole time.
+ *
+ * So the words name the category when they end with its product type and what stands before
+ * it, if anything, is its own department, its own category, or both in that order. Another
+ * department's product type of the same name ("Men > Jeans", one Depop's own fill may set) is
+ * another category.
+ */
+export function namesCategory(words: string, path: readonly string[]): boolean {
+  const [department, category, type] = path;
+  if (department === undefined || category === undefined || type === undefined) return false;
+  const parts = words.split('>').map((part) => part.replace(/\s+/g, ' ').trim());
+  if (parts.at(-1) !== type) return false;
+  const own = [FORM_DEPARTMENTS[department] ?? department, category];
+  let from = 0;
+  for (const part of parts.slice(0, -1)) {
+    const at = own.indexOf(part, from);
+    if (at < 0) return false;
+    from = at + 1;
+  }
+  return true;
+}
+
 /** The category picker's groups and their headers ("Men > Tops"), in the same order. */
 const CATEGORY_GROUPS = 'ul#group-menu > div';
 const CATEGORY_GROUP_HEADERS = 'ul#group-menu > div > div:first-child p';
+/** Everything the category menu holds: its groups, or its one line `NO_OPTION`. */
+const CATEGORY_MENU_ENTRIES = 'ul#group-menu > *';
+/** What the category menu says before anything was searched in its box. */
+const NO_OPTION = 'No option';
+/** The options the category menu marks as picked. */
+const CATEGORY_PICKED = 'ul#group-menu [role="option"][aria-selected="true"]';
 /** Listora's department names as the category picker heads its groups. */
 const FORM_DEPARTMENTS: Readonly<Record<string, string>> = {
   Menswear: 'Men',
@@ -483,12 +873,33 @@ const FORM_DEPARTMENTS: Readonly<Record<string, string>> = {
 };
 
 /** Whether `selector` is on the page within `ms` (a part Depop's scripts draw). */
-async function appears(page: PageDriver, selector: string, ms: number): Promise<boolean> {
+async function appears(
+  page: PageDriver,
+  selector: string,
+  ms: number,
+  everyMs = 500,
+): Promise<boolean> {
   const end = Date.now() + ms;
   for (;;) {
     if (await page.exists(selector)) return true;
     if (Date.now() >= end) return false;
-    await lookAgain(page, 500);
+    await lookAgain(page, everyMs);
+  }
+}
+
+/** How long an open picker gets to show its options (the brand search asks Depop for them). */
+const OPTIONS_MS = 10_000;
+
+/**
+ * Waits for an open picker's options, and throws `PageChangedError` naming them when they
+ * don't come in `OPTIONS_MS`. Never the step's whole time (108 of its 120 seconds): a picker
+ * the form redrew under Listora's pick shows none, which may be what the one stopped post
+ * whose fill ran 148.8 seconds met, where the others took 22 to 32 (2026-12-16). The fill is
+ * made again instead (`keepFilled`).
+ */
+async function awaitOptions(page: PageDriver, selector: string, what: string): Promise<void> {
+  if (!(await appears(page, selector, OPTIONS_MS, LOOK_EVERY_MS))) {
+    throw changed(FORM, `has no ${what} (${selector})`);
   }
 }
 
@@ -497,7 +908,7 @@ async function pick(page: PageDriver, name: string, text: string, what: string):
   const box = combo(name);
   await expectElement(page, box.toggle, FORM, `${what} picker`);
   if (!(await page.exists(box.open))) await page.click(box.toggle);
-  await awaitElement(page, box.anyOption, FORM, `${what} options`);
+  await awaitOptions(page, box.anyOption, `${what} options`);
   await expectElement(page, box.option(text), FORM, `${what} "${text}"`);
   await page.click(box.option(text));
 }
@@ -513,7 +924,7 @@ async function pickSize(page: PageDriver, size: string): Promise<void> {
     throw changed(FORM, `has no size picker (${box.toggle})`);
   }
   if (!(await page.exists(box.open))) await page.click(box.toggle);
-  await awaitElement(page, box.anyOption, FORM, 'size options');
+  await awaitOptions(page, box.anyOption, 'size options');
   const offered = (await page.texts(box.anyOption)).map((option) => option.trim());
   const label = offered.includes(size)
     ? size
@@ -522,21 +933,56 @@ async function pickSize(page: PageDriver, size: string): Promise<void> {
   await page.click(box.option(label));
 }
 
-/** Searches Depop's brand list and picks the exact brand, or leaves the brand empty. */
-/** Picks the brand, or leaves it empty; the brand the form then shows (`''` for none). */
-async function pickBrand(page: PageDriver, brand: string | null): Promise<string> {
+/**
+ * What Depop's brand list calls no brand (its web API's `unbranded`, which Listora's reads of a
+ * listing already take as none). The form asks for a brand: on Depop's own sell form on
+ * 2026-12-19 a Post with an empty brand box was answered by marking that box, twice, and
+ * nothing was posted.
+ */
+export const NO_BRAND = 'Other';
+
+/**
+ * Picks the brand; the brand the form then shows for Listora's (`''` when it shows Depop's own
+ * from the photos, or none). The form takes only brands from Depop's list and asks for one: so
+ * Listora's own where the list has it; else, on a new listing (`fresh`), the one Depop filled
+ * in from the photos, which also stays when Listora has no brand at all, as it does for a
+ * seller filling the form by hand; and where the box would stay empty, Depop's own `NO_BRAND`.
+ */
+async function pickBrand(page: PageDriver, brand: string | null, fresh: boolean): Promise<string> {
   const box = combo('brand');
-  // A brand Depop filled in from the photos is cleared, so the listing's own is the one kept.
-  if (await page.exists(LISTING_FORM.clearBrand)) await page.click(LISTING_FORM.clearBrand);
+  const held = await page.exists(LISTING_FORM.clearBrand);
+  if (brand === null && fresh && held) {
+    await expectElement(page, box.input, FORM, 'brand search');
+    return '';
+  }
+  const depops = fresh && held ? ((await page.value(box.input))?.trim() ?? '') : '';
+  // The brand the form holds is cleared, so the listing's own is the one kept.
+  if (held) await page.click(LISTING_FORM.clearBrand);
   await expectElement(page, box.input, FORM, 'brand search');
-  if (brand === null) return '';
+  const picked = brand === null ? '' : await searchBrand(page, brand);
+  if (picked !== '') return picked;
+  // Depop's list has none for Listora's: its own from the photos goes back in.
+  const own = depops === '' ? '' : await searchBrand(page, depops);
+  return own === '' ? searchBrand(page, NO_BRAND, 'exact') : own;
+}
+
+/**
+ * Searches Depop's brand list and picks the exact brand, or leaves the brand empty (`''`).
+ * `exact`: never a brand listed under a longer name (for `NO_BRAND`, whose name other brands
+ * start with).
+ */
+async function searchBrand(page: PageDriver, brand: string, match?: 'exact'): Promise<string> {
+  const box = combo('brand');
   await page.type(box.input, brand);
-  await awaitElement(page, box.anyOption, FORM, 'brand suggestions');
+  await awaitOptions(page, box.anyOption, 'brand suggestions');
   const suggestions = (await page.texts(box.anyOption)).map((suggestion) => suggestion.trim());
   const own = brand.toLowerCase();
   // The brand itself, ignoring case; else the one brand Depop lists under its longer name
   // ("PSD Underwear" for PSD).
-  const longer = suggestions.filter((suggestion) => suggestion.toLowerCase().startsWith(`${own} `));
+  const longer =
+    match === 'exact'
+      ? []
+      : suggestions.filter((suggestion) => suggestion.toLowerCase().startsWith(`${own} `));
   const picked =
     suggestions.find((suggestion) => suggestion.toLowerCase() === own) ??
     (longer.length === 1 ? longer[0] : undefined);
